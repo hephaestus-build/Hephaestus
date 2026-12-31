@@ -104,6 +104,7 @@ final class ErasureOrder {
             new Step(ACCOUNTS, "identity_restriction"),
             new Step(WORK, "organization"),
             new Step(WORK, "outline_collection"),
+            new Step(WORK, "outline_collection_access_source"),
             new Step(WORK, "repository"),
             new Step(REVIEWS, "review_occasion"),
             new Step(MENTOR, "slack_monitored_channel"),

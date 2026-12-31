@@ -1,9 +1,12 @@
 package de.tum.cit.aet.hephaestus.connections.integrations.outline.client;
 
 import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Access;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.CollectionAccess;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.Comparison;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.Deletion;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.GroupAccess;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.Person;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.PersonAccess;
 import de.tum.cit.aet.hephaestus.connections.integrations.calls.ProviderReads;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.OutlineApiException;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.OutlineApiException.Reason;
@@ -27,6 +30,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -34,6 +38,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.function.Supplier;
+import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -86,6 +91,36 @@ public class OutlineApiClient implements OutlineApiKeyClient, OutlineWebhookClie
             WEBHOOK_SUBSCRIPTION_LIST = new ParameterizedTypeReference<>() {};
     private static final ParameterizedTypeReference<OutlineResponse<OutlineWebhookSubscription>> WEBHOOK_SUBSCRIPTION =
             new ParameterizedTypeReference<>() {};
+
+    private static final ParameterizedTypeReference<OutlineResponse<Memberships>> MEMBERSHIPS =
+            new ParameterizedTypeReference<>() {};
+
+    /** With 99 new rows on each page, a longer list is not read. */
+    private static final int MAX_MEMBERSHIP_PAGES = 50;
+
+    private static final Pattern PERMISSION = Pattern.compile("[a-z_]{1,32}");
+
+    /** One row of a membership list. Each list of Outline fills the fields of its own kind. */
+    private record Membership(
+            @Nullable String id,
+            @Nullable String userId,
+            @Nullable String groupId,
+            @Nullable String collectionId,
+            @Nullable String permission) {}
+
+    private record NamedGroup(@Nullable String id, @Nullable String name) {}
+
+    /** Outline 0.80 renamed {@code collectionGroupMemberships} to {@code groupMemberships} and still sends both. */
+    private record Memberships(
+            @Nullable List<@Nullable Membership> memberships,
+            @Nullable List<@Nullable Membership> groupMemberships,
+            @Nullable List<@Nullable Membership> collectionGroupMemberships,
+            @Nullable List<@Nullable NamedGroup> groups) {
+        @Nullable
+        List<@Nullable Membership> ofGroups() {
+            return groupMemberships != null ? groupMemberships : collectionGroupMemberships;
+        }
+    }
 
     private final WebClient webClient;
     private final ProviderReads reads;
@@ -301,6 +336,92 @@ public class OutlineApiClient implements OutlineApiKeyClient, OutlineWebhookClie
                 "revisions.list",
                 OutlineRevision::getId,
                 new ParameterizedTypeReference<>() {});
+    }
+
+    /** The people and the groups that a collection names. An answer that Outline did not complete fails. */
+    CollectionAccess collectionAccess(String server, String token, String collection, PageReader pages) {
+        String url = resolveAndValidateServerUrl(server);
+        var names = new HashMap<String, String>();
+        var people = new ArrayList<PersonAccess>();
+        for (var row : memberships(url, token, "collections.memberships", collection, pages, names)) {
+            requireCollection(row, collection);
+            people.add(new PersonAccess(memberId(row.userId()), permission(row)));
+        }
+        var groups = new ArrayList<GroupAccess>();
+        for (var row : memberships(url, token, "collections.group_memberships", collection, pages, names)) {
+            requireCollection(row, collection);
+            String group = memberId(row.groupId());
+            String name = names.get(group);
+            if (name == null || name.isBlank() || name.length() > 255 || name.indexOf(0) >= 0)
+                throw new OutlineApiException("Outline named no group for a membership");
+            groups.add(new GroupAccess(group, name, permission(row)));
+        }
+        return new CollectionAccess(List.copyOf(people), List.copyOf(groups));
+    }
+
+    List<String> groupMembers(String server, String token, String group, PageReader pages) {
+        String url = resolveAndValidateServerUrl(server);
+        var subjects = new LinkedHashSet<String>();
+        for (var row : memberships(url, token, "groups.memberships", group, pages, new HashMap<>())) {
+            if (row.groupId() != null && !group.equals(row.groupId()))
+                throw new OutlineApiException("Outline returned a membership of another group");
+            subjects.add(memberId(row.userId()));
+        }
+        return List.copyOf(subjects);
+    }
+
+    private static void requireCollection(Membership row, String collection) {
+        if (row.collectionId() != null && !collection.equals(row.collectionId()))
+            throw new OutlineApiException("Outline returned a membership of another collection");
+    }
+
+    private static String memberId(@Nullable String value) {
+        if (value == null || value.isBlank() || value.length() > 64 || value.indexOf(0) >= 0)
+            throw new OutlineApiException("Invalid Outline membership identifier");
+        return value;
+    }
+
+    private static String permission(Membership row) {
+        String permission = row.permission();
+        if (permission == null || !PERMISSION.matcher(permission).matches())
+            throw new OutlineApiException("Invalid Outline membership permission");
+        return permission;
+    }
+
+    /**
+     * Overlap by one, as {@link #children}: the lists have no total, and only the overlap shows a row that moved
+     * during the read.
+     */
+    private List<Membership> memberships(
+            String url, String token, String method, String id, PageReader pages, Map<String, String> groupNames) {
+        var rows = new LinkedHashMap<String, Membership>();
+        for (int page = 0; page < MAX_MEMBERSHIP_PAGES; page++) {
+            Map<String, Object> request = Map.of("id", id, "offset", page * (PAGE_LIMIT - 1), "limit", PAGE_LIMIT);
+            var body = pages.read(() -> post(url, token, "/api/" + method, request, MEMBERSHIPS));
+            var data = body == null ? null : body.data();
+            var part = data == null
+                    ? null
+                    : method.equals("collections.memberships") ? data.memberships() : data.ofGroups();
+            if (data == null || part == null) throw new OutlineApiException("Outline " + method + " returned no data");
+            if (data.groups() != null) {
+                for (var group : data.groups()) {
+                    if (group != null && group.id() != null && group.name() != null)
+                        groupNames.put(group.id(), group.name());
+                }
+            }
+            var first = part.isEmpty() ? null : part.getFirst();
+            if (part.size() > PAGE_LIMIT
+                    || (page > 0 && (first == null || !rows.lastEntry().getKey().equals(first.id()))))
+                throw new OutlineApiException("The Outline membership page changed during the read");
+            for (int i = page == 0 ? 0 : 1; i < part.size(); i++) {
+                var row = part.get(i);
+                var key = row == null ? null : row.id();
+                if (row == null || key == null || key.isBlank() || rows.putIfAbsent(key, row) != null)
+                    throw new OutlineApiException("Invalid Outline membership identifier");
+            }
+            if (part.size() < PAGE_LIMIT) return List.copyOf(rows.values());
+        }
+        throw new OutlineApiException("Outline membership list exceeded the page limit");
     }
 
     /** Overlap by one. A shifted boundary or duplicate makes the list unsuitable for a deletion sweep. */

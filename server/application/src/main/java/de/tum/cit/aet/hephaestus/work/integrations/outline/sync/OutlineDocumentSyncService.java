@@ -111,6 +111,8 @@ public class OutlineDocumentSyncService {
 
     private final OutlineReaderSync readerSync;
 
+    private final OutlineAccessSourceSync accessSources;
+
     /**
      * Full reconcile of the workspace's mirror against upstream Outline, for a delivery that names no document. A
      * no-op when the connection of the grant is not usable any more, or has no registered collections.
@@ -179,7 +181,16 @@ public class OutlineDocumentSyncService {
             }
             // The stalest come first, so what this job read before its server stopped is at the end.
             if (OutlineCollectionSync.readInJob(handle, collection)) return CollectionOutcome.SYNCED;
-            return syncOneCollectionRecordingError(ctx, collection, existing, pass, now, type, cancelled, attempt);
+            var outcome =
+                    syncOneCollectionRecordingError(ctx, collection, existing, pass, now, type, cancelled, attempt);
+            if (outcome == CollectionOutcome.SYNCED) {
+                String everyone = OutlineSyncMapping.teamPermission(live.get(collection.getCollectionId()));
+                OutlineAccessSourceSync.list(
+                                content, ctx.grant(), collection.getCollectionId(), ctx.mode(), pass.groupMembers)
+                        .ifPresent(
+                                listed -> accessSources.store(ctx.grant(), collection.selection(), everyone, listed));
+            }
+            return outcome;
         });
         try {
             syncActivity(ctx, pass, cancelled);
@@ -1028,6 +1039,9 @@ public class OutlineDocumentSyncService {
         private final Set<String> listed = new HashSet<>();
         // Limit independent comment and revision calls even on an unchanged, very large collection.
         private final Map<Long, Listed> activity = new TreeMap<>();
+        /** One list of a group serves each collection of the pass that names the group. */
+        private final Map<String, Optional<List<String>>> groupMembers = new HashMap<>();
+
         private boolean checkedReader;
         private Optional<String> reader = Optional.empty();
         private int remaining;

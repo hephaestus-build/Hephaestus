@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.work.integrations.outline.item;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference.Noun;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference.Origin;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference.Visible;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline;
@@ -10,6 +11,9 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.time.TimeRange;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.documentation.OutlineReaders;
+import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineCollection;
+import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineCollection.AccessSources;
+import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineCollection.PersonAccessSource;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineCollectionRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineWorkRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineWorkRepository.Comment;
@@ -23,9 +27,13 @@ import de.tum.cit.aet.hephaestus.work.spi.PlaceReader;
 import de.tum.cit.aet.hephaestus.work.spi.SourceActivityReader;
 import de.tum.cit.aet.hephaestus.work.spi.WorkActivityReader;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkSources;
+import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -54,6 +62,10 @@ class OutlineWorkReader implements SourceActivityReader, WorkSources, PlaceReade
     private final OutlineCollectionRepository collections;
     private final OutlineAccess reading;
     private final OutlineShelves shelves;
+    private final Clock clock;
+
+    /** An older list of who can open a collection is not shown: the answer is then that it is not known. */
+    private static final Duration ACCESS_SOURCES_MAX_AGE = Duration.ofDays(7);
 
     /** The order of the rows of one connection, so that the entries of several connections make one page. */
     private static final Comparator<Entry> NEWEST_FIRST = Comparator.comparing(
@@ -82,7 +94,14 @@ class OutlineWorkReader implements SourceActivityReader, WorkSources, PlaceReade
         var top = PlaceReader.key(IntegrationKind.OUTLINE, "workspace", server.connectionId());
         var result = new ArrayList<Place>();
         var read = new ArrayList<Coverage>();
+        var groups = new LinkedHashMap<String, String>();
+        var listed = listed(server, access.reader().now());
         for (var collection : shown) {
+            var accessSources = listed.get(PlaceReader.key(
+                    IntegrationKind.OUTLINE,
+                    "collection",
+                    collection.reference().id()));
+            if (accessSources != null) accessSources.groups().forEach(group -> groups.put(group.id(), group.name()));
             var coverage = new Coverage(null, collection.updatedAt(), collection.complete(), null);
             read.add(coverage);
             result.add(new Place(
@@ -95,10 +114,105 @@ class OutlineWorkReader implements SourceActivityReader, WorkSources, PlaceReade
                     collection.reference(),
                     List.of(origin),
                     coverage,
-                    false));
+                    accessSources != null));
         }
+        // Only a group that a collection of the reader names. Outline shows such a group to who can open the
+        // collection.
+        groups.forEach((id, name) -> result.add(new Place(
+                groupKey(server, id),
+                top,
+                "GROUP",
+                new Visible(
+                        "AVAILABLE",
+                        id,
+                        "docs.group",
+                        origin,
+                        new Noun("group", "groups"),
+                        null,
+                        name,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null),
+                List.of(origin),
+                null,
+                true)));
         result.addFirst(
                 new Place(top, null, "WORKSPACE", origin.tool(null, false), List.of(origin), Coverage.of(read), false));
+        return result;
+    }
+
+    private static String groupKey(Server server, String group) {
+        return PlaceReader.key(IntegrationKind.OUTLINE, "group", server.connectionId(), group);
+    }
+
+    /** By the key of the collection. A collection without a complete list, or with one too old to show, has no entry. */
+    private Map<String, AccessSources> listed(Server server, Instant now) {
+        var oldest = now.minus(ACCESS_SOURCES_MAX_AGE);
+        var listed = new LinkedHashMap<String, AccessSources>();
+        for (OutlineCollection collection :
+                collections.findByWorkspaceIdAndConnectionId(server.workspaceId(), server.connectionId())) {
+            var accessSources = collection.getAccessSources();
+            var listedAt = collection.getAccessSourcesListedAt();
+            if (accessSources != null && listedAt != null && !listedAt.isBefore(oldest))
+                listed.put(PlaceReader.key(IntegrationKind.OUTLINE, "collection", collection.getId()), accessSources);
+        }
+        return listed;
+    }
+
+    @Override
+    public List<Member> members(long workspaceId, Collection<Place> places) {
+        return members(workspaceId, places, null);
+    }
+
+    @Override
+    public List<Member> ownMemberships(long workspaceId, Collection<Place> places, long accountId) {
+        return members(workspaceId, places, accountId);
+    }
+
+    /**
+     * The stored lists name only people who linked their Outline account. Somebody whose link ended since the list has
+     * no account here any more and is left out. The members of a group are the same in each collection that names it.
+     */
+    private List<Member> members(long workspaceId, Collection<Place> places, @Nullable Long only) {
+        var keys = places.stream().map(Place::key).collect(Collectors.toSet());
+        var now = clock.instant();
+        var result = new ArrayList<Member>();
+        for (var server : reading.servers(workspaceId).toList()) {
+            var origin = OutlineAccess.origin(server);
+            var listed = listed(server, now);
+            var accounts = viewers.accounts(
+                    server,
+                    listed.values().stream()
+                            .flatMap(accessSources -> accessSources.people().stream())
+                            .map(PersonAccessSource::subject)
+                            .collect(Collectors.toSet()));
+            var inGroup = new HashSet<List<String>>();
+            listed.forEach((collection, accessSources) -> {
+                for (var entry : accessSources.people()) {
+                    Long account = accounts.get(entry.subject());
+                    if (account == null || (only != null && !only.equals(account))) continue;
+                    var person = new Person(
+                            PlaceReader.key(IntegrationKind.OUTLINE, "account", entry.subject()),
+                            origin.person(entry.subject(), null, null, null),
+                            false,
+                            account);
+                    String group = entry.group() == null ? null : groupKey(server, entry.group());
+                    if (keys.contains(collection))
+                        result.add(new Member(
+                                collection,
+                                person,
+                                entry.permission(),
+                                group == null ? MembershipOrigin.DIRECT : MembershipOrigin.INVITED,
+                                group,
+                                null));
+                    if (group != null && keys.contains(group) && inGroup.add(List.of(group, entry.subject())))
+                        result.add(new Member(group, person, null, MembershipOrigin.DIRECT, null, null));
+                }
+            });
+        }
         return result;
     }
 

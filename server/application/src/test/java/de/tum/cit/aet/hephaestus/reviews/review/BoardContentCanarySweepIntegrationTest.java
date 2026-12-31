@@ -354,6 +354,10 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest {
             Map.entry(W + "/work/gitlab/groups/{id}/members", "People in one group, with their roles."),
             Map.entry(W + "/work/gitlab/memberships", "Groups of people, as the reader sees them."),
             Map.entry(W + "/work/gitlab/projects", "Projects that the reader can open."),
+            Map.entry(W + "/work/outline/collections/{id}/members", "People who can open one collection."),
+            Map.entry(W + "/work/outline/groups", "Groups that the reader sees."),
+            Map.entry(W + "/work/outline/groups/{id}/members", "People in one group."),
+            Map.entry(W + "/work/outline/memberships", "Collections and groups of people, as the reader sees them."),
             Map.entry(W + "/personal-test/echo", "A test controller (testconfig) that echoes the caller's roles."),
             Map.entry(
                     W + "/practice-profile/overview",

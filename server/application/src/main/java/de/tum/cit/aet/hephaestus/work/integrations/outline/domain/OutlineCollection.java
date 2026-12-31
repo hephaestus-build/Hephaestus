@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.integrations.outline.domain;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import de.tum.cit.aet.hephaestus.workspaces.resource.ResourceReaders;
 import jakarta.persistence.Column;
 import jakarta.persistence.Embedded;
@@ -13,13 +14,17 @@ import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import jakarta.persistence.Version;
 import java.time.Instant;
+import java.util.HashSet;
+import java.util.List;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.annotations.UpdateTimestamp;
+import org.hibernate.type.SqlTypes;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -137,6 +142,56 @@ public class OutlineCollection {
     @Setter(AccessLevel.NONE)
     private @Nullable Long readerCredential;
 
+    /**
+     * Why people can open the collection, as Outline listed it at {@link #accessSourcesListedAt}. It explains access and
+     * never grants it. Empty until a complete list, and after each change of the state.
+     */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "access_sources", columnDefinition = "jsonb")
+    @Setter(AccessLevel.NONE)
+    private @Nullable AccessSources accessSources;
+
+    @Column(name = "access_sources_listed_at")
+    @Setter(AccessLevel.NONE)
+    private @Nullable Instant accessSourcesListedAt;
+
+    /** The database checks this shape. Each key is always written, also with the value null. */
+    @JsonInclude(JsonInclude.Include.ALWAYS)
+    public record AccessSources(
+            @Nullable String everyone, List<GroupAccessSource> groups, List<PersonAccessSource> people) {}
+
+    public record GroupAccessSource(String id, String name, String permission) {}
+
+    /** One entry for each way that a person has. A direct permission has no group. */
+    @JsonInclude(JsonInclude.Include.ALWAYS)
+    public record PersonAccessSource(
+            String subject, @Nullable String group, String permission) {}
+
+    /**
+     * Replaces the list, only for the selection that was listed and while it is enabled.
+     *
+     * @throws IllegalArgumentException for a blank subject, a group that the list does not name, or a subject that
+     *     occurs twice for one group
+     */
+    public boolean recordAccessSources(Selection listed, AccessSources accessSources, Instant listedAt) {
+        if (!isEnabled() || !selection().equals(listed)) return false;
+        var groups = new HashSet<String>();
+        for (var group : accessSources.groups()) {
+            if (group.id().isBlank() || !groups.add(group.id()))
+                throw new IllegalArgumentException("A group of an Outline access list is blank or repeated");
+        }
+        var seen = new HashSet<PersonAccessSource>();
+        for (var person : accessSources.people()) {
+            if (person.subject().isBlank()
+                    || (person.group() != null && !groups.contains(person.group()))
+                    || !seen.add(new PersonAccessSource(person.subject(), person.group(), "")))
+                throw new IllegalArgumentException("A person of an Outline access list is invalid or repeated");
+        }
+        this.accessSources = accessSources;
+        this.accessSourcesListedAt = listedAt;
+        return true;
+    }
+
     public boolean confirmReader(Selection observed, String subject, long lifecycle, long credential) {
         if (!isEnabled()
                 || !selection().equals(observed)
@@ -184,7 +239,11 @@ public class OutlineCollection {
     }
 
     public void setState(MirrorState state) {
-        if (this.state != state) withdrawTeamAccess();
+        if (this.state != state) {
+            withdrawTeamAccess();
+            accessSources = null;
+            accessSourcesListedAt = null;
+        }
         this.state = state;
     }
 

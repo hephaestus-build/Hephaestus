@@ -173,7 +173,8 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
                 mirrorWriter,
                 retention,
                 mock(OutlineDocumentEventRecorder.class),
-                mock(OutlineReaderSync.class));
+                mock(OutlineReaderSync.class),
+                mock(OutlineAccessSourceSync.class));
     }
 
     private static OutlineProperties properties(int exportBudget, int cacheMaxSizeMb) {

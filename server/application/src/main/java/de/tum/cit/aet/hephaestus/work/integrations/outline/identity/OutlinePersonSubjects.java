@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Server;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -32,7 +33,11 @@ public class OutlinePersonSubjects {
 
     /** An identity without a team is the same person in each team of its server. */
     public List<At> of(PersonScope person) {
-        Map<String, List<PersonIdentity>> byOrigin = person.identities().stream()
+        return of(person.identities());
+    }
+
+    public List<At> of(Collection<PersonIdentity> identities) {
+        Map<String, List<PersonIdentity>> byOrigin = identities.stream()
                 .flatMap(identity -> origin(identity).map(origin -> Map.entry(origin, identity)).stream())
                 .collect(Collectors.groupingBy(
                         Map.Entry::getKey, Collectors.mapping(Map.Entry::getValue, Collectors.toList())));

@@ -24,6 +24,21 @@ public interface OutlineContent {
 
     Optional<List<Revision>> revisions(Access access, String documentId, Mode mode);
 
+    /**
+     * Who can open a collection beside the permission of everybody: people directly, and groups without their members.
+     * An absent answer was refused or incomplete. It proves no absence.
+     */
+    Optional<CollectionAccess> collectionAccess(Access access, String collectionId, Mode mode);
+
+    /** The subjects of the members of a group. An absent answer was refused or incomplete. */
+    Optional<List<String>> groupMembers(Access access, String groupId, Mode mode);
+
+    record CollectionAccess(List<PersonAccess> people, List<GroupAccess> groups) {}
+
+    record PersonAccess(String subject, String permission) {}
+
+    record GroupAccess(String id, String name, String permission) {}
+
     record Comparison(String before, String after) {
         @Override
         public String toString() {

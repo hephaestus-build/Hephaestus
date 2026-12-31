@@ -116,6 +116,29 @@ class GrantedOutlineContent implements OutlineContent {
     }
 
     @Override
+    public Optional<CollectionAccess> collectionAccess(Access access, String collectionId, Mode mode) {
+        try {
+            return read(
+                    access,
+                    key -> Optional.ofNullable(
+                            client.collectionAccess(access.serverUrl(), key, collectionId, waits(mode))));
+        } catch (OutlineApiException failure) {
+            log.warn("Outline did not list who can open a collection for connectionId={}", access.connectionId());
+            return Optional.empty();
+        }
+    }
+
+    @Override
+    public Optional<List<String>> groupMembers(Access access, String groupId, Mode mode) {
+        try {
+            return read(access, key -> Optional.of(client.groupMembers(access.serverUrl(), key, groupId, waits(mode))));
+        } catch (OutlineApiException failure) {
+            log.warn("Outline did not list the members of a group for connectionId={}", access.connectionId());
+            return Optional.empty();
+        }
+    }
+
+    @Override
     public Deletion collectionDeleted(Access access, String id, Mode mode) {
         try {
             return waits(mode).read(() -> read(access, key -> client.collectionDeleted(access.serverUrl(), key, id)));

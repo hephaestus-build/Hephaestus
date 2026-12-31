@@ -172,7 +172,11 @@ class ConnectionAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
             read(WORKSPACE + "/work/gitlab/groups"),
             read(WORKSPACE + "/work/gitlab/groups/{id}/members"),
             read(WORKSPACE + "/work/gitlab/projects"),
-            new Operation(HttpMethod.GET, WORKSPACE + "/work/gitlab/memberships", "?person=member.1", null));
+            new Operation(HttpMethod.GET, WORKSPACE + "/work/gitlab/memberships", "?person=member.1", null),
+            read(WORKSPACE + "/work/outline/collections/{id}/members"),
+            read(WORKSPACE + "/work/outline/groups"),
+            read(WORKSPACE + "/work/outline/groups/{id}/members"),
+            new Operation(HttpMethod.GET, WORKSPACE + "/work/outline/memberships", "?person=member.1", null));
 
     /** What the page for a new workspace shows before a person signs in. */
     private static final List<Operation> ANYONE = List.of(read("/workspaces/providers"));

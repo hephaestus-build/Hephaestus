@@ -26,6 +26,7 @@ import tools.jackson.databind.ObjectMapper;
     "outline_revision",
     "outline_document",
     "outline_collection",
+    "outline_collection_access_source",
     "outline_document_editor",
     "outline_document_collaborator"
 })
@@ -64,7 +65,8 @@ public class IntegrationOutlinePersonDataCatalog implements PersonDataCatalog.Wo
                         DOCUMENT_OF_PERSON + "t.updated_by_subject=i.subject)",
                         "id,workspace_id,connection_id,document_id,updated_by_subject,updated_by_name,outline_updated_at",
                         "updated_by_subject=NULL,updated_by_name=NULL,version=version+1"),
-                new OutlineCollaboratorPersonDataContributor(jdbc, mapper, subjects));
+                new OutlineCollaboratorPersonDataContributor(jdbc, mapper, subjects),
+                new OutlineAccessSourcePersonData(jdbc, mapper, subjects));
     }
 
     // A document is the team's work: an erasure takes the person off it and leaves its title and body readable.

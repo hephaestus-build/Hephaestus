@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1798560698824-43" author="hephaestus">
+        <comment>Why somebody can open an Outline collection, as Outline says it. It explains access and never grants it. It stays empty until the next sync of the collection.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+ALTER TABLE public.outline_collection
+    ADD COLUMN access_sources jsonb,
+    ADD COLUMN access_sources_listed_at timestamp(6) with time zone,
+    ADD CONSTRAINT ck_outline_collection_access_sources_listed
+        CHECK ((access_sources IS NULL) = (access_sources_listed_at IS NULL)),
+    ADD CONSTRAINT ck_outline_collection_access_sources CHECK (access_sources IS NULL OR (
+        jsonb_typeof(access_sources) = 'object'
+        AND access_sources ?& ARRAY['everyone', 'groups', 'people']
+        AND access_sources - ARRAY['everyone', 'groups', 'people'] = '{}'::jsonb
+        AND jsonb_typeof(access_sources -> 'everyone') IN ('string', 'null')
+        AND jsonb_typeof(access_sources -> 'groups') = 'array'
+        AND jsonb_typeof(access_sources -> 'people') = 'array'
+        AND NOT jsonb_path_exists(access_sources, 'strict $.groups[*] ? (@.type() != "object")')
+        AND NOT jsonb_path_exists(access_sources, 'strict $.people[*] ? (@.type() != "object")')
+        AND NOT jsonb_path_exists(access_sources, 'lax $.groups[*] ? (!(exists(@.id ? (@.type() == "string"))
+            && exists(@.name ? (@.type() == "string")) && exists(@.permission ? (@.type() == "string"))))')
+        AND NOT jsonb_path_exists(access_sources, 'lax $.people[*] ? (!(exists(@.subject ? (@.type() == "string"))
+            && exists(@.group ? (@.type() == "string" || @.type() == "null"))
+            && exists(@.permission ? (@.type() == "string"))))')
+        AND NOT jsonb_path_exists(access_sources,
+            'strict $.groups[*].keyvalue() ? (@.value.type() == "array" || @.value.type() == "object")')
+        AND NOT jsonb_path_exists(access_sources,
+            'strict $.people[*].keyvalue() ? (@.value.type() == "array" || @.value.type() == "object")')
+        AND NOT jsonb_path_exists(access_sources,
+            'lax $.groups[*].keyvalue() ? (@.key != "id" && @.key != "name" && @.key != "permission")')
+        AND NOT jsonb_path_exists(access_sources,
+            'lax $.people[*].keyvalue() ? (@.key != "subject" && @.key != "group" && @.key != "permission")')));
+        ]]></sql>
+        <rollback>
+            <sql>
+ALTER TABLE public.outline_collection
+    DROP COLUMN access_sources_listed_at,
+    DROP COLUMN access_sources;
+            </sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

@@ -707,6 +707,7 @@ class CascadeTableTest extends BaseUnitTest {
             "organization",
             "organization_membership",
             "outline_collection",
+            "outline_collection_access_source",
             "outline_comment",
             "outline_comment_resolver",
             "outline_revision",

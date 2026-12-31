@@ -52,6 +52,7 @@ MENTOR slack_participant_consent
 ACCOUNTS identity_restriction
 WORK organization
 WORK outline_collection
+WORK outline_collection_access_source
 WORK repository
 REVIEWS review_occasion
 MENTOR slack_monitored_channel

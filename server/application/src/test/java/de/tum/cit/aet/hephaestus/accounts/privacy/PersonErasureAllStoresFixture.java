@@ -1314,6 +1314,15 @@ final class PersonErasureAllStoresFixture {
                 "ENABLED",
                 "reader_subject",
                 subject,
+                "access_sources",
+                """
+                {"everyone":null,"groups":[{"id":"group","name":"Team","permission":"read"}],"people":[
+                  {"subject":"%s","group":null,"permission":"read_write"},
+                  {"subject":"%s","group":"group","permission":"read"},
+                  {"subject":"peer","group":"group","permission":"read"}]}
+                """.formatted(subject, subject),
+                "access_sources_listed_at",
+                Timestamp.from(Instant.parse(at)),
                 "sync_status",
                 "COMPLETE");
         row(
@@ -1592,8 +1601,13 @@ final class PersonErasureAllStoresFixture {
                         assertThat(data.path(link).isNull()).as(link).isTrue();
                     }
                 }
-                if (row.table().equals("outline_collection"))
+                if (row.table().equals("outline_collection")) {
                     assertThat(data.path("reader_subject").isNull()).isTrue();
+                    // Both entries of the person are gone, the direct one and the one of the group. The peer stays.
+                    assertThat(data.path("access_sources").path("people"))
+                            .extracting(entry -> entry.path("subject").asString())
+                            .containsExactly("peer");
+                }
                 if (row.table().equals("outline_document")) {
                     var comment = data.path("outline_comments").path("entries").path("comment");
                     assertThat(comment.path("id").asString()).isEqualTo("comment");
