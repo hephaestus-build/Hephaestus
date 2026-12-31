@@ -2,11 +2,13 @@ package de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest;
 
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.util.List;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 /** The reviewers of merge requests. A caller proves its connection before it asks. */
 @WorkspaceAgnostic(
         "Merge requests are shared by the workspaces of one GitLab server; a caller proves its connection first")
 public interface ReviewerRepository extends JpaRepository<Reviewer, Reviewer.Id> {
+    @EntityGraph(attributePaths = "user")
     List<Reviewer> findByMergeRequest_Id(long mergeRequestId);
 }

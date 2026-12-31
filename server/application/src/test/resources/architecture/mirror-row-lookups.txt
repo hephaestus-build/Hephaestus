@@ -22,11 +22,6 @@ work.integrations.github.GitHubStoredChange$Discussion#reviews -> PullRequestRev
 work.integrations.github.GitHubStoredChange$Work#closing -> PullRequestRepository#findClosingIssuesById | HELD the admitted change names the pull request
 work.integrations.github.GitHubStoredChange$Work#numbered -> IssueRepository#findAllByRepositoryIdAndNumberIn | CHECKED the admitted change names the repository, and the reader keeps only work that its workspace admits
 work.integrations.github.GitHubStoredChange$Work#numbered -> PullRequestRepository#findNamedChanges | CHECKED the admitted change names the repository, and the reader keeps only work that its workspace admits
-work.integrations.gitlab.GitLabChanges#read -> PullRequestRepository#findById | HELD the origin query over the workspace returned the merge request
-work.integrations.gitlab.GitLabStoredChange$Discussion#comments -> IssueCommentRepository#findRecentByIssueIdWithAuthor | HELD the admitted change names the pull request
-work.integrations.gitlab.GitLabStoredChange$Discussion#lineComments -> PullRequestReviewCommentRepository#findRecentWithContextByPullRequestId | HELD the admitted change names the pull request
-work.integrations.gitlab.GitLabStoredChange$Discussion#reviews -> PullRequestReviewRepository#findRecentByPullRequestIdWithAuthor | HELD the admitted change names the pull request
-work.integrations.gitlab.GitLabStoredChange$Work#numbered -> IssueRepository#findAllByRepositoryIdAndNumberIn | CHECKED the admitted change names the repository, and the reader keeps only work that its workspace admits
 work.integrations.github.GitHubCaptureAccess#admit -> RepositoryRepository#findById | CHECKED the reader grant binds the repository id to this workspace and connection
 work.integrations.scm.CommentErasure#erase -> ScmItemSourceQuery#commentItems | NO_REQUEST the provider deletion event names the repository and native comment
 work.scm.domain.capture.GeneralReviewCommentContentSource#capture -> PullRequestRepository#findById | HELD the capture holds an item of the workspace that the source access admitted

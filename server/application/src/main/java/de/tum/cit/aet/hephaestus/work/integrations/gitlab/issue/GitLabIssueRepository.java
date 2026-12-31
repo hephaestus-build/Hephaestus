@@ -25,6 +25,9 @@ public interface GitLabIssueRepository extends JpaRepository<GitLabIssue, Long> 
     /** The issue that has the number now. A deleted one frees its number. */
     Optional<GitLabIssue> findByProject_IdAndIidAndDeletedAtIsNull(long projectId, int iid);
 
+    @EntityGraph(attributePaths = {"author", "labels"})
+    List<GitLabIssue> findByProject_IdAndIidInAndDeletedAtIsNull(long projectId, Collection<Integer> iids);
+
     @EntityGraph(attributePaths = "project")
     Optional<GitLabIssue> findWithProjectById(long id);
 

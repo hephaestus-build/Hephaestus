@@ -6,6 +6,8 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabActivity.Merge;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.MergeRequest;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.MergeRequestRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.scm.ChangeDiscussion;
 import de.tum.cit.aet.hephaestus.work.integrations.scm.LinkedIssues;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.LinkedWorkItemContentSource;
@@ -14,10 +16,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.capture.RepositoryTreeContentSo
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemSourceAccess;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.CheckState;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.HeadCheckRuns;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
@@ -43,7 +42,7 @@ class GitLabChanges {
     /** A manual job waits for a person, not for the pipeline, so its state is a result. */
     private static final Set<String> ENDED = Set.of("SUCCESS", "FAILED", "CANCELED", "SKIPPED", "MANUAL");
 
-    private final PullRequestRepository pulls;
+    private final MergeRequestRepository mergeRequests;
     private final GitLabStoredChange stored;
     private final ChangeDiscussion discussions;
     private final LinkedIssues linked;
@@ -67,8 +66,8 @@ class GitLabChanges {
             SourceUsePurpose purpose,
             boolean issues,
             boolean code) {
-        var pull = pulls.findById(source).orElse(null);
-        if (pull == null) return Optional.empty();
+        var mergeRequest = mergeRequests.findWithProjectById(source).orElse(null);
+        if (mergeRequest == null) return Optional.empty();
         boolean review = purpose == SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW;
         var pinned = pin(item, revision);
         var authors = pinned != null
@@ -81,13 +80,13 @@ class GitLabChanges {
                 ? changeAuthors(pinned)
                 : null;
         return Optional.of(new Merge(
-                discussions.read(item, stored.discussion(pull), provider, purpose),
+                discussions.read(item, stored.discussion(mergeRequest), provider, purpose),
                 code && catalog.isSourceUsePermitted(PullRequestContentSource.CHECKS, purpose)
-                        ? checks(pull, provider.serverUrl())
+                        ? checks(mergeRequest, provider.serverUrl())
                         : null,
                 authors,
                 pinned != null && catalog.isSourceUsePermitted(LinkedWorkItemContentSource.KIND, purpose)
-                        ? linked.read(pinned, stored.work(pull), provider, purpose, issues, authors != null)
+                        ? linked.read(pinned, stored.work(mergeRequest), provider, purpose, issues, authors != null)
                         : null));
     }
 
@@ -108,13 +107,13 @@ class GitLabChanges {
     }
 
     /** GitLab can still show the pipeline of an earlier commit as the head pipeline. That one says nothing here. */
-    static @Nullable HeadCheckRuns checks(PullRequest pull, String origin) {
-        var head = pull.getHeadRefOid();
-        var observed = pull.getHeadCheckObservedAt();
+    static @Nullable HeadCheckRuns checks(MergeRequest mergeRequest, String origin) {
+        var head = mergeRequest.getHeadSha();
+        var observed = mergeRequest.getHeadPipelineObservedAt();
         if (head == null || observed == null) return null;
-        var pipeline = pull.getHeadPipelineDetails();
+        var pipeline = mergeRequest.getHeadPipeline();
         if (pipeline == null || !head.equals(pipeline.sha()))
-            return head.equals(pull.getHeadCheckSha()) && pull.getHeadCheckState() == CheckState.NO_PIPELINE
+            return head.equals(mergeRequest.getHeadPipelineSha()) && mergeRequest.getHeadPipelineStatus() == null
                     ? new HeadCheckRuns(head, List.of(), true, observed, null)
                     : null;
         var runs = pipeline.jobs().stream()

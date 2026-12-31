@@ -6,9 +6,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.work.spi.StoppedRepositories;
 import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspaceBoundPurge;
 import java.util.List;
-import java.util.UUID;
 import lombok.RequiredArgsConstructor;
-import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -33,27 +31,6 @@ class WorkspaceStoppedRepositories implements StoppedRepositories, WorkspaceBoun
         return repositories.findStopped(workspaceId, provider(type, serverUrl), connectionId).stream()
                 .map(row -> new Stop(row.nativeId(), row.receipt()))
                 .toList();
-    }
-
-    @Override
-    public void stop(
-            long workspaceId,
-            long connectionId,
-            IdentityProviderType type,
-            String serverUrl,
-            long nativeId,
-            @Nullable UUID receipt) {
-        owners.ofWorkspaceJob(workspaceId);
-        repositories.stop(workspaceId, provider(type, serverUrl), connectionId, nativeId, receipt);
-    }
-
-    @Override
-    public void include(
-            long workspaceId, long connectionId, IdentityProviderType type, String serverUrl, long nativeId) {
-        owners.ofWorkspaceJob(workspaceId);
-        long providerId = provider(type, serverUrl);
-        repositories.include(workspaceId, providerId, connectionId, nativeId);
-        repositories.overrideUnassigned(workspaceId, providerId, connectionId, nativeId);
     }
 
     /** The purge keeps the row of the workspace, so no foreign key removes its stops. */

@@ -25,6 +25,22 @@ public interface NoteRepository extends JpaRepository<Note, Long> {
     /** The note that started the discussion, as far as it is stored. */
     Optional<Note> findFirstByDiscussion_IdOrderByCreatedAtAscNativeIdAsc(long discussionId);
 
+    /** The notes on the changes of a merge request, oldest first. */
+    @Query("""
+            SELECT n FROM Note n LEFT JOIN FETCH n.author LEFT JOIN FETCH n.discussion
+            WHERE n.mergeRequest.id = :mergeRequestId AND (n.newPath IS NOT NULL OR n.oldPath IS NOT NULL)
+            ORDER BY n.createdAt, n.nativeId
+            """)
+    List<Note> findOnChanges(@Param("mergeRequestId") long mergeRequestId);
+
+    /** The notes on the merge request itself, oldest first. */
+    @Query("""
+            SELECT n FROM Note n LEFT JOIN FETCH n.author
+            WHERE n.mergeRequest.id = :mergeRequestId AND n.newPath IS NULL AND n.oldPath IS NULL
+            ORDER BY n.createdAt, n.nativeId
+            """)
+    List<Note> findOnWhole(@Param("mergeRequestId") long mergeRequestId);
+
     /** Leaves a note as its author's erasure does. The database takes the author and the words with the mark. */
     @Modifying(flushAutomatically = true)
     @Query(

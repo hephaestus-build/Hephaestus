@@ -71,9 +71,9 @@ public class ChangeDiscussion {
             @Nullable String body,
             boolean erased) {}
 
-    /** @param id the source id of its item */
+    /** @param id the source id of its item, or null for a decision that the tool keeps only on the change */
     public record StoredReview(
-            long id, Words words, @Nullable String commit, ReviewState state, boolean dismissed) {}
+            @Nullable Long id, Words words, @Nullable String commit, ReviewState state, boolean dismissed) {}
 
     /** @param answers the comment on the same change that it answers */
     public record StoredLineComment(
@@ -228,18 +228,22 @@ public class ChangeDiscussion {
                     item,
                     ScmItemEvents.PULL_REQUEST_REVIEW,
                     item.itemId(),
-                    recent.stream().map(StoredReview::id).toList(),
+                    recent.stream()
+                            .map(StoredReview::id)
+                            .flatMap(Stream::ofNullable)
+                            .toList(),
                     purpose);
             int leftOut = 0;
             int unchecked = 0;
             for (var review : recent) {
                 if (posted.reviews().contains(review.words().nativeId())
                         || ReviewCommand.matches(review.words().body())) continue;
-                var target = admitted.get(review.id());
+                // The caller admitted the change, and a decision without an item is a part of it.
+                var target = review.id() == null ? item : admitted.get(review.id());
                 Decision value = target == null ? null : decision(review, provider);
                 if (target != null && value != null) {
                     decisions.add(value);
-                    related.add(target.itemId());
+                    if (review.id() != null) related.add(target.itemId());
                 } else if (decides(review)) {
                     if (target == null) unchecked++;
                     else leftOut++;

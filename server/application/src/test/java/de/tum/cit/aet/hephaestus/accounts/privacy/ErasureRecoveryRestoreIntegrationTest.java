@@ -113,8 +113,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
-import de.tum.cit.aet.hephaestus.work.spi.StoppedRepositories;
-import de.tum.cit.aet.hephaestus.work.spi.StoppedRepositories.Stop;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJob;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobRepository;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobTrigger;
@@ -1816,9 +1814,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
             assertThat(items.find(workspaceId, item).orElseThrow().removed()).isTrue();
             assertThat(gitLabStops(restored).excludes(project.getNativeId())).isTrue();
             assertThat(items.find(workspaceId, kept).orElseThrow().removed()).isFalse();
-            assertThat(beans.getBean(StoppedRepositories.class)
-                            .stopped(workspaceId, peer, IdentityProviderType.GITLAB, GITLAB_URL))
-                    .isEmpty();
+            assertThat(stoppedProjects(workspaceId, peer)).isEmpty();
         }
     }
 
@@ -1869,14 +1865,13 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         assertThat(completionValue(events, "person_data.recovery.repository_stops.skipped"))
                 .isEqualTo(0);
         assertThat(stops.find(workspaceId)).as("the workspace is disconnected").isEmpty();
-        var stopped = beans.getBean(StoppedRepositories.class);
-        assertThat(stopped.stopped(workspaceId, connectionId, IdentityProviderType.GITLAB, GITLAB_URL))
+        assertThat(stoppedProjects(workspaceId, connectionId))
                 .as("the project stays stopped on its server, so a later connection does not follow it")
-                .containsExactly(new Stop(nativeId, null));
+                .containsExactly(Map.of("native_id", nativeId, "spent", true));
         // The same manifest is safe after a restart.
         recover(manifest);
-        assertThat(stopped.stopped(workspaceId, connectionId, IdentityProviderType.GITLAB, GITLAB_URL))
-                .containsExactly(new Stop(nativeId, null));
+        assertThat(stoppedProjects(workspaceId, connectionId))
+                .containsExactly(Map.of("native_id", nativeId, "spent", true));
     }
 
     /** Row 29, a fact of an earlier release names no connection, and a disconnect leaves none that is active. */
@@ -3431,6 +3426,18 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                 Long.class,
                 workspace.getId(),
                 threadTs));
+    }
+
+    /** Also of a connection that ended, which no reader of the application asks for. */
+    private List<Map<String, Object>> stoppedProjects(long workspaceId, long connectionId) {
+        return PostgreSQLTestContainer.ownerJdbc()
+                .queryForList(
+                        """
+                        SELECT native_id,receipt IS NULL AS spent FROM gitlab.stopped_project
+                        WHERE workspace_id=? AND connection_id=? AND NOT included
+                        """,
+                        workspaceId,
+                        connectionId);
     }
 
     private ActiveGitLabStops.StoppedProjects gitLabStops(Workspace gitLabWorkspace) {

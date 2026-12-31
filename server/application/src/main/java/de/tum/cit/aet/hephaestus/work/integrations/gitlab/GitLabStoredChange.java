@@ -2,6 +2,16 @@ package de.tum.cit.aet.hephaestus.work.integrations.gitlab;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.discussion.Note;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.discussion.NoteRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssue;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssueRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.label.GitLabLabel;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.Approval;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.ApprovalRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.MergeRequest;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.Reviewer;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.ReviewerRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.scm.ChangeDiscussion;
 import de.tum.cit.aet.hephaestus.work.integrations.scm.ChangeDiscussion.Position;
 import de.tum.cit.aet.hephaestus.work.integrations.scm.ChangeDiscussion.ReviewState;
@@ -16,181 +26,196 @@ import de.tum.cit.aet.hephaestus.work.integrations.scm.LinkedIssues.NamedIssue;
 import de.tum.cit.aet.hephaestus.work.integrations.scm.LinkedIssues.State;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmDiscussionSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueCommentRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.label.Label;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReview;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReviewRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewcomment.PullRequestReviewComment;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewcomment.PullRequestReviewCommentRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
+import java.time.Instant;
 import java.util.Collection;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Component;
 
-/** The stored rows of a merge request, as the readers of changes take them. */
+/** GitLab's own rows of a merge request, as the readers of changes take them. */
 @Component
 @ConditionalOnServerRole
 @ConditionalOnProperty(name = "hephaestus.integration.gitlab.enabled", havingValue = "true")
 @RequiredArgsConstructor
 class GitLabStoredChange {
-    private final IssueRepository issues;
-    private final PullRequestReviewRepository reviews;
-    private final PullRequestReviewCommentRepository lineComments;
-    private final IssueCommentRepository comments;
+    private static final Comparator<StoredReview> OLDEST_FIRST = Comparator.comparing(
+                    (StoredReview review) -> review.words().at(), Comparator.nullsFirst(Comparator.naturalOrder()))
+            .thenComparing(review -> review.words().nativeId())
+            .thenComparing(StoredReview::state);
 
-    ChangeDiscussion.Stored discussion(PullRequest pull) {
-        return new Discussion(pull);
+    private final GitLabIssueRepository issues;
+    private final ApprovalRepository approvals;
+    private final ReviewerRepository reviewers;
+    private final NoteRepository notes;
+
+    ChangeDiscussion.Stored discussion(MergeRequest mergeRequest) {
+        return new Discussion(mergeRequest);
     }
 
-    LinkedIssues.Stored work(PullRequest pull) {
-        return new Work(pull);
+    LinkedIssues.Stored work(MergeRequest mergeRequest) {
+        return new Work(mergeRequest);
     }
 
-    static StoredReview review(PullRequestReview review) {
+    private static StoredReview approval(Approval approval) {
         return new StoredReview(
-                review.getId(),
-                new Words(
-                        review.getNativeId(),
-                        review.getAuthor(),
-                        review.getSubmittedAt(),
-                        null,
-                        review.getBody(),
-                        review.isAuthoredTextErased()),
-                review.getCommitId(),
-                ReviewState.valueOf(review.getState().name()),
-                review.isDismissed());
+                approval.getId(),
+                decision(approval.getUser(), approval.getApprovedAt()),
+                null,
+                ReviewState.APPROVED,
+                approval.getWithdrawnAt() != null);
     }
 
-    static StoredLineComment lineComment(PullRequestReviewComment comment) {
-        var thread = comment.getThread();
-        var parent = comment.getInReplyTo();
+    /** A request for changes has no item of its own: GitLab keeps it only on the reviewer. */
+    private static StoredReview requestedChanges(Reviewer reviewer) {
+        return new StoredReview(
+                null,
+                decision(reviewer.getUser(), reviewer.getStateChangedAt()),
+                null,
+                ReviewState.CHANGES_REQUESTED,
+                false);
+    }
+
+    /** GitLab gives a decision no id. The person tells it from the others of the merge request. */
+    private static Words decision(User person, @Nullable Instant at) {
+        return new Words(person.getNativeId(), person, at, null, null, false);
+    }
+
+    private static Words words(Note note) {
+        return new Words(
+                note.getNativeId(),
+                note.getAuthor(),
+                note.getCreatedAt(),
+                note.getUpdatedAt(),
+                note.getBody(),
+                note.isAuthoredTextErased());
+    }
+
+    /** @param started the note that started the discussion */
+    private static StoredLineComment lineComment(Note note, Note started) {
+        var discussion = note.getDiscussion();
         return new StoredLineComment(
-                new Words(
-                        comment.getNativeId(),
-                        comment.getAuthor(),
-                        comment.getCreatedAt(),
-                        comment.getUpdatedAt(),
-                        comment.getBody(),
-                        comment.isAuthoredTextErased()),
-                thread == null ? null : thread.getNodeId(),
-                thread == null ? null : ThreadState.valueOf(thread.getState().name()),
-                comment.getOutdated(),
-                position(comment),
-                parent != null
-                                && Objects.equals(comment.getPullRequest(), parent.getPullRequest())
-                                && parent.getProviderId().equals(comment.getProviderId())
-                        ? parent.getNativeId()
-                        : null);
+                words(note),
+                discussion == null ? null : discussion.getNativeId(),
+                discussion == null
+                        ? null
+                        : Boolean.TRUE.equals(discussion.getResolved()) ? ThreadState.RESOLVED : ThreadState.UNRESOLVED,
+                note.getLine() == null,
+                position(note),
+                started.equals(note) ? null : started.getNativeId());
     }
 
-    private static @Nullable Position position(PullRequestReviewComment comment) {
-        return Position.of(
-                comment.getPath(),
-                comment.getCommitId(),
-                comment.getStartLine(),
-                comment.getLine(),
-                side(comment.getStartSide()),
-                side(comment.getSide()));
+    static @Nullable Position position(Note note) {
+        var path = note.getPath();
+        var line = note.getLine();
+        if (path == null || line == null) return null;
+        var side = note.getNewLine() != null ? Side.RIGHT : Side.LEFT;
+        // The two sides count their lines apart, so a range from one to the other has no first line on this side.
+        Integer start = null;
+        if (note.getLineRange() != null
+                && note.getLineRange().get("start") instanceof Map<?, ?> first
+                && first.get(side == Side.RIGHT ? "new_line" : "old_line") instanceof Number number
+                && number.intValue() != line) start = number.intValue();
+        return Position.of(path, note.getCommitSha(), start, line, side, side);
     }
 
-    private static @Nullable Side side(PullRequestReviewComment.@Nullable Side side) {
-        return side == null ? null : Side.valueOf(side.name());
-    }
-
-    private static NamedIssue issue(Issue issue) {
+    private static NamedIssue issue(GitLabIssue issue) {
         return new NamedIssue(
                 issue.getId(),
-                issue.getNumber(),
+                issue.getIid(),
                 issue.getAuthor(),
                 issue.isAuthoredTextErased(),
-                issue.getTitle(),
-                issue.getBody(),
-                issue.isOpen() ? State.OPEN : State.CLOSED,
+                // An issue that waits for its first read has no item, so a reader gets only its number.
+                Objects.requireNonNullElse(issue.getTitle(), ""),
+                issue.getDescription(),
+                issue.getState() == GitLabIssue.State.CLOSED ? State.CLOSED : State.OPEN,
                 issue.getCreatedAt(),
                 issue.getClosedAt(),
-                issue.getHtmlUrl(),
-                issue.getLabels().stream().map(Label::getName).sorted().toList());
+                issue.getWebUrl(),
+                issue.getLabels().stream().map(GitLabLabel::getName).sorted().toList());
     }
 
     @RequiredArgsConstructor
     private final class Discussion implements ChangeDiscussion.Stored {
-        private final PullRequest pull;
+        private final MergeRequest mergeRequest;
 
         @Override
         public long changeId() {
-            return pull.getId();
+            return mergeRequest.getId();
         }
 
         @Override
         public @Nullable String limitation() {
+            var unstored = mergeRequest.getDiscussionsUnstoredNotes();
             return ScmDiscussionSource.limitation(
-                    IntegrationKind.GITLAB, pull.getDiscussionReadWhole(), pull.getDiscussionUnstoredNotes());
+                    IntegrationKind.GITLAB,
+                    mergeRequest.getDiscussionsReadWhole(),
+                    unstored == null ? null : Issue.UnstoredNotes.valueOf(unstored.name()));
         }
 
         @Override
         public List<StoredReview> reviews() {
-            // The row of an erased reviewer is used again, so nobody can say whose decision it was.
-            return reviews
-                    .findRecentByPullRequestIdWithAuthor(
-                            pull.getId(), true, Set.of(PullRequestReview.State.PENDING), Pageable.unpaged())
-                    .reversed()
-                    .stream()
-                    .filter(review -> review.getAuthor() != null)
-                    .map(GitLabStoredChange::review)
+            return Stream.concat(
+                            approvals.findByMergeRequest_Id(mergeRequest.getId()).stream()
+                                    .map(GitLabStoredChange::approval),
+                            reviewers.findByMergeRequest_Id(mergeRequest.getId()).stream()
+                                    .filter(reviewer -> reviewer.getState() == Reviewer.State.REQUESTED_CHANGES)
+                                    .map(GitLabStoredChange::requestedChanges))
+                    .sorted(OLDEST_FIRST)
                     .toList();
         }
 
         @Override
         public List<StoredLineComment> lineComments() {
-            return lineComments
-                    .findRecentWithContextByPullRequestId(
-                            pull.getId(), IntegrationKind.GITLAB.name(), Pageable.unpaged())
-                    .reversed()
-                    .stream()
-                    .filter(comment -> comment.getThread() == null
-                            || pull.equals(comment.getThread().getPullRequest()))
-                    .map(GitLabStoredChange::lineComment)
+            Map<Long, Note> started = new HashMap<>();
+            return notes.findOnChanges(mergeRequest.getId()).stream()
+                    .map(note -> {
+                        var discussion = note.getDiscussion();
+                        return lineComment(
+                                note,
+                                discussion == null ? note : started.computeIfAbsent(discussion.getId(), _ -> note));
+                    })
                     .toList();
         }
 
         @Override
         public List<Words> comments() {
-            return comments.findRecentByIssueIdWithAuthor(pull.getId(), Pageable.unpaged()).reversed().stream()
-                    .map(comment -> new Words(
-                            comment.getNativeId(),
-                            comment.getAuthor(),
-                            comment.getCreatedAt(),
-                            comment.getUpdatedAt(),
-                            comment.getBody(),
-                            comment.isAuthoredTextErased()))
+            return notes.findOnWhole(mergeRequest.getId()).stream()
+                    .map(GitLabStoredChange::words)
                     .toList();
         }
     }
 
     @RequiredArgsConstructor
     private final class Work implements LinkedIssues.Stored {
-        private final PullRequest pull;
+        private final MergeRequest mergeRequest;
 
         @Override
         public List<NamedIssue> closing() {
-            return pull.getClosingIssues().stream()
+            return mergeRequest.getClosingIssues().stream()
                     .filter(issue -> issue.getDeletedAt() == null
-                            && Objects.equals(pull.requireRepository(), issue.getRepository()))
+                            && mergeRequest
+                                    .getProject()
+                                    .getId()
+                                    .equals(issue.getProject().getId()))
                     .map(GitLabStoredChange::issue)
                     .toList();
         }
 
+        /** Issues and merge requests have separate numbers in GitLab. */
         @Override
         public List<Named> numbered(Collection<Integer> numbers) {
-            long repository = pull.requireRepository().getId();
-            return issues.findAllByRepositoryIdAndNumberIn(repository, numbers, false).stream()
+            return issues
+                    .findByProject_IdAndIidInAndDeletedAtIsNull(
+                            mergeRequest.getProject().getId(), numbers)
+                    .stream()
                     .<Named>map(GitLabStoredChange::issue)
                     .toList();
         }

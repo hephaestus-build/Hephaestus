@@ -29,6 +29,8 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations.Section;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations.Tree;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureContribution;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.MergeRequest;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.MergeRequestRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.scm.ChangeDiscussion;
 import de.tum.cit.aet.hephaestus.work.integrations.scm.ChangeSections;
 import de.tum.cit.aet.hephaestus.work.integrations.scm.CommentErasure;
@@ -40,10 +42,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemQueryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemSourceAccess;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.CheckState;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.HeadPipelineDetails;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.work.spi.ItemLabel;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
@@ -78,7 +77,7 @@ class GitLabSourceReaderTest extends BaseUnitTest {
     private final Removals removals = mock(Removals.class);
     private final ScmItemService items = mock(ScmItemService.class);
     private final ScmItemAccess rows = mock(ScmItemAccess.class);
-    private final PullRequestRepository pulls = mock(PullRequestRepository.class);
+    private final MergeRequestRepository mergeRequests = mock(MergeRequestRepository.class);
     private final ChangeDiscussion discussions = mock(ChangeDiscussion.class);
     private final LinkedIssues linked = mock(LinkedIssues.class);
     private final ClasspathSourceCatalogRegistry catalog = mock(ClasspathSourceCatalogRegistry.class);
@@ -96,7 +95,7 @@ class GitLabSourceReaderTest extends BaseUnitTest {
             rows,
             Clock.fixed(NOW, ZoneOffset.UTC),
             new GitLabChanges(
-                    pulls, mock(GitLabStoredChange.class), discussions, linked, items, permissions, catalog, mapper));
+                    mergeRequests, mock(GitLabStoredChange.class), discussions, linked, items, permissions, catalog, mapper));
     private final GitLabSourceReader reader =
             new GitLabSourceReader(activity, items, new ChangeSections(items, mapper), mapper);
 
@@ -144,7 +143,7 @@ class GitLabSourceReaderTest extends BaseUnitTest {
         var sam = new People.AccountView(10, Account.Status.ACTIVE, "Sam", AiChoice.CLOUD, NOW, true);
         when(people.find(10)).thenReturn(Optional.of(sam));
         when(people.findAll(Set.of(10L))).thenReturn(Map.of(10L, sam));
-        when(pulls.findById(3L)).thenReturn(Optional.of(new PullRequest()));
+        when(mergeRequests.findWithProjectById(3L)).thenReturn(Optional.of(new MergeRequest()));
         when(discussions.read(any(), any(), any(), any())).thenReturn(ChangeDiscussion.Said.NOTHING);
         when(items.currentVersion(ITEM)).thenReturn(Optional.of(version));
         assertThat(reader.authorize(ACCESS, ITEM, "old")).isEmpty();
@@ -237,10 +236,10 @@ class GitLabSourceReaderTest extends BaseUnitTest {
         when(facts.getHeadRefOid()).thenReturn(head);
         when(facts.getTitle()).thenReturn("A title");
         when(rows.work(ITEM.kind(), 3)).thenReturn(Optional.of(facts));
-        var pull = new PullRequest();
-        pull.setHeadRefOid(head);
-        pull.observeHeadChecks(head, CheckState.PENDING, true, NOW);
-        pull.setHeadPipelineDetails(new HeadPipelineDetails(
+        var mergeRequest = new MergeRequest();
+        mergeRequest.setHeadSha(head);
+        mergeRequest.observeHeadPipeline(head, "running", NOW);
+        mergeRequest.setHeadPipeline(new HeadPipelineDetails(
                 head,
                 "/acme/service/-/pipelines/1",
                 List.of(
@@ -248,7 +247,7 @@ class GitLabSourceReaderTest extends BaseUnitTest {
                         new HeadPipelineDetails.Job("e2e", "test", "RUNNING", NOW, null, null)),
                 true,
                 null));
-        when(pulls.findById(3L)).thenReturn(Optional.of(pull));
+        when(mergeRequests.findWithProjectById(3L)).thenReturn(Optional.of(mergeRequest));
         var comment = new ChangeDiscussion.Comment(9, "kim", NOW, null, "Please add a test.", writer);
         var gap = "Internal notes that Hephaestus may not read";
         when(discussions.read(any(), any(), any(), any()))
@@ -349,14 +348,14 @@ class GitLabSourceReaderTest extends BaseUnitTest {
 
     @Test
     void doesNotCallThePipelineOfAnEarlierCommitTheChecksOfTheHead() {
-        var pull = new PullRequest();
-        pull.setHeadRefOid("b".repeat(40));
-        pull.observeHeadChecks("a".repeat(40), CheckState.SUCCESS, true, NOW);
-        pull.setHeadPipelineDetails(new HeadPipelineDetails("a".repeat(40), "/p", List.of(), true, null));
-        assertThat(GitLabChanges.checks(pull, HOST)).isNull();
-        pull.observeHeadChecks("b".repeat(40), CheckState.NO_PIPELINE, true, NOW.plusSeconds(1));
-        pull.setHeadPipelineDetails(null);
-        var none = GitLabChanges.checks(pull, HOST);
+        var mergeRequest = new MergeRequest();
+        mergeRequest.setHeadSha("b".repeat(40));
+        mergeRequest.observeHeadPipeline("a".repeat(40), "success", NOW);
+        mergeRequest.setHeadPipeline(new HeadPipelineDetails("a".repeat(40), "/p", List.of(), true, null));
+        assertThat(GitLabChanges.checks(mergeRequest, HOST)).isNull();
+        mergeRequest.observeHeadPipeline("b".repeat(40), null, NOW.plusSeconds(1));
+        mergeRequest.setHeadPipeline(null);
+        var none = GitLabChanges.checks(mergeRequest, HOST);
         assertThat(none).isNotNull();
         assertThat(none.complete()).isTrue();
     }

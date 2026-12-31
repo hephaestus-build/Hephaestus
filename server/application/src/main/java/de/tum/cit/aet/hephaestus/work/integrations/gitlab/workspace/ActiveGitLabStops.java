@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
@@ -9,8 +8,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmReadTarget;
-import de.tum.cit.aet.hephaestus.work.spi.StoppedRepositories;
-import de.tum.cit.aet.hephaestus.work.spi.StoppedRepositories.Stop;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -31,7 +28,7 @@ public class ActiveGitLabStops {
     private final ConnectionLocks locks;
     private final ActiveConnections sources;
     private final RecordedConnections recorded;
-    private final StoppedRepositories stops;
+    private final StoppedProjectStore stops;
 
     /** Empty when the workspace has no active GitLab connection. */
     @Transactional(readOnly = true)
@@ -63,7 +60,7 @@ public class ActiveGitLabStops {
                 source.fencingToken(),
                 source.serverUrl(),
                 source.accountPath(),
-                stops.stopped(workspaceId, source.connectionId(), IdentityProviderType.GITLAB, source.serverUrl()));
+                stops.stopped(workspaceId, source.connectionId(), source.serverUrl()));
     }
 
     /**
@@ -78,7 +75,6 @@ public class ActiveGitLabStops {
         source.ifPresent(active -> stops.stop(
                 workspaceId,
                 active.connectionId(),
-                IdentityProviderType.GITLAB,
                 active.serverUrl(),
                 nativeId,
                 receipt));
@@ -97,7 +93,7 @@ public class ActiveGitLabStops {
         var source =
                 recorded.find(workspaceId, connectionId).filter(named -> IntegrationKind.GITLAB.equals(named.kind()));
         source.ifPresent(named -> stops.stop(
-                workspaceId, named.connectionId(), IdentityProviderType.GITLAB, named.serverUrl(), nativeId, null));
+                workspaceId, named.connectionId(), named.serverUrl(), nativeId, null));
         return source.isPresent();
     }
 
@@ -110,7 +106,7 @@ public class ActiveGitLabStops {
     public boolean include(long workspaceId, long connectionId, long nativeId) {
         var source = held(workspaceId, connectionId);
         source.ifPresent(active -> stops.include(
-                workspaceId, active.connectionId(), IdentityProviderType.GITLAB, active.serverUrl(), nativeId));
+                workspaceId, active.connectionId(), active.serverUrl(), nativeId));
         return source.isPresent();
     }
 
@@ -119,6 +115,9 @@ public class ActiveGitLabStops {
                 .filter(source -> IntegrationKind.GITLAB.equals(source.kind()))
                 .filter(source -> locks.hold(workspaceId, source.fencingToken()).isPresent());
     }
+
+    /** The receipt is what a removal of the project's kept work must name. */
+    public record Stop(long nativeId, @Nullable UUID receipt) {}
 
     /** The active connection as it is now, its server, and the projects that are stopped there. */
     public record StoppedProjects(
