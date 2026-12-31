@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { RunEvent, RunDetail } from "@/api/types.gen";
+import type { RunDetail, RunEvent, RunUnread } from "@/api/types.gen";
 import { Select, SelectTrigger, SelectValue, SelectContent } from "@/components/ui/select";
 import { durationText } from "@/lib/dates";
 import { formatCostUsd } from "@/lib/money";
@@ -86,12 +86,21 @@ const ends = new Map([
 	["refused", "Refused"],
 	["failed", "Failed"],
 ]);
+const unreadReasons = {
+	NO_ACCESS: "Hephaestus has no access to it.",
+	NOT_FOUND: "It does not exist, or Hephaestus cannot see it.",
+	PROVIDER_ERROR: "Its tool did not give it to us.",
+	REPOSITORIES_NOT_STORED: "This server keeps no copies of repositories.",
+} satisfies Record<RunUnread["reason"], string>;
 export function RunStep({ events, selection, loading, detail, practice, title }: Props) {
 	const { id, records, choose } = selection;
 	const lastRecord = [...events].reverse().find((event) => event.detailId !== undefined)?.detailId;
 	const cause = !loading && detail ? blockedBy(detail, id === lastRecord) : undefined;
 	const failure =
 		id !== undefined && !loading && detail?.state === "available" ? detail.failure : undefined;
+	// An absent list also stands for a read that recorded no reasons, so it never says that everything was read.
+	const unread =
+		id !== undefined && !loading && detail?.state === "available" ? (detail.unread ?? []) : [];
 	return (
 		<section data-agent-hidden="" className="space-y-3">
 			<h2 className="font-semibold">{title ?? "Step details"}</h2>
@@ -130,6 +139,18 @@ export function RunStep({ events, selection, loading, detail, practice, title }:
 				) : (
 					<p>{unavailableText(detail?.state, "The details are unavailable.")}</p>
 				))}
+			{unread.length > 0 && (
+				<section className="space-y-2 wrap-anywhere">
+					<h3 className="font-semibold">Linked work that we could not read</h3>
+					<ul className="space-y-1">
+						{unread.map(({ reference, reason }) => (
+							<li key={reference}>
+								{reference} · {unreadReasons[reason]}
+							</li>
+						))}
+					</ul>
+				</section>
+			)}
 			{events
 				.filter((event) => practice !== true || event.attempts.length > 0)
 				.map((event) => (

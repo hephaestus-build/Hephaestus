@@ -25,6 +25,29 @@ export const Read = meta.story({
 	args: { detail: { state: "available", value: "Read README.md." } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Read README.md.")).toBeVisible();
+		await expect(canvas.queryByText(/linked work/iu)).not.toBeInTheDocument();
+	},
+});
+export const UnreadLinkedWork = meta.story({
+	args: {
+		detail: {
+			state: "available",
+			value: "Read the closing issues.",
+			unread: [
+				{ reference: "example/private#12", reason: "NO_ACCESS" },
+				{ reference: "example/app#404", reason: "NOT_FOUND" },
+				{ reference: "example/app#7", reason: "PROVIDER_ERROR" },
+				{ reference: "example/library#3", reason: "REPOSITORIES_NOT_STORED" },
+			],
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(
+			canvas.getByRole("heading", { name: "Linked work that we could not read" }),
+		).toBeVisible();
+		await expect(
+			canvas.getByText("example/private#12 · Hephaestus has no access to it."),
+		).toBeVisible();
 	},
 });
 export const Loading = meta.story({ args: { loading: true } });
