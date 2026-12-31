@@ -7,11 +7,6 @@ import org.jspecify.annotations.Nullable;
 
 /** Gives a workspace its source-control connection, in the transaction of the caller. */
 public interface ConnectionProvisioning {
-    /**
-     * Connects a new workspace with its first token.
-     */
-    long withToken(long workspaceId, ConnectionConfig config, String displayName, String token, String correlationId);
-
     /** Adds a verified group to an existing workspace. The workspace keeps its membership source. */
     long addSource(long workspaceId, ConnectionConfig config, String displayName, String token, String correlationId);
 

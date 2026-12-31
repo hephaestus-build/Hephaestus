@@ -1716,7 +1716,7 @@ final class PersonErasureAllStoresFixture {
     /** A saved case with one file, about work that no erased person takes part in. */
     UUID seedCaseOf(long account, long workspace, PersonIdentity author, ObjectMapper mapper) {
         long item = Objects.requireNonNull(owner.queryForObject(
-                "INSERT INTO item(workspace_id,kind,source_id) VALUES (?,'scm.pull_request',?) RETURNING id",
+                "INSERT INTO item(workspace_id,kind,source_tool,source_id) VALUES (?,'scm.pull_request','GITHUB',?) RETURNING id",
                 Long.class,
                 workspace,
                 System.nanoTime()));

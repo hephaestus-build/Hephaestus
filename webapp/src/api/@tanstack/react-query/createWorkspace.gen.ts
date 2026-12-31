@@ -11,7 +11,9 @@ import type {
 } from "../../types.gen.js";
 
 /**
- * Create a new workspace
+ * Create a workspace
+ *
+ * The workspace starts without a connection. Its admin connects tools afterwards.
  */
 export const createWorkspaceMutation = (
 	options?: Partial<Options<CreateWorkspaceData>>,

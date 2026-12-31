@@ -175,6 +175,7 @@ class PracticeProfileReviewIntegrationTest extends BaseIntegrationTest {
         var item = new Item();
         item.setWorkspaceId(scenario.workspace().getId());
         item.setKind(new ItemKind(kind));
+        item.setSourceTool(parent.getSourceTool());
         item.setParentId(parent.getId());
         item.setSourceId(UUID.randomUUID().getMostSignificantBits() & Long.MAX_VALUE);
         item.setCreatedAt(Instant.now().minusSeconds(3600));

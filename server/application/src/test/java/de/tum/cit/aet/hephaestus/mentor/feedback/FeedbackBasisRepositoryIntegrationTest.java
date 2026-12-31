@@ -176,8 +176,8 @@ class FeedbackBasisRepositoryIntegrationTest extends AbstractFeedbackIntegration
 
     private void currentResultOnNewWork(Result template, Instant recordedAt, int sourceOffset) {
         long nextItem = Objects.requireNonNull(jdbc.queryForObject(
-                "INSERT INTO item(workspace_id,kind,source_id,created_at) VALUES"
-                        + " (?,'scm.pull_request',?,?) RETURNING id",
+                "INSERT INTO item(workspace_id,kind,source_tool,source_id,created_at) VALUES"
+                        + " (?,'scm.pull_request','GITHUB',?,?) RETURNING id",
                 Long.class,
                 workspace.getId(),
                 1000L + sourceOffset,

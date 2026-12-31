@@ -2,8 +2,6 @@ package de.tum.cit.aet.hephaestus.work.activity.overview;
 
 import de.tum.cit.aet.hephaestus.work.activity.ActivityEventType;
 import java.util.Arrays;
-import java.util.Collection;
-import java.util.EnumSet;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -42,17 +40,11 @@ public enum ActivityKind {
                 .findFirst();
     }
 
-    /** The ledger event types of {@code kinds}; every kind when {@code kinds} is empty. */
-    static Set<ActivityEventType> eventTypes(Collection<ActivityKind> kinds) {
-        return (kinds.isEmpty() ? EnumSet.allOf(ActivityKind.class) : kinds)
-                .stream().map(ActivityKind::eventType).collect(Collectors.toUnmodifiableSet());
-    }
-
     /**
      * The ledger event types of every kind, as {@code activity_event} stores them. Public because a native query reads
      * it through a type reference ({@code ActivityPeopleQueryRepository.SHOWN}).
      */
     public static Set<String> storedEventTypes() {
-        return eventTypes(Set.of()).stream().map(ActivityEventType::name).collect(Collectors.toUnmodifiableSet());
+        return Arrays.stream(values()).map(kind -> kind.eventType.name()).collect(Collectors.toUnmodifiableSet());
     }
 }
