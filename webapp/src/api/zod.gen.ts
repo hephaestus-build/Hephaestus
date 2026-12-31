@@ -1504,12 +1504,16 @@ export const zFeedbackOfResultsState = z.enum([
 
 export const zFeedbackPlanEntryState = z.enum(["PLANNED", "SAYING", "SAID", "CLOSED"]);
 
+export const zFeedbackPlanRemoval = z.enum(["AVAILABLE", "ASKED", "HELD", "FAILED", "REMOVED"]);
+
 export const zFeedbackPlanEntry = z.object({
+	commentKey: z.string().optional(),
 	decidedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	decidedBy: z.string().optional(),
 	person: z.int().optional(),
 	problemId: z.uuid(),
 	reason: z.string().optional(),
+	removal: zFeedbackPlanRemoval.optional(),
 	sendKey: z.string().optional(),
 	state: zFeedbackPlanEntryState,
 	unsure: z.boolean(),

@@ -10,9 +10,8 @@ const meta = preview.meta({
 			expected: "NOT_MET",
 			reason: "The description repeats the title and gives no reason.",
 		},
-		sharedWithAdmins: true,
 		onSave: fn(),
-		onUseTheirs: fn(),
+		onUseSaved: fn(),
 	},
 });
 
@@ -49,26 +48,18 @@ export const ReasonMissing = meta.story({
 	},
 });
 
-/** Another admin saved first. The draft stays, and their answer is shown beside it. */
+/** The answer was saved elsewhere first. The draft stays, and the saved answer is shown beside it. */
 export const Conflict = meta.story({
 	args: {
 		conflict: { expected: "MET", reason: "The linked issue gives the reason." },
 	},
 	play: async ({ args, canvas, userEvent }) => {
-		await expect(canvas.getByText("Another admin changed this expected answer")).toBeVisible();
+		await expect(canvas.getByText("This expected answer has changed")).toBeVisible();
 		await expect(canvas.getByRole("textbox", { name: "Reason" })).toHaveValue(
 			"The description repeats the title and gives no reason.",
 		);
-		await userEvent.click(canvas.getByRole("button", { name: "Use their answer" }));
-		await expect(args.onUseTheirs).toHaveBeenCalledOnce();
-	},
-});
-
-/** A case that was saved before cases were shared stays with the admin who saved it. */
-export const OnlyYou = meta.story({
-	args: { sharedWithAdmins: false },
-	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Only you can read the answer and this reason.")).toBeVisible();
+		await userEvent.click(canvas.getByRole("button", { name: "Use the saved answer" }));
+		await expect(args.onUseSaved).toHaveBeenCalledOnce();
 	},
 });
 

@@ -1141,6 +1141,7 @@ exec "${realGit}" "$@"`,
 if [ "$1" = daemon-reload ] && [ "$FAIL_RELOAD" = 1 ]; then exit 1; fi`,
 		kubectl: `if [ "$1" = api-resources ]; then echo sandboxclaims.extensions.agents.x-k8s.io
 elif [ "$1" = wait ] && [ "$FAIL_DRAIN" = 1 ]; then exit 1
+elif [ "$1" = get ] && [ "$2" = sandboxclaims.extensions.agents.x-k8s.io ]; then :
 elif [ -n "\${CHART_WORKLOADS+set}" ]; then printf '%s\\n' "$CHART_WORKLOADS"
 else echo '{"items":[]}'; fi`,
 	})) {
@@ -2119,7 +2120,9 @@ for (const phase of [
 	"ready",
 	"server draining",
 	"claim deletion failed",
+	"claim came back",
 	"Pod remained",
+	"volume remained",
 	"no SandboxClaim API",
 ] as const) {
 	await test(`stopped cutover sandbox cleanup: ${phase}`, reconcilerSubprocess, async () => {
@@ -2162,17 +2165,23 @@ if(args[0]==="api-resources") {
     assert.equal(args[1],"sandboxclaims.extensions.agents.x-k8s.io");
     assert.equal(args[args.indexOf("--selector")+1],"hephaestus.build/sandbox-id");
     if(phase==="claim deletion failed") process.exit(1);
-    state.claims=state.claims.filter((c)=>c.sandboxId===null);
+    if(phase!=="claim came back") state.claims=state.claims.filter((c)=>c.sandboxId===null);
     if(phase!=="Pod remained") state.pods=[];
     writeFileSync(file,JSON.stringify(state));
 } else if(args[0]==="wait") {
     assert.equal(namespace,"sandboxes");
     assert.ok(args.includes("--for=delete") && args.includes("--all"));
     if(state.pods.length!==0) process.exit(1);
+} else if(args[1].startsWith("sandboxclaims.")) {
+    assert.equal(args[0],"get");
+    assert.equal(namespace,"sandboxes");
+    assert.equal(args[args.indexOf("--selector")+1],"hephaestus.build/sandbox-id");
+    console.log(state.claims.filter((c)=>c.sandboxId!==null).map((c)=>"sandboxclaim/"+c.name).join("\\n"));
 } else {
     assert.equal(args[0],"get");
-    assert.equal(args[1],"pods,jobs");
-    console.log(JSON.stringify({items:namespace==="sandboxes" ? state.pods.map((name)=>({metadata:{name}})) : []}));
+    assert.equal(args[1],namespace==="sandboxes" ? "pods,jobs,persistentvolumeclaims" : "pods,jobs");
+    const left=phase==="volume remained" ? [...state.pods,"workspace-copy"] : state.pods;
+    console.log(JSON.stringify({items:namespace==="sandboxes" ? left.map((name)=>({metadata:{name}})) : []}));
 }
 `,
 				{ mode: 0o755 },
@@ -2208,12 +2217,15 @@ if(args[0]==="api-resources") {
 				assert.notEqual(result.status, 0, result.stdout);
 				assert.deepEqual(await readApplied(appliedFile), previous);
 				assert.ok(!calls.some((call) => call.startsWith("helm upgrade ")), calls.join("\n"));
-				assert.deepEqual(
-					remaining,
-					phase === "Pod remained"
-						? { claims: [unrelated], pods: ["owned-conversation"] }
-						: initial,
-				);
+				const afterDelete: Partial<Record<typeof phase, typeof initial>> = {
+					"claim came back": { ...initial, pods: [] },
+					"Pod remained": { ...initial, claims: [unrelated] },
+					"volume remained": { claims: [unrelated], pods: [] },
+				};
+				assert.deepEqual(remaining, afterDelete[phase] ?? initial);
+				if (phase === "claim came back" || phase === "volume remained") {
+					assert.match(result.stderr, /Remove the server Pods and Jobs, and each sandbox claim/u);
+				}
 				if (phase === "server draining") {
 					assert.equal(calls.length, 1, "a draining server's sandboxes remain untouched");
 				}

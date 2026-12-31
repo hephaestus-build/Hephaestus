@@ -1268,6 +1268,9 @@ import type {
 	ReleaseResearchDatasetData,
 	ReleaseResearchDatasetErrors,
 	ReleaseResearchDatasetResponses,
+	RemoveFeedbackCommentData,
+	RemoveFeedbackCommentErrors,
+	RemoveFeedbackCommentResponses,
 	RemoveFeedbackPreferenceData,
 	RemoveFeedbackPreferenceErrors,
 	RemoveFeedbackPreferenceResponses,
@@ -11652,6 +11655,30 @@ export const settleFeedbackSend = <ThrowOnError extends boolean = false>(
 			"Content-Type": "application/json",
 			...options.headers,
 		},
+	});
+
+/**
+ * Have a comment on your work removed
+ *
+ * Hephaestus removes the whole comment, also when it says more than one thing. The removal waits while Hephaestus sends nothing. Nobody can bring the comment back. A repeated request changes nothing, except that it tries a failed removal again.
+ */
+export const removeFeedbackComment = <ThrowOnError extends boolean = false>(
+	options: Options<RemoveFeedbackCommentData, ThrowOnError>,
+): RequestResult<RemoveFeedbackCommentResponses, RemoveFeedbackCommentErrors, ThrowOnError> =>
+	(options.client ?? client).put<
+		RemoveFeedbackCommentResponses,
+		RemoveFeedbackCommentErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/practices/items/{itemId}/feedback-plan/sends/{sendKey}/removal",
+		...options,
 	});
 
 /**

@@ -7725,6 +7725,11 @@ export const FeedbackPlanSchema = {
 export const FeedbackPlanEntrySchema = {
 	type: "object",
 	properties: {
+		commentKey: {
+			type: "string",
+			description:
+				"The key of the comment that says it. Only the author of the work gets it, to ask for the removal of the comment",
+		},
 		decidedAt: {
 			type: "string",
 			format: "date-time",
@@ -7748,6 +7753,11 @@ export const FeedbackPlanEntrySchema = {
 			type: "string",
 			description: "Why Hephaestus did not say it, or did not say it yet",
 		},
+		removal: {
+			$ref: "#/components/schemas/FeedbackPlanRemoval",
+			description:
+				"What the author of the work can do about the comment, or what became of their request. Absent when there is no comment that Hephaestus can remove",
+		},
 		sendKey: {
 			type: "string",
 			description: "The key of the comment that Hephaestus sends now or that nobody could confirm",
@@ -7766,6 +7776,11 @@ export const FeedbackPlanEntrySchema = {
 export const FeedbackPlanEntryStateSchema = {
 	type: "string",
 	enum: ["PLANNED", "SAYING", "SAID", "CLOSED"],
+} as const;
+
+export const FeedbackPlanRemovalSchema = {
+	type: "string",
+	enum: ["AVAILABLE", "ASKED", "HELD", "FAILED", "REMOVED"],
 } as const;
 
 export const FeedbackPreferenceSchema = {

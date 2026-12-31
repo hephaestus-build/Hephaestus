@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.practices.version.WorkflowDrafts.State;
 import de.tum.cit.aet.hephaestus.reviews.calibration.review.dto.CalibrationDTO.CaseDTO;
 import de.tum.cit.aet.hephaestus.reviews.calibration.review.dto.CalibrationDTO.SettingDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.CalibrationTrials;
+import de.tum.cit.aet.hephaestus.reviews.review.OpenCases;
 import de.tum.cit.aet.hephaestus.reviews.runtime.TrialHistory;
 import de.tum.cit.aet.hephaestus.reviews.runtime.TrialHistory.Report;
 import de.tum.cit.aet.hephaestus.reviews.spi.TrialFinished;
@@ -139,6 +140,7 @@ class CalibrationProofTest {
                 trials,
                 history,
                 mock(CalibrationSessions.class),
+                mock(OpenCases.class),
                 mock(StandingWorkspaceAccess.class),
                 mock(WorkspaceAdminAssurance.class),
                 mock(Validator.class),

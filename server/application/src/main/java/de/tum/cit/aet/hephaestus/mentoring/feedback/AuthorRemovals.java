@@ -61,19 +61,12 @@ class AuthorRemovals {
 
     private @Nullable Removal state(Written comment, @Nullable Intent asked) {
         if (comment.outcome() == ActionOutcome.REMOVED) return Removal.REMOVED;
-        if (asked != null)
-            switch (asked.state()) {
-                case CONFIRMED -> {
-                    return Removal.REMOVED;
-                }
-                case SAVED, ATTEMPTING, UNCERTAIN -> {
-                    return egress.deliveryAllowed(OPERATION) ? Removal.ASKED : Removal.HELD;
-                }
-                case FAILED, NOT_ATTEMPTED -> {
-                    return Removal.FAILED;
-                }
-            }
-        return comment.removable() ? Removal.AVAILABLE : null;
+        if (asked == null) return comment.removable() ? Removal.AVAILABLE : null;
+        return switch (asked.state()) {
+            case CONFIRMED -> Removal.REMOVED;
+            case SAVED, ATTEMPTING, UNCERTAIN -> egress.deliveryAllowed(OPERATION) ? Removal.ASKED : Removal.HELD;
+            case FAILED, NOT_ATTEMPTED -> Removal.FAILED;
+        };
     }
 
     /**

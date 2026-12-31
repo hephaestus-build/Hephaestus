@@ -73,6 +73,47 @@ it("shows only operational facts for Mentor activity, even when a response conta
 	expect(table.queryByText(/Personal words|Private workflow|Private conversation/u)).toBeNull();
 	expect(table.getByRole("link", { name: "Open Run" }).getAttribute("href")).toBe(route);
 });
+it("names each kind of run, and shows no end, no price and no link that a run does not have", async () => {
+	const rows = [
+		{ ...summary, run: "test", kind: "test" },
+		{ ...summary, run: "calibration", kind: "calibration" },
+		{ ...summary, run: "open", state: "running", endedAt: undefined, costUsd: undefined },
+	];
+	server.use(
+		http.get("*/workspaces/acme/runs", () =>
+			HttpResponse.json({ page: 0, totalPages: 1, totalElements: rows.length, content: rows }),
+		),
+		...reviewHandlers(),
+	);
+	renderRouteAtWithRouter(root);
+	const table = within(
+		await screen.findByRole("table", { name: "Latest runs" }, ROUTE_RENDER_WAIT),
+	);
+	const test = within(table.getByRole("row", { name: /^Test/u }));
+	expect(test.getByRole("link", { name: "Open Run" }).getAttribute("href")).toBe(
+		`${root}/${review.id}/test`,
+	);
+	expect(within(table.getByRole("row", { name: /^Calibration/u })).queryByRole("link")).toBeNull();
+	const open = within(table.getByRole("row", { name: /^Review/u }));
+	expect(open.getAllByRole("cell").map((cell) => cell.textContent)).toContain("—");
+	open.getByText("Running");
+});
+it("says that the runs did not load, and loads them on request", async () => {
+	server.use(
+		http.get("*/workspaces/acme/runs", () => HttpResponse.json({ status: 500 }, { status: 500 }), {
+			once: true,
+		}),
+		http.get("*/workspaces/acme/runs", () =>
+			HttpResponse.json({ page: 0, totalPages: 1, totalElements: 1, content: [summary] }),
+		),
+		...reviewHandlers(),
+	);
+	renderRouteAtWithRouter(root);
+	await screen.findByText("We could not load runs", undefined, ROUTE_RENDER_WAIT);
+	expect(screen.queryByText("No runs yet.")).toBeNull();
+	await userEvent.click(screen.getByRole("button", { name: /^Retry/u }));
+	await screen.findByRole("table", { name: "Latest runs" });
+});
 it("offers no other page before the first run", async () => {
 	server.use(
 		http.get("*/workspaces/acme/runs", () =>
@@ -307,7 +348,11 @@ it("loads every page of steps and opens the stored detail from the recorded vers
 });
 
 /** The page of a review with one comment that nobody could confirm. */
-function commentPage(answer: () => Response, canDecide = true) {
+function commentPage(
+	answer: () => Response,
+	canDecide = true,
+	entry: FeedbackPlanEntry = unconfirmed,
+) {
 	const sent: unknown[] = [];
 	server.use(
 		http.get("*/workspaces/acme/practices/reviews/:id", () =>
@@ -318,7 +363,7 @@ function commentPage(answer: () => Response, canDecide = true) {
 		),
 		http.get("*/workspaces/acme/runs/:run/events", () => HttpResponse.json({ content: [] })),
 		http.get("*/workspaces/acme/practices/items/:item/feedback-plan", () =>
-			HttpResponse.json({ n: 1, entries: [unconfirmed], canDecide }),
+			HttpResponse.json({ n: 1, entries: [entry], canDecide }),
 		),
 		http.put(
 			"*/workspaces/acme/practices/items/:item/feedback-plan/sends/:key/posted",
@@ -379,6 +424,62 @@ it("asks an admin to confirm access before they answer for the work of somebody 
 	await userEvent.click(await screen.findByRole("button", { name: "Yes" }, ROUTE_RENDER_WAIT));
 	await screen.findByRole("dialog", { name: "Confirm access" });
 	expect(screen.queryByText("We could not save your answer. Try again.")).toBeNull();
+});
+
+const removable = {
+	problemId: unconfirmed.problemId,
+	state: "SAID",
+	unsure: false,
+	commentKey: "comment-1",
+	removal: "AVAILABLE",
+} satisfies FeedbackPlanEntry;
+
+async function askForRemoval() {
+	await userEvent.click(
+		await screen.findByRole("button", { name: "Remove comment" }, ROUTE_RENDER_WAIT),
+	);
+	const dialog = within(await screen.findByRole("alertdialog", { name: "Remove this comment?" }));
+	await userEvent.click(dialog.getByRole("button", { name: "Remove comment" }));
+}
+
+it("asks for the removal of a comment and says that it runs", async () => {
+	commentPage(() => HttpResponse.json({ status: 500 }, { status: 500 }), true, removable);
+	let asked: unknown;
+	server.use(
+		http.put(
+			"*/workspaces/acme/practices/items/:item/feedback-plan/sends/:key/removal",
+			({ params }) => {
+				asked = { item: params.item, key: params.key };
+				return HttpResponse.json({
+					n: 2,
+					entries: [{ ...removable, removal: "ASKED" } satisfies FeedbackPlanEntry],
+					canDecide: true,
+				});
+			},
+		),
+	);
+	await askForRemoval();
+	await screen.findByText("Hephaestus is removing this comment.");
+	expect(asked).toStrictEqual({ item: review.item.id, key: "comment-1" });
+	expect(screen.queryByRole("button", { name: "Remove comment" })).toBeNull();
+	await waitFor(() =>
+		expect(document.activeElement).toBe(
+			screen.getByRole("heading", { name: "Comments on the work" }),
+		),
+	);
+});
+
+it("keeps the button and says why a comment cannot be removed now", async () => {
+	commentPage(() => HttpResponse.json({ status: 500 }, { status: 500 }), true, removable);
+	const detail = "Hephaestus is changing this comment. Try again in a minute.";
+	server.use(
+		http.put("*/workspaces/acme/practices/items/:item/feedback-plan/sends/:key/removal", () =>
+			HttpResponse.json({ status: 409, detail }, { status: 409 }),
+		),
+	);
+	await askForRemoval();
+	await screen.findByText(detail);
+	screen.getByRole("button", { name: "Remove comment" });
 });
 
 it("asks nothing of a reader who may not answer", async () => {
@@ -445,6 +546,43 @@ it("sends the question of Run again with the request for a new review", async ()
 	// One press of Run again asks without a question.
 	await userEvent.click(screen.getByRole("button", { name: "Run again" }));
 	await waitFor(() => expect(asked).toStrictEqual({ itemId: review.item.id }));
+});
+
+/** The operational page of a review with one run, of which nothing else is read. */
+function operationalPage(over: object) {
+	server.use(
+		http.get("*/workspaces/acme/practices/reviews/:id", () =>
+			HttpResponse.json({ ...review, runs: [summary], outcomes: [], ...over }),
+		),
+		http.post("*/workspaces/acme/calibration/workflow", () =>
+			HttpResponse.json({ ...view, graph, version: "420" }),
+		),
+		http.get("*/workspaces/acme/runs/:run/events", () => HttpResponse.json({ content: [] })),
+		...reviewHandlers(),
+	);
+	renderRouteAtWithRouter(route);
+}
+
+it("keeps Cancel review for an admin whose request to cancel failed", async () => {
+	operationalPage({
+		live: { ...review.live, status: "RUNNING", stopping: false },
+		runs: [{ ...summary, state: "running", endedAt: undefined }],
+	});
+	let asked = 0;
+	server.use(
+		http.post("*/workspaces/acme/practices/reviews/:id/cancel", () => {
+			asked += 1;
+			return HttpResponse.json({ status: 500 }, { status: 500 });
+		}),
+	);
+	await userEvent.click(
+		await screen.findByRole("button", { name: "Cancel review" }, ROUTE_RENDER_WAIT),
+	);
+	const confirm = within(await screen.findByRole("alertdialog", { name: "Cancel review?" }));
+	await userEvent.click(confirm.getByRole("button", { name: "Cancel review" }));
+	await screen.findByText("Couldn’t cancel the review.");
+	screen.getByRole("button", { name: "Cancel review" });
+	expect(asked).toBe(1);
 });
 
 const view = {
@@ -548,7 +686,7 @@ it("shows the tests of the version beside the version in use and runs them for t
 	expect(requests).toMatchObject([{ workflow: "default", version: "429", cases: [caseId] }]);
 });
 
-it("keeps the draft beside the answer of another admin and saves over it with their revision", async () => {
+it("keeps the draft beside an answer that was saved elsewhere and saves over it with its revision", async () => {
 	const requests: { revision: number; why: string }[] = [];
 	const theirs = { ...expectation, expected: "NOT_MET", why: "Theirs.", revision: 3 };
 	server.use(

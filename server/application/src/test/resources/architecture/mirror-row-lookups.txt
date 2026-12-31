@@ -18,6 +18,7 @@ work.integrations.github.GitHubActivity#current -> PullRequestReviewRepository#f
 work.integrations.gitlab.GitLabChanges#issue -> IssueRepository#findById | HELD the origin query over the workspace returned the issue
 work.integrations.gitlab.GitLabChanges#life -> IssueRepository#findById | HELD the origin query over the workspace returned the issue or the merge request
 work.integrations.gitlab.GitLabChanges#read -> PullRequestRepository#findById | HELD the origin query over the workspace returned the merge request
+work.integrations.scm.IssueDetails#read -> IssueRepository#countChildrenByParentIssueId | HELD the adapter admitted the issue
 work.integrations.scm.IssueDetails#said -> IssueCommentRepository#findRecentByIssueIdWithAuthor | HELD the adapter admitted the issue
 work.integrations.scm.ChangeDiscussion#read -> IssueCommentRepository#findRecentByIssueIdWithAuthor | HELD the admitted change names the pull request
 work.integrations.scm.ChangeDiscussion#read -> PullRequestReviewCommentRepository#findRecentWithContextByPullRequestId | HELD the admitted change names the pull request

@@ -34,7 +34,10 @@ import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.version.ReviewOn;
 import de.tum.cit.aet.hephaestus.reviews.adapter.CasePersonDataCatalog;
+import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
@@ -368,17 +371,20 @@ class PracticeTestOnAnyWorkIntegrationTest extends PracticeTrialFixtures {
 
     @ParameterizedTest
     @EnumSource(Kind.class)
-    void shouldKeepASavedCaseWithoutItsWorkForAnAdminWhoCannotOpenTheWorkAnyMore(Kind kind) throws Exception {
+    void shouldKeepASavedCaseWithoutItsWorkForAnAdminWhoCannotOpenTheWorkAnyMore(
+            Kind kind, @Autowired OpenCases openCases) throws Exception {
         var tried = tried(kind);
         var saved = save(tried);
+        var act = PersonActFixture.self(tried.admin());
+        var ids = List.of(saved.caseRef(), UUID.randomUUID());
+        assertThat(openCases.among(act, tried.workspace(), ids)).containsExactly(saved.caseRef());
 
         doReturn(false)
                 .when(opens())
                 .opens(eq(tried.workspace()), any(), eq(tried.item().itemId()));
 
-        assertThat(cases.list(PersonActFixture.self(tried.admin()), tried.workspace(), null, 10)
-                        .content())
-                .containsExactly(saved.withoutWork());
+        assertThat(openCases.among(act, tried.workspace(), ids)).isEmpty();
+        assertThat(cases.list(act, tried.workspace(), null, 10).content()).containsExactly(saved.withoutWork());
         for (var path : List.of("", "/cases"))
             client.post()
                     .uri("/workspaces/{slug}/practice-trials" + path, tried.slug())
@@ -389,6 +395,29 @@ class PracticeTestOnAnyWorkIntegrationTest extends PracticeTrialFixtures {
                     .expectStatus()
                     .isNotFound()
                     .expectBody(Void.class);
+    }
+
+    /** Every call of a running trial asks this, so a paused channel ends its model calls and its answer. */
+    @ParameterizedTest
+    @EnumSource(Kind.class)
+    void shouldEndTheReadsOfARunningTrialWhenItsWorkIsNotReadable(Kind kind, @Autowired SavedTrialInputs trials)
+            throws Exception {
+        var tried = tried(kind);
+        var trial = Review.builder()
+                .id(UUID.randomUUID())
+                .workspaceId(tried.workspace())
+                .itemId(tried.item().itemId())
+                .itemKind(kind.item().value())
+                .kind(ReviewKind.TRIAL)
+                .status(ReviewStatus.RUNNING)
+                .requestedById(tried.admin())
+                .createdAt(Instant.now())
+                .build();
+        assertThat(trials.available(trial)).isTrue();
+
+        endAccess(kind, tried);
+
+        assertThat(trials.available(trial)).isFalse();
     }
 
     /** An edit keeps the message, as for a comment on a pull request. */
