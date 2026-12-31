@@ -1,5 +1,4 @@
 ---
-"hephaestus": patch
 ---
 
-fix(privacy): erasing a person no longer fails when the database still lists conversation sandboxes of an earlier release. The erasure deletes these rows.
+No release note: this release drops the table of these rows, so an erasure has nothing left to delete there.

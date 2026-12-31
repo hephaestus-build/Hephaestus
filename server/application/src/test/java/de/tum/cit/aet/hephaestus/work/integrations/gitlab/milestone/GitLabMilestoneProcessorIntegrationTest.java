@@ -607,10 +607,7 @@ class GitLabMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
 
             assertThat(titleOf(501L)).isEqualTo("Project M1");
             assertThat(titleOf(502L)).isEqualTo("Group M1");
-            assertThat(milestoneProcessor.findByGitLabId(501L, testRepository))
-                    .get()
-                    .extracting(Milestone::getDescription)
-                    .isNull();
+            assertThat(stored(501L).getDescription()).isNull();
             assertThat(milestoneRepository.findAllByRepository_Id(testRepository.getId()))
                     .hasSize(2);
         }
@@ -639,10 +636,12 @@ class GitLabMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
         }
 
         private String titleOf(long gitLabId) {
-            return milestoneProcessor
-                    .findByGitLabId(gitLabId, testRepository)
-                    .orElseThrow()
-                    .getTitle();
+            return stored(gitLabId).getTitle();
+        }
+
+        private Milestone stored(long gitLabId) {
+            Long id = Objects.requireNonNull(milestoneProcessor.storedId(gitLabId, testRepository));
+            return milestoneRepository.findById(id).orElseThrow();
         }
 
         private GitLabMilestoneDTO milestone(long id, String title, String webPath, boolean groupMilestone) {

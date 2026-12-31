@@ -308,12 +308,7 @@ public class ReviewServiceImpl implements ReviewService {
                 pinned,
                 admitted.checkBudget(planner.plan(request, workspace(request), admitted.item(), pinned, currentness))
                         .gatedDefinitions()));
-        var submittedVersion = pinned.item().kind().isCapturedWork() ? pinned.version() : null;
-        return new ReviewSourceReads.UnlockedRead(
-                currentness,
-                kinds,
-                items.read(pinned.item(), kinds, occasion(request), submittedVersion)
-                        .fingerprints());
+        return sourceReads.read(pinned, kinds, occasion(request), currentness);
     }
 
     static @Nullable UUID occasion(ReviewRequest request) {

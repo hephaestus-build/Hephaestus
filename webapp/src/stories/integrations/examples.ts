@@ -1,5 +1,5 @@
 import { FeatherIcon } from "lucide-react";
-import type { IntegrationCatalogEntry, WorkOption } from "@/api/types.gen";
+import type { IntegrationCatalogEntry } from "@/api/types.gen";
 import type { LibraryAdapter } from "@/integrations/define-integration";
 import { providerGrammar } from "@/integrations/items/grammar";
 import type { VisibleRef } from "@/integrations/items/ladder";
@@ -10,6 +10,7 @@ import {
 	pull as hubRequest,
 	mirror,
 } from "@/integrations/items/token-examples";
+import type { WorkOption } from "@/lib/work-options";
 import { exampleReference as ref } from "./test-data";
 
 // Story fixtures only. A second document service adds no case to a component.
@@ -41,7 +42,8 @@ function option(
 	event = "updated",
 ): WorkOption {
 	return {
-		sources: [],
+		key: `${provider.toLowerCase()}.${one.replaceAll(" ", "_")}`,
+		statuses: [],
 		group: kind.split(".")[0] ?? kind,
 		peopleRoles: ["AUTHOR"],
 		provider,
@@ -241,6 +243,7 @@ function catalog(
 		connectionId: source.connectionId,
 		kind: source.provider ?? "",
 		displayName: source.name,
+		severalConnections: source.provider === "GITHUB" || source.provider === "GITLAB",
 		scope: noun(scope),
 		connectionState: "ACTIVE",
 		credentialsStored: true,

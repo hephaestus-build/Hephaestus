@@ -55,7 +55,7 @@ class OutlineWorkApiIntegrationTest extends ToolWorkContract {
 
     @Override
     protected Set<String> missing() {
-        return Set.of(TYPES, "/work/outline/documents", "/work/outline/insights", "/work/outline/collections");
+        return Set.of();
     }
 
     @Override

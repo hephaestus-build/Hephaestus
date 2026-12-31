@@ -20,6 +20,10 @@ const channel: SlackMonitoredChannel = {
 	}),
 	consentState: "ACTIVE",
 	consentAnnouncedAt: daysBefore(3),
+	pauseReason: null,
+	archived: false,
+	readersNotice: "NOT_POSTED",
+	readersNoticeAt: null,
 	createdAt: daysBefore(9),
 };
 

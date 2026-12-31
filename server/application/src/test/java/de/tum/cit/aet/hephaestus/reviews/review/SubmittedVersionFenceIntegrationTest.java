@@ -2,16 +2,8 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
-import de.tum.cit.aet.hephaestus.reviews.spi.EndedVersionAssignments;
-import de.tum.cit.aet.hephaestus.reviews.spi.ProcessingStatus;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobSnapshot;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRuntimeSnapshot;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWriteGuard;
 import de.tum.cit.aet.hephaestus.testconfig.BoardRows;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
@@ -20,7 +12,6 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
@@ -47,16 +38,10 @@ class SubmittedVersionFenceIntegrationTest extends AbstractResultAdmissionIntegr
     private ReviewWriteGuard guard;
 
     @Autowired
-    private EndedVersionAssignments assignments;
-
-    @Autowired
     private ItemRepository items;
 
     @Autowired
     private ReviewRepository reviews;
-
-    @Autowired
-    private ReviewClosure closure;
 
     @Autowired
     private JdbcClient jdbc;
@@ -165,43 +150,6 @@ class SubmittedVersionFenceIntegrationTest extends AbstractResultAdmissionIntegr
         }
     }
 
-    @Test
-    void shouldEndWhatTheAttemptHoldsOpenWithItsPractice() {
-        var pending = submitted(version());
-        UUID review = pending.review().getId();
-        admissions.running(pending, 1);
-        when(runtime.runtime(workspace, review))
-                .thenReturn(Optional.of(new ReviewRuntimeSnapshot(List.of(new ReviewJobSnapshot(
-                        pending.jobId(),
-                        ReviewJobStatus.RUNNING,
-                        1,
-                        ProcessingStatus.PENDING,
-                        Instant.now(),
-                        Instant.now(),
-                        null,
-                        null,
-                        "test-trace")))));
-
-        var withheld =
-                transactions.execute(status -> assignments.withholdEndedVersion(workspace, review, pending.jobId(), 1));
-
-        assertThat(withheld)
-                .singleElement()
-                .satisfies(item -> assertThat(item.reason()).isEqualTo("VERSION_UNAVAILABLE"));
-        assertThat(count("review_item", "state = 'WITHHELD' AND reason = 'VERSION_UNAVAILABLE'", review))
-                .isOne();
-        // Closure decides the practice from its members, so it stays open until the review ends.
-        assertThat(count("review_practice", "status IN ('DONE', 'WITHHELD', 'FAILED')", review))
-                .isZero();
-        transactions.executeWithoutResult(status -> closure.close(
-                reviews.findById(review).orElseThrow(),
-                ReviewStatus.PARTIAL,
-                ReviewStopReason.EXECUTION_INCOMPLETE,
-                Instant.now()));
-        assertThat(count("review_practice", "status = 'WITHHELD' AND reason = 'VERSION_UNAVAILABLE'", review))
-                .isOne();
-    }
-
     /** A running board review that says it reads {@code version}. */
     private ReviewAdmissionData.Pending submitted(UUID version) {
         var pending = admissions.pending(board, Instant.now().minusSeconds(60), developer, version.toString());
@@ -219,13 +167,6 @@ class SubmittedVersionFenceIntegrationTest extends AbstractResultAdmissionIntegr
 
     private boolean ended(UUID review) {
         return Boolean.TRUE.equals(transactions.execute(status -> guard.holdsEndedVersion(workspace, review)));
-    }
-
-    private long count(String table, String condition, UUID review) {
-        return jdbc.sql("SELECT count(*) FROM " + table + " WHERE " + condition + " AND review_id = :review")
-                .param("review", review)
-                .query(Long.class)
-                .single();
     }
 
     private static void await(CountDownLatch latch) {

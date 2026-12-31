@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabReadTarget;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabSyncConstants;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabUserLookup;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.HashMap;
@@ -68,10 +69,7 @@ public class GitLabApprovalClient {
             @JsonProperty("approved_by") @Nullable List<@Nullable Approval> approvedBy) {
         /** Absent CE metadata is identified by the authenticated request path; supplied identity must agree. */
         public @Nullable Map<Long, Instant> datesFor(
-                long project,
-                long mergeRequest,
-                int number,
-                List<GitLabMergeRequestProcessor.SyncUserData> acceptedApprovers) {
+                long project, long mergeRequest, int number, List<GitLabUserLookup> acceptedApprovers) {
             if ((id != null && id != mergeRequest)
                     || (iid != null && iid != number)
                     || (projectId != null && projectId != project)

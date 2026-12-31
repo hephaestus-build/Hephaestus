@@ -172,6 +172,7 @@ public interface SlackThreadRepository extends JpaRepository<SlackThread, Long> 
                c.connectionId AS connectionId,
                c.consentAnnouncementId AS consentId,
                c.ingestAfter AS ingestAfter,
+               c.readersNoticeAt AS readersNoticeAt,
                t.slackChannelId AS slackChannelId,
                c.slackTeamId AS slackTeamId,
                c.channelName AS slackChannelName,
@@ -202,6 +203,7 @@ public interface SlackThreadRepository extends JpaRepository<SlackThread, Long> 
                c.connectionId AS connectionId,
                c.consentAnnouncementId AS consentId,
                c.ingestAfter AS ingestAfter,
+               c.readersNoticeAt AS readersNoticeAt,
                t.slackChannelId AS slackChannelId,
                c.slackTeamId AS slackTeamId,
                c.channelName AS slackChannelName,
@@ -244,6 +246,9 @@ public interface SlackThreadRepository extends JpaRepository<SlackThread, Long> 
         Instant getIngestAfter();
 
         @Nullable
+        Instant getReadersNoticeAt();
+
+        @Nullable
         Long getConnectionId();
 
         String getSlackChannelId();
@@ -268,10 +273,10 @@ public interface SlackThreadRepository extends JpaRepository<SlackThread, Long> 
      * workspace whose channel consent is {@code ACTIVE} and whose participant set contains {@code audienceAccountId},
      * newest-active first, capped at {@code limit}. Native — Postgres {@code = ANY(participant_account_ids)} GIN
      * array-membership has no portable JPQL form. Columns: {@code slack_channel_id}, {@code channel_name}
-     * (nullable), {@code slack_thread_ts}, {@code message_count} — unpacked by the caller into its own row type.
+     * (nullable), {@code slack_thread_ts}, {@code message_count}, {@code id} — unpacked by the caller into its own row type.
      */
     @Query(value = """
-        SELECT t.slack_channel_id, c.channel_name, t.slack_thread_ts, t.message_count
+        SELECT t.slack_channel_id, c.channel_name, t.slack_thread_ts, t.message_count, t.id
         FROM slack_thread t
         JOIN slack_monitored_channel c ON c.workspace_id = t.workspace_id AND c.connection_id=t.connection_id AND c.slack_team_id = t.slack_team_id AND c.slack_channel_id = t.slack_channel_id
         WHERE t.workspace_id = :workspaceId
@@ -372,22 +377,34 @@ public interface SlackThreadRepository extends JpaRepository<SlackThread, Long> 
         String getName();
     }
 
-    @Query(value = """
+    /** Threads of admitted channels without a turn that must stay hidden. It says nothing about who may read them. */
+    String WHOLE_THREADS = """
         SELECT t.id
         FROM slack_thread t JOIN slack_monitored_channel c ON c.workspace_id=t.workspace_id AND c.connection_id=t.connection_id AND c.slack_team_id=t.slack_team_id
             AND c.slack_channel_id=t.slack_channel_id
         WHERE t.workspace_id=:workspaceId AND t.id IN (:ids)
-            AND :accountId = ANY(t.participant_account_ids)
             AND c.slack_team_id=:activeTeamId AND c.connection_id=:connectionId AND c.consent_state='ACTIVE'
-            AND EXISTS (SELECT 1 FROM slack_message m WHERE m.workspace_id=t.workspace_id AND m.connection_id IS NOT DISTINCT FROM t.connection_id AND m.slack_team_id=t.slack_team_id
-                AND m.slack_channel_id=t.slack_channel_id AND m.deleted_at IS NULL
-                AND (m.slack_thread_ts=t.slack_thread_ts OR m.slack_ts=t.slack_thread_ts)
-                AND m.author_account_id=:accountId)
             AND NOT EXISTS (SELECT 1 FROM slack_message turn WHERE turn.workspace_id=t.workspace_id AND turn.connection_id=t.connection_id AND turn.slack_team_id=t.slack_team_id
                 AND turn.slack_channel_id=t.slack_channel_id AND turn.deleted_at IS NULL
                 AND (turn.slack_thread_ts=t.slack_thread_ts OR turn.slack_ts=t.slack_thread_ts)
                 AND NOT EXISTS (SELECT 1 FROM slack_message m WHERE m.id=turn.id
-        """ + SlackMessageRepository.MESSAGE_VISIBILITY_GUARD + "))", nativeQuery = true)
+        """ + SlackMessageRepository.MESSAGE_VISIBILITY_GUARD + "))";
+
+    /** For a reader whom {@code ChannelReaders} admitted to the channel in the same transaction. */
+    @Query(value = WHOLE_THREADS, nativeQuery = true)
+    List<Long> whole(long workspaceId, long connectionId, String activeTeamId, Collection<Long> ids);
+
+    /**
+     * Without an answer from Slack: only a thread that the person wrote in, for a label without channel, title or
+     * address.
+     */
+    @Query(value = WHOLE_THREADS + """
+            AND :accountId = ANY(t.participant_account_ids)
+            AND EXISTS (SELECT 1 FROM slack_message m WHERE m.workspace_id=t.workspace_id AND m.connection_id IS NOT DISTINCT FROM t.connection_id AND m.slack_team_id=t.slack_team_id
+                AND m.slack_channel_id=t.slack_channel_id AND m.deleted_at IS NULL
+                AND (m.slack_thread_ts=t.slack_thread_ts OR m.slack_ts=t.slack_thread_ts)
+                AND m.author_account_id=:accountId)
+        """, nativeQuery = true)
     List<Long> references(
             long workspaceId, long connectionId, long accountId, String activeTeamId, Collection<Long> ids);
 }

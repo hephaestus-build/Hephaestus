@@ -1,7 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { ClockIcon, ServerIcon } from "lucide-react";
 import type { ReactNode } from "react";
-import { useWorkGlyph } from "@/integrations/registry";
 
 import { InstitutionalAttribution } from "@/areas/site/landing/InstitutionalAttribution";
 import type { SiteReader } from "@/areas/site/OperatorText";
@@ -15,7 +14,16 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { CopyButton } from "@/components/ui/copy-button";
 import { InlineLink, OutboundMark } from "@/components/ui/inline-link";
-import { providerGrammar } from "@/integrations/items/grammar";
+import {
+	BugIcon,
+	GitBranchIcon,
+	GitCommitHorizontalIcon,
+	GitPullRequestIcon,
+	LightbulbIcon,
+	MessagesSquareIcon,
+	TagIcon,
+} from "@/integrations/github/project-icons";
+import { tool as github } from "@/integrations/github/tool";
 import { SourceLabel } from "@/integrations/items/SourceLabel";
 import { docUrl } from "@/lib/docs-url";
 import { buildText, type RunningBuild } from "@/lib/running-build";
@@ -52,10 +60,6 @@ export function AboutPage({
 	environmentName,
 	showPublicUsage = false,
 }: AboutPageProps) {
-	const MessagesSquareIcon = useWorkGlyph("scm.discussion", "GITHUB");
-	const LightbulbIcon = useWorkGlyph("scm.idea", "GITHUB");
-	const GitPullRequestIcon = useWorkGlyph("scm.pull_request", "GITHUB");
-	const BugIcon = useWorkGlyph("scm.bug", "GITHUB");
 	return (
 		<SiteDocument
 			page="about"
@@ -111,7 +115,7 @@ export function AboutPage({
 				title="Help and contributions"
 				actions={
 					<InlineLink tone="muted" size="sm" external href={REPOSITORY_URL}>
-						<SourceLabel source={providerGrammar({ kinds: [] }).source({ provider: "GITHUB" })} />
+						<SourceLabel source={github} />
 					</InlineLink>
 				}
 			>
@@ -253,9 +257,6 @@ function LinkCard({
 
 /** What runs here. A release on production is its version. Any other server also needs its commit and its age. */
 function Build({ build, environmentName }: Pick<AboutPageProps, "build" | "environmentName">) {
-	const TagIcon = useWorkGlyph("scm.release", "GITHUB");
-	const GitCommitHorizontalIcon = useWorkGlyph("scm.commit", "GITHUB");
-	const GitBranchIcon = useWorkGlyph("scm.branch", "GITHUB");
 	const { version, branch, commit, startedAt } = build;
 	const isPlainRelease = isRelease(version) && !hasText(environmentName);
 	return (

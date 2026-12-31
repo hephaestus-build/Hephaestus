@@ -33,9 +33,6 @@ import {
 	ActivityRepositories,
 	memberRepositoryState,
 } from "@/areas/work/activity/ActivityRepositories";
-import type { WorkTableState } from "@/areas/work/work-table";
-import { WorkList, type WorkListProps } from "@/areas/work/WorkList";
-import { WorkTable, type WorkTableProps } from "@/areas/work/WorkTable";
 import { Section } from "@/components/patterns/page/Section";
 import { WorkFrame } from "@/integrations/levels/WorkFrame";
 import type { OverviewLinks, WorkOverviewData } from "./work-overview";
@@ -72,27 +69,24 @@ export interface ActivityPageProps extends OverviewLinks {
 	charts: WorkOverviewData;
 	/** A read of the charts failed: the charts that the other reads give stay. */
 	chartsError?: ReadRetry & { error: unknown };
-	/**
-	 * The reader's open work: the pinned group is the list of what waits for the reader, over the
-	 * charts, and the other groups are the table under them. Absent when no read gives it.
-	 */
-	table?: WorkTableState;
-	/** The read cut a list, so the table does not hold all open work. */
-	tableCut?: boolean;
-	groupings: WorkTableProps["options"];
-	rowItemLink?: WorkListProps["itemLink"];
+	/** What waits for the reader, over the charts. */
+	attention?: ReactNode;
+	/** The work of the page in groups, under the charts. */
+	table?: ReactNode;
 }
 
 interface OwnTrendsProps extends Pick<ActivityPageProps, "groups" | "overview" | "period"> {
 	level: 2 | 3;
+	/** The overview counts the requests in its cards and in "Activity". */
+	hideRequests?: boolean;
 }
 
-function OwnTrends({ groups, overview, period, level }: OwnTrendsProps) {
+function OwnTrends({ groups, overview, period, level, hideRequests }: OwnTrendsProps) {
 	if (!groups) {
 		return (
 			<>
 				<ActivityPeriodSection period={period}>
-					<ActivityTiles state={overview} />
+					<ActivityTiles state={overview} hideRequests={hideRequests} />
 				</ActivityPeriodSection>
 				<ActivityRepositories level={level} repositories={memberRepositoryState(overview)} />
 			</>
@@ -117,7 +111,7 @@ function OwnTrends({ groups, overview, period, level }: OwnTrendsProps) {
 				};
 				return (
 					<div className="space-y-6">
-						<ActivityTiles state={state} />
+						<ActivityTiles state={state} hideRequests={hideRequests} />
 						<ActivityRepositories level={3} repositories={memberRepositoryState(state)} />
 					</div>
 				);
@@ -144,10 +138,8 @@ export function ActivityPage({
 	headingId,
 	charts,
 	chartsError,
+	attention,
 	table,
-	tableCut = false,
-	groupings,
-	rowItemLink,
 	...links
 }: ActivityPageProps) {
 	const header = <PageHeader title={PAGE_LABELS.activity} headingId={headingId} />;
@@ -185,8 +177,6 @@ export function ActivityPage({
 		);
 	}
 	if (requestedView === "overview") {
-		const attention = table?.status === "ready" ? table.pinned : undefined;
-		const nothingWaits = table?.status === "ready" && attention === undefined;
 		return (
 			<WorkFrame
 				title={PAGE_LABELS.activity}
@@ -202,16 +192,7 @@ export function ActivityPage({
 				summary={notice}
 			>
 				<div className="space-y-8">
-					{/* The open work is one read: while it is not there, the page says so once, here. */}
-					{table && table.status !== "ready" && <WorkList state={table} />}
-					{attention && (
-						<Section size="lg" title={attention.name}>
-							<WorkList state={attention.rows} itemLink={rowItemLink} />
-						</Section>
-					)}
-					{nothingWaits && (
-						<p className="text-sm text-muted-foreground">Nothing needs your attention</p>
-					)}
+					{attention}
 					<div className="space-y-3">
 						{chartsError && (
 							<QueryErrorAlert title="We could not load all charts" {...chartsError} />
@@ -221,30 +202,20 @@ export function ActivityPage({
 							trends={
 								itemsOnly ? undefined : (
 									<Section size="md" level={3} title="Trends">
-										<OwnTrends groups={groups} overview={overview} period={period} level={3} />
+										<OwnTrends
+											groups={groups}
+											overview={overview}
+											period={period}
+											level={3}
+											hideRequests
+										/>
 									</Section>
 								)
 							}
 							{...links}
 						/>
 					</div>
-					{table?.status === "ready" && (
-						<div className="space-y-3 empty:hidden">
-							{table.groups.length > 0 && (
-								<WorkTable
-									groupBy="type"
-									options={groupings}
-									state={{ ...table, pinned: undefined }}
-									itemLink={rowItemLink}
-								/>
-							)}
-							{tableCut && (
-								<p className="text-sm text-muted-foreground">
-									Only the most recently updated work is included.
-								</p>
-							)}
-						</div>
-					)}
+					{table}
 				</div>
 			</WorkFrame>
 		);

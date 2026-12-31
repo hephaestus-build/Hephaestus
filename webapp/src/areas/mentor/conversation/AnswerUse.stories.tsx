@@ -103,7 +103,7 @@ export const RecentWork = meta.story({
 	},
 });
 
-/** A forgotten goal and a source the person can no longer see keep their fixed words, never the name they had. */
+/** A deleted goal and a source the person can no longer see keep their fixed words, never the name they had. */
 export const SourcesNoLongerAvailable = meta.story({
 	args: {
 		used: {
@@ -121,7 +121,7 @@ export const SourcesNoLongerAvailable = meta.story({
 	play: async ({ canvas }) => {
 		await userEvent.click(canvas.getByRole("button", { name: /What Hephaestus used/u }));
 		const sources = canvas.getByRole("region", { name: "Sources" });
-		await expect(within(sources).getByText("A goal that you have since forgotten")).toBeVisible();
+		await expect(within(sources).getByText("A goal that you have since deleted")).toBeVisible();
 		await expect(
 			within(sources).getByText("An observation of your work, no longer available"),
 		).toBeVisible();

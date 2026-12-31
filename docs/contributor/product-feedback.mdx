@@ -395,7 +395,7 @@ It counts the rows that the step deletes, so a replay counts a missing report as
 Instance locks the filings first, then the reports, each in ID order.
 A report can have no filing because the person request erased it in an earlier step.
 Instance calls `ReportDraftCleanup.forgetDrafts` with the locked report IDs.
-AI removes the report IDs from the cost records and deletes the draft runs of those reports.
+AI removes the report IDs from the cost records.
 Instance then deletes those same reports in the same transaction.
 The database refuses to delete an account or workspace while a report still refers to it as its owner.
 

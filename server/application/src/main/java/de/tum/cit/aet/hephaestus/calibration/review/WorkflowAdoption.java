@@ -25,16 +25,11 @@ import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
-import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionOperations;
 import tools.jackson.databind.json.JsonMapper;
 
-@Slf4j
 @Service
 @ConditionalOnServerRole
 @ConditionalOnAgentRuntime
@@ -46,7 +41,6 @@ class WorkflowAdoption {
     private final CalibrationTrials trials;
     private final Clock clock;
     private final JsonMapper json;
-    private final TransactionOperations transactions;
 
     private static SettingDTO manual(String key, long revision) {
         return new SettingDTO(key, revision, "manual", List.of(), false, null);
@@ -192,21 +186,9 @@ class WorkflowAdoption {
         return save(ws, account, s, manual(body.workflow(), s.revision()), adoption, false);
     }
 
-    /** A repeated delivery changes nothing: the version that an earlier one adopted is then the active one. */
-    @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
-    public void completed(TrialFinished event) {
-        try {
-            transactions.executeWithoutResult(status -> adoptProven(event));
-        } catch (EntityNotFoundException | InvalidInputException gone) {
-            // The workflow, a case or the requester's access went away after the trial, so no proof is left to adopt.
-            log.info(
-                    "No automatic adoption after a trial: reviewId={}, reason={}",
-                    event.reviewId(),
-                    gone.getClass().getSimpleName());
-        }
-    }
-
-    private void adoptProven(TrialFinished event) {
+    /** Adopts the draft if its trials prove it. A second call changes nothing: the draft is then the active version. */
+    @Transactional
+    public void adoptProven(TrialFinished event) {
         long ws = event.workspaceId();
         long account = event.accountId();
         String key = event.workflow();

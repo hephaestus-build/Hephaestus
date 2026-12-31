@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.work.spi.Capabilities;
 import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.SourceOperationManifest;
+import de.tum.cit.aet.hephaestus.work.spi.WorkType;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -34,6 +35,11 @@ public class FigmaManifest implements SourceOperationManifest {
     @Override
     public IntegrationKind kind() {
         return IntegrationKind.FIGMA;
+    }
+
+    @Override
+    public List<WorkType> workTypes() {
+        return List.of(new WorkType("board", new ItemKind(ItemKind.CAPTURED_BOARD)));
     }
 
     @Override

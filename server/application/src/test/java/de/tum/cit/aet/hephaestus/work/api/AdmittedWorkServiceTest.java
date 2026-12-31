@@ -31,6 +31,7 @@ import de.tum.cit.aet.hephaestus.work.contract.ItemOrigins;
 import de.tum.cit.aet.hephaestus.work.registry.IntegrationManifestRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.ActivityOutcomes;
 import de.tum.cit.aet.hephaestus.work.spi.IntegrationManifest;
+import de.tum.cit.aet.hephaestus.work.spi.ItemActions;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemReferenceSource;
@@ -43,6 +44,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ThreadDiscussion;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -67,6 +69,7 @@ class AdmittedWorkServiceTest extends BaseUnitTest {
     private final ItemOrigins.References words = mock(ItemOrigins.References.class);
     private final SourceOperationManifest manifest = mock(SourceOperationManifest.class);
     private final WorkAdmission admission;
+    private final List<ItemActions> actions = new ArrayList<>();
     private final AdmittedWorkService work;
 
     private final SystemSecrets secrets =
@@ -93,6 +96,7 @@ class AdmittedWorkServiceTest extends BaseUnitTest {
                 outcomes,
                 List.of(),
                 List.of(),
+                actions,
                 secrets,
                 Clock.systemUTC());
     }
@@ -182,7 +186,13 @@ class AdmittedWorkServiceTest extends BaseUnitTest {
         var mine = new ActivityOutcomes.ActivityOutcomeDTO(
                 UUID.randomUUID(), Instant.EPOCH, List.of(UUID.randomUUID()), List.of(), Map.of("MET", 1), null);
         when(outcomes.forReader(4, 9, List.of(2L))).thenReturn(Map.of(2L, mine));
+        var owner = mock(ItemActions.class);
+        actions.add(owner);
+        when(owner.forReader(4, 9, 2))
+                .thenReturn(List.of(new ItemActions.ItemAction("REQUEST_REVIEW", false, "A review runs already.")));
         var opened = work.detail(4, person, "2");
+        assertThat(opened.actions())
+                .containsExactly(new WorkActionDTO("REQUEST_REVIEW", false, "A review runs already."));
         assertThat(opened.outcome()).isEqualTo(mine);
         assertThat(opened.revision()).isEqualTo("r42");
         assertThat(opened.item().lastActivityAt()).isEqualTo(Instant.EPOCH);
@@ -194,6 +204,8 @@ class AdmittedWorkServiceTest extends BaseUnitTest {
         assertThat(opened.relations().getFirst().item().id()).isEqualTo("4");
         assertThatThrownBy(() -> work.detail(4, person, "2")).isInstanceOf(EntityNotFoundException.class);
         verify(outcomes).forReader(4, 9, List.of(2L));
+        // Nothing is asked about work that the reader may not open.
+        verify(owner).forReader(4, 9, 2);
     }
 
     @Test
@@ -219,6 +231,39 @@ class AdmittedWorkServiceTest extends BaseUnitTest {
                 .containsExactly(WorkRelationKind.CLOSES, WorkRelationKind.CHILD);
         assertThat(work.detail(4, person, "9").relations()).isEmpty();
         assertThatThrownBy(() -> work.detail(4, person, "9")).isInstanceOf(EntityNotFoundException.class);
+    }
+
+    @Test
+    void shouldAskOnlyTheRequestedToolForItsContentAndCheckTheItemAgainAfterwards() {
+        var root = row(9, null);
+        when(index.item(4, person, 9)).thenReturn(Optional.of(root));
+        when(reader.preview(4, 9, List.of(root.ref()))).thenReturn(Map.of(9L, preview(7)));
+        var opened = work.open(4, person, "9", TOOL, KIND, item -> {
+            assertThat(item.item()).isEqualTo(root.ref());
+            assertThat(item.accountId()).isEqualTo(9);
+            return Optional.ofNullable(item.revision());
+        });
+        assertThat(opened.content()).isEqualTo(opened.work().revision()).isEqualTo("r42");
+
+        var asked = new ArrayList<Object>();
+        for (Runnable refused : List.<Runnable>of(
+                () -> work.open(4, person, "9", IntegrationKind.OUTLINE, KIND, item -> {
+                    asked.add(item);
+                    return Optional.of(item);
+                }),
+                () -> work.open(4, person, "9", TOOL, new ItemKind("docs.page"), item -> {
+                    asked.add(item);
+                    return Optional.of(item);
+                }),
+                () -> work.open(4, person, "9", TOOL, KIND, item -> Optional.empty()),
+                () -> work.open(4, person, "9", TOOL, KIND, item -> {
+                    when(reader.preview(4, 9, List.of(root.ref()))).thenReturn(Map.of());
+                    return Optional.of("Read before the access ended");
+                })))
+            assertThatThrownBy(refused::run)
+                    .isInstanceOf(EntityNotFoundException.class)
+                    .hasMessage("This work is unavailable.");
+        assertThat(asked).isEmpty();
     }
 
     @Test
@@ -270,7 +315,10 @@ class AdmittedWorkServiceTest extends BaseUnitTest {
                 .thenReturn(Optional.of(new ThreadDiscussion.Discussion("1", List.of(), true)))
                 .thenReturn(Optional.of(new ThreadDiscussion.Discussion("1", List.of(absent, empty, observed), true)));
         assertThat(work.list(4, person, null, null, null, 20).content()).hasSize(1);
-        assertThat(work.detail(4, person, "7").discussion()).isNull();
+        var silent = work.detail(4, person, "7");
+        assertThat(silent.discussion()).isNull();
+        // No owner of actions runs here, and an empty list would say that nothing can be done.
+        assertThat(silent.actions()).isNull();
         assertThat(work.detail(4, person, "7").discussion()).isNull();
         assertThat(work.detail(4, person, "7").discussion()).isNull();
         var result = Objects.requireNonNull(work.detail(4, person, "7").discussion());

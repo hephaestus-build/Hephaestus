@@ -12,7 +12,7 @@ import type {
 } from "../../types.gen.js";
 
 export const getOutlineComparisonQueryKey = (options: Options<GetOutlineComparisonData>) =>
-	createQueryKey("getOutlineComparison", options, false, ["outline-comparison"]);
+	createQueryKey("getOutlineComparison", options, false, ["outline-document"]);
 
 /**
  * Compare two readable revisions of the same Outline document

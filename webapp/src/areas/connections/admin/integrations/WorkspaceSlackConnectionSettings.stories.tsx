@@ -41,7 +41,6 @@ const removed = {
 
 const connected = {
 	state: "connected",
-	reference: target.reference,
 	scopeCheck: { status: "ready", missingScopes: [] },
 	onReconnect,
 	reconnectPending: false,
@@ -59,6 +58,9 @@ const meta = preview.meta({
 export const Default = meta.story({
 	args: connected,
 	play: async ({ canvas, userEvent }) => {
+		// An installed app is not invited to install.
+		await expect(canvas.getByRole("heading", { name: "Slack app" })).toBeVisible();
+		await expect(canvas.queryByText(/^Install Hephaestus in Slack/u)).toBeNull();
 		await userEvent.click(canvas.getByRole("button", { name: "Disconnect Slack…" }));
 		const dialog = await screen.findByRole("alertdialog", { name: "Disconnect Slack?" });
 		await expectSettledVisible(dialog);

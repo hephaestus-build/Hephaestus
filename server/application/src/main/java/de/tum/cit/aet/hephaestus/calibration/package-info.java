@@ -10,6 +10,7 @@
             "accounts::access",
             "accounts::audited",
             "accounts::auth-spi",
+            "accounts::identity",
             "accounts::mcp-spi",
             "accounts::person-data",
             "platform::errors",

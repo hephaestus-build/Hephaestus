@@ -11,13 +11,13 @@ import { WorkLevelLink } from "@/integrations/levels/WorkLevelLink";
 export function WorkItemLinks({ children }: { children: ReactNode }) {
 	return (
 		<WorkLinkTarget
-			value={({ itemId, hash, ...props }) => {
+			value={({ itemId, itemType, hash, ...props }) => {
 				// What the link points at inside the work belongs to the level, not to the page.
 				const at = hash?.startsWith("at:") === true ? hash.slice(3) : undefined;
 				return (
 					<WorkLevelLink
 						{...props}
-						level={itemLevel(itemId)}
+						level={itemLevel(itemId, itemType)}
 						levelSearch={{ at }}
 						hash={at === undefined ? hash : undefined}
 					/>

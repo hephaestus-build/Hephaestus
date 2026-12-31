@@ -170,7 +170,7 @@ public class GitHubCollaboratorSyncService {
         var outcome = switch (stop) {
             case NOT_VISIBLE -> Outcome.REPOSITORY_MISSING;
             case RATE_LIMITED -> Outcome.RATE_LIMITED;
-            case FAILED, UNREADABLE, HIDDEN_ENTRY, CANCELLED -> Outcome.INCOMPLETE;
+            case FAILED, OTHER_RESOURCE, UNREADABLE, HIDDEN_ENTRY, CANCELLED -> Outcome.INCOMPLETE;
         };
         log.warn(
                 "Stopped collaborator listing: outcome={}, reason={}, repoId={}, listed={}",

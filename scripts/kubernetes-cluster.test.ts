@@ -1171,7 +1171,7 @@ await test("only the drill engine sends model calls to replay", () => {
 	assert.throws(() => replayEngine("", "capacity-bench-turn-roll"), /one public/u);
 	assert.throws(() => replayEngine(source + source, "capacity-bench-turn-roll"), /one public/u);
 });
-await test("the owner sees only the requested turn", () => {
+await test("the owner sees only the requested turn and its answer", () => {
 	const rows = [
 		{ turnId: "ours", kind: "USER", turnStatus: "DONE" },
 		{ turnId: "ours", kind: "ANSWER", text: "a" },

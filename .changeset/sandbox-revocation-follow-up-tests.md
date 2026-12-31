@@ -1,4 +1,4 @@
 ---
 ---
 
-Tests only: a conversation sandbox loses its credentials before the change commits, and a copy of feedback records the people, repositories and reviews of the piece it copies.
+No release note: this change was to the sandboxes of reviews and conversations, which are gone before a release has it.

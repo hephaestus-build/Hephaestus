@@ -17,7 +17,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabUserLookup;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest.GitLabMergeRequestProcessor.SyncUserData;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.user.GitLabUserService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
@@ -265,8 +264,8 @@ class GitLabApprovalOfErasedReviewerTest extends BaseUnitTest {
         return user;
     }
 
-    private static SyncUserData listed(User user) {
-        return new SyncUserData(
+    private static GitLabUserLookup listed(User user) {
+        return new GitLabUserLookup(
                 "gid://gitlab/User/" + user.getNativeId(), user.getLogin(), null, null, null, null, false);
     }
 

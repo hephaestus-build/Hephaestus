@@ -441,13 +441,12 @@ A person on their own page and a research dataset read `ROLE_UNAVAILABLE` for a 
 The missing consent can be another person's.
 The answer to a review request with a missing consent says that the work cannot be read, because each member can ask for a review.
 
-Six reads do not follow rule 1 yet:
+Five reads do not follow rule 1 yet:
 
 | Stored | An admin reads | Where |
 | --- | --- | --- |
 | The feedback reasons in `FeedbackStopReason.READ_AS_NOT_SENT_AGAIN` | `NOT_SENT_AGAIN` | Feedback lists, filters, counts and detail |
-| `MEMBER_AI_DECLINED` of a job | The message of a missing model | Review detail (`ReviewRuntimeRepository.jobRows`) |
-| The usage and the jobs of a personal review: its calls, tokens, attempts, their times, exit codes and errors | No usage and no jobs. The cost of the whole review stays, and its `progress`: a retry after a technical failure says nothing about the work | Review detail (`ReviewRunDetails`) |
+| The usage of a personal review: its calls, tokens and attempts, and when its first run started | No usage and no start time. The cost of the whole review stays, and its `progress`: a retry after a technical failure says nothing about the work | Review detail (`ReviewRunDetails`) |
 | The calls of a personal review | None of them. The calls can disclose what the review checked | The calls of a review, over HTTP and MCP (`ReviewRunDetails`) |
 | The content of a board review | Only who asked for it, the status, the cost, the coverage and the UTC day | The shared pages for reviews |
 | A figure that comes from 1 to 4 reviews | No figure | Overview and review timing (`ReviewFloor`) |

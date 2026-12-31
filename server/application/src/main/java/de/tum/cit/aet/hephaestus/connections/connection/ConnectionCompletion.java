@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.contract.MemberLocks;
 import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRoots;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -95,6 +96,16 @@ public class ConnectionCompletion {
     @Transactional
     public void requireAdmin(ConnectAttempt attempt) {
         holdAdmin(attempt.workspaceId(), attempt.actorAccountId());
+    }
+
+    /**
+     * Notes what the workspace has now, for an admin who brings an account of the provider without a stored state. The
+     * completion then refuses the attempt if the connections of the tool changed meanwhile, as it does for a state.
+     */
+    @Transactional
+    public ConnectAttempt begin(long workspaceId, IntegrationKind kind, long actorAccountId) {
+        holdAdmin(workspaceId, actorAccountId);
+        return attempts.start(workspaceId, kind, Instant.now(), actorAccountId);
     }
 
     /** Locks the workspace, then the account. A removed workspace, which may have no connection to show it, is refused. */

@@ -395,11 +395,9 @@ public class OAuthCallbackController {
                     e.getClass().getSimpleName());
             return refusedTarget(kind, e, wantsJson);
         }
-        var landing =
-                UriComponentsBuilder.fromUriString(properties.successRedirect()).queryParam("kind", kind.name());
-        if (kind.providerType() != null
-                && kind.providerType().installationOrigin().isPresent())
-            landing.queryParam("connectionId", stored.getId());
+        var landing = UriComponentsBuilder.fromUriString(properties.successRedirect())
+                .queryParam("kind", kind.name())
+                .queryParam("connectionId", stored.getId());
         return redirect(landing.build(true).toUriString());
     }
 

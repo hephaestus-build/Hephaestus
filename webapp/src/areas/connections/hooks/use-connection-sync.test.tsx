@@ -345,6 +345,7 @@ function serveIntegrationPage(kind: "GITLAB" | "SLACK" | "OUTLINE") {
 				kind,
 				reference: exampleReference({ kind: "tool", provider: kind, id: "7", title: kind }),
 				displayName: kind,
+				severalConnections: kind === "GITLAB",
 				nextAction: "SYNC",
 				managedAtProvider: false,
 				credentialsStored: true,
@@ -352,21 +353,20 @@ function serveIntegrationPage(kind: "GITLAB" | "SLACK" | "OUTLINE") {
 				connectionState: "ACTIVE",
 			} satisfies IntegrationCatalogEntry,
 		],
-		"/connections/outline/api-key": () => ({ accepted: true }),
+		"/connections/7/token": () => ({ accepted: true }),
 		// No sync reads a paused collection, so it must not keep the page at 5 seconds.
-		"/outline/collections": () => [
-			{
-				collectionId: "handbook",
-				reference: exampleWireReference({
-					kind: "docs.collection",
-					provider: "OUTLINE",
-					id: "handbook",
-					title: "Handbook",
-				}),
-				state: "PAUSED",
-				syncStatus: "PENDING",
-			},
-		],
+		"/connections/7/collections": () => ({
+			collections: [
+				{
+					collectionId: "1",
+					nativeId: "handbook",
+					name: "Handbook",
+					state: "paused",
+					version: "1",
+					can: ["resume", "end"],
+				},
+			],
+		}),
 		[STATUS]: () =>
 			({
 				connectionId: 7,
@@ -445,8 +445,8 @@ it.each([
 	{
 		kind: "OUTLINE",
 		usePage: useOutlineIntegration,
-		syncing: [...SYNC_LISTS, "/outline/collections"],
-		idle: ["/connections", "/connections/outline/api-key"],
+		syncing: [...SYNC_LISTS, "/connections/7/collections"],
+		idle: ["/connections", "/connections/7/token"],
 		layout: [CATALOG],
 	},
 ] as const)(

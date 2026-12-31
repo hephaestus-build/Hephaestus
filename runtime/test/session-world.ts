@@ -483,9 +483,9 @@ export class World extends AsyncDisposableStack {
 			.parse(await response.json());
 	}
 	/** Guards `forgets`: it proves nothing about a text that the store never held. */
-	holds(texts: string[]) {
+	async holds(texts: string[]) {
 		assert.deepEqual(this.written(texts), texts);
-		this.workers.holds(texts);
+		await this.workers.holds(texts);
 	}
 	/** Nothing of these texts is left: no file, also not in its free pages, and no object of the bucket. */
 	async forgets(texts: string[]) {
@@ -493,9 +493,10 @@ export class World extends AsyncDisposableStack {
 		await this.workers.forgets(texts);
 	}
 	private written(texts: string[]) {
-		const files = globSync("**/*.sqlite*", { cwd: this.disk.path }).map((file) =>
-			readFileSync(path.join(this.disk.path, file)),
-		);
+		// In a cluster, a directory can have such a name too.
+		const files = globSync("**/*.sqlite*", { cwd: this.disk.path, withFileTypes: true })
+			.filter((entry) => entry.isFile())
+			.map((entry) => readFileSync(path.join(entry.parentPath, entry.name)));
 		return texts.filter((text) => files.some((file) => file.includes(text)));
 	}
 	// Every stored row of every session as text: its key-value rows and its transcripts.

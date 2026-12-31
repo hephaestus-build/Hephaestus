@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback;
 
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.mentor.feedback.dto.FeedbackCardDTO;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.context.TeamOnly;
@@ -30,6 +32,7 @@ public class FeedbackCardController {
 
     private final FeedbackCardService cards;
 
+    @RateLimited(RateLimit.WORK_READ)
     @GetMapping("/{feedbackId}/card")
     @Operation(
             operationId = "getFeedbackCard",

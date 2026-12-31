@@ -90,6 +90,7 @@ class RunOutcomesTest {
     private final ReviewRunRepository runs = mock(ReviewRunRepository.class);
     private final ReviewTargetRepository targets = mock(ReviewTargetRepository.class);
     private final ReviewRepository reviews = mock(ReviewRepository.class);
+    private final FeedbackModeQuery modes = mock(FeedbackModeQuery.class);
     private final RuntimeControls controls = mock(RuntimeControls.class);
     private final RuntimePayments payments = mock(RuntimePayments.class);
     private final RunSections sections = new RunSections(List.of());
@@ -104,15 +105,7 @@ class RunOutcomesTest {
             Clock.systemUTC(),
             controls,
             payments,
-            new RunAdmission(
-                    reviews,
-                    practices,
-                    items,
-                    mock(FeedbackModeQuery.class),
-                    admission,
-                    json,
-                    events,
-                    Clock.systemUTC()),
+            new RunAdmission(reviews, practices, items, modes, admission, json, events, Clock.systemUTC()),
             sections);
     private final AccountIdentityQuery accounts = mock(AccountIdentityQuery.class);
     private final RunJudgment evidence = new RunJudgment(
@@ -227,6 +220,21 @@ class RunOutcomesTest {
         verify(events).publishEvent(new ResultAccepted(7, review.getId(), result.getId(), 13));
         verify(events).publishEvent(new RunUpdates.Change(7, run.getRunId()));
         verifyNoMoreInteractions(admission, events);
+    }
+
+    @Test
+    void shouldKeepTheFeedbackModeOfTheFirstResult() {
+        when(admission.admit(eq(7L), eq(review), any(), any()))
+                .thenReturn(new ResultAdmission.Admitted(
+                        Result.builder().id(UUID.randomUUID()).build(), null, List.of()));
+        var locked = selected();
+        var practice = ReviewPractice.builder().practiceId(5).build();
+        when(practices.lockAssignments(7, review.getId())).thenReturn(List.of(practice));
+        when(modes.effectiveModes(7, List.of(5L))).thenReturn(Map.of(5L, FeedbackMode.ON_REQUEST));
+
+        outcomes.close(locked, answer(), evidence);
+
+        assertThat(practice.getSealedFeedbackMode()).isEqualTo(FeedbackMode.ON_REQUEST);
     }
 
     @Test

@@ -24,11 +24,13 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.ReplaceToken;
 import de.tum.cit.aet.hephaestus.connections.contract.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackConfig;
+import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMessage;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMonitoredChannel;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackParticipantConsentRepository;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackThreadRepository;
+import de.tum.cit.aet.hephaestus.mentor.integrations.slack.events.SlackParticipantConsentService;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.item.SlackActivityReader;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.item.ThreadReferences;
 import de.tum.cit.aet.hephaestus.platform.time.TimeRange;
@@ -43,6 +45,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.work.spi.SourceActivityReader;
 import de.tum.cit.aet.hephaestus.work.spi.SourceOccurrenceDTO;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
+import de.tum.cit.aet.hephaestus.workspaces.MembershipRepository;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.time.Instant;
@@ -82,6 +85,9 @@ class SlackPreviewIntegrationTest extends BaseIntegrationTest {
     private MembershipService memberships;
 
     @Autowired
+    private MembershipRepository members;
+
+    @Autowired
     private SlackMonitoredChannelRepository channels;
 
     @Autowired
@@ -112,6 +118,9 @@ class SlackPreviewIntegrationTest extends BaseIntegrationTest {
     private SlackParticipantConsentRepository consent;
 
     @Autowired
+    private SlackParticipantConsentService optOuts;
+
+    @Autowired
     private QueryPlans plans;
 
     @Test
@@ -132,7 +141,7 @@ class SlackPreviewIntegrationTest extends BaseIntegrationTest {
         assertThat(proof.recheck()).hasSize(100);
         channels.revokeConsent(ws, "C1");
         assertThat(proof.recheck()).isEmpty();
-        verify(slack, times(4)).channelAccess(grant, "C1", "U1");
+        verify(slack, times(4)).channelAccess(grant, "C1");
         verify(slack, times(4)).memberPageOnce(grant, "C1", null, 200);
     }
 
@@ -183,14 +192,13 @@ class SlackPreviewIntegrationTest extends BaseIntegrationTest {
         assertThat(entry.occurrences()).extracting(SourceOccurrenceDTO::kind).containsExactly("REPLIED", "CREATED");
         var turn = entry.occurrences().getFirst();
         assertThat(turn.occurredAt()).isEqualTo(sent);
-        assertThat(Objects.requireNonNull(turn.actor()).id()).isEqualTo("U2");
-        assertThat(Objects.requireNonNull(turn.actor()).title()).isNull();
+        assertThat(turn.actor()).isNull();
         assertThat(turn.text()).isNull();
         assertThat(activity.activity(new SourceActivityReader.Query(ws, account, range, true, source, null, 2)))
                 .extracting(SourceActivityReader.Entry::counts)
                 .containsExactly(Map.of("CREATED", 1), Map.of("CREATED", 1));
         assertThat(Objects.requireNonNull(entry.facts()).replyCount()).isEqualTo(1);
-        assertThat(Objects.requireNonNull(entry.facts()).participants()).hasSize(2);
+        assertThat(Objects.requireNonNull(entry.facts()).participants()).isNull();
         var teamOnly = new SourceActivityReader.Team(Set.of(account), Set.of(), Set.of());
         assertThat(activity.activity(
                         new SourceActivityReader.Query(ws, account, range, false, source, null, 2, true, teamOnly)))
@@ -230,6 +238,16 @@ class SlackPreviewIntegrationTest extends BaseIntegrationTest {
         assertThat(activity.detail(item, account, reference, null).orElseThrow().history())
                 .isEqualTo(entry.occurrences());
         assertThat(activity.detail(item, account, reference, "stale")).isEmpty();
+        var member = members.findByWorkspace_IdAndId_AccountId(ws, account).orElseThrow();
+        member.setHidden(true);
+        members.saveAndFlush(member);
+        assertThat(activity.activity(query)).singleElement().satisfies(row -> {
+            assertThat(row.author()).isNull();
+            assertThat(row.occurrences())
+                    .hasSize(2)
+                    .extracting(SourceOccurrenceDTO::actor)
+                    .containsOnlyNulls();
+        });
         messages.tombstone(ws, team, "C1", reply, Instant.now());
         assertThat(activity.activity(query).getFirst().item())
                 .isEqualTo(fixture.page().getLast());
@@ -292,7 +310,7 @@ class SlackPreviewIntegrationTest extends BaseIntegrationTest {
         assertThat(activity.activity(query)).isEmpty();
         assertThat(references.preview(ws, account, List.of(item))).isEmpty();
         assertThat(activity.detail(item, account, reference, null)).isEmpty();
-        verify(slack, never()).channelAccess(fixture.grant(), "C1", "U1");
+        verify(slack, never()).channelAccess(fixture.grant(), "C1");
     }
 
     @Test
@@ -315,7 +333,7 @@ class SlackPreviewIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldCountOlderReadableRepliesButWithholdTheThreadAfterAnOptOut() {
+    void shouldCountOlderReadableRepliesAndKeepOnlyTheOtherPeoplesMessagesAfterAnOptOut() {
         var fixture = fixture(1);
         long ws = fixture.workspace();
         var team = fixture.grant().teamId();
@@ -326,18 +344,32 @@ class SlackPreviewIntegrationTest extends BaseIntegrationTest {
                 messages.insertIfAbsent(ws, team, "C1", stamp, root, "U2", null, "Reply");
                 threads.upsertOnMessage(ws, team, "C1", root, stamp, null);
             }
+            String own = "1700000022.000001";
+            messages.insertIfAbsent(ws, team, "C1", own, root, "U1", fixture.account(), "A reply of another person");
+            threads.upsertOnMessage(ws, team, "C1", root, own, fixture.account());
         });
         var query = new SourceActivityReader.Query(
                 ws, fixture.account(), new TimeRange(Instant.EPOCH, Instant.now()), false, null, null, 1);
         var entry = activity.activity(query).getFirst();
         assertThat(entry.occurrences()).hasSize(20);
-        assertThat(entry.counts()).isEqualTo(Map.of("CREATED", 1, "REPLIED", 21));
+        assertThat(entry.counts()).isEqualTo(Map.of("CREATED", 1, "REPLIED", 22));
         var daily = new SourceActivityReader.Query(ws, fixture.account(), query.range(), false, null, null, 1, true);
-        assertThat(activity.activity(daily).getFirst().dailyCounts().values()).containsExactlyInAnyOrder(1, 21);
+        assertThat(activity.activity(daily).getFirst().dailyCounts().values()).containsExactlyInAnyOrder(1, 22);
         consent.decide(ws, team, "U2", true, Instant.now());
         assertThat(activity.activity(daily)).isEmpty();
         assertThat(activity.activity(query)).isEmpty();
         assertThat(references.preview(ws, fixture.account(), fixture.page())).isEmpty();
+        // A recorded decision withholds the thread until the opt-out has deleted the messages of the person.
+        optOuts.recordChannelMessageOptOut(
+                ws, team, List.of("U2"), null, Instant.now().plusSeconds(1));
+        assertThat(activity.activity(query))
+                .singleElement()
+                .satisfies(row -> assertThat(row.counts()).isEqualTo(Map.of("CREATED", 1, "REPLIED", 1)));
+        assertThat(messages.findAll())
+                .filteredOn(row -> row.getWorkspaceId() == ws)
+                .extracting(SlackMessage::getAuthorSlackUserId)
+                .containsExactly("U1", "U1");
+        assertThat(references.preview(ws, fixture.account(), fixture.page())).hasSize(1);
     }
 
     private record Fixture(long workspace, long account, MessageGrant grant, List<ItemRef> page) {}
@@ -392,7 +424,8 @@ class SlackPreviewIntegrationTest extends BaseIntegrationTest {
                 page.add(items.importRoot(new ItemRegistration(ws, ThreadEvents.THREAD, thread.getId(), null), source));
             }
         });
-        when(slack.channelAccess(grant, "C1", "U1")).thenReturn(SlackMessageService.ChannelAccess.PRIVATE);
+        when(slack.standing(grant, "U1")).thenReturn(SlackMessageService.Standing.MEMBER);
+        when(slack.channelAccess(grant, "C1")).thenReturn(SlackMessageService.ChannelAccess.PRIVATE);
         when(slack.memberPageOnce(grant, "C1", null, 200))
                 .thenReturn(new SlackMessageService.MemberPage(List.of("U1"), null));
         return new Fixture(ws, account, grant, page);

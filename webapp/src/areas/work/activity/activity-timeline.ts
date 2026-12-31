@@ -13,6 +13,8 @@ import {
 } from "date-fns";
 import type { ProviderOrigin } from "@/api/types.gen";
 import { refKey } from "@/integrations/items/ladder";
+import { itemLevel } from "@/integrations/levels/level-kinds";
+import { typeOfReference } from "@/integrations/registry";
 import { formatDayRange } from "@/lib/dates";
 import { isVisibleReference, type Visible } from "@/lib/item-reference";
 import type { ActivityPeriod } from "./activity-period";
@@ -93,11 +95,20 @@ export function memberActivity(
  * The work that the rows of a member's timeline open, in the order of the rows. Previous and Next
  * of an open row follow it.
  */
-export function timelineItemIds(...activity: Parameters<typeof memberActivity>) {
+export function timelineItems(...activity: Parameters<typeof memberActivity>) {
 	return memberActivity(...activity).places.flatMap((place) =>
-		place.items.flatMap((item) =>
-			item.hasLinkedWork || item.itemId === undefined ? [] : [item.itemId],
-		),
+		place.items.flatMap((item) => {
+			if (item.hasLinkedWork || item.itemId === undefined) {
+				return [];
+			}
+			const reference = "reference" in item ? item.reference : item.work?.reference;
+			return [
+				itemLevel(
+					item.itemId,
+					isVisibleReference(reference) ? typeOfReference(reference) : undefined,
+				),
+			];
+		}),
 	);
 }
 

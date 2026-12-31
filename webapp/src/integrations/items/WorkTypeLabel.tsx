@@ -1,6 +1,7 @@
 import { cn } from "cn";
 import type { ItemEventOption } from "@/api/types.gen";
-import { byProvider, useWorkGlyph } from "@/integrations/registry";
+import { useWorkGlyph } from "@/integrations/artwork";
+import { toolByProvider } from "@/integrations/tools";
 import { itemKindLabel } from "@/lib/item-kinds";
 import { andList } from "@/lib/text";
 import { useWorkOptions } from "@/lib/work-options";
@@ -32,7 +33,7 @@ export function WorkTypeLabel({
 		),
 	];
 	const Icon = useWorkGlyph(itemKind ?? "", providers.length === 1 ? providers[0] : undefined);
-	const tools = providers.flatMap((provider) => byProvider.get(provider) ?? []);
+	const tools = providers.flatMap((provider) => toolByProvider.get(provider) ?? []);
 	const shared = providers.length > 1 && tools.length === providers.length;
 	return (
 		<span

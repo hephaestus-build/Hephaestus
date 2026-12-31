@@ -85,7 +85,8 @@ export interface DirectoryView {
 }
 interface Props {
 	memberAccess?: (accountId: string) => ReactNode;
-	teamSetup?: (place: PeoplePlace) => ReactNode;
+	/** What a workspace admin can set on a team or group. */
+	setup?: (place: PeoplePlace) => ReactNode;
 	retryRef?: React.Ref<HTMLButtonElement>;
 	personStates?: ReadonlyMap<string, LoadState>;
 	placeRoster: (placeKey: string) => ReactNode;
@@ -172,7 +173,7 @@ type PeopleEntry = ReturnType<typeof peopleStack>[number];
 /** Search for a person by name or account. Filter by membership and open a row to see the person's roles. */
 export function PeopleDirectory({
 	memberAccess,
-	teamSetup,
+	setup,
 	retryRef,
 	personStates,
 	placeRoster,
@@ -230,10 +231,7 @@ export function PeopleDirectory({
 					return (
 						<Suspense fallback={<LoadingDrawer nested={at.nested} title="Membership" />}>
 							<PlaceDrawer
-								setup={
-									place?.tool.people?.places.get(place.kind)?.teamSetup === true &&
-									teamSetup?.(place)
-								}
+								setup={place?.tool.people?.places.get(place.kind)?.hides === true && setup?.(place)}
 								{...at}
 								place={place}
 								onSelect={choose}
@@ -325,6 +323,7 @@ export function PeopleDirectory({
 											<div className="flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
 												<selected.tool.mark aria-hidden size={14} />
 												{selected.tool.name} {definition?.name.toLowerCase()}
+												{selected.host !== undefined && <> on {selected.host}</>}
 											</div>
 										</div>
 										<div className="flex flex-wrap items-center gap-3">
@@ -337,9 +336,7 @@ export function PeopleDirectory({
 									</div>
 									{selected.children.length > 0 && (
 										<div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm @3xl/where:hidden">
-											<span className="text-muted-foreground">
-												{definition?.contents?.(selected.children) ?? definition?.children}
-											</span>
+											<span className="text-muted-foreground">{definition?.children}</span>
 											{selected.children.map((child) => (
 												<InlineLink
 													key={child.key}

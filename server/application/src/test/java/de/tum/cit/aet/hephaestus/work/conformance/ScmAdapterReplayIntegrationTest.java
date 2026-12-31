@@ -36,6 +36,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.milestone.GitHubMilest
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabSyncProperties;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabGraphQlResponseHandler;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabListReader;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.milestone.GitLabMilestoneProcessor;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.milestone.GitLabMilestoneSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabOrganizationLinkService;
@@ -340,11 +341,10 @@ class ScmAdapterReplayIntegrationTest extends BaseIntegrationTest {
                 }
             };
             var service = new GitLabMilestoneSyncService(
-                    clients,
-                    context.getBean(GitLabGraphQlResponseHandler.class),
+                    new GitLabListReader(
+                            clients, context.getBean(GitLabGraphQlResponseHandler.class), gitLabProperties),
                     context.getBean(GitLabMilestoneProcessor.class),
                     milestones,
-                    gitLabProperties,
                     context.getBean(GitLabProjectAdmission.class),
                     context.getBean(GitLabOrganizationLinkService.class));
             return () -> service.syncMilestonesForRepository(scope, repository);

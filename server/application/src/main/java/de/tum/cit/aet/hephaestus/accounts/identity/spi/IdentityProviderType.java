@@ -34,6 +34,11 @@ public enum IdentityProviderType implements ProviderReference.Tool {
         public boolean showsAllWorkToEachReader() {
             return true;
         }
+
+        @Override
+        public boolean numbersIssuesAndChangesTogether() {
+            return true;
+        }
     },
     GITLAB("GitLab", ProviderTeamId.NONE) {
         @Override
@@ -87,6 +92,11 @@ public enum IdentityProviderType implements ProviderReference.Tool {
 
     /** False where a repository can limit issues, changes and files each to fewer people. */
     public boolean showsAllWorkToEachReader() {
+        return false;
+    }
+
+    /** True where {@code #4} can also name a pull request. False where issues and changes each count from one. */
+    public boolean numbersIssuesAndChangesTogether() {
         return false;
     }
 

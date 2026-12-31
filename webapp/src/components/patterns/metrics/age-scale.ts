@@ -92,6 +92,3 @@ export function quartiles(
 	};
 	return { q1: at(0.25), median: at(0.5), q3: at(0.75) };
 }
-
-/** Fewer durations than this have no median: one slow item would be the whole figure. */
-export const MIN_FOR_MEDIAN = 5;

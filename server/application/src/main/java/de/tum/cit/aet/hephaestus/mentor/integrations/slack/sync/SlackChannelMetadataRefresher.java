@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.channel.SlackChannelConsentService;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMonitoredChannel;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMonitoredChannel.ConsentState;
+import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMonitoredChannel.PauseReason;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.messaging.SlackMessageService.ConversationLookup;
@@ -121,12 +122,15 @@ public class SlackChannelMetadataRefresher {
                 if (info.channelName() != null && !Objects.equals(info.channelName(), channel.getChannelName())) {
                     consentService.renameChannel(workspaceId, channelId, info.channelName(), EventSteps.untracked());
                 }
+                if (info.archived() != (channel.getArchivedAt() != null))
+                    consentService.recordArchived(workspaceId, channelId, info.archived() ? askedAt : null);
                 if (channel.getConsentState() != ConsentState.ACTIVE) return;
                 if (info.archived()) {
                     consentService.pauseForPlatformEvent(
                             workspaceId,
                             channelId,
                             askedAt,
+                            PauseReason.ARCHIVED,
                             "The sync found that the channel is archived.",
                             EventSteps.untracked());
                 } else if (!info.member()) {
@@ -134,6 +138,7 @@ public class SlackChannelMetadataRefresher {
                             workspaceId,
                             channelId,
                             askedAt,
+                            PauseReason.APP_REMOVED,
                             "The sync found that the bot was removed from the channel.",
                             EventSteps.untracked());
                 }
@@ -144,6 +149,7 @@ public class SlackChannelMetadataRefresher {
                         workspaceId,
                         channelId,
                         askedAt,
+                        PauseReason.NOT_FOUND,
                         "The sync found that the channel no longer exists.",
                         EventSteps.untracked());
             }

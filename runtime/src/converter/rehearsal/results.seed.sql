@@ -66,4 +66,7 @@ INSERT INTO feedback (id, workspace_id, review_id, person_account_id, destinatio
     ('00000000-0000-4000-8000-0000000097d1', 9801, '00000000-0000-4000-8000-0000000097e2', 9812, 'ON_WORK', 'DELIVERED', 'OPEN', 9871, 9871, 'scm.pull_request', '2026-12-12T10:02:00Z');
 INSERT INTO text_source (workspace_id, feedback_id, result_id, problem_id, person_account_id, ordinal, practice_id, review_id, review_audience) VALUES
     (9801, '00000000-0000-4000-8000-0000000097d1', '00000000-0000-4000-8000-0000000097a2', '00000000-0000-4000-8000-0000000097b3', 9812, 0, 9851, '00000000-0000-4000-8000-0000000097e2', 'OPERATIONAL');
+-- The triggers are off here. The last release kept the severity of a result at that of its worst problem.
+UPDATE result r SET severity = (SELECT p.severity FROM problem p WHERE p.result_id = r.id
+    ORDER BY array_position(ARRAY['CRITICAL', 'MAJOR', 'MINOR', 'TRIVIAL'], p.severity::text) LIMIT 1);
 RESET session_replication_role;

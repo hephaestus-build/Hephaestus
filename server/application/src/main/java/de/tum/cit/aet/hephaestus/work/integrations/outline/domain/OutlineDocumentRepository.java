@@ -68,11 +68,7 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
 
     long deleteByWorkspaceId(Long workspaceId);
 
-    /** One collection's live (non-tombstoned) document count — the single-row admin DTO figure. */
-    long countByWorkspaceIdAndConnectionIdAndCollectionIdAndDeletedAtIsNull(
-            Long workspaceId, Long connectionId, String collectionId);
-
-    /** Live document counts by collection — one query for the whole admin list. Each element is {@code [collectionId, count]}. */
+    /** Live document counts by collection — one query for a whole connection. Each element is {@code [collectionId, count]}. */
     @Query(
             "SELECT d.collectionId, COUNT(d) FROM OutlineDocument d WHERE d.workspaceId = :workspaceId AND d.connectionId = :connectionId AND d.deletedAt IS NULL GROUP BY d.collectionId")
     List<Object[]> countLiveByCollection(

@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.api;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
@@ -12,11 +13,16 @@ import de.tum.cit.aet.hephaestus.work.api.WorkDirectoryRepository.Candidate;
 import de.tum.cit.aet.hephaestus.work.api.WorkRelationDTO.WorkRelationKind;
 import de.tum.cit.aet.hephaestus.work.registry.IntegrationManifestRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.ActivityOutcomes;
+import de.tum.cit.aet.hephaestus.work.spi.CaptureRefusedException;
+import de.tum.cit.aet.hephaestus.work.spi.ItemActions;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemReferenceSource.Batch;
+import de.tum.cit.aet.hephaestus.work.spi.OpenWork;
 import de.tum.cit.aet.hephaestus.work.spi.SourceOperationManifest;
 import de.tum.cit.aet.hephaestus.work.spi.ThreadDiscussion;
 import de.tum.cit.aet.hephaestus.work.spi.WorkDetailReader;
+import de.tum.cit.aet.hephaestus.work.spi.WorkDetailReader.Detail;
 import de.tum.cit.aet.hephaestus.work.spi.WorkResultDTO;
 import de.tum.cit.aet.hephaestus.work.spi.WorkResults;
 import java.nio.charset.StandardCharsets;
@@ -30,7 +36,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Function;
 import java.util.function.LongFunction;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -42,7 +50,7 @@ import org.springframework.transaction.annotation.Transactional;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 @Transactional(propagation = Propagation.NEVER)
-public class AdmittedWorkService {
+public class AdmittedWorkService implements OpenWork {
     private static final int MAX_SIZE = 50;
     private static final int MAX_RELATIONS = 10;
     private final WorkDirectoryIndex index;
@@ -52,6 +60,7 @@ public class AdmittedWorkService {
     private final ActivityOutcomes outcomes;
     private final List<WorkDetailReader> details;
     private final List<WorkResults> results;
+    private final List<ItemActions> actions;
     private final SystemSecrets secrets;
     private final Clock clock;
 
@@ -97,7 +106,74 @@ public class AdmittedWorkService {
                         root -> root.ref().itemId(), root -> root.item().linked()));
     }
 
+    /** The admitted item that a tool adds its own content to. */
+    public record Opening(
+            ItemRef item,
+            long accountId,
+            ProviderReference.Visible reference,
+            @Nullable String revision) {}
+
+    public record Opened<T>(WorkItemPageDTO work, T content) {}
+
+    /**
+     * Opens one item of one tool. The item, its links and their access are checked again after {@code content} has read
+     * from the tool. {@code content} still decides what this reader may see inside the item. An item of another tool or
+     * kind answers like an unreadable one, before {@code content} runs.
+     */
+    public <T> Opened<T> open(
+            long workspaceId,
+            PersonAct act,
+            String itemId,
+            IntegrationKind tool,
+            ItemKind kind,
+            Function<Opening, Optional<T>> content) {
+        return open(
+                workspaceId,
+                act,
+                itemId,
+                item -> item.kind().equals(kind.value())
+                        && item.reference().origin().provider().equals(tool.name()),
+                content);
+    }
+
+    private record Contribution(
+            @Nullable WorkDiscussionDTO discussion,
+            @Nullable Detail detail) {}
+
     public AdmittedWorkDetailDTO detail(long workspaceId, PersonAct act, String itemId) {
+        var opened = open(workspaceId, act, itemId, _ -> true, root -> {
+            var found = details.stream()
+                    .flatMap(reader ->
+                            reader.detail(root.item(), root.accountId(), root.reference(), root.revision()).stream())
+                    .limit(2)
+                    .toList();
+            return Optional.of(new Contribution(
+                    discussion(root.item(), root.accountId()), found.size() == 1 ? found.getFirst() : null));
+        });
+        var work = opened.work();
+        var detail = opened.content().detail();
+        return new AdmittedWorkDetailDTO(
+                work.item(),
+                work.revision(),
+                work.asOf(),
+                work.relations(),
+                work.outcome(),
+                opened.content().discussion(),
+                detail == null ? null : detail.github(),
+                detail == null ? null : detail.gitlab(),
+                detail == null ? null : detail.figma(),
+                detail == null ? List.of() : detail.history(),
+                detail == null || detail.omitted() == 0 ? null : detail.omitted(),
+                work.results(),
+                work.actions());
+    }
+
+    private <T> Opened<T> open(
+            long workspaceId,
+            PersonAct act,
+            String itemId,
+            Predicate<AdmittedWorkItemDTO> expected,
+            Function<Opening, Optional<T>> read) {
         if (!itemId.matches("[1-9][0-9]{0,18}")) throw unavailable();
         long id;
         try {
@@ -105,7 +181,9 @@ public class AdmittedWorkService {
         } catch (NumberFormatException ignored) {
             throw unavailable();
         }
-        var root = one(workspaceId, act, id).orElseThrow(AdmittedWorkService::unavailable);
+        var root = one(workspaceId, act, id)
+                .filter(admitted -> expected.test(admitted.item()))
+                .orElseThrow(AdmittedWorkService::unavailable);
         var roots = new ArrayList<Admitted>();
         roots.add(root);
         var relations = new ArrayList<WorkRelationDTO>();
@@ -144,13 +222,9 @@ public class AdmittedWorkService {
                 }
             }
         }
-        var discussion = discussion(root.ref(), act.requireSelf());
-        var contributions = details.stream()
-                .flatMap(reader ->
-                        reader.detail(root.ref(), act.requireSelf(), root.item().reference(), root.revision()).stream())
-                .limit(2)
-                .toList();
-        var detail = contributions.size() == 1 ? contributions.getFirst() : null;
+        var content = read.apply(
+                        new Opening(root.ref(), act.requireSelf(), root.item().reference(), root.revision()))
+                .orElseThrow(AdmittedWorkService::unavailable);
         var review = results.size() == 1
                 ? results.getFirst().forItem(workspaceId, act.requireSelf(), id).orElse(null)
                 : null;
@@ -166,6 +240,13 @@ public class AdmittedWorkService {
                                 .equals(review.outcome().resultIds())
                 ? review.results()
                 : null;
+        // An empty list would say that nothing can be done, and nobody here knows that without an owner.
+        var possible = actions.isEmpty()
+                ? null
+                : actions.stream()
+                        .flatMap(owner -> owner.forReader(workspaceId, act.requireSelf(), id).stream())
+                        .map(WorkActionDTO::from)
+                        .toList();
         var current = recheck(
                 workspaceId,
                 act,
@@ -174,23 +255,19 @@ public class AdmittedWorkService {
         if (!current.containsKey(id)) throw unavailable();
         relations.removeIf(
                 relation -> !current.containsKey(Long.valueOf(relation.item().id())));
-        return new AdmittedWorkDetailDTO(
-                root.item().linked(),
-                root.revision(),
-                clock.instant(),
-                relations.stream()
-                        .map(link ->
-                                new WorkRelationDTO(link.kind(), link.item().linked()))
-                        .toList(),
-                outcome,
-                discussion,
-                detail == null ? null : detail.github(),
-                detail == null ? null : detail.gitlab(),
-                detail == null ? null : detail.outline(),
-                detail == null ? null : detail.figma(),
-                detail == null ? List.of() : detail.history(),
-                detail == null || detail.omitted() == 0 ? null : detail.omitted(),
-                admittedResults);
+        return new Opened<>(
+                new WorkItemPageDTO(
+                        root.item().linked(),
+                        root.revision(),
+                        clock.instant(),
+                        relations.stream()
+                                .map(link -> new WorkRelationDTO(
+                                        link.kind(), link.item().linked()))
+                                .toList(),
+                        outcome,
+                        admittedResults,
+                        possible),
+                content);
     }
 
     private @Nullable WorkDiscussionDTO discussion(ItemRef item, long accountId) {
@@ -208,6 +285,18 @@ public class AdmittedWorkService {
 
     private static boolean sameOrigin(Admitted root, Admitted other) {
         return root.item().reference().origin().equals(other.item().reference().origin());
+    }
+
+    @Override
+    public boolean opens(long workspaceId, PersonAct act, long itemId) {
+        try {
+            return one(workspaceId, act, itemId)
+                    .filter(root ->
+                            recheck(workspaceId, act, List.of(root), List.of()).containsKey(itemId))
+                    .isPresent();
+        } catch (CaptureRefusedException notAMember) {
+            return false;
+        }
     }
 
     private Optional<Admitted> one(long workspaceId, PersonAct act, long id) {

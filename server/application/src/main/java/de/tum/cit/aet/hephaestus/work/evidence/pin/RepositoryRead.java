@@ -14,7 +14,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
-import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -51,7 +50,7 @@ final class RepositoryRead {
     }
 
     static boolean answers(EvidenceQuery request) {
-        return Set.of("source", "list", "search", "range").contains(request.op());
+        return Set.of("source", "list", "search", "range", "references").contains(request.op());
     }
 
     JsonNode read(JsonNode pin, JsonNode query, EvidenceQuery request) {
@@ -179,8 +178,6 @@ final class RepositoryRead {
     }
 
     private void search(Answer answer, EvidenceQuery request) {
-        var pattern = request.pattern();
-        if (pattern == null) throw EvidenceQuery.invalid();
         var all = files.list();
         long read = 0;
         for (int i = request.start(); i < all.size(); i++) {
@@ -193,7 +190,7 @@ final class RepositoryRead {
                 read += file.unreadable() == null ? file.bytes() : 0;
                 var entry = open(answer, file);
                 if (entry != null) {
-                    var found = passages(answer, entry, pattern);
+                    var found = passages(answer, entry, request);
                     int left = answer.add(entry, found, i == request.start() ? request.part() : 0);
                     if (left >= 0) {
                         answer.stopAt(i, left);
@@ -206,9 +203,9 @@ final class RepositoryRead {
     }
 
     /** The lines around each match. */
-    private static List<Passage> passages(Answer answer, Entry entry, Pattern pattern) {
+    private static List<Passage> passages(Answer answer, Entry entry, EvidenceQuery request) {
         String text = entry.text();
-        var found = EvidenceQuery.matches(pattern, text);
+        var found = request.find(text);
         if (found == null) {
             answer.tooLarge.add(entry.path() + ": the pattern needs too many steps");
             return List.of();

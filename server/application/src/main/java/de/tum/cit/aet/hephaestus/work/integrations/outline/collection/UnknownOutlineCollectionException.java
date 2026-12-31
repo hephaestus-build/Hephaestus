@@ -3,10 +3,8 @@ package de.tum.cit.aet.hephaestus.work.integrations.outline.collection;
 import java.io.Serial;
 
 /**
- * Raised when a registration names a collection id that the live {@code collections.list} does not
- * contain — a typo, a deleted collection, or one the token cannot see. Mapped to
- * {@code 422 Unprocessable Entity} by {@link OutlineCollectionControllerAdvice}: the request is
- * well-formed, but the referenced collection does not exist in Outline.
+ * A change of a collection that Outline deleted. Mapped to {@code 422 Unprocessable Entity} by
+ * {@link OutlineCollectionControllerAdvice}: the request is well-formed, but the collection does not exist in Outline.
  */
 public class UnknownOutlineCollectionException extends RuntimeException {
 

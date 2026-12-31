@@ -2742,7 +2742,7 @@ async function ask(conversation: string, token: string, text: string, parentEntr
 		throw new Error(`turn removal: the question was refused: ${JSON.stringify(submitted)}`);
 	}
 	process.stdout.write(`turn removal: asked turn ${submitted.id}\n`);
-	return { ...submitted, requestId, conversation, token, parentEntryId };
+	return { ...submitted, conversation, token, parentEntryId };
 }
 
 /** Deletes the developer's own message, as the app's delete does. */
@@ -2778,11 +2778,9 @@ async function endedTurn(turn: Asked) {
 	);
 }
 async function answered(turn: Asked) {
-	const result = await endedTurn(turn);
-	if (result.status !== "DONE" || result.answers !== 1) {
-		throw new Error(
-			`Turn ${turn.id} ended as ${result.status} with ${String(result.answers)} answers`,
-		);
+	const { status, answers } = await endedTurn(turn);
+	if (status !== "DONE" || answers !== 1) {
+		throw new Error(`Missing answer for ${turn.id}: status ${status}, answers ${answers}`);
 	}
 }
 async function waitForSearch(marker: string, prior = 0) {

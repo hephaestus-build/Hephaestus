@@ -29,9 +29,6 @@ public enum CascadeDependent {
     /** A Slack reply or digest that Hephaestus has posted: a copy outside Hephaestus. */
     POSTED_SLACK_MESSAGE(Home.OUTSIDE),
 
-    /** A conversation sandbox of the workspace: a physical copy of conversations outside PostgreSQL. */
-    SANDBOX(Home.OUTSIDE),
-
     /** A message, an answer or a note in the store that the runtime keeps for a durable session. */
     SESSION_STORE(Home.OUTSIDE),
 

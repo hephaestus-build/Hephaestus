@@ -34,14 +34,14 @@ public interface IntegrationManifest {
         return List.of();
     }
 
-    /** Every kind of activity that the tool's reads send, in the tool's words. */
-    default List<ActivityWord> activityWords() {
+    /** Each kind of work that {@link #reviewContribution()} observes or a member submits, as this tool has it. */
+    default List<WorkType> workTypes() {
         return List.of();
     }
 
-    /** The key of a type of work: the tool and its own name of the kind. It stands in addresses and never changes. */
-    default String workType(ItemKind kind) {
-        return kind().path() + kind.value().substring(kind.value().indexOf('.'));
+    /** Every kind of activity that the tool's reads send, in the tool's words. */
+    default List<ActivityWord> activityWords() {
+        return List.of();
     }
 
     default ItemDescriptor.Words nameFor(ItemDescriptor descriptor) {

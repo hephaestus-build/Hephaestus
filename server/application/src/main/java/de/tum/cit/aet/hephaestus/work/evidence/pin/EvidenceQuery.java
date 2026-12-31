@@ -42,6 +42,15 @@ record EvidenceQuery(
         return false;
     }
 
+    /** Whether the commit in {@code entry} touches {@code path}, also under the name that it had before. */
+    private static boolean changes(SourceOperations.Entry entry, String path) {
+        return RECORDS.readTree(entry.text())
+                .path("files")
+                .valueStream()
+                .anyMatch(file -> path.equals(file.path("path").asString(""))
+                        || path.equals(file.path("oldPath").asString("")));
+    }
+
     static final Set<String> SCOPES = Set.of(
             "record",
             "discussion",
@@ -114,7 +123,7 @@ record EvidenceQuery(
                     int to = line(query, "to");
                     if (to < from || to - from >= 2000) throw invalid();
                 }
-                yield entry -> path.equals(entry.path());
+                yield op.equals("range") ? entry -> path.equals(entry.path()) : entry -> changes(entry, path);
             }
             case "diff" -> {
                 String base = text(query, "base");
@@ -123,6 +132,8 @@ record EvidenceQuery(
             case "references" -> {
                 String symbol = text(query, "symbol");
                 String index = text(query, "index");
+                // A repository has no index of names. It answers with each line that holds the whole name.
+                searched = Pattern.compile(symbol, Pattern.LITERAL);
                 yield entry -> index.equals(entry.index()) && entry.symbols().contains(symbol);
             }
             case "search" -> {
@@ -193,6 +204,26 @@ record EvidenceQuery(
         // A path has at most 1024 characters. Each one gets its own budget, so a large repository can be listed.
         var compiled = Pattern.compile(regex.append("\\z").toString());
         return value -> bounded(compiled).test(value);
+    }
+
+    /** The places in {@code text} that this query looks for, or null as {@link #matches} says. */
+    @Nullable
+    List<Integer> find(String text) {
+        if (pattern == null) throw invalid();
+        var found = matches(pattern, text);
+        if (found != null && op.equals("references")) {
+            int length = pattern.pattern().length();
+            found.removeIf(at -> insideName(text, at) || insideName(text, at + length));
+        }
+        return found;
+    }
+
+    /** Whether a name goes on across {@code at}, so that {@code read} is not found in {@code readAll}. */
+    private static boolean insideName(String text, int at) {
+        return at > 0
+                && at < text.length()
+                && Character.isJavaIdentifierPart(text.codePointBefore(at))
+                && Character.isJavaIdentifierPart(text.codePointAt(at));
     }
 
     /** Where the pattern starts to match, or null when the text takes more steps than one file may. */
