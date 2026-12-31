@@ -678,7 +678,10 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         if (authorErased) databaseTestUtils.erase(providerId(author), Long.toString(author.getNativeId()), "");
 
         var late = anotherPullRequest(prepared, 4).item();
-        jdbc.update("INSERT INTO issue_assignee(issue_id,user_id) VALUES (?,?)", late.sourceId(), assignee.getId());
+        jdbc.update(
+                "INSERT INTO github.pull_request_assignee(pull_request_id,user_id) VALUES (?,?)",
+                late.sourceId(),
+                assignee.getId());
         var id = service.request(ReviewRequest.builder()
                 .workspaceId(workspace)
                 .itemId(late.itemId())
@@ -7570,8 +7573,8 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
             assertThat(jdbc.queryForObject(
                             """
                 SELECT e.stop_reason FROM item_event e JOIN item i ON i.workspace_id=e.workspace_id AND i.id=e.item_id
-                JOIN issue w ON w.id=i.source_id WHERE e.workspace_id=? AND w.native_id=? AND e.name=?
-                """,
+                JOIN (%s) w ON w.id=i.source_id WHERE e.workspace_id=? AND w.native_id=? AND e.name=?
+                """.formatted(CHANGES),
                             String.class,
                             known.item().workspaceId(),
                             undated.nativeId(),

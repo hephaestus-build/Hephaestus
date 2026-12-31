@@ -21,7 +21,6 @@ import de.tum.cit.aet.hephaestus.work.item.Item;
 import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
-import de.tum.cit.aet.hephaestus.work.spi.MirroredThreadStateQuery;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewThreadChangedEvent;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -73,7 +72,7 @@ class GitHubPullRequestReviewThreadEventHandlerIntegrationTest extends BaseInteg
     private ItemRepository items;
 
     @Autowired
-    private MirroredThreadStateQuery states;
+    private ScmMirroredThreadStateQuery states;
 
     @Autowired
     private JdbcTemplate jdbc;

@@ -75,7 +75,7 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
     @Autowired
     private ConversationTurnClaims claims;
 
-    @MockitoBean
+    @MockitoBean(name = "scmMirroredThreadStateQuery")
     MirroredThreadStateQuery mirroredThreads;
 
     @Autowired
