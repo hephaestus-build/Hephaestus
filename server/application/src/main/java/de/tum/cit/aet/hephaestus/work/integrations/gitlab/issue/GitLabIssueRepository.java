@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.UnstoredNotes;
 import jakarta.persistence.LockModeType;
+import java.util.List;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.EntityGraph;
@@ -22,6 +23,10 @@ public interface GitLabIssueRepository extends JpaRepository<GitLabIssue, Long> 
 
     @EntityGraph(attributePaths = "project")
     Optional<GitLabIssue> findWithProjectById(long id);
+
+    /** The issues or merge requests whose notes a reconciliation checks. */
+    @Query("SELECT i FROM GitLabIssue i WHERE i.project.id = :projectId AND i.deletedAt IS NULL")
+    List<GitLabIssue> findLive(@Param("projectId") long projectId);
 
     boolean existsByProject_IdAndIid(long projectId, int iid);
 

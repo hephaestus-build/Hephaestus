@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.UnstoredNotes;
 import jakarta.persistence.LockModeType;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.EntityGraph;
@@ -24,6 +25,10 @@ public interface MergeRequestRepository extends JpaRepository<MergeRequest, Long
 
     @EntityGraph(attributePaths = "project")
     Optional<MergeRequest> findWithProjectById(long id);
+
+    /** The issues or merge requests whose notes a reconciliation checks. */
+    @Query("SELECT m FROM MergeRequest m WHERE m.project.id = :projectId AND m.deletedAt IS NULL")
+    List<MergeRequest> findLive(@Param("projectId") long projectId);
 
     boolean existsByProject_IdAndIid(long projectId, int iid);
 
