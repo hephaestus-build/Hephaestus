@@ -178,6 +178,8 @@ class GitHubStoredWork implements ToolStoredWork, ToolStoredRepositories {
                 pull.getReviewDecision() == null
                         ? null
                         : pull.getReviewDecision().name(),
+                // GitHubClosingInventory asks GitHub for the list.
+                null,
                 checks(pull));
     }
 

@@ -202,6 +202,7 @@ public class SharedToolStoredWork implements ToolStoredWork, ToolStoredRepositor
                 pull.getReviewDecision() == null
                         ? null
                         : pull.getReviewDecision().name(),
+                null,
                 Stream.of(pull.getHeadRefOid(), pull.getHeadCheckSha(), runs == null ? null : runs.sha())
                         .filter(Objects::nonNull)
                         .distinct()

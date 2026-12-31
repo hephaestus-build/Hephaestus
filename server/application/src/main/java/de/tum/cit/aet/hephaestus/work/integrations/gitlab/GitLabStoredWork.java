@@ -275,6 +275,7 @@ class GitLabStoredWork implements ToolStoredWork, ToolStoredRepositories {
                         : new StoredChange.Counts(
                                 change.getAdditions(), change.getDeletions(), change.getChangedFiles()),
                 decision == null ? null : decision.name(),
+                change.currentClosingIssuesListed(),
                 Stream.of(change.getHeadSha(), change.getHeadPipelineSha())
                         .filter(Objects::nonNull)
                         .distinct()

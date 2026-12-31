@@ -104,15 +104,33 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
 
     /**
      * Whether the sync has to read what the merge request closes: on first sight, and whenever the merge request moved
-     * since the stored row. The set of links changes only with the merge request.
+     * since the stored row. The set of links changes only with the merge request. A list that nobody read to its end for
+     * the stored content is read again.
      */
     @Transactional(readOnly = true)
     public boolean closingIssuesStale(Project project, int iid, @Nullable String updatedAt) {
         Instant seen = parseGitLabTimestamp(updatedAt);
         return mergeRequests
                 .findByProject_IdAndIidAndDeletedAtIsNull(project.getId(), iid)
-                .map(stored -> seen == null || !seen.equals(stored.getUpdatedAt()))
+                .map(stored -> seen == null
+                        || !seen.equals(stored.getUpdatedAt())
+                        || stored.currentClosingIssuesListed() == null)
                 .orElse(true);
+    }
+
+    /**
+     * The stored merge request, if not every issue that GitLab lists for it is linked here: nobody read the list for the
+     * content of now, or an issue of it was not stored then.
+     */
+    @Transactional(readOnly = true)
+    public Optional<StoredVersion> missingClosingIssues(long id) {
+        return mergeRequests
+                .findById(id)
+                .filter(stored -> stored.getDeletedAt() == null)
+                .filter(stored -> !Objects.equals(
+                        stored.currentClosingIssuesListed(),
+                        stored.getClosingIssues().size()))
+                .map(stored -> new StoredVersion(stored.getNativeId(), stored.getHeadSha(), stored.getUpdatedAt()));
     }
 
     /**
@@ -141,6 +159,8 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
      *
      * <p>The accepted local update retains the initiating delivery's source and actor. Its event time follows
      * the context, and its stored version still fences a late read.
+     *
+     * @param context null for a review that reads the links for itself, so that it does not start another one
      */
     @Transactional
     public void replaceClosingIssues(
@@ -148,15 +168,17 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
             int iid,
             List<GitLabClosingIssueClient.IssueRef> closingIssues,
             StoredVersion readFor,
-            ProcessingContext context) {
+            @Nullable ProcessingContext context) {
         mergeRequests
                 .lock(project.getId(), iid)
                 .filter(stored -> stored.getNativeId() == readFor.nativeId()
                         && Objects.equals(stored.getHeadSha(), readFor.head())
                         && Objects.equals(stored.getUpdatedAt(), readFor.updatedAt()))
                 .ifPresent(stored -> {
-                    if (stored.replaceClosingIssues(resolveLocalIssues(project, closingIssues))) {
-                        MergeRequest saved = store(stored);
+                    boolean changed = stored.replaceClosingIssues(
+                            resolveLocalIssues(project, closingIssues), closingIssues.size());
+                    MergeRequest saved = store(stored);
+                    if (changed && context != null) {
                         eventPublisher.publishEvent(new ScmDomainEvent.PullRequestUpdated(
                                 GitLabPayloads.pullRequest(saved),
                                 Set.of("relationships", ScmItemEvents.CLOSING_ISSUES_FIELD),
@@ -818,7 +840,9 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
             data.headPipeline().observeOn(mergeRequest, context.observedAt());
         }
         boolean closingIssuesChanged = data.closingIssues() != null
-                && mergeRequest.replaceClosingIssues(resolveLocalIssues(project, data.closingIssues()));
+                && mergeRequest.replaceClosingIssues(
+                        resolveLocalIssues(project, data.closingIssues()),
+                        data.closingIssues().size());
         mergeRequest = store(mergeRequest);
 
         // Approvers that GitLab still computes again after a push are not a settled list.

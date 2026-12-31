@@ -125,7 +125,8 @@ public class SharedToolStoredDiscussions implements ToolStoredDiscussions {
                         : new StoredLineComment.InThread(
                                 thread.getId(),
                                 thread.getNodeId(),
-                                thread.getState() == PullRequestReviewThread.State.RESOLVED),
+                                thread.getState() == PullRequestReviewThread.State.RESOLVED,
+                                thread.getResolvedAt()),
                 parent == null || parent.getId() == null
                         ? null
                         : new StoredLineComment.Parent(

@@ -547,6 +547,10 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
             assertThat(row.getHeadPipelineStatus()).isEqualTo("failed");
             assertThat(row.getHeadPipelineSha()).isEqualTo("d".repeat(40));
             assertThat(row.getClosingIssues()).containsExactly(closed);
+            // The one that is not stored counts, so the list does not look whole.
+            assertThat(row.currentClosingIssuesListed()).isEqualTo(2);
+            row.setDescription("Other words.");
+            assertThat(row.currentClosingIssuesListed()).isNull();
         }
 
         @Test
@@ -558,6 +562,7 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
             read(page());
 
             assertThat(row.getClosingIssues()).containsExactly(earlier);
+            assertThat(row.currentClosingIssuesListed()).isNull();
             assertThat(row.getHeadPipelineSha()).isNull();
             assertThat(row.getHeadPipelineObservedAt()).isNull();
         }
