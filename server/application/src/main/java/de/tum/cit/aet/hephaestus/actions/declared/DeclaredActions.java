@@ -188,6 +188,10 @@ public class DeclaredActions {
                     ? new Proposed.Accepted(proposal.key(), existing.outcome)
                     : new Proposed.Refused("The key names another action.");
         }
+        // The outbox keeps the key of a forgotten action and would send nothing for it, so the new row would never end.
+        String outboxKey = DeclaredActionAdapter.idempotencyKey(target.workspaceId(), proposal.key());
+        if (outbox.byKeys(target.workspaceId(), List.of(outboxKey)).containsKey(outboxKey))
+            return new Proposed.Refused("The key names an action that was forgotten. A new action needs a new key.");
         if (!connections.shareActive(target.workspaceId(), target.connectionId()))
             return new Proposed.Refused(NOT_CONNECTED);
         var policy = FeedbackTextPolicy.suppliedBy(proposal.quotes());
@@ -274,7 +278,7 @@ public class DeclaredActions {
                 kind,
                 target.workspaceId(),
                 lane(target),
-                DeclaredActionAdapter.idempotencyKey(target.workspaceId(), proposal.key()),
+                outboxKey,
                 mapper.valueToTree(payload),
                 new ActionRequest.Options(
                         proposal.personAccountId(),
@@ -392,6 +396,7 @@ public class DeclaredActions {
     /**
      * Removes the rows of these actions, in the caller's transaction. An action that still waits is then withdrawn
      * before it writes. It does not change the tool: {@link #takeBack} does.
+     * A later proposal under one of the keys is refused.
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public int forget(long workspaceId, Collection<String> keys) {
