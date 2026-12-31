@@ -38,7 +38,7 @@ class DerivedResultEraser {
     private final Optional<CalibrationCleanup> calibration;
     private final PrivateFeedbackCalls privateCalls;
     private final ReviewTermination termination;
-    private final ReviewCopies copies;
+    private final EarlierReviewTexts copies;
     private final FeedbackErasure erasure;
     private final ResultRepository results;
     private final ConversationContextLocks context;

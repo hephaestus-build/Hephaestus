@@ -64,7 +64,7 @@ class EndedVersionResultSweeper {
     private final EndedVersionRepository reviews;
     private final ResultRepository results;
     private final DerivedResultEraser eraser;
-    private final ReviewCopies copies;
+    private final EarlierReviewTexts copies;
     private final ConversationContextLocks context;
     private final ItemIndexService items;
     private final SubmittedVersions versions;
@@ -81,7 +81,7 @@ class EndedVersionResultSweeper {
             EndedVersionRepository reviews,
             ResultRepository results,
             DerivedResultEraser eraser,
-            ReviewCopies copies,
+            EarlierReviewTexts copies,
             ConversationContextLocks context,
             ItemIndexService items,
             SubmittedVersions versions,
