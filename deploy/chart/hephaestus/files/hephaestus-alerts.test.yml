@@ -3451,6 +3451,130 @@ tests:
               summary: Activity reads take longer than 1 second often enough to spend the monthly budget in five days
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
+  - name: a slow work overview burns the Activity budget fast and slow
+    interval: 1m
+    input_series:
+      - series: 'http_server_requests_seconds_bucket{job="hephaestus",instance="server:9090",runtime_role="server",method="GET",status="200",uri="/api/workspaces/{workspaceSlug}/work/overview",le="1.0"}'
+        values: "0+1x420"
+      - series: 'http_server_requests_seconds_bucket{job="hephaestus",instance="server:9090",runtime_role="server",method="GET",status="200",uri="/api/workspaces/{workspaceSlug}/work/overview",le="+Inf"}'
+        values: "0+10x420"
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: HephaestusActivityLatencyBudgetBurnFast
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: HephaestusActivityLatencyBudgetBurnFast
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: Activity reads take longer than 1 second often enough to spend the monthly budget in two days
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      - eval_time: 10m
+        alertname: HephaestusActivityLatencyBudgetBurnSlow
+        exp_alerts: []
+      - eval_time: 60m
+        alertname: HephaestusActivityLatencyBudgetBurnSlow
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: Activity reads take longer than 1 second often enough to spend the monthly budget in five days
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+
+  - name: slow work items burn the Activity budget fast and slow
+    interval: 1m
+    input_series:
+      - series: 'http_server_requests_seconds_bucket{job="hephaestus",instance="server:9090",runtime_role="server",method="GET",status="200",uri="/api/workspaces/{workspaceSlug}/work/items",le="1.0"}'
+        values: "0+1x420"
+      - series: 'http_server_requests_seconds_bucket{job="hephaestus",instance="server:9090",runtime_role="server",method="GET",status="200",uri="/api/workspaces/{workspaceSlug}/work/items",le="+Inf"}'
+        values: "0+10x420"
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: HephaestusActivityLatencyBudgetBurnFast
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: HephaestusActivityLatencyBudgetBurnFast
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: Activity reads take longer than 1 second often enough to spend the monthly budget in two days
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      - eval_time: 10m
+        alertname: HephaestusActivityLatencyBudgetBurnSlow
+        exp_alerts: []
+      - eval_time: 60m
+        alertname: HephaestusActivityLatencyBudgetBurnSlow
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: Activity reads take longer than 1 second often enough to spend the monthly budget in five days
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+
+  - name: slow work counts burn the Activity budget fast and slow
+    interval: 1m
+    input_series:
+      - series: 'http_server_requests_seconds_bucket{job="hephaestus",instance="server:9090",runtime_role="server",method="GET",status="200",uri="/api/workspaces/{workspaceSlug}/work/counts",le="1.0"}'
+        values: "0+1x420"
+      - series: 'http_server_requests_seconds_bucket{job="hephaestus",instance="server:9090",runtime_role="server",method="GET",status="200",uri="/api/workspaces/{workspaceSlug}/work/counts",le="+Inf"}'
+        values: "0+10x420"
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: HephaestusActivityLatencyBudgetBurnFast
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: HephaestusActivityLatencyBudgetBurnFast
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: Activity reads take longer than 1 second often enough to spend the monthly budget in two days
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      - eval_time: 10m
+        alertname: HephaestusActivityLatencyBudgetBurnSlow
+        exp_alerts: []
+      - eval_time: 60m
+        alertname: HephaestusActivityLatencyBudgetBurnSlow
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: Activity reads take longer than 1 second often enough to spend the monthly budget in five days
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+
+  - name: slow work durations burn the Activity budget fast and slow
+    interval: 1m
+    input_series:
+      - series: 'http_server_requests_seconds_bucket{job="hephaestus",instance="server:9090",runtime_role="server",method="GET",status="200",uri="/api/workspaces/{workspaceSlug}/work/durations",le="1.0"}'
+        values: "0+1x420"
+      - series: 'http_server_requests_seconds_bucket{job="hephaestus",instance="server:9090",runtime_role="server",method="GET",status="200",uri="/api/workspaces/{workspaceSlug}/work/durations",le="+Inf"}'
+        values: "0+10x420"
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: HephaestusActivityLatencyBudgetBurnFast
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: HephaestusActivityLatencyBudgetBurnFast
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: Activity reads take longer than 1 second often enough to spend the monthly budget in two days
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      - eval_time: 10m
+        alertname: HephaestusActivityLatencyBudgetBurnSlow
+        exp_alerts: []
+      - eval_time: 60m
+        alertname: HephaestusActivityLatencyBudgetBurnSlow
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: Activity reads take longer than 1 second often enough to spend the monthly budget in five days
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+
   # One failed and one successful turn a minute: half of the turns fail.
   - name: failing conversation turns fire, stopped turns do not
     interval: 1m
@@ -3497,13 +3621,17 @@ tests:
   - name: fast Activity reads and slow other routes do not burn the Activity budget
     interval: 1m
     input_series:
-      - series: 'http_server_requests_seconds_bucket{job="hephaestus",instance="server:9090",runtime_role="server",method="GET",status="200",uri="/api/workspaces/{workspaceSlug}/activity",le="1.0"}'
+      - series: 'http_server_requests_seconds_bucket{job="hephaestus",instance="server:9090",runtime_role="server",method="GET",status="200",uri="/api/workspaces/{workspaceSlug}/activity/by-source",le="1.0"}'
         values: "0+10x420"
-      - series: 'http_server_requests_seconds_bucket{job="hephaestus",instance="server:9090",runtime_role="server",method="GET",status="200",uri="/api/workspaces/{workspaceSlug}/activity",le="+Inf"}'
+      - series: 'http_server_requests_seconds_bucket{job="hephaestus",instance="server:9090",runtime_role="server",method="GET",status="200",uri="/api/workspaces/{workspaceSlug}/activity/by-source",le="+Inf"}'
         values: "0+10x420"
       - series: 'http_server_requests_seconds_bucket{job="hephaestus",instance="server:9090",runtime_role="server",method="GET",status="200",uri="/api/workspaces/{workspaceSlug}/team",le="1.0"}'
         values: "0x420"
       - series: 'http_server_requests_seconds_bucket{job="hephaestus",instance="server:9090",runtime_role="server",method="GET",status="200",uri="/api/workspaces/{workspaceSlug}/team",le="+Inf"}'
+        values: "0+10x420"
+      - series: 'http_server_requests_seconds_bucket{job="hephaestus",instance="server:9090",runtime_role="server",method="GET",status="200",uri="/api/workspaces/{workspaceSlug}/work/items/{itemId}",le="1.0"}'
+        values: "0x420"
+      - series: 'http_server_requests_seconds_bucket{job="hephaestus",instance="server:9090",runtime_role="server",method="GET",status="200",uri="/api/workspaces/{workspaceSlug}/work/items/{itemId}",le="+Inf"}'
         values: "0+10x420"
     alert_rule_test:
       - eval_time: 400m
