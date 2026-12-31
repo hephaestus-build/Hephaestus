@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationAdmission;
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationRefusal;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorRuntime;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.testconfig.EmergencyStops;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspacePortFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceKind;
@@ -536,7 +537,8 @@ class MemberAiRoutingAdapterTest extends BaseUnitTest {
                 removals,
                 mock(RunModelStarts.class),
                 mock(RunModelBudgets.class),
-                new SimpleMeterRegistry());
+                new SimpleMeterRegistry(),
+                EmergencyStops.off());
 
         assertThat(admission.refusal(1L, 20L)).contains(ConversationRefusal.UNAVAILABLE);
     }

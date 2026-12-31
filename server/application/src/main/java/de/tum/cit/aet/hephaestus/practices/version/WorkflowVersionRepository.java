@@ -79,6 +79,14 @@ interface WorkflowVersionRepository extends JpaRepository<WorkflowVersion, Long>
         """, nativeQuery = true)
     List<PracticeLink> practicesOf(@Param("workspaceId") long workspaceId, @Param("workflowKey") String workflowKey);
 
+    /** Whether the current version of a practice, also of a draft practice, has this package. */
+    @Query(value = """
+        SELECT EXISTS (SELECT FROM practice p JOIN practice_version v
+          ON v.workspace_id=p.workspace_id AND v.id=p.current_version_id
+        WHERE p.workspace_id=:workspaceId AND v.workflow_version_id=:id)
+        """, nativeQuery = true)
+    boolean isCurrentInPractice(@Param("workspaceId") long workspaceId, @Param("id") long id);
+
     Optional<WorkflowVersion> findByWorkspaceIdAndWorkflowKeyAndId(long workspaceId, String workflowKey, long id);
 
     Optional<WorkflowVersion> findByWorkspaceIdAndWorkflowKeyAndDigest(

@@ -23,7 +23,6 @@ import de.tum.cit.aet.hephaestus.actions.spi.CopyForm;
 import de.tum.cit.aet.hephaestus.actions.spi.CopyReceipt;
 import de.tum.cit.aet.hephaestus.actions.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.actions.spi.FeedbackCopyState;
-import de.tum.cit.aet.hephaestus.mentor.feedback.CommandAnswers;
 import de.tum.cit.aet.hephaestus.mentor.feedback.Feedback;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopy;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyReadback;
@@ -67,8 +66,7 @@ class FeedbackSendTransactionsTest {
     final ActionAttempt owner = attempt(1), expired = attempt(2);
     final FeedbackSendTransactions transactions = new FeedbackSendTransactions(
             store,
-            new FeedbackOutcomes(
-                    new SimpleMeterRegistry(), parents, mock(FeedbackReviews.class), mock(CommandAnswers.class)),
+            new FeedbackOutcomes(new SimpleMeterRegistry(), parents, mock(FeedbackReviews.class)),
             copies,
             actions,
             visibility,

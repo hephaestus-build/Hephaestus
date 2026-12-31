@@ -29,8 +29,8 @@ export const catalog: ReadonlyMap<string, Digests> = new Map([
 	[
 		"default",
 		{
-			source: "4e697a9c820d82323707bca08be195fec35c294f94f65e7e2a6fd9d9b34c0050",
-			executable: "17ff7a1851abca62a4f960943a58626e6ffc90641928f3e5b72a2da9faad6b37",
+			source: "8c0edba10f59446c24b8259825f087add780265d16db71926dca9ebe8bbe06ef",
+			executable: "d63c0f4911d78da3e3c6a8511f6f97d6c6aaa12d3bb44c8cef4d0e78eb459003",
 		},
 	],
 	[
@@ -92,15 +92,15 @@ export const catalog: ReadonlyMap<string, Digests> = new Map([
 	[
 		"merged-past-unresolved-review-threads",
 		{
-			source: "e2423b8a77490ab590f24dba355105eeb25bc5e22d2a556cb0dfe6974a7b8a0a",
-			executable: "f672ca8bc39466f9c14cb9c7cc1dbfb1a6fc2f5b4d0ff196ed93a2ddd9a09cfa",
+			source: "671c5c9d369a33b6989e05fd0260e6463d9dbe1119547743548c7fd83f6157dc",
+			executable: "325df8fba7356174ee54368dad453edfdc83d22fba6635781f1c1097bfb15286",
 		},
 	],
 	[
 		"merges-only-after-approval",
 		{
-			source: "627b9ae67a7c18575120e0339b3b997684442f786d52d68c60d4aebe89acd46c",
-			executable: "74be72522669e81bfec27516236424abce1fbbfa09ca83b6b34e47aa43ab7688",
+			source: "672d8731221e66a75d69c885eeead949708c02383ce2bd51683a4d09427435b5",
+			executable: "37e7df188d7e2c89bb251a26d7a0440bb64a28e22ebfd6338dae8b7a1ffbecf1",
 		},
 	],
 	[

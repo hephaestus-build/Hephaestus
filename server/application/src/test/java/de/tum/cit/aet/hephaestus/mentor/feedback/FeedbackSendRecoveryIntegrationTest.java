@@ -45,7 +45,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackUsefulness;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
-import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -329,7 +328,7 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
                 "src/B.java",
                 3,
                 4,
-                CitationSide.NEW,
+                FeedbackCopyInput.Side.NEW,
                 second.toString()));
         EarlierFeedback.write(context, workspace.getId(), reviewId, List.of(copiesOf(base, planned)));
     }

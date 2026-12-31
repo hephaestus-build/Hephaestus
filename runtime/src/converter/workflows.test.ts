@@ -69,8 +69,7 @@ function page(path: string, body: unknown, author = "author"): Page {
 const record = page("record.json", {
 	state: "MERGED",
 	mergedAt: "2026-01-03T00:00:00Z",
-	author: "author",
-	merged_by: "owner",
+	mergedByAuthor: false,
 	title: "Fix #4",
 });
 const quote = (p: Page): Quote => ({
@@ -284,6 +283,25 @@ await test("the default judges a complete change with its record and an empty li
 	);
 	assert.equal(lost.calls.length, 0);
 	assert.equal(lost.outcome, "partial");
+});
+await test("the default never judges without the commits that a practice needs", async () => {
+	const selected: Target = {
+		...target,
+		practice: { ...target.practice, required: ["record", "commits", "change"] },
+	};
+	const diff = page("file.ts", "+ return 1;");
+	const commit = page("commit", { sha: "c", parents: ["a"], message: "Keep UTC", files: [] });
+	const lost = await run(standard, { commits: "withheld", change: [diff] }, undefined, [selected]);
+	assert.equal(lost.calls.length, 0);
+	assert.equal(lost.outcome, "partial");
+	const whole = await run(standard, { commits: [commit], change: [diff] }, undefined, [selected]);
+	assert.deepEqual(whole.calls[0]?.pages, [record, commit, diff]);
+	assert.equal(whole.calls[0].tools, false);
+	const long = page("commit", { sha: "c", parents: ["a"], message: "x".repeat(90_000), files: [] });
+	const apart = await run(standard, { commits: [long], change: [diff] }, undefined, [selected]);
+	assert.deepEqual(apart.calls[0]?.pages, [record, diff]);
+	assert.equal(typeof apart.calls[0].tools, "object");
+	assert.match(apart.calls[0].prompt, /commits are too long/u);
 });
 await test("one investigation per target receives every required page", async () => {
 	const parts = [record, page("extra", "details")];
@@ -712,13 +730,21 @@ await test("open and unknown issues need no discussion, closed outcomes cite the
 
 const approved = {
 	author: "reviewer",
+	byAuthor: false,
 	state: "APPROVED",
 	submittedAt: "2026-01-01T00:00:00Z",
 	bot: false,
 };
 const request = { ...approved, state: "CHANGES_REQUESTED", submittedAt: "2026-01-02T00:00:00Z" };
-const history = (rows: readonly unknown[], complete = true, items: unknown[] = []) =>
-	page("reviews.json", { decisions: rows, threads: items, decisionHistoryComplete: complete });
+const history = (rows: readonly unknown[], complete = true) =>
+	page("item/decisions.json", { decisions: rows, decisionHistoryComplete: complete });
+const thread = (id: string, resolution: string, createdAt: string, resolvedAt: string | null) =>
+	page(`item/threads/${id}.json`, {
+		thread: id,
+		resolution,
+		resolvedAt,
+		comments: [{ author: "reviewer", createdAt, body: "Please check" }],
+	});
 await test("approval uses reviewer identity, ordering, ties, withdrawals and incomplete history without a model", async () => {
 	for (const [rows, expected] of [
 		[[approved], "MET"],
@@ -730,7 +756,8 @@ await test("approval uses reviewer identity, ordering, ties, withdrawals and inc
 		[[{ ...approved, submittedAt: "2026-01-03T00:00:00Z" }], "COULD_NOT_DETERMINE"],
 		[[{ ...approved, submittedAt: "2026-01-04T00:00:00Z" }], "NOT_MET"],
 		[[{ ...approved, bot: true }], "NOT_MET"],
-		[[{ ...approved, author: "author" }], "NOT_MET"],
+		[[{ ...approved, byAuthor: true }], "NOT_MET"],
+		[[{ ...approved, byAuthor: undefined }], "COULD_NOT_DETERMINE"],
 		[[{ ...approved, bot: "false" }], "partial"],
 	] as const) {
 		const result = await run(approval, { decisions: [history(rows)] });
@@ -739,6 +766,27 @@ await test("approval uses reviewer identity, ordering, ties, withdrawals and inc
 	}
 	const incomplete = await run(approval, { decisions: [history([], false)] });
 	assert.equal(incomplete.outcome, "COULD_NOT_DETERMINE");
+	const parts = [
+		history([request]),
+		page("item/decisions-2.json", { decisions: [approved], decisionHistoryComplete: true }),
+		thread("t", "UNRESOLVED", approved.submittedAt, null),
+	];
+	const split = await run(approval, { decisions: parts });
+	assert.equal(split.outcome, "NOT_MET");
+	for (const [mergedByAuthor, says] of [
+		[true, /^The author merged/u],
+		[false, /^The change merged/u],
+		["unknown", /^The change merged/u],
+	] as const) {
+		const merged = page("record.json", {
+			state: "MERGED",
+			mergedAt: "2026-01-03T00:00:00Z",
+			mergedByAuthor,
+		});
+		const { value } = await run(approval, { record: [merged], decisions: [history([])] });
+		assert.ok(value?.kind === "result");
+		assert.match(value.judgment.summary, says);
+	}
 });
 await test("a change that has not merged needs no review history", async () => {
 	for (const check of [approval, threads]) {
@@ -751,28 +799,14 @@ await test("a change that has not merged needs no review history", async () => {
 	}
 });
 await test("review gates join inline replies, holds, later approvals and waivers by time and reviewer", async () => {
-	const items = [
-		{ id: 1, state: "UNRESOLVED", createdAt: approved.submittedAt },
-		{
-			id: 2,
-			state: "RESOLVED",
-			createdAt: "2026-01-04T00:00:00Z",
-			resolvedAt: "2026-01-05T00:00:00Z",
-		},
-		{
-			id: 3,
-			state: "RESOLVED",
-			createdAt: approved.submittedAt,
-			resolvedAt: "2026-01-03T00:00:00Z",
-		},
+	const reviews = [
+		history([request, { ...approved, submittedAt: "2026-01-02T10:00:00Z" }]),
+		thread("1", "UNRESOLVED", approved.submittedAt, null),
+		thread("2", "RESOLVED", "2026-01-04T00:00:00Z", "2026-01-05T00:00:00Z"),
+		thread("3", "RESOLVED", approved.submittedAt, "2026-01-03T00:00:00Z"),
 	];
-	const reviews = history(
-		[request, { ...approved, submittedAt: "2026-01-02T10:00:00Z" }],
-		true,
-		items,
-	);
 	const inline = page("inline", {
-		thread: 1,
+		thread: "1",
 		body: "Hold this",
 		createdAt: request.submittedAt,
 		author: "reviewer",
@@ -782,7 +816,16 @@ await test("review gates join inline replies, holds, later approvals and waivers
 		author: "reviewer",
 		createdAt: "2026-01-02T21:00:00Z",
 	});
-	const result = await run(threads, { decisions: [reviews], discussion: [inline, waiver] });
+	const answer = page("answer", {
+		body: "Done",
+		author: "author",
+		byAuthor: true,
+		createdAt: "2026-01-02T21:30:00Z",
+	});
+	const result = await run(threads, {
+		decisions: reviews,
+		discussion: [inline, waiver, answer],
+	});
 	assert.equal(result.calls.length, 5);
 	const prompts = result.calls.map((call) => call.prompt).join("\n");
 	assert.match(prompts, /"status":"open"/u);
@@ -792,7 +835,7 @@ await test("review gates join inline replies, holds, later approvals and waivers
 		assert.ok(call.pages.includes(inline) && call.pages.includes(waiver));
 	}
 	const malformed = await run(threads, {
-		decisions: [reviews],
+		decisions: reviews,
 		record: [page("record", { state: "MERGED", mergedAt: "2026-01-02" })],
 	});
 	assert.equal(malformed.outcome, "COULD_NOT_DETERMINE");

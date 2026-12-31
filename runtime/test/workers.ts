@@ -137,13 +137,16 @@ export class Workers extends AsyncDisposableStack {
 		}
 	}
 
-	/** The engine deletes old logs some seconds after an erasure, not with it. */
+	/**
+	 * The engine deletes old logs some seconds after an erasure, not with it. If it stopped before that, the
+	 * alarm of the object starts it on the next engine.
+	 */
 	async forgets(texts: string[]) {
 		const held = () =>
 			bucket === undefined
 				? []
 				: texts.flatMap((text) => this.holding(text).map((key) => `${text}: ${key}`));
-		for (let left = 15; held().length > 0 && left > 0; left -= 1) {
+		for (let left = 60; held().length > 0 && left > 0; left -= 1) {
 			await delay(1000);
 		}
 		assert.deepEqual(held(), []);

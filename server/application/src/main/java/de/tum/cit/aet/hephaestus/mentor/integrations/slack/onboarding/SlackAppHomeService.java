@@ -157,6 +157,7 @@ public class SlackAppHomeService {
                 case PERSON_ERASED -> "Personal data erased";
                 case NO_AI -> "Off for you";
                 case CHOICE_REQUIRED -> "Choose your AI";
+                case PAUSED -> "Paused by an instance admin";
                 case UNAVAILABLE -> "Unavailable for your AI choice";
             };
         } else if (!state.linked()) {

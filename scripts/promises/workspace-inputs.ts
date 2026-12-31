@@ -315,12 +315,12 @@ export const NO_CONTROL: Readonly<Record<string, RegExp>> = {
 	"The evidence of the stored runs is gone. So a run has no events to read, and each step and target answers the same.":
 		/^GET \/workspaces\/\{workspaceSlug\}\/(?:my-reviews\/\{review\}\/)?runs\/\{run\}\/(?:events path (?:run|review)|steps\/\{path\} path path|evidence\/\{id\} path id)$/u,
 	"No workspace here has a workflow package, so no saved case has a test.":
-		/\/calibration\/(?:cases\/\{caseId\}\/reports query practiceVersion|tests query cases)$/u,
+		/\/calibration\/(?:cases\/\{caseId\}\/reports (?:path caseId|query practiceVersion)|tests query cases)$/u,
 	"The person has no activity at the provider.": /\/activity\/people\/\{userId\}\S* path userId$/u,
 	"The workspace has no Outline connection or document revisions.":
 		/\/work\/outline\/documents\/\{itemId\}(?:\/comparison)? path itemId$/u,
 	"The connection of the workspace is to another tool, and only the tool of the address answers there.":
-		/\/connections\/\{connectionId\}\/collections\S* path connectionId$/u,
+		/\/connections\/\{connectionId\}\/(?:collections|repositories)\S* path connectionId$/u,
 	"The workspace has no Slack connection.":
 		/\/work\/slack\/(?:(?:threads|insights|memberships) query person|threads\/\{itemId\}(?:\/messages)? path itemId)$/u,
 	"The item of this suite is no submitted board.":

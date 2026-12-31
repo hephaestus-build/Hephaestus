@@ -61,6 +61,11 @@ class OutboundEgressGuardTest extends BaseUnitTest {
                 .hasNoCause();
     }
 
+    @Test
+    void shouldRefuseEachWriteWhileTheInstanceIsStoppedAlsoWithoutSilentMode() {
+        assertThat(EgressGuards.stopped().deliveryAllowed("test")).isFalse();
+    }
+
     private static void assertRefusedAsUnreadable(OutboundEgressGuard guard) {
         assertThat(guard.deliveryAllowed("test")).isFalse();
         assertThatThrownBy(() -> guard.requireDeliveryAllowed("test"))

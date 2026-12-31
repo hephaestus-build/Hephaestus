@@ -245,6 +245,7 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
         tell(new ReviewEnded.End(
                 workspace.getId(),
                 reviewId,
+                itemId,
                 false,
                 new ItemKind("scm.issue"),
                 ReviewStatus.PARTIAL,
@@ -252,7 +253,6 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
                 false,
                 new TreeSet<>(List.of(developerId)),
                 Set.of(developerId),
-                Set.of(),
                 false,
                 null));
 
@@ -260,14 +260,13 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
         assertThat(ofWork()).containsExactly("SILENT:NO_FEEDBACK");
     }
 
-    @ParameterizedTest
-    @EnumSource(ReviewEnded.FeedbackUnavailable.class)
-    void shouldKeepAnUnavailableFeedbackReasonWithThePersonWhoWasDueFeedback(
-            ReviewEnded.FeedbackUnavailable unavailable) {
+    @Test
+    void shouldTellOnlyThePersonWithAnUnmetPracticeThatAReviewOfEarlierWorkGivesNoFeedback() {
         long colleague = anotherMember("Colleague who met the practice");
         tell(new ReviewEnded.End(
                 workspace.getId(),
                 reviewId,
+                itemId,
                 false,
                 new ItemKind("scm.pull_request"),
                 ReviewStatus.COMPLETE,
@@ -275,11 +274,10 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
                 true,
                 new TreeSet<>(List.of(developerId, colleague)),
                 Set.of(developerId),
-                Set.of(),
-                false,
-                unavailable));
+                true,
+                null));
 
-        assertThat(ofPerson(developerId)).containsExactly("SILENT:" + unavailable.name());
+        assertThat(ofPerson(developerId)).containsExactly("SILENT:OBSERVATIONS_ONLY");
         assertThat(ofPerson(colleague)).containsExactly("SILENT:NOTHING_TO_SAY");
         assertThat(ofWork()).containsExactly("SILENT:NO_FEEDBACK");
     }
@@ -293,7 +291,6 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
                 reviewId,
                 List.of(withheld(
                         FeedbackDestination.ON_WORK, supportingResult.getId(), FeedbackStopReason.INSTANCE_SILENCED)));
-        jdbc.update("UPDATE review SET feedback_writing = 'WRITTEN' WHERE id = ?", reviewId);
         var now = Instant.now();
         inTransaction(() -> reviews.complete(
                 workspace.getId(),
@@ -343,13 +340,13 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
         inTransaction(() -> ended.reviewEnded(new ReviewEnded.End(
                 workspace.getId(),
                 everythingMet,
+                itemId,
                 false,
                 new ItemKind("scm.pull_request"),
                 ReviewStatus.COMPLETE,
                 null,
                 true,
                 new TreeSet<>(List.of(developerId)),
-                Set.of(),
                 Set.of(),
                 false,
                 null)));
@@ -417,13 +414,13 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
         inTransaction(() -> ended.reviewEnded(new ReviewEnded.End(
                 workspace.getId(),
                 second,
+                itemId,
                 false,
                 new ItemKind("scm.pull_request"),
                 ReviewStatus.COMPLETE,
                 null,
                 true,
                 new TreeSet<>(List.of(developerId, erased)),
-                Set.of(),
                 Set.of(),
                 false,
                 null)));
@@ -653,6 +650,7 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
         return new ReviewEnded.End(
                 workspace.getId(),
                 reviewId,
+                itemId,
                 false,
                 new ItemKind("scm.pull_request"),
                 status,
@@ -660,7 +658,6 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
                 completedAndSealed,
                 new TreeSet<>(List.of(people)),
                 notMet,
-                Set.of(),
                 false,
                 null);
     }

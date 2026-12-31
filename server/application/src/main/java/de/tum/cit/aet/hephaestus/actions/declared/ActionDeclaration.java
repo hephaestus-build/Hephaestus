@@ -202,9 +202,21 @@ public record ActionDeclaration(
             return new Input(name, Type.CHOICE, true, words, values);
         }
 
+        /** A list of {@link ActionNote}, as JSON. */
+        public static Input notes(String name, String words) {
+            return new Input(name, Type.NOTES, true, words, List.of());
+        }
+
+        /** The same input, which a call can leave out. */
+        public Input optional() {
+            return new Input(name, type, false, words, values);
+        }
+
         public enum Type {
             /** Text that the tool shows. */
             TEXT,
+            /** Texts on places in the files of the work: the JSON text of a list of {@link ActionNote}. */
+            NOTES,
             /** A native part of the work, by the reference that a read of the work gave. */
             PART,
             /** An earlier action of Hephaestus on the same work, by its key. */

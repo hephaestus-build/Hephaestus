@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test, { mock } from "node:test";
 import type { Envelope, Note } from "#src/contract/session.ts";
-import { Journal, longest, steps, type Turn } from "#src/session/journal.ts";
+import { failures, Journal, longest, steps, undecided, type Turn } from "#src/session/journal.ts";
 import { Memory } from "#src/session/memory.ts";
 import { opens } from "#src/session/readers.ts";
 import type { Readers } from "#src/together/forms.ts";
@@ -65,7 +65,7 @@ const wake = (journal: Journal) => {
 const fail = (journal: Journal, turn: Turn) => {
 	const now = journal.turn(turn.position);
 	assert.ok(now);
-	journal.again(now, "No decision");
+	journal.again(now, "It threw");
 };
 await test("the limits of a turn hold over its tries and over a stop of the process", () => {
 	mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-30T00:00:00Z") });
@@ -99,11 +99,114 @@ await test("the limits of a turn hold over its tries and over a stop of the proc
 			assert.equal(journal.pending().length, 0);
 			assert.deepEqual(
 				journal.owed().map(({ body }) => body),
-				[{ end: "limited" }],
+				[{ end: "limited", unfinished: { reason, items: [] } }],
 			);
-			// A model that was slow is asked again later. One that never decides waits for something new.
-			assert.equal(journal.unread, reason === "The turn took too long.");
+			assert.equal(journal.unread, false, "only new news starts another turn");
 		}
+	} finally {
+		mock.timers.reset();
+	}
+});
+// A session whose turns all fail because a call threw. Each access sees a new journal, as after a stop.
+function thrower(address: "work:pr1" | "mentor:17/7", requests: number) {
+	const kv = store();
+	const open = () => new Journal(kv, address, standing);
+	let asked = 0;
+	let turns = 0;
+	const run = () => {
+		for (;;) {
+			const turn = open().wake(open().retryAt);
+			if (!turn) {
+				return { asked, turns };
+			}
+			turns += 1;
+			open().begin(turn, { messages: [], items: [{ item: "pr1", n: 1 }] });
+			for (let tried = 0; tried < 3; tried += 1) {
+				for (let n = 0; n < requests && open().step(turn.position); n += 1) {
+					asked += 1;
+				}
+				if (open().turn(turn.position)) {
+					fail(open(), turn);
+				}
+			}
+			mock.timers.setTime(Math.max(Date.now(), open().retryAt));
+			assert.ok(turns < 10, "it comes to an end");
+		}
+	};
+	return { open, run };
+}
+await test("news whose turns all fail has one count of requests and ends", () => {
+	mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-30T00:00:00Z") });
+	try {
+		for (const { requests, asked, turns } of [
+			{ requests: 1, asked: 3 * failures, turns: failures },
+			// The fifth turn would be the first over the limit of turns. The requests end before.
+			{ requests: 5, asked: steps, turns: 3 },
+		]) {
+			const { open, run } = thrower("work:pr1", requests);
+			wake(open());
+			assert.deepEqual(run(), { asked, turns });
+			assert.equal(open().unread, false);
+			const reported = open()
+				.owed()
+				.flatMap(({ body }) => ("end" in body && body.unfinished ? [body.unfinished] : []));
+			assert.deepEqual(reported, [
+				{
+					reason: requests === 1 ? "It threw" : "The turn used too many steps.",
+					items: ["pr1"],
+				},
+			]);
+			wake(open());
+			const next = open().wake();
+			assert.ok(next && open().step(next.position), "new news has a count of its own");
+		}
+	} finally {
+		mock.timers.reset();
+	}
+});
+await test("news that arrives during a turn does not start the count of that turn again", () => {
+	const journal = new Journal(store(), "work:pr1", standing);
+	wake(journal);
+	const turn = journal.wake();
+	assert.ok(turn);
+	journal.begin(turn, { messages: [], items: [] });
+	for (let n = 1; n <= steps; n += 1) {
+		assert.ok(journal.step(turn.position));
+		if (n === 20) {
+			wake(journal);
+			journal.begin(journal.turn(turn.position) ?? turn, { messages: [], items: [] });
+		}
+	}
+	assert.equal(journal.step(turn.position), false);
+	assert.equal(journal.unread, true, "the later news is not read with it");
+	const next = journal.wake();
+	assert.ok(next && journal.step(next.position), "and it has its own count");
+});
+await test("a turn that decided nothing ends its news, and an emergency stop costs nothing", () => {
+	mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-30T00:00:00Z") });
+	try {
+		const journal = new Journal(store(), "work:pr1", standing);
+		wake(journal);
+		const start = () => {
+			const turn = journal.wake();
+			assert.ok(turn);
+			journal.begin(turn, { messages: [], items: [] });
+			return turn;
+		};
+		for (let n = 0; n < steps + 5; n += 1) {
+			const turn = start();
+			assert.ok(journal.step(turn.position));
+			journal.pause(turn);
+			assert.equal(journal.wake(), undefined);
+			mock.timers.tick(300_000);
+		}
+		const { position } = start();
+		for (let n = 0; n < 3; n += 1) {
+			const turn = journal.turn(position);
+			assert.ok(turn);
+			journal.again(turn, undecided);
+		}
+		assert.equal(journal.unread, false);
 	} finally {
 		mock.timers.reset();
 	}
@@ -150,7 +253,7 @@ await test("a turn that never decides ends after three tries and gives back what
 	assert.equal(journal.turn(turn.position)?.try, 3);
 	assert.equal(journal.unread, false, "the open turn holds the wake");
 	// The caller's copy is from before the call. The plan entry is given back anyway.
-	journal.again({ ...turn, epoch: 2 }, "No decision");
+	journal.again({ ...turn, epoch: 2 }, "It threw");
 	assert.equal(journal.pending().length, 0);
 	assert.deepEqual(
 		journal.owed().map(({ op, body }) => [op, "end" in body ? body.end : undefined]),
@@ -217,21 +320,21 @@ await test("what rests on a message that ended by its age still goes when the me
 		assert.deepEqual(words(), ["Words of ts-9"], body.kind);
 	}
 });
-await test("each failure in a row doubles the wait, and a decision ends it", () => {
+await test("each failure in a row waits longer, and a decision ends it", () => {
 	const journal = new Journal(store(), "work:pr1", { ...standing, readers: item, members: [] });
 	wake(journal);
-	const waits = Array.from({ length: 9 }, () => {
+	const next = () => {
 		const turn = journal.wake(journal.retryAt + 1);
 		assert.ok(turn);
 		journal.begin(turn, { messages: [], items: [] });
-		journal.finish(turn, { state: "failed", reason: "No model" });
+		return turn;
+	};
+	const waits = Array.from({ length: failures - 1 }, () => {
+		journal.finish(next(), { state: "failed", reason: "No model" });
 		return Math.round((journal.retryAt - Date.now()) / 1000);
 	});
-	assert.deepEqual(waits, [30, 60, 120, 240, 480, 960, 1920, 3600, 3600]);
-	const turn = journal.wake(journal.retryAt + 1);
-	assert.ok(turn);
-	journal.begin(turn, { messages: [], items: [] });
-	journal.finish(turn, { state: "quiet", reason: "Nothing to say" });
+	assert.deepEqual(waits, [60, 300, 1500]);
+	journal.finish(next(), { state: "quiet", reason: "Nothing to say" });
 	assert.equal(journal.retryAt, 0);
 	assert.equal(journal.unread, false);
 });

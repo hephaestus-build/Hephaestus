@@ -43,7 +43,7 @@ class PlanRowSecurityIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private OwnerScope owners;
 
     @Autowired
-    private PlanPurge purge;
+    private PlanPurgeContributor purge;
 
     @Autowired
     private TransactionTemplate transactions;

@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.actions.action.ActionAdapters;
 import de.tum.cit.aet.hephaestus.actions.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.connections.contract.Connections;
+import de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -41,10 +42,11 @@ class DeclaredActionConfiguration {
             ToolActionStore store,
             ConnectionLocks connections,
             OutboundEgressGuard egress,
+            SilentModeQuery silentMode,
             ObjectMapper mapper) {
         List<ActionAdapter> adapters = catalog.kinds().values().stream()
-                .<ActionAdapter>map(
-                        kind -> new DeclaredActionAdapter(kind, catalog, settings, store, connections, egress, mapper))
+                .<ActionAdapter>map(kind -> new DeclaredActionAdapter(
+                        kind, catalog, settings, store, connections, egress, silentMode, mapper))
                 .toList();
         return () -> adapters;
     }

@@ -94,7 +94,6 @@ A server that stops between the commit and the count loses that count.
 | Prometheus name | Type | Labels | Meaning |
 | --- | --- | --- | --- |
 | `practice_review_run_age_seconds` | Gauge | None | Maximum age of an active run since its last progress or scheduled wake, whichever is later. Zero if no run is overdue. |
-| `practice_review_feedback_failed_total` | Counter | `reason` | Reviews with at least one failure to write feedback. The reasons are `LIMIT`, `TIME` and `WORKFLOW_FAILED`. |
 | `practice_review_ended_total` | Counter | `status`, `reason` | Reviews that ended |
 | `practice_review_items_ended_total` | Counter | `state`, `reason` | The items of the reviews that ended, by their last state |
 | `practice_review_occasion_failures_total` | Counter | None | Pending events that the server could not check |
@@ -161,7 +160,7 @@ The servers count each change into a settled state, when the change commits.
 | --- | --- | --- | --- |
 | `practice_feedback_send_attempts` | Gauge | none | Most attempts of a feedback send that has not ended |
 | `practice_feedback_send_readback_limit` | Gauge | none | Attempts at which a send whose copies stay unresolved ends `UNCERTAIN` |
-| `practice_feedback_settled_total` | Counter | `destination`, `state`, `reason` | Each time a stored piece of feedback reaches a settled state. A developer's answer can count as `not_sent_again` with `nothing_new` or `repeats_delivered_note`. The `feedback.copy.settled` log line uses the same reason. `practice_review_feedback_failed_total` counts reviews where feedback could not be written |
+| `practice_feedback_settled_total` | Counter | `destination`, `state`, `reason` | Each time a stored piece of feedback reaches a settled state. A developer's answer can count as `not_sent_again` with `nothing_new` or `repeats_delivered_note`. The `feedback.copy.settled` log line uses the same reason. |
 | `practice_review_first_delivery_seconds` | Histogram | `trigger` | From the occasion of a review to its first posted copy |
 | `practice_feedback_oldest_waiting_seconds` | Gauge | none | The age of the oldest feedback on the work that may be sent and has no posted copy |
 
@@ -704,7 +703,7 @@ No series names a workspace or a person.
 | --- | --- |
 | `MENTOR_TURN_DECIDED`, `WORK_TURN_DECIDED` | A turn of a Mentor or of a work session ended with an answer, an action or the decision to do nothing |
 | `MENTOR_TURN_FAILED`, `WORK_TURN_FAILED` | A turn ended after its last try failed |
-| `MENTOR_TURN_LIMITED`, `WORK_TURN_LIMITED` | A turn used its 40 steps, or one hour, without an end |
+| `MENTOR_TURN_LIMITED`, `WORK_TURN_LIMITED` | A question, or the same news, used 40 requests to the model, or one hour, without a decision |
 
 A turn that a person stopped does not count.
 A turn can count twice after a restart of the runtime.
@@ -716,7 +715,7 @@ A check that finds the row held by a write reads it again after a short pause, u
 
 | Prometheus name | Type | Labels | Meaning |
 | --- | --- | --- | --- |
-| `mentor_authority_busy_total` | Counter | `guard`, `outcome` | Checks that found a row held by a write. `guard` is `account` or `workspace`. `recovered`: a later read found the row free, and the check went on. `busy`: the row stayed held through every read, and the work runs again later. `retried`: the row stayed held through every read, and the caller tried again within its own short limit. An example is a live conversation frame that waits out a short write. A busy check refuses nothing. `HephaestusMentorAuthorityBusy` reads `busy` |
+| `mentor_authority_busy_total` | Counter | `guard`, `outcome` | Checks that found a row held by a write. `guard` is `account`, `workspace` or `membership`. `recovered`: a later read found the row free, and the check went on. `busy`: the row stayed held through every read. The work runs again later, and a request of a person gets a 503. `retried`: the row stayed held through every read, and the caller tried again within its own short limit. An example is a live conversation frame that waits out a short write. A busy check refuses nothing. `HephaestusMentorAuthorityBusy` reads `busy` |
 
 ## Model provider metrics
 

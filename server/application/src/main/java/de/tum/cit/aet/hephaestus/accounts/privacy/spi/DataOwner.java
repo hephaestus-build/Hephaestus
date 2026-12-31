@@ -138,8 +138,6 @@ public interface DataOwner {
         PASSKEYS,
         FEEDBACK_RECEIVED,
         FEEDBACK_RESPONSES,
-        PERSONAL_GOAL,
-        PERSONAL_GOAL_WORKSPACE,
         MENTOR_PROFILE,
         MENTOR_HISTORY,
         SLACK_PERSONAL_CONTEXT,

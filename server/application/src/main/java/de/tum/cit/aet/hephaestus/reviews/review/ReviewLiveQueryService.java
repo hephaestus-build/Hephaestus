@@ -151,17 +151,11 @@ public class ReviewLiveQueryService {
     }
 
     private ReviewLiveDTO project(Review review, Grant grant) {
-        var writing = switch (grant.scope()) {
-            // The outcome is about the whole review, so it would tell a person about the feedback of others.
-            case STATUS, OWN -> null;
-            case PRACTICES, PRACTICES_AND_COUNTS -> review.getFeedbackWriting();
-        };
         return new ReviewLiveDTO(
                 review.getStatus(),
                 review.isCancelRequested() && !review.getStatus().isTerminal(),
                 grant.scope() == Scope.STATUS || grant.scope() == Scope.OWN ? null : review.getStopReason(),
-                practices(review, grant),
-                writing);
+                practices(review, grant));
     }
 
     private List<ReviewLivePracticeDTO> practices(Review review, Grant grant) {

@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
@@ -28,6 +29,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess.Feature;
 import de.tum.cit.aet.hephaestus.work.spi.SourceOperationManifest.Proof;
+import de.tum.cit.aet.hephaestus.work.spi.SourceOperationManifest.Standing;
 import java.time.Clock;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -62,6 +64,8 @@ class GitLabActivity {
 
     /**
      * @param author who wrote the title and the description
+     * @param token the connection that this snapshot was admitted on
+     * @param standing what the access of the reader rests on, whatever the version of the work is now
      * @param merge null for an issue
      */
     record Snapshot(
@@ -70,6 +74,9 @@ class GitLabActivity {
             PersonIdentity author,
             Proof proof,
             String grant,
+            GitLabChanges.Life life,
+            ConnectionFencingToken token,
+            Standing standing,
             @Nullable Merge merge) {}
 
     /**
@@ -84,7 +91,18 @@ class GitLabActivity {
             LinkedIssues.@Nullable Linked issues) {}
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public Optional<Standing> standing(Access access, ItemRef item) {
+        return items.currentVersion(item)
+                .flatMap(version -> admitted(access, item, version.value()))
+                .map(Snapshot::standing);
+    }
+
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public Optional<Snapshot> read(Access access, ItemRef item, String revision) {
+        return admitted(access, item, revision);
+    }
+
+    private Optional<Snapshot> admitted(Access access, ItemRef item, String revision) {
         Long connection = item.connectionId();
         Long source = item.sourceId();
         long workspace = item.workspaceId();
@@ -92,10 +110,7 @@ class GitLabActivity {
                 || source == null
                 || access.workspaceId() != workspace
                 || !IntegrationKind.GITLAB.name().equals(item.sourceTool())
-                || !(access.ownerKind().equals("calibration")
-                        ? access.audience().equals("OPERATIONAL")
-                        : access.audience().equals("PERSONAL"))
-                || access.accountId() <= 0
+                || !access.isForItsPerson()
                 || !(item.kind().equals(ScmItemEvents.PULL_REQUEST)
                         || item.kind().equals(ScmItemEvents.ISSUE))) return Optional.empty();
         var active = connections
@@ -148,7 +163,11 @@ class GitLabActivity {
                 || current.getTitle() == null
                 || current.getTitle().isBlank()
                 || current.getTitle().length() > 4096) return Optional.empty();
+        var life = changes.life(source).orElse(null);
+        if (life == null) return Optional.empty();
         Merge merge = null;
+        boolean code = false;
+        boolean issues = false;
         var accounts = new TreeSet<Long>(List.of(author.id()));
         var dependencies = new LinkedHashSet<String>();
         dependencies.add(SourceDependencies.writer(identity));
@@ -156,7 +175,7 @@ class GitLabActivity {
             var provider = new IdentityProviderLookup.Provider(
                     origin.providerId(), IdentityProviderType.GITLAB, active.origin());
             // GitLab can show a merge request to a person who may not read the code. Its checks run on that code.
-            boolean code = readers.proof(
+            code = readers.proof(
                             workspace,
                             connection,
                             origin.repositoryId(),
@@ -164,7 +183,7 @@ class GitLabActivity {
                             Set.of(Feature.CHANGES, Feature.FILES))
                     .isPresent();
             // A project can show its merge requests to a person and keep its issues from them.
-            boolean issues = readers.proof(
+            issues = readers.proof(
                             workspace, connection, origin.repositoryId(), access.accountId(), Set.of(Feature.ISSUES))
                     .isPresent();
             merge = changes.read(item, source, revision, provider, purpose, issues, code)
@@ -204,20 +223,33 @@ class GitLabActivity {
                         active.origin(),
                         Long.toString(active.fencingToken().lifecycleGeneration()),
                         Long.toString(active.fencingToken().credentialGeneration()),
-                        Long.toString(active.version()),
                         merge == null ? null : Boolean.toString(merge.changeAuthors() != null),
                         purpose.name())
                 .value();
         dependencies.add(place);
         var content = new CanonicalDigest();
         dependencies.forEach(content::add);
+        content.add(changes.digest(life));
         if (merge != null) content.add(changes.digest(merge));
+        String standing = ScmVersion.ofContentDigest(
+                        // A copy holds the code and the linked issues only for a reader who may see them.
+                        "gitlab.standing",
+                        Boolean.toString(code),
+                        Boolean.toString(issues),
+                        Long.toString(connection),
+                        active.origin(),
+                        Long.toString(active.fencingToken().lifecycleGeneration()),
+                        Long.toString(origin.repositoryId()))
+                .value();
         return Optional.of(new Snapshot(
                 origin,
                 current,
                 identity,
                 new Proof(grant.expiresAt(), List.copyOf(dependencies), List.copyOf(accounts), content.hex()),
                 grant.dependency(),
+                life,
+                active.fencingToken(),
+                new Standing(grant.expiresAt(), standing),
                 merge));
     }
 

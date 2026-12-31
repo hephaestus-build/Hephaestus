@@ -332,6 +332,7 @@ export async function investigate(
 	let next: object | string = firstRequest(options, initial, target, session, short);
 	let answerOnly = false;
 	let best: Attempt | undefined;
+	let refusedRead = false;
 	for (;;) {
 		const index = session.calls;
 		const raw = await complete(ask, session, limits, next, answerOnly, options, short);
@@ -356,6 +357,7 @@ export async function investigate(
 				continue;
 			}
 			const result = await read(step.query, index);
+			refusedRead = false;
 			reads.push(result);
 			session.shown.set(messages.length, key);
 			next = { result: numbered(result) };
@@ -366,11 +368,15 @@ export async function investigate(
 			return { value: step.kept, observations };
 		}
 		refuse(session, step.faults);
-		// Go on while an answer improves. Then keep the parts that are right.
-		if (!better(step, best)) {
+		// A refused read is no answer, so the first answer after it still gets its correction.
+		if (step.faults[0]?.reason === "INVALID_READ" && !refusedRead) {
+			refusedRead = true;
+		} else if (step.faults[0]?.reason !== "INVALID_READ" && better(step, best)) {
+			best = step;
+		} else {
+			// The answer no longer improves. Keep the parts that are right.
 			return settle(step, best, raw, session);
 		}
-		best = step;
 		answerOnly ||= step.answered;
 		next = { correction: correction(step.faults, short !== undefined, options, answerOnly) };
 	}
@@ -405,7 +411,7 @@ function shortDecision(options: Options, initial: Read[], target?: Target) {
 					(receipt.query.op === "search" && receipt.query.mode === "issueReference")) &&
 				(receipt.status === "complete" ||
 					(receipt.status === "partial" && receipt.cursor !== undefined)) &&
-				["record", "change", "issues"].includes(receipt.scope),
+				["record", "commits", "change", "issues"].includes(receipt.scope),
 		) &&
 		(target.practice.required.includes("change") ||
 			target.practice.key === "describe-what-and-why") &&
@@ -462,7 +468,7 @@ function decode(
 	try {
 		value = JSON.parse(raw);
 	} catch {
-		return { faults: [{ field: "root", reason: "INVALID_ANSWER" }], answered: false };
+		return { faults: [{ field: "root", reason: "INVALID_JSON" }], answered: false };
 	}
 	const { format } = options;
 	const fields = typeof value === "object" && value !== null ? value : {};
@@ -545,6 +551,9 @@ function advice(
 			return answerOnly || options.tools === false
 				? "Return the answer only. Put kind and judgment at the top level and omit op and query."
 				: 'To request a read, set op to "read" and supply query matching the investigation schema. Use only the allowed operations. Otherwise submit the answer.';
+		}
+		case "INVALID_JSON": {
+			return "The answer is not one valid JSON value.";
 		}
 		case "INVALID_ANSWER": {
 			return `${field}: does not match the schema.`;

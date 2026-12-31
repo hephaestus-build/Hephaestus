@@ -193,7 +193,7 @@ class ReviewLiveReadsIntegrationTest extends BaseIntegrationTest {
                 data.activeReview(data.onOtherWork(scenario), first, ReviewStatus.QUEUED, Instant.now(), second);
         jdbc.update(
                 "UPDATE review SET cancel_requested=true, status='CANCELLED', stop_reason='CANCELLED',"
-                        + " completed_at=now(), feedback_writing='WRITTEN' WHERE id=?",
+                        + " completed_at=now() WHERE id=?",
                 requested.getId());
         String path = ownPath(requested);
 
@@ -203,21 +203,10 @@ class ReviewLiveReadsIntegrationTest extends BaseIntegrationTest {
 
         assertThat(requester.path("status").asString()).isEqualTo("CANCELLED");
         assertThat(requester.has("stopReason")).isFalse();
-        assertThat(requester.has("feedbackWriting")).isFalse();
         assertThat(requester.path("practices")).isEmpty();
         var person = readLive(path, first);
         assertThat(person.path("practices")).hasSize(1);
         refused(path, Objects.requireNonNull(data.member(ws).getId()), HttpStatus.NOT_FOUND);
-    }
-
-    @Test
-    void shouldShowTheStateOfTheWholeWritingToStaffButNotToOnePerson() {
-        jdbc.update("UPDATE review SET feedback_writing='WRITTEN' WHERE workspace_id=? AND id=?", ws, review.getId());
-
-        for (long person : List.of(first, second))
-            assertThat(readLive(ownPath(), person).has("feedbackWriting")).isFalse();
-        assertThat(readLive(staffPath(), admin).path("feedbackWriting").asString())
-                .isEqualTo("WRITTEN");
     }
 
     /** The head of a review, its practices, its live state and the MCP tools follow one rule. */

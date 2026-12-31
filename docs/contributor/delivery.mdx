@@ -38,7 +38,7 @@ The table names the other end of each interface on the frame.
 
 | Part | Where to look | Responsibility |
 | --- | --- | --- |
-| Sending Guard | `actions.egress`, `actions.silentmode` | Check whether a write can start. An instance admin can turn silent mode on and off. |
+| Sending Guard | `actions.egress`, `actions.silentmode`, `actions.emergencystop` | Check whether a write can start. An instance admin can turn silent mode and the emergency stop on and off. |
 | Outbox | `actions.action`, `actions.contract`, `actions.restore` | Keep each request and its result. The executor selects an adapter for each attempt. A database restore holds the messages of the backup, and an instance admin can hold them again. |
 | Notices | `actions.notices`, `actions.notification` | List connection problems for workspace admins. Choose the recipients and prepare email. People can change their email preferences. |
 | Tool Writer | `actions.scm`, `actions.integrations`, `SlackMessageAdapter`, `EmailAdapter` | Make the provider call or send the email. Check what the provider recorded when the answer is uncertain. |
@@ -79,6 +79,7 @@ The [module map](./modules/index.mdx) explains how the build assigns a type to a
 | `actions.integrations.gitlab.workspace` | Mentor | Supply replies for GitLab comments. |
 | `actions.spi` | Instance | Create or update an issue for a report. |
 | `actions.spi` | Mentor | Supply the destination and text of a comment and read the receipt. |
+| `actions.spi` | Work | Tell Delivery where a piece of work is and which repositories and documents a workspace follows. |
 
 [The target for Delivery](./modules/delivery.mdx) shows which interfaces still have to change.
 

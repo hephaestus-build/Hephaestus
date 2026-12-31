@@ -235,6 +235,13 @@ class AdminActionTest extends BaseUnitTest {
                         null,
                         "{'engaged':true}"),
                 new Entry(
+                        new AdminAction.EmergencyStopChanged(true),
+                        "EMERGENCY_STOP_CHANGED",
+                        Write.INDEPENDENT,
+                        null,
+                        null,
+                        "{'engaged':true}"),
+                new Entry(
                         new AdminAction.OperatorStatementChanged(42),
                         "OPERATOR_STATEMENT_CHANGED",
                         Write.STAGED,

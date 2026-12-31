@@ -6,20 +6,25 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Reviews admitted these results of one item. It is published inside the admission's transaction, under the item's
- * lock and after every row is written. A listener that runs in that transaction sees the rows, and its exception takes
- * the admission back.
+ * A review closed one target of an item: one practice, for one person or for the work. It carries the result of the
+ * target, or why the target has none. It is published once, inside the transaction that closes the target, and the
+ * exception of a listener that runs in that transaction takes the close back. The rows of a result are written before,
+ * and the transaction then holds the item's lock.
  *
- * @param runId the run that closed with these results; null when no run of a workflow made them
+ * @param runId the run of the target; null when no run of a workflow made the result
+ * @param results the result of the target, or empty
+ * @param withoutResult the target when it has no result, or empty
  */
 public record ResultsAdmitted(
         long workspaceId,
         long itemId,
         UUID reviewId,
         @Nullable UUID runId,
-        List<Admitted> results) {
+        List<Admitted> results,
+        List<WithoutResult> withoutResult) {
     public ResultsAdmitted {
         results = List.copyOf(results);
+        withoutResult = List.copyOf(withoutResult);
     }
 
     /**
@@ -44,6 +49,20 @@ public record ResultsAdmitted(
             problems = List.copyOf(problems);
         }
     }
+
+    /**
+     * A target that closed without a result. It says nothing about the work.
+     *
+     * @param aboutAccountId whom the practice would have been about; null when it is about the work
+     * @param reason the code of the gap, such as UNAVAILABLE, WITHHELD or STOPPED; CHECKED when the workflow finished
+     *     and gave no result
+     */
+    public record WithoutResult(
+            long practiceId,
+            long practiceVersionId,
+            @Nullable Long aboutAccountId,
+            @ContentFree @Nullable String aboutRole,
+            @ContentFree String reason) {}
 
     /**
      * @param severity what this result says about the seriousness: CRITICAL, MAJOR, MINOR or TRIVIAL; null when it does

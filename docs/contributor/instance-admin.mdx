@@ -67,6 +67,7 @@ Instance metadata endpoints under `/admin`, all gated by `hasAuthority('app_admi
 | `GET /admin/llm/usage` (`adminGetLlmUsageReport`) | Cross-workspace monthly LLM usage and budget report, split by purse (shared models vs each workspace's own provider). |
 | `PUT /admin/workspaces/{workspaceSlug}/llm/budget` (`adminUpdateWorkspaceLlmBudget`) | Choose a workspace's monthly budget for **shared-model** spend: an amount in `monthlyBudgetUsd`, or no limit with `{"unlimited": true}`. A null amount alone gets 422 `budget-choice-required`. There is no `DELETE` mapping. It returns 405. The workspace's cap on its own provider is a different endpoint under `/workspaces/**`, set by the workspace's own admin. |
 | `GET`/`PATCH /admin/settings/silent-mode` (`adminGetSilentMode`, `adminUpdateSilentMode`) | Read or change the instance-wide outbound delivery brake. Delivery keeps it in the table `silent_mode`. Without a row, silent mode is on. Releasing requires `If-Match` with the ETag returned by `GET`, so a stale browser cannot release a newer incident response. It also needs a recent sign-in. Engaging needs neither. Where instance administration needs a passkey, engaging accepts a check inside `adminMaxAge`, and releasing needs a new one. A change to another setting leaves the silent mode ETag unchanged. |
+| `GET`/`PUT`/`DELETE /admin/settings/emergency-stop` (`adminGetEmergencyStop`, `adminTurnOnEmergencyStop`, `adminReleaseEmergencyStop`) | Read, turn on or release the emergency stop of the instance. It is in the table `emergency_stop`. Without a row, the stop is off. `DELETE` requires `If-Match` with the ETag of the last read and a recent sign-in. `PUT` needs neither. Audited as `EMERGENCY_STOP_CHANGED`. |
 | `GET`/`PUT /admin/settings/public-address` (`adminGetPublicAddress`, `adminConfirmPublicAddress`) | Read or confirm the public address that the database belongs to. Connections keeps one revision for the address and the hold. A change to silent mode leaves this revision unchanged. `PUT` names the configured address, needs the last `ETag` in `If-Match` and a recent sign-in, and ends a hold. Audited as `PUBLIC_ADDRESS_CONFIRMED`. |
 | `POST /admin/settings/public-address/hold` (`adminHoldProviderChanges`) | Stop changes to webhooks and tokens at the providers until the next confirmation. Needs a recent sign-in. Audited as `PROVIDER_CHANGES_HELD`. |
 
@@ -75,6 +76,19 @@ Instance metadata endpoints under `/admin`, all gated by `hasAuthority('app_admi
 [Instance administration](/admin/instance-admin#silent-mode) owns operator behavior and recovery.
 `GET /admin/settings/silent-mode` returns an ETag, and each change gives a new one. `PATCH` requires `If-Match`
 when releasing the brake. Provider gateways enforce it independently from result persistence.
+
+## Emergency stop
+
+The emergency stop and silent mode are two switches. Silent mode holds back only what goes out.
+While the emergency stop is on (`EmergencyStop`):
+
+- `RuntimeStarts` starts no review. The queue keeps its reviews, and each one passes the checks of its start after the release.
+- `EmergencyStopReviews` ends each review that started before the stop, with the stop reason `EMERGENCY_STOP`. It compares times, so it also ends them after a restart or an early release. The admitted results stay, and nothing asks for the review again.
+- `RuntimePayments` opens and dispatches no model call. It still takes the bill of a call that was already sent.
+- `OutboundEgressGuard` refuses each write.
+- `ConversationAdmission` answers a person that Hephaestus is paused, without a model.
+
+A restart of the workflow engine is no stop. Those runs continue.
 
 ## Recent sign-in gate
 

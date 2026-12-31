@@ -8,7 +8,6 @@ import {
 	type ToolRegistration,
 } from "@earendil-works/pi-durable";
 import { z } from "zod";
-import type { Cause } from "#src/contract/review.ts";
 import type {
 	Conversation,
 	Envelope,
@@ -28,12 +27,13 @@ import {
 import * as mentor from "#src/mentor/kind.ts";
 import { refused } from "#src/registry.ts";
 import { id } from "#src/schema.ts";
-import { metered, wire } from "#src/session-model.ts";
+import { metered, PausedError, wire } from "#src/session-model.ts";
 import type { Address } from "#src/together/forms.ts";
 import {
 	guide,
 	inboxText,
 	isEmpty,
+	offersText,
 	pictureText,
 	quote,
 	readOf,
@@ -43,15 +43,16 @@ import { sha, type Env } from "#src/transport.ts";
 import * as work from "#src/work/kind.ts";
 
 import { conversation, cx, openSession, sessionModels } from "./index.ts";
-import { Java, parts, profile } from "./java.ts";
-import { Journal, rejected, self, toolOf, transcriptOf, type Turn } from "./journal.ts";
+import { Java, offers, parts, profile } from "./java.ts";
+import { Journal, rejected, self, toolOf, transcriptOf, undecided, type Turn } from "./journal.ts";
+import { RefusedError } from "./refused.ts";
 import type { Posted } from "./timeline.ts";
-import { character, placed, refusable, repeat, shared, works } from "./tools.ts";
+import { character, final, placed, refusable, repeat, shared, unsaidNow, works } from "./tools.ts";
 import { absorption, control, envelope, inspect, stream, type Inspection } from "./wire.ts";
 
 // Raised when the stored shape or the texts below change. A session then opens its
 // conversations again from its memory.
-const form = 2;
+const form = 3;
 const refusal = z.object({ refused: z.string() });
 const model = z.strictObject({
 	id,
@@ -156,16 +157,22 @@ const profileText = ({ goals, preferences, note }: Profile) =>
 	].join("\n\n");
 
 // What the kind reads for each request: the work session its item, the Mentor the person's profile.
-const rowsOf = async (turn: Turn, java: Java) =>
-	java.person === undefined
-		? pictureText(
-				await java.together("look", `now:${turn.id}:${String(turn.epoch)}`, {
-					session: java.address,
-					matter: { kind: "item", id: parts(java.address).subject },
-				}),
-				java.address,
-			)
-		: profileText(await java.call("profile", {}, profile));
+async function rowsOf(turn: Turn, java: Java) {
+	if (java.person !== undefined) {
+		return profileText(await java.call("profile", {}, profile));
+	}
+	const { kind, subject } = parts(java.address);
+	const picture = await java.together("look", `now:${turn.id}:${String(turn.epoch)}`, {
+		session: java.address,
+		matter: { kind: "item", id: subject },
+	});
+	const { offers: offered } =
+		kind === "work" ? await java.call("offers", {}, offers) : { offers: [] };
+	return [
+		pictureText(picture, java.address),
+		...(kind === "work" ? [offersText(offered)] : []),
+	].join("\n\n");
+}
 
 function permitted(
 	headers: Headers,
@@ -273,8 +280,10 @@ export class Session extends Erasable<Env> {
 		number,
 		{ turn: Turn; transcript?: Awaited<ReturnType<typeof conversation>> }
 	>();
-	// The cause of the turn behind a model request, found by the message that carries the rows of now.
-	private readonly causes = new WeakMap<object, Cause>();
+	// The turn behind a model request, found by the message that carries the rows of now.
+	private readonly behind = new WeakMap<object, Turn>();
+	// The turns whose model request the server refused, because an admin stopped the instance.
+	private readonly paused = new Set<number>();
 	// The same message, where the request must not go out.
 	private readonly barred = new WeakSet<object>();
 	private closing?: Promise<void>;
@@ -653,7 +662,9 @@ export class Session extends Erasable<Env> {
 				...tool,
 				execute: async (...[args, api, context]: Parameters<ToolRegistration["execute"]>) => {
 					const run = async () =>
-						refusable(desk, api, async () => tool.execute(args, api, context));
+						final(desk, api, [tool.name, args], async () =>
+							refusable(desk, api, async () => tool.execute(args, api, context)),
+						);
 					if (sightless.has(tool.name)) {
 						return run();
 					}
@@ -687,7 +698,7 @@ export class Session extends Erasable<Env> {
 								return;
 							}
 							const now = { role: "user" as const, content: "", timestamp: api.now() };
-							this.causes.set(now, turn.cause);
+							this.behind.set(now, turn);
 							try {
 								await repeat(desk, turn);
 								now.content = await this.now(turn, java);
@@ -713,7 +724,27 @@ export class Session extends Erasable<Env> {
 					if (this.barred.has(last)) {
 						throw new Error("The rows of now are missing, or the turn has ended");
 					}
-					return metered(this.env, storage, java.binding, call, this.causes.get(last))(request);
+					const turn = this.behind.get(last);
+					// A request that sums up a conversation names no turn, so each open one counts it.
+					const allowed =
+						turn !== undefined ||
+						storage.transactionSync(() =>
+							[...this.active.keys()].every((position) => desk.journal.step(position)),
+						);
+					if (!allowed) {
+						throw new Error("The turn has ended");
+					}
+					try {
+						return await metered(this.env, storage, java.binding, call, turn?.cause)(request);
+					} catch (error) {
+						if (error instanceof PausedError) {
+							// A request that sums up a conversation names no turn. All of them are stopped.
+							for (const position of turn ? [turn.position] : this.active.keys()) {
+								this.paused.add(position);
+							}
+						}
+						throw error;
+					}
 				},
 				{ contextWindow: sizes.context, maxTokens: sizes.maxOutput },
 			);
@@ -922,7 +953,14 @@ export class Session extends Erasable<Env> {
 			return;
 		}
 		this.active.set(turn.position, { turn });
-		const again = (reason: string) => storage.transactionSync(() => journal.again(turn, reason));
+		const again = (reason: string) =>
+			storage.transactionSync(() => {
+				if (this.paused.has(turn.position)) {
+					journal.pause(turn);
+				} else {
+					journal.again(turn, reason);
+				}
+			});
 		try {
 			if (this.closing) {
 				return;
@@ -959,20 +997,28 @@ export class Session extends Erasable<Env> {
 			// A stop can come while the input is on its way.
 			this.halt();
 			const settled = await submission.wait(cx);
-			if (settled.reason === "turn_limit" && journal.current(turn)) {
-				// Another try would do the same again.
-				storage.transactionSync(() =>
-					journal.finish(turn, { state: "failed", reason: "The turn used too many steps." }),
+			if (settled.status === "done" && java.person === undefined && journal.acted(turn) === true) {
+				// The model did its work and forgot to end the turn. Another try would only cost more.
+				const open = await unsaidNow(
+					{ storage, journal, java },
+					`${turn.position}:${turn.epoch}`,
+					false,
 				);
-				return;
+				if (open.length === 0) {
+					storage.transactionSync(() =>
+						journal.finish(turn, { state: "quiet", reason: "The model ended without a reason" }),
+					);
+					return;
+				}
 			}
-			again("The turn ended without a decision.");
+			again(settled.status === "done" ? undecided : "The turn could not finish.");
 		} catch {
 			if (!this.closing) {
 				again("The turn could not finish.");
 			}
 		} finally {
 			this.active.delete(turn.position);
+			this.paused.delete(turn.position);
 		}
 	}
 	// The next question of a conversation does not wait for the model request of a stopped turn.
@@ -1051,6 +1097,9 @@ export class Session extends Erasable<Env> {
 		return true;
 	}
 	async alarm() {
+		if (await this.erased()) {
+			return;
+		}
 		const { storage } = this.ctx;
 		const { kv } = storage;
 		const { identity } = this;
@@ -1081,10 +1130,21 @@ export class Session extends Erasable<Env> {
 			if (!sizes || this.active.size === 0) {
 				sizes = await this.bound(java);
 			}
-		} catch {
+		} catch (error) {
+			const answered = error instanceof RefusedError;
+			if (answered) {
+				// The same call has the same answer now, so nobody waits for it.
+				console.error(`The server refused a call that every turn needs: ${error.reason}`);
+				storage.transactionSync(() => {
+					for (const turn of journal.pending()) {
+						journal.finish(turn, { state: "failed", reason: "Hephaestus cannot answer here now." });
+					}
+				});
+				this.halt();
+			}
 			// Java is away. The alarm that is already set tries again, and later when only the
 			// retention waits for it.
-			if (!this.working) {
+			if (answered || !this.working) {
 				await storage.setAlarm(Date.now() + 900_000);
 			}
 			return;

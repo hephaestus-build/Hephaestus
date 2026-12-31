@@ -1,8 +1,11 @@
 package de.tum.cit.aet.hephaestus.mentor.runtime;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.mentor.together.Sessions;
 import de.tum.cit.aet.hephaestus.platform.events.ContentFree;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.reviews.contract.ResultsErased;
+import de.tum.cit.aet.hephaestus.work.spi.EndedSources;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -26,7 +29,8 @@ import tools.jackson.databind.node.ObjectNode;
 /**
  * Tells the sessions of a workspace that a source ended. After a tool is disconnected, each Mentor ends what its person
  * wrote over that connection. After a message without a known sender is deleted, the Mentor that has it ends it. After an
- * erasure of what a tool could show, each session ends what it wrote after a look.
+ * erasure of what a tool could show, each session ends what it wrote after a look. After an erasure of results, the
+ * session of their item and the Mentors of their people do so.
  */
 @Component
 @ConditionalOnServerRole
@@ -107,12 +111,32 @@ public class ToolDisconnects {
 
     @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
     public void forget(ForgetLooks event) {
-        var input = JsonNodeFactory.instance
+        tell(event.workspaceId(), sessions::findAddresses, event.id(), event.to(), uncopy(event.from(), event.to()));
+    }
+
+    /** The time ends when the erasure is told, so a look that was open at the commit counts too. */
+    @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
+    public void forget(ResultsErased event) {
+        long workspace = event.workspaceId();
+        var readers = new HashSet<>(Set.of(Sessions.work(event.itemId())));
+        event.people().forEach(person -> readers.add(Sessions.mentor(workspace, person)));
+        var to = clock.instant().plus(OPEN_LOOKS);
+        tell(
+                workspace,
+                of -> sessions.findAddresses(of).stream()
+                        .filter(readers::contains)
+                        .toList(),
+                event.id(),
+                to,
+                uncopy(event.since(), to));
+    }
+
+    private static ObjectNode uncopy(Instant from, Instant to) {
+        return JsonNodeFactory.instance
                 .objectNode()
                 .put("kind", "uncopy")
-                .put("from", event.from().toString())
-                .put("to", event.to().toString());
-        tell(event.workspaceId(), sessions::findAddresses, event.id(), event.to(), input);
+                .put("from", from.toString())
+                .put("to", to.toString());
     }
 
     private void tell(long workspace, LongFunction<List<String>> addresses, UUID id, Instant at, ObjectNode input) {

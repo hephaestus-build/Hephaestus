@@ -9,6 +9,8 @@ public final class Touch {
     /** A briefing for every session on the item. The text of each send depends on it. */
     public static final String BRIEFING = "briefing";
 
+    public static final String THREAD = "thread:";
+
     private Touch() {}
 
     public static String result(UUID problem) {
@@ -16,7 +18,7 @@ public final class Touch {
     }
 
     public static String thread(String id) {
-        return "thread:" + id;
+        return THREAD + id;
     }
 
     public static String briefing(String person) {

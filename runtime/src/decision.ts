@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { Read, Target } from "#src/contract/review.ts";
-import { answer, faultOf, problemSeverity, type Fault } from "./schema.ts";
+import { answer, faultsOf, problemSeverity, type Fault } from "./schema.ts";
 
 const head = z.object({
 	outcome: z.enum(["MET", "NOT_MET", "DOES_NOT_APPLY", "COULD_NOT_DETERMINE"]),
@@ -67,7 +67,7 @@ export function decision(target: Target, reads: Read[], prompt: string) {
 	function parse(raw: unknown): Parsed {
 		const top = head.safeParse(raw);
 		if (!top.success) {
-			return { faults: top.error.issues.map((issue) => faultOf(issue)) };
+			return { faults: top.error.issues.flatMap((issue) => faultsOf(issue)) };
 		}
 		const { outcome, observations } = top.data;
 		const faults: Fault[] = [];
@@ -77,7 +77,7 @@ export function decision(target: Target, reads: Read[], prompt: string) {
 			const field = `observations.${i}`;
 			const parsed = item.safeParse(entry);
 			if (!parsed.success) {
-				faults.push(...parsed.error.issues.map((issue) => faultOf(issue, field)));
+				faults.push(...parsed.error.issues.flatMap((issue) => faultsOf(issue, field)));
 				continue;
 			}
 			const { statement, severity } = parsed.data;
@@ -154,7 +154,7 @@ function conclude(
 		},
 	});
 	if (!validated.success) {
-		return { faults: [...faults, ...validated.error.issues.map((issue) => faultOf(issue))] };
+		return { faults: [...faults, ...validated.error.issues.flatMap((issue) => faultsOf(issue))] };
 	}
 	return { faults, value: validated.data };
 }
