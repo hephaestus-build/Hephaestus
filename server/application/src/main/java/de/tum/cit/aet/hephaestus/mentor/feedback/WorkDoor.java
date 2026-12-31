@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.actions.declared.ActionDeclaration;
 import de.tum.cit.aet.hephaestus.actions.declared.ActionDeclaration.Account;
-import de.tum.cit.aet.hephaestus.actions.declared.ActionDeclaration.Input.Type;
 import de.tum.cit.aet.hephaestus.actions.declared.ActionGate;
 import de.tum.cit.aet.hephaestus.actions.declared.ActionName;
 import de.tum.cit.aet.hephaestus.actions.declared.ActionReceipts;
@@ -114,8 +114,9 @@ public class WorkDoor implements OnWork, ActionGate, ActionReceipts {
         if (address == null) return List.of();
         return actions.offered(address.target(), address.tool(), Account.APP).stream()
                 .filter(offer -> offer.inputs().stream()
-                        .noneMatch(input ->
-                                input.required() && input.type() == Type.PART && !SERVER_INPUTS.contains(input.name())))
+                        .noneMatch(input -> input.required()
+                                && input.type() == ActionDeclaration.Input.Type.PART
+                                && !SERVER_INPUTS.contains(input.name())))
                 .map(offer -> new Offer(
                         offer.name().value(),
                         offer.words(),

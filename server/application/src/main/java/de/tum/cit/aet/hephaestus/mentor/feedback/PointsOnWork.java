@@ -41,6 +41,7 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 class PointsOnWork {
     private static final String AUTHOR = "AUTHOR";
+    private static final String GONE = "the result is gone";
 
     private final AdmittedFindings findings;
     private final ReviewSnapshotQuery reviews;
@@ -138,7 +139,7 @@ class PointsOnWork {
             for (EntryKey key : points) {
                 var row = rows.get(resultOf(said, key));
                 String why = row == null
-                        ? "the result is gone"
+                        ? GONE
                         : together
                                 ? null
                                 : alone.computeIfAbsent(
@@ -146,7 +147,7 @@ class PointsOnWork {
                                                 id -> Optional.ofNullable(
                                                         refusal(review, group.account(), List.of(row))))
                                         .orElse(null);
-                if (why != null) refused.put(key, why);
+                if (why != null || row == null) refused.put(key, Objects.requireNonNullElse(why, GONE));
                 else
                     allowed.put(key, new Point(Objects.requireNonNull(said.get(key.problem())), practice(review, row)));
             }
@@ -166,7 +167,7 @@ class PointsOnWork {
     }
 
     private @Nullable String refusal(ReviewSnapshot review, long account, Collection<Result> rows) {
-        if (rows.isEmpty()) return "the result is gone";
+        if (rows.isEmpty()) return GONE;
         var check = gate.evaluateComposition(review, account, List.copyOf(rows), FeedbackDestination.ON_WORK);
         var reason = check.reason();
         return check.allowed() || reason == null ? null : words(reason);

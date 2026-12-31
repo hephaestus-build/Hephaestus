@@ -11,6 +11,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.aimodels.runtime.SessionCallbacks.Binding;
+import de.tum.cit.aet.hephaestus.mentor.together.OnWork;
 import de.tum.cit.aet.hephaestus.mentor.together.TogetherCalls;
 import de.tum.cit.aet.hephaestus.practices.contract.CatalogPractice;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackPractices;
@@ -61,6 +62,7 @@ class SessionCallsTest {
                     workspaces,
                     new SessionTurns(meters)),
             looks,
+            mock(OnWork.class),
             new TransactionTemplate(mock(PlatformTransactionManager.class)));
 
     private ObjectNode call(String op) {
