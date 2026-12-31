@@ -9,6 +9,33 @@ erDiagram
 
     direction LR
 
+    AgentRun {
+        UUID id PK,UK
+        BIGINT workspace_id FK,UK
+        VARCHAR(24) kind "NOT NULL"
+        VARCHAR(16) band "NOT NULL"
+        VARCHAR(96) concurrency_key "NOT NULL"
+        VARCHAR(8) state "NOT NULL"
+        INTEGER attempt "NOT NULL"
+        INTEGER lease_epoch "NOT NULL"
+        TIMESTAMPTZ leased_until
+        TIMESTAMPTZ available_at "NOT NULL"
+        TIMESTAMPTZ deadline
+        VARCHAR(24) stop_reason
+        TIMESTAMPTZ created_at "NOT NULL"
+        TIMESTAMPTZ started_at
+        TIMESTAMPTZ ended_at
+        VARCHAR(16) hold_reason
+        INTEGER start_within_seconds
+        TIMESTAMPTZ deferred_until
+        JSONB authorization_stamp "NOT NULL"
+        VARCHAR(16) holder "NOT NULL"
+        INTEGER reap_failures "NOT NULL"
+        TIMESTAMPTZ reap_failed_at
+        TIMESTAMPTZ reap_retry_at
+        BIGINT account_id FK,UK
+    }
+
     FxRate {
         BIGINT id PK
         DATE rate_date UK "NOT NULL"
@@ -256,12 +283,13 @@ erDiagram
     }
 
     Account["Account · Accounts"]
-    AgentRun["AgentRun · Agent Runs"]
     Review["Review · Reviews"]
     Workspace["Workspace · Workspaces"]
 
     %% Relationships
     %% One-to-Many relationships
+    Account ||--o{ AgentRun : has
+    Workspace ||--o{ AgentRun : has
     Account ||--o{ InstanceLlmSetting : has
     Workspace ||--o{ LlmBudget : has
     LlmCallPool ||--o{ LlmCallPermit : has
@@ -295,6 +323,5 @@ erDiagram
     classDef referenceEntity stroke-dasharray:5 5
 
     class Account referenceEntity
-    class AgentRun referenceEntity
     class Review referenceEntity
     class Workspace referenceEntity
