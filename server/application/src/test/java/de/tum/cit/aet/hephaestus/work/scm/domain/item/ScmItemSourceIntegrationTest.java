@@ -100,14 +100,11 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.DataSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmContributorQueryRepository.AddressLink;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmContributorQueryRepository.AddressOwner;
-import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWork;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWorkReader;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
-import de.tum.cit.aet.hephaestus.work.scm.events.RepositoryRef;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
-import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventPayload;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService;
 import de.tum.cit.aet.hephaestus.work.spi.FoundBy;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
@@ -686,7 +683,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                 UUID.randomUUID().toString(),
                 type,
                 fixture.author().getId());
-        var submitted = new ScmDomainEvent.ReviewSubmitted(reviewData(review), context);
+        var submitted = new ScmDomainEvent.ReviewSubmitted(payloads().review(review), context);
         transactions.executeWithoutResult(status -> publisher.publishEvent(submitted));
         transactions.executeWithoutResult(status -> publisher.publishEvent(submitted));
         for (long workspaceId : List.of(holder.workspaceId(), second.getId())) {
@@ -897,7 +894,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         onCommits(pull, "b".repeat(40), null);
         var context = EventContext.forSync(fixture.workspace().getId(), null, type, Instant.now());
         long pullId = pull.id();
-        var headless = new ScmDomainEvent.PullRequestCreated(changeData(pull.id()), context);
+        var headless = new ScmDomainEvent.PullRequestCreated(payloads().change(pull.id()), context);
         transactions.executeWithoutResult(status -> publisher.publishEvent(headless));
         transactions.executeWithoutResult(status -> publisher.publishEvent(headless));
         var holder = importRepository(
@@ -922,7 +919,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         onCommits(pull, "b".repeat(40), "a".repeat(40));
         var captured = sources.pin(item, null).version();
         var event = Objects.requireNonNull(transactions.execute(status -> {
-            var published = new ScmDomainEvent.PullRequestCreated(changeData(pullId), context);
+            var published = new ScmDomainEvent.PullRequestCreated(payloads().change(pullId), context);
             publisher.publishEvent(published);
             return published;
         }));
@@ -2225,7 +2222,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         transactions.executeWithoutResult(ignored -> {
             closes(Objects.requireNonNull(pull.sourceId()), issue.id());
             publisher.publishEvent(new ScmDomainEvent.IssueUpdated(
-                    issueData(issue.id()), Set.of("title"), progressContext(issueOwner, type)));
+                    payloads().issue(issue.id()), Set.of("title"), progressContext(issueOwner, type)));
         });
 
         assertThat(jdbc.queryForList(
@@ -2286,7 +2283,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         closes(Objects.requireNonNull(pull.sourceId()), issue.id());
         transactions.executeWithoutResult(ignored -> {
             publisher.publishEvent(new ScmDomainEvent.IssueUpdated(
-                    issueData(issue.id()), Set.of("title"), foundBySync(fixture, type)));
+                    payloads().issue(issue.id()), Set.of("title"), foundBySync(fixture, type)));
         });
 
         assertThat(PostgreSQLTestContainer.ownerJdbc()
@@ -2309,7 +2306,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         transactions.executeWithoutResult(ignored -> {
             updated(setup.parent(), Instant.now().minus(Duration.ofHours(parentUpdatedHoursAgo)));
             publisher.publishEvent(new ScmDomainEvent.IssueUpdated(
-                    issueData(setup.parent().id()),
+                    payloads().issue(setup.parent().id()),
                     Set.of(ScmItemEvents.ISSUE_PROGRESS_FIELD),
                     Instant.now().minus(Duration.ofHours(expired ? 7 : 0)),
                     foundBySync(setup.fixture(), type)));
@@ -2362,7 +2359,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
             String state = child.place().gitHub() ? (closed ? "CLOSED" : "OPEN") : (closed ? "closed" : "opened");
             change(jdbc, child, Map.of("state", state));
             if (type == IdentityProviderType.GITHUB) subIssues.invalidateParentCompletionOf(child.id());
-            var issue = issueData(child.id());
+            var issue = payloads().issue(child.id());
             publisher.publishEvent(
                     closed
                             ? new ScmDomainEvent.IssueClosed(issue, "completed", context)
@@ -2370,79 +2367,8 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         });
     }
 
-    private ScmEventPayload.IssueData issueData(long id) {
-        var issue = stored.issue(id).orElseThrow();
-        var work = issue.work();
-        return new ScmEventPayload.IssueData(
-                id,
-                work.number(),
-                Objects.requireNonNull(work.title()),
-                work.body(),
-                Objects.requireNonNull(work.state()),
-                issue.stateReason(),
-                work.url(),
-                repositoryRef(work),
-                authorId(work),
-                issue.type(),
-                work.milestone(),
-                work.labels(),
-                work.assignees().stream().map(User::getLogin).toList(),
-                work.createdAt(),
-                work.updatedAt(),
-                work.closedAt());
-    }
-
-    private ScmEventPayload.PullRequestData changeData(long id) {
-        var change = stored.change(id).orElseThrow();
-        var work = change.work();
-        return new ScmEventPayload.PullRequestData(
-                id,
-                work.number(),
-                Objects.requireNonNull(work.title()),
-                work.body(),
-                Objects.requireNonNull(work.state()),
-                change.draft(),
-                change.merged(),
-                0,
-                0,
-                0,
-                work.url(),
-                repositoryRef(work),
-                authorId(work),
-                work.createdAt(),
-                work.updatedAt(),
-                work.closedAt(),
-                change.mergedAt(),
-                null,
-                change.head());
-    }
-
-    private ScmEventPayload.ReviewData reviewData(long id) {
-        var review = stored.review(id).orElseThrow();
-        return new ScmEventPayload.ReviewData(
-                id,
-                review.body(),
-                review.state(),
-                review.dismissed(),
-                review.url(),
-                Objects.requireNonNull(review.author()).getId(),
-                true,
-                review.changeId(),
-                review.submittedAt(),
-                review.updatedAt(),
-                stored.change(review.changeId())
-                        .orElseThrow()
-                        .work()
-                        .repository()
-                        .id());
-    }
-
-    private static RepositoryRef repositoryRef(StoredWork work) {
-        return new RepositoryRef(work.repository().id(), work.repository().path(), "main");
-    }
-
-    private static @Nullable Long authorId(StoredWork work) {
-        return work.author() == null ? null : work.author().getId();
+    private StoredPayloads payloads() {
+        return new StoredPayloads(stored);
     }
 
     private Work progressIssue(Fixture fixture, int number, @Nullable Work parent) {

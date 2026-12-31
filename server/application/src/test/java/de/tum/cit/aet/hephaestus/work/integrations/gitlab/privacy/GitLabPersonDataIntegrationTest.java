@@ -1,0 +1,168 @@
+package de.tum.cit.aet.hephaestus.work.integrations.gitlab.privacy;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
+import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
+import java.util.List;
+import java.util.Objects;
+import java.util.UUID;
+import java.util.concurrent.ThreadLocalRandom;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
+
+/** Each store finds, exports and erases the rows of one person, and leaves the rows of another person. */
+class GitLabPersonDataIntegrationTest extends BaseIntegrationTest {
+    private static final String SERVER = "https://gitlab.example.test";
+
+    @Autowired
+    private GitLabPersonData personData;
+
+    @Autowired
+    private IdentityProviderRepository providers;
+
+    @Autowired
+    private UserRepository users;
+
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    private IdentityProvider provider;
+    private long providerId;
+    private long person;
+    private long other;
+
+    @BeforeEach
+    void storeTheWorkOfTwoPeople() {
+        provider = providers
+                .findByTypeAndServerUrl(IdentityProviderType.GITLAB, SERVER)
+                .orElseGet(() -> providers.saveAndFlush(new IdentityProvider(IdentityProviderType.GITLAB, SERVER)));
+        providerId = Objects.requireNonNull(provider.getId());
+        person = user();
+        other = user();
+        store(person);
+        store(other);
+    }
+
+    @Test
+    void shouldFindExportAndEraseEachRowOfThePersonOnly() {
+        var scope = new PersonScope(null, List.of(), List.of(person));
+        var others = new PersonScope(null, List.of(), List.of(other));
+        assertThat(personData.named(List.of(person, other))).containsExactlyInAnyOrder(person, other);
+
+        for (var store : personData.stores()) {
+            var selection = store.select(scope);
+            assertThat(selection.rows()).as(store.store()).hasSize(1);
+            assertThat(((PersonDataCatalog.Store) store).export(selection, scope))
+                    .as(store.store())
+                    .hasSize(1);
+            assertThat(store.erase(selection, scope)).as(store.store()).isEqualTo(1);
+        }
+
+        assertThat(personData.named(List.of(person, other))).containsExactly(other);
+        for (var store : personData.stores()) {
+            assertThat(store.left(scope).rows()).as(store.store()).isEmpty();
+            assertThat(store.select(others).rows()).as(store.store()).hasSize(1);
+        }
+        for (String table : List.of("note", "milestone", "issue", "merge_request")) {
+            assertThat(jdbc.queryForObject(
+                            "SELECT count(*) FROM gitlab." + table + " t WHERE to_jsonb(t)::text LIKE ?",
+                            Long.class,
+                            "%words of " + person + ".%"))
+                    .as("the text in %s", table)
+                    .isZero();
+            assertThat(jdbc.queryForObject(
+                            "SELECT count(*) FROM gitlab." + table + " t WHERE to_jsonb(t)::text LIKE ?",
+                            Long.class,
+                            "%words of " + other + ".%"))
+                    .as("the text of the other person in %s", table)
+                    .isEqualTo(1);
+        }
+    }
+
+    private long user() {
+        return Objects.requireNonNull(
+                users.saveAndFlush(TestUserFactory.createUser(nativeId(), "person-" + UUID.randomUUID(), provider))
+                        .getId());
+    }
+
+    /** One row for each store of {@link GitLabPersonData}. */
+    private void store(long user) {
+        String words = "words of " + user + ".";
+        long group = id();
+        long project = id();
+        long milestone = id();
+        long issue = id();
+        long change = id();
+        long discussion = id();
+        String path = "group-" + group;
+        jdbc.update(
+                "INSERT INTO gitlab.\"group\" (id, native_id, provider_id, full_path) VALUES (?, ?, ?, ?)",
+                group,
+                nativeId(),
+                providerId,
+                path);
+        jdbc.update("INSERT INTO gitlab.group_member (group_id, user_id, origin) VALUES (?, ?, 'DIRECT')", group, user);
+        jdbc.update("""
+                INSERT INTO gitlab.project (id, native_id, provider_id, group_id, path_with_namespace, archived)
+                VALUES (?, ?, ?, ?, ?, false)
+                """, project, nativeId(), providerId, group, path + "/source");
+        jdbc.update(
+                "INSERT INTO gitlab.project_member (project_id, user_id, origin) VALUES (?, ?, 'DIRECT')",
+                project,
+                user);
+        jdbc.update("""
+                INSERT INTO gitlab.milestone (id, native_id, provider_id, project_id, iid, title, state, creator_id)
+                VALUES (?, ?, ?, ?, 1, ?, 'active', ?)
+                """, milestone, nativeId(), providerId, project, words, user);
+        jdbc.update("""
+                INSERT INTO gitlab.issue (id, native_id, provider_id, project_id, iid, title, description, state,
+                    author_id, closed_by_id)
+                VALUES (?, ?, ?, ?, 1, 'An issue', ?, 'closed', ?, ?)
+                """, issue, nativeId(), providerId, project, words, user, user);
+        jdbc.update("INSERT INTO gitlab.issue_assignee (issue_id, user_id) VALUES (?, ?)", issue, user);
+        jdbc.update("""
+                INSERT INTO gitlab.merge_request (id, native_id, provider_id, project_id, iid, title, description,
+                    state, author_id, closed_by_id, merge_user_id)
+                VALUES (?, ?, ?, ?, 1, 'A merge request', ?, 'merged', ?, ?, ?)
+                """, change, nativeId(), providerId, project, words, user, user, user);
+        jdbc.update(
+                "INSERT INTO gitlab.merge_request_assignee (merge_request_id, user_id) VALUES (?, ?)", change, user);
+        // The reviewer whom the person asked is someone else, so that each store has a row of its own.
+        long reviewer = user();
+        jdbc.update("INSERT INTO gitlab.reviewer (merge_request_id, user_id) VALUES (?, ?)", change, user);
+        jdbc.update("""
+                INSERT INTO gitlab.reviewer (merge_request_id, user_id, requested_by_id, requested_at)
+                VALUES (?, ?, ?, now())
+                """, change, reviewer, user);
+        jdbc.update(
+                "INSERT INTO gitlab.approval (id, merge_request_id, user_id, approved_at) VALUES (?, ?, ?, now())",
+                id(),
+                change,
+                user);
+        jdbc.update("""
+                INSERT INTO gitlab.discussion (id, native_id, provider_id, merge_request_id, resolved, resolved_by_id)
+                VALUES (?, ?, ?, ?, true, ?)
+                """, discussion, "discussion-" + discussion, providerId, change, user);
+        jdbc.update("""
+                INSERT INTO gitlab.note (id, native_id, provider_id, merge_request_id, discussion_id, author_id, body)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                """, id(), nativeId(), providerId, change, discussion, user, words);
+    }
+
+    private long id() {
+        return Objects.requireNonNull(jdbc.queryForObject("SELECT nextval('public.tool_row_id_seq')", Long.class));
+    }
+
+    private static long nativeId() {
+        return ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE);
+    }
+}
