@@ -30,7 +30,12 @@ export interface RunsFailure {
 	onRetry: () => void;
 }
 
-export type LiveReviewState = PanelState<{ review: LiveReviewData; runsFailure?: RunsFailure }>;
+export type LiveReviewState = PanelState<{
+	review: LiveReviewData;
+	runsFailure?: RunsFailure;
+	/** How many runs have a history that the reader cannot open: it expired, was deleted, or is refused. */
+	unavailableRuns?: number;
+}>;
 
 export interface LiveReviewProps {
 	state: LiveReviewState;
@@ -89,7 +94,7 @@ export function LiveReview({
 			</LoadingRegion>
 		);
 	}
-	const { review, runsFailure } = state;
+	const { review, runsFailure, unavailableRuns = 0 } = state;
 	const axis = axisOf(review, now);
 	const open = selected !== undefined;
 	return (
@@ -131,6 +136,13 @@ export function LiveReview({
 									pending={runsFailure.pending}
 									onRetry={runsFailure.onRetry}
 								/>
+							)}
+							{unavailableRuns > 0 && (
+								<p className="text-muted-foreground">
+									{unavailableRuns === 1
+										? "The steps of one run are not available."
+										: `The steps of ${unavailableRuns} runs are not available.`}
+								</p>
 							)}
 							<WorkflowRuns
 								review={review}

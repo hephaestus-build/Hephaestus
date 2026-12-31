@@ -228,6 +228,23 @@ export const RunsNotLoaded = meta.story({
 	},
 });
 
+/** The history of the run expired: the results stay, and the page says that the steps are not available. */
+export const StepsNotAvailable = meta.story({
+	args: {
+		state: {
+			status: "ready",
+			review: { ...exampleReview(), runs: notLoaded().runs },
+			unavailableRuns: 1,
+		},
+		cancel: undefined,
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("table", { name: "Review results" })).toBeVisible();
+		await expect(canvas.getByText("The steps of one run are not available.")).toBeVisible();
+		await expect(canvas.queryByRole("button", { name: /^Retry/u })).toBeNull();
+	},
+});
+
 /** Every practice that applies is met. */
 export const AllMet = meta.story({
 	args: { state: ready(exampleReview({ allMet: true })) },

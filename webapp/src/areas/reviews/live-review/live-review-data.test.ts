@@ -291,3 +291,24 @@ it("keeps the open check, step or run in the address", () => {
 	expect(recordsOf(built, { kind: "step", run: "run", id: "source" })).toStrictEqual(["read"]);
 	expect(recordsOf(built, { kind: "run", id: "run" })).toBeUndefined();
 });
+
+it.each([
+	[
+		`scm.pull_request:v1:${"a".repeat(40)}:${"b".repeat(40)}:${"c".repeat(64)}`,
+		"Reviewed version bbbbbbb",
+	],
+	["d".repeat(40), "Reviewed version ddddddd"],
+	["4", "Reviewed version 4"],
+	[`scm.content:v1:${"e".repeat(64)}`, undefined],
+])(
+	"names the reviewed version of %s by its short commit, and no key of the server",
+	(key, shown) => {
+		const { data } = liveReview({
+			review: { ...reviewDetail(), itemVersion: key },
+			feeds: [],
+			results: new Map(),
+			costs: true,
+		});
+		expect(data.version).toBe(shown);
+	},
+);

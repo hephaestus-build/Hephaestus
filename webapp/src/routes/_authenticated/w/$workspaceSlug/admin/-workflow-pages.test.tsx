@@ -136,11 +136,12 @@ it("loads every page of steps and opens the stored detail from the recorded vers
 	server.use(
 		http.get("*/workspaces/acme/runs/:run/events", ({ request }) => {
 			after = new URL(request.url).searchParams.get("cursor");
-			return new HttpResponse(null, { status: 403 });
+			return HttpResponse.json({ status: 403 }, { status: 403 });
 		}),
 	);
 	stream?.fail();
-	await screen.findByText("Couldn’t load this review", {}, ROUTE_RENDER_WAIT);
+	await screen.findByText("The steps of one run are not available.", {}, ROUTE_RENDER_WAIT);
+	screen.getByRole("region", { name: "Summary" });
 	expect(after).toBe("3");
 	expect(screen.queryByText("Read README.md, lines 3–9.")).toBeNull();
 	await waitFor(() => expect(stream?.closed).toBe(true));
