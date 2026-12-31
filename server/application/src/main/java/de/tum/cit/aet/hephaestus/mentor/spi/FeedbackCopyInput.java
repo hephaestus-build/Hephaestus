@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.spi;
 
 import de.tum.cit.aet.hephaestus.actions.spi.FeedbackCopyKind;
-import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
@@ -13,5 +12,11 @@ public record FeedbackCopyInput(
         @Nullable String path,
         @Nullable Integer startLine,
         @Nullable Integer endLine,
-        @Nullable CitationSide side,
-        String writeKey) {}
+        @Nullable Side side,
+        String writeKey) {
+    /** Which version of the file counts the lines. */
+    public enum Side {
+        OLD,
+        NEW
+    }
+}

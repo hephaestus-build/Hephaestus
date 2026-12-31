@@ -268,12 +268,20 @@ public class WorkflowFeedbackStore {
                 .path(input.path())
                 .startLine(input.startLine())
                 .endLine(input.endLine())
-                .side(input.side())
+                .side(citationSide(input.side()))
                 .state(reason == null ? FeedbackCopyState.PLANNED : FeedbackCopyState.WITHHELD)
                 .stopReason(reason)
                 .writeKey(input.writeKey())
                 .createdAt(clock.instant())
                 .build();
+    }
+
+    private static @Nullable CitationSide citationSide(FeedbackCopyInput.@Nullable Side side) {
+        return switch (side) {
+            case null -> null;
+            case OLD -> CitationSide.OLD;
+            case NEW -> CitationSide.NEW;
+        };
     }
 
     private static ResponseStatusException conflict(String detail) {
