@@ -33,6 +33,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSource;
+import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.workspaces.spi.Members;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingUse;
@@ -378,6 +379,24 @@ public class FeedbackGate {
                 case CONSENT_WITHHELD -> new MaySpeak.Work.Unavailable(FeedbackStopReason.CONSENT_WITHHELD);
                 default -> throw unavailable;
             };
+        }
+    }
+
+    /** The version of the work that a text about it now would name. Empty when Hephaestus cannot read the work. */
+    @Transactional(readOnly = true)
+    public Optional<ItemVersion> version(long workspaceId, long itemId) {
+        var row = work.items(workspaceId, Set.of(itemId)).stream()
+                .filter(item -> item.removedAt() == null)
+                .findFirst()
+                .orElse(null);
+        if (row == null) return Optional.empty();
+        var ref = ref(workspaceId, row);
+        var source = sources.stream().filter(one -> one.supports(ref)).findFirst();
+        try {
+            return source.map(one -> one.currentVersion(ref)
+                    .orElseGet(() -> one.pin(ref, null).version()));
+        } catch (ItemCaptureException unavailable) {
+            return Optional.empty();
         }
     }
 

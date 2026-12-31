@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.reviews.contract.AnotherLook;
 import de.tum.cit.aet.hephaestus.workspaces.spi.Members;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingUse;
+import de.tum.cit.aet.hephaestus.mentor.together.OnWork;
 import java.time.Clock;
 import java.util.function.Function;
 import lombok.RequiredArgsConstructor;
@@ -29,12 +30,14 @@ import tools.jackson.databind.node.JsonNodeFactory;
 @RequiredArgsConstructor
 class WorkCallbacks implements SessionCallbacks {
     private static final String OWNER = "session:";
+    private static final String ITEM = "work:";
 
     private final Members members;
     private final Clock clock;
     private final SessionModel models;
     private final SessionCalls calls;
     private final AnotherLook reviews;
+    private final OnWork work;
     private final TransactionTemplate transactions;
 
     @Override
@@ -65,10 +68,43 @@ class WorkCallbacks implements SessionCallbacks {
         long workspace = b.workspace();
         String session = b.owner().substring(OWNER.length());
         if (op.equals("review")) return review(workspace, session, body);
+        if (op.equals("offers")) return offers(workspace, session);
+        if (op.equals("together") && body.path("op").asString("").equals("say")) {
+            // The tool can answer slowly, so no transaction stays open meanwhile.
+            transactions.executeWithoutResult(status -> hold(workspace));
+            work.refresh(workspace, item(session));
+        }
         return calls.invoke(
                 new SessionCalls.Caller(workspace, session, () -> hold(workspace), go -> route(workspace, go)),
                 op,
                 body);
+    }
+
+    private static long item(String session) {
+        return Long.parseLong(session.substring(ITEM.length()));
+    }
+
+    /** What the integration of the item lets Hephaestus do there now. */
+    private JsonNode offers(long workspace, String session) {
+        transactions.executeWithoutResult(status -> hold(workspace));
+        var answer = JsonNodeFactory.instance.objectNode();
+        var offers = answer.putArray("offers");
+        for (var offer : work.offers(workspace, item(session))) {
+            var one = offers.addObject().put("name", offer.name()).put("words", offer.words());
+            var inputs = one.putArray("inputs");
+            offer.inputs()
+                    .forEach(input -> inputs.addObject()
+                            .put("name", input.name())
+                            .put("words", input.words())
+                            .put("required", input.required()));
+            var own = one.putArray("own");
+            offer.own()
+                    .forEach(earlier -> own.addObject()
+                            .put("key", earlier.key())
+                            .put("name", earlier.name())
+                            .put("at", earlier.at().toString()));
+        }
+        return answer;
     }
 
     /** Only the address of the session names its item. */

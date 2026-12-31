@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.together;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -27,7 +28,24 @@ public interface OnWork {
 
     record Quote(@Nullable String path, @Nullable Integer line, String text) {}
 
+    /** An action that the integration, the account and the setting of the workspace allow on the item now. */
+    record Offer(String name, String words, List<Input> inputs, List<Own> own) {}
+
+    record Input(String name, String words, boolean required) {}
+
+    /** An earlier text of Hephaestus that the action can change. */
+    record Own(String key, String name, Instant at) {}
+
     View view(long workspaceId, long itemId, Picture plan);
+
+    /** It can ask the tool, so it runs in no transaction. */
+    List<Offer> offers(long workspaceId, long itemId);
+
+    /**
+     * Brings the copy of the sources behind the open points up to date before {@link #say} reads it. It can ask the
+     * tool, so it runs in no transaction.
+     */
+    void refresh(long workspaceId, long itemId);
 
     /**
      * Sends what the session decided, or refuses with the reason. The same key a second time answers what became of the
