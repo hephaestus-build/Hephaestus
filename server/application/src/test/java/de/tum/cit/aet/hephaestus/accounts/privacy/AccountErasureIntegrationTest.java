@@ -2,7 +2,16 @@ package de.tum.cit.aet.hephaestus.accounts.privacy;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.endsWith;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.startsWith;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.timeout;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
@@ -33,6 +42,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion;
 import de.tum.cit.aet.hephaestus.actions.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.actions.spi.FeedbackCopyState;
+import de.tum.cit.aet.hephaestus.ai.runtime.RuntimeClient;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectAttempt;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
@@ -74,6 +84,7 @@ import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
+import de.tum.cit.aet.hephaestus.testconfig.SharedTestDoubles;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
@@ -128,6 +139,9 @@ import tools.jackson.databind.node.ObjectNode;
 class AccountErasureIntegrationTest extends BaseIntegrationTest implements EmptyMentorHistory {
     @Autowired
     private ExportRunner exportRunner;
+
+    @Autowired
+    private RuntimeClient runtime;
 
     private static final String ADMIN_BROWSER = "admin-browser-agent";
 
@@ -2641,6 +2655,15 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         UUID requestId = preview.request().getId();
         PersonScope frozen =
                 mapper.readValue(Objects.requireNonNull(preview.request().getScopeJson()), PersonScope.class);
+        // The runtime holds what the person typed into their calibration session.
+        var held = mapper.createObjectNode().put("ok", true);
+        held.putObject("value").putArray("inputs").add("The input of the calibration session");
+        doReturn(held)
+                .when(runtime)
+                .post(eq("control"), anyLong(), startsWith("calibration:"), anyString(), endsWith("/export"), any());
+        doReturn(SharedTestDoubles.runtimeState("canceled"))
+                .when(runtime)
+                .post(eq("control"), anyLong(), startsWith("calibration:"), anyString(), endsWith("/erase"), any());
         var export = PersonDataBundles.of(
                 exportRunner, personData, Objects.requireNonNull(transactions.getTransactionManager()), requestId);
         Map<String, Long> counts = mapper.readValue(preview.request().getCountsJson(), new TypeReference<>() {});
@@ -2695,6 +2718,12 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                         .isEqualTo(mapper.writeValueAsString(expected));
             }
         });
+        var calibration = export.path("stores").path("calibration_session");
+        assertThat(calibration)
+                .singleElement()
+                .satisfies(row -> assertThat(row.path("inputs"))
+                        .extracting(JsonNode::asString)
+                        .containsExactly("The input of the calibration session"));
         assertThat(export.path("stores").path("review_target")).singleElement().satisfies(row -> {
             assertThat(row.path("person_account_id").asLong()).isEqualTo(targetId);
             assertThat(row.path("result_id").asString())
@@ -2863,7 +2892,17 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                         trial))
                 .isTrue();
 
-        allStores.assertNoPersonalContentOrReferences(subject, mapper);
+        String session = calibration.get(0).path("id").asString();
+        verify(runtime, timeout(10_000).atLeastOnce())
+                .post(
+                        eq("control"),
+                        eq(firstWorkspace),
+                        eq("calibration:" + session),
+                        eq("system"),
+                        eq(session + "/erase"),
+                        any());
+
+        allStores.assertNoPersonalContentOrReferences(subject.account(), mapper);
         assertThat(ownerJdbc.queryForList("""
                 SELECT reason FROM review_target WHERE workspace_id=? AND review_id=? AND person_account_id=?
                     AND closure IS NULL AND closure_digest IS NULL AND closed_at IS NOT NULL

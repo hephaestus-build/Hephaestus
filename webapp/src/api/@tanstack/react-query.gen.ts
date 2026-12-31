@@ -118,6 +118,10 @@ export {
 	adminGetConfigurationReadinessQueryKey,
 } from "./react-query/adminGetConfigurationReadiness.gen.js";
 export {
+	adminGetEmergencyStopOptions,
+	adminGetEmergencyStopQueryKey,
+} from "./react-query/adminGetEmergencyStop.gen.js";
+export {
 	adminGetLlmSettingsOptions,
 	adminGetLlmSettingsQueryKey,
 } from "./react-query/adminGetLlmSettings.gen.js";
@@ -223,10 +227,12 @@ export { adminPreviewPersonDataMutation } from "./react-query/adminPreviewPerson
 export { adminProbeLlmConnectionMutation } from "./react-query/adminProbeLlmConnection.gen.js";
 export { adminProbeLlmConnectionDraftMutation } from "./react-query/adminProbeLlmConnectionDraft.gen.js";
 export { adminProbeLlmModelCapabilitiesMutation } from "./react-query/adminProbeLlmModelCapabilities.gen.js";
+export { adminReleaseEmergencyStopMutation } from "./react-query/adminReleaseEmergencyStop.gen.js";
 export { adminRevokeUserSessionsMutation } from "./react-query/adminRevokeUserSessions.gen.js";
 export { adminSendTestEmailMutation } from "./react-query/adminSendTestEmail.gen.js";
 export { adminStopRestoreChecksMutation } from "./react-query/adminStopRestoreChecks.gen.js";
 export { adminTriageProductFeedbackMutation } from "./react-query/adminTriageProductFeedback.gen.js";
+export { adminTurnOnEmergencyStopMutation } from "./react-query/adminTurnOnEmergencyStop.gen.js";
 export { adminUpdateLlmConnectionMutation } from "./react-query/adminUpdateLlmConnection.gen.js";
 export { adminUpdateLlmModelMutation } from "./react-query/adminUpdateLlmModel.gen.js";
 export { adminUpdateLlmModelPriceMutation } from "./react-query/adminUpdateLlmModelPrice.gen.js";
@@ -343,7 +349,6 @@ export { exchangeClientSignInMutation } from "./react-query/exchangeClientSignIn
 export { exchangeMcpTokenMutation } from "./react-query/exchangeMcpToken.gen.js";
 export { fileAllSavedProductFeedbackMutation } from "./react-query/fileAllSavedProductFeedback.gen.js";
 export { fileSavedProductFeedbackMutation } from "./react-query/fileSavedProductFeedback.gen.js";
-export { forgetPersonalGoalMutation } from "./react-query/forgetPersonalGoal.gen.js";
 export {
 	getAccountAiChoiceOptions,
 	getAccountAiChoiceQueryKey,
@@ -430,6 +435,10 @@ export {
 	getFeedbackModeRollupQueryKey,
 } from "./react-query/getFeedbackModeRollup.gen.js";
 export {
+	getFeedbackPlanOptions,
+	getFeedbackPlanQueryKey,
+} from "./react-query/getFeedbackPlan.gen.js";
+export {
 	getFeedbackSettingsOptions,
 	getFeedbackSettingsQueryKey,
 } from "./react-query/getFeedbackSettings.gen.js";
@@ -514,10 +523,6 @@ export {
 } from "./react-query/getMentorProfile.gen.js";
 export { getMyPersonOptions, getMyPersonQueryKey } from "./react-query/getMyPerson.gen.js";
 export { getMyReviewOptions, getMyReviewQueryKey } from "./react-query/getMyReview.gen.js";
-export {
-	getMyReviewCallOptions,
-	getMyReviewCallQueryKey,
-} from "./react-query/getMyReviewCall.gen.js";
 export { getMyRunPageOptions, getMyRunPageQueryKey } from "./react-query/getMyRunPage.gen.js";
 export { getMyRunStepOptions, getMyRunStepQueryKey } from "./react-query/getMyRunStep.gen.js";
 export {
@@ -595,10 +600,6 @@ export {
 	getPersonalAiReadinessOptions,
 	getPersonalAiReadinessQueryKey,
 } from "./react-query/getPersonalAiReadiness.gen.js";
-export {
-	getPersonalGoalOptions,
-	getPersonalGoalQueryKey,
-} from "./react-query/getPersonalGoal.gen.js";
 export { getPracticeOptions, getPracticeQueryKey } from "./react-query/getPractice.gen.js";
 export {
 	getPracticeComparisonOptions,
@@ -965,10 +966,6 @@ export {
 	listMyProductFeedbackQueryKey,
 } from "./react-query/listMyProductFeedback.gen.js";
 export {
-	listMyReviewCallsOptions,
-	listMyReviewCallsQueryKey,
-} from "./react-query/listMyReviewCalls.gen.js";
-export {
 	listMyReviewsInfiniteOptions,
 	listMyReviewsInfiniteQueryKey,
 	listMyReviewsOptions,
@@ -1288,7 +1285,6 @@ export { saveLearningGoalMutation } from "./react-query/saveLearningGoal.gen.js"
 export { saveMentoringPlanDraftMutation } from "./react-query/saveMentoringPlanDraft.gen.js";
 export { saveNoteMutation } from "./react-query/saveNote.gen.js";
 export { saveOwnNoteMutation } from "./react-query/saveOwnNote.gen.js";
-export { savePersonalGoalMutation } from "./react-query/savePersonalGoal.gen.js";
 export { savePracticeCaseMutation } from "./react-query/savePracticeCase.gen.js";
 export { savePracticeDraftMutation } from "./react-query/savePracticeDraft.gen.js";
 export { saveTestCaseMutation } from "./react-query/saveTestCase.gen.js";
@@ -1313,6 +1309,7 @@ export { setPracticeFeedbackModeMutation } from "./react-query/setPracticeFeedba
 export { setPracticeStateMutation } from "./react-query/setPracticeState.gen.js";
 export { setReviewScheduleEnabledMutation } from "./react-query/setReviewScheduleEnabled.gen.js";
 export { setTestCaseExpectationMutation } from "./react-query/setTestCaseExpectation.gen.js";
+export { settleFeedbackSendMutation } from "./react-query/settleFeedbackSend.gen.js";
 export { signInWithPasskeyMutation } from "./react-query/signInWithPasskey.gen.js";
 export { startPracticeComparisonMutation } from "./react-query/startPracticeComparison.gen.js";
 export { startPracticeTrialMutation } from "./react-query/startPracticeTrial.gen.js";

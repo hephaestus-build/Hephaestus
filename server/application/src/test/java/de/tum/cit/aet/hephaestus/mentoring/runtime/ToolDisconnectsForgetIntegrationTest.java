@@ -4,6 +4,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ExportSources;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.mentoring.runtime.ToolDisconnects.DeleteAgain;
 import de.tum.cit.aet.hephaestus.mentoring.runtime.ToolDisconnects.ForgetLooks;
@@ -17,6 +18,7 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.springframework.context.ApplicationEventPublisher;
@@ -48,6 +50,7 @@ class ToolDisconnectsForgetIntegrationTest implements IdempotentListenerIntegrat
                 requests.runtime(),
                 sessions,
                 mock(OwnerScope.class),
+                mock(ExportSources.class),
                 new TransactionTemplate(mock(PlatformTransactionManager.class)),
                 mock(ApplicationEventPublisher.class),
                 Clock.fixed(Instant.parse("2026-01-03T00:00:00Z"), ZoneOffset.UTC));
@@ -84,6 +87,31 @@ class ToolDisconnectsForgetIntegrationTest implements IdempotentListenerIntegrat
         @Override
         public Object stateAfter(Events<ForgetMessage> events) {
             return requests.takenBy("mentor:" + events.first().workspaceId() + "/7");
+        }
+    }
+
+    /** A person deleted one message and then the whole conversation, and a restore repeats both. */
+    @Nested
+    class Deletions implements IdempotentListenerIntegrationTest<ToolDisconnects, DeleteAgain> {
+        private DeleteAgain event(@Nullable String message) {
+            return new DeleteAgain(
+                    UUID.randomUUID(), subject, "mentor:" + subject + "/7", "main", message, Instant.EPOCH);
+        }
+
+        @Override
+        public Events<DeleteAgain> newEvents() {
+            subject++;
+            return new Events<>(event("m-1"), event(null));
+        }
+
+        @Override
+        public void deliver(DeleteAgain event) {
+            disconnects(event.workspaceId()).forget(event);
+        }
+
+        @Override
+        public Object stateAfter(Events<DeleteAgain> events) {
+            return requests.takenBy(events.first().mentor());
         }
     }
 
@@ -131,31 +159,6 @@ class ToolDisconnectsForgetIntegrationTest implements IdempotentListenerIntegrat
 
         @Override
         public Object stateAfter(Events<ResultsErased> events) {
-            return requests.takenBy("mentor:" + events.first().workspaceId() + "/7");
-        }
-    }
-
-    /** A restore deletes two messages of a person again. */
-    @Nested
-    class Deletions implements IdempotentListenerIntegrationTest<ToolDisconnects, DeleteAgain> {
-        private DeleteAgain event(String message) {
-            return new DeleteAgain(
-                    UUID.randomUUID(), subject, "mentor:" + subject + "/7", "main", message, Instant.EPOCH);
-        }
-
-        @Override
-        public Events<DeleteAgain> newEvents() {
-            subject++;
-            return new Events<>(event("m-1"), event("m-2"));
-        }
-
-        @Override
-        public void deliver(DeleteAgain event) {
-            disconnects(event.workspaceId()).forget(event);
-        }
-
-        @Override
-        public Object stateAfter(Events<DeleteAgain> events) {
             return requests.takenBy("mentor:" + events.first().workspaceId() + "/7");
         }
     }

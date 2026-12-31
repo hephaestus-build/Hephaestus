@@ -12,6 +12,7 @@ export type ConversationNotice =
 	| { reason: "no-ai" }
 	| { reason: "choice-required" }
 	| { reason: "erased" }
+	| { reason: "paused" }
 	| { reason: "not-set-up" }
 	| { reason: "unavailable"; choice: MemberAiChoice };
 
@@ -31,6 +32,9 @@ export function conversationNotice(
 		}
 		case "PERSON_ERASED": {
 			return { reason: "erased" };
+		}
+		case "PAUSED": {
+			return { reason: "paused" };
 		}
 		case "UNAVAILABLE": {
 			const { aiChoice } = preference;
@@ -76,6 +80,10 @@ export const CONVERSATION_NOTICE_COPY = {
 		title: "Hephaestus cannot reply to you",
 		description:
 			"Your personal data was erased. If you have questions, contact the person responsible for privacy on this server.",
+	},
+	paused: {
+		title: "Hephaestus is paused",
+		description: "An instance admin stopped Hephaestus on this instance. Ask again later.",
 	},
 	"choice-required": {
 		title: "Choose which AI may answer your questions",

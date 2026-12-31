@@ -114,42 +114,11 @@ export interface SlackTurnState {
 	post: string | null;
 }
 
-function nullable(record: Record<string, unknown>, key: string): string | null {
-	return record[key] === null ? null : asString(record[key], `Slack turn ${key}`);
-}
-
-/**
- * The state of the Slack turn that `requestId` names, from the rows of every Slack turn of the workspace. Null before the
- * server stored that question. Another turn's reply never stands for it.
- *
- * A row lists the turn's Hephaestus entries in order. The drill does not choose the answer itself. After Slack accepts the
- * reply, the server records its `ts` on the one entry that it posted as the answer (`ConversationSlackMessages.link`), so
- * `replyTs` is the `ts` of the entry that carries one, whatever that entry shows. The answer text is the text of all the
- * turn's entries.
- */
-export function slackTurnState(text: string, requestId: string): SlackTurnState | null {
-	if (text.trim() === "") {
-		return null;
-	}
-	const row = asArray(parseJson(text), "Slack turns")
-		.map((entry) => asRecord(entry, "Slack turn"))
-		.find((candidate) => candidate.requestId === requestId);
-	if (row === undefined) {
-		return null;
-	}
-	const entries = asArray(row.entries, "Slack turn entries").map((entry) =>
-		asRecord(entry, "Slack turn entry"),
-	);
-	const texts = entries
-		.map((entry) => asString(entry.text, "entry text"))
-		.filter((entryText) => entryText !== "");
-	const linked = entries.filter((entry) => entry.slackTs !== null);
-	return {
-		status: asString(row.status, "Slack turn status"),
-		answer: texts.join("\n\n"),
-		replyTs: linked.length === 0 ? null : nullable(linked.at(-1) ?? {}, "slackTs"),
-		post: nullable(row, "post"),
-	};
+/** The `ts` in the receipt that the outbox keeps of the reply; null while the outbox has none. */
+export function slackReplyTs(receipt: string): string | null {
+	return receipt.trim() === ""
+		? null
+		: asString(asRecord(parseJson(receipt), "Slack receipt").ts, "Slack receipt ts");
 }
 
 /**
@@ -194,7 +163,7 @@ function summary(calls: readonly ReceivedCall[]): string {
 const isPost = (call: ReceivedCall) => call.method === "chat.postMessage";
 
 /**
- * Waits until the fake accepted the reply's `chat.postMessage` and the server committed that post's `ts` on the
+ * Waits until the fake accepted the reply's `chat.postMessage` and the outbox committed that post's `ts` for the
  * answer of this turn. The fake answers the moment a call arrives. After each wait the server's record is read, so a
  * failed turn, a failed, cancelled or uncertain post, and a post that the fake refused, each end the wait at once,
  * before and after the fake accepted a post.
@@ -261,11 +230,7 @@ export async function awaitSlackReply(
 				throw new Error(`turn roll: the Slack reply failed: ${failure}`);
 			}
 			const replyTs = state?.status === "DONE" ? state.replyTs : null;
-			const answer = state?.answer;
-			let mine = replyTs === null ? undefined : posts.find((post) => post.ts === replyTs);
-			if (state?.status === "DONE" && state.post === "DELIVERED") {
-				mine = posts.find((post) => post.text === answer);
-			}
+			const mine = replyTs === null ? undefined : posts.find((post) => post.ts === replyTs);
 			if (state !== null && mine !== undefined) {
 				return { reply: mine, turn: state };
 			}

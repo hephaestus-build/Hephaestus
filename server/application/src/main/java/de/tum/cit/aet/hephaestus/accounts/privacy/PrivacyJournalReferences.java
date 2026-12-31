@@ -103,6 +103,8 @@ final class PrivacyJournalReferences {
             "slackUserId",
             "endedBy");
 
+    private static final Set<String> SLACK_PLACE = Set.of("slackTeamId", "channelId", "message", "through");
+
     private PrivacyJournalReferences() {}
 
     /**
@@ -175,6 +177,7 @@ final class PrivacyJournalReferences {
                 || (kind == PrivacyJournalKind.RESEARCH_DATASET_RELEASED && !validResearchWindow(refs))
                 || (kind == PrivacyJournalKind.SESSION_REVOKED && !validRevocation(refs))
                 || (kind == PrivacyJournalKind.REPOSITORY_REMOVED && !validRepositoryRemoval(refs))
+                || (kind == PrivacyJournalKind.SLACK_MESSAGE_CHANGED && !validSlackMessage(refs))
                 || (kind == PrivacyJournalKind.SLACK_PARTICIPANT_WITHDRAWN
                         && refs.containsKey("slackUserIds") == refs.containsKey("slackUserId"))
                 || refs.entrySet().stream()
@@ -253,6 +256,7 @@ final class PrivacyJournalReferences {
             // The records that the deleted one took in when two accounts of the person became one.
             case RECORD_DELETED -> Set.of("joinedIds");
             case SLACK_CHANNEL_ERASED -> Set.of("erasedAt", "copiesErasedThrough", "collected");
+            case SLACK_MESSAGE_CHANGED -> Set.of("messageId", "slackTeamId", "channelId", "message", "through");
             case SESSION_REVOKED ->
                 Set.of("keepTokenId", "keepSessionId", "sessionId", "browserSessionId", "tokenId", "grantId");
             // A fact that an earlier release recorded has no nativeId or no connectionId; recovery then stops only a
@@ -279,6 +283,13 @@ final class PrivacyJournalReferences {
                 && from.isBefore(to)
                 && from.equals(from.truncatedTo(ChronoUnit.DAYS))
                 && to.equals(to.truncatedTo(ChronoUnit.DAYS));
+    }
+
+    /** A stored message has an ID. A message that only a session holds has its whole place in Slack instead. */
+    private static boolean validSlackMessage(Map<String, Object> refs) {
+        return refs.containsKey("messageId")
+                ? SLACK_PLACE.stream().noneMatch(refs::containsKey)
+                : refs.keySet().containsAll(SLACK_PLACE);
     }
 
     private static boolean validRepositoryRemoval(Map<String, Object> refs) {

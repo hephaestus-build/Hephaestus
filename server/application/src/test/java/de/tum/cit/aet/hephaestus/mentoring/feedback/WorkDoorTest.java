@@ -25,6 +25,8 @@ import de.tum.cit.aet.hephaestus.actions.declared.DeclaredActions.Proposal;
 import de.tum.cit.aet.hephaestus.actions.declared.DeclaredActions.Proposed;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.PointsOnWork.Point;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.PointsOnWork.Points;
+import de.tum.cit.aet.hephaestus.mentoring.provenance.ProvenanceRecord;
+import de.tum.cit.aet.hephaestus.mentoring.provenance.ProvenanceSigner;
 import de.tum.cit.aet.hephaestus.mentoring.together.Answer;
 import de.tum.cit.aet.hephaestus.mentoring.together.EntryKey;
 import de.tum.cit.aet.hephaestus.mentoring.together.Intent;
@@ -67,6 +69,7 @@ import tools.jackson.databind.node.MissingNode;
 class WorkDoorTest extends BaseUnitTest {
     private static final long WS = 11;
     private static final long ITEM = 22;
+    private static final String MODEL = "writer-1";
     private static final Instant NOW = Instant.parse("2026-12-31T10:00:00Z");
     private static final Instant REVIEWED = Instant.parse("2026-12-30T10:00:00Z");
 
@@ -78,6 +81,7 @@ class WorkDoorTest extends BaseUnitTest {
     private final FeedbackReviews reviews = mock(FeedbackReviews.class);
     private final FeedbackGate gate = mock(FeedbackGate.class);
     private final Evidence evidence = mock(Evidence.class);
+    private final ProvenanceSigner provenance = mock(ProvenanceSigner.class);
     private final BoardFeedbackDoor boards = mock(BoardFeedbackDoor.class);
     private final WorkDoor door = new WorkDoor(
             points,
@@ -86,8 +90,8 @@ class WorkDoorTest extends BaseUnitTest {
             refused,
             actions,
             reviews,
-            gate,
-            evidence,
+            new SendVersions(reviews, gate, evidence),
+            provenance,
             mock(FeedbackDecisions.class),
             boards,
             mock(OwnerScope.class),
@@ -110,6 +114,21 @@ class WorkDoorTest extends BaseUnitTest {
                 .thenAnswer(call -> new Answer.Refused<Intent>(
                         Answer.Reason.NOT_ALLOWED, 5L, List.of(), call.<String>getArgument(3)));
         lenient().when(points.hold(eq(WS), any())).thenReturn(new Points(Map.of(), Map.of()));
+        lenient().when(provenance.sign(any(), any(), any(), any())).thenAnswer(call -> {
+            ProvenanceRecord.Kind kind = call.getArgument(0);
+            String text = call.getArgument(1);
+            String model = call.getArgument(2);
+            return new ProvenanceSigner.Signed(
+                    new ProvenanceRecord(UUID.randomUUID(), "issuer", "1", model, call.getArgument(3), kind, "hash"),
+                    kind + " " + text + " by " + model);
+        });
+    }
+
+    @Test
+    void shouldSignTheTextWithTheModelOfTheSession() {
+        allowed();
+        say(send(Intent.Kind.TELL, List.of(entry), List.of()), Map.of("text", "words"));
+        assertThat(proposed().provenance().sign("words")).isEqualTo("FEEDBACK words by " + MODEL);
     }
 
     @Test
@@ -218,12 +237,13 @@ class WorkDoorTest extends BaseUnitTest {
     void shouldSendTheFixedTextOnceWhenTheSessionDecidesToAnswerARefusedRequest() {
         refusedRequest();
         when(plans.has(WS, ITEM, "asked:GITHUB:44")).thenReturn(true);
-        when(gate.version(WS, ITEM)).thenReturn(Optional.of(new ItemVersion("now", null)));
-        when(evidence.place(WS, ITEM, "now", null)).thenReturn(Optional.of(place(null, "now")));
+        when(gate.version(WS, ITEM)).thenReturn(Optional.of(new ItemVersion("version now", null)));
+        when(evidence.place(WS, ITEM, "version now", null)).thenReturn(Optional.of(place(null, "now")));
 
         door.answer(WS, ITEM, "asked:GITHUB:44", true);
 
         assertThat(proposed().key()).isEqualTo("asked:GITHUB:44");
+        assertThat(proposed().provenance().sign("fixed")).isEqualTo("FEEDBACK fixed by null");
         assertThat(proposed().causeAt()).as("the time of the request").isEqualTo(NOW.minusSeconds(60));
         assertThat(proposed().inputs())
                 .isEqualTo(Map.of(
@@ -380,6 +400,11 @@ class WorkDoorTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldNotWriteATextWhoseSendAnErasureDeleted() {
+        assertThat(door.mayStart(WS, "w1")).isFalse();
+    }
+
+    @Test
     void shouldLetAnErasureTakeATextBack() {
         assertThat(door.mayStart(WS, "takeback:w1")).isTrue();
         door.ended(receipt("takeback:w1", ActionOutcome.CONFIRMED, "9", null));
@@ -491,11 +516,11 @@ class WorkDoorTest extends BaseUnitTest {
     }
 
     private Answer<Intent> onBoard(String action, Map<String, String> inputs) {
-        return door.say(WS, ITEM, send(Intent.Kind.TELL, List.of(), List.of()), action, inputs);
+        return door.say(WS, ITEM, send(Intent.Kind.TELL, List.of(), List.of()), action, inputs, MODEL);
     }
 
     private Answer<Intent> say(Send send, Map<String, String> inputs) {
-        return door.say(WS, ITEM, send, "COMMENT", inputs);
+        return door.say(WS, ITEM, send, "COMMENT", inputs, MODEL);
     }
 
     private void refused(Answer<Intent> answer, String why) {

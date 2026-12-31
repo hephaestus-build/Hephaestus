@@ -82,7 +82,7 @@ Each server keeps these files under `/data/git-repos`, on its `git-cache` volume
 | Publications of practice versions (`practice_version_publication`): the answer about the expectation, its written reason, and who published | Until the version or the workspace is deleted. A person erasure removes the person and keeps the reason, unlike the other reasons that an admin writes. | None | The deletion of the version, or the workspace purge |
 | LLM usage records | 400 days. Calls without a workspace stay for the current UTC month because the budgets count them. Personal calls also stay for the previous month. | `HEPHAESTUS_LLM_USAGE_RETENTION` | A server job at 04:15 every day |
 | Conversations with Hephaestus: messages, answers and summaries | 400 days after each entry is written, erased in the two weeks before. At least 15 days. | `HEPHAESTUS_FEEDBACK_RETENTION` (Helm `config.feedbackRetention`) | The runtime, for each session by itself. The messages due grow once a week, at 03:45 UTC every Sunday. Also workspace purge or person erasure. The Slack part also goes at a Slack disconnect, or on the erasure date after a removal of the app |
-| Results of the tools that read context in conversations. Each one holds only a note of what was read ([Tool results in conversations](#tool-results-in-conversations)). | The Slack retention of the workspace, 30 days by default, erased in the two weeks before, while a Slack connection exists. Otherwise, as the conversation. | None | The runtime, for each session by itself. The tool results due grow once a week, at 03:45 UTC every Sunday. A Slack disconnect erases all of them. So does the erasure date after a removal of the app |
+| What Hephaestus read for its answers. The runtime keeps it in the transcript of a session ([Tool results in conversations](#tool-results-in-conversations)). | The shortest of the conversation retention, 30 days and, while a Slack connection exists, the Slack retention of the workspace. Erased in the two weeks before | None | Each session, once a week from 03:45 UTC on Sunday. Also a disconnect of the tool, a correction or a deletion in the session, person erasure and workspace purge |
 | Slack messages and threads | 30 days for each connection, at most 180 days. A message deleted in Slack goes earlier, as [Messages deleted or edited in Slack](#messages-deleted-or-edited-in-slack) says. A disconnect by an admin erases all of them at once. If someone removes the app in Slack or its token is revoked, all of them go 7 days after the notice. A reconnect of the same Slack workspace before then keeps them. | None | A server job at 03:30 every day. A server job every ten minutes erases the data of a removed app on its erasure date |
 | Outline documents | No age limit. Document bodies above 200 MB for each workspace are evicted. | `hephaestus.integration.outline.cache.max-size-mb` | Outline sync |
 | GitHub and GitLab mirror tables | No age limit while a workspace monitors the repository | None | Repository monitoring |
@@ -226,24 +226,23 @@ Direct messages with Hephaestus are not part of this sync.
 
 ## Tool results in conversations
 
-A tool result is what Hephaestus read during an answer: a file of its context, a command's output or a repository.
-The stored result does not hold what the tool returned.
-It is a note: which path or command, when, and whether it failed.
-A note repeats at most 200 characters of the path or the command.
+A tool result is what Hephaestus read during an answer, for example its context, a review or a repository.
+The transcript of a session holds the tool results.
+A transcript is the working copy of a conversation for the model.
+The stored messages and notes do not include the tool results.
 
-The upgrade replaced each output that an earlier release stored by the same note.
-A note does not say which source the tool read.
-Thus every tool result is erased with the shortest retention of a source that it could have read, which is the Slack retention.
+A transcript goes as a whole, with every tool result in it.
+The session then builds a new one from the messages and notes that are left.
+This occurs at the retention of the copies, and after each deletion or correction in the session.
 
 The person's own messages and Hephaestus's answers keep the conversation retention.
-An answer can repeat what Hephaestus read, including channel messages.
-Its reasoning can too, and so can a summary of the conversation.
-The conversation retention applies to them.
+An answer can repeat what Hephaestus read, including channel messages. So can a note.
+Each answer and each note keeps the time of the reads that it can repeat.
 
-An erased note still shows after which point an answer can repeat a source.
-Thus, a person erasure also erases the answers after it in the workspaces that it selects.
-A channel removal does this for a note from after the channel was activated.
-A Slack disconnect does it for a note from after the first channel of the workspace was activated.
+An erasure of a source uses these times.
+Thus, a person erasure also erases the answers and notes that can repeat a Slack message, in the workspaces that it selects.
+A channel removal does this for the reads after the channel was activated.
+A Slack disconnect does it for the reads after the first channel of the workspace was activated.
 
 These erasures cannot tell whether an answer used the erased source.
 Thus, they erase every such answer in the workspace, also an answer about other work.

@@ -1,6 +1,6 @@
 {
 	"$schema": "https://json-schema.org/draft/2020-12/schema",
-	"$id": "https://hephaestus.aet.cit.tum.de/contracts/item-source/3.4.0/item-source-catalog.schema.json",
+	"$id": "https://hephaestus.aet.cit.tum.de/contracts/item-source/3.5.0/item-source-catalog.schema.json",
 	"title": "Item source catalog",
 	"description": "Versioned definitions of the evidence sources supported by Hephaestus.",
 	"type": "object",
@@ -11,7 +11,7 @@
 	],
 	"properties": {
 		"version": {
-			"const": "3.4.0",
+			"const": "3.5.0",
 			"description": "Source-contract version that fixes the meaning of every entry in this catalog."
 		},
 		"sources": {

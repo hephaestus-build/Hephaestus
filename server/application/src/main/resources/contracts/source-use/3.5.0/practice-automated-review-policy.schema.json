@@ -1,6 +1,6 @@
 {
 	"$schema": "https://json-schema.org/draft/2020-12/schema",
-	"$id": "hephaestus:reviewed-by:3.4.0",
+	"$id": "hephaestus:reviewed-by:3.5.0",
 	"title": "Reviewed by",
 	"description": "Who reviews a practice, why a person is needed, and the limits of automated review.",
 	"type": "object",

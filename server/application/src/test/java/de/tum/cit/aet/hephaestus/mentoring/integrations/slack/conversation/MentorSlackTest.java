@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -14,6 +15,8 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.NativeId;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.actions.action.ActionRevisions;
 import de.tum.cit.aet.hephaestus.actions.action.ActionState;
 import de.tum.cit.aet.hephaestus.actions.action.AgentActions;
@@ -26,11 +29,13 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.mentoring.runtime.MentorOperations;
 import de.tum.cit.aet.hephaestus.mentoring.runtime.SessionReplies.Reply;
 import de.tum.cit.aet.hephaestus.mentoring.runtime.ToolDisconnects;
+import de.tum.cit.aet.hephaestus.testconfig.RecordingPrivacyJournal;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -69,6 +74,7 @@ class MentorSlackTest {
     private final SlackReplyRemovals replies = mock(SlackReplyRemovals.class);
     private final MentorOperations operations = mock(MentorOperations.class);
     private final ToolDisconnects sources = mock(ToolDisconnects.class);
+    private final RecordingPrivacyJournal journal = new RecordingPrivacyJournal();
     private final ConnectionFencingToken token = new ConnectionFencingToken(5, IntegrationKind.SLACK, 1, 1);
     private final List<Object> published = new ArrayList<>();
     private final MentorSlack slack = new MentorSlack(
@@ -78,6 +84,7 @@ class MentorSlackTest {
             new SlackNoticeActions(actions, mock(ActionRevisions.class), json, providers, replies, published::add),
             operations,
             sources,
+            journal,
             new TransactionTemplate(mock(PlatformTransactionManager.class)),
             mock(ApplicationEventPublisher.class),
             Clock.fixed(DELETED_AT, ZoneOffset.UTC));
@@ -196,6 +203,42 @@ class MentorSlackTest {
         slack.revise(11, SAID, "", null, null);
         verify(operations).submit(eq(11L), eq(7L), any(), any(), any());
         verifyNoMoreInteractions(sources);
+    }
+
+    /** A restore of a backup brings the old words back, and only the journal then knows of the change. */
+    @ParameterizedTest
+    @CsvSource({"true,Corrected,EDITED", "true,,DELETED", "false,,DELETED"})
+    void shouldRecordAChangeBeforeTheSessionHearsOfIt(boolean known, @Nullable String text, String change) {
+        if (known) answered(7L, null);
+        else when(identities.resolveActiveAccountId(11, "T", "U")).thenReturn(Optional.empty());
+        var recorded = new ArrayList<Integer>();
+        when(operations.submit(anyLong(), anyLong(), any(), any(), any())).thenAnswer(call -> {
+            recorded.add(journal.facts().size());
+            return new MentorOperations.MentorPositionDTO(1);
+        });
+        doAnswer(call -> recorded.add(journal.facts().size()))
+                .when(sources)
+                .forgetMessage(anyLong(), any(), any(), any(), any());
+
+        slack.revise(11, SAID, "U", "1700000001.000001", text);
+
+        assertThat(recorded).containsExactly(1);
+        assertThat(journal.facts()).singleElement().satisfies(fact -> {
+            assertThat(fact.kind()).isEqualTo(PrivacyJournalKind.SLACK_MESSAGE_CHANGED);
+            assertThat(fact.refs())
+                    .containsAllEntriesOf(Map.of(
+                            "workspaceId",
+                            11L,
+                            "slackTeamId",
+                            new NativeId("T"),
+                            "channelId",
+                            new NativeId("D"),
+                            "message",
+                            new NativeId(TS),
+                            "through",
+                            DELETED_AT));
+            assertThat(fact.refs().get("change")).hasToString(change);
+        });
     }
 
     /** The first delivery reached the session, and the repeated one carries the words of a later edit. */

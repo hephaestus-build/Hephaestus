@@ -245,6 +245,9 @@ class RunningReviewErasureIntegrationTest extends AbstractResultAdmissionIntegra
         var pending = admissions.pending(
                 work, Instant.now(), Objects.requireNonNull(base.account().getId()));
         admissions.running(pending);
+        assertThat(statistics.activeRunsOf(workspace, pending.review().getId()))
+                .as("the review has an open run")
+                .hasSize(1);
         return pending;
     }
 
@@ -564,6 +567,9 @@ class RunningReviewErasureIntegrationTest extends AbstractResultAdmissionIntegra
         var pending = admissions.pending(
                 work, Instant.now(), Objects.requireNonNull(base.account().getId()));
         admissions.running(pending);
+        assertThat(statistics.activeRunsOf(workspace, pending.review().getId()))
+                .as("the review has an open run")
+                .hasSize(1);
         return pending;
     }
 

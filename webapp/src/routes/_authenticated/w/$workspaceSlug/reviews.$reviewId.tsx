@@ -33,7 +33,7 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/reviews/$
 
 function ReviewPage() {
 	const { workspaceSlug, reviewId } = Route.useParams();
-	const { view, step, part } = Route.useSearch();
+	const { view, step } = Route.useSearch();
 	const setPlace = useSearchPatch<ReviewPlace>();
 	const workspacePath = `/w/${encodeURIComponent(workspaceSlug)}`;
 	const parent =
@@ -47,7 +47,7 @@ function ReviewPage() {
 				workspaceSlug={workspaceSlug}
 				reviewId={reviewId}
 				view={view}
-				place={{ step, part }}
+				place={{ step }}
 				onPlaceChange={setPlace}
 			/>
 		</PageLayout>

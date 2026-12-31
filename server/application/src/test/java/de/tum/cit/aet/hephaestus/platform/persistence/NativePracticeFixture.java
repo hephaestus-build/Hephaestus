@@ -61,7 +61,7 @@ final class NativePracticeFixture {
         seedFeedback(database);
     }
 
-    private static void seedParent(TestDatabase database) {
+    static void seedParent(TestDatabase database) {
         try {
             var sql = PracticeMigrationFixture.withTheToolOfItems(
                     database,

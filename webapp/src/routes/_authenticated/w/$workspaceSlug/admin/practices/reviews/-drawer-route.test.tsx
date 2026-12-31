@@ -52,16 +52,16 @@ import { ObserverStub } from "@/test/observers";
 import { holdReadRetry } from "@/test/read-retry";
 import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAtWithRouter } from "@/test/router-harness";
 
-beforeAll(
-	async () =>
-		loadRouteCode(
-			"/w/acme/admin/practices/reviews",
-			"/w/acme/admin/practices/reviews/results",
-			"/w/acme/admin/practices/reviews/problems",
-			"/w/acme/admin/practices/reviews/overview",
-		),
-	ROUTE_RENDER_WAIT.timeout,
-);
+beforeAll(async () => {
+	await loadRouteCode(
+		"/w/acme/admin/practices/reviews",
+		"/w/acme/admin/practices/reviews/results",
+		"/w/acme/admin/practices/reviews/problems",
+		"/w/acme/admin/practices/reviews/overview",
+	);
+	// The list of calls loads this when a reader opens a call, outside the route chunks.
+	await import("@/areas/reviews/admin/practice-reviews/ReviewCallDetail");
+}, ROUTE_RENDER_WAIT.timeout);
 
 const REVIEWS = "/w/acme/admin/practices/reviews";
 const OVERVIEW = `${REVIEWS}/overview`;
@@ -865,7 +865,7 @@ describe("the calls of a review", () => {
 		await userEvent
 			.setup()
 			.click(within(calls).getByRole("button", { name: "Call details for Check issue link" }));
-		await screen.findByText(/The change links issue 42/u);
+		await screen.findByText(/The change links issue 42/u, undefined, ROUTE_RENDER_WAIT);
 		server.use(
 			http.get(detailPath, () =>
 				HttpResponse.json({ ...answeredCall, contentState: "DELETED", answer: null }),

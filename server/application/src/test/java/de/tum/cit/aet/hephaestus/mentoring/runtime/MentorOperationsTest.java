@@ -49,6 +49,7 @@ class MentorOperationsTest {
     private final SessionRecordRepository sessions = mock(SessionRecordRepository.class);
     private final PrivacyJournal journal = mock(PrivacyJournal.class);
     private final ExportSources exports = mock(ExportSources.class);
+    private final OwnerScope owners = mock(OwnerScope.class);
     private final MentorOperations operations = new MentorOperations(
             absorption,
             runtime,
@@ -59,7 +60,7 @@ class MentorOperationsTest {
             sessions,
             journal,
             exports,
-            mock(OwnerScope.class),
+            owners,
             Clock.systemUTC(),
             json);
 
@@ -105,7 +106,7 @@ class MentorOperationsTest {
                         .put("conversation", "main")
                         .put("message", "m-1")
                         .put("op", "erase"));
-        var order = inOrder(journal, runtime, exports);
+        var order = inOrder(journal, runtime, owners, exports);
         order.verify(journal)
                 .record(
                         PrivacyJournalKind.CONVERSATION_DELETED,
@@ -121,6 +122,8 @@ class MentorOperationsTest {
                                 "message",
                                 new NativeId("m-1")));
         order.verify(runtime).post(eq("event"), eq(11L), any(), any(), any(), any());
+        // Without its owner, the change finds no export.
+        order.verify(owners).ofJob(7);
         order.verify(exports).changed(7);
 
         operations.submit(
@@ -141,6 +144,17 @@ class MentorOperationsTest {
                                 AT,
                                 "conversation",
                                 new NativeId("main")));
+    }
+
+    @Test
+    void shouldEndTheReadyExportWhenTheAnswerOfADeletionIsLost() {
+        when(authorization.holdMember(7, 11)).thenReturn(Recheck.CURRENT);
+        when(runtime.post(any(), anyLong(), any(), any(), any(), any()))
+                .thenReturn(json.readTree("{\"ok\":false,\"reason\":\"unavailable\"}"));
+
+        refused(HttpStatus.SERVICE_UNAVAILABLE, () -> edit("New words"));
+
+        verify(exports).changed(7);
     }
 
     @Test

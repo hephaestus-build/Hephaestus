@@ -2,11 +2,7 @@ package de.tum.cit.aet.hephaestus.mentoring.feedback;
 
 import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackLocation;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
-import de.tum.cit.aet.hephaestus.reviews.model.EvidenceVersion;
-import de.tum.cit.aet.hephaestus.reviews.model.Result;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAnswers;
-import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -35,25 +31,6 @@ public interface FeedbackQueryRepository extends Repository<Feedback, UUID> {
           AND\s""" + FeedbackAudience.READABLE + " ORDER BY b.result_id,f.id", nativeQuery = true)
     List<ReviewAnswers.Link> matchingAnswers(
             long workspaceId, Collection<UUID> resultIds, String signal, Pageable page);
-
-    /** The developer's Not met results of the practice that no newer result replaced. */
-    @Query(
-            value = """
-        SELECT r.* FROM result r
-        WHERE r.workspace_id = :workspaceId AND r.about_account_id = :developerId
-          AND r.practice_id = :practiceId AND NOT\s""" + ResultRepository.REPLACED + """
-          AND r.outcome = 'NOT_MET'
-          AND r.recorded_at > :since AND r.evidence_version =\s""" + EvidenceVersion.CAPTURED + "\n" + """
-          AND NOT\s"""
-                    + ResultRepository.MARKED_INCORRECT + """
-        ORDER BY r.recorded_at DESC, r.id DESC
-        """,
-            nativeQuery = true)
-    List<Result> findPageSupport(
-            @Param("workspaceId") long workspaceId,
-            @Param("developerId") long developerId,
-            @Param("practiceId") long practiceId,
-            @Param("since") Instant since);
 
     String LOCATED = """
         WITH located AS (

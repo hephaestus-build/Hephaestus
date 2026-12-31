@@ -11,6 +11,8 @@ import de.tum.cit.aet.hephaestus.actions.declared.DeclaredActions.Address;
 import de.tum.cit.aet.hephaestus.actions.declared.DeclaredActions.Proposal;
 import de.tum.cit.aet.hephaestus.actions.declared.DeclaredActions.Proposed;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.PointsOnWork.Point;
+import de.tum.cit.aet.hephaestus.mentoring.provenance.ProvenanceRecord;
+import de.tum.cit.aet.hephaestus.mentoring.provenance.ProvenanceSigner;
 import de.tum.cit.aet.hephaestus.mentoring.together.Answer;
 import de.tum.cit.aet.hephaestus.mentoring.together.Entry;
 import de.tum.cit.aet.hephaestus.mentoring.together.EntryKey;
@@ -29,8 +31,6 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.contract.AdmittedFindings.Said;
 import de.tum.cit.aet.hephaestus.reviews.review.FeedbackReviews;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
-import de.tum.cit.aet.hephaestus.work.contract.Evidence;
-import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
@@ -85,8 +85,8 @@ public class WorkDoor implements OnWork, ActionGate, ActionReceipts {
     private final RefusedRequests refused;
     private final DeclaredActions actions;
     private final FeedbackReviews reviews;
-    private final FeedbackGate gate;
-    private final Evidence evidence;
+    private final SendVersions versions;
+    private final ProvenanceSigner provenance;
     private final FeedbackDecisions decisions;
     private final BoardFeedbackDoor boards;
     private final OwnerScope owners;
@@ -288,8 +288,8 @@ public class WorkDoor implements OnWork, ActionGate, ActionReceipts {
                     text,
                     List.of(),
                     Map.of());
-            if (!(send(workspaceId, itemId, send, COMMENT, Map.of("text", text)) instanceof Answer.Refused<Intent> no))
-                return;
+            if (!(send(workspaceId, itemId, send, COMMENT, Map.of("text", text), null)
+                    instanceof Answer.Refused<Intent> no)) return;
             why = Objects.requireNonNullElseGet(no.why(), () -> no.reason().name());
         }
         refused.leave(workspaceId, itemId, refusal, why);
@@ -302,12 +302,25 @@ public class WorkDoor implements OnWork, ActionGate, ActionReceipts {
 
     @Override
     @Transactional
-    public Answer<Intent> say(long workspaceId, long itemId, Send send, String action, Map<String, String> inputs) {
+    public Answer<Intent> say(
+            long workspaceId,
+            long itemId,
+            Send send,
+            String action,
+            Map<String, String> inputs,
+            @Nullable String model) {
         owners.keepWorkspaceJob(workspaceId);
-        return send(workspaceId, itemId, send, action, inputs);
+        return send(workspaceId, itemId, send, action, inputs, model);
     }
 
-    private Answer<Intent> send(long workspaceId, long itemId, Send send, String action, Map<String, String> inputs) {
+    /** @param model the model that wrote the text; null for a fixed text and when it is not known */
+    private Answer<Intent> send(
+            long workspaceId,
+            long itemId,
+            Send send,
+            String action,
+            Map<String, String> inputs,
+            @Nullable String model) {
         var before = sends.repeated(workspaceId, itemId, send.key());
         if (before.isPresent()) return before.get();
         if (action.equals(BOARD_FEEDBACK) || action.equals(NO_BOARD_FEEDBACK))
@@ -344,8 +357,7 @@ public class WorkDoor implements OnWork, ActionGate, ActionReceipts {
         Map<String, String> given = new LinkedHashMap<>(inputs);
         given.keySet().removeAll(SERVER_INPUTS);
         if (comments) {
-            var place = version(workspaceId, itemId, newest)
-                    .flatMap(version -> evidence.place(workspaceId, itemId, version.value(), version.baseVersion()))
+            var place = versions.of(workspaceId, itemId, newest == null ? null : newest.reviewId())
                     .orElse(null);
             if (place == null || place.head() == null)
                 return no(workspaceId, itemId, send, "Hephaestus cannot read the work now");
@@ -355,6 +367,7 @@ public class WorkDoor implements OnWork, ActionGate, ActionReceipts {
         }
         var saved = sends.send(workspaceId, itemId, request == null ? send : answering(send, request));
         if (!(saved instanceof Answer.Done<Intent>)) return saved;
+        Instant now = clock.instant();
         var proposed = actions.propose(new Proposal(
                 address.target(),
                 address.tool(),
@@ -367,6 +380,9 @@ public class WorkDoor implements OnWork, ActionGate, ActionReceipts {
                         .map(quote -> quote.text())
                         .distinct()
                         .toList(),
+                text -> provenance
+                        .sign(ProvenanceRecord.Kind.FEEDBACK, text, model, now)
+                        .jws(),
                 send.key(),
                 cause(workspaceId, itemId, told, request)));
         return switch (proposed) {
@@ -444,21 +460,13 @@ public class WorkDoor implements OnWork, ActionGate, ActionReceipts {
                 send.words());
     }
 
-    /** The version that the text is about: the one that was reviewed, or the one that the work has now. */
-    private Optional<ItemVersion> version(long workspaceId, long itemId, @Nullable Said newest) {
-        if (newest == null) return gate.version(workspaceId, itemId);
-        return reviews.target(workspaceId, newest.reviewId())
-                .filter(target -> target.itemVersion() != null)
-                .map(target -> new ItemVersion(Objects.requireNonNull(target.itemVersion()), target.baseVersion()));
-    }
-
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean mayStart(long workspaceId, String key) {
         owners.keepWorkspaceJob(workspaceId);
         var saved = sends.find(workspaceId, key).orElse(null);
-        // An erasure takes a text back under a key of its own.
-        if (saved == null) return true;
+        // An erasure or a purge deleted the send before its write started. What it takes back has a key of its own.
+        if (saved == null) return DeclaredActions.takesBack(key);
         if (saved.intent().kind() == Intent.Kind.TELL
                 && points.hold(workspaceId, saved.intent().covers()).refusal().isPresent()) return false;
         return sends.attempt(workspaceId, saved.itemId(), key).go();

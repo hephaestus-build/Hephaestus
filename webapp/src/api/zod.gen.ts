@@ -238,6 +238,7 @@ export const zAiRefusalReason = z.enum([
 	"PERSON_ERASED",
 	"NO_AI",
 	"CHOICE_REQUIRED",
+	"PAUSED",
 	"UNAVAILABLE",
 ]);
 
@@ -328,6 +329,7 @@ export const zAuthEventEventType = z.enum([
 	"LOGIN_PROVIDER_UPDATED",
 	"LOGIN_PROVIDER_DELETED",
 	"SILENT_MODE_CHANGED",
+	"EMERGENCY_STOP_CHANGED",
 	"RESTORE_CHECKS_STOPPED",
 	"RESTORE_HOLD_RAISED",
 	"PUBLIC_ADDRESS_CONFIRMED",
@@ -957,19 +959,6 @@ export const zConversationEntryVote = z.string();
 export const zConversationLinkKind = z.string();
 
 /**
- * A practice result, problem or prepared feedback Hephaestus showed in a message
- */
-export const zConversationLink = z.object({
-	available: z.boolean(),
-	id: z.uuid(),
-	itemId: z.int().optional(),
-	itemUnavailable: z.boolean(),
-	kind: zConversationLinkKind,
-	practiceSlug: z.string().optional(),
-	text: z.string().optional(),
-});
-
-/**
  * How far the developer read their Hephaestus conversation
  */
 export const zConversationRead = z.object({
@@ -1259,6 +1248,12 @@ export const zEmailTestResponse = z.object({
 	to: z.string().optional(),
 });
 
+export const zEmergencyStop = z.object({
+	engaged: z.boolean(),
+	etag: z.string(),
+	stoppedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+});
+
 export const zErasedNamespace = z.object({
 	connectionIds: z.array(z.int()).min(0).max(100),
 	workspaceId: z.int(),
@@ -1517,6 +1512,28 @@ export const zFeedbackOfResultsState = z.enum([
 	"REPLACED",
 	"FAILED",
 ]);
+
+export const zFeedbackPlanEntryState = z.enum(["PLANNED", "SAYING", "SAID", "CLOSED"]);
+
+export const zFeedbackPlanEntry = z.object({
+	decidedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	decidedBy: z.string().optional(),
+	person: z.int().optional(),
+	problemId: z.uuid(),
+	reason: z.string().optional(),
+	sendKey: z.string().optional(),
+	state: zFeedbackPlanEntryState,
+	unsure: z.boolean(),
+});
+
+/**
+ * What Hephaestus plans to say on a piece of work, and what it said there.
+ */
+export const zFeedbackPlan = z.object({
+	canDecide: z.boolean(),
+	entries: z.array(zFeedbackPlanEntry),
+	n: z.int(),
+});
 
 export const zFeedbackPreference = z.object({
 	id: z.uuid(),
@@ -5249,8 +5266,6 @@ export const zFeedbackAfterReview = z.object({
 
 export const zReviewFeedbackSort = z.enum(["NEWEST", "OLDEST"]);
 
-export const zReviewFeedbackWriting = z.enum(["WRITTEN", "NOTHING_TO_SAY", "FAILED"]);
-
 export const zReviewHealthCode = z.enum([
 	"RUN_STALLED",
 	"QUEUE_STALLED",
@@ -5645,10 +5660,9 @@ export const zReviewCall = z.object({
 export const zReviewStopReason = z.string();
 
 /**
- * What a page shows of a review while it runs, for this reader only. Repeat the read to follow the review and its feedback outcome.
+ * What a page shows of a review while it runs, for this reader only. Repeat the read to follow the review.
  */
 export const zReviewLive = z.object({
-	feedbackWriting: zReviewFeedbackWriting.optional(),
 	practices: z.array(zReviewLivePractice),
 	status: zReviewStatus,
 	stopReason: zReviewStopReason.optional(),
@@ -5974,15 +5988,6 @@ export const zRunFailure = z.object({
 	reason: z.string(),
 });
 
-/**
- * The original stored text, or the reason it can no longer be opened.
- */
-export const zRunDetail = z.object({
-	failure: zRunFailure.optional(),
-	state: z.string(),
-	value: z.string().optional(),
-});
-
 export const zRunOutcome = z.object({
 	practiceId: z.int(),
 	practiceName: z.string().optional(),
@@ -6123,12 +6128,6 @@ export const zSaveOwnNote = z.object({
 	text: z.string().min(1),
 });
 
-export const zSavePersonalGoal = z.object({
-	revision: z.int(),
-	words: z.string().min(0).max(500),
-	workspaceSlug: z.string().min(0).max(64).optional(),
-});
-
 export const zScopeEvidence = z.object({
 	selectedPeople: z
 		.int()
@@ -6234,6 +6233,13 @@ export const zAdoption = z.object({
 	runs: z.array(z.uuid()),
 	setting: zSetting,
 	to: z.string(),
+});
+
+/**
+ * What a person saw on the work.
+ */
+export const zSettleFeedbackSendRequest = z.object({
+	posted: z.boolean(),
 });
 
 export const zSeverity = z.enum(["CRITICAL", "MAJOR", "MINOR", "TRIVIAL"]);
@@ -6452,6 +6458,31 @@ export const zSourceActivityPeriod = z.object({
 export const zSourceActivitySummary = z.object({
 	current: zSourceActivityPeriod,
 	previous: zSourceActivityPeriod.optional(),
+});
+
+export const zSourceOperationsUnreadReason = z.enum([
+	"NO_ACCESS",
+	"NOT_FOUND",
+	"PROVIDER_ERROR",
+	"REPOSITORIES_NOT_STORED",
+]);
+
+/**
+ * Linked work that a read could not open, such as <code>owner/repo#1</code>, and the reason.
+ */
+export const zRunUnread = z.object({
+	reason: zSourceOperationsUnreadReason,
+	reference: z.string(),
+});
+
+/**
+ * The original stored text, or the reason it can no longer be opened.
+ */
+export const zRunDetail = z.object({
+	failure: zRunFailure.optional(),
+	state: z.string(),
+	unread: z.array(zRunUnread).optional(),
+	value: z.string().optional(),
 });
 
 export const zStanding = z.enum([
@@ -7469,23 +7500,6 @@ export const zUsePracticeVersionsRequest = z.object({
 });
 
 /**
- * One workspace of the account, by its address and its name.
- */
-export const zUsedIn = z.object({
-	workspaceName: z.string(),
-	workspaceSlug: z.string(),
-});
-
-/**
- * The goal in the signed-in account's own words, with the revision of the goal slot.
- */
-export const zPersonalGoal = z.object({
-	revision: z.int(),
-	usedIn: zUsedIn.optional(),
-	words: z.string().optional(),
-});
-
-/**
  * User preferences and settings
  */
 export const zUserSettings = z.object({
@@ -7591,6 +7605,20 @@ export const zAdmittedWorkItem = z.object({
 	lastActivityAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	lastActivityKind: z.string().optional(),
 	reference: zVisibleReference,
+});
+
+/**
+ * A practice result, problem or prepared feedback Hephaestus showed in a message
+ */
+export const zConversationLink = z.object({
+	available: z.boolean(),
+	id: z.uuid(),
+	itemId: z.int().optional(),
+	itemReference: zVisibleReference.optional(),
+	itemUnavailable: z.boolean(),
+	kind: zConversationLinkKind,
+	practiceSlug: z.string().optional(),
+	text: z.string().optional(),
 });
 
 export const zFigJamBoardRow = z.object({

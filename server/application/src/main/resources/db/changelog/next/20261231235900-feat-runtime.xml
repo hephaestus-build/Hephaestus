@@ -2844,14 +2844,19 @@ CREATE TABLE public.send_intent (
         CONSTRAINT ck_send_intent_state CHECK (state IN ('SAVED', 'ATTEMPTING', 'CONFIRMED', 'NOT_ATTEMPTED', 'FAILED', 'UNCERTAIN')),
     reason text,
     receipt text,
+    -- Who said whether a comment that nobody could confirm is on the work, and when.
+    settled_by bigint CONSTRAINT sfk_send_intent_settled_by REFERENCES public.account(id) ON DELETE SET NULL,
+    settled_at timestamp with time zone,
     PRIMARY KEY (item_id, intent_key),
     CONSTRAINT uk_send_intent_key UNIQUE (workspace_id, intent_key),
     CONSTRAINT ck_send_intent_reason CHECK (reason IS NULL OR state IN ('FAILED', 'NOT_ATTEMPTED')),
     CONSTRAINT ck_send_intent_receipt CHECK ((receipt IS NOT NULL) = (state = 'CONFIRMED')),
+    CONSTRAINT ck_send_intent_settled CHECK (settled_by IS NULL OR settled_at IS NOT NULL),
     CONSTRAINT sfk_send_intent_head FOREIGN KEY (item_id, workspace_id)
         REFERENCES public.item_news_head(item_id, workspace_id) ON DELETE CASCADE
 );
 CREATE INDEX idx_send_intent_workspace ON public.send_intent(item_id, workspace_id);
+CREATE INDEX idx_send_intent_settled_by ON public.send_intent(settled_by);
 
 CREATE TABLE public.feedback_plan_advice (
     item_id bigint NOT NULL,
@@ -2956,7 +2961,7 @@ BEGIN
         RETURN QUERY SELECT to_jsonb(t) FROM public.feedback_plan t WHERE t.person = ANY(people);
     WHEN 'send_intent' THEN
         RETURN QUERY SELECT to_jsonb(t) FROM public.send_intent t
-            WHERE t.by_session = 'mentor:' || t.workspace_id || '/' || reader
+            WHERE t.by_session = 'mentor:' || t.workspace_id || '/' || reader OR t.settled_by = reader
                 OR EXISTS (SELECT FROM unnest(t.covers || t.depends_on) x WHERE public.plan_text_names(x, people));
     WHEN 'item_news' THEN
         RETURN QUERY SELECT to_jsonb(t) FROM public.item_news t
@@ -3026,8 +3031,10 @@ BEGIN
                 covers = ARRAY(SELECT x FROM unnest(t.covers) WITH ORDINALITY one(x, place)
                     WHERE NOT public.plan_text_names(x, people) ORDER BY place),
                 depends_on = ARRAY(SELECT x FROM unnest(t.depends_on) WITH ORDINALITY one(x, place)
-                    WHERE NOT public.plan_text_names(x, people) ORDER BY place)
-            WHERE EXISTS (SELECT FROM unnest(t.covers || t.depends_on) x WHERE public.plan_text_names(x, people));
+                    WHERE NOT public.plan_text_names(x, people) ORDER BY place),
+                settled_by = NULLIF(t.settled_by, reader)
+            WHERE t.settled_by = reader
+                OR EXISTS (SELECT FROM unnest(t.covers || t.depends_on) x WHERE public.plan_text_names(x, people));
     WHEN 'item_news' THEN
         RETURN QUERY SELECT r FROM public.person_plan_rows(p_table) r;
         -- News that is only about the person. Other news can name somebody else too, and keeps that.

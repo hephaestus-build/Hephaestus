@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.fail;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -32,10 +33,12 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
 import de.tum.cit.aet.hephaestus.workspaces.spi.Members;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ServingUse;
 import de.tum.cit.aet.hephaestus.workspaces.spi.StandingWorkspaceAccess;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries.ReviewWorkspace;
 import java.time.Instant;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -149,7 +152,11 @@ class RunAuthorityTest {
         WORKSPACE_INACTIVE,
         WORK_OUT_OF_SCOPE,
         PERSON_NOT_ELIGIBLE,
-        PERSON_OUT_OF_SCOPE
+        PERSON_OUT_OF_SCOPE,
+        /** Hidden after the start: the run goes on and stores nothing about the person. */
+        PERSON_NOT_ELIGIBLE_AFTER_THE_START,
+        /** The other person of the run may still be reviewed. */
+        ONE_OF_TWO_NOT_ELIGIBLE
     }
 
     @ParameterizedTest
@@ -186,6 +193,8 @@ class RunAuthorityTest {
                 .audience(ReviewAudience.PERSONAL)
                 .build();
         var run = new ReviewRun(7, id, RuntimeProtocol.object(), RuntimeProtocol.object(), null, Instant.EPOCH);
+        if (change == Change.PERSON_NOT_ELIGIBLE_AFTER_THE_START) review.start(Instant.EPOCH);
+        var people = change == Change.ONE_OF_TWO_NOT_ELIGIBLE ? List.of(13L, 15L) : List.of(13L);
         var audience = mock(ReviewRunRepository.Audience.class);
         var practice = mock(PinnedPractice.class);
         var workspace = mock(ReviewWorkspace.class);
@@ -193,20 +202,22 @@ class RunAuthorityTest {
                 ReviewScopeMode.ALL,
                 ReviewScopeMode.SELECTED,
                 List.of(),
-                change == Change.PERSON_OUT_OF_SCOPE ? List.of() : List.of(13L));
+                change == Change.PERSON_OUT_OF_SCOPE ? List.of() : people);
         when(tx.writeOfWorkspace(eq(7L), any()))
                 .thenAnswer(i -> i.<Supplier<?>>getArgument(1).get());
         when(tx.tryShareContext(7)).thenReturn(true);
         when(runs.review(7, run.getRunId())).thenReturn(Optional.of(id));
         when(runs.audience(7, id)).thenReturn(Optional.of(audience));
-        when(runs.people(7, id)).thenReturn(Set.of(13L));
+        when(runs.people(7, id)).thenReturn(Set.copyOf(people));
         when(audience.getAudience()).thenReturn(ReviewAudience.PERSONAL);
         when(audience.getRequestedById()).thenReturn(null);
         when(members.mayServeHeld(any())).thenReturn(new ServingAnswer.Go(Set.of(DataHandlingTier.IN_HOUSE)));
         when(reviews.lockByIdAndWorkspaceId(id, 7)).thenReturn(Optional.of(review));
         when(runs.findByWorkspaceIdAndRunId(7, run.getRunId())).thenReturn(Optional.of(run));
         when(targets.findByWorkspaceIdAndReviewIdOrderById(7, id))
-                .thenReturn(List.of(new ReviewTarget(run, 5, 6, 9, 13L, "AUTHOR")));
+                .thenReturn(people.stream()
+                        .map(person -> new ReviewTarget(run, 5, 6, 9, person, "AUTHOR"))
+                        .toList());
         when(practice.practiceVersionId()).thenReturn(6L);
         when(practice.about()).thenReturn(AboutRole.AUTHOR);
         when(assignments.findForItem(7, id, 9, List.of(5L)))
@@ -216,7 +227,7 @@ class RunAuthorityTest {
                                 new ReviewAssignmentId(id, 5, 9),
                                 mock(ItemRef.class),
                                 new ItemVersion("revision", null),
-                                List.of(13L),
+                                people,
                                 "practice",
                                 practice)));
         when(policy.permitsSharedWork(7, id)).thenReturn(change != Change.SHARED_WORK_OFF);
@@ -227,12 +238,19 @@ class RunAuthorityTest {
         when(workspace.active()).thenReturn(change != Change.WORKSPACE_INACTIVE);
         when(coverage.admission(workspace))
                 .thenReturn(new PracticeReviewCoverageService.Admission(
-                        change == Change.PERSON_NOT_ELIGIBLE ? Set.of() : Set.of(13L), scope));
+                        switch (change) {
+                            case PERSON_NOT_ELIGIBLE, PERSON_NOT_ELIGIBLE_AFTER_THE_START -> Set.of();
+                            case ONE_OF_TWO_NOT_ELIGIBLE -> Set.of(15L);
+                            default -> Set.of(13L);
+                        },
+                        scope));
         when(coverage.admitsWork(7, scope, 9)).thenReturn(change != Change.WORK_OUT_OF_SCOPE);
 
-        if (change == Change.NOTHING) {
-            assertThat(authority.<Boolean>held(7, run.getRunId(), locked -> true))
-                    .isTrue();
+        if (EnumSet.of(Change.NOTHING, Change.PERSON_NOT_ELIGIBLE_AFTER_THE_START, Change.ONE_OF_TWO_NOT_ELIGIBLE)
+                .contains(change)) {
+            assertThat(authority.held(7, run.getRunId(), RunAuthority.Locked::withheld))
+                    .isEqualTo(change == Change.NOTHING ? Set.of() : Set.of(13L));
+            verify(members).mayServeHeld(argThat(work -> work.use() == ServingUse.STARTED_REVIEW));
             return;
         }
         assertThatThrownBy(() -> authority.held(7, run.getRunId(), locked -> true))
