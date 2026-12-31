@@ -383,7 +383,7 @@ Thus, the proof moves there.
 
 ## Update — 2026-11-22: practice and review handlers in more controllers
 
-Some workspace practice and review handlers moved into controllers of their own, so that each controller has one job and at most five dependencies (`CodeQualityTest.controllersAreThin`).
+Some workspace practice and review handlers moved into controllers of their own, so that each controller has one job.
 `PracticeFeedbackModeController` holds the feedback mode, and `PracticeGroupPlacementController` holds the group.
 `ReviewOverviewController` holds the review queue.
 The paths, operations, roles and audits do not change, and neither does any tool.

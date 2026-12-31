@@ -11,19 +11,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.stream.Stream;
 
-/**
- * Centralized constants for all architecture tests.
- *
- * <p>All thresholds and package patterns are defined here to ensure consistency
- * across all architecture test files and prevent drift between tests.
- *
- * <p><b>Thresholds are based on industry best practices (2025):</b>
- * <ul>
- *   <li>Class methods: 25 max (SRP indicator)</li>
- *   <li>Constructor parameters: 12 max for every Spring bean, 5 max for controllers</li>
- *   <li>Interface methods: 8 max (ISP compliance)</li>
- * </ul>
- */
+/** The packages, types and annotations that several architecture tests name. */
 public final class ArchitectureTestConstants {
 
     private ArchitectureTestConstants() {
@@ -121,50 +109,6 @@ public final class ArchitectureTestConstants {
 
     /** Generated code packages to exclude from most checks. */
     public static final String GENERATED_GRAPHQL_PACKAGE = "..graphql..model..";
-
-    // COMPLEXITY THRESHOLDS (Single Responsibility Principle)
-
-    /**
-     * Maximum business methods per Spring bean.
-     *
-     * <p>Excludes getters, setters, equals, hashCode, toString, and constructors.
-     * Classes exceeding this should be split into focused beans.
-     */
-    public static final int MAX_SERVICE_METHODS = 25;
-
-    /**
-     * Maximum constructor parameters for every Spring bean.
-     *
-     * <p>High dependency count indicates the class is doing too much.
-     * Consider extracting responsibilities into new services.
-     */
-    public static final int MAX_SERVICE_DEPENDENCIES = 12;
-
-    /**
-     * Maximum constructor parameters for controller classes.
-     *
-     * <p>Controllers should be thin orchestrators that delegate to services.
-     * They should rarely need more than a few service dependencies.
-     */
-    public static final int MAX_CONTROLLER_DEPENDENCIES = 5;
-
-    // INTERFACE THRESHOLDS (Interface Segregation Principle)
-
-    /**
-     * Maximum methods per interface.
-     *
-     * <p>Large interfaces violate ISP. Consider splitting into smaller,
-     * more focused interfaces.
-     */
-    public static final int MAX_INTERFACE_METHODS = 8;
-
-    /**
-     * Maximum methods per SPI (Service Provider Interface).
-     *
-     * <p>SPIs are implemented by external adapters and should be minimal.
-     * Event listener SPIs may have more methods for lifecycle events.
-     */
-    public static final int MAX_SPI_METHODS = 8;
 
     // SPRING ANNOTATIONS
 

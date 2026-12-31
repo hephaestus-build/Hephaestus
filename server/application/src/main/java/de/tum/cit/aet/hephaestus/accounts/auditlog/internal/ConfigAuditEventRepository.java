@@ -17,8 +17,8 @@ import org.springframework.stereotype.Repository;
  * operator, which JPQL cannot express and which the GIN index can serve, and the {@code workspace_id}
  * predicate must be literal in the emitted SQL for {@code WorkspaceStatementInspector} to see it.
  *
- * <p>Filter dimensions bind through {@link ConfigAuditFilter} via SpEL rather than one parameter each:
- * bound individually they would blow the method-parameter budget {@code CodeQualityTest} enforces.
+ * <p>Filter dimensions bind through {@link ConfigAuditFilter} via SpEL, so that each query binds the same
+ * filter and a caller passes one value.
  */
 @Repository
 public interface ConfigAuditEventRepository extends JpaRepository<ConfigAuditEvent, Long> {

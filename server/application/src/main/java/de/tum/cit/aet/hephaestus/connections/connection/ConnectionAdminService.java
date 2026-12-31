@@ -35,7 +35,7 @@ import org.springframework.web.server.ResponseStatusException;
  * Application-layer facade for the Connection registry's admin operations. Owns all
  * direct repository access so the {@link ConnectionController} stays a thin HTTP
  * adapter — required by the {@code ArchitectureTest.controllersDoNotAccessRepositories}
- * rule and the {@code CodeQualityTest.controllersAreThin} 5-param ceiling.
+ * rule.
  *
  * <p>This is intentionally a separate type from {@link ConnectionLifecycle}: that one
  * owns the state-machine + audit invariants (called from many places — lifecycle

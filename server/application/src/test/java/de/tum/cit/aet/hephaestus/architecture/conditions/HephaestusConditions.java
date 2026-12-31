@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.architecture.conditions;
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaField;
 import com.tngtech.archunit.core.domain.JavaMethod;
-import com.tngtech.archunit.core.domain.JavaModifier;
 import com.tngtech.archunit.lang.ArchCondition;
 import com.tngtech.archunit.lang.ConditionEvents;
 import com.tngtech.archunit.lang.SimpleConditionEvent;
@@ -11,7 +10,6 @@ import jakarta.validation.constraints.NotNull;
 import java.util.Set;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
-import org.springframework.beans.factory.annotation.Autowired;
 
 /**
  * Reusable ArchUnit conditions for Hephaestus architecture tests.
@@ -25,9 +23,9 @@ import org.springframework.beans.factory.annotation.Autowired;
  * import static de.tum.cit.aet.hephaestus.architecture.conditions.HephaestusConditions.*;
  *
  * ArchRule rule = classes()
- *     .that().haveSimpleNameEndingWith("Service")
- *     .should(haveAtMostConstructorParameters(12))
- *     .because("Services with many dependencies violate SRP");
+ *     .that().areAnnotatedWith(Service.class)
+ *     .should(haveWorkspaceAwareDependencies(names))
+ *     .because("A job names the workspace that it works in");
  * }</pre>
  *
  * @see com.tngtech.archunit.lang.ArchCondition
@@ -38,197 +36,7 @@ public final class HephaestusConditions {
         // Utility class - prevent instantiation
     }
 
-    // CLASS CONDITIONS - Complexity & Structure
-
-    /**
-     * Condition that checks if a class has at most the specified number of
-     * constructor parameters (dependency count proxy).
-     *
-     * <p>High constructor parameter counts indicate a class with too many
-     * responsibilities (SRP violation) or poor decomposition.
-     *
-     * @param maxParams maximum allowed constructor parameters
-     * @return condition that validates constructor parameter count
-     */
-    public static ArchCondition<JavaClass> haveAtMostConstructorParameters(int maxParams) {
-        return new ArchCondition<>("have at most " + maxParams + " constructor parameters") {
-            @Override
-            public void check(JavaClass javaClass, ConditionEvents events) {
-                long maxFound = javaClass.getConstructors().stream()
-                        .mapToLong(c -> c.getRawParameterTypes().size())
-                        .max()
-                        .orElse(0);
-
-                if (maxFound > maxParams) {
-                    events.add(SimpleConditionEvent.violated(
-                            javaClass,
-                            String.format(
-                                    "%s has %d constructor params (max %d) - consider splitting responsibilities",
-                                    javaClass.getSimpleName(), maxFound, maxParams)));
-                }
-            }
-        };
-    }
-
-    /**
-     * Condition that checks if a class has at most the specified number of
-     * constructor parameters, with support for explicit exceptions.
-     *
-     * @param maxParams maximum allowed constructor parameters
-     * @param exceptions set of class simple names to exclude from check
-     * @return condition that validates constructor parameter count
-     */
-    public static ArchCondition<JavaClass> haveAtMostConstructorParameters(int maxParams, Set<String> exceptions) {
-        return new ArchCondition<>("have at most " + maxParams + " constructor parameters") {
-            @Override
-            public void check(JavaClass javaClass, ConditionEvents events) {
-                if (exceptions.contains(javaClass.getSimpleName())) {
-                    return;
-                }
-
-                long maxFound = javaClass.getConstructors().stream()
-                        .mapToLong(c -> c.getRawParameterTypes().size())
-                        .max()
-                        .orElse(0);
-
-                if (maxFound > maxParams) {
-                    events.add(SimpleConditionEvent.violated(
-                            javaClass,
-                            String.format(
-                                    "%s has %d constructor params (max %d) - consider splitting responsibilities",
-                                    javaClass.getSimpleName(), maxFound, maxParams)));
-                }
-            }
-        };
-    }
-
-    /**
-     * Condition that checks if a class has at most the specified number of declared business methods, except for the
-     * named classes, each of which must carry its own justification at the call site.
-     *
-     * @param maxMethods maximum allowed business methods
-     * @param exceptions simple class names that are exempt
-     * @return condition that validates method count
-     */
-    public static ArchCondition<JavaClass> haveAtMostBusinessMethods(int maxMethods, Set<String> exceptions) {
-        return new ArchCondition<>("have at most " + maxMethods + " business methods") {
-            @Override
-            public void check(JavaClass javaClass, ConditionEvents events) {
-                if (exceptions.contains(javaClass.getSimpleName())) {
-                    return;
-                }
-                long methodCount = javaClass.getMethods().stream()
-                        .filter(m -> m.getOwner().equals(javaClass))
-                        .filter(m -> !m.getName().startsWith("$"))
-                        .filter(m -> !m.getName().startsWith("lambda$"))
-                        .filter(m -> !m.getName().equals("equals"))
-                        .filter(m -> !m.getName().equals("hashCode"))
-                        .filter(m -> !m.getName().equals("toString"))
-                        .filter(m -> !m.getName().startsWith("get"))
-                        .filter(m -> !m.getName().startsWith("set"))
-                        .filter(m -> !m.getName().startsWith("is"))
-                        .filter(m -> !m.getName().equals("<init>"))
-                        .filter(m -> !m.getName().equals("<clinit>"))
-                        .count();
-
-                if (methodCount > maxMethods) {
-                    events.add(SimpleConditionEvent.violated(
-                            javaClass,
-                            String.format(
-                                    "%s has %d business methods (max %d) - consider splitting",
-                                    javaClass.getSimpleName(), methodCount, maxMethods)));
-                }
-            }
-        };
-    }
-
-    /**
-     * Condition that checks if a class has limited dependencies via field injection
-     * and constructor injection combined.
-     *
-     * @param maxDependencies maximum allowed dependencies
-     * @return condition that validates total dependency count
-     */
-    public static ArchCondition<JavaClass> haveAtMostDependencies(int maxDependencies) {
-        return new ArchCondition<>("have at most " + maxDependencies + " dependencies") {
-            @Override
-            public void check(JavaClass javaClass, ConditionEvents events) {
-                // Count @Autowired fields
-                long fieldInjections = javaClass.getFields().stream()
-                        .filter(f -> f.isAnnotatedWith(Autowired.class))
-                        .count();
-
-                // Count constructor parameters
-                long constructorParams = javaClass.getConstructors().stream()
-                        .mapToLong(c -> c.getRawParameterTypes().size())
-                        .max()
-                        .orElse(0);
-
-                long totalDeps = Math.max(fieldInjections, constructorParams);
-
-                if (totalDeps > maxDependencies) {
-                    events.add(SimpleConditionEvent.violated(
-                            javaClass,
-                            String.format(
-                                    "%s has %d dependencies (max %d) - SRP violation",
-                                    javaClass.getSimpleName(), totalDeps, maxDependencies)));
-                }
-            }
-        };
-    }
-
-    // CLASS CONDITIONS - Interface Segregation
-
-    /**
-     * Condition that checks if an interface has at most the specified number of
-     * abstract methods (ISP compliance).
-     *
-     * @param maxMethods maximum allowed abstract methods
-     * @return condition that validates interface size
-     */
-    public static ArchCondition<JavaClass> haveAtMostAbstractMethods(int maxMethods) {
-        return new ArchCondition<>("have at most " + maxMethods + " abstract methods") {
-            @Override
-            public void check(JavaClass javaClass, ConditionEvents events) {
-                int methodCount = (int) javaClass.getMethods().stream()
-                        .filter(m -> !m.getModifiers().contains(JavaModifier.STATIC))
-                        .filter(m -> m.getModifiers().contains(JavaModifier.ABSTRACT))
-                        .count();
-
-                if (methodCount > maxMethods) {
-                    events.add(SimpleConditionEvent.violated(
-                            javaClass,
-                            String.format(
-                                    "%s has %d abstract methods (max %d) - ISP violation",
-                                    javaClass.getSimpleName(), methodCount, maxMethods)));
-                }
-            }
-        };
-    }
-
     // METHOD CONDITIONS - Parameters & Security
-
-    /**
-     * Condition that checks if a method has at most the specified number of parameters.
-     *
-     * @param maxParams maximum allowed parameters
-     * @return condition that validates parameter count
-     */
-    public static ArchCondition<JavaMethod> haveAtMostParameters(int maxParams) {
-        return new ArchCondition<>("have at most " + maxParams + " parameters") {
-            @Override
-            public void check(JavaMethod method, ConditionEvents events) {
-                int paramCount = method.getRawParameterTypes().size();
-                if (paramCount > maxParams) {
-                    events.add(SimpleConditionEvent.violated(
-                            method,
-                            String.format(
-                                    "%s.%s has %d parameters (max %d) - consider parameter object",
-                                    method.getOwner().getSimpleName(), method.getName(), paramCount, maxParams)));
-                }
-            }
-        };
-    }
 
     /**
      * Condition that checks if a method has security annotation (at method or class level).
