@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.integrations.github.sync;
 
+import static de.tum.cit.aet.hephaestus.work.integrations.github.ConnectedRepositoryFixtures.connectedRepository;
 import static de.tum.cit.aet.hephaestus.work.integrations.github.GitHubTestEntities.confirm;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -34,7 +35,6 @@ import de.tum.cit.aet.hephaestus.connections.integrations.github.InstallationNot
 import de.tum.cit.aet.hephaestus.connections.integrations.github.InstallationRefusedException;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubPatConfig;
-import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.activity.spi.ActivityLedgerRepair;
 import de.tum.cit.aet.hephaestus.work.integrations.github.check.GitHubHeadCheckRunsReread;
 import de.tum.cit.aet.hephaestus.work.integrations.github.commit.CommitMetadataEnrichmentService;
@@ -61,6 +61,8 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.organization.Organizat
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.GitHubPullRequestCommitSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.GitHubPullRequestSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequestRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.ConnectedRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.ConnectedRepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.GitHubRepositorySyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryObservationStore;
@@ -101,8 +103,6 @@ import de.tum.cit.aet.hephaestus.work.sync.SyncRunLostException;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRunRepository;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRuns;
 import de.tum.cit.aet.hephaestus.work.sync.api.SyncStatusService;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -169,7 +169,7 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
     private RepositoryRepository repositoryRepository;
 
     @Autowired
-    private RepositoryToMonitorRepository monitorRepository;
+    private ConnectedRepositoryRepository monitorRepository;
 
     @Autowired
     private SyncTargetProvider syncTargets;
@@ -655,7 +655,7 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
         assertThat(processed).containsExactlyInAnyOrder(first.getId(), second.getId());
         assertIssuesIncomplete(first);
         assertCompleted(second);
-        RepositoryToMonitor completedSibling = monitor(second);
+        ConnectedRepository completedSibling = monitor(second);
         SyncJob warning = assertWarnings(run, SyncJobType.INITIAL, SyncJobTrigger.LIFECYCLE);
 
         stubIssueOutcome(first, SyncResult.completed(1));
@@ -699,8 +699,8 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
 
         assertBothCompleted();
         assertSuccessful(run);
-        RepositoryToMonitor completedFirst = monitor(first);
-        RepositoryToMonitor completedSecond = monitor(second);
+        ConnectedRepository completedFirst = monitor(first);
+        ConnectedRepository completedSecond = monitor(second);
         SyncJob completed = lastJob(run.connection());
 
         run.initial();
@@ -829,8 +829,8 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
         var connection = new Connection(other.getId(), IntegrationKind.GITHUB, new GitHubAppConfig(124L, null));
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connectionRepository.saveAndFlush(connection);
-        var sibling = monitorRepository.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
-                other, connection.getId(), first.getNameWithOwner(), first.getNativeId()));
+        var sibling = monitorRepository.saveAndFlush(
+                connectedRepository(other, connection.getId(), first.getNameWithOwner(), first.getNativeId()));
         for (var monitor : List.of(active, sibling)) {
             var read = syncTargets.beginReadersProof(
                     monitor.getWorkspaceId(), monitor.getId(), first.getNativeId(), first.getProviderId());
@@ -853,13 +853,15 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
                 .isEqualTo(missing && !lossWriteFails ? "FAILED RESOURCE_UNAVAILABLE" : "PENDING LISTING_INCOMPLETE");
         assertThat(proof(sibling)).isEqualTo("PROVEN READERS_LISTED");
         assertThat(jdbc.queryForObject(
-                        "SELECT readers_listed_at IS NULL FROM repository WHERE id = ?", Boolean.class, first.getId()))
+                        "SELECT readers_listed_at IS NULL FROM github.repository WHERE id = ?",
+                        Boolean.class,
+                        first.getId()))
                 .isEqualTo(!sharedWriteFails);
     }
 
-    private String proof(RepositoryToMonitor monitor) {
+    private String proof(ConnectedRepository monitor) {
         return Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT proof_state || ' ' || proof_reason FROM repository_proof WHERE monitor_id = ?",
+                "SELECT proof_state || ' ' || proof_reason FROM github.repository_proof WHERE monitor_id = ?",
                 String.class,
                 monitor.getId()));
     }
@@ -992,7 +994,7 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connection = connectionRepository.saveAndFlush(connection);
         for (var repository : List.of(first, second)) {
-            monitorRepository.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
+            monitorRepository.saveAndFlush(connectedRepository(
                     workspace, connection.getId(), repository.getNameWithOwner(), repository.getNativeId()));
         }
         assertThat(syncTargets.getSyncTargetsForScope(workspace.getId(), IntegrationKind.GITHUB))
@@ -1198,12 +1200,12 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
     }
 
     private void assertCompleted(Repository repository) {
-        RepositoryToMonitor monitor = monitor(repository);
+        ConnectedRepository monitor = monitor(repository);
         assertThat(monitor)
                 .extracting(
-                        RepositoryToMonitor::getRepositorySyncedAt,
-                        RepositoryToMonitor::getIssuesSyncedAt,
-                        RepositoryToMonitor::getPullRequestsSyncedAt)
+                        ConnectedRepository::getRepositorySyncedAt,
+                        ConnectedRepository::getIssuesSyncedAt,
+                        ConnectedRepository::getPullRequestsSyncedAt)
                 .doesNotContainNull();
         assertThat(monitor.getRepositoryVisibilityConfirmedAt()).isNull();
         assertThat(monitor.getPublicObservationAt()).isNull();
@@ -1211,9 +1213,9 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
     }
 
     private void assertIssuesIncomplete(Repository repository) {
-        RepositoryToMonitor monitor = monitor(repository);
+        ConnectedRepository monitor = monitor(repository);
         assertThat(monitor)
-                .extracting(RepositoryToMonitor::getRepositorySyncedAt, RepositoryToMonitor::getPullRequestsSyncedAt)
+                .extracting(ConnectedRepository::getRepositorySyncedAt, ConnectedRepository::getPullRequestsSyncedAt)
                 .doesNotContainNull();
         assertThat(monitor.getRepositoryVisibilityConfirmedAt()).isNull();
         assertThat(monitor.getPublicObservationAt()).isNull();
@@ -1223,17 +1225,17 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
         assertThat(monitor.getSyncErrorSummary()).isEqualTo("Issue sync: ABORTED_ERROR");
     }
 
-    private void assertSameProgress(Repository repository, RepositoryToMonitor previous) {
-        RepositoryToMonitor monitor = monitor(repository);
+    private void assertSameProgress(Repository repository, ConnectedRepository previous) {
+        ConnectedRepository monitor = monitor(repository);
         assertThat(monitor)
                 .extracting(
-                        RepositoryToMonitor::getRepositorySyncedAt,
-                        RepositoryToMonitor::getRepositoryVisibilityConfirmedAt,
-                        RepositoryToMonitor::getIssuesSyncedAt,
-                        RepositoryToMonitor::getPullRequestsSyncedAt,
-                        RepositoryToMonitor::getCollaboratorsSyncedAt,
-                        RepositoryToMonitor::getLabelsSyncedAt,
-                        RepositoryToMonitor::getMilestonesSyncedAt)
+                        ConnectedRepository::getRepositorySyncedAt,
+                        ConnectedRepository::getRepositoryVisibilityConfirmedAt,
+                        ConnectedRepository::getIssuesSyncedAt,
+                        ConnectedRepository::getPullRequestsSyncedAt,
+                        ConnectedRepository::getCollaboratorsSyncedAt,
+                        ConnectedRepository::getLabelsSyncedAt,
+                        ConnectedRepository::getMilestonesSyncedAt)
                 .containsExactly(
                         previous.getRepositorySyncedAt(),
                         previous.getRepositoryVisibilityConfirmedAt(),
@@ -1246,18 +1248,18 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
     }
 
     private void assertUntouched(Repository repository) {
-        RepositoryToMonitor monitor = monitor(repository);
+        ConnectedRepository monitor = monitor(repository);
         assertThat(monitor)
                 .extracting(
-                        RepositoryToMonitor::getRepositorySyncedAt,
-                        RepositoryToMonitor::getRepositoryVisibilityConfirmedAt,
-                        RepositoryToMonitor::getIssuesSyncedAt,
-                        RepositoryToMonitor::getPullRequestsSyncedAt)
+                        ConnectedRepository::getRepositorySyncedAt,
+                        ConnectedRepository::getRepositoryVisibilityConfirmedAt,
+                        ConnectedRepository::getIssuesSyncedAt,
+                        ConnectedRepository::getPullRequestsSyncedAt)
                 .containsOnlyNulls();
         assertThat(monitor.getSyncErrorSummary()).isNull();
     }
 
-    private RepositoryToMonitor monitor(Repository repository) {
+    private ConnectedRepository monitor(Repository repository) {
         return monitorRepository.findByWorkspaceId(workspace.getId()).stream()
                 .filter(candidate -> candidate.getNameWithOwner().equals(repository.getNameWithOwner()))
                 .findFirst()

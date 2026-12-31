@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.integrations.github.repository;
 
+import static de.tum.cit.aet.hephaestus.work.integrations.github.ConnectedRepositoryFixtures.connectedRepository;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -33,8 +34,6 @@ import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.ErasedScmPeople;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -92,7 +91,7 @@ class GitHubMemberEventHandlerIntegrationTest extends BaseIntegrationTest {
     private SourceWrites sourceWrites;
 
     @Autowired
-    private RepositoryToMonitorRepository repositoryToMonitorRepository;
+    private ConnectedRepositoryRepository repositoryToMonitorRepository;
 
     @Autowired
     private ApplicationContext context;
@@ -203,12 +202,11 @@ class GitHubMemberEventHandlerIntegrationTest extends BaseIntegrationTest {
         WorkspaceTestFixtures.connectGitHubApp(connections, workspace, 4711L);
         WorkspaceTestFixtures.linkOrganization(workspace, org.getId());
         deliveryWorkspace = workspace.getId();
-        RepositoryToMonitor monitor = new RepositoryToMonitor();
-        monitor.setNativeId(testRepository.getNativeId());
-        monitor.setNameWithOwner(testRepository.getNameWithOwner());
-        monitor.setWorkspaceId(workspace.getId());
-        WorkspaceTestFixtures.bindMonitor(monitor, WorkspaceTestFixtures.sourceId(workspace.getId()));
-        repositoryToMonitorRepository.save(monitor);
+        repositoryToMonitorRepository.save(connectedRepository(
+                workspace,
+                WorkspaceTestFixtures.sourceId(workspace.getId()),
+                testRepository.getNameWithOwner(),
+                testRepository.getNativeId()));
     }
 
     @Test
@@ -469,12 +467,13 @@ class GitHubMemberEventHandlerIntegrationTest extends BaseIntegrationTest {
 
     private void listedNow() {
         jdbc.update(
-                "UPDATE repository SET readers_listed_at = statement_timestamp() WHERE id = ?", testRepository.getId());
+                "UPDATE github.repository SET readers_listed_at = statement_timestamp() WHERE id = ?",
+                testRepository.getId());
     }
 
     private boolean readersListed() {
         return Boolean.TRUE.equals(jdbc.queryForObject(
-                "SELECT readers_listed_at IS NOT NULL FROM repository WHERE id = ?",
+                "SELECT readers_listed_at IS NOT NULL FROM github.repository WHERE id = ?",
                 Boolean.class,
                 testRepository.getId()));
     }

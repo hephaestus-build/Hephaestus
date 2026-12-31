@@ -253,7 +253,7 @@ class GitHubPullRequestEventHandlerIntegrationTest extends BaseIntegrationTest {
             assertNotNull(pr);
             assertThat(pr.getState()).isEqualTo(GitHubWork.State.CLOSED);
             assertThat(pr.isMerged()).isFalse(); // closed.json has merged=false
-            assertThat(personOf("SELECT closed_by_id FROM issue WHERE closed_by_id IS NOT NULL"))
+            assertThat(personOf("SELECT closed_by_id FROM github.pull_request WHERE closed_by_id IS NOT NULL"))
                     .isEqualTo("FelixTJDietrich");
 
             // Verify Closed event was published
@@ -521,7 +521,7 @@ class GitHubPullRequestEventHandlerIntegrationTest extends BaseIntegrationTest {
 
             assertThat(requestedTeamIds()).containsExactly(team.getId());
             assertThat(requestedLogins()).containsExactly("octocat");
-            for (String table : List.of("pull_request_requested_reviewers", "pull_request_requested_team")) {
+            for (String table : List.of("github.requested_reviewer", "github.requested_team")) {
                 assertThat(personOf("SELECT requested_by_id FROM " + table))
                         .as("who asked, in %s", table)
                         .isEqualTo("FelixTJDietrich");

@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.inbox;
 
+import static de.tum.cit.aet.hephaestus.work.integrations.github.ConnectedRepositoryFixtures.connectedRepository;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.AdditionalAnswers.delegatesTo;
@@ -22,13 +23,13 @@ import de.tum.cit.aet.hephaestus.testconfig.PassThroughTransactionTemplate;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.ConnectedRepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitDetails;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitDetailsPersister;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.DataSource;
 import de.tum.cit.aet.hephaestus.work.scm.events.RepositoryRef;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -79,7 +80,7 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
     private WorkspaceRepository workspaces;
 
     @Autowired
-    private RepositoryToMonitorRepository monitors;
+    private ConnectedRepositoryRepository monitors;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -177,7 +178,7 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
             else
                 transactions.executeWithoutResult(status -> {
                     if (namedStep && !attempt.claim("persist")) return;
-                    monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(target, copy, 42));
+                    monitors.saveAndFlush(connectedRepository(target, copy, 42));
                 });
         });
         var registry = new SimpleMeterRegistry();
@@ -524,7 +525,7 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
     private void copy(EventSteps attempt, Workspace target, String copy) {
         transactions.executeWithoutResult(status -> {
             if (attempt.claim("persist")) {
-                monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(target, copy, 42));
+                monitors.saveAndFlush(connectedRepository(target, copy, 42));
             }
         });
     }
@@ -559,8 +560,7 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
                 IdentityProviderType.GITHUB,
                 value -> value,
                 email -> null,
-                (commit, captured, author, committer) ->
-                        monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(target, copy, 42)),
+                (commit, captured, author, committer) -> monitors.saveAndFlush(connectedRepository(target, copy, 42)),
                 null);
         persister.persist(
                 details, RepositoryRef.of(TestEntities.repository(42L, "fixture/repo", "main")), origin, attempt);
@@ -581,7 +581,7 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
         var handler = StoredEventHandling.handler(new EventTypeKey(IntegrationKind.GITHUB, "message"), attempt -> {
             transactions.executeWithoutResult(status -> {
                 if (namedStep) attempt.claim("persist");
-                monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(target, unique, 42));
+                monitors.saveAndFlush(connectedRepository(target, unique, 42));
             });
         });
         var registry = new SimpleMeterRegistry();
@@ -649,7 +649,7 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
 
     private long copies(Workspace workspace, String name) {
         return Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT count(*) FROM repository_to_monitor WHERE workspace_id=? AND name_with_owner=?",
+                "SELECT count(*) FROM github.connected_repository WHERE workspace_id=? AND name_with_owner=?",
                 Long.class,
                 workspace.getId(),
                 name));

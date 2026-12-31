@@ -79,7 +79,7 @@ class ScmMirroredThreadStateQueryIntegrationTest extends BaseIntegrationTest {
     }
 
     /** A pull or merge request in its own repository, indexed as an item of a new workspace. */
-    private record Work(long workspaceId, long itemId, long providerId, long pullRequestId) {}
+    private record Work(long workspaceId, long itemId, long providerId, long pullRequestId, boolean gitLab) {}
 
     private Work work(IdentityProviderType type) {
         String unique = UUID.randomUUID().toString();
@@ -93,30 +93,40 @@ class ScmMirroredThreadStateQueryIntegrationTest extends BaseIntegrationTest {
         long providerId = Objects.requireNonNull(providers
                 .saveAndFlush(new IdentityProvider(type, "https://" + unique + ".example.com"))
                 .getId());
-        long repositoryId =
-                Objects.requireNonNull(jdbc.queryForObject("""
-                INSERT INTO repository(native_id,provider_id,name,name_with_owner,is_private,is_archived,is_disabled,
+        boolean gitLab = type == IdentityProviderType.GITLAB;
+        long repositoryId = Objects.requireNonNull(jdbc.queryForObject(
+                """
+                INSERT INTO %s(native_id,provider_id,name,name_with_owner,is_private,is_archived,is_disabled,
                   html_url,pushed_at,visibility)
                 VALUES (1,?,'repo',?,false,false,false,'https://example.com/repo',now(),'PUBLIC') RETURNING id
-                """, Long.class, providerId, "threads/" + unique));
-        long pullRequestId = Objects.requireNonNull(jdbc.queryForObject("""
+                """.formatted(gitLab ? "repository" : "github.repository"),
+                Long.class,
+                providerId,
+                "threads/" + unique));
+        String insertPullRequest = gitLab ? """
                 INSERT INTO issue(issue_type,native_id,provider_id,repository_id,number,created_at,state,comments_count,
                   is_locked,is_merged,title,is_draft,additions,deletions,changed_files,commits)
                 VALUES ('PULL_REQUEST',1,?,?,1,now(),'OPEN',0,false,false,'Work',false,0,0,0,0) RETURNING id
-                """, Long.class, providerId, repositoryId));
+                """ : """
+                INSERT INTO github.pull_request(native_id,provider_id,repository_id,number,created_at,state,comments_count,
+                  is_locked,merged,title,draft,additions,deletions,changed_files,commits)
+                VALUES (1,?,?,1,now(),'OPEN',0,false,false,'Work',false,0,0,0,0) RETURNING id
+                """;
+        long pullRequestId =
+                Objects.requireNonNull(jdbc.queryForObject(insertPullRequest, Long.class, providerId, repositoryId));
         long itemId = Objects.requireNonNull(jdbc.queryForObject(
                 "INSERT INTO item(workspace_id,kind,source_id,created_at) VALUES (?,'scm.pull_request',?,now())"
                         + " RETURNING id",
                 Long.class,
                 workspaceId,
                 pullRequestId));
-        return new Work(workspaceId, itemId, providerId, pullRequestId);
+        return new Work(workspaceId, itemId, providerId, pullRequestId, gitLab);
     }
 
     private void thread(Work work, @Nullable String nodeId, String state) {
         jdbc.update(
-                "INSERT INTO pull_request_review_thread(native_id,provider_id,pull_request_id,node_id,state)"
-                        + " VALUES (?,?,?,?,?)",
+                "INSERT INTO %s(native_id,provider_id,pull_request_id,node_id,state) VALUES (?,?,?,?,?)"
+                        .formatted(work.gitLab() ? "pull_request_review_thread" : "github.review_thread"),
                 ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE),
                 work.providerId(),
                 work.pullRequestId(),
