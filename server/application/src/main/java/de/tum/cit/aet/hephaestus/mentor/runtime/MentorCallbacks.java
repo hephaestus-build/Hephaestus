@@ -50,9 +50,7 @@ class MentorCallbacks implements SessionCallbacks {
         var decision = members.mayServeHeld(new Members.Work(
                 b.workspace(), new Members.People(Set.of(b.account())), ServingUse.PERSONAL_QUESTION, clock.instant()));
         absorption.check(b.workspace(), b.account());
-        if (decision instanceof ServingAnswer.Wait) throw new IllegalStateException("Mentor access is busy");
-        if (!(decision instanceof ServingAnswer.Go grant)) throw new SecurityException();
-        return grant;
+        return SessionCalls.go(decision);
     }
 
     private ModelRoute route(Binding b, ServingAnswer.Go go) {

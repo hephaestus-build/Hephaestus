@@ -7,6 +7,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelRoute;
 import de.tum.cit.aet.hephaestus.aimodels.runtime.SessionCallbacks.Binding;
 import de.tum.cit.aet.hephaestus.reviews.contract.AnotherLook;
 import de.tum.cit.aet.hephaestus.reviews.contract.AnotherLook.Answer;
@@ -14,9 +15,12 @@ import de.tum.cit.aet.hephaestus.reviews.contract.AnotherLook.Look;
 import de.tum.cit.aet.hephaestus.workspaces.contract.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.workspaces.spi.Members;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer.WaitReason;
 import java.time.Clock;
 import java.util.EnumSet;
+import java.util.List;
 import java.util.UUID;
+import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -68,6 +72,21 @@ class WorkCallbacksTest {
                 .isEqualTo(json.readTree("{\"review\":\"" + review + "\"}"));
         assertThat(review("42", "\"cause\":{\"source\":\"event\",\"id\":\"event-1\"}"))
                 .isEqualTo(json.readTree("{\"refused\":\"Not now.\"}"));
+    }
+
+    @Test
+    void shouldAnswerForAPausedWorkspaceAndFailOnlyWhileARightChanges() {
+        Function<ModelRoute, JsonNode> unpaid = route -> {
+            throw new AssertionError("no payment");
+        };
+        for (var paused : List.of(WaitReason.PAUSED, WaitReason.CLOSING)) {
+            when(members.mayServeHeld(any())).thenReturn(new ServingAnswer.Wait(paused));
+            assertThatThrownBy(() -> callbacks.pay(SESSION, "reserve", unpaid))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessage("paused");
+        }
+        when(members.mayServeHeld(any())).thenReturn(new ServingAnswer.Wait(WaitReason.BUSY));
+        assertThatThrownBy(() -> callbacks.pay(SESSION, "reserve", unpaid)).isInstanceOf(IllegalStateException.class);
     }
 
     @Test
