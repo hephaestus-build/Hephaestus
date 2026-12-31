@@ -166,6 +166,7 @@ public class WorkReads {
                 null,
                 item.lastActivityAt(),
                 item.lastActivityKind(),
+                null,
                 null);
     }
 
@@ -576,6 +577,14 @@ public class WorkReads {
                 && !end(query).isAfter(clock.instant()))
             throw new InvalidInputException(
                     "Only the latest change of an item is stored. Ask for an earlier period with of=activity.");
+        if (query.ofTeamRequests()
+                && (!Set.of(PersonKeys.ofMember(accountId)).equals(persons(accountId, query))
+                        || query.has("stage")
+                        || query.has("measure")
+                        || by.contains("stage")
+                        || by.contains("person")))
+            throw new InvalidInputException(
+                    "Requests to your teams take only person=me, and no stage, measure or count by person.");
         return new Filter(
                 query,
                 asked == null ? null : asked.stream().map(WorkTypes.Type::code).collect(Collectors.toSet()),

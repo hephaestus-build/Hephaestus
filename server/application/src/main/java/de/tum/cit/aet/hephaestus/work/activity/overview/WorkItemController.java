@@ -98,9 +98,9 @@ public class WorkItemController {
 
             @Nullable
             @Schema(
-                    allowableValues = {"author", "reviewer", "reviewed", "assignee"},
+                    allowableValues = {"author", "reviewer", "team-reviewer", "reviewed", "assignee"},
                     description =
-                            "What the person is to the work. With `status=review`, `reviewer` is somebody whose review is still requested")
+                            "What the person is to the work. With `status=review`, `reviewer` is somebody whose review is still requested. `team-reviewer` takes only `person=me`: open GitHub pull requests that ask one of your teams for a review and not you by name, without your own, drafts, and those that you approved or requested changes on")
             String role,
 
             @Nullable @Schema(description = "First UTC day of the period")

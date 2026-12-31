@@ -845,6 +845,65 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         for (String base : BOTH)
             assertThat(titlesOf(workspace, account, base + "team=" + secret)).as(base).containsExactly("Member");
 
+        // Requests to a team of the reader. The team is hidden in the workspace, and still asks its own members.
+        String ofTeams = "role=team-reviewer&person=me";
+        nothing(workspace, account, ofTeams, true);
+        jdbc.update(
+                "INSERT INTO workspace_team_settings(workspace_id,team_id,hidden) VALUES (?,?,true)",
+                workspace.getId(),
+                secret);
+        long asked = Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT id FROM issue WHERE repository_id=? AND number=2", Long.class, app.getId()));
+        jdbc.update("INSERT INTO pull_request_requested_team(pull_request_id,team_id) VALUES (?,?)", asked, secret);
+        jdbc.update("""
+                INSERT INTO pull_request_requested_team(pull_request_id,team_id)
+                SELECT id,? FROM issue WHERE repository_id=? AND number=1
+                """, inside, app.getId());
+        assertThat(asList(as(workspace, account, "/items?" + ofTeams).get("content")))
+                .singleElement()
+                .satisfies(row -> {
+                    assertThat(asMap(asMap(row).get("reference"))).containsEntry("title", "Outsider");
+                    assertThat(asMap(row))
+                            .containsEntry(
+                                    "requestedTeams",
+                                    List.of(Objects.requireNonNull(jdbc.queryForObject(
+                                            "SELECT name FROM team WHERE id=?", String.class, secret))));
+                });
+        assertThat(count(as(workspace, account, "/counts?type=github.pull_request&" + ofTeams)
+                        .get("total")))
+                .isOne();
+        // The organization of the team is of the first workspace.
+        nothing(other, account, ofTeams, true);
+        jdbc.update("UPDATE issue SET is_draft=true WHERE id=?", asked);
+        nothing(workspace, account, ofTeams, true);
+        jdbc.update("UPDATE issue SET is_draft=false, author_id=? WHERE id=?", reader.getId(), asked);
+        nothing(workspace, account, ofTeams, true);
+        jdbc.update("UPDATE issue SET author_id=? WHERE id=?", outsider.getId(), asked);
+        jdbc.update(
+                "INSERT INTO pull_request_requested_reviewers(pull_request_id,user_id) VALUES (?,?)",
+                asked,
+                reader.getId());
+        nothing(workspace, account, ofTeams, true);
+        jdbc.update("DELETE FROM pull_request_requested_reviewers WHERE pull_request_id=?", asked);
+        assertThat(titlesOf(workspace, account, ofTeams)).containsExactly("Outsider");
+        jdbc.update("""
+                INSERT INTO pull_request_review(native_id,provider_id,pull_request_id,author_id,state,is_dismissed,submitted_at)
+                VALUES (?,?,?,?,'APPROVED',false,now())
+                """, nativeIds.incrementAndGet(), provider.getId(), asked, reader.getId());
+        nothing(workspace, account, ofTeams, true);
+        for (String refused : List.of(
+                "role=team-reviewer&person=github.account." + peer.getId(),
+                "role=team-reviewer&person=me&person=member." + accountId(peer),
+                "role=team-reviewer&person=me&stage=review",
+                "role=team-reviewer"))
+            http.get()
+                    .uri(WORK + "/items?" + refused, workspace.getWorkspaceSlug())
+                    .headers(headers -> headers.setBearerAuth("mock-jwt-member-" + account))
+                    .exchange()
+                    .expectStatus()
+                    .isBadRequest()
+                    .expectBody(Void.class);
+
         jdbc.update(
                 "INSERT INTO workspace_team_settings(workspace_id,team_id,hidden) VALUES (?,?,true)",
                 workspace.getId(),
@@ -889,7 +948,19 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
     }
 
     private void nothing(Workspace workspace, long account, String question) {
+        nothing(workspace, account, question, false);
+    }
+
+    /** @param known whether the reader learns that there is none, and not only that nothing is there to see */
+    private void nothing(Workspace workspace, long account, String question, boolean known) {
         assertThat(titlesOf(workspace, account, question)).as(question).isEmpty();
+        if (known) {
+            assertThat(count(as(workspace, account, "/counts?type=github.pull_request&" + question)
+                            .get("total")))
+                    .as(question)
+                    .isZero();
+            return;
+        }
         assertThat(as(workspace, account, "/counts?type=github.pull_request&by=type&" + question))
                 .as(question)
                 .doesNotContainKey("total")

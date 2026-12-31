@@ -27,6 +27,8 @@ import org.jspecify.annotations.Nullable;
  */
 record WorkItemQuery(SortedMap<String, List<String>> values) {
     static final String ACTIVITY = "activity";
+    /** Asked through a team of the reader, and not by name. */
+    static final String TEAM_REVIEWER = "team-reviewer";
     private static final int MAX_CHOICES = 50;
     private static final int MAX_DAYS = 400;
 
@@ -49,7 +51,7 @@ record WorkItemQuery(SortedMap<String, List<String>> values) {
     private static final Set<String> OF_CHANGES = Set.of("draft", "changes", "failed", "review", "merge", "merged");
     private static final Map<String, Set<String>> VALUES = Map.of(
             "of", Set.of("items", ACTIVITY),
-            "role", Set.of("author", "reviewer", "reviewed", "assignee"),
+            "role", Set.of("author", "reviewer", TEAM_REVIEWER, "reviewed", "assignee"),
             "stage", Set.of("opened", "review", "merged"),
             "status", Set.of("draft", "changes", "failed", "review", "merge", "open", "merged", "closed"),
             "measure", Set.of("first-review", "merge"));
@@ -138,11 +140,15 @@ record WorkItemQuery(SortedMap<String, List<String>> values) {
                 .toList();
     }
 
+    boolean ofTeamRequests() {
+        return TEAM_REVIEWER.equals(get("role"));
+    }
+
     /** Whether every answer is a pull request or a merge request. */
     boolean changesOnly() {
         return has("stage")
                 || has("measure")
-                || Set.of("reviewer", "reviewed").contains(String.valueOf(get("role")))
+                || Set.of("reviewer", TEAM_REVIEWER, "reviewed").contains(String.valueOf(get("role")))
                 || (has("status") && OF_CHANGES.containsAll(all("status")));
     }
 

@@ -77,6 +77,21 @@ class WorkItemRowRepository {
 
     static final int LATEST = 3;
     private static final String PEOPLE = " FROM item_person p WHERE p.item_id=i.id AND p.workspace_id=i.workspace_id";
+    /** The team {@code t} that a request {@code q} asks, if one of the people is in it. A team that is hidden here counts. */
+    private static final String OWN_TEAM = " JOIN team t ON t.id=q.team_id"
+            + " JOIN workspace_organization org ON org.organization_id=t.organization_id AND org.workspace_id=:workspaceId"
+            + " JOIN team_membership held ON held.team_id=t.id AND held.user_id=ANY(CAST(:persons AS bigint[]))"
+            + " AND (held.expires_at IS NULL OR held.expires_at>now())";
+    /** Open work that asks a team of these people, and that is not theirs, does not ask them by name and has no verdict of them. */
+    private static final String TEAM_REQUESTS = " AND i.kind=" + PULL + " AND i.status NOT IN ('draft','merged','closed')"
+            + " AND EXISTS (SELECT 1 FROM pull_request_requested_team q" + OWN_TEAM
+            + " WHERE q.pull_request_id=i.source_id)"
+            + " AND NOT EXISTS (SELECT 1" + PEOPLE + " AND p.role IN ('AUTHOR','REQUESTED','REVIEWER')"
+            + " AND p.user_id=ANY(CAST(:persons AS bigint[])))"
+            + " AND NOT EXISTS (SELECT 1 FROM pull_request_review v WHERE v.pull_request_id=i.source_id"
+            + " AND v.author_id=ANY(CAST(:persons AS bigint[])) AND NOT v.is_dismissed"
+            + " AND v.state IN ('APPROVED','CHANGES_REQUESTED'))";
+
     /** The submitted reviews by somebody else than the author. If the author is not known, nobody can say that. */
     private static final String REVIEWS = " FROM item_person v JOIN item_person author ON author.item_id=v.item_id"
             + " AND author.workspace_id=v.workspace_id AND author.role='AUTHOR' AND author.user_id<>v.user_id"
@@ -226,6 +241,29 @@ class WorkItemRowRepository {
                                         number(row[4]), IntegrationKind.fromName((String) row[5]), (String) row[6]))));
     }
 
+    private List<WorkItemRowDTO> withTeams(Statement asked, List<WorkItemRowDTO> content) {
+        var names = session()
+                .createNativeQuery(
+                        "SELECT DISTINCT i.id,t.name FROM item i JOIN pull_request_requested_team q"
+                                + " ON q.pull_request_id=i.source_id" + OWN_TEAM
+                                + " WHERE i.workspace_id=:workspaceId AND i.id=ANY(CAST(:items AS bigint[]))"
+                                + " ORDER BY t.name",
+                        Object[].class)
+                .setParameter("workspaceId", asked.values.get("workspaceId"))
+                .setParameter("persons", asked.numbers.get("persons"), Long[].class)
+                .setParameter(
+                        "items",
+                        content.stream().map(row -> Long.valueOf(row.id())).toArray(Long[]::new),
+                        Long[].class)
+                .getResultList()
+                .stream()
+                .collect(Collectors.groupingBy(
+                        row -> String.valueOf(row[0]), Collectors.mapping(row -> (String) row[1], Collectors.toList())));
+        return content.stream()
+                .map(row -> row.withRequestedTeams(names.getOrDefault(row.id(), List.of())))
+                .toList();
+    }
+
     private static ItemRef ref(long workspaceId, Object[] row) {
         return new ItemRef(
                 workspaceId,
@@ -267,6 +305,7 @@ class WorkItemRowRepository {
         boolean more = rows.size() > size;
         if (more) rows = rows.subList(0, size);
         var content = items(reader, rows);
+        if (filter.query().ofTeamRequests()) content = withTeams(statement, content);
         TimeIdCursor next = null;
         if (more) {
             var last = rows.getLast();
@@ -566,7 +605,8 @@ class WorkItemRowRepository {
                     Objects.requireNonNull(instant(row[ROW_OPENED])),
                     instant(row[ROW_CHANGED]),
                     null,
-                    asked));
+                    asked,
+                    null));
         }
         return result;
     }
@@ -683,11 +723,13 @@ class WorkItemRowRepository {
             }
             if (filter.persons() != null) {
                 var resolved = Objects.requireNonNull(filter.users());
-                text.append(" AND EXISTS (SELECT 1")
-                        .append(PEOPLE)
-                        .append(" AND p.user_id=ANY(CAST(:persons AS bigint[]))")
-                        .append(involved(query.get("role"), period))
-                        .append(")");
+                if (query.ofTeamRequests()) text.append(TEAM_REQUESTS);
+                else
+                    text.append(" AND EXISTS (SELECT 1")
+                            .append(PEOPLE)
+                            .append(" AND p.user_id=ANY(CAST(:persons AS bigint[]))")
+                            .append(involved(query.get("role"), period))
+                            .append(")");
                 numbers.put("persons", resolved.toArray(Long[]::new));
             }
             var search = query.get("q");

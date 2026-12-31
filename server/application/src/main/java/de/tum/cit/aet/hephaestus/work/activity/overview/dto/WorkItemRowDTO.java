@@ -41,10 +41,19 @@ public record WorkItemRowDTO(
                         "Since when the item waits for the reader; absent if it does not, or if that is not known."
                                 + " In GitHub and GitLab: when the reader's own review was requested, while it is open."
                                 + " That it waits for somebody else is only in the item")
-        Instant waitingSince) {
+        Instant waitingSince,
+
+        @Nullable
+        @Schema(description = "With `role=team-reviewer`, the names of your teams that are asked for a review; absent otherwise")
+        List<String> requestedTeams) {
     /** The same row in a list of activity, with the latest event that the question selects. */
     public WorkItemRowDTO withLast(Instant at, String event) {
-        return new WorkItemRowDTO(id, type, reference, status, people, openedAt, at, event, waitingSince);
+        return new WorkItemRowDTO(id, type, reference, status, people, openedAt, at, event, waitingSince, requestedTeams);
+    }
+
+    public WorkItemRowDTO withRequestedTeams(List<String> teams) {
+        return new WorkItemRowDTO(
+                id, type, reference, status, people, openedAt, lastEventAt, lastEventKind, waitingSince, teams);
     }
 
     @Schema(name = "WorkPerson")
