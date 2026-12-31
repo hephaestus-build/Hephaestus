@@ -269,12 +269,12 @@ class WorkDoorJourneyIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @ValueSource(booleans = {true, false})
     void shouldKeepTheReceiptThatArrivesWhileAPersonSaysThatNothingWasSent(boolean receiptFirst) {
         unproven();
-        var receipt = Tx.stopping(ending(), PLAN_LOCK);
+        var receipt = Tx.stopping(this::ending, PLAN_LOCK);
         var decision = Tx.stopping(settling(false), PLAN_LOCK);
 
         var met = receiptFirst
                 ? meetings.meet(receipt, Tx.running(settling(false)))
-                : meetings.meet(decision, Tx.running(ending()));
+                : meetings.meet(decision, Tx.running(this::ending));
 
         assertThat(met.secondWaited()).isTrue();
         assertThat(intent("w1"))
@@ -294,8 +294,8 @@ class WorkDoorJourneyIntegrationTest extends AbstractWorkspaceIntegrationTest {
         unproven();
 
         var met = erasureFirst
-                ? meetings.meet(Tx.stopping(this::erase, "erase_person_plan_rows"), Tx.running(ending()))
-                : meetings.meet(Tx.stopping(ending(), PLAN_LOCK), Tx.running(this::erase));
+                ? meetings.meet(Tx.stopping(this::erase, "erase_person_plan_rows"), Tx.running(this::ending))
+                : meetings.meet(Tx.stopping(this::ending, PLAN_LOCK), Tx.running(this::erase));
 
         assertThat(met.secondWaited()).isTrue();
         assertThat(sends.find(ws, "w1")).isEmpty();
@@ -316,8 +316,8 @@ class WorkDoorJourneyIntegrationTest extends AbstractWorkspaceIntegrationTest {
         }));
     }
 
-    private Supplier<Boolean> ending() {
-        return () -> Objects.requireNonNull(transactions.execute(_ -> {
+    private Boolean ending() {
+        return Objects.requireNonNull(transactions.execute(_ -> {
             door.ended(new Receipt(
                     ws,
                     "w1",
