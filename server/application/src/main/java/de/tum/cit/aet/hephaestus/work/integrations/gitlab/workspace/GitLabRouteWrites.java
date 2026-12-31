@@ -10,18 +10,17 @@ import de.tum.cit.aet.hephaestus.connections.contract.EventConnections;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.integrations.ProviderReply;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.graphql.GitLabProjectResponse;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectedProject;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectedProjectRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ProjectObservationStore;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ProjectRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.repository.GitLabProjectSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabEventPreparation.AdmittedRoute;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.RepositoryNotFoundOnGitProviderException;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.events.RepositoryDeletedInToolEvent;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.UnusedRepositories;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReaders.ReadersRead;
-import de.tum.cit.aet.hephaestus.work.spi.WorkspaceRepositoryMonitors;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.event.RepositoryWithdrawnFromWorkspaceEvent;
@@ -44,7 +43,7 @@ import tools.jackson.databind.JsonNode;
 /**
  * The write side of a route {@link GitLabEventPreparation} admitted: it holds the admitted connection for a handler's
  * write transaction ({@link #holdActive}), decides whether the admitted workspace may handle work on a stored
- * repository ({@link #admitRepository}), and stores and monitors the project a delivery names once GitLab reports it
+ * project ({@link #admitProject(AdmittedRoute, Project)}), and stores and monitors the project a delivery names once GitLab reports it
  * inside the connected group ({@link #admitProject}).
  *
  * <p>The GitLab reads here happen outside any transaction; every write happens in a transaction that first holds the
@@ -59,35 +58,35 @@ public class GitLabRouteWrites {
     private final GitLabRouteHold routeHold;
     private final EventConnections eventConnections;
 
-    private final RepositoryRepository repositoryRepository;
-    private final WorkspaceRepositoryMonitors monitors;
+    private final ProjectRepository projects;
+    private final ConnectedProjectRepository connected;
     private final GitLabRepositoryMonitors repositoryMonitors;
     private final GitLabProjectSyncService projectSyncService;
     private final SyncTargetProvider syncTargetProvider;
     private final TransactionTemplate transaction;
     private final GitLabProjectAdmission projectAdmission;
-    private final RepositoryObservationStore observations;
+    private final ProjectObservationStore observations;
     private final UnusedRepositories unusedRepositories;
     private final ApplicationEventPublisher events;
 
     public GitLabRouteWrites(
             GitLabRouteHold routeHold,
             EventConnections eventConnections,
-            RepositoryRepository repositoryRepository,
-            WorkspaceRepositoryMonitors monitors,
+            ProjectRepository projects,
+            ConnectedProjectRepository connected,
             GitLabRepositoryMonitors repositoryMonitors,
             GitLabProjectSyncService projectSyncService,
             SyncTargetProvider syncTargetProvider,
             PlatformTransactionManager transactionManager,
             GitLabProjectAdmission projectAdmission,
-            RepositoryObservationStore observations,
+            ProjectObservationStore observations,
             UnusedRepositories unusedRepositories,
             ApplicationEventPublisher events) {
         this.routeHold = routeHold;
         this.eventConnections = eventConnections;
 
-        this.repositoryRepository = repositoryRepository;
-        this.monitors = monitors;
+        this.projects = projects;
+        this.connected = connected;
         this.repositoryMonitors = repositoryMonitors;
         this.projectSyncService = projectSyncService;
         this.syncTargetProvider = syncTargetProvider;
@@ -138,44 +137,31 @@ public class GitLabRouteWrites {
      * group, is never recreated from the shared row's old path.
      */
     public boolean admitProject(AdmittedRoute route, Project project) {
-        return admits(route, project.getProviderId(), project.getId(), project.getPathWithNamespace());
-    }
-
-    /** As {@link #admitProject(AdmittedRoute, Project)}, for callers that still read the shared repositories. */
-    public boolean admitRepository(AdmittedRoute route, Repository repository) {
-        return admits(route, repository.getProviderId(), repository.getId(), repository.getNameWithOwner());
-    }
-
-    private boolean admits(AdmittedRoute route, Long providerId, long projectId, String path) {
         if (!holdActive(route)) {
             return false;
         }
-        if (!Objects.equals(providerId, route.providerId()) || !route.contains(path)) {
+        String path = project.getPathWithNamespace();
+        if (!Objects.equals(project.getProviderId(), route.providerId()) || !route.contains(path)) {
             log.warn(
-                    "Skipped GitLab delivery: reason=outsideConnectedGroup, connectionId={}, repoId={}",
+                    "Skipped GitLab delivery: reason=outsideConnectedGroup, connectionId={}, projectId={}",
                     route.connectionId(),
-                    projectId);
+                    project.getId());
             return false;
         }
-        GitLabProjectAdmission.ProjectRead project = GitLabEventPreparation.currentProject();
-        return project != null
-                && project.repositoryId() == projectId
-                && projectAdmission.hold(project)
+        GitLabProjectAdmission.ProjectRead read = GitLabEventPreparation.currentProject();
+        return read != null
+                && read.repositoryId() == project.getId()
+                && projectAdmission.hold(read)
                 && routeHold.allows(route.groupPath(), path);
     }
 
     /**
-     * Brings this workspace's monitor of {@code repository}, which GitLab has just reported inside the connected group,
+     * Brings this workspace's monitor of {@code project}, which GitLab has just reported inside the connected group,
      * in line with it, and monitors it when the policy allows and no monitor exists; called in the transaction that
      * stored it, holding the lifecycle lock.
      */
-    private void monitorIfAllowed(AdmittedRoute route, Repository repository) {
-        repositoryMonitors.monitorAllowed(workspace(route), route.connectionId(), List.of(repository));
-    }
-
-    /** This workspace's monitors of the exact provider project. */
-    private List<RepositoryToMonitor> ownMonitors(AdmittedRoute route, long nativeId) {
-        return monitors.monitorsOf(route.workspaceId(), route.connectionId(), nativeId);
+    private void monitorIfAllowed(AdmittedRoute route, Project project) {
+        repositoryMonitors.monitorAllowed(workspace(route), route.connectionId(), List.of(project));
     }
 
     private Workspace workspace(AdmittedRoute route) {
@@ -220,9 +206,11 @@ public class GitLabRouteWrites {
         Boolean monitoredKnown = transaction.execute(status -> holdActive(route, read)
                 && projectId != null
                 && projectAdmission.followed(route.workspaceId(), route.connectionId(), projectId)
-                && monitors.monitorsPath(route.workspaceId(), route.connectionId(), path)
-                && repositoryRepository
-                        .findByNameWithOwnerAndProviderId(path, route.providerId())
+                && connected
+                        .findByWorkspaceIdAndConnectionIdAndPathWithNamespaceIgnoreCase(
+                                route.workspaceId(), route.connectionId(), path)
+                        .isPresent()
+                && projects.findByProviderIdAndPathWithNamespace(route.providerId(), path)
                         .filter(known -> Objects.equals(projectId, known.getNativeId()))
                         .isPresent());
         if (Boolean.TRUE.equals(monitoredKnown)) {
@@ -247,13 +235,13 @@ public class GitLabRouteWrites {
                                 serverUrl,
                                 () -> {
                                     if (!attempt.claim("gitlab.route.discover." + extractId(reported))) {
-                                        return repositoryRepository
-                                                .findByNativeIdAndProviderId(extractId(reported), route.providerId())
+                                        return projects.findByProviderIdAndNativeId(
+                                                        route.providerId(), extractId(reported))
                                                 .isPresent();
                                     }
-                                    Optional<Repository> stored = projectSyncService.persistProject(
+                                    Optional<Project> stored = projectSyncService.persistProject(
                                             reported, route.providerId(), metadata.forRepository(extractId(reported)));
-                                    stored.ifPresent(repository -> monitorIfAllowed(route, repository));
+                                    stored.ifPresent(found -> monitorIfAllowed(route, found));
                                     return stored.isPresent();
                                 })
                         .orElse(false));
@@ -293,14 +281,13 @@ public class GitLabRouteWrites {
                 return false;
             }
             if (!attempt.claim("gitlab.route.project." + nativeId)) {
-                return repositoryRepository
-                        .findByNativeIdAndProviderId(nativeId, route.providerId())
-                        .filter(repository -> route.contains(repository.getNameWithOwner()))
+                return projects.findByProviderIdAndNativeId(route.providerId(), nativeId)
+                        .filter(project -> route.contains(project.getPathWithNamespace()))
                         .isPresent();
             }
             // The shared row may already carry another workspace's view of the move, so this workspace's monitor is
             // found by the project's id, not by the row's current path.
-            Repository stored = inside
+            Project stored = inside
                     ? projectAdmission
                             .discover(
                                     read,
@@ -361,9 +348,8 @@ public class GitLabRouteWrites {
             EventSteps attempt) {
         long nativeId = metadata.repositoryNativeId();
         var project = destroy && metadata.syncTargetId() != null && metadata.credential() != null
-                ? repositoryRepository
-                        .findByNativeIdAndProviderId(nativeId, route.providerId())
-                        .flatMap(repository -> projectAdmission.capture(read, repository))
+                ? projects.findByProviderIdAndNativeId(route.providerId(), nativeId)
+                        .flatMap(stored -> projectAdmission.capture(read, stored))
                         .filter(captured -> Objects.equals(metadata.syncTargetId(), captured.monitorId()))
                         .orElse(null)
                 : null;
@@ -425,9 +411,8 @@ public class GitLabRouteWrites {
 
     /** The stored repository of the project, locked for {@link #removeProject}. */
     private Optional<Long> lockForRemoval(AdmittedRoute route, long nativeId) {
-        Optional<Long> repositoryId = repositoryRepository
-                .findByNativeIdAndProviderId(nativeId, route.providerId())
-                .map(Repository::getId);
+        Optional<Long> repositoryId = projects.findByProviderIdAndNativeId(route.providerId(), nativeId)
+                .map(Project::getId);
         repositoryId.ifPresent(id -> unusedRepositories.lockForRemoval(List.of(id)));
         return repositoryId;
     }
@@ -444,8 +429,10 @@ public class GitLabRouteWrites {
             long nativeId,
             Optional<Long> lockedRepositoryId,
             boolean deleted) {
-        List<Long> removed = ownMonitors(route, nativeId).stream()
-                .map(RepositoryToMonitor::getId)
+        List<Long> removed = connected
+                .findByWorkspaceIdAndConnectionIdAndNativeId(route.workspaceId(), route.connectionId(), nativeId)
+                .map(ConnectedProject::getId)
+                .stream()
                 .filter(id -> read.originalMonitors().values().stream().anyMatch(ids -> ids.contains(id)))
                 .toList();
         if (removed.isEmpty() && !deleted) return;

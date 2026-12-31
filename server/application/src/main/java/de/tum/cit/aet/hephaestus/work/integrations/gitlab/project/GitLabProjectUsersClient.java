@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.work.integrations.gitlab.repository.collaborator;
+package de.tum.cit.aet.hephaestus.work.integrations.gitlab.project;
 
 import static de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabSyncConstants.MAX_PAGINATION_PAGES;
 

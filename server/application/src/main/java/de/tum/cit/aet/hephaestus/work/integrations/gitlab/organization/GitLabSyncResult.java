@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.integrations.gitlab.organization;
 
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
 import java.util.Collections;
 import java.util.List;
 
@@ -21,7 +21,7 @@ import java.util.List;
  */
 public record GitLabSyncResult(
         Status status,
-        List<Repository> synced,
+        List<Project> synced,
         int pagesCompleted,
         int projectsSkipped,
         int projectsRedacted,
@@ -39,7 +39,7 @@ public record GitLabSyncResult(
 
     /** Successful sync with no errors. */
     public static GitLabSyncResult completed(
-            List<Repository> synced, int pagesCompleted, int projectsRedacted, int projectsReconciled) {
+            List<Project> synced, int pagesCompleted, int projectsRedacted, int projectsReconciled) {
         return new GitLabSyncResult(
                 Status.COMPLETED,
                 Collections.unmodifiableList(synced),
@@ -51,7 +51,7 @@ public record GitLabSyncResult(
 
     /** Sync finished but some projects or pages had errors. */
     public static GitLabSyncResult withErrors(
-            List<Repository> synced,
+            List<Project> synced,
             int pagesCompleted,
             int projectsSkipped,
             int projectsRedacted,
@@ -67,7 +67,7 @@ public record GitLabSyncResult(
 
     /** Sync aborted (returns whatever was synced before the abort). */
     public static GitLabSyncResult aborted(
-            Status status, List<Repository> syncedSoFar, int pagesCompleted, int projectsSkipped) {
+            Status status, List<Project> syncedSoFar, int pagesCompleted, int projectsSkipped) {
         return new GitLabSyncResult(
                 status, Collections.unmodifiableList(syncedSoFar), pagesCompleted, projectsSkipped, 0, 0);
     }

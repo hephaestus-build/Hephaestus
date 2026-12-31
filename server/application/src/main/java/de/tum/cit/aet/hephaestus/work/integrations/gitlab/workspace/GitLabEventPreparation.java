@@ -13,10 +13,10 @@ import de.tum.cit.aet.hephaestus.platform.provider.ParsedPayload;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabUserLookup;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.graphql.GitLabDescendantGroupResponse;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.graphql.GitLabGroupMemberResponse;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ProjectRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.team.GitLabTeamSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.user.GitLabUserService;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.sync.WorkReadTarget;
 import java.util.ArrayList;
 import java.util.List;
@@ -86,7 +86,7 @@ public class GitLabEventPreparation {
     private final ActiveConnections sources;
 
     private final IdentityProviderLookup identityProviders;
-    private final RepositoryRepository repositoryRepository;
+    private final ProjectRepository projects;
     private final GitLabTeamSyncService teamSyncService;
     private final GitLabUserService userService;
     private final TransactionTemplate transaction;
@@ -97,7 +97,7 @@ public class GitLabEventPreparation {
             EventConnections eventConnections,
             ActiveConnections sources,
             IdentityProviderLookup identityProviders,
-            RepositoryRepository repositoryRepository,
+            ProjectRepository projects,
             GitLabTeamSyncService teamSyncService,
             GitLabUserService userService,
             PlatformTransactionManager transactionManager,
@@ -107,7 +107,7 @@ public class GitLabEventPreparation {
         this.sources = sources;
 
         this.identityProviders = identityProviders;
-        this.repositoryRepository = repositoryRepository;
+        this.projects = projects;
         this.teamSyncService = teamSyncService;
         this.userService = userService;
         this.transaction = new TransactionTemplate(transactionManager);
@@ -215,12 +215,12 @@ public class GitLabEventPreparation {
         Long projectId = number(payload.path("project"), "id");
         if (projectId == null) projectId = number(payload, "project_id");
         String projectPath = text(payload.path("project"), "path_with_namespace");
-        var repository = projectId != null
-                ? repositoryRepository.findByNativeIdAndProviderId(projectId, route.providerId())
+        var project = projectId != null
+                ? projects.findByProviderIdAndNativeId(route.providerId(), projectId)
                 : projectPath != null
-                        ? repositoryRepository.findByNameWithOwnerAndProviderId(projectPath, route.providerId())
-                        : Optional.<Repository>empty();
-        var projectRead = repository
+                        ? projects.findByProviderIdAndPathWithNamespace(route.providerId(), projectPath)
+                        : Optional.<Project>empty();
+        var projectRead = project
                 .flatMap(stored -> projectAdmission.capture(read, stored))
                 .orElse(null);
         if ((projectId != null || projectPath != null) && projectRead == null) return null;

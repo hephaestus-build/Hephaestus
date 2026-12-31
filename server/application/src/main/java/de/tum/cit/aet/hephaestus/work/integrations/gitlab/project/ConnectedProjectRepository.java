@@ -35,6 +35,14 @@ public interface ConnectedProjectRepository extends JpaRepository<ConnectedProje
             @Param("connectionId") long connectionId,
             @Param("projectId") long projectId);
 
+    /** The stored projects that this connection covers at the path that GitLab reported last. */
+    @Query("""
+            SELECT p FROM ConnectedProject c JOIN Project p ON p.providerId = c.providerId AND p.nativeId = c.nativeId
+                AND p.pathWithNamespace = c.pathWithNamespace
+            WHERE c.workspaceId = :workspaceId AND c.connectionId = :connectionId ORDER BY p.pathWithNamespace
+            """)
+    List<Project> findProjects(@Param("workspaceId") long workspaceId, @Param("connectionId") long connectionId);
+
     boolean existsByWorkspaceIdAndConnectionIdAndNativeId(long workspaceId, long connectionId, long nativeId);
 
     Optional<ConnectedProject> findByWorkspaceIdAndConnectionIdAndPathWithNamespaceIgnoreCase(
@@ -107,6 +115,16 @@ public interface ConnectedProjectRepository extends JpaRepository<ConnectedProje
             WHERE m.workspace_id = :workspaceId
             """)
     List<CoveredRow> findCovered(@Param("workspaceId") long workspaceId);
+
+    /** The workspaces with a proof that this project is public, in id order. */
+    @WorkspaceAgnostic("One provider-wide observation can end the public access of several workspaces")
+    @NativeQuery("""
+            SELECT DISTINCT m.workspace_id FROM gitlab.connected_project m
+            JOIN gitlab.project_proof proof ON proof.monitor_id = m.id AND proof.connection_id IS NOT NULL
+            WHERE m.provider_id = :providerId AND m.native_id = :nativeId AND proof.public_observation_at IS NOT NULL
+            ORDER BY m.workspace_id
+            """)
+    List<Long> findWorkspaceIdsWithPublicProof(@Param("providerId") long providerId, @Param("nativeId") long nativeId);
 
     /** Also through a connection that ended. */
     @WorkspaceAgnostic("An instance-wide exclusion finds the workspaces to ask again, each under its own lock")

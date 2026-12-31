@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabProjectAdmission.ProjectRead;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ProjectObservationStore;
 import de.tum.cit.aet.hephaestus.work.spi.SyncCursorKind;
 import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider.RecentWindow;
@@ -23,7 +23,7 @@ public class GitLabReadProgress {
     private final SyncTargetProvider targets;
     private final OwnerScope owners;
     private final GitLabItemRetryRepository retries;
-    private final RepositoryObservationStore observations;
+    private final ProjectObservationStore observations;
 
     /** A page checkpoint must use the same clock as the job that resumes it. */
     public Instant databaseTime() {

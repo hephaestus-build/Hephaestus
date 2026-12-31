@@ -14,11 +14,12 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabGraphQlRe
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.graphql.GitLabGroupResponse;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.graphql.GitLabPageInfo;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.graphql.GitLabProjectResponse;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.repository.GitLabProjectProcessor;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.group.Groups;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Projects;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabOrganizationLinkService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRunLostException;
 import java.util.Collections;
 import java.util.HashSet;
@@ -42,7 +43,7 @@ import org.springframework.stereotype.Service;
  * This service:
  * <ul>
  *   <li>Fetches all projects in a group via paginated {@code GetGroupProjects} query</li>
- *   <li>Delegates each project to {@link GitLabProjectProcessor} for entity mapping</li>
+ *   <li>Stores each project through {@link Projects}</li>
  * </ul>
  * <p>
  * Rate limit awareness is handled by checking the rate limit tracker between pagination
@@ -58,8 +59,8 @@ public class GitLabGroupSyncService {
 
     private final GitLabGraphQlClientProvider graphQlClientProvider;
     private final GitLabGraphQlResponseHandler responseHandler;
-    private final GitLabGroupProcessor groupProcessor;
-    private final GitLabProjectProcessor projectProcessor;
+    private final Groups groups;
+    private final Projects projects;
     private final GitLabSyncProperties gitLabProperties;
     private final IdentityProviderLookup identityProviders;
     private final GitLabProjectAdmission admission;
@@ -68,16 +69,16 @@ public class GitLabGroupSyncService {
     public GitLabGroupSyncService(
             GitLabGraphQlClientProvider graphQlClientProvider,
             GitLabGraphQlResponseHandler responseHandler,
-            GitLabGroupProcessor groupProcessor,
-            GitLabProjectProcessor projectProcessor,
+            Groups groups,
+            Projects projects,
             GitLabSyncProperties gitLabProperties,
             IdentityProviderLookup identityProviders,
             GitLabProjectAdmission admission,
             GitLabOrganizationLinkService organizationLinkService) {
         this.graphQlClientProvider = graphQlClientProvider;
         this.responseHandler = responseHandler;
-        this.groupProcessor = groupProcessor;
-        this.projectProcessor = projectProcessor;
+        this.groups = groups;
+        this.projects = projects;
         this.gitLabProperties = gitLabProperties;
         this.identityProviders = identityProviders;
         this.admission = admission;
@@ -87,9 +88,7 @@ public class GitLabGroupSyncService {
     /**
      * Syncs all projects in a GitLab group (including subgroups) using cursor-based pagination.
      * <p>
-     * For each project, the immediate parent group is resolved and persisted as an Organization.
-     * Subgroup projects are included automatically — each project's {@code group} field provides
-     * the immediate parent, which is upserted independently of the top-level group.
+     * Each project is stored after the group that holds it, which can be a subgroup.
      * <p>
      * Rate limits are tracked between pages and page size adapts to remaining budget.
      * Individual project failures do not abort the sync — they are counted in the result.
@@ -97,7 +96,7 @@ public class GitLabGroupSyncService {
      * @param scopeId       the workspace/scope ID for authentication
      * @param groupFullPath the full path of the group
      * @param serverUrl     workspace's GitLab base URL; null or blank aborts the sync
-     * @return structured result with synced repositories, page counts, and error counts
+     * @return structured result with the stored projects, page counts, and error counts
      */
     // Note: intentionally NOT @Transactional — this is an orchestrator that makes multiple
     // API calls with throttle delays between pages. Each project upsert and the group sync
@@ -115,11 +114,10 @@ public class GitLabGroupSyncService {
         }
         String safeGroupPath = sanitizeForLog(groupFullPath);
 
-        // Top-level organization is extracted from the first page response (group fields are
-        // inlined in GetGroupProjects query), eliminating a separate API call.
-        Long topLevelOrganization = null;
+        // The first page also names the group itself.
+        Long rootGroupId = null;
 
-        var syncedRepositories = new LinkedHashMap<Long, Repository>();
+        var syncedProjects = new LinkedHashMap<Long, Project>();
         String cursor = null;
         String previousCursor = null;
         int pageCount = 0;
@@ -150,7 +148,7 @@ public class GitLabGroupSyncService {
                     log.warn("Interrupted while waiting for rate limit reset: scopeId={}", scopeId);
                     return GitLabSyncResult.aborted(
                             GitLabSyncResult.Status.ABORTED_RATE_LIMIT,
-                            List.copyOf(syncedRepositories.values()),
+                            List.copyOf(syncedProjects.values()),
                             pageCount,
                             projectsSkipped);
                 }
@@ -196,12 +194,15 @@ public class GitLabGroupSyncService {
 
                     GitLabGroupResponse groupData =
                             Objects.requireNonNull(response).field("group").toEntity(GitLabGroupResponse.class);
-                    if (groupData != null) {
-                        topLevelOrganization = admission
-                                .writeGroup(pageRead, () -> groupProcessor.processId(groupData, providerId))
+                    var seen = Groups.Seen.of(groupData);
+                    if (seen != null) {
+                        rootGroupId = admission
+                                .writeGroup(
+                                        pageRead,
+                                        () -> groups.store(providerId, seen).getId())
                                 .orElse(null);
                     }
-                    if (topLevelOrganization == null) {
+                    if (rootGroupId == null) {
                         log.warn(
                                 "Failed to resolve group on first page, aborting sync: scopeId={}, groupPath={}",
                                 scopeId,
@@ -210,37 +211,33 @@ public class GitLabGroupSyncService {
                         break;
                     }
                     log.info(
-                            "Synced group: scopeId={}, orgId={}, groupPath={}",
+                            "Synced group: scopeId={}, groupId={}, groupPath={}",
                             scopeId,
-                            topLevelOrganization,
+                            rootGroupId,
                             safeGroupPath);
                 }
 
                 // Parse project nodes — each project may belong to a different subgroup
-                List<GitLabProjectResponse> projects = Objects.requireNonNull(response)
+                List<GitLabProjectResponse> listed = Objects.requireNonNull(response)
                         .field("group.projects.nodes")
                         .toEntityList(GitLabProjectResponse.class);
 
-                for (GitLabProjectResponse project : projects) {
+                for (GitLabProjectResponse project : listed) {
                     if (project == null) {
                         projectsRedacted++;
                         continue;
                     }
                     try {
-                        Long root = Objects.requireNonNull(topLevelOrganization);
                         long nativeId = extractEntityId(project.id());
                         listedNativeIds.add(nativeId);
                         var applied = admission.discover(
-                                pageRead, nativeId, Objects.requireNonNull(project.fullPath()), serverUrl, () -> {
-                                    Long projectOrg = resolveProjectOrganization(project, root, providerId);
-                                    return Optional.ofNullable(projectProcessor.processGraphQlResponse(
-                                            project, projectOrg, providerId, metadata.forRepository(nativeId)));
-                                });
+                                pageRead, nativeId, Objects.requireNonNull(project.fullPath()), serverUrl, () -> Optional.ofNullable(projects.storeListed(
+                                        project, providerId, null, metadata.forRepository(nativeId))));
                         if (applied.isPresent()) {
                             if (applied.get().isPresent()) {
                                 var stored = applied.get().get();
-                                if (stored.applied() && stored.repository() != null) {
-                                    syncedRepositories.put(nativeId, stored.repository());
+                                if (stored.applied() && stored.project() != null) {
+                                    syncedProjects.put(nativeId, stored.project());
                                 }
                             } else {
                                 projectsSkipped++;
@@ -305,7 +302,7 @@ public class GitLabGroupSyncService {
                                 + "Consider reducing GROUP_PROJECTS_PAGE_SIZE.",
                         projectsRedacted,
                         safeGroupPath,
-                        syncedRepositories.size(),
+                        syncedProjects.size(),
                         projectsRedacted,
                         reportedTotalCount);
             }
@@ -317,28 +314,28 @@ public class GitLabGroupSyncService {
                         MAX_PAGINATION_PAGES,
                         scopeId,
                         safeGroupPath,
-                        syncedRepositories.size());
+                        syncedProjects.size());
                 return GitLabSyncResult.aborted(
                         GitLabSyncResult.Status.ABORTED_ERROR,
-                        List.copyOf(syncedRepositories.values()),
+                        List.copyOf(syncedProjects.values()),
                         totalPages,
                         projectsSkipped);
             }
 
             int projectsReconciled = 0;
             boolean directProjectsListed = true;
-            if (!hadApiFailure && topLevelOrganization != null) {
-                int recursivelySynced = syncedRepositories.size();
+            if (!hadApiFailure && rootGroupId != null) {
+                int recursivelySynced = syncedProjects.size();
                 directProjectsListed = reconcileDirectProjects(
                         scopeId,
                         groupFullPath,
                         groupId,
-                        topLevelOrganization,
+                        rootGroupId,
                         serverUrl,
                         read,
-                        syncedRepositories,
+                        syncedProjects,
                         listedNativeIds);
-                projectsReconciled = syncedRepositories.size() - recursivelySynced;
+                projectsReconciled = syncedProjects.size() - recursivelySynced;
             }
 
             // Fewer projects than GitLab counted means some were never listed: the result is incomplete.
@@ -348,7 +345,7 @@ public class GitLabGroupSyncService {
                         "Project connection overflow detected: groupPath={}, synced={}, skipped={}, redacted={}, "
                                 + "reportedCount={}. Some projects were not fetched.",
                         safeGroupPath,
-                        syncedRepositories.size(),
+                        syncedProjects.size(),
                         projectsSkipped,
                         projectsRedacted,
                         reportedTotalCount);
@@ -359,13 +356,13 @@ public class GitLabGroupSyncService {
                             + "reconciled={}, pages={}",
                     scopeId,
                     safeGroupPath,
-                    syncedRepositories.size(),
+                    syncedProjects.size(),
                     projectsSkipped,
                     projectsRedacted,
                     projectsReconciled,
                     totalPages);
 
-            var synced = List.copyOf(syncedRepositories.values());
+            var synced = List.copyOf(syncedProjects.values());
             // API failure during pagination → report as aborted, not completed
             if (hadApiFailure) {
                 return GitLabSyncResult.aborted(
@@ -382,7 +379,7 @@ public class GitLabGroupSyncService {
             log.warn("Interrupted during group project sync: scopeId={}, groupPath={}", scopeId, safeGroupPath);
             return GitLabSyncResult.aborted(
                     GitLabSyncResult.Status.ABORTED_ERROR,
-                    List.copyOf(syncedRepositories.values()),
+                    List.copyOf(syncedProjects.values()),
                     pageCount,
                     projectsSkipped);
         } catch (SyncRunLostException lost) {
@@ -392,11 +389,11 @@ public class GitLabGroupSyncService {
                     "Failed to sync group projects: scopeId={}, groupPath={}, syncedSoFar={}",
                     scopeId,
                     safeGroupPath,
-                    syncedRepositories.size(),
+                    syncedProjects.size(),
                     e);
             return GitLabSyncResult.aborted(
                     GitLabSyncResult.Status.ABORTED_ERROR,
-                    List.copyOf(syncedRepositories.values()),
+                    List.copyOf(syncedProjects.values()),
                     pageCount,
                     projectsSkipped);
         }
@@ -407,16 +404,16 @@ public class GitLabGroupSyncService {
      * Each observation reaches the metadata writer with the snapshot taken for its page.
      *
      * @return whether every direct project was listed and processed; the projects recovered before
-     *     an incomplete pass stay in {@code syncedRepositories}
+     *     an incomplete pass stay in {@code syncedProjects}
      */
     private boolean reconcileDirectProjects(
             Long scopeId,
             String groupFullPath,
             long groupId,
-            Long topLevelOrganization,
+            Long rootGroupId,
             String serverUrl,
             GitLabProjectAdmission.ConnectionRead read,
-            Map<Long, Repository> syncedRepositories,
+            Map<Long, Project> syncedProjects,
             Set<Long> listedNativeIds) {
         String safeGroupPath = sanitizeForLog(groupFullPath);
         boolean listedToEnd = false;
@@ -459,11 +456,11 @@ public class GitLabGroupSyncService {
                     break;
                 }
 
-                List<GitLabProjectResponse> projects = Objects.requireNonNull(response)
+                List<GitLabProjectResponse> listed = Objects.requireNonNull(response)
                         .field("group.projects.nodes")
                         .toEntityList(GitLabProjectResponse.class);
 
-                for (GitLabProjectResponse project : projects) {
+                for (GitLabProjectResponse project : listed) {
                     if (project == null || project.id() == null) {
                         projectMissed = true;
                         continue;
@@ -476,16 +473,14 @@ public class GitLabGroupSyncService {
                                 nativeId,
                                 Objects.requireNonNull(project.fullPath()),
                                 serverUrl,
-                                () -> Optional.ofNullable(projectProcessor.processGraphQlResponse(
-                                        project,
-                                        topLevelOrganization,
-                                        read.providerId(),
+                                () -> Optional.ofNullable(projects.storeListed(
+ project, read.providerId(), rootGroupId,
                                         metadata.forRepository(nativeId))));
                         if (applied.isPresent()) {
                             if (applied.get().isPresent()) {
                                 var stored = applied.get().get();
-                                if (stored.applied() && stored.repository() != null) {
-                                    syncedRepositories.put(nativeId, stored.repository());
+                                if (stored.applied() && stored.project() != null) {
+                                    syncedProjects.put(nativeId, stored.project());
                                 }
                             } else {
                                 projectMissed = true;
@@ -546,23 +541,5 @@ public class GitLabGroupSyncService {
         }
 
         return listedToEnd && !projectMissed;
-    }
-
-    /**
-     * Resolves the Organization for a project.
-     * <p>
-     * If the project has an inline {@code group} field (from GetGroupProjects with subgroups),
-     * that group is upserted as the project's organization. Otherwise, the top-level group
-     * is used as fallback. This correctly handles nested group hierarchies like
-     * {@code org/team/subteam/project}.
-     */
-    private Long resolveProjectOrganization(GitLabProjectResponse project, Long topLevelOrganization, Long providerId) {
-        if (project.group() != null) {
-            Long subOrg = groupProcessor.processId(project.group(), providerId);
-            if (subOrg != null) {
-                return subOrg;
-            }
-        }
-        return topLevelOrganization;
     }
 }

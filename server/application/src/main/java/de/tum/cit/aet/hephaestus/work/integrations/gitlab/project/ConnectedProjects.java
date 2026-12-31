@@ -22,7 +22,7 @@ import org.springframework.transaction.annotation.Transactional;
 /** The projects that workspaces take from GitLab, as other code asks for them. */
 @Component
 @RequiredArgsConstructor
-class ConnectedProjects implements ToolRepositories {
+public class ConnectedProjects implements ToolRepositories {
     private final ConnectedProjectRepository connected;
     private final RepositorySourceLocks locks;
     private final IdentityProviderLookup providers;

@@ -6,13 +6,13 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.commit.GitLabCommitMergeRequestLinker;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ProjectRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.repository.dto.GitLabPushEventDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabEventHandling;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabEventPreparation;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabRouteWrites;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager;
 import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider;
 import java.time.OffsetDateTime;
@@ -30,7 +30,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 /**
  * Handles GitLab push webhook events.
  * <p>
- * On each push event, upserts the project as a {@link Repository}
+ * On each push event, upserts the project as a {@link Project}
  * using the embedded project metadata from the webhook payload. This ensures the repository
  * entity exists before any commit processing.
  * <p>
@@ -48,7 +48,7 @@ public class GitLabPushEventHandler extends GitLabEventHandling<GitLabPushEventD
 
     private static final Logger log = LoggerFactory.getLogger(GitLabPushEventHandler.class);
 
-    private final RepositoryRepository repositoryRepository;
+    private final ProjectRepository projects;
     private final GitRepositoryManager gitRepositoryManager;
     private final SyncTargetProvider syncTargetProvider;
     private final GitLabCommitMergeRequestLinker commitMergeRequestLinker;
@@ -59,7 +59,7 @@ public class GitLabPushEventHandler extends GitLabEventHandling<GitLabPushEventD
     private final GitLabProjectAdmission admission;
 
     GitLabPushEventHandler(
-            RepositoryRepository repositoryRepository,
+            ProjectRepository projects,
             GitRepositoryManager gitRepositoryManager,
             SyncTargetProvider syncTargetProvider,
             GitLabCommitMergeRequestLinker commitMergeRequestLinker,
@@ -67,7 +67,7 @@ public class GitLabPushEventHandler extends GitLabEventHandling<GitLabPushEventD
             GitLabPushCommits pushCommits,
             TransactionTemplate transactionTemplate,
             GitLabProjectAdmission admission) {
-        this.repositoryRepository = repositoryRepository;
+        this.projects = projects;
         this.gitRepositoryManager = gitRepositoryManager;
         this.syncTargetProvider = syncTargetProvider;
         this.commitMergeRequestLinker = commitMergeRequestLinker;
@@ -126,19 +126,18 @@ public class GitLabPushEventHandler extends GitLabEventHandling<GitLabPushEventD
         // Admission already stored the project as GitLab reports it; the payload's copy of its metadata is not written
         // over that.
         GitLabEventPreparation.AdmittedRoute admitted = route.get();
-        var preparedPush = transactions.execute(status -> repositoryRepository
-                .findByNameWithOwnerAndProviderId(projectPath, admitted.providerId())
-                .filter(stored -> routeWrites.admitRepository(admitted, stored))
-                .flatMap(stored -> repositoryRepository.findByIdWithOrganization(stored.getId()))
+        var preparedPush = transactions.execute(status -> projects.findByProviderIdAndPathWithNamespace(
+                        admitted.providerId(), projectPath)
+                .filter(stored -> routeWrites.admitProject(admitted, stored))
                 .flatMap(stored ->
                         admission.capture(admitted.workspaceId(), stored).map(read -> new PreparedPush(stored, read)))
                 .orElse(null));
 
         if (preparedPush != null) {
-            Repository repository = preparedPush.repository();
+            Project project = preparedPush.project();
             GitLabProjectAdmission.ProjectRead read = preparedPush.read();
             log.debug(
-                    "Upserted project from push event: projectPath={}, repoId={}", safeProjectPath, repository.getId());
+                    "Upserted project from push event: projectPath={}, repoId={}", safeProjectPath, project.getId());
 
             if (event.isBranchDeletion()) return;
 
@@ -151,34 +150,34 @@ public class GitLabPushEventHandler extends GitLabEventHandling<GitLabPushEventD
                 boolean scopeActive = syncTargetProvider.isScopeActiveForSync(scopeId, IntegrationKind.GITLAB);
 
                 if (scopeActive) {
-                    pushCommits.processCommitsViaLocalGit(event, repository, scopeId, read, attempt);
+                    pushCommits.processCommitsViaLocalGit(event, project, scopeId, read, attempt);
                 } else {
                     log.debug("Skipped local git: reason=scopeNotActive, scopeId={}", scopeId);
-                    pushCommits.processCommitsViaWebhook(event, repository, false, read, attempt);
+                    pushCommits.processCommitsViaWebhook(event, project, false, read, attempt);
                 }
             } else {
-                if (gitRepositoryManager.isEnabled()) pushCommits.fetchForNonDefaultBranch(event, repository, read);
-                pushCommits.processCommitsViaWebhook(event, repository, false, read, attempt);
+                if (gitRepositoryManager.isEnabled()) pushCommits.fetchForNonDefaultBranch(event, project, read);
+                pushCommits.processCommitsViaWebhook(event, project, false, read, attempt);
             }
 
-            linkCommitsToMergeRequests(scopeId, repository, read);
+            linkCommitsToMergeRequests(scopeId, project, read);
         } else {
             log.warn("Failed to upsert project from push event: projectPath={}", safeProjectPath);
         }
     }
 
     /** One GraphQL round trip links every MR updated in the push window, rather than one call per commit. */
-    private record PreparedPush(Repository repository, GitLabProjectAdmission.ProjectRead read) {}
+    private record PreparedPush(Project project, GitLabProjectAdmission.ProjectRead read) {}
 
     private void linkCommitsToMergeRequests(
-            long scopeId, Repository repository, GitLabProjectAdmission.ProjectRead read) {
+            long scopeId, Project project, GitLabProjectAdmission.ProjectRead read) {
         try {
             commitMergeRequestLinker.linkCommits(
-                    scopeId, repository, OffsetDateTime.now(ZoneOffset.UTC).minusHours(1), read);
+                    scopeId, project, OffsetDateTime.now(ZoneOffset.UTC).minusHours(1), read);
         } catch (DataAccessException | TransactionException e) {
             log.debug(
                     "Push-time commit→MR link failed: repoId={}, error={}",
-                    repository.getId(),
+                    project.getId(),
                     e.getClass().getSimpleName());
         }
     }

@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.connections.integrations.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabReadTarget;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitAuthorResolver;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitContributor;
@@ -13,9 +14,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitContributorReposit
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitObservation;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.DataSource;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
-import de.tum.cit.aet.hephaestus.work.scm.events.RepositoryRef;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventPayload;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
@@ -84,34 +83,34 @@ public class GitLabCommitSyncService {
      * Syncs commits for a repository from the GitLab REST API.
      *
      * @param scopeId    the workspace scope ID
-     * @param repository the repository to sync commits for
+     * @param project    the repository to sync commits for
      * @param since      optional lower bound for incremental sync (ISO 8601)
      * @return sync result with count of commits processed
      */
-    public SyncResult syncCommitsForRepository(Long scopeId, Repository repository, @Nullable OffsetDateTime since) {
+    public SyncResult syncCommitsForRepository(Long scopeId, Project project, @Nullable OffsetDateTime since) {
         return admission
-                .capture(scopeId, repository)
-                .map(read -> syncCommitsForRepository(scopeId, repository, since, read))
+                .capture(scopeId, project)
+                .map(read -> syncCommitsForRepository(scopeId, project, since, read))
                 .orElseGet(() -> SyncResult.completed(0));
     }
 
     public SyncResult syncCommitsForRepository(
             Long scopeId,
-            Repository repository,
+            Project project,
             @Nullable OffsetDateTime since,
             GitLabProjectAdmission.ProjectRead read) {
-        String projectPath = repository.getNameWithOwner();
+        String projectPath = project.getPathWithNamespace();
         String safeProjectPath = Objects.requireNonNullElse(sanitizeForLog(projectPath), "<unknown>");
-        String branch = repository.getDefaultBranch();
+        String branch = project.getDefaultBranch();
 
         if (branch == null || branch.isBlank()) {
             log.debug("No default branch, skipping commit sync: project={}", safeProjectPath);
             return SyncResult.completed(0);
         }
 
-        Long providerId = Objects.requireNonNull(repository.getProviderId());
+        Long providerId = Objects.requireNonNull(project.getProviderId());
         var access = GitLabReadTarget.access(gitlab, scopeId);
-        long nativeId = repository.getNativeId();
+        long nativeId = project.getNativeId();
 
         int totalSynced = 0;
         int page = 1;
@@ -130,7 +129,7 @@ public class GitLabCommitSyncService {
 
                 for (Map<String, Object> commitData : commits) {
                     if (!admission.runWrite(
-                            pageRead, () -> processCommit(commitData, repository, providerId, scopeId))) {
+                            pageRead, () -> processCommit(commitData, project, providerId, scopeId))) {
                         return SyncResult.abortedError(totalSynced);
                     }
                     totalSynced++;
@@ -181,7 +180,7 @@ public class GitLabCommitSyncService {
                 .getBody();
     }
 
-    private void processCommit(Map<String, Object> commitData, Repository repository, Long providerId, Long scopeId) {
+    private void processCommit(Map<String, Object> commitData, Project project, Long providerId, Long scopeId) {
         String sha = (String) commitData.get("id");
         String message = (String) commitData.get("message");
         String webUrl = (String) commitData.get("web_url");
@@ -194,7 +193,7 @@ public class GitLabCommitSyncService {
 
         if (sha == null) return;
 
-        boolean isNew = !commitRepository.existsByShaAndRepositoryId(sha, repository.getId());
+        boolean isNew = !commitRepository.existsByShaAndRepositoryId(sha, project.getId());
 
         String headline = extractHeadline(message);
         String body = extractBody(message);
@@ -207,7 +206,7 @@ public class GitLabCommitSyncService {
 
         // The REST list supplies email addresses but no account IDs or statistics.
         var observation = new CommitObservation(
-                repository.getId(),
+                project.getId(),
                 sha,
                 headline,
                 body,
@@ -237,14 +236,14 @@ public class GitLabCommitSyncService {
             }
         }
         if (parentCount != null) {
-            commitRepository.updateParentMetadataBySha(repository.getId(), sha, parentCount, parentShas);
+            commitRepository.updateParentMetadataBySha(project.getId(), sha, parentCount, parentShas);
         }
 
         // Upsert primary author contributor
         if (authorEmail != null) {
             contributorRepository.upsertContributor(
                     commitRepository
-                            .findByShaAndRepositoryId(sha, repository.getId())
+                            .findByShaAndRepositoryId(sha, project.getId())
                             .map(c -> c.getId())
                             .orElseThrow(),
                     authorId,
@@ -258,7 +257,7 @@ public class GitLabCommitSyncService {
         if (committerEmail != null && !committerEmail.equals(authorEmail)) {
             contributorRepository.upsertContributor(
                     commitRepository
-                            .findByShaAndRepositoryId(sha, repository.getId())
+                            .findByShaAndRepositoryId(sha, project.getId())
                             .map(c -> c.getId())
                             .orElseThrow(),
                     committerId,
@@ -270,13 +269,13 @@ public class GitLabCommitSyncService {
 
         // Publish CommitCreated event for newly created commits
         if (isNew) {
-            commitRepository.findByShaAndRepositoryId(sha, repository.getId()).ifPresent(commit -> {
+            commitRepository.findByShaAndRepositoryId(sha, project.getId()).ifPresent(commit -> {
                 ScmEventPayload.CommitData commitPayload = ScmEventPayload.CommitData.from(commit);
                 EventContext context = new EventContext(
                         UUID.randomUUID(),
                         Instant.now(),
                         scopeId,
-                        Objects.requireNonNull(RepositoryRef.from(repository)),
+                        project.ref(),
                         DataSource.REST_SYNC,
                         null,
                         UUID.randomUUID().toString(),

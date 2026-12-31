@@ -6,7 +6,6 @@ import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.DataSource;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
 import de.tum.cit.aet.hephaestus.work.scm.events.RepositoryRef;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
@@ -90,7 +89,7 @@ public class CommitDetailsPersister {
     }
 
     /** @throws ConnectionEndedException when the origin's connection ended, so no commit of the walk is stored any more */
-    public Outcome persist(CommitDetails details, Repository repository, Origin origin, EventSteps attempt) {
+    public Outcome persist(CommitDetails details, RepositoryRef repository, Origin origin, EventSteps attempt) {
         SourceGrant grant = origin.grant();
         try {
             return Objects.requireNonNull(
@@ -101,14 +100,14 @@ public class CommitDetailsPersister {
             log.warn(
                     "Commit capture failed: sha={}, repoId={}, cause={}",
                     details.sha(),
-                    repository.getId(),
+                    repository.id(),
                     e.getClass().getSimpleName());
             return Outcome.FAILED;
         }
     }
 
-    private Outcome capture(CommitDetails details, Repository repository, Origin origin, EventSteps attempt) {
-        Long repositoryId = repository.getId();
+    private Outcome capture(CommitDetails details, RepositoryRef repository, Origin origin, EventSteps attempt) {
+        Long repositoryId = repository.id();
         if (!attempt.claim("commit.details." + repositoryId + "." + details.sha())) return Outcome.ALREADY_CAPTURED;
         Commit existing = commitRepository
                 .findByShaAndRepositoryId(details.sha(), repositoryId)
@@ -158,12 +157,12 @@ public class CommitDetailsPersister {
         return Outcome.CAPTURED;
     }
 
-    private void publishCreated(Commit commit, Repository repository, Origin origin) {
+    private void publishCreated(Commit commit, RepositoryRef repository, Origin origin) {
         EventContext context = new EventContext(
                 UUID.randomUUID(),
                 Instant.now(),
                 origin.scopeId(),
-                RepositoryRef.from(repository),
+                repository,
                 origin.dataSource(),
                 null,
                 UUID.randomUUID().toString(),

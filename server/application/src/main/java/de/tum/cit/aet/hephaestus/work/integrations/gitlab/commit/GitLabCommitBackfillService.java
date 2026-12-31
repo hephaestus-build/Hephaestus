@@ -5,17 +5,17 @@ import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeFo
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitAuthorResolver;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitContributor;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitContributorRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitDetails;
-import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitDetailsPersister;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitDetailsPersister.Outcome;
+import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitDetailsPersister;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.util.CommitUtils;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.DataSource;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryFetchException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryKey;
@@ -89,17 +89,17 @@ public class GitLabCommitBackfillService {
      *     local Git checkout is disabled
      * @throws RepositoryFetchException if GitLab gave no Git objects
      */
-    public SyncResult backfillCommits(Long scopeId, Repository repository) {
+    public SyncResult backfillCommits(Long scopeId, Project project) {
         return admission
-                .capture(scopeId, repository)
-                .map(read -> backfillCommits(scopeId, repository, read))
+                .capture(scopeId, project)
+                .map(read -> backfillCommits(scopeId, project, read))
                 .orElseGet(() -> SyncResult.completed(0));
     }
 
-    public SyncResult backfillCommits(Long scopeId, Repository repository, GitLabProjectAdmission.ProjectRead read) {
+    public SyncResult backfillCommits(Long scopeId, Project project, GitLabProjectAdmission.ProjectRead read) {
         if (syncTargetProvider.getSyncTargetsForScope(scopeId, IntegrationKind.GITLAB).stream()
-                .anyMatch(target -> (target.repositoryNameWithOwner().equals(repository.getNameWithOwner())
-                                || target.nativeId().equals(repository.getNativeId()))
+                .anyMatch(target -> (target.repositoryNameWithOwner().equals(project.getPathWithNamespace())
+                                || target.nativeId().equals(project.getNativeId()))
                         && syncTargetProvider.isRepositoryUnavailable(scopeId, target.id()))) {
             return SyncResult.abortedError(0);
         }
@@ -107,24 +107,24 @@ public class GitLabCommitBackfillService {
             log.warn(
                     "Skipped JGit commit backfill: reason=gitDisabled, repoId={}, repoName={} — caller should fall"
                             + " through to REST commit sync",
-                    repository.getId(),
-                    sanitizeForLog(repository.getNameWithOwner()));
+                    project.getId(),
+                    sanitizeForLog(project.getPathWithNamespace()));
             return SyncResult.abortedError(0);
         }
 
-        Long repoId = repository.getId();
+        Long repoId = project.getId();
         RepositoryKey key = new RepositoryKey(scopeId, repoId);
-        String repoName = sanitizeForLog(repository.getNameWithOwner());
+        String repoName = sanitizeForLog(project.getPathWithNamespace());
         try {
             String serverUrl = repositoryFetch.fetch(
-                    key, repository.getNameWithOwner(), read.connection().connectionId());
+                    key, project.getPathWithNamespace(), read.connection().connectionId());
 
-            Long providerId = repository.getProviderId();
+            Long providerId = project.getProviderId();
             var origin = new CommitDetailsPersister.Origin(
                     scopeId,
                     DataSource.GRAPHQL_SYNC,
                     IdentityProviderType.GITLAB,
-                    sha -> CommitUtils.buildGitLabCommitUrl(serverUrl, repository.getNameWithOwner(), sha),
+                    sha -> CommitUtils.buildGitLabCommitUrl(serverUrl, project.getPathWithNamespace(), sha),
                     email -> authorResolver.resolveByEmail(email, providerId, IdentityProviderType.GITLAB),
                     (commit, details, authorId, committerId) -> {
                         persistParents(repoId, details);
@@ -139,7 +139,7 @@ public class GitLabCommitBackfillService {
                             admission
                                     .write(
                                             read,
-                                            () -> persister.persist(info, repository, origin, EventSteps.untracked()))
+                                            () -> persister.persist(info, project.ref(), origin, EventSteps.untracked()))
                                     .orElse(Outcome.FAILED),
                             1,
                             Integer::sum));

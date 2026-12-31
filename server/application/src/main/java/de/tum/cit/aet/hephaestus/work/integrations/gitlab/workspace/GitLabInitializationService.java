@@ -1,15 +1,15 @@
 package de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.ConnectionStatus;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.organization.GitLabGroupSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.organization.GitLabSyncResult;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.sync.GitLabScopeSync;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.sync.GitLabSyncReports;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmReadTarget;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
 import de.tum.cit.aet.hephaestus.work.spi.SyncPhase;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
@@ -151,7 +151,7 @@ public class GitLabInitializationService {
             }
             GitLabSyncResult discovery =
                     credentialRefused ? null : discoverGroupProjects(workspace, accountLogin, source.serverUrl());
-            List<Repository> syncedRepos = discovery == null ? List.of() : discovery.synced();
+            List<Project> syncedRepos = discovery == null ? List.of() : discovery.synced();
             SyncResult discoveryResult = discovery == null
                     ? SyncResult.abortedError(0)
                     : switch (discovery.status()) {
