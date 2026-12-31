@@ -6,6 +6,7 @@ import static de.tum.cit.aet.hephaestus.reviews.runtime.RuntimeProtocol.text;
 
 import de.tum.cit.aet.hephaestus.aimodels.runtime.RuntimeClient;
 import de.tum.cit.aet.hephaestus.platform.egress.EmergencyStop;
+import de.tum.cit.aet.hephaestus.platform.logging.StructuredLogKeys;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.practices.version.RuntimePackages;
@@ -108,7 +109,7 @@ class RuntimeStarts {
                         review.getRuntimePin()));
             });
         } catch (IllegalArgumentException refused) {
-            fail(workspace, run, "WITHHELD");
+            fail(workspace, run, "WITHHELD", "access");
             return;
         }
         if (proposed.isEmpty()) return;
@@ -136,10 +137,10 @@ class RuntimeStarts {
             text(pin.path("manifest"), "digest");
             UUID.fromString(text(pin.path("manifest"), "id"));
         } catch (SecurityException denied) {
-            fail(workspace, run, "WITHHELD");
+            fail(workspace, run, "WITHHELD", "evidence");
             return;
         } catch (IllegalArgumentException refused) {
-            fail(workspace, run, "denied".equals(refused.getMessage()) ? "WITHHELD" : "UNAVAILABLE");
+            fail(workspace, run, "denied".equals(refused.getMessage()) ? "WITHHELD" : "UNAVAILABLE", "evidence");
             return;
         }
         Optional<JsonNode> body;
@@ -167,7 +168,7 @@ class RuntimeStarts {
                 return Optional.of(body(held, Objects.requireNonNull(review.getRuntimePin())));
             });
         } catch (IllegalArgumentException refused) {
-            fail(workspace, run, "WITHHELD");
+            fail(workspace, run, "WITHHELD", "start");
             return;
         }
         if (body.isEmpty()) return;
@@ -179,7 +180,7 @@ class RuntimeStarts {
                 binding.audience(),
                 body.orElseThrow());
         if (reply.path("ok").isBoolean() && !reply.path("ok").booleanValue()) {
-            fail(workspace, run, "WORKFLOW_FAILED");
+            fail(workspace, run, "WORKFLOW_FAILED", "engine");
             return;
         }
         require(reply.path("ok").isBoolean() && reconcile(binding, reply), "invalid");
@@ -192,7 +193,15 @@ class RuntimeStarts {
         });
     }
 
-    private void fail(long workspace, UUID run, String reason) {
+    /** @param step what refused the run: its access, its evidence, its start or the engine */
+    private void fail(long workspace, UUID run, String reason, String step) {
+        log.atWarn()
+                .addKeyValue("event.name", "runtime.start.refused")
+                .addKeyValue(StructuredLogKeys.WORKSPACE_ID, workspace)
+                .addKeyValue("runtime.run", run)
+                .addKeyValue("runtime.reason", reason)
+                .addKeyValue("runtime.step", step)
+                .log("A run ended before the engine started it");
         transactions.writeOfWorkspace(workspace, () -> {
             outcomes.fail(workspace, run, reason);
             return true;

@@ -308,6 +308,33 @@ public interface MembershipRepository extends JpaRepository<Membership, Membersh
         """)
     List<WorkspaceListData.Listed> findListedByAccountId(@Param("accountId") Long accountId);
 
+    /**
+     * Hiding again keeps the first time. As {@link #markOnboardingSeen}, it is the last statement of its transaction: a
+     * request of the same person that checks the membership meets this lock.
+     *
+     * @return 0 if the account is no current member
+     */
+    @Modifying
+    @Query(value = """
+        UPDATE membership SET get_started_hidden_at = CASE WHEN :hidden THEN COALESCE(get_started_hidden_at, now()) END
+        WHERE workspace_id = :workspaceId AND account_id = :accountId AND left_at IS NULL
+        """, nativeQuery = true)
+    int hideGetStarted(
+            @Param("workspaceId") long workspaceId,
+            @Param("accountId") long accountId,
+            @Param("hidden") boolean hidden);
+
+    /** @return 0 if the account is no current member */
+    @Modifying
+    @Query(value = """
+        UPDATE membership SET onboarding_seen_revision = :revision
+        WHERE workspace_id = :workspaceId AND account_id = :accountId AND left_at IS NULL
+        """, nativeQuery = true)
+    int markOnboardingSeen(
+            @Param("workspaceId") long workspaceId,
+            @Param("accountId") long accountId,
+            @Param("revision") long revision);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @WorkspaceAgnostic("Account absorption locks memberships across workspaces")
     @Query("""

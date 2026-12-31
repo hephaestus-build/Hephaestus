@@ -1,10 +1,13 @@
 package de.tum.cit.aet.hephaestus.mentor.adapter;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.AccountService;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.accounts.authority.spi.AccountGenerations;
 import de.tum.cit.aet.hephaestus.mentor.metrics.MentorMetrics;
 import de.tum.cit.aet.hephaestus.mentor.spi.Audience;
 import de.tum.cit.aet.hephaestus.mentor.spi.AuthorityScope;
@@ -23,11 +26,15 @@ import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.workspaces.authority.spi.AuthorityGenerations;
+import de.tum.cit.aet.hephaestus.workspaces.spi.Members;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -70,6 +77,15 @@ class LocalMentorAuthorizationIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private MeterRegistry meters;
+
+    @Autowired
+    private Members members;
+
+    @Autowired
+    private AccountGenerations accountGenerations;
+
+    @Autowired
+    private AuthorityGenerations workspaceGenerations;
 
     private final JdbcTemplate owner = PostgreSQLTestContainer.ownerJdbc();
     private long account;
@@ -348,6 +364,80 @@ class LocalMentorAuthorizationIntegrationTest extends BaseIntegrationTest {
         assertThat(captured.join().accountGeneration()).isEqualTo(before);
         assertThat(accountGeneration()).isEqualTo(before + 1);
         assertThat(current(captured.join(), APP)).isFalse();
+    }
+
+    @Test
+    void shouldHoldAMembershipWhileAnotherWriterEditsTheWorkspace() throws Exception {
+        var editing = HeldTransaction.holdIn(
+                transactions,
+                jdbc,
+                () -> jdbc.queryForList("SELECT id FROM workspace WHERE id = ? FOR NO KEY UPDATE", workspaceId()));
+
+        assertThat(holdMember()).isEqualTo(Recheck.CURRENT);
+        editing.commitAfter(CompletableFuture.completedFuture(null));
+    }
+
+    /** A leave that has not committed is never read as a membership that holds. */
+    @Test
+    void shouldNotHoldAMembershipWhileALeaveIsOpen() throws Exception {
+        assertThat(holdMember()).isEqualTo(Recheck.CURRENT);
+        var leaving = HeldTransaction.holdIn(transactions, jdbc, () -> memberships.leave(workspaceId(), account));
+
+        assertThat(holdMember()).isEqualTo(Recheck.BUSY);
+        leaving.commitAfter(CompletableFuture.completedFuture(null));
+
+        assertThat(holdMember()).isEqualTo(Recheck.STALE);
+    }
+
+    @Test
+    void shouldHoldALeaveUntilTheHolderOfTheMembershipCommits() throws Exception {
+        var holding = HeldTransaction.holdIn(
+                transactions,
+                jdbc,
+                () -> assertThat(authorization.holdMember(account, workspaceId()))
+                        .isEqualTo(Recheck.CURRENT));
+
+        var leave = CompletableFuture.runAsync(() -> memberships.leave(workspaceId(), account));
+        holding.commitAfter(
+                leave,
+                () -> assertThat(leave).as("the leave waits for the holder").isNotDone());
+        leave.join();
+
+        assertThat(holdMember()).isEqualTo(Recheck.STALE);
+    }
+
+    /** The writer commits between two reads of one transaction: the later read sees what the writer stored. */
+    @Test
+    void shouldAnswerByWhatTheWriterStoredWhenItCommitsBetweenTwoReads() throws Exception {
+        assertThat(holdMemberWhileAWriterCommits(() -> jdbc.update(
+                        "UPDATE membership SET get_started_hidden_at = now() WHERE workspace_id = ? AND account_id = ?",
+                        workspaceId(),
+                        account)))
+                .isEqualTo(Recheck.CURRENT);
+        assertThat(holdMemberWhileAWriterCommits(() -> memberships.leave(workspaceId(), account)))
+                .isEqualTo(Recheck.STALE);
+    }
+
+    private Recheck holdMemberWhileAWriterCommits(Runnable write) {
+        var writing = HeldTransaction.holdIn(transactions, jdbc, write);
+        var reads = new AtomicInteger();
+        var watched = mock(Members.class);
+        when(watched.tryHold(workspaceId(), account)).thenAnswer(invocation -> {
+            var answer = members.tryHold(workspaceId(), account);
+            if (reads.getAndIncrement() == 0) {
+                assertThat(answer).isEqualTo(WorkspaceLocks.Hold.BUSY);
+                writing.commitAfter(CompletableFuture.completedFuture(null));
+            }
+            return answer;
+        });
+        var reader = new LocalMentorAuthorization(accountGenerations, workspaceGenerations, watched, meters);
+        var answer = inTransaction(() -> reader.holdMember(account, workspaceId()));
+        assertThat(reads).hasValue(2);
+        return answer;
+    }
+
+    private Recheck holdMember() {
+        return inTransaction(() -> authorization.holdMember(account, workspaceId()));
     }
 
     /** The stamp, if any. A busy answer fails the test: no writer holds a guard here. */
