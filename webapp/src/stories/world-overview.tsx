@@ -4,14 +4,9 @@ import { mergeTimesOf } from "@/areas/work/overview/merge-times";
 import { openWorkOf as laned, openWorkQuery } from "@/areas/work/overview/open-work";
 import type {
 	Noun,
-	OverviewCoverage,
 	OverviewFlow,
-	OverviewItem,
 	OverviewMeasure,
-	OverviewNewcomer,
 	OverviewOpenWork,
-	OverviewPlace,
-	OverviewPlaceTable,
 	OverviewReviewing,
 	OverviewYear,
 	WorkOverviewData,
@@ -22,28 +17,16 @@ import { ITEM_KIND } from "@/lib/item-kinds";
 import { STORY_NOW } from "@/stories/story-clock";
 import { yearOfWork } from "@/stories/year-of-work";
 
-import {
-	eventsOf,
-	findPlace,
-	itemsIn,
-	itemReference,
-	placeIdsUnder,
-	placeReference,
-	userInfo,
-	workItem,
-	type WorldScope,
-} from "./world/world-api";
+import { eventsOf, findPlace, placeIdsUnder } from "./world/world-api";
 import {
 	buildWorld,
-	type Tool,
 	type World,
 	type WorldEvent,
 	type WorldItem,
 	type WorldPlace,
 	type WorldSize,
 } from "./world/world-model";
-import { readWithGap } from "./world/world-people-api";
-import { DAY, WEEK } from "./world/world-types";
+import { DAY, type Tool } from "./world/world-types";
 
 /**
  * The overview of the story world, for the whole workspace or for one place: every part of
@@ -85,13 +68,7 @@ export function overviewWorld(size: WorldSize = "normal"): World {
 const PULL_REQUEST: Noun = { one: "pull request", many: "pull requests" };
 const MERGE_REQUEST: Noun = { one: "merge request", many: "merge requests" };
 
-const TREND_WEEKS = 12;
-
 const TEAM = "scm.team";
-/** The places that hold work themselves. An organization, a group or a workspace only groups them. */
-const HOLDS_WORK = new Set(["scm.repository", "chat.channel", "docs.collection", "design.project"]);
-/** The kinds whose work has an open state and a review: a repository, a project, a team. */
-const HOLDS_CHANGES = new Set(["scm.repository", TEAM]);
 /** The tools whose places hold pull requests or merge requests, in the order of the world's tools. */
 const CHANGE_TOOLS = ["GITHUB", "GITLAB"] as const;
 type ChangeTool = (typeof CHANGE_TOOLS)[number];
@@ -111,13 +88,6 @@ interface Scope {
 	placeId?: string;
 	/** The one person whose work the scope counts: the events are this person's. */
 	personId?: number;
-	/** What a read of the world takes: the workspace, one place, or each repository of a team. */
-	reads: readonly WorldScope[];
-	/** Every place of the scope. */
-	placeIds: ReadonlySet<string>;
-	/** The places that the scope holds, in the order of the world: every place but the scope itself. */
-	held: readonly WorldPlace[];
-	tools: ReadonlySet<Tool>;
 	now: number;
 	days: number;
 	/** The start of the period, and of the period before it. Both periods are whole rolling days. */
@@ -127,7 +97,6 @@ interface Scope {
 	itemById: ReadonlyMap<string, WorldItem>;
 	/** Oldest first. */
 	events: readonly WorldEvent[];
-	eventsByPlace: ReadonlyMap<string, readonly WorldEvent[]>;
 	/** The ids of people. A bot or an automation is not in it. */
 	persons: ReadonlySet<number>;
 }
@@ -155,33 +124,18 @@ function scopeOf(
 	const items = world.items.filter((item) => placeIds.has(item.placeId));
 	const itemById = new Map(items.map((item) => [item.id, item]));
 	const events: WorldEvent[] = [];
-	const eventsByPlace = new Map<string, WorldEvent[]>();
 	for (const event of world.events) {
 		const item = itemById.get(event.itemId);
 		if (item === undefined || (personId !== undefined && event.actorId !== personId)) {
 			continue;
 		}
 		events.push(event);
-		const ofPlace = eventsByPlace.get(item.placeId);
-		if (ofPlace === undefined) {
-			eventsByPlace.set(item.placeId, [event]);
-		} else {
-			ofPlace.push(event);
-		}
 	}
 	const now = world.now.getTime();
 	return {
 		world,
 		placeId,
 		personId,
-		reads: placeId === undefined ? [{}] : roots.map((root) => ({ placeId: root.id })),
-		placeIds,
-		held: world.places.filter((place) => placeIds.has(place.id) && place.id !== placeId),
-		tools: new Set(
-			world.places
-				.filter((place) => placeIds.has(place.id) && HOLDS_WORK.has(place.kind))
-				.map((place) => place.tool),
-		),
 		now,
 		days,
 		from: now - days * DAY,
@@ -189,7 +143,6 @@ function scopeOf(
 		items,
 		itemById,
 		events,
-		eventsByPlace,
 		persons: new Set(
 			world.people.filter((person) => person.kind === "PERSON").map((person) => person.id),
 		),
@@ -207,14 +160,6 @@ const mergedBetween = (item: WorldItem, from: number, to: number) =>
 	item.closedAt !== undefined &&
 	item.closedAt.getTime() >= from &&
 	item.closedAt.getTime() < to;
-/** A pull request, a merge request or an issue as its tool draws it. Work that the reader may not open has no row. */
-const workOf = (world: World, item: WorldItem) =>
-	item.readable && item.kind.startsWith("scm.") ? workItem(world, item) : undefined;
-const overviewItem = (world: World, item: WorldItem): OverviewItem => ({
-	id: item.id,
-	reference: itemReference(world, item),
-	work: workOf(world, item),
-});
 /**
  * The query of work behind a number, in the keys of the API: what the number counts, then the
  * place when the scope is one.
@@ -567,141 +512,6 @@ function countedMeasure(
 	};
 }
 
-// Repositories, projects, channels, collections, teams
-
-/** What a place counts: its own work, or for a team the work that its members opened in its tool. */
-function workIn(scope: Scope, place: WorldPlace): { items: WorldItem[]; events: WorldEvent[] } {
-	if (place.kind !== TEAM) {
-		return {
-			items: scope.items.filter((item) => item.placeId === place.id),
-			events: [...(scope.eventsByPlace.get(place.id) ?? [])],
-		};
-	}
-	const items = itemsIn(scope.world, { placeId: place.id }).filter((item) =>
-		scope.itemById.has(item.id),
-	);
-	return {
-		items,
-		events: items
-			.flatMap((item) => eventsOf(scope.world, item.id))
-			.sort((one, other) => one.at.getTime() - other.at.getTime()),
-	};
-}
-
-function placeRow(scope: Scope, place: WorldPlace): OverviewPlace {
-	const { world } = scope;
-	const parent = world.places.find((entry) => entry.id === place.parentId);
-	const named = {
-		key: place.id,
-		reference: placeReference(place),
-		parent: parent?.readable === true ? parent.name : undefined,
-	};
-	// A place that the reader may not open keeps only that it exists: no count, nobody, no time.
-	if (!place.readable) {
-		return { ...named, weeks: [], peopleCount: 0, people: [] };
-	}
-	const { items, events } = workIn(scope, place);
-	const firstWeek = world.weekStarts.at(-TREND_WEEKS)?.getTime() ?? world.from.getTime();
-	const weeks = Array.from({ length: TREND_WEEKS }, () => 0);
-	for (const event of events) {
-		const week = Math.floor((event.at.getTime() - firstWeek) / WEEK);
-		if (week >= 0 && week < TREND_WEEKS) {
-			weeks[week] = (weeks[week] ?? 0) + 1;
-		}
-	}
-	const people: number[] = [];
-	for (let index = events.length - 1; index >= 0; index -= 1) {
-		const event = events[index];
-		if (event === undefined || event.at.getTime() < scope.from) {
-			break;
-		}
-		const { actorId } = event;
-		if (actorId !== undefined && scope.persons.has(actorId) && !people.includes(actorId)) {
-			people.push(actorId);
-		}
-	}
-	const open = items.filter(isOpenChange);
-	// A channel, a collection and a board have no open state and no review.
-	const hasChanges = HOLDS_CHANGES.has(place.kind);
-	return {
-		...named,
-		weeks,
-		open: hasChanges ? open.length : undefined,
-		reviewRequested: hasChanges
-			? open.filter((item) => statusOf(item) === "review").length
-			: undefined,
-		peopleCount: people.length,
-		people: people.slice(0, 3).map((personId) => userInfo(world, personId, place.tool)),
-		lastActivityAt: events.at(-1)?.at,
-	};
-}
-
-/**
- * One table for each kind of place of each tool that the scope holds, in the order of the world.
- * A row stands by its latest activity, and a place where nothing ever happened stands last.
- */
-function placeTablesOf(scope: Scope): OverviewPlaceTable[] {
-	const kinds = new Map<string, WorldPlace[]>();
-	for (const place of scope.held) {
-		if (HOLDS_WORK.has(place.kind) || place.kind === TEAM) {
-			const key = `${place.tool.toLowerCase()}:${place.kind}`;
-			kinds.set(key, [...(kinds.get(key) ?? []), place]);
-		}
-	}
-	const tables: OverviewPlaceTable[] = [];
-	for (const [key, places] of kinds) {
-		const [first] = places;
-		if (first === undefined) {
-			continue;
-		}
-		tables.push({
-			key,
-			title: capitalised(first.noun.many),
-			noun: first.noun,
-			provider: first.tool,
-			openLabel: HOLDS_CHANGES.has(first.kind)
-				? `Open ${(first.tool === "GITLAB" ? MERGE_REQUEST : PULL_REQUEST).many}`
-				: undefined,
-			rows: places
-				.map((place) => placeRow(scope, place))
-				.sort(
-					(one, other) =>
-						(other.lastActivityAt?.getTime() ?? 0) - (one.lastActivityAt?.getTime() ?? 0),
-				),
-			total: places.length,
-			query: queryOf(scope, `tool=${first.tool.toLowerCase()}&kind=${first.kind}`),
-		});
-	}
-	return tables;
-}
-
-// What the numbers rest on
-
-/**
- * The places of the scope whose history the world read with a gap. The history of the world
- * starts before every period, and it was read minutes ago: neither is worth a word.
- */
-function coverageOf(scope: Scope): OverviewCoverage | undefined {
-	const { world } = scope;
-	const gaps = new Set(readWithGap(world).filter((id) => scope.placeIds.has(id)));
-	const first = world.places.find((place) => gaps.has(place.id));
-	if (first === undefined) {
-		return undefined;
-	}
-	// One kind of one tool has one word. The world has a gap in one kind only.
-	const sameKind = world.places.filter(
-		(place) =>
-			scope.placeIds.has(place.id) && place.tool === first.tool && place.kind === first.kind,
-	);
-	return {
-		incomplete: {
-			count: sameKind.filter((place) => gaps.has(place.id)).length,
-			of: sameKind.length,
-			noun: first.noun,
-		},
-	};
-}
-
 // Code reviews
 
 /**
@@ -728,84 +538,6 @@ function reviewingOf(scope: Scope): OverviewReviewing[] {
 			) ?? []
 		);
 	});
-}
-
-// Contributions
-
-const OPENED = new Set(["PULL_REQUEST_OPENED", "ISSUE_OPENED"]);
-
-/**
- * The contributions of people, oldest first: each request and each issue that somebody opened, and
- * each request that somebody reviewed, once for that person. A comment and a merge are none. On
- * GitLab the review that counts is the approval. Messages, documents and boards are no contributions.
- */
-function contributionsOf(scope: Scope): WorldEvent[] {
-	const reviewed = new Set<string>();
-	return scope.events.filter((event) => {
-		const { actorId } = event;
-		const item = scope.itemById.get(event.itemId);
-		if (item === undefined || !byAPerson(scope, actorId)) {
-			return false;
-		}
-		if (OPENED.has(event.kind)) {
-			return true;
-		}
-		const review = isReview(item, event);
-		const key = `${event.itemId}:${actorId ?? ""}`;
-		if (!review || byTheAuthor(item, actorId) || reviewed.has(key)) {
-			return false;
-		}
-		reviewed.add(key);
-		return true;
-	});
-}
-
-/**
- * The people whose first recorded contribution in the scope falls in the period, latest first.
- * Work that the reader may not open names nobody.
- */
-function newcomersOf(
-	scope: Scope,
-	contributions: readonly WorldEvent[],
-): WorkOverviewData["newcomers"] {
-	const { world, now } = scope;
-	// The first recorded one: the history of the world starts with its first week.
-	const first = new Map<number, WorldEvent>();
-	for (const event of contributions) {
-		const { actorId } = event;
-		if (
-			actorId !== undefined &&
-			!first.has(actorId) &&
-			scope.itemById.get(event.itemId)?.readable === true
-		) {
-			first.set(actorId, event);
-		}
-	}
-	const rows: OverviewNewcomer[] = [];
-	const yearStart = Date.UTC(new Date(now).getUTCFullYear(), 0, 1);
-	let thisYear = 0;
-	for (const [personId, event] of first) {
-		const item = scope.itemById.get(event.itemId);
-		if (event.at.getTime() >= yearStart) {
-			thisYear += 1;
-		}
-		if (item !== undefined && event.at.getTime() >= scope.from) {
-			rows.push({
-				person: userInfo(world, personId, item.tool),
-				first: overviewItem(world, item),
-				at: event.at,
-			});
-		}
-	}
-	if (rows.length === 0) {
-		return undefined;
-	}
-	rows.sort((one, other) => other.at.getTime() - one.at.getTime());
-	return {
-		rows,
-		// A history that starts inside the year supports "first recorded" and no count of the year.
-		total: world.from.getTime() <= yearStart ? { count: thisYear, period: "this year" } : undefined,
-	};
 }
 
 // The year
@@ -903,14 +635,10 @@ export function worldOverview(world: World, options: WorldOverviewOptions = {}):
 	const flows = CHANGE_TOOLS.map((tool) => flowOf(scope, tool)).filter(
 		(flow) => flow !== undefined,
 	);
-	const places = placeTablesOf(scope);
 	return {
 		...counts,
-		coverage: coverageOf(scope),
 		openWork: openWork.length > 0 ? openWork : undefined,
 		flows: flows.length > 0 ? flows : undefined,
 		reviewing: reviewingOf(scope),
-		newcomers: newcomersOf(scope, contributionsOf(scope)),
-		places: places.length > 0 ? places : undefined,
 	};
 }
