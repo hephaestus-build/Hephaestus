@@ -2,7 +2,6 @@ import { cn } from "cn";
 import { useState } from "react";
 import { expect } from "storybook/test";
 import preview from "#.storybook/preview";
-import { InlineLink } from "@/components/ui/inline-link";
 import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control";
 import { capitalise } from "@/lib/text";
 import { samples, type Sample } from "@/stories/integrations/ladder-examples";
@@ -62,16 +61,6 @@ function Ladder({ initial = "all" }: { initial?: "all" | "preview" | "evidence" 
 	return (
 		<main className="mx-auto grid max-w-[96rem] gap-7 px-4 py-6 sm:px-8 sm:py-9">
 			<header className="grid gap-3">
-				<nav className="flex items-center gap-2 text-sm">
-					<InlineLink
-						href="./?path=/story/integrations-overview--start-here"
-						target="_top"
-						tone="prose"
-					>
-						Providers
-					</InlineLink>
-					<span aria-hidden>/</span>Reference ladder
-				</nav>
 				<h1 className="text-2xl type-display sm:text-3xl">One reference, eight levels</h1>
 				<p className="max-w-prose text-sm text-muted-foreground">
 					A number fits a table. A reviewer needs the exact line. Compare the same five pieces of

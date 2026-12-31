@@ -35,13 +35,27 @@ beforeEach(() => {
 });
 
 async function confirmDeletion(name: string, subject: "practice" | "group") {
+	const action = `Delete ${subject}`;
+	await chooseAction(name, action);
+	const dialog = await screen.findByRole("alertdialog", { name: `${action} “${name}”?` });
+	fireEvent.click(within(dialog).getByRole("button", { name: action }));
+}
+
+const serverError = () =>
+	HttpResponse.json({ status: 500, title: "Internal Server Error" }, { status: 500 });
+
+async function chooseAction(name: string, action: string) {
 	fireEvent.click(
 		await screen.findByRole("button", { name: `More actions for ${name}` }, ROUTE_RENDER_WAIT),
 	);
-	const action = `Delete ${subject}`;
 	fireEvent.click(await screen.findByRole("menuitem", { name: action }));
-	const dialog = await screen.findByRole("alertdialog", { name: `${action} “${name}”?` });
-	fireEvent.click(within(dialog).getByRole("button", { name: action }));
+}
+
+/** Types a name into the group dialog and presses its action. */
+async function nameGroup(action: string, name: string) {
+	const dialog = within(await screen.findByRole("dialog"));
+	fireEvent.change(dialog.getByRole("textbox", { name: "Name" }), { target: { value: name } });
+	fireEvent.click(dialog.getByRole("button", { name: action }));
 }
 
 async function groupedPractice() {
@@ -149,6 +163,64 @@ describe("deleting from the practice catalog", () => {
 	);
 });
 
+/** A practice and a group; each change the reader asks for fails. */
+function refuseEachChange() {
+	const writes = vi.fn<(method: string) => void>();
+	const write = ({ request }: { request: Request }) => {
+		writes(request.method);
+		return serverError();
+	};
+	server.use(
+		...practicesHandlers([
+			wirePractice({
+				slug: "small-changes",
+				definition: definitionOf({ name: "Small changes" }),
+			}),
+		]),
+		http.get("*/workspaces/acme/practice-groups", () =>
+			HttpResponse.json([wireGroup("delivery", "Delivery")]),
+		),
+		http.patch("*/workspaces/acme/*", write),
+		http.delete("*/workspaces/acme/*", write),
+	);
+	return writes;
+}
+
+describe("dialogs that ask before a change", () => {
+	it.each([
+		{ name: "Delivery", action: "Delete group" },
+		{ name: "Small changes", action: "Delete practice" },
+		{ name: "Small changes", action: "Stop practice" },
+	])("$action changes nothing when the reader cancels", async ({ name, action }) => {
+		const writes = refuseEachChange();
+		renderRouteAt("/w/acme/admin/practices");
+		await chooseAction(name, action);
+
+		const dialog = await screen.findByRole("alertdialog");
+		fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+
+		await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+		screen.getByRole("button", { name: `More actions for ${name}` });
+		expect(writes).not.toHaveBeenCalled();
+	});
+
+	it.each([
+		{ subject: "group", name: "Delivery" },
+		{ subject: "practice", name: "Small changes" },
+	] as const)("keeps the question open when the $subject cannot be deleted", async (row) => {
+		const writes = refuseEachChange();
+		renderRouteAt("/w/acme/admin/practices");
+		await confirmDeletion(row.name, row.subject);
+
+		await screen.findByText(`We could not delete the ${row.subject}. Try again.`);
+		expect(writes).toHaveBeenCalledExactlyOnceWith("DELETE");
+		const dialog = screen.getByRole("alertdialog", {
+			name: `Delete ${row.subject} “${row.name}”?`,
+		});
+		await within(dialog).findByRole("button", { name: `Delete ${row.subject}` });
+	});
+});
+
 describe("practice catalog route", () => {
 	it("keeps the catalog available while new reviews are paused", async () => {
 		renderRouteAt("/w/acme/admin/practices");
@@ -157,11 +229,136 @@ describe("practice catalog route", () => {
 		expect(screen.queryByRole("button", { name: "Enable practices" })).toBeNull();
 	});
 
-	it("restores the kind of work filter from the URL", async () => {
-		renderRouteAt("/w/acme/admin/practices?focus=scm.issue");
+	it("restores the kind of work filter from the URL, and changes and clears it there", async () => {
+		server.use(
+			...practicesHandlers([
+				wirePractice({
+					slug: "small-changes",
+					definition: definitionOf({ name: "Small changes" }),
+				}),
+				wirePractice({
+					slug: "clear-issue",
+					kind: "scm.issue",
+					definition: definitionOf({ name: "Clear issue" }),
+				}),
+			]),
+		);
+		const { router } = renderRouteAtWithRouter("/w/acme/admin/practices?focus=scm.issue");
 
 		await screen.findByText("Clear the filter to reorder practices.", {}, ROUTE_RENDER_WAIT);
+		await screen.findByRole("link", { name: "Clear issue" });
+		expect(screen.queryByRole("link", { name: "Small changes" })).toBeNull();
+
+		const kinds = within(screen.getByRole("radiogroup", { name: "Filter by kind of work" }));
+		fireEvent.click(kinds.getByRole("radio", { name: /^Code changes/u }));
+		await screen.findByRole("link", { name: "Small changes" });
+		expect(screen.queryByRole("link", { name: "Clear issue" })).toBeNull();
+		expect(router.state.location.search.focus).toBe("scm.pull_request");
+
+		fireEvent.click(kinds.getByRole("radio", { name: /^All/u }));
+		await screen.findByRole("link", { name: "Clear issue" });
+		expect(router.state.location.search.focus).toBeUndefined();
 	});
+
+	it("opens and closes the instance catalog in the address", async () => {
+		server.use(
+			http.get("*/workspaces/acme/practice-catalog/adoption", () => HttpResponse.json([])),
+		);
+		const { router } = renderRouteAtWithRouter("/w/acme/admin/practices");
+		const toggle = await screen.findByRole(
+			"button",
+			{ name: "Show catalog", pressed: false },
+			ROUTE_RENDER_WAIT,
+		);
+
+		fireEvent.click(toggle);
+		await screen.findByRole("heading", { name: "Instance catalog" });
+		expect(router.state.location.search.library).toBe(true);
+
+		fireEvent.click(toggle);
+		await waitFor(() =>
+			expect(screen.queryByRole("heading", { name: "Instance catalog" })).toBeNull(),
+		);
+		expect(router.state.location.search.library).toBeUndefined();
+	});
+
+	it("offers Retry when the practices cannot be read", async () => {
+		server.use(
+			http.get("*/workspaces/acme/practices", serverError, { once: true }),
+			...practicesHandlers([
+				wirePractice({
+					slug: "small-changes",
+					definition: definitionOf({ name: "Small changes" }),
+				}),
+			]),
+		);
+		renderRouteAt("/w/acme/admin/practices");
+
+		await screen.findByText("We could not load practices", {}, ROUTE_RENDER_WAIT);
+		expect(screen.queryByRole("button", { name: "Create group" })).toBeNull();
+		fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+
+		await screen.findByRole("link", { name: "Small changes" });
+		expect(screen.queryByText("We could not load practices")).toBeNull();
+	});
+
+	it("creates a group and shows it", async () => {
+		const sent = vi.fn<(body: unknown) => void>();
+		const groups: ReturnType<typeof wireGroup>[] = [];
+		server.use(
+			http.get("*/workspaces/acme/practice-groups", () => HttpResponse.json(groups)),
+			http.post("*/workspaces/acme/practice-groups", async ({ request }) => {
+				sent(await request.json());
+				const created = wireGroup("clear-delivery", "Clear delivery");
+				groups.push(created);
+				return HttpResponse.json(created, { status: 201 });
+			}),
+		);
+		renderRouteAt("/w/acme/admin/practices");
+		fireEvent.click(await screen.findByRole("button", { name: "Create group" }, ROUTE_RENDER_WAIT));
+		await nameGroup("Create group", "Clear delivery");
+
+		await screen.findByRole("button", { name: "More actions for Clear delivery" });
+		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+		expect(sent).toHaveBeenCalledExactlyOnceWith(
+			expect.objectContaining({ slug: "clear-delivery", name: "Clear delivery", icon: null }),
+		);
+	});
+
+	it.each([
+		{
+			change: "was hidden",
+			next: [wireGroup("delivery", "Delivery", { shownToPeople: false })],
+			shownToPeople: false,
+		},
+		{ change: "was deleted", next: [], shownToPeople: true },
+	])(
+		"keeps the new name when the group $change meanwhile and the server refuses it",
+		async ({ next, shownToPeople }) => {
+			const sent = vi.fn<(body: unknown) => void>();
+			let groups = [wireGroup("delivery", "Delivery", { shownToPeople: true })];
+			server.use(
+				http.get("*/workspaces/acme/practice-groups", () => HttpResponse.json(groups)),
+				http.patch("*/workspaces/acme/practice-groups/delivery", async ({ request }) => {
+					sent(await request.json());
+					return HttpResponse.json({ status: 404, title: "Not Found" }, { status: 404 });
+				}),
+			);
+			const client = renderRouteAt("/w/acme/admin/practices");
+			await chooseAction("Delivery", "Rename");
+			await screen.findByRole("dialog", { name: "Edit group" });
+			groups = next;
+			await act(async () => client.invalidateQueries());
+
+			await nameGroup("Save group", "Clear delivery");
+
+			await screen.findByText("We could not update the group. Try again.");
+			screen.getByDisplayValue("Clear delivery");
+			expect(sent).toHaveBeenCalledExactlyOnceWith(
+				expect.objectContaining({ name: "Clear delivery", shownToPeople }),
+			);
+		},
+	);
 
 	it("stops a practice after the confirmation, keeps a refusal in the dialog, and resumes it", async () => {
 		const practice = wirePractice({
@@ -571,6 +768,9 @@ describe("resetting a group to the catalog", () => {
 			const refused = await within(dialog).findByRole("alert", {}, ROUTE_RENDER_WAIT);
 			expect(refused.textContent).toContain("Nothing was reset.");
 			await within(dialog).findByText(description);
+
+			fireEvent.click(within(dialog).getByRole("button", { name: "Keep yours" }));
+			await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
 			expect(seenIfMatch).toHaveBeenCalledExactlyOnceWith('"group-reset-basis"');
 		},
 	);
@@ -584,10 +784,12 @@ describe("downloading a practice as files", () => {
 
 	it("saves the ZIP archive that the server returns under the practice's slug", async () => {
 		const requested = vi.fn<(slug: string) => void>();
+		const archive = deferred();
 		server.use(
 			...practicesHandlers([practice]),
-			http.get("*/workspaces/:workspaceSlug/practices/:practiceSlug/files", ({ params }) => {
+			http.get("*/workspaces/:workspaceSlug/practices/:practiceSlug/files", async ({ params }) => {
 				requested(String(params.practiceSlug));
+				await archive.promise;
 				return new HttpResponse(new Blob(["zip"]), {
 					headers: { "Content-Type": "application/zip" },
 				});
@@ -595,19 +797,19 @@ describe("downloading a practice as files", () => {
 		);
 
 		renderRouteAt("/w/acme/admin/practices");
-		fireEvent.click(
-			await screen.findByRole(
-				"button",
-				{ name: "More actions for Explain the change" },
-				ROUTE_RENDER_WAIT,
-			),
-		);
-		fireEvent.click(await screen.findByRole("menuitem", { name: "Download as files" }));
+		await chooseAction("Explain the change", "Download as files");
+		await waitFor(() => expect(requested).toHaveBeenCalledOnce());
+		// A second press while the archive is on its way asks for nothing more.
+		await chooseAction("Explain the change", "Download as files");
+		archive.resolve();
 
 		await waitFor(() =>
-			expect(saveBlobFile).toHaveBeenCalledWith(expect.any(Blob), "explain-the-change.zip"),
+			expect(saveBlobFile).toHaveBeenCalledExactlyOnceWith(
+				expect.any(Blob),
+				"explain-the-change.zip",
+			),
 		);
-		expect(requested).toHaveBeenCalledWith("explain-the-change");
+		expect(requested).toHaveBeenCalledExactlyOnceWith("explain-the-change");
 	});
 
 	it("says that nothing changed when the download fails", async () => {
@@ -619,14 +821,7 @@ describe("downloading a practice as files", () => {
 		);
 
 		renderRouteAt("/w/acme/admin/practices");
-		fireEvent.click(
-			await screen.findByRole(
-				"button",
-				{ name: "More actions for Explain the change" },
-				ROUTE_RENDER_WAIT,
-			),
-		);
-		fireEvent.click(await screen.findByRole("menuitem", { name: "Download as files" }));
+		await chooseAction("Explain the change", "Download as files");
 
 		await screen.findByText("We could not download the practice. Nothing was changed. Try again.");
 	});

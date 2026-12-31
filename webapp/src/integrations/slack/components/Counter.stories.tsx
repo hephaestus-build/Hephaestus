@@ -1,13 +1,13 @@
 import preview from "#.storybook/preview";
 
-import { partDocs, sampleSurface } from "@/integrations/slack/foundations/Lifecycle/notes";
+import { slackSurface } from "@/stories/integrations/slack-surface";
 import { Counter } from "./Counter";
 
 const meta = preview.meta({
 	component: Counter,
 	args: { count: 3 },
-	decorators: [sampleSurface],
-	parameters: { layout: "centered", docs: partDocs("Counter") },
+	decorators: [slackSurface],
+	parameters: { layout: "centered" },
 });
 export const Default = meta.story();
 export const Unread = meta.story({ args: { kind: "unread", count: 12 } });

@@ -1,7 +1,6 @@
 import { HistoryIcon, MapPinIcon, UnlinkIcon } from "lucide-react";
 import type { ReactElement } from "react";
 
-import type { VisibleReference } from "@/api/types.gen";
 import { RelativeTime } from "@/components/patterns/content/RelativeTime";
 import type { LevelFactList } from "@/components/patterns/details/drawer/LevelFacts";
 import type { StatusDef } from "@/components/patterns/status/status-def";
@@ -14,8 +13,6 @@ import { InlineLink } from "@/components/ui/inline-link";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { AccountRef } from "@/integrations/items/AccountRef";
 import { ProviderLink } from "@/integrations/items/ProviderLink";
-import { isAvailableReference } from "@/lib/item-reference";
-import { firstNonBlank } from "@/lib/text";
 
 import { levelMarkSkeleton } from "./level-mark";
 
@@ -29,20 +26,6 @@ export interface PersonAccount {
 	host?: string;
 	/** The account in the tool. */
 	href?: string;
-}
-
-/** A person's name as their tool gives it. The handle stands in for a name that the tool does not give. */
-export function personName(reference: VisibleReference, login?: string): string {
-	return firstNonBlank(reference.title, reference.nativeLabel, login) ?? reference.noun.one;
-}
-
-/** The account that a tool's reference to a person names. A removed account keeps its name and loses its link. */
-export function personAccount(reference: VisibleReference, login?: string): PersonAccount {
-	return {
-		provider: reference.origin.provider,
-		name: firstNonBlank(reference.nativeLabel, login, reference.title) ?? reference.noun.one,
-		href: isAvailableReference(reference) ? reference.url : undefined,
-	};
 }
 
 /** A team, group or other named organization that the person belongs to in a tool. */

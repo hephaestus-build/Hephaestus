@@ -3,7 +3,7 @@ import { itemOfLatest } from "@/areas/work/work-rows";
 import { groupsOfCounts } from "@/areas/work/work-table";
 import { WorkAttention } from "@/areas/work/WorkAttention";
 import { WorkTable, type WorkTableProps } from "@/areas/work/WorkTable";
-import { apiPull, openPull } from "@/integrations/items/token-examples";
+import { apiPull, openPull } from "@/integrations/items/token-fixtures";
 import { workType } from "@/integrations/registry";
 
 import { board, issue, merge, notes, thread } from "./integrations/examples";

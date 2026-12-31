@@ -1,14 +1,14 @@
 import preview from "#.storybook/preview";
-import * as x from "@/integrations/slack/foundations/Lifecycle/examples";
+import * as x from "@/integrations/slack/foundations/fixtures";
 
-import { partDocs, sampleSurface } from "@/integrations/slack/foundations/Lifecycle/notes";
+import { slackSurface } from "@/stories/integrations/slack-surface";
 import { Emoji } from "./Emoji";
 
 const meta = preview.meta({
 	component: Emoji,
 	args: { emoji: x.emoji.tram },
-	decorators: [sampleSurface],
-	parameters: { layout: "centered", docs: partDocs("Emoji") },
+	decorators: [slackSurface],
+	parameters: { layout: "centered" },
 });
 export const Default = meta.story();
 export const Unicode = meta.story({ args: { emoji: x.emoji.eyes } });

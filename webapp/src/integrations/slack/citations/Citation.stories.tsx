@@ -1,17 +1,15 @@
 import { expect } from "storybook/test";
 import preview from "#.storybook/preview";
 import { ItemReference } from "@/integrations/items/ItemReference";
-import * as x from "@/integrations/slack/foundations/Lifecycle/examples";
-import { messageReference } from "@/integrations/slack/items/thread/example";
+import * as x from "@/integrations/slack/foundations/fixtures";
 import { NativeEvidence } from "@/integrations/slack/items/thread/Preview";
-
-import { partDocs } from "@/integrations/slack/foundations/Lifecycle/notes";
+import { messageReference } from "@/integrations/slack/items/thread/reference-fixtures";
 
 const meta = preview.meta({
 	component: NativeEvidence,
 	args: { ...x.messageTarget },
 	subcomponents: { ItemReference },
-	parameters: { layout: "padded", docs: partDocs("MessageEvidence") },
+	parameters: { layout: "padded" },
 });
 const inHephaestus = () => <ItemReference {...messageReference("evidence")} />;
 export const Default = meta.story({ render: inHephaestus });

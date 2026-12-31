@@ -6,7 +6,7 @@ import { exampleReference } from "@/stories/integrations/test-data";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { minutesBefore } from "@/stories/story-clock";
 import { ThreadMessages } from "./ThreadMessages";
-import { earlierReplies, threadPage, threadStarted } from "./work-example";
+import { earlierReplies, threadPage, threadStarted } from "./work-fixtures";
 
 const sentAt = minutesBefore(35);
 const message: SlackMessage = {

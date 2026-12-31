@@ -1,14 +1,14 @@
 import preview from "#.storybook/preview";
-import * as x from "@/integrations/slack/foundations/Lifecycle/examples";
+import * as x from "@/integrations/slack/foundations/fixtures";
 import { SlackFile } from "./File";
 
-import { partDocs, sampleSurface } from "@/integrations/slack/foundations/Lifecycle/notes";
+import { slackSurface } from "@/stories/integrations/slack-surface";
 
 const meta = preview.meta({
 	component: SlackFile,
 	args: { item: x.clip },
-	decorators: [sampleSurface],
-	parameters: { layout: "padded", docs: partDocs("File") },
+	decorators: [slackSurface],
+	parameters: { layout: "padded" },
 });
 export const Default = meta.story();
 export const Audio = meta.story({ args: { item: x.audio } });

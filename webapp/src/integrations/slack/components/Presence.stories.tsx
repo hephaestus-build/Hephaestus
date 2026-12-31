@@ -1,13 +1,13 @@
 import preview from "#.storybook/preview";
 
-import { partDocs, sampleSurface } from "@/integrations/slack/foundations/Lifecycle/notes";
+import { slackSurface } from "@/stories/integrations/slack-surface";
 import { Presence } from "./Presence";
 
 const meta = preview.meta({
 	component: Presence,
 	args: { value: "Active" },
-	decorators: [sampleSurface],
-	parameters: { layout: "centered", docs: partDocs("Presence") },
+	decorators: [slackSurface],
+	parameters: { layout: "centered" },
 });
 export const Default = meta.story();
 export const Away = meta.story({ args: { value: "Away" } });
