@@ -1105,8 +1105,8 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
         }
 
         private void assertNothingLeft(long ws) {
-            assertThat(count("slack_thread", ws)).isZero();
-            assertThat(count("slack_message", ws)).isZero();
+            assertThat(count("slack.thread", ws)).isZero();
+            assertThat(count("slack.message", ws)).isZero();
             assertThat(jdbc.queryForObject(
                             "SELECT count(*) FROM item WHERE workspace_id=? AND removed_at IS NULL", Long.class, ws))
                     .isZero();
