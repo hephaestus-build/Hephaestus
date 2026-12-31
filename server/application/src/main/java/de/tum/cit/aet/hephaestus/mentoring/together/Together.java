@@ -20,6 +20,7 @@ import java.util.UUID;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -77,7 +78,8 @@ class Together implements TogetherCalls {
 
     @Override
     @Transactional
-    public JsonNode call(long workspaceId, String session, String op, String key, JsonNode request) {
+    public JsonNode call(
+            long workspaceId, String session, String op, String key, JsonNode request, @Nullable String model) {
         Long owner = Sessions.personOf(workspaceId, session);
         // Before any lock of an item: an erasure holds the person and then takes the items of their plan.
         if (owner != null && !removals.holdForAccount(owner, Removals.AccountWrite.RECORD)) {
@@ -95,7 +97,7 @@ class Together implements TogetherCalls {
             case ADVISE -> advise(workspaceId, own(session, request, "mentor"), request);
             case TAKE -> take(workspaceId, own(session, request, "mentor"), request);
             case SPOKEN -> spoken(workspaceId, own(session, request, "mentor"), request);
-            case SAY -> say(workspaceId, own(session, request, "by"), request);
+            case SAY -> say(workspaceId, own(session, request, "by"), request, model);
             case LEAVE -> leave(workspaceId, own(session, request, "by"), request);
             case QUIET -> quiet(workspaceId, own(session, request, "mentor"), request);
         };
@@ -364,7 +366,7 @@ class Together implements TogetherCalls {
         return json.createObjectNode().put("n", n);
     }
 
-    private ObjectNode say(long workspaceId, String by, JsonNode request) {
+    private ObjectNode say(long workspaceId, String by, JsonNode request, @Nullable String model) {
         long itemId = PlanJson.item(request.required("item"));
         if (!Sessions.work(itemId).equals(by)) {
             throw new SecurityException("denied");
@@ -379,7 +381,8 @@ class Together implements TogetherCalls {
                 itemId,
                 PlanJson.send(request),
                 action.required("name").asString(),
-                inputs);
+                inputs,
+                model);
         ObjectNode answer = PlanJson.answer(said);
         if (said instanceof Answer.Done<Intent> done) {
             PlanJson.intent(answer.putObject("intent"), done.value());

@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.actions.scm.feedback;
 
 import de.tum.cit.aet.hephaestus.actions.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.actions.spi.CommentTarget;
-import de.tum.cit.aet.hephaestus.actions.spi.InlineComment;
 import de.tum.cit.aet.hephaestus.actions.spi.RequestAnswerText;
 import de.tum.cit.aet.hephaestus.actions.spi.SummaryComment;
 import de.tum.cit.aet.hephaestus.platform.web.ApplicationProperties;
@@ -86,24 +85,16 @@ public class ScmCommentFormatter implements RequestAnswerText {
             return sanitizedBody + "\n\n" + summary;
         }
 
-        /** The whole text of a line note. {@code placement} is a hidden line that names how the tool places it, or empty. */
-        public String note(InlineComment item, String placement) {
-            return appendLineNotePrompt(CommentText.of(item.body()))
-                    + "\n"
-                    + provenanceLine(item.provenance())
-                    + placement
-                    + item.writeMarker();
-        }
-
         public String appendLineNotePrompt(String sanitizedBody) {
             return sanitizedBody + "\n\n" + lineNote;
         }
 
         /**
          * The posted copy with other words. It keeps the link that Hephaestus put above the words and every marker, and
-         * it gets the marker of the edit. The signed record of the earlier words goes.
+         * it gets the marker of the edit. The signed record of the earlier words goes, and the one of the new words comes.
          */
-        public String edited(String posted, String untrusted, boolean ofSummary, String marker) {
+        public String edited(
+                String posted, String untrusted, boolean ofSummary, String marker, @Nullable String provenance) {
             List<String> lines = posted.strip().lines().toList();
             String first = lines.isEmpty() ? "" : lines.getFirst();
             String header = OWN_HEADER.matcher(first).matches() ? first + "\n\n" : "";
@@ -113,6 +104,7 @@ public class ScmCommentFormatter implements RequestAnswerText {
                     .collect(Collectors.toCollection(ArrayList::new));
             markers.add(marker);
             return header + CommentText.of(untrusted) + "\n\n" + (ofSummary ? summary : lineNote)
+                    + provenanceLine(provenance)
                     + String.join("\n", markers);
         }
     }

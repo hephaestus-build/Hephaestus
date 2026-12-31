@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.people.People;
 import de.tum.cit.aet.hephaestus.connections.contract.Connections;
 import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations.Access;
@@ -363,8 +364,26 @@ class AdmittedSourceOperationsTest {
                 .thenReturn(List.of(new Section("document", "complete", List.of(PAGE, PAGE), List.of())))
                 .thenReturn(List.of(new Section("document", "complete", List.of(foreign), List.of())))
                 .thenReturn(List.of(new Section("document", "complete", List.of(PAGE), List.of("INCOMPLETE"))));
-        for (int attempt = 0; attempt < 4; attempt++)
-            assertThat(operations.capture(REVIEW, "9", null)).isEmpty();
+        try (var logged = new LogCapture(SourceOperation.class)) {
+            for (int attempt = 0; attempt < 4; attempt++)
+                assertThat(operations.capture(REVIEW, "9", null)).isEmpty();
+            // Whoever runs the server learns the rule and the source, and nothing of the work.
+            assertThat(logged.events("source.copy.refused"))
+                    .extracting(event -> event.get("source.rule"))
+                    .containsExactly(
+                            "SCOPE_UNKNOWN_OR_REPEATED",
+                            "ENTRY_REPEATED",
+                            "SOURCE_NOT_ALLOWED",
+                            "COMPLETE_WITH_OMISSIONS");
+            assertThat(logged.events("source.copy.refused").get(2))
+                    .containsOnly(
+                            Map.entry("event.name", "source.copy.refused"),
+                            Map.entry("workspace.id", "1"),
+                            Map.entry("integration.kind", TOOL.name()),
+                            Map.entry("source.rule", "SOURCE_NOT_ALLOWED"),
+                            Map.entry("source.section", "document"),
+                            Map.entry("source.kind", CapturedWorkSource.ELEMENTS.value()));
+        }
     }
 
     @Test

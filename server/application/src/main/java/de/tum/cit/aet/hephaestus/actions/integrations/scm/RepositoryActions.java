@@ -17,6 +17,7 @@ import java.util.Optional;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
 /**
@@ -119,22 +120,27 @@ public class RepositoryActions {
      * it mentions a person, closes an issue or runs a quick action.
      *
      * @param keys the keys of the actions that wrote the comment, oldest first
+     * @param provenance the signed record of the text; null when the action has none
      */
-    public static String body(String text, Collection<String> keys) {
+    public static String body(String text, Collection<String> keys, @Nullable String provenance) {
         return CommentText.of(text) + "\n\n" + ScmCommentFormatter.DISCLOSURE
                 + "\n<sub>This comment is AI-generated and can be inaccurate.</sub>\n"
+                + ScmCommentFormatter.provenanceLine(provenance)
                 + keys.stream().map(DeliveryKeys::actionMarker).collect(Collectors.joining("\n"));
     }
 
-    /** The body of an edited comment. It keeps the keys, so that a lookup still finds each action that wrote it. */
-    public static String edited(String text, String current, String key) {
+    /**
+     * The body of an edited comment. It keeps the keys, so that a lookup still finds each action that wrote it. Of the
+     * signed records it holds only the one of the present text.
+     */
+    public static String edited(String text, String current, String key, @Nullable String provenance) {
         var keys = DeliveryKeys.trailingWorkMarkers(current).stream()
                 .filter(marker -> marker.lane() == null && marker.part().equals(DeliveryKeys.ACTION_PART))
                 .map(DeliveryKeys.WorkMarker::key)
                 .filter(earlier -> !earlier.equals(key))
                 .collect(Collectors.toList());
         keys.add(key);
-        return body(text, keys);
+        return body(text, keys, provenance);
     }
 
     /** Whether the action with this key wrote the comment. Only a comment of the acting account proves it. */

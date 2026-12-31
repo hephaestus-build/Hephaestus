@@ -356,15 +356,11 @@ class PracticeTestOnAnyWorkIntegrationTest extends PracticeTrialFixtures {
         if (kind == Kind.THREAD) {
             purge();
             assertThat(storedCases(tried)).isOne();
-            jdbc.update(
-                    "UPDATE slack_monitored_channel SET consent_state='ACTIVE' WHERE workspace_id=?",
-                    tried.workspace());
+            jdbc.update("UPDATE slack.channel SET consent_state='ACTIVE' WHERE workspace_id=?", tried.workspace());
             assertThat(cases.list(act, tried.workspace(), null, 10).content())
                     .extracting(SavedCaseDTO::caseRef)
                     .containsExactly(saved.caseRef());
-            jdbc.update(
-                    "UPDATE slack_monitored_channel SET consent_state='REVOKED' WHERE workspace_id=?",
-                    tried.workspace());
+            jdbc.update("UPDATE slack.channel SET consent_state='REVOKED' WHERE workspace_id=?", tried.workspace());
             purge();
             assertThat(storedCases(tried)).isZero();
         }
@@ -401,20 +397,20 @@ class PracticeTestOnAnyWorkIntegrationTest extends PracticeTrialFixtures {
     void shouldEndTheSavedThreadWhenAMessageIsDeletedAndNotWhenItIsEdited(String original) throws Exception {
         var tried = tried(Kind.THREAD);
         jdbc.update(
-                "UPDATE slack_message SET text=? WHERE workspace_id=? AND slack_ts=?",
+                "UPDATE slack.message SET text=? WHERE workspace_id=? AND slack_ts=?",
                 original,
                 tried.workspace(),
                 REPLY_TS);
         save(tried);
         jdbc.update(
-                "UPDATE slack_message SET text='  ', edited_at=now() WHERE workspace_id=? AND slack_ts=?",
+                "UPDATE slack.message SET text='  ', edited_at=now() WHERE workspace_id=? AND slack_ts=?",
                 tried.workspace(),
                 REPLY_TS);
         purge();
         assertThat(storedCases(tried)).isOne();
 
         jdbc.update(
-                "UPDATE slack_message SET text=NULL, deleted_at=now() WHERE workspace_id=? AND slack_ts=?",
+                "UPDATE slack.message SET text=NULL, deleted_at=now() WHERE workspace_id=? AND slack_ts=?",
                 tried.workspace(),
                 REPLY_TS);
         assertThat(cases.list(PersonActFixture.self(tried.admin()), tried.workspace(), null, 10)
@@ -493,9 +489,7 @@ class PracticeTestOnAnyWorkIntegrationTest extends PracticeTrialFixtures {
     private void endAccess(Kind kind, Tried tried) {
         switch (kind) {
             case THREAD ->
-                jdbc.update(
-                        "UPDATE slack_monitored_channel SET consent_state='PAUSED' WHERE workspace_id=?",
-                        tried.workspace());
+                jdbc.update("UPDATE slack.channel SET consent_state='PAUSED' WHERE workspace_id=?", tried.workspace());
             case DOCUMENT ->
                 jdbc.update(
                         "UPDATE connection SET state='DISCONNECTED' WHERE workspace_id=? AND kind='OUTLINE'",
@@ -522,9 +516,9 @@ class PracticeTestOnAnyWorkIntegrationTest extends PracticeTrialFixtures {
         slack.seedThread(id, "C1", THREAD_TS, REPLY_TS, 2, "{" + author + "}");
         slack.seedMessage(id, team, "C1", THREAD_TS, THREAD_TS, WORDS);
         slack.seedMessage(id, team, "C1", REPLY_TS, THREAD_TS, "Then we wash them.");
-        jdbc.update("UPDATE slack_message SET author_account_id=? WHERE workspace_id=?", author, id);
+        jdbc.update("UPDATE slack.message SET author_account_id=? WHERE workspace_id=?", author, id);
         long thread = Objects.requireNonNull(
-                jdbc.queryForObject("SELECT id FROM slack_thread WHERE workspace_id=?", Long.class, id));
+                jdbc.queryForObject("SELECT id FROM slack.thread WHERE workspace_id=?", Long.class, id));
         return items.importRoot(new ItemRegistration(id, Kind.THREAD.item(), thread, null), connection.getId());
     }
 

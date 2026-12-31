@@ -507,10 +507,10 @@ class EvaluationIntegrationTest {
     @TestConfiguration(proxyBeanMethods = false)
     static class EventHandlerConfiguration {
 
-        /** The test profile names an agent runtime. This suite covers a server that has none. */
+        /** An occasion waits here until it lapses. With an agent runtime the pass would decide it. */
         @Bean
         @Primary
-        ReviewStarts noAgentRuntime() {
+        ReviewStarts noReviewStarts() {
             return new ReviewStarts(false);
         }
 

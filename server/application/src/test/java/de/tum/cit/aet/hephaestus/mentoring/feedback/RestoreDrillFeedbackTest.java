@@ -21,7 +21,7 @@ class RestoreDrillFeedbackTest extends AbstractFeedbackRestoreIntegrationTest {
     private static final List<String> CASES = List.of("70", "85");
 
     @Test
-    void shouldRecordTheFoundPartAndSendOnlyTheRemainingPartAfterLift() {
+    void shouldRecordTheFoundPartAndWithholdTheRemainingPartAfterLift() {
         String target = "github:42#8";
         keepCopiesWithoutTheirOriginalSend(target, true);
         var id = enqueueAtBarrier(target, "own", false);
@@ -41,7 +41,10 @@ class RestoreDrillFeedbackTest extends AbstractFeedbackRestoreIntegrationTest {
         due();
         sender.send(workspace.getId(), feedbackId);
         assertThat(provider.summaryCreates).isZero();
-        assertThat(provider.noteCreates).isOne();
+        assertThat(provider.noteCreates).isZero();
+        assertThat(children())
+                .extracting(FeedbackCopy::getState)
+                .containsExactly(FeedbackCopyState.POSTED, FeedbackCopyState.WITHHELD);
         PASSED.add("70");
     }
 

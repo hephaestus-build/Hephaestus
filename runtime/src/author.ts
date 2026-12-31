@@ -8,7 +8,7 @@ import {
 	cause,
 	question,
 	reason,
-	answer,
+	modelAnswer,
 	parseAnswer,
 	quote,
 	read,
@@ -123,7 +123,7 @@ export class Author extends WorkerEntrypoint {
 		const kit: Kit = {
 			...context,
 			answer: {
-				jsonSchema: z.toJSONSchema(answer, { reused: "ref" }),
+				jsonSchema: z.toJSONSchema(modelAnswer, { reused: "ref" }),
 				parse: (value) => parseAnswer(value),
 			},
 			quotes: {

@@ -158,7 +158,8 @@ class SlackChannelRemovalLockOrderIntegrationTest extends AbstractWorkspaceInteg
                                     new ActionResult.Failed(ActionStopReason.RECIPIENT_UNAVAILABLE));
                             return true;
                         },
-                        "slack_monitored_channel"),
+                        // With the blank: slack.channel_consent_event starts with the same letters.
+                        "slack.channel "),
                 Tx.stopping(
                         () -> switch (erasure) {
                             case PURGE -> purge();
@@ -256,7 +257,7 @@ class SlackChannelRemovalLockOrderIntegrationTest extends AbstractWorkspaceInteg
                 .hasMessage("erased-during-processing");
         assertThat(storedEvents()).isZero();
         assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM slack_channel_consent_event WHERE workspace_id = ? AND to_state = 'REVOKED'",
+                        "SELECT count(*) FROM slack.channel_consent_event WHERE workspace_id = ? AND to_state = 'REVOKED'",
                         Long.class,
                         workspaceId))
                 .isEqualTo(1);

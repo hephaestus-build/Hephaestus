@@ -6,6 +6,7 @@ import {
 	answer,
 	assess,
 	failureOf,
+	modelAnswer,
 	query,
 	quote,
 	observed,
@@ -29,7 +30,7 @@ export const tools = z.union([
 const wire = 512_000;
 const action = z.strictObject({ op: z.literal("read"), query });
 function responseTool(allowRead: boolean) {
-	const schema = allowRead ? z.union([action, ...answer.options]) : answer;
+	const schema = allowRead ? z.union([action, ...modelAnswer.options]) : modelAnswer;
 	const parameters = z.toJSONSchema(schema, { reused: "ref" });
 	// Some tool templates display only fields declared directly on the object.
 	const properties: NonNullable<typeof parameters.properties> = {};
@@ -491,7 +492,7 @@ function decode(
 			: { faults: [{ field: "query", reason: "INVALID_READ" }], answered };
 	}
 	if (format === "answer") {
-		return { ...assess(value, reads), answered };
+		return { ...assess(value, reads, modelAnswer), answered };
 	}
 	if (format === "quotes") {
 		return { ...quotes(value, reads), answered };

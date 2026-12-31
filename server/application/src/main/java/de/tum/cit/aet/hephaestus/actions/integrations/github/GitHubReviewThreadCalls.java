@@ -136,7 +136,9 @@ class GitHubReviewThreadCalls {
                         operation -> egress.requireDeliveryAllowed(operation),
                         "github.action-reply",
                         HttpMethod.POST,
-                        Map.of("body", RepositoryActions.body(call.input("text"), List.of(call.key()))),
+                        Map.of(
+                                "body",
+                                RepositoryActions.body(call.input("text"), List.of(call.key()), call.record("text"))),
                         Comment.class,
                         "/repos/{owner}/{repo}/pulls/{number}/comments/{comment}/replies",
                         work.owner(),
@@ -178,7 +180,9 @@ class GitHubReviewThreadCalls {
                 operation -> egress.requireDeliveryAllowed(operation),
                 "github.action-edit",
                 HttpMethod.PATCH,
-                Map.of("body", RepositoryActions.edited(call.input("text"), current.body(), call.key())),
+                Map.of(
+                        "body",
+                        RepositoryActions.edited(call.input("text"), current.body(), call.key(), call.record("text"))),
                 Void.class,
                 COMMENT,
                 work.owner(),

@@ -109,7 +109,7 @@ A person-data request keeps its account binding across workspaces.
 For another person's feedback it returns only the keys.
 When erasure deletes either the page or the copy, the foreign key deletes the command.
 
-`slack_channel_member` has the workspace policy and two policies for a person.
+`slack.channel_member` has the workspace policy and two policies for a person.
 `OwnerScope.ofPerson` binds the Slack users of one person for an export, an erasure, an opt-out or an unlink.
 The request can then read and delete the rows of these users in every workspace. It cannot write a row.
 A transaction never holds this binding together with a workspace or a board.

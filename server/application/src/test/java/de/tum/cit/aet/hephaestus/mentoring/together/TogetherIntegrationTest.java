@@ -321,6 +321,6 @@ class TogetherIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @FormatMethod
     private JsonNode call(String session, String op, @FormatString String request, Object... values) {
         return together.call(
-                ws, session, op, "key", json.readTree(request.formatted(values).replace('\'', '"')));
+                ws, session, op, "key", json.readTree(request.formatted(values).replace('\'', '"')), null);
     }
 }

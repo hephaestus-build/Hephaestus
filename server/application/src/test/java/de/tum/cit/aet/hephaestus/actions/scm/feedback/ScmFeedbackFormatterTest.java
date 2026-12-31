@@ -38,15 +38,16 @@ class ScmFeedbackFormatterTest extends BaseUnitTest {
         String posted = footer.summary(new SummaryComment(
                 UUID.randomUUID(), "First words", "key", DeliveryKeys.actionMarker(key, "summary"), link, "a.b.c"));
 
-        String edited = footer.edited(posted, "Other words", true, edit);
+        String edited = footer.edited(posted, "Other words", true, edit, "d.e.f");
 
         assertThat(edited)
                 .startsWith(link + "\n\nOther words")
                 .doesNotContain("First words", "a.b.c")
-                .contains(ScmCommentFormatter.DISCLOSURE);
+                .contains(ScmCommentFormatter.DISCLOSURE)
+                .containsOnlyOnce(ScmCommentFormatter.provenanceLine("d.e.f"));
         assertThat(ScmCommentFormatter.lastDeliveryKey(edited)).isEqualTo(key + ":summary");
         assertThat(ScmCommentFormatter.carries(edited, edit)).isTrue();
-        assertThat(footer.edited(edited, "Other words", true, edit)).isEqualTo(edited);
+        assertThat(footer.edited(edited, "Other words", true, edit, "d.e.f")).isEqualTo(edited);
     }
 
     @Test

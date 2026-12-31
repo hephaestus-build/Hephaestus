@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.actions.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.actions.egress.OutboundEgressSuppressedException;
 import de.tum.cit.aet.hephaestus.actions.integrations.gitlab.feedback.GitLabDiscussionNotes.CommandDiscussion;
 import de.tum.cit.aet.hephaestus.actions.integrations.gitlab.feedback.GitLabMrResolver.MrCoordinates;
+import de.tum.cit.aet.hephaestus.actions.scm.feedback.CommentText;
 import de.tum.cit.aet.hephaestus.actions.scm.feedback.ScmCommentFormatter;
 import de.tum.cit.aet.hephaestus.actions.scm.feedback.ScmCommentFormatter.Footer;
 import de.tum.cit.aet.hephaestus.actions.scm.feedback.ScmCommentTargetResolver;
@@ -25,7 +26,6 @@ import de.tum.cit.aet.hephaestus.actions.spi.InlineComment;
 import de.tum.cit.aet.hephaestus.actions.spi.InlineCommentWriter;
 import de.tum.cit.aet.hephaestus.actions.spi.LiveHead;
 import de.tum.cit.aet.hephaestus.actions.spi.OutboundEgressGateway;
-import de.tum.cit.aet.hephaestus.actions.spi.PostedComments;
 import de.tum.cit.aet.hephaestus.connections.contract.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.connections.contract.RateLimitSnapshot;
 import de.tum.cit.aet.hephaestus.connections.integrations.ProviderReply;
@@ -139,7 +139,16 @@ public class GitLabLineNoteWriter implements InlineCommentWriter {
             String reviewedRequest,
             String reviewed,
             boolean checkSourceBranch) {
-        var request = mergeRequestHead(client, mr, checkSourceBranch);
+        var request = graphQl(
+                client,
+                "GetFeedbackMergeRequestHead",
+                Map.of(
+                        "fullPath",
+                        mr.projectPath(),
+                        "iid",
+                        String.valueOf(mr.iid()),
+                        "checkSourceBranch",
+                        checkSourceBranch));
         if (request == null) return LiveHead.READ_FAILED;
         // Without an ID nothing proves which request the number names: the send waits for a read that does.
         String id = request.field("project.mergeRequest.id").getValue();
@@ -170,20 +179,6 @@ public class GitLabLineNoteWriter implements InlineCommentWriter {
         if (branchHead == null || branchHead.isBlank())
             return readLiveHead(client, mr, reviewedRequest, reviewed, true);
         return branchHead.equalsIgnoreCase(reviewed) ? LiveHead.CURRENT : LiveHead.MOVED;
-    }
-
-    private @Nullable ClientGraphQlResponse mergeRequestHead(
-            HttpGraphQlClient client, MrCoordinates mr, boolean checkSourceBranch) {
-        return graphQl(
-                client,
-                "GetFeedbackMergeRequestHead",
-                Map.of(
-                        "fullPath",
-                        mr.projectPath(),
-                        "iid",
-                        String.valueOf(mr.iid()),
-                        "checkSourceBranch",
-                        checkSourceBranch));
     }
 
     private @Nullable ClientGraphQlResponse graphQl(
@@ -255,10 +250,8 @@ public class GitLabLineNoteWriter implements InlineCommentWriter {
                 if (position == null) {
                     expected.put(note.writeKey(), linked);
                 } else {
-                    // A range copy names its placement; a body without it is an end-line copy, as written before
-                    // ranges.
-                    var body = footer.note(note, note.anchor().ranged() ? RANGE_PLACEMENT + "\n" : "");
-                    expected.put(note.writeKey(), Map.of("note", body, "position", position.request()));
+                    expected.put(
+                            note.writeKey(), Map.of("note", lineBody(footer, note), "position", position.request()));
                     alternatives.put(note.writeKey(), linked);
                 }
             }
@@ -691,6 +684,17 @@ public class GitLabLineNoteWriter implements InlineCommentWriter {
         return found;
     }
 
+    // A range copy names its placement; a body without it is an end-line copy, as written before ranges.
+    private String lineBody(Footer footer, InlineComment item) {
+        if (!item.anchor().ranged()) return postedBody(footer, item);
+        return footer.appendLineNotePrompt(CommentText.of(item.body()))
+                + "\n"
+                + ScmCommentFormatter.provenanceLine(item.provenance())
+                + RANGE_PLACEMENT
+                + "\n"
+                + item.writeMarker();
+    }
+
     // Only GitLab's record of both ends verifies a placed range; a range it does not hold proves nothing delivered.
     private Copy confirmRange(GitLabCalls.Access gitlab, MrCoordinates mr, InlineComment item, Copy copy) {
         String discussion = copy.discussionId();
@@ -716,6 +720,13 @@ public class GitLabLineNoteWriter implements InlineCommentWriter {
                 && Objects.equals(anchor.endLine(), GitLabDiscussionNotes.line(range.path("end"), side)));
     }
 
+    private String postedBody(Footer footer, InlineComment item) {
+        return footer.appendLineNotePrompt(CommentText.of(item.body()))
+                + "\n"
+                + ScmCommentFormatter.provenanceLine(item.provenance())
+                + item.writeMarker();
+    }
+
     // File names stay inside the encoded URL; link text contains only line coordinates.
     private String locationBody(
             Footer footer, String projectUrl, String revision, CommentAnchor diff, InlineComment item) {
@@ -727,7 +738,7 @@ public class GitLabLineNoteWriter implements InlineCommentWriter {
                     + "/"
                     + GitLabDiscussionNotes.encodedPath(diff.path())
                     + ")**\n\n"
-                    + footer.note(item, "");
+                    + postedBody(footer, item);
         Integer start = diff.startLine();
         boolean range = start != null && start < diff.endLine();
         String lines = range ? start + "-" + diff.endLine() : String.valueOf(diff.endLine());
@@ -735,7 +746,7 @@ public class GitLabLineNoteWriter implements InlineCommentWriter {
                 range ? "View code at lines " + start + "–" + diff.endLine() : "View code at line " + diff.endLine();
         String link = projectUrl + "/-/blob/" + revision + "/" + GitLabDiscussionNotes.encodedPath(diff.path()) + "#L"
                 + lines;
-        return "**[" + label + "](" + link + ")**\n\n" + footer.note(item, "");
+        return "**[" + label + "](" + link + ")**\n\n" + postedBody(footer, item);
     }
 
     private record Copy(
@@ -793,7 +804,7 @@ public class GitLabLineNoteWriter implements InlineCommentWriter {
     public Optional<String> words(CommentTarget target, CopyReceipt copy) {
         var found = new AtomicReference<String>();
         var read = own.read(target.integration(), targets.subject(target, kind()), copy, found::set);
-        return PostedComments.wordsOf(found.get(), read);
+        return InlineCommentWriter.wordsOf(found.get(), read);
     }
 
     @Override

@@ -1,6 +1,6 @@
 {
 	"$schema": "https://json-schema.org/draft/2020-12/schema",
-	"$id": "https://hephaestus.aet.cit.tum.de/contracts/item-source/3.4.0/pull-request-checks.schema.json",
+	"$id": "https://hephaestus.aet.cit.tum.de/contracts/item-source/3.5.0/pull-request-checks.schema.json",
 	"title": "Pull request checks record",
 	"description": "CI evidence for one reviewed head, independently selectable from the work record.",
 	"type": "object",

@@ -85,13 +85,12 @@ class SlackInboundDeliveryIntegrationTest extends InboundDeliveryContract {
 
             @Override
             public @Nullable String stored() {
-                return jdbc.queryForObject(
-                        "SELECT channel_name FROM slack_monitored_channel WHERE id = ?", String.class, row);
+                return jdbc.queryForObject("SELECT channel_name FROM slack.channel WHERE id = ?", String.class, row);
             }
 
             @Override
             public void undo() {
-                jdbc.update("UPDATE slack_monitored_channel SET channel_name = 'before' WHERE id = ?", row);
+                jdbc.update("UPDATE slack.channel SET channel_name = 'before' WHERE id = ?", row);
             }
         };
     }

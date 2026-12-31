@@ -82,7 +82,7 @@ class ReviewOperationsTest {
     }
 
     private JsonNode invoke(boolean permitted, String op, JsonNode body) {
-        var locked = new RunAuthority.Locked(review, run, List.of(), Map.of(), Set.of());
+        var locked = new RunAuthority.Locked(review, run, List.of(), Map.of(), Set.of(), Set.of());
         when(authority.held(eq(5L), eq(run.getRunId()), any()))
                 .thenAnswer(i ->
                         i.<Function<RunAuthority.Locked, Object>>getArgument(2).apply(locked));
@@ -222,7 +222,7 @@ class ReviewOperationsTest {
     @Test
     void shouldStoreNoAnswerWhenThePermissionOfItsSourceEndsWhileTheAnswerIsChecked() {
         var target = new ReviewTarget(run, 3, 4, 6, null, null);
-        var locked = new RunAuthority.Locked(review, run, List.of(target), Map.of(), Set.of());
+        var locked = new RunAuthority.Locked(review, run, List.of(target), Map.of(), Set.of(), Set.of());
         when(authority.held(eq(5L), eq(run.getRunId()), any()))
                 .thenAnswer(i ->
                         i.<Function<RunAuthority.Locked, Object>>getArgument(2).apply(locked));

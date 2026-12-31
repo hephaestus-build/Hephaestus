@@ -165,7 +165,8 @@ class ItemIndexServiceIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldKeepIdentityAcrossRemoveAndRestore() {
         long workspace = workspace();
-        var registration = new ItemRegistration(workspace, new ItemKind(ItemKind.CAPTURED_BOARD), 1L, null);
+        var repository = imported(workspace, "scm.repository", 1L);
+        var registration = new ItemRegistration(workspace, new ItemKind("scm.issue"), 2L, repository.itemId());
         var item = writer.upsert(registration);
         assertThat(writer.upsert(registration)).isEqualTo(item);
         assertThat(writer.remove(workspace, item.itemId(), Instant.now())).isTrue();

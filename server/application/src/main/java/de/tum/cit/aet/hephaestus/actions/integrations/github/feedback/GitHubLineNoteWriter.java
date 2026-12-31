@@ -7,8 +7,10 @@ import de.tum.cit.aet.hephaestus.actions.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.actions.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.actions.egress.OutboundEgressSuppressedException;
 import de.tum.cit.aet.hephaestus.actions.integrations.github.feedback.GitHubSummaryWriter.PrCoordinates;
+import de.tum.cit.aet.hephaestus.actions.scm.feedback.CommentText;
 import de.tum.cit.aet.hephaestus.actions.scm.feedback.GraphQlWrite;
 import de.tum.cit.aet.hephaestus.actions.scm.feedback.ScmCommentFormatter;
+import de.tum.cit.aet.hephaestus.actions.scm.feedback.ScmCommentFormatter.Footer;
 import de.tum.cit.aet.hephaestus.actions.scm.feedback.ScmCommentTargetResolver;
 import de.tum.cit.aet.hephaestus.actions.spi.CommentAnchor;
 import de.tum.cit.aet.hephaestus.actions.spi.CommentBatch;
@@ -26,7 +28,6 @@ import de.tum.cit.aet.hephaestus.actions.spi.InlineComment;
 import de.tum.cit.aet.hephaestus.actions.spi.InlineCommentWriter;
 import de.tum.cit.aet.hephaestus.actions.spi.LiveHead;
 import de.tum.cit.aet.hephaestus.actions.spi.OutboundEgressGateway;
-import de.tum.cit.aet.hephaestus.actions.spi.PostedComments;
 import de.tum.cit.aet.hephaestus.actions.spi.SummaryReceipt;
 import de.tum.cit.aet.hephaestus.connections.contract.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.connections.contract.RateLimitSnapshot;
@@ -199,7 +200,7 @@ public class GitHubLineNoteWriter implements InlineCommentWriter {
                 }
                 if (!fence.beforeCreate(List.of(), List.of()))
                     return discarded(work, target, pending, publication, Level.INFO);
-                var input = buildThread(note.anchor(), footer.note(note, ""));
+                var input = buildThread(note.anchor(), postedBody(footer, note));
                 input.put("pullRequestReviewId", pending);
                 var created = execute(work, "AddFeedbackReviewThread", Map.of("input", input));
                 String id =
@@ -563,6 +564,13 @@ public class GitHubLineNoteWriter implements InlineCommentWriter {
         return target.reachable().head();
     }
 
+    private String postedBody(Footer footer, InlineComment item) {
+        return footer.appendLineNotePrompt(CommentText.of(item.body()))
+                + "\n"
+                + ScmCommentFormatter.provenanceLine(item.provenance())
+                + item.writeMarker();
+    }
+
     private record Copy(
             boolean verified,
             String threadId,
@@ -672,7 +680,7 @@ public class GitHubLineNoteWriter implements InlineCommentWriter {
                     found.set(original);
                     return GitHubOwnComments.unverified(address);
                 });
-        return PostedComments.wordsOf(found.get(), read.getFirst());
+        return InlineCommentWriter.wordsOf(found.get(), read.getFirst());
     }
 
     private CopyUpdateReceipt write(GitHubCalls.Access access, CopyReceipt copy, String type, String rewritten) {

@@ -3,10 +3,11 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { beforeAll, expect, it, vi } from "vitest";
 import { z } from "zod";
-import type { RunSummary } from "@/api/types.gen";
+import type { FeedbackPlanEntry, RunSummary } from "@/api/types.gen";
 import { reviewDetail } from "@/areas/reviews/admin/practice-reviews/fixtures";
 import closed from "@/areas/reviews/admin/workflows/closed-issue.fixture.json";
 import graph from "@/areas/reviews/admin/workflows/default.fixture.json";
+import { problemType } from "@/lib/problem-detail";
 import { server } from "@/mocks/server";
 import { OVERVIEW_FIXTURE } from "@/stories/practice-profile-story-mock-data";
 import { FakeEventSource } from "@/test/fake-event-source";
@@ -303,6 +304,106 @@ it("loads every page of steps and opens the stored detail from the recorded vers
 	expect(after).toBe("3");
 	expect(screen.queryByText("Read README.md, lines 3–9.")).toBeNull();
 	await waitFor(() => expect(stream?.closed).toBe(true));
+});
+
+/** The page of a review with one comment that nobody could confirm. */
+function commentPage(answer: () => Response, canDecide = true) {
+	const sent: unknown[] = [];
+	server.use(
+		http.get("*/workspaces/acme/practices/reviews/:id", () =>
+			HttpResponse.json({ ...review, runs: [summary], outcomes: [] }),
+		),
+		http.get("*/workspaces/acme/runs/:run/events", () => HttpResponse.json({ content: [] })),
+		http.get("*/workspaces/acme/practices/items/:item/feedback-plan", () =>
+			HttpResponse.json({ n: 1, entries: [unconfirmed], canDecide }),
+		),
+		http.put(
+			"*/workspaces/acme/practices/items/:item/feedback-plan/sends/:key/posted",
+			async ({ request, params }) => {
+				sent.push({ item: params.item, key: params.key, body: await request.json() });
+				return answer();
+			},
+		),
+		...reviewHandlers(),
+	);
+	renderRouteAtWithRouter(route);
+	return sent;
+}
+const unconfirmed = {
+	problemId: "77777777-7777-7777-7777-777777777777",
+	state: "SAYING",
+	unsure: true,
+	sendKey: "send-1",
+} satisfies FeedbackPlanEntry;
+
+it("asks whether an unconfirmed comment is on the work and shows who answered", async () => {
+	const sent = commentPage(() =>
+		HttpResponse.json({
+			n: 2,
+			entries: [
+				{
+					problemId: unconfirmed.problemId,
+					state: "PLANNED",
+					unsure: false,
+					decidedBy: "Lena Okafor",
+					decidedAt: end,
+				} satisfies FeedbackPlanEntry,
+			],
+			canDecide: true,
+		}),
+	);
+	await screen.findByText("Is this comment on the work?", undefined, ROUTE_RENDER_WAIT);
+	await userEvent.click(screen.getByRole("button", { name: "No" }));
+	await screen.findByText(/Waiting · Lena Okafor checked the work/u);
+	expect(screen.queryByText("Is this comment on the work?")).toBeNull();
+	expect(sent).toStrictEqual([{ item: review.item.id, key: "send-1", body: { posted: false } }]);
+});
+
+it("keeps the question when the answer was not saved", async () => {
+	commentPage(() => HttpResponse.json({ status: 500 }, { status: 500 }));
+	await userEvent.click(await screen.findByRole("button", { name: "Yes" }, ROUTE_RENDER_WAIT));
+	await screen.findByText("We could not save your answer. Try again.");
+	screen.getByText("Is this comment on the work?");
+});
+
+it("asks an admin to confirm access before they answer for the work of somebody else", async () => {
+	commentPage(() =>
+		HttpResponse.json(
+			{ status: 403, type: problemType("step-up-required"), maxAgeSeconds: 300 },
+			{ status: 403 },
+		),
+	);
+	await userEvent.click(await screen.findByRole("button", { name: "Yes" }, ROUTE_RENDER_WAIT));
+	await screen.findByRole("dialog", { name: "Confirm access" });
+	expect(screen.queryByText("We could not save your answer. Try again.")).toBeNull();
+});
+
+it("asks nothing of a reader who may not answer", async () => {
+	commentPage(() => HttpResponse.json({ status: 403 }, { status: 403 }), false);
+	await screen.findByText("Comment not confirmed yet", undefined, ROUTE_RENDER_WAIT);
+	expect(screen.queryByText("Is this comment on the work?")).toBeNull();
+	expect(screen.queryByRole("button", { name: "Yes" })).toBeNull();
+	expect(screen.queryByRole("button", { name: "No" })).toBeNull();
+});
+
+it("shows nothing about the comments to a reader who may not see them", async () => {
+	let asked = false;
+	server.use(
+		http.get("*/workspaces/acme/practices/reviews/:id", () =>
+			HttpResponse.json({ ...review, runs: [summary], outcomes: [] }),
+		),
+		http.get("*/workspaces/acme/runs/:run/events", () => HttpResponse.json({ content: [] })),
+		http.get("*/workspaces/acme/practices/items/:item/feedback-plan", () => {
+			asked = true;
+			return HttpResponse.json({ status: 403 }, { status: 403 });
+		}),
+		...reviewHandlers(),
+	);
+	renderRouteAtWithRouter(route);
+	await screen.findByRole("region", { name: "Summary" }, ROUTE_RENDER_WAIT);
+	await waitFor(() => expect(asked).toBe(true));
+	expect(screen.queryByText("Couldn’t load the comments on the work")).toBeNull();
+	expect(screen.queryByText("Comments on the work")).toBeNull();
 });
 
 it("sends the question of Run again with the request for a new review", async () => {
@@ -618,12 +719,18 @@ it("keeps Guidance in the same session through a stop and resume", async () => {
 	expect(commands).toMatchObject([{ sessionId, text }, { sessionId }, { sessionId }]);
 });
 
+const refused = () => HttpResponse.json({ status: 500 }, { status: 500 });
+
 it("reads personal steps from the member route without an admin request", async () => {
 	const memberRun = `/w/acme/my-reviews/${review.id}/runs/${run}`;
-	const trace = {
+	/** Whether each read of the run offered to stop it. */
+	const offers: boolean[] = [];
+	let progress = { status: "RUNNING", stopping: false };
+	let stopped = false;
+	const trace = () => ({
 		review,
 		item: review.item,
-		live: { ...review.live, status: "RUNNING" },
+		live: { ...review.live, ...progress },
 		events: [],
 		results: [],
 		runs: [summary],
@@ -638,32 +745,36 @@ it("reads personal steps from the member route without an admin request", async 
 				reason: "INVALID_ANSWER",
 			},
 		],
-	};
+	});
 	const endpoint = `*/workspaces/acme/my-reviews/${review.id}/runs/${run}`;
 	const cursors: (string | null)[] = [];
 	const repeated = "b9de9d01-715d-4c5a-acdd-6cffb15268f0";
-	let stopped = false;
 	server.use(
+		// The first cancel and the first repeat are refused, and the reader presses again.
+		http.post(`${endpoint}/stop`, refused, { once: true }),
+		http.post(`${endpoint}/targets/mine/again`, refused, { once: true }),
 		http.post(`${endpoint}/stop`, () => {
 			stopped = true;
+			progress = { status: "RUNNING", stopping: true };
 			return new HttpResponse(null, { status: 204 });
 		}),
 		http.post(`${endpoint}/targets/mine/again`, () => HttpResponse.json({ reviewId: repeated })),
-		http.get(`${endpoint}/page`, () =>
-			HttpResponse.json({
+		http.get(`${endpoint}/page`, () => {
+			offers.push(!stopped);
+			return HttpResponse.json({
 				canStop: !stopped,
 				availability: "available",
 				graph: {
 					name: "Test workflow",
 					sequence: [{ id: "change", label: "Read changes", kind: "read", body: [] }],
 				},
-			}),
-		),
+			});
+		}),
 
 		...personalHandlers(),
-		http.get(`*/workspaces/acme/my-reviews/${review.id}`, () => HttpResponse.json(trace)),
+		http.get(`*/workspaces/acme/my-reviews/${review.id}`, () => HttpResponse.json(trace())),
 		http.get("*/workspaces/acme/my-reviews", () => HttpResponse.json({ content: [] })),
-		http.get("*/workspaces/acme/practices/items/:item/own-trace", () => HttpResponse.json(trace)),
+		http.get("*/workspaces/acme/practices/items/:item/own-trace", () => HttpResponse.json(trace())),
 		http.get(`${endpoint}/events`, ({ request }) => {
 			const cursor = new URL(request.url).searchParams.get("cursor");
 			cursors.push(cursor);
@@ -739,14 +850,34 @@ it("reads personal steps from the member route without an admin request", async 
 	await waitFor(() => expect(cursors).toStrictEqual([null, "1", "2", "4"]));
 	await userEvent.click(screen.getByRole("button", { name: "Close details" }));
 	expect(screen.queryByText("Read the personal record.")).toBeNull();
+	await userEvent.click(check);
+	await userEvent.click(await screen.findByRole("button", { name: "Run again" }));
+	await screen.findByText("Couldn’t start this check.");
+	await userEvent.click(screen.getByRole("button", { name: "Run again" }));
+	const next = await screen.findByRole("link", { name: "Open new review" });
+	expect(next.getAttribute("href")).toBe(`/w/acme/reviews/${repeated}`);
 	await userEvent.click(screen.getByRole("button", { name: "Cancel review" }));
 	const confirm = within(await screen.findByRole("alertdialog", { name: "Cancel review?" }));
 	await userEvent.click(confirm.getByRole("button", { name: "Cancel review" }));
+	await screen.findByText("Couldn’t cancel the review.");
+	await userEvent.click(screen.getByRole("button", { name: "Cancel review" }));
+	await userEvent.click(
+		within(await screen.findByRole("alertdialog", { name: "Cancel review?" })).getByRole("button", {
+			name: "Cancel review",
+		}),
+	);
 	await waitFor(() => expect(stopped).toBe(true));
-	await userEvent.click(check);
-	await userEvent.click(await screen.findByRole("button", { name: "Run again" }));
-	const next = await screen.findByRole("link", { name: "Open new review" });
-	expect(next.getAttribute("href")).toBe(`/w/acme/reviews/${repeated}`);
+	// The button keeps the focus after the run no longer offers to stop, and Run again takes it at the end.
+	live?.emit("changed", "refresh");
+	await waitFor(() => expect(offers).toContain(false));
+	await waitFor(() =>
+		expect(document.activeElement).toBe(screen.getByRole("button", { name: "Canceling…" })),
+	);
+	progress = { status: "CANCELED", stopping: false };
+	live?.emit("changed", "refresh");
+	await waitFor(() =>
+		expect(document.activeElement).toBe(screen.getByRole("button", { name: "Run again" })),
+	);
 });
 
 it("turns automatic adoption off and offers no conditions to choose", async () => {

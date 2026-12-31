@@ -217,6 +217,7 @@ Each record has an `event.name`.
 | `practice_review.ended` | A review reaches its terminal status | `review.id`, `review.status`, `review.reason` |
 | `practice_review.practice_without_result` | A practice of a review ends without a result | `workspace.id`, `review.id`, `runtime.run`, `practice.id`, `runtime.reason` |
 | `runtime.start.refused` | A run ends before the engine starts it | `workspace.id`, `runtime.run`, `runtime.reason`, `runtime.step` (`access`, `evidence`, `start`, `engine`) |
+| `source.copy.refused` | What an integration read of a piece of work breaks a rule of its source, so the server uses none of it. A review of the work then ends with `runtime.start.refused` and the step `evidence` | `workspace.id`, `integration.kind`, `source.rule`, `source.section`, `source.kind` |
 | `runtime.call.refused` | The server refuses a call of the engine | `runtime.operation`, `runtime.refusal` |
 | `feedback.package.not_sent` | A writer stops before it sends a package or confirms that it discarded the drafts | `integration.kind`, `workspace.id`, `item.id`, `feedback.reason` |
 | `feedback.copy.settled` | Feedback reaches a destination's final state | `feedback.id`, `review.id`, `feedback.destination`, `feedback.state`, `feedback.reason` |
@@ -236,8 +237,6 @@ Each record names what was erased by its ids alone.
 | `connection.removed` | The end of a connection commits, by a disconnect or by a removal of the Slack app. A removal of the Slack app deletes the credential at once. After a disconnect, the credential can stay for about 24 hours, until Hephaestus has removed what it created at the provider. The connection's local data stays until the erasure date. A second record with an earlier date follows when an admin erases that data sooner. | `connection.id`, `workspace.id`, `connection.erase_after`, `connection.provider_resource_cleanup_owed` |
 | `connection.erased` | The erasure of a connection's local data commits: right after a disconnect, or on the erasure date after a removal of the Slack app. | `connection.id`, `workspace.id` |
 | `outline.collection_erased` | An admin's erase of an Outline collection from the mirror commits. | `workspace.id`, `connection.id`, `outline.collection.id` |
-| `conversation.message_deleted` | A developer's delete of their own conversation message commits, in the app or in Slack. The record never carries the words. | `workspace.id`, `conversation.entry.id` |
-| `conversation.deleted` | A developer's delete of their whole conversation in a workspace commits. The record never carries the words. | `workspace.id`, `account.id`, `conversation.id`, `conversation.deleted_through` |
 | `slack.channel_erased` | The erasure of a Slack channel's stored content commits, after an admin's revoke or Slack's deletion of the channel. | `workspace.id`, `slack.channel.id`, `slack.channel.erased_at`, `slack.channel.copies_erased_through`, `slack.channel.collected` |
 | `slack.message_changed` | An edit or a deletion of a stored Slack message in Slack commits, also when a history read finds it. The record never carries the words. | `workspace.id`, `slack.message.id`, `slack.message.change` (`EDITED` or `DELETED`) |
 

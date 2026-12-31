@@ -46,6 +46,8 @@ import tools.jackson.databind.node.ObjectNode;
 @OwnerScope.StoredOwnerOperation
 class RunOutcomes {
     private static final Logger log = LoggerFactory.getLogger(RunOutcomes.class);
+    /** The end of a target about whose person nothing may be stored. */
+    private static final String WITHHELD = "WITHHELD";
 
     private final OwnerScope owners;
     private final ReviewRunRepository runs;
@@ -101,7 +103,10 @@ class RunOutcomes {
             UUID result = null;
             String reason = null;
             var stored = (ObjectNode) body.deepCopy();
-            if (kind.equals("result") || kind.equals("checked")) {
+            if (target.getPerson() != null && locked.withheld().contains(target.getPerson())) {
+                reason = WITHHELD;
+                stored = withoutResult(target, reason);
+            } else if (kind.equals("result") || kind.equals("checked")) {
                 var assignment = locked.assignment(target);
                 var unread = evidence.unread(assignment, body);
                 if (!unread.isEmpty()) {
@@ -131,6 +136,14 @@ class RunOutcomes {
             return response;
         }
         var returned = (ObjectNode) body.deepCopy();
+        var stored = target.getClosure();
+        if (stored != null
+                && WITHHELD.equals(target.getReason())
+                && "unchecked".equals(stored.path("kind").asString())) {
+            returned.retain("review", "run", "target");
+            returned.put("kind", "unchecked").put("reason", WITHHELD);
+            return object().put("kind", "official").set("closure", returned);
+        }
         var result = target.getResultId();
         require(result != null || !"result".equals(text(body, "kind")), "gone");
         if (result != null) returned.put("id", result.toString());
@@ -180,7 +193,7 @@ class RunOutcomes {
         var review = reviews.lockByIdAndWorkspaceId(reviewId, workspace).orElseThrow();
         var run = runs.findByWorkspaceIdAndRunId(workspace, runId).orElseThrow();
         if (run.getEndedAt() != null) return;
-        if ("WITHHELD".equals(reason)) {
+        if (WITHHELD.equals(reason)) {
             if (review.getRuntimePin() != null) controls.stop(review, run);
         } else if (run.getStartAckAt() != null) return;
         end(run, run.getLastPosition());
@@ -202,11 +215,7 @@ class RunOutcomes {
     private void gaps(Review review, List<ReviewTarget> selected, String reason) {
         for (var target : selected) {
             if (target.getClosedAt() != null) continue;
-            var body = object().put("kind", "unchecked")
-                    .put("target", target.getId().toString())
-                    .put("reason", reason);
-            var coverage = body.putArray("coverage").addObject().put("step", "end");
-            for (var key : List.of("receipts", "read", "presented", "omitted")) coverage.putArray(key);
+            var body = withoutResult(target, reason);
             target.close(digest(body), body, null, reason, clock.instant());
             tellWithoutResult(review, target);
             unchecked(target, reason);
@@ -220,6 +229,15 @@ class RunOutcomes {
                 .filter(item -> selected.stream()
                         .anyMatch(t -> t.getPracticeId() == item.getPracticeId() && t.getItemId() == item.getItemId()))
                 .forEach(this::ended);
+    }
+
+    private static ObjectNode withoutResult(ReviewTarget target, String reason) {
+        var body = object().put("kind", "unchecked")
+                .put("target", target.getId().toString())
+                .put("reason", reason);
+        var coverage = body.putArray("coverage").addObject().put("step", "end");
+        for (var key : List.of("receipts", "read", "presented", "omitted")) coverage.putArray(key);
+        return body;
     }
 
     /** The admission tells a target with a result. A test tells nobody. */

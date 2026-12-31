@@ -201,16 +201,17 @@ class ScmReferencesTest extends BaseUnitTest {
                 .contains(new ItemRef(4L, 45L, ScmItemEvents.PULL_REQUEST, 50L, 35L, 9L, "GITLAB"));
     }
 
-    @Test
-    void shouldPreviewOnlyWhatTheConnectionWithTheGrantKnows() {
-        connect(IntegrationKind.GITHUB);
+    @ParameterizedTest
+    @CsvSource({"GITHUB", "GITLAB"})
+    void shouldPreviewOnlyWhatTheConnectionWithTheGrantKnows(IntegrationKind kind) {
+        connect(kind);
         when(connections.providerIds(4L)).thenReturn(Map.of(8L, 7L, 9L, 7L));
         var queries = mock(ScmItemQueryRepository.class);
         var access = mock(RepositoryReadAccess.class);
         var source = new ScmItemReferences(queries, access, references);
         var rows = List.of(pullRequestRow(8L), pullRequestRow(9L));
         when(queries.references(4L, List.of(41L), ScmItemAccess.KINDS)).thenReturn(rows);
-        var item = new ItemRef(4L, 41L, ScmItemEvents.PULL_REQUEST, 61L, 40L, 9L, "GITHUB");
+        var item = new ItemRef(4L, 41L, ScmItemEvents.PULL_REQUEST, 61L, 40L, 9L, kind.name());
         for (var refused : List.of(
                 Map.<RepositoryReadAccess.Source, Set<Feature>>of(),
                 Map.of(new RepositoryReadAccess.Source(9, 52), Feature.ALL),

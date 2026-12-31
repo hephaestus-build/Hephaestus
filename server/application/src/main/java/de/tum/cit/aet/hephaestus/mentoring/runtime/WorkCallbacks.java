@@ -93,10 +93,14 @@ class WorkCallbacks implements SessionCallbacks {
         }
         return calls.invoke(
                 new SessionCalls.Caller(
-                        workspace,
-                        session,
-                        () -> hold(workspace, session).go(),
-                        _ -> route(workspace, hold(workspace, session))),
+                        workspace, session, () -> hold(workspace, session).go(), _ -> {
+                            var held = hold(workspace, session);
+                            return models.find(
+                                    workspace,
+                                    RunModelUse.PRACTICE_REVIEW,
+                                    held.requester(),
+                                    held.go().models());
+                        }),
                 op,
                 body);
     }

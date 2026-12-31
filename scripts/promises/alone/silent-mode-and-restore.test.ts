@@ -12,8 +12,16 @@ import { asRecord } from "../../lib/json.ts";
 import { questions, type Ready, readyToSend, send, stateOf } from "../one-comment.ts";
 import { eventually, Person } from "../server.ts";
 import { connectSlack } from "../slack-workspace.ts";
-import { comments, emails, hold, release, slackMessages } from "../stand-in.ts";
-import { backUp, neverRestored, restoredLongAgo, sendsOf, waitIsOver } from "../state.ts";
+import { addComment, comments, emails, hold, release, slackMessages } from "../stand-in.ts";
+import {
+	backUp,
+	neverRestored,
+	nextTryIsNow,
+	postedEarlier,
+	restoredLongAgo,
+	sendsOf,
+	waitIsOver,
+} from "../state.ts";
 
 const silentMode = async (admin: Person, engaged: boolean) =>
 	admin.change("/admin/settings/silent-mode", { engaged });
@@ -32,12 +40,9 @@ void test("Silent Mode stops everything", async () => {
 	const [posted, begun] = await Promise.all([readyToSend(), readyToSend()]);
 	const slack = await connectSlack(posted.owner, posted.place);
 	const address = `${randomUUID()}@example.invalid`;
-	await send(posted);
-	await release(posted.project);
-	const comment = await commentOn(posted);
-	await eventually("the end of the send", async () =>
-		(await stateOf(posted)) === "DELIVERED" ? true : undefined,
-	);
+	// An earlier release posted this one. Only such a comment can its developer ask to remove.
+	const comment = `${posted.text}\n\n<!-- hephaestus-diff-note-ck=${randomUUID()} -->`;
+	await postedEarlier(posted.earlier, await addComment(posted.project, comment));
 	await send(begun);
 	try {
 		await silentMode(admin, true);
@@ -50,9 +55,10 @@ void test("Silent Mode stops everything", async () => {
 		const { text } = await testEmail(admin, address);
 		assert.match(text, /"SILENT_MODE"/u);
 
-		await eventually("the end of the comment that had begun", async () =>
-			(await stateOf(begun)) === "WITHHELD" ? true : undefined,
-		);
+		await eventually("the end of the comment that had begun", async () => {
+			await nextTryIsNow(begun.workspace);
+			return (await stateOf(begun)) === "STOPPED" ? true : undefined;
+		});
 		await eventually("the end of the answer in Slack", async () => {
 			const [answer] = await sendsOf(posted.workspace, "SLACK_NOTICE");
 			return answer?.state === "CANCELLED" ? true : undefined;
@@ -87,7 +93,7 @@ void test("Silent Mode stops everything", async () => {
 	const arrived = await emails(address);
 	assert.equal(arrived.length, 1);
 	assert.deepEqual(await comments(begun.project), []);
-	assert.equal(await stateOf(begun), "WITHHELD");
+	assert.equal(await stateOf(begun), "STOPPED");
 });
 
 void test("after a restore, no comment is there twice and nothing leaves before the check", async () => {
@@ -100,13 +106,13 @@ void test("after a restore, no comment is there twice and nothing leaves before 
 	await release(ready.project);
 	const comment = await commentOn(ready);
 	await eventually("the end of the send", async () =>
-		(await stateOf(ready)) === "DELIVERED" ? true : undefined,
+		(await stateOf(ready)) === "SAID" ? true : undefined,
 	);
 	try {
 		await restoredLongAgo();
 		// The database of before the comment: the server believes that it still has to send it.
 		await restore();
-		assert.equal(await stateOf(ready), "READY");
+		assert.equal(await stateOf(ready), "SAYING");
 		await hold(ready.project);
 		const { heldSince, liftedAt } = asRecord(
 			await admin.json("GET", "/admin/restore-barrier"),
@@ -140,7 +146,9 @@ void test("after a restore, no comment is there twice and nothing leaves before 
 			const [answer] = await slackMessages(slack.channel);
 			return answer;
 		});
-		assert.equal(await stateOf(ready), "DELIVERED");
+		await eventually("the end of the send after the check", async () =>
+			(await stateOf(ready)) === "SAID" ? true : undefined,
+		);
 		assert.deepEqual(await comments(ready.project), [comment]);
 	} finally {
 		await Promise.all([neverRestored(), release(ready.project)]);

@@ -242,7 +242,7 @@ class OutlineCollectionAdminServiceTest extends BaseUnitTest {
 
     @Test
     void register_descriptionOverColumnWidth_isTruncatedAtTheBoundary() {
-        // outline_collection.description is 2048 chars wide; a live description past that must be
+        // outline.collection.description is 2048 chars wide; a live description past that must be
         // clamped, not rejected or silently widened.
         OutlineCollectionAdminService service = service();
         when(collectionRepository.findByWorkspaceIdAndConnectionIdAndCollectionId(WS, CONNECTION_ID, COLLECTION_ID))

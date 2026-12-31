@@ -91,6 +91,11 @@ export async function comments(project: string): Promise<string[]> {
 	);
 }
 
+/** Puts a comment of the server's account on the merge request of `project`, and returns its number. */
+export async function addComment(project: string, body: string): Promise<number> {
+	return Number(asRecord(await control("notes", { project, body }), "comment").id);
+}
+
 /** The webhook that the server registered for the group of `project` and has not removed. */
 export async function webhookOf(project: string): Promise<Webhook | undefined> {
 	const webhook = asArray(
@@ -158,6 +163,13 @@ class GitLab {
 
 	comments(project: string): string[] {
 		return (this.#notes.get(project) ?? []).map((note) => note.body);
+	}
+
+	addNote(project: string, body: string): Note {
+		this.#lastNote += 1;
+		const note = { id: this.#lastNote, body };
+		this.#notes.get(project)?.push(note);
+		return note;
 	}
 
 	webhooks(project: string): Webhook[] {
@@ -269,8 +281,7 @@ class GitLab {
 			case "POST draft_notes/bulk_publish": {
 				const { note } = parsed(body);
 				if (typeof note === "string") {
-					this.#lastNote += 1;
-					notes.push({ id: this.#lastNote, body: note });
+					this.addNote(project.path, note);
 				}
 				return { status: 204, body: undefined };
 			}
@@ -454,6 +465,10 @@ function standIn() {
 		},
 		received: () => requests,
 		comments: (_, url) => gitlab.comments(url.searchParams.get("project") ?? ""),
+		notes: (body) => {
+			const { project, body: text } = parsed(body);
+			return gitlab.addNote(asString(project, "project"), asString(text, "comment"));
+		},
 		hold: (body) => {
 			held.set(asString(parsed(body).project, "project"), Promise.withResolvers<undefined>());
 			return {};

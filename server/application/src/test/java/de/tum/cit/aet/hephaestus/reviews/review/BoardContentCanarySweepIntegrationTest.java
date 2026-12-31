@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 
@@ -16,6 +18,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.export.ExportGenerationWorker;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.HostSessions;
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpTool;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.ai.runtime.RuntimeClient;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.platform.web.ApiPath;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeWorkflows;
@@ -165,6 +168,20 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
             W + "/work/durations",
             "measure=merge");
 
+    /**
+     * The reads of a person's own Mentor session. A stand-in for the runtime answers each session with other words: the
+     * sender's session holds the board's marker, so a route that asks another person's session leaks it.
+     */
+    private static final Set<String> OWN_SESSION = Set.of(
+            W + "/conversation",
+            W + "/conversation/entries",
+            W + "/conversation/entries/{entryId}/thread",
+            W + "/conversation/events",
+            W + "/conversations",
+            W + "/conversations/search",
+            W + "/mentor/activity",
+            W + "/mentor/notes");
+
     private static final String OWN_EVIDENCE = W + "/practices/results/{resultId}/evidence/{piece}";
     /**
      * GET routes that the sweep does not probe, by path below the API prefix, with the reason. A route that serves review
@@ -249,13 +266,7 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
                     "SlackChannelMembersDTO: people of the workspace; no review content."),
             Map.entry(
                     W + "/work/slack/threads/{itemId}/messages",
-                    "Slack messages. It refuses the items of every other tool, as the probed route of the thread does."),
-            Map.entry(
-                    W + "/conversation/entries/{entryId}/thread",
-                    "The caller's own Mentor session, addressed by their account. No session runs here."),
-            Map.entry(
-                    W + "/conversations/search",
-                    "The caller's own Mentor session, addressed by their account. No session runs here."));
+                    "Slack messages. It refuses the items of every other tool, as the probed route of the thread does."));
 
     /**
      * Probed GET routes that serve no review content, by path below the API prefix, with the reason. The sweep still
@@ -349,6 +360,12 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
             Map.entry(
                     W + "/work/slack/threads/{itemId}",
                     "Refuses the items of every other tool; the shared item route is probed."),
+            Map.entry(
+                    W + "/work/slack/insights",
+                    "SlackInsightsDTO: counts, times, channel ids and the caller's own filter."),
+            Map.entry(
+                    W + "/work/slack/memberships",
+                    "SlackMembershipsDTO: keys of people and accounts, and channel ids."),
             Map.entry(W + "/work/sources", "Tool names for the current member."),
             Map.entry(W + "/work/activity/summary", "Daily event counts by source and action."),
             Map.entry(W + "/activity/me/by-source", "Personal activity and open work by source."),
@@ -506,6 +523,9 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
 
     @Autowired
     private MonitoredPullRequestData monitoredPullRequests;
+
+    @Autowired
+    private RuntimeClient runtime;
 
     @Autowired
     private ProductItemQuery productItems;
@@ -679,7 +699,8 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
                 // The export id of the member decides whose copy a probe reads, not only the reader.
                 boolean ownCopy = probe.label().equals(probe.reader().name()) && OWN_COPIES.contains(route.path());
                 if (board) {
-                    if (probe.reader() == Reader.MEMBER && (BOARD_ROUTES.contains(route.path()) || ownCopy))
+                    if (probe.reader() == Reader.MEMBER
+                            && (BOARD_ROUTES.contains(route.path()) || OWN_SESSION.contains(route.path()) || ownCopy))
                         boardSeen.add(route.path());
                     else {
                         leaks.add(probe.label() + " " + route.path());
@@ -794,6 +815,12 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
                     .as("routes that serve the board's content to a key holder%n%s", answers(answers, BOARD_ROUTES))
                     .containsAll(BOARD_ROUTES)
                     .contains(OWN_EXPORT);
+            softly.assertThat(boardSeen)
+                    .as("reads that serve the sender the words of their own session%n%s", answers(answers, OWN_SESSION))
+                    .containsAll(OWN_SESSION);
+            softly.assertThat(twinSeen)
+                    .as("reads that serve the plain member the words of their own session")
+                    .containsAll(OWN_SESSION);
         });
     }
 
@@ -1007,10 +1034,12 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
                     "pairingId",
                     "versionId",
                     "comparisonId",
+                    "entryId",
                     "caseId",
                     "version",
                     "practiceVersion")) sample.put(name, uuid);
             sample.put("workflow", "s");
+            sample.put("query", "words");
             sample.put("itemId", "1");
             sample.put("review", uuid);
             sample.put("run", uuid);
@@ -1098,6 +1127,8 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
         long plain = account(course);
         long member = account(course);
         long removed = account(course);
+        // A board counts as a tool of its sender only after their choice of AI, which a board review needs.
+        jdbc.update("UPDATE account SET ai_choice = 'CLOUD', ai_choice_at = now() WHERE id = ?", member);
 
         Instant at = Instant.now().minusSeconds(3600).truncatedTo(ChronoUnit.MICROS);
         var review = boards.review(
@@ -1148,6 +1179,7 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
         // A person-data read needs the reader's identity: without one, the practice page answers nothing to anyone.
         for (long reader : List.of(member, removed)) identity(reader);
         var standing = standing(course, plain, scenario);
+        sessions(ws, Map.of(member, BOARD, plain, TWIN));
         memberships.leave(ws, removed);
 
         String group = "canary-group";
@@ -1203,6 +1235,8 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
         shared.put(
                 "callId", RunCallFixtures.answered(ws, review.reviewId(), BOARD).toString());
         shared.put("comparisonId", UUID.randomUUID().toString());
+        shared.put("entryId", UUID.randomUUID().toString());
+        shared.put("query", "words");
         shared.put("caseId", UUID.randomUUID().toString());
         shared.put("version", review.versionId().toString());
         shared.put("practiceVersion", review.versionId().toString());
@@ -1405,6 +1439,79 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
                 Long.toString(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE)));
         assertThat(rows).as("the identity of account %d", account).isOne();
     }
+
+    /**
+     * The runtime answers a read from the session that the request names as its owner. The session of each account in
+     * {@code words} holds that text wherever the runtime can return text, and every other session holds other words.
+     */
+    private void sessions(long ws, Map<Long, String> words) {
+        doAnswer(call -> {
+                    String owner = call.getArgument(2);
+                    JsonNode body = call.getArgument(5);
+                    assertThat("session:" + body.at("/owner/address").asString())
+                            .isEqualTo(owner);
+                    String text = words.entrySet().stream()
+                            .filter(own -> owner.equals("session:mentor:" + ws + "/" + own.getKey()))
+                            .map(Map.Entry::getValue)
+                            .findFirst()
+                            .orElse("Other words");
+                    var query = body.required("query");
+                    String answer = switch (query.path("section")
+                            .asString(query.path("op").asString())) {
+                        case "snapshot" -> """
+                                    {"position":1,"scopeEpoch":1,"latestSeq":1,"threads":[],"activeTurns":[%s]}
+                                    """.formatted(TURN);
+                        case "changes" -> "{\"position\":1}";
+                        case "page" -> """
+                                    {"position":1,"scopeEpoch":1,"content":[%s]}
+                                    """.formatted(ENTRY);
+                        case "thread" -> """
+                                    {"position":1,"scopeEpoch":1,"parent":%s,"replies":{"content":[]}}
+                                    """.formatted(ENTRY);
+                        case "conversations" -> """
+                                    [{"id":"WORDS","state":"open"}]
+                                    """;
+                        case "search" -> """
+                                    {"omitted":[],"matches":[{"conversation":"WORDS","at":"2026-01-01T00:00:00Z",
+                                     "entryId":"26ca21eb-34b3-4668-9816-edc4de0b0dde"}]}
+                                    """;
+                        case "journal" -> """
+                                    [{"n":1,"at":"2026-01-01T00:00:00Z","cause":{"source":"person"},
+                                      "body":{"kind":"act","act":"reply","reason":"WORDS"}}]
+                                    """;
+                        case "notes" -> """
+                                    [{"id":"note","revision":1,"text":"WORDS","by":"session"}]
+                                    """;
+                        default -> throw new AssertionError("No answer for " + query);
+                    };
+                    return json.createObjectNode()
+                            .put("ok", true)
+                            .set(
+                                    "value",
+                                    json.createObjectNode()
+                                            .set(
+                                                    "page",
+                                                    json.createObjectNode()
+                                                            .set(
+                                                                    "value",
+                                                                    json.readTree(answer.replace("WORDS", text)))));
+                })
+                .when(runtime)
+                .post(eq("inspect"), anyLong(), anyString(), anyString(), anyString(), any());
+    }
+
+    private static final String TURN = """
+            {"id":"19b87ac0-b202-4091-8123-a777fc5eb0ed","conversationId":"d5404395-f9e2-40fa-be68-2d318e14ce53",
+             "createdAt":"2026-01-01T00:00:00Z","requestId":"request","attempt":1,"maxAttempts":1,"scopeEpoch":1,
+             "position":1,"status":"RUNNING","phase":"WORKING","surface":"APP",
+             "partial":{"activity":"WRITING","text":"WORDS","stage":"Writing"}}
+            """;
+
+    private static final String ENTRY = """
+            {"id":"26ca21eb-34b3-4668-9816-edc4de0b0dde","conversationId":"d5404395-f9e2-40fa-be68-2d318e14ce53",
+             "scopeEpoch":1,"position":1,"room":"main","nativeId":"n","seq":1,"kind":"ANSWER","surface":"APP",
+             "text":"WORDS","createdAt":"2026-01-01T00:00:00Z","deleted":false,"links":[]}
+            """;
 
     private long instanceAdmin() {
         var admin = new Account("Delivering admin");

@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer.WaitReason;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -40,12 +41,15 @@ class SessionCalls {
     private final Workspaces workspaces;
     private final SessionTurns turns;
 
-    /** @param hold locks what the session's access rests on until the transaction ends, or refuses */
+    /**
+     * @param hold locks what the session's access rests on until the transaction ends, or refuses
+     * @param route the model that the session is bound to now; empty when it has none
+     */
     record Caller(
             long workspace,
             String session,
             Supplier<ServingAnswer.Go> hold,
-            Function<ServingAnswer.Go, ModelRoute> route) {}
+            Function<ServingAnswer.Go, Optional<ModelRoute>> route) {}
 
     /**
      * The permission, or the reason against it. A paused workspace is an answer, so the engine does not ask again as it
@@ -71,7 +75,7 @@ class SessionCalls {
         return switch (op) {
             case "model" ->
                 held(caller, go -> {
-                    var model = models.describe(caller.route().apply(go));
+                    var model = models.describe(caller.route().apply(go).orElseThrow(SessionModel::unbound));
                     var operations = model.putArray("operations");
                     together.operations().forEach(operations::add);
                     return model;
@@ -142,10 +146,14 @@ class SessionCalls {
         String op = text(body, "op");
         String key = text(body, "key");
         return Objects.requireNonNull(transactions.execute(status -> {
+            String model = null;
             if (!ENDS.contains(op)) {
-                var _ = caller.hold().get();
+                var go = caller.hold().get();
+                // The signed record of the text names the model that the session has now.
+                if (op.equals("say"))
+                    model = caller.route().apply(go).flatMap(models::name).orElse(null);
             }
-            return together.call(caller.workspace(), caller.session(), op, key, body.path("request"));
+            return together.call(caller.workspace(), caller.session(), op, key, body.path("request"), model);
         }));
     }
 

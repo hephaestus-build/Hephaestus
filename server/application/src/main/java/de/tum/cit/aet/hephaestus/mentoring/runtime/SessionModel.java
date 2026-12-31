@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentoring.runtime;
 
+import de.tum.cit.aet.hephaestus.ai.run.model.ModelPin;
 import de.tum.cit.aet.hephaestus.ai.run.model.ModelRoute;
 import de.tum.cit.aet.hephaestus.ai.run.model.RunModelAdmission;
 import de.tum.cit.aet.hephaestus.ai.run.model.RunModelRoutes;
@@ -9,6 +10,7 @@ import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.workspaces.contract.DataHandlingTier;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -25,9 +27,17 @@ class SessionModel {
     private final RunModelAdmission models;
 
     ModelRoute route(long workspace, RunModelUse use, @Nullable Long account, Set<DataHandlingTier> allowed) {
-        return routes.route(workspace, use, account)
-                .filter(route -> allowed.contains(route.tier()))
-                .orElseThrow(SessionModel::unbound);
+        return find(workspace, use, account, allowed).orElseThrow(SessionModel::unbound);
+    }
+
+    /** {@link #route}, or empty when the session has no model now. */
+    Optional<ModelRoute> find(long workspace, RunModelUse use, @Nullable Long account, Set<DataHandlingTier> allowed) {
+        return routes.route(workspace, use, account).filter(route -> allowed.contains(route.tier()));
+    }
+
+    /** The model of the route, as its provider names it. */
+    Optional<String> name(ModelRoute route) {
+        return models.pinIfAvailable(route).map(ModelPin::upstreamModelId);
     }
 
     /** The ID and the digest are those of the grant that pays for a call. The sizes are the model's own, in tokens. */
@@ -48,7 +58,7 @@ class SessionModel {
                 .put("maxOutput", output);
     }
 
-    private static IllegalArgumentException unbound() {
+    static IllegalArgumentException unbound() {
         return new IllegalArgumentException("unbound");
     }
 }

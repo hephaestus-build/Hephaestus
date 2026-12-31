@@ -9,6 +9,7 @@ import {
 import { repeatMyCheck, stopMyReview } from "@/api/sdk.gen";
 import { useLiveReview, type LiveReviewAddress } from "@/areas/reviews/hooks/use-live-review";
 import { useRequestPracticeReview } from "@/areas/reviews/hooks/use-request-practice-review";
+import { useWorkComments } from "@/areas/reviews/hooks/use-work-comments";
 import type { Check, Selection } from "@/areas/reviews/live-review/live-review";
 import {
 	selectedEvents,
@@ -16,9 +17,11 @@ import {
 	selectionAt,
 } from "@/areas/reviews/live-review/live-review-data";
 import { LiveReview } from "@/areas/reviews/live-review/LiveReview";
+import { ConfirmAccessDialog } from "@/components/patterns/access/ConfirmAccessDialog";
 import { ReviewLink } from "@/components/patterns/details/ReviewLink";
 import { Button } from "@/components/ui/button";
 import { InlineLink } from "@/components/ui/inline-link";
+import { useConfirmAccess } from "@/hooks/use-confirm-access";
 import type { ReviewPlace } from "./-review-search";
 
 /** A review opens without the record of a check or step: the reader loads it by opening one. */
@@ -59,6 +62,13 @@ export function LiveReviewContent({
 	});
 	const cancel = useMutation({ ...cancelReviewMutation(), onSuccess: refresh });
 	const request = useRequestPracticeReview(workspaceSlug);
+	const itemId = live.review?.item.id;
+	const work = useWorkComments(
+		workspaceSlug,
+		live.absent ? undefined : itemId,
+		live.state.status === "ready" ? live.state.review : undefined,
+	);
+	const confirmAccess = useConfirmAccess(work.challenge !== undefined);
 
 	if (live.absent) {
 		return fallback;
@@ -66,7 +76,7 @@ export function LiveReviewContent({
 	const { state, review, stoppable } = live;
 	const selected = state.status === "ready" ? selectionAt(state.review, place ?? kept) : undefined;
 	const select = (next?: Selection) => {
-		const target = { step: undefined, part: undefined, ...selectionAddress(next) };
+		const target = { step: undefined, ...selectionAddress(next) };
 		(onPlaceChange ?? keep)(target);
 	};
 	const check =
@@ -79,14 +89,19 @@ export function LiveReviewContent({
 	const target = review?.outcomes.find(
 		(item) => item.run === current?.run && item.target === current.target,
 	);
-	const itemId = review?.item.id;
 
 	let cancelAction: Parameters<typeof LiveReview>[0]["cancel"];
-	if (own && stoppable !== undefined) {
+	const stopping = state.status === "ready" && state.review.state === "stopping";
+	// No run can stop twice, but the button that has the focus stays until the review has stopped.
+	if (own && (stoppable !== undefined || stopping)) {
 		cancelAction = {
 			pending: stop.isPending,
 			failed: stop.isError ? "Couldn’t cancel the review." : undefined,
-			run: () => stop.mutate(stoppable),
+			run: () => {
+				if (stoppable !== undefined) {
+					stop.mutate(stoppable);
+				}
+			},
 		};
 	} else if (!own) {
 		cancelAction = {
@@ -97,75 +112,90 @@ export function LiveReviewContent({
 	}
 
 	return (
-		<LiveReview
-			state={state}
-			selected={selected}
-			onSelect={select}
-			reconnecting={live.reconnecting}
-			cancel={cancelAction}
-			repeat={
-				itemId === undefined
-					? undefined
-					: {
-							pending: request.asking === itemId,
-							run: (question) => {
-								void request.askAndSettle(itemId, question).then((outcome) => {
-									if (outcome?.status === "SUBMITTED" && outcome.reviewId !== undefined) {
-										void navigate({
-											to: "/w/$workspaceSlug/reviews/$reviewId",
-											params: { workspaceSlug, reviewId: outcome.reviewId },
-											search: { view: own ? undefined : "workspace" },
-										});
-									}
-								});
-							},
-						}
-			}
-			checkActions={
-				own
-					? (item) => <Repeat workspaceSlug={workspaceSlug} review={reviewId} check={item} />
-					: undefined
-			}
-			workflowLink={
-				own
-					? undefined
-					: (run, name): ReactNode => {
-							const summary = live.feeds.find((item) => item.summary.run === run.id)?.summary;
-							return summary?.workflow !== undefined && summary.version !== undefined ? (
-								<InlineLink
-									render={
-										<Link
-											to="/w/$workspaceSlug/admin/workflows/$workflow"
-											params={{ workspaceSlug, workflow: summary.workflow }}
-											search={{ version: summary.version }}
-										/>
-									}
-								>
-									{name}
-								</InlineLink>
-							) : (
-								name
-							);
-						}
-			}
-			record={
-				current &&
-				feed && (
-					<Suspense fallback={<p role="status">Loading record…</p>}>
-						<LiveReviewRecord
-							workspaceSlug={workspaceSlug}
-							reviewId={reviewId}
-							own={own}
-							feed={feed}
-							selected={selected}
-							current={current}
-							check={check}
-							resultId={target?.resultId}
-						/>
-					</Suspense>
-				)
-			}
-		/>
+		<>
+			<LiveReview
+				state={state}
+				selected={selected}
+				onSelect={select}
+				reconnecting={live.reconnecting}
+				cancel={cancelAction}
+				comments={work.comments}
+				commentsFailure={work.failure}
+				settle={work.settle}
+				repeat={
+					itemId === undefined
+						? undefined
+						: {
+								pending: request.asking === itemId,
+								run: (question) => {
+									void request.askAndSettle(itemId, question).then((outcome) => {
+										if (outcome?.status === "SUBMITTED" && outcome.reviewId !== undefined) {
+											void navigate({
+												to: "/w/$workspaceSlug/reviews/$reviewId",
+												params: { workspaceSlug, reviewId: outcome.reviewId },
+												search: { view: own ? undefined : "workspace" },
+											});
+										}
+									});
+								},
+							}
+				}
+				checkActions={
+					own
+						? (item) => <Repeat workspaceSlug={workspaceSlug} review={reviewId} check={item} />
+						: undefined
+				}
+				workflowLink={
+					own
+						? undefined
+						: (run, name): ReactNode => {
+								const summary = live.feeds.find((item) => item.summary.run === run.id)?.summary;
+								return summary?.workflow !== undefined && summary.version !== undefined ? (
+									<InlineLink
+										render={
+											<Link
+												to="/w/$workspaceSlug/admin/workflows/$workflow"
+												params={{ workspaceSlug, workflow: summary.workflow }}
+												search={{ version: summary.version }}
+											/>
+										}
+									>
+										{name}
+									</InlineLink>
+								) : (
+									name
+								);
+							}
+				}
+				record={
+					current &&
+					feed && (
+						<Suspense fallback={<p role="status">Loading record…</p>}>
+							<LiveReviewRecord
+								workspaceSlug={workspaceSlug}
+								reviewId={reviewId}
+								own={own}
+								feed={feed}
+								selected={selected}
+								current={current}
+								check={check}
+								resultId={target?.resultId}
+							/>
+						</Suspense>
+					)
+				}
+			/>
+			<ConfirmAccessDialog
+				open={work.challenge !== undefined}
+				onOpenChange={(open) => {
+					if (!open) {
+						work.dismissChallenge();
+					}
+				}}
+				maxAgeSeconds={work.challenge?.maxAgeSeconds}
+				{...confirmAccess}
+			/>
+		</>
 	);
 }
 

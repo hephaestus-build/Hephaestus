@@ -565,6 +565,33 @@ void test("a quote from a different revision triggers one correction", async () 
 	assert.equal(calls, 2);
 	assert.deepEqual(result.value, good);
 });
+void test("a model gives no reason that states what the platform did", async () => {
+	for (const wrongAnswer of [
+		{ kind: "unchecked", reason: "ERASED" },
+		{ kind: "partial", missing: [{ reason: "WITHHELD" }] },
+	]) {
+		const requests: string[] = [];
+		const result = await investigate(
+			options,
+			[original],
+			async () => original,
+			async (messages) => {
+				requests.push(messages.at(-1)?.content ?? "");
+				return say(requests.length === 1 ? wrongAnswer : good);
+			},
+		);
+		assert.equal(requests.length, 2);
+		assert.deepEqual(result.value, good);
+	}
+	const open = { kind: "unchecked", reason: "INCOMPLETE" };
+	const result = await investigate(
+		options,
+		[original],
+		async () => original,
+		async () => say(open),
+	);
+	assert.deepEqual(result.value, open);
+});
 void test("only the chosen host pages are visible to a model", async () => {
 	const { selectPages } = await import("#src/investigate.ts");
 	const full = { ...original, pages: [page, { ...page, id: "b", text: "different" }] };

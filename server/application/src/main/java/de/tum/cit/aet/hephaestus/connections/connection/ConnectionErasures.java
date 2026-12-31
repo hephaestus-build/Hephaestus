@@ -72,8 +72,11 @@ public class ConnectionErasures implements SmartInitializingSingleton {
         step.recordErasure(ref);
     }
 
-    /** The rows of the connection are erased already, and a store outside this database can be older than they are. */
-    @Transactional(propagation = Propagation.MANDATORY)
+    /**
+     * The rows of the connection are erased already, and a store outside this database can be older than they are. A
+     * recovery calls this with no transaction of its own, and the owners need one.
+     */
+    @Transactional
     public void repeatOutside(WorkspaceConnectionRef ref, Instant erasedAt) {
         owners.orderedStream()
                 .filter(owner -> owner.covers(ref.kind()))

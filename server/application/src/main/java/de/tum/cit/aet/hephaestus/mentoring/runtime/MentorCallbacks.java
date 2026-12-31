@@ -67,7 +67,10 @@ class MentorCallbacks implements SessionCallbacks {
     @Override
     public JsonNode invoke(Binding b, String op, JsonNode body) {
         var caller = new SessionCalls.Caller(
-                b.workspace(), MentorOperations.address(b.workspace(), b.account()), () -> hold(b), go -> route(b, go));
+                b.workspace(),
+                MentorOperations.address(b.workspace(), b.account()),
+                () -> hold(b),
+                go -> models.find(b.workspace(), RunModelUse.CONVERSATION, b.account(), go.models()));
         return switch (op) {
             case "profile" -> profile(b, caller, body);
             case "resolve", "read" -> read(b, op, body);

@@ -220,7 +220,7 @@ class RunningReviewErasureIntegrationTest extends AbstractResultAdmissionIntegra
                 : meetings.meet(admit, Tx.running(erase.work()));
 
         assertThat(outcome.secondWaited()).isTrue();
-        assertThat(jdbc.queryForList("SELECT id FROM slack_thread WHERE id=?", Long.class, source(review)))
+        assertThat(jdbc.queryForList("SELECT id FROM slack.thread WHERE id=?", Long.class, source(review)))
                 .isEmpty();
         assertThat(state(review)).isEqualTo(tuple("CANCELLED", true));
         assertThat(state(kept)).isEqualTo(tuple("RUNNING", false));
@@ -235,7 +235,7 @@ class RunningReviewErasureIntegrationTest extends AbstractResultAdmissionIntegra
                 .connectionId();
         new SlackThreadTestSupport(jdbc, connection).seedChannel(workspace, "T1", "C-OLD", "ACTIVE");
         long id = sql.sql(
-                        "INSERT INTO slack_thread(workspace_id,connection_id,slack_team_id,slack_channel_id,slack_thread_ts,last_ts)"
+                        "INSERT INTO slack.thread(workspace_id,connection_id,slack_team_id,slack_channel_id,slack_thread_ts,last_ts)"
                                 + " VALUES (:ws,:connection,'T1','C-OLD','1700000000.000001','1700000000.000001') RETURNING id")
                 .param("connection", connection)
                 .param("ws", workspace)
@@ -245,6 +245,9 @@ class RunningReviewErasureIntegrationTest extends AbstractResultAdmissionIntegra
         var pending = admissions.pending(
                 work, Instant.now(), Objects.requireNonNull(base.account().getId()));
         admissions.running(pending);
+        assertThat(statistics.activeRunsOf(workspace, pending.review().getId()))
+                .as("the review has an open run")
+                .hasSize(1);
         return pending;
     }
 
@@ -564,6 +567,9 @@ class RunningReviewErasureIntegrationTest extends AbstractResultAdmissionIntegra
         var pending = admissions.pending(
                 work, Instant.now(), Objects.requireNonNull(base.account().getId()));
         admissions.running(pending);
+        assertThat(statistics.activeRunsOf(workspace, pending.review().getId()))
+                .as("the review has an open run")
+                .hasSize(1);
         return pending;
     }
 

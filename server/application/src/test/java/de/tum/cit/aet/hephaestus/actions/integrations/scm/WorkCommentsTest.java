@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.actions.declared.ActionPerformer.Found;
 import de.tum.cit.aet.hephaestus.actions.declared.ActionPerformer.Performed;
 import de.tum.cit.aet.hephaestus.actions.declared.ActionPerformer.Target;
 import de.tum.cit.aet.hephaestus.actions.egress.OutboundEgressSuppressedException;
+import de.tum.cit.aet.hephaestus.actions.scm.feedback.ScmCommentFormatter;
 import de.tum.cit.aet.hephaestus.actions.scm.feedback.ScmFeedbackFixtures;
 import de.tum.cit.aet.hephaestus.actions.spi.ActionTargets;
 import de.tum.cit.aet.hephaestus.actions.spi.CommentBatch;
@@ -59,6 +60,8 @@ class WorkCommentsTest extends BaseUnitTest {
     private static final String NOTES = """
             [{"path":"a/B.java","line":5,"side":"NEW","text":"Close the stream."},
              {"path":"README.md","text":"Say how to run it."}]""";
+    private static final Map<String, String> RECORDS =
+            Map.of("text", "of.the.text", "notes.0", "of.note.0", "notes.1", "of.note.1");
     private static final Map<String, String> INPUTS = Map.of("text", "Two remarks.", "notes", NOTES, "head", HEAD);
 
     private final MemoryWriter tool = new MemoryWriter();
@@ -94,11 +97,15 @@ class WorkCommentsTest extends BaseUnitTest {
     }
 
     private static Call call(String key, Map<String, String> inputs) {
-        return new Call(PULL_REQUEST, key, Account.APP, null, inputs);
+        return new Call(PULL_REQUEST, key, Account.APP, null, inputs, RECORDS);
     }
 
     private ActionPerformer post() {
         return comments.post(IntegrationKind.GITHUB);
+    }
+
+    private static String signed(String record) {
+        return ScmCommentFormatter.provenanceLine(record);
     }
 
     private String posted() {
@@ -112,8 +119,10 @@ class WorkCommentsTest extends BaseUnitTest {
         assertThat(posted()).isEqualTo("parts summary=R1 n0=R2 n1=R3");
 
         assertThat(tool.publications).isEqualTo(1);
-        assertThat(tool.texts.get("R1")).contains("Two remarks.", "key=" + KEY + " part=summary");
-        assertThat(tool.texts.get("R3")).contains("Say how to run it.", "key=" + KEY + " part=n1");
+        assertThat(tool.texts.get("R1"))
+                .contains("Two remarks.", "key=" + KEY + " part=summary", signed("of.the.text"));
+        assertThat(tool.texts.get("R2")).contains(signed("of.note.0"));
+        assertThat(tool.texts.get("R3")).contains("Say how to run it.", "key=" + KEY + " part=n1", signed("of.note.1"));
         assertThat(post().find(call(KEY, INPUTS))).isEqualTo(new Found.Present("parts summary=R1 n0=R2 n1=R3"));
         assertThat(post().find(call(LATER_KEY, INPUTS))).isEqualTo(new Found.Absent());
     }
@@ -215,7 +224,10 @@ class WorkCommentsTest extends BaseUnitTest {
 
         assertThat(performer.perform(edit)).isEqualTo(new Performed.Done("parts n0=R2"));
 
-        assertThat(tool.texts.get("R2")).startsWith("Close `in`.").contains("AI-generated");
+        assertThat(tool.texts.get("R2"))
+                .startsWith("Close `in`.")
+                .contains("AI-generated", signed("of.the.text"))
+                .doesNotContain("of.note.0");
         assertThat(performer.find(edit)).isEqualTo(new Found.Present("parts n0=R2"));
         assertThat(post().find(call(KEY, INPUTS))).isEqualTo(new Found.Present(nativeId));
         assertThat(tool.publications).isEqualTo(1);
@@ -239,7 +251,7 @@ class WorkCommentsTest extends BaseUnitTest {
         assertThat(tool.texts).containsOnlyKeys("R1");
         assertThat(tool.texts.get("R1"))
                 .startsWith("This feedback was withdrawn.")
-                .doesNotContain("Two remarks.");
+                .doesNotContain("Two remarks.", ScmCommentFormatter.PROVENANCE);
         assertThat(performer.find(all)).isEqualTo(new Found.Present(nativeId));
     }
 
@@ -303,7 +315,9 @@ class WorkCommentsTest extends BaseUnitTest {
             texts.put("R1", footer.summary(Objects.requireNonNull(batch.summary())));
             for (var note : batch.notes())
                 texts.put(
-                        "R" + (texts.size() + 1), footer.appendLineNotePrompt(note.body()) + "\n" + note.writeMarker());
+                        "R" + (texts.size() + 1),
+                        footer.appendLineNotePrompt(note.body()) + "\n"
+                                + ScmCommentFormatter.provenanceLine(note.provenance()) + note.writeMarker());
             return loseAnswer ? batch.attempted() : CopyWriteResult.of(findPosted(target, batch));
         }
 

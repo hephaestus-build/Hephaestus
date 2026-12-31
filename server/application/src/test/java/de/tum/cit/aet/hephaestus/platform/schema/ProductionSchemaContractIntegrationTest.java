@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ShedLockConfig;
 import de.tum.cit.aet.hephaestus.practices.practice.ReviewPracticeFilterConfiguration;
+import de.tum.cit.aet.hephaestus.testconfig.OwnSchemas;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer.TestDatabase;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
@@ -298,8 +299,8 @@ class ProductionSchemaContractIntegrationTest {
         assertColumnExists("workspace", "account_login");
         assertColumnExists("repository_to_monitor", "generated_paths");
         assertColumnExists("connection", "credentials_encrypted");
-        assertColumnExists("slack_message", "author_account_id");
-        assertColumnExists("slack_thread", "participant_account_ids");
+        assertColumnExists("slack.message", "author_account_id");
+        assertColumnExists("slack.thread", "participant_account_ids");
         assertColumnExists("identity_provider", "type");
         assertIndexExists("idx_slack_thread_participants");
         assertIndexExists("idx_slack_message_ingest");
@@ -429,7 +430,8 @@ class ProductionSchemaContractIntegrationTest {
 
     private void assertIndexExists(String indexName) {
         Integer count = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM pg_indexes WHERE schemaname = 'public' AND indexname = ?",
+                "SELECT COUNT(*) FROM pg_indexes WHERE schemaname::regnamespace::oid IN" + OwnSchemas.OIDS
+                        + "AND indexname = ?",
                 Integer.class,
                 indexName);
         assertThat(count)
@@ -444,12 +446,15 @@ class ProductionSchemaContractIntegrationTest {
         assertThat(count).isEqualTo(1);
     }
 
+    /** @param table with its schema, unless that is {@code public} */
     private void assertColumnExists(String table, String column) {
+        int point = table.indexOf('.');
         Integer count = jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM information_schema.columns "
-                        + "WHERE table_schema = 'public' AND table_name = ? AND column_name = ?",
+                        + "WHERE table_schema = ? AND table_name = ? AND column_name = ?",
                 Integer.class,
-                table,
+                point < 0 ? "public" : table.substring(0, point),
+                table.substring(point + 1),
                 column);
         assertThat(count)
                 .as("Liquibase-built schema must contain column %s.%s", table, column)

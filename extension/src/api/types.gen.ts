@@ -3852,6 +3852,52 @@ export type FeedbackOfResultsState =
 	| "REPLACED"
 	| "FAILED";
 
+/**
+ * What Hephaestus plans to say on a piece of work, and what it said there.
+ */
+export type FeedbackPlan = {
+	/**
+	 * Whether you can say if a comment that nobody could confirm is on the work
+	 */
+	canDecide: boolean;
+	entries: Array<FeedbackPlanEntry>;
+	/**
+	 * The number of the plan. It grows with each piece of news
+	 */
+	n: number;
+};
+
+export type FeedbackPlanEntry = {
+	/**
+	 * When they said it
+	 */
+	decidedAt?: string;
+	/**
+	 * Who said last whether an unconfirmed comment is on the work
+	 */
+	decidedBy?: string;
+	/**
+	 * The account of the person whom the feedback is for. Absent for a tool account that no person has claimed
+	 */
+	person?: number;
+	problemId: string;
+	/**
+	 * Why Hephaestus did not say it, or did not say it yet
+	 */
+	reason?: string;
+	/**
+	 * The key of the comment that Hephaestus sends now or that nobody could confirm
+	 */
+	sendKey?: string;
+	state: FeedbackPlanEntryState;
+	/**
+	 * Whether nobody could confirm that the comment is on the work
+	 */
+	unsure: boolean;
+};
+
+export type FeedbackPlanEntryState = "PLANNED" | "SAYING" | "SAID" | "CLOSED";
+
 export type FeedbackPreference = {
 	id: string;
 	onId?: string;
@@ -11197,6 +11243,16 @@ export type Setting = {
 	requireRepair: boolean;
 	revision: number;
 	workflow: string;
+};
+
+/**
+ * What a person saw on the work.
+ */
+export type SettleFeedbackSendRequest = {
+	/**
+	 * Whether the comment is on the work. If it is not, Hephaestus may write it again
+	 */
+	posted: boolean;
 };
 
 export type Severity = "CRITICAL" | "MAJOR" | "MINOR" | "TRIVIAL";
@@ -31086,6 +31142,94 @@ export type GetItemFactsResponses = {
 };
 
 export type GetItemFactsResponse = GetItemFactsResponses[keyof GetItemFactsResponses];
+
+export type GetFeedbackPlanData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		itemId: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/practices/items/{itemId}/feedback-plan";
+};
+
+export type GetFeedbackPlanErrors = {
+	/**
+	 * You are neither the author of the work nor an admin of the workspace
+	 */
+	403: ProblemDetail;
+	/**
+	 * The workspace has no such work
+	 */
+	404: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetFeedbackPlanError = GetFeedbackPlanErrors[keyof GetFeedbackPlanErrors];
+
+export type GetFeedbackPlanResponses = {
+	/**
+	 * The plan
+	 */
+	200: FeedbackPlan;
+};
+
+export type GetFeedbackPlanResponse = GetFeedbackPlanResponses[keyof GetFeedbackPlanResponses];
+
+export type SettleFeedbackSendData = {
+	body: SettleFeedbackSendRequest;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		itemId: string;
+		sendKey: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/practices/items/{itemId}/feedback-plan/sends/{sendKey}/posted";
+};
+
+export type SettleFeedbackSendErrors = {
+	/**
+	 * You are neither the author of the work nor an admin of the workspace
+	 */
+	403: ProblemDetail;
+	/**
+	 * The workspace has no such work, or the work has no such comment
+	 */
+	404: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type SettleFeedbackSendError = SettleFeedbackSendErrors[keyof SettleFeedbackSendErrors];
+
+export type SettleFeedbackSendResponses = {
+	/**
+	 * The plan after your answer
+	 */
+	200: FeedbackPlan;
+};
+
+export type SettleFeedbackSendResponse =
+	SettleFeedbackSendResponses[keyof SettleFeedbackSendResponses];
 
 export type GetOwnItemTraceData = {
 	body?: never;
