@@ -159,11 +159,13 @@ BEGIN
     IF coalesce(public.current_owner_workspace(), $1) <> $1 THEN RAISE EXCEPTION 'a transaction of one workspace connects only its own items' USING ERRCODE = '42501'; END IF;
     SELECT i.removed_at IS NOT NULL INTO ended FROM public.item i WHERE i.id = $2 AND i.workspace_id = $1 AND i.parent_id IS NULL AND i.source_tool IS NOT NULL;
     IF NOT FOUND THEN RAISE EXCEPTION 'only an import of a tool has connections' USING ERRCODE = '23514'; END IF;
-    IF ended THEN
-        PERFORM public.item_lock(ARRAY(SELECT i.id FROM public.item i WHERE i.workspace_id = $1 AND (i.id = $2 OR (i.parent_id = $2 AND i.removed_at IS NULL))));
-    ELSE
+    IF EXISTS (SELECT FROM public.item_connection c WHERE c.item_id = $2 AND c.connection_id = $3 AND c.ended_at IS NULL) THEN
+        -- Every event of a tool comes here, so it only keeps the end away and waits for no other reader. It writes nothing.
         PERFORM FROM public.item i WHERE i.id = $2 FOR KEY SHARE;
+        IF EXISTS (SELECT FROM public.item_connection c WHERE c.item_id = $2 AND c.connection_id = $3 AND c.ended_at IS NULL) THEN RETURN false; END IF;
+        RAISE EXCEPTION 'the connection ended meanwhile, connect it again' USING ERRCODE = '40001';
     END IF;
+    PERFORM public.item_lock(ARRAY(SELECT i.id FROM public.item i WHERE i.workspace_id = $1 AND (i.id = $2 OR (ended AND i.parent_id = $2 AND i.removed_at IS NULL))));
     INSERT INTO public.item_connection AS x (item_id, workspace_id, connection_id, source_tool)
     SELECT i.id, i.workspace_id, $3, i.source_tool FROM public.item i WHERE i.id = $2 AND i.workspace_id = $1
     ON CONFLICT (item_id, connection_id) DO UPDATE SET ended_at = NULL WHERE x.ended_at IS NOT NULL;
