@@ -2485,13 +2485,14 @@ async function turnRoll({ base, token, slackSigningSecret }: TurnDrill): Promise
 			await rollRestart(`${RELEASE}-server`, { [SLACK_API_BASE_ENV]: SLACK_API_BASE });
 		}
 		const current = await observe(turn);
-		if (
-			current.status !== "RUNNING" ||
-			current.question?.id !== turn.questionId ||
-			current.answers !== 0
-		) {
+		const found = {
+			status: current.status,
+			question: current.question?.id === turn.questionId ? "same" : "other",
+			answers: current.answers,
+		};
+		if (found.status !== "RUNNING" || found.question !== "same" || found.answers !== 0) {
 			throw new Error(
-				`Turn did not stay active ${stage} the server rollout: status ${current.status}, answers ${current.answers}`,
+				`Turn did not stay active ${stage} the server rollout: ${JSON.stringify(found)}`,
 			);
 		}
 	}
