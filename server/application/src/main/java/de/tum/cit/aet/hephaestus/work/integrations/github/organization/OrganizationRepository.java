@@ -40,7 +40,7 @@ public interface OrganizationRepository extends JpaRepository<Organization, Long
     /** Inserts the organization unless a concurrent writer already did; the caller then reads it. */
     @Modifying
     @Query(value = """
-        INSERT INTO organization (native_id, provider_id, login)
+        INSERT INTO github.organization (native_id, provider_id, login)
         VALUES (:nativeId, :providerId, :login)
         ON CONFLICT (provider_id, native_id) DO NOTHING
         """, nativeQuery = true)
@@ -56,7 +56,7 @@ public interface OrganizationRepository extends JpaRepository<Organization, Long
     @Modifying
     @Transactional
     @Query(value = """
-        INSERT INTO organization (native_id, provider_id, login, name, avatar_url, html_url)
+        INSERT INTO github.organization (native_id, provider_id, login, name, avatar_url, html_url)
         VALUES (:nativeId, :providerId, :login, :name, :avatarUrl, :htmlUrl)
         ON CONFLICT (provider_id, native_id) DO UPDATE SET
             login = EXCLUDED.login,

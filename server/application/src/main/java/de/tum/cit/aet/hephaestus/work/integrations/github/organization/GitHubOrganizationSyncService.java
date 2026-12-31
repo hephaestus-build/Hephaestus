@@ -216,8 +216,7 @@ public class GitHubOrganizationSyncService {
         Long userId = user.getId();
         int stored = role == null
                 ? organizationMembershipRepository.upsertMembershipWithoutRole(organizationId, userId)
-                : organizationMembershipRepository.upsertMembership(
-                        organizationId, userId, mapRole(role), role.name(), null);
+                : organizationMembershipRepository.upsertMembership(organizationId, userId, mapRole(role));
         return stored > 0 ? userId : null;
     }
 

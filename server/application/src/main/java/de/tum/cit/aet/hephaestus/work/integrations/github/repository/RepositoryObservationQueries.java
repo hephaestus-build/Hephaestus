@@ -18,7 +18,7 @@ interface RepositoryObservationQueries extends org.springframework.data.reposito
     Instant databaseTime();
 
     @Query(value = """
-        SELECT id, native_id, proof_generation FROM repository_to_monitor
+        SELECT id, native_id, proof_generation FROM github.connected_repository
         WHERE workspace_id = :workspaceId AND connection_id = :connectionId AND provider_id = :providerId
             AND (CAST(:monitor AS bigint) IS NULL OR id = :monitor)
         """, nativeQuery = true)
@@ -27,7 +27,7 @@ interface RepositoryObservationQueries extends org.springframework.data.reposito
     record Access(boolean currentAccess, @Nullable Instant changedAt, boolean publicProvesAccess) {}
 
     @Query(value = """
-            SELECT public.store_repository_observation(
+            SELECT github.store_repository_observation(
                 :#{#read.scopeId()}, CAST(:#{#read.credential()?.connectionId()} AS bigint),
                 :#{#read.providerId()}, :#{#read.repositoryNativeId()}, CAST(:#{#read.syncTargetId()} AS bigint),
                 :#{#read.generation()}, CAST(:#{#read.requestedAt()} AS timestamptz), :observation, CAST(:visibility AS text),
@@ -42,27 +42,12 @@ interface RepositoryObservationQueries extends org.springframework.data.reposito
 
     @WorkspaceAgnostic("A provider deletion names the shared repository by server and native ID")
     @Query(value = """
-        SELECT id FROM repository
+        SELECT id FROM github.repository
         WHERE provider_id = :providerId AND native_id = :nativeId AND :receivedAt <= statement_timestamp()
           AND (metadata_observed_at IS NULL OR metadata_observed_at < :receivedAt)
         FOR UPDATE
         """, nativeQuery = true)
     Optional<Long> lockForDeletion(long providerId, long nativeId, Instant receivedAt);
-
-    @WorkspaceAgnostic("Project sync stores who may open the work of one shared mirror row")
-    @Modifying(flushAutomatically = true)
-    @Query(value = """
-            UPDATE public.repository SET issues_access = CAST(:issues AS text),
-                merge_requests_access = CAST(:mergeRequests AS text),
-                repository_access = CAST(:files AS text), feature_access_read_at = :readAt
-            WHERE id = :repositoryId AND (feature_access_read_at IS NULL OR feature_access_read_at <= :readAt)
-            """, nativeQuery = true)
-    int storeFeatureAccess(
-            @Param("repositoryId") long repositoryId,
-            @Param("issues") @Nullable String issues,
-            @Param("mergeRequests") @Nullable String mergeRequests,
-            @Param("files") @Nullable String files,
-            @Param("readAt") Instant readAt);
 
     @Query("SELECT r.nativeId FROM Repository r WHERE r.id = :repositoryId")
     Optional<Long> nativeIdOf(@Param("repositoryId") long repositoryId);
@@ -72,7 +57,7 @@ interface RepositoryObservationQueries extends org.springframework.data.reposito
             "A verified provider-wide loss narrows one shared mirror identified by provider and repository id")
     @Modifying(flushAutomatically = true)
     @Query(value = """
-            UPDATE public.repository AS r
+            UPDATE github.repository AS r
             SET visibility = CASE WHEN r.visibility = 'PUBLIC' THEN 'UNKNOWN' ELSE r.visibility END,
                 metadata_observed_at = clock_timestamp()
             WHERE r.id = :repositoryId AND r.provider_id = :providerId

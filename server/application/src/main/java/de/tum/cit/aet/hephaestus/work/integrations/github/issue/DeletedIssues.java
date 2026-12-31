@@ -5,8 +5,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException
 import de.tum.cit.aet.hephaestus.platform.errors.TransientFailures;
 import de.tum.cit.aet.hephaestus.work.integrations.github.deleteditem.DeletedItemKind;
 import de.tum.cit.aet.hephaestus.work.integrations.github.deleteditem.DeletedItems;
-import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequest;
-import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreview.PullRequestReview;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.common.RepeatedOutage;
 import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
@@ -15,6 +13,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
 import lombok.RequiredArgsConstructor;
@@ -25,7 +24,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Finds the issues and pull requests that no longer exist in their tool, and erases them. An erasure cannot be undone,
+ * Finds the issues that no longer exist in GitHub, and erases them. GitHub deletes no pull request. An erasure cannot be undone,
  * and an item can be absent from a list for many reasons. So the tool must say of each item itself that it does not
  * exist, while it shows the repository. Until then a missing item only has its mark.
  */
@@ -48,12 +47,6 @@ public class DeletedIssues {
      */
     public ProvenDeletions findIssues(long repositoryId, Set<Integer> listed, IssueProof tool, BooleanSupplier stops) {
         return find(repositoryId, issues.findIssuesToProve(repositoryId), listed, tool, stops);
-    }
-
-    /** As {@link #findIssues}, for the pull requests. Their numbers can be a sequence of their own. */
-    public ProvenDeletions findPullRequests(
-            long repositoryId, Set<Integer> listed, IssueProof tool, BooleanSupplier stops) {
-        return find(repositoryId, issues.findPullRequestsToProve(repositoryId), listed, tool, stops);
     }
 
     private static ProvenDeletions find(
@@ -110,7 +103,10 @@ public class DeletedIssues {
         deletedItems.add(
                 repository.getId(),
                 kind,
-                deleted.issues().stream().map(StoredIssue::nativeId).toList());
+                deleted.issues().stream()
+                        .map(StoredIssue::nativeId)
+                        .filter(Objects::nonNull)
+                        .toList());
         var context = EventContext.forSync(workspaceId, repository.ref(), provider, Instant.now());
         // Two workspaces can erase the same issues at once, so both take them in one order.
         issues.findAllById(deleted.issues().stream().map(StoredIssue::id).toList()).stream()
@@ -124,7 +120,7 @@ public class DeletedIssues {
     }
 
     /**
-     * Erases the issue with its comments and reviews, and what the item of each workspace kept of it. The caller
+     * Erases the issue with its comments, and what the item of each workspace kept of it. The caller
      * remembers the ID first.
      */
     @Transactional(propagation = Propagation.MANDATORY)
@@ -134,17 +130,8 @@ public class DeletedIssues {
 
     private void eraseOne(Issue issue, EventContext context) {
         // The listeners read the issue as it was, so it goes after them.
-        if (issue instanceof PullRequest pullRequest) {
-            events.publishEvent(new ScmDomainEvent.PullRequestDeleted(pullRequest.getId(), context));
-            pullRequest.getReviews().stream()
-                    .map(PullRequestReview::getId)
-                    .sorted()
-                    .forEach(review -> events.publishEvent(
-                            new ScmDomainEvent.ReviewDeleted(review, pullRequest.getId(), context)));
-        } else {
-            events.publishEvent(new ScmDomainEvent.IssueDeleted(issue.getId(), context));
-            issues.deleteClosingLinks(issue.getId());
-        }
+        events.publishEvent(new ScmDomainEvent.IssueDeleted(issue.getId(), context));
+        issues.deleteClosingLinks(issue.getId());
         issues.delete(issue);
     }
 }

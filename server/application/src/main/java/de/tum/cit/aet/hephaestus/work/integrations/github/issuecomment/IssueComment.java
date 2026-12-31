@@ -1,19 +1,19 @@
 package de.tum.cit.aet.hephaestus.work.integrations.github.issuecomment;
 
+import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubEntity;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubWork;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.Issue;
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.AuthorAssociation;
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.BaseGitServiceEntity;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
-import jakarta.persistence.EnumType;
-import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.Index;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
+import java.util.Objects;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -29,18 +29,26 @@ import org.jspecify.annotations.Nullable;
 @DynamicUpdate
 @Entity
 @Table(
-        name = "issue_comment",
-        indexes = {@Index(name = "idx_issue_comment_issue", columnList = "issue_id,id")},
+        name = "comment",
+        schema = "github",
+        indexes = {
+            @Index(name = "idx_comment_issue", columnList = "issue_id,id"),
+            @Index(name = "idx_comment_pull_request", columnList = "pull_request_id,id")
+        },
         uniqueConstraints = {
             @UniqueConstraint(
-                    name = "uq_issue_comment_provider_native_id",
+                    name = "uq_comment_provider_native_id",
                     columnNames = {"provider_id", "native_id"}),
         })
 @Getter
 @Setter
 @NoArgsConstructor
 @ToString(callSuper = true)
-public class IssueComment extends BaseGitServiceEntity {
+public class IssueComment extends GitHubEntity {
+
+    /** GitHub's id. */
+    @Column(name = "native_id", nullable = false)
+    private Long nativeId;
 
     /**
      * Whether an erasure removed the row's authored text. Only the database writes it: it never clears, and the row
@@ -57,20 +65,32 @@ public class IssueComment extends BaseGitServiceEntity {
     @NonNull
     private String htmlUrl;
 
-    @NonNull
-    @Enumerated(EnumType.STRING)
-    private AuthorAssociation authorAssociation;
-
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "author_id")
     @ToString.Exclude
     private User author;
 
+    /** The issue that the comment is on. Empty for a comment on a pull request. */
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "issue_id")
     @ToString.Exclude
-    @Nullable
-    private Issue issue;
+    private @Nullable Issue issue;
+
+    /** The pull request that the comment is on. Empty for a comment on an issue. */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "pull_request_id")
+    @ToString.Exclude
+    private @Nullable PullRequest pullRequest;
+
+    /** The issue or the pull request that the comment is on. The table lets exactly one be set. */
+    public GitHubWork getWork() {
+        return issue != null ? issue : Objects.requireNonNull(pullRequest);
+    }
+
+    public void setWork(GitHubWork work) {
+        issue = work instanceof Issue on ? on : null;
+        pullRequest = work instanceof PullRequest on ? on : null;
+    }
 
     /** A row whose text an erasure removed takes no text, as the database keeps none (#6208). */
     public void setBody(@Nullable String body) {

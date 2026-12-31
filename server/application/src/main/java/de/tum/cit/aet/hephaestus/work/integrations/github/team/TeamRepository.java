@@ -32,24 +32,6 @@ public interface TeamRepository extends JpaRepository<Team, Long> {
         """)
     boolean isHiddenRoot(long workspaceId, long organizationId, long providerId, long nativeId);
 
-    @WorkspaceAgnostic("The group sync replaces the inherited members of one shared mirror team that it just read")
-    @Modifying
-    @Query(value = "DELETE FROM team_inherited_member WHERE team_id = :teamId", nativeQuery = true)
-    void clearInherited(long teamId);
-
-    @Modifying
-    @Query(value = """
-        INSERT INTO team_inherited_member (team_id, user_id, native_role, granted_by_group_id, expires_at)
-        VALUES (:teamId, :userId, :nativeRole, CAST(:grantedBy AS bigint), CAST(:expiresAt AS timestamptz))
-        ON CONFLICT (team_id, user_id) DO UPDATE SET native_role = EXCLUDED.native_role,
-            granted_by_group_id = EXCLUDED.granted_by_group_id, expires_at = EXCLUDED.expires_at
-        """, nativeQuery = true)
-    void insertInherited(
-            long teamId, long userId, String nativeRole, @Nullable Long grantedBy, @Nullable Instant expiresAt);
-
-    @EntityGraph(attributePaths = {"inheritedMembers", "inheritedMembers.user"})
-    List<Team> findWithInheritedMembersByOrganizationIdAndProviderId(long organizationId, long providerId);
-
     Optional<Team> findByNativeIdAndProviderId(Long nativeId, Long providerId);
 
     /**
@@ -61,7 +43,7 @@ public interface TeamRepository extends JpaRepository<Team, Long> {
     /** The writer reads the row back in its own transaction before it fills in the provider's team details. */
     @Modifying
     @Query(value = """
-        INSERT INTO team (native_id, provider_id, organization_id)
+        INSERT INTO github.team (native_id, provider_id, organization_id)
         VALUES (:nativeId, :providerId, :organizationId)
         ON CONFLICT (provider_id, native_id) DO NOTHING
         """, nativeQuery = true)
@@ -125,18 +107,18 @@ public interface TeamRepository extends JpaRepository<Team, Long> {
     @WorkspaceAgnostic("The provider and its stored organizations and repositories identify teams with no owner")
     @Query(value = """
         WITH RECURSIVE below AS (
-            SELECT t.id FROM team t WHERE t.organization_id = ANY(CAST(:organizationIds AS bigint[]))
+            SELECT t.id FROM github.team t WHERE t.organization_id = ANY(CAST(:organizationIds AS bigint[]))
             UNION
-            SELECT c.id FROM team c JOIN below b ON c.parent_id = b.id WHERE c.organization_id IS NULL
+            SELECT c.id FROM github.team c JOIN below b ON c.parent_id = b.id WHERE c.organization_id IS NULL
         ), held AS (
-            SELECT r.id FROM repository r WHERE r.organization_id = ANY(CAST(:organizationIds AS bigint[]))
+            SELECT r.id FROM github.repository r WHERE r.organization_id = ANY(CAST(:organizationIds AS bigint[]))
               OR r.id = ANY(CAST(:repositoryIds AS bigint[]))
         )
-        SELECT t.id FROM team t WHERE t.organization_id IS NULL AND t.provider_id = :providerId AND (
+        SELECT t.id FROM github.team t WHERE t.organization_id IS NULL AND t.provider_id = :providerId AND (
             t.id IN (SELECT id FROM below)
-            OR EXISTS (SELECT 1 FROM team_repository_permission p JOIN held h ON h.id = p.repository_id
+            OR EXISTS (SELECT 1 FROM github.team_repository p JOIN held h ON h.id = p.repository_id
                        WHERE p.team_id = t.id)
-            OR EXISTS (SELECT 1 FROM pull_request_requested_team q JOIN issue i ON i.id = q.pull_request_id
+            OR EXISTS (SELECT 1 FROM github.requested_team q JOIN github.pull_request i ON i.id = q.pull_request_id
                        JOIN held h ON h.id = i.repository_id WHERE q.team_id = t.id))
         """, nativeQuery = true)
     List<Long> findIdsWithoutOrganizationLinkedTo(long providerId, Long[] organizationIds, Long[] repositoryIds);
@@ -157,7 +139,7 @@ public interface TeamRepository extends JpaRepository<Team, Long> {
     @WorkspaceAgnostic(
             "The erasure and the daily deletion keep a team while any workspace that has settings for it can claim it")
     @Query(value = """
-        SELECT workspace_id FROM workspace_team_settings WHERE team_id = :teamId
+        SELECT workspace_id FROM github.workspace_team WHERE team_id = :teamId
         """, nativeQuery = true)
     List<Long> findWorkspaceIdsWithSettings(@Param("teamId") long teamId);
 
@@ -165,10 +147,10 @@ public interface TeamRepository extends JpaRepository<Team, Long> {
     @Modifying
     @Query(value = """
         WITH unclaimed AS (
-            SELECT id FROM team WHERE organization_id IS NULL
+            SELECT id FROM github.team WHERE organization_id IS NULL
               AND (CAST(:teamIds AS bigint[]) IS NULL OR id = ANY(CAST(:teamIds AS bigint[])))
         )
-        DELETE FROM workspace_team_settings
+        DELETE FROM github.workspace_team
         WHERE workspace_id = :workspaceId AND team_id IN (SELECT id FROM unclaimed)
         """, nativeQuery = true)
     void deleteSettingsOfTeamsWithoutOrganization(long workspaceId, Long @Nullable [] teamIds);

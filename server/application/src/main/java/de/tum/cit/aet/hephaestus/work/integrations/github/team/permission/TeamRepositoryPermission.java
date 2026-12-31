@@ -36,7 +36,7 @@ import org.springframework.data.domain.Persistable;
  * a merge operation that fails with EntityNotFoundException.
  */
 @Entity
-@Table(name = "team_repository_permission")
+@Table(name = "team_repository", schema = "github")
 @Getter
 @Setter
 @NoArgsConstructor

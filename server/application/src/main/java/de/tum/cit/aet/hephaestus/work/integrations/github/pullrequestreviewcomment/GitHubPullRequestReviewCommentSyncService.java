@@ -199,7 +199,7 @@ public class GitHubPullRequestReviewCommentSyncService {
             Long scopeId) {
         // Create processing context for sync operations to enable activity event creation
         ProcessingContext context =
-                ProcessingContext.forSync(scopeId, pullRequest.requireRepository(), IdentityProviderType.GITHUB);
+                ProcessingContext.forSync(scopeId, pullRequest.getRepository(), IdentityProviderType.GITHUB);
 
         int synced = 0;
         PullRequestReviewComment rootComment = null;
@@ -247,7 +247,7 @@ public class GitHubPullRequestReviewCommentSyncService {
             GitHubReviewThreadDTO threadDto,
             PullRequest pullRequest,
             GHPullRequestReviewComment firstComment) {
-        Long providerId = pullRequest.requireRepository().getProviderId();
+        Long providerId = pullRequest.getRepository().getProviderId();
         return threadRepository
                 .findNativeIdByNodeOrComments(providerId, pullRequest.getId(), threadDto.nodeId(), commentIds, firstId)
                 .flatMap(id -> threadRepository.findByNativeIdAndProviderId(id, providerId))
@@ -255,7 +255,7 @@ public class GitHubPullRequestReviewCommentSyncService {
                 .orElseGet(() -> {
                     PullRequestReviewThread thread = new PullRequestReviewThread();
                     thread.setNativeId(firstId);
-                    thread.setProviderId(pullRequest.requireRepository().getProviderId());
+                    thread.setProviderId(pullRequest.getRepository().getProviderId());
                     thread.setNodeId(threadDto.nodeId());
                     thread.setPullRequest(pullRequest);
                     thread.setPath(threadDto.path());
@@ -264,7 +264,6 @@ public class GitHubPullRequestReviewCommentSyncService {
                     thread.setSide(mapDiffSideString(threadDto.diffSide()));
                     thread.setStartSide(mapDiffSideString(threadDto.startDiffSide()));
                     thread.setOutdated(threadDto.isOutdated());
-                    thread.setCollapsed(threadDto.isCollapsed());
 
                     // Set timestamps from the first (root) comment
                     // PullRequestReviewThread doesn't have its own timestamps in GitHub API,
@@ -460,7 +459,7 @@ public class GitHubPullRequestReviewCommentSyncService {
             return SyncResult.completed(0);
         }
 
-        Repository repository = pullRequest.requireRepository();
+        Repository repository = pullRequest.getRepository();
         if (repository == null) {
             log.warn("Skipped remaining thread sync: reason=prHasNoRepository, prId={}", pullRequest.getId());
             return SyncResult.completed(0);

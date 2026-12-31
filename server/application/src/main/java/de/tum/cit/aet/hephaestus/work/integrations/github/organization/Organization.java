@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.integrations.github.organization;
 
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.BaseGitServiceEntity;
+import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
@@ -26,6 +26,7 @@ import org.jspecify.annotations.Nullable;
 @ToString(callSuper = true)
 @Table(
         name = "organization",
+        schema = "github",
         uniqueConstraints = {
             @UniqueConstraint(
                     name = "uq_organization_provider_native_id",
@@ -34,7 +35,11 @@ import org.jspecify.annotations.Nullable;
                     name = "uq_organization_provider_login",
                     columnNames = {"provider_id", "login"}),
         })
-public class Organization extends BaseGitServiceEntity {
+public class Organization extends GitHubEntity {
+
+    /** GitHub's id. */
+    @Column(name = "native_id", nullable = false)
+    private Long nativeId;
 
     /**
      * Provider-scoped human-readable identifier.

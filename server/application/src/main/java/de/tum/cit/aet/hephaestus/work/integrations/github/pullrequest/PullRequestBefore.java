@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest;
 
 import de.tum.cit.aet.hephaestus.work.integrations.github.events.GitHubPayloads;
-import de.tum.cit.aet.hephaestus.work.integrations.github.issue.Issue;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubWork;
 import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventIdentity;
@@ -25,7 +25,7 @@ public record PullRequestBefore(
     public static PullRequestBefore of(PullRequest stored) {
         String head = stored.getHeadRefOid();
         return new PullRequestBefore(
-                stored.getState() == Issue.State.OPEN,
+                stored.getState() == GitHubWork.State.OPEN,
                 stored.mergeKnown() ? merged(stored) : null,
                 // A row that a GitHub comment created has no head, and says "not a draft" without knowing it.
                 (stored.isDraft() || head != null) ? stored.isDraft() : null,
@@ -47,7 +47,7 @@ public record PullRequestBefore(
                             ? new ScmDomainEvent.PullRequestReady(data, dated(now, "ready", context))
                             : new ScmDomainEvent.PullRequestDrafted(data, dated(now, "draft", context)));
         }
-        boolean nowOpen = now.getState() == Issue.State.OPEN;
+        boolean nowOpen = now.getState() == GitHubWork.State.OPEN;
         if (!open && nowOpen) {
             events.add(new ScmDomainEvent.PullRequestReopened(data, dated(now, "reopened", context)));
         }
@@ -66,6 +66,6 @@ public record PullRequestBefore(
 
     /** GitHub's webhook stores a merge as closed and merged, a sync as merged. */
     private static boolean merged(PullRequest pull) {
-        return pull.isMerged() || pull.getState() == Issue.State.MERGED;
+        return pull.isMerged() || pull.getState() == GitHubWork.State.MERGED;
     }
 }

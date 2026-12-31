@@ -24,7 +24,7 @@ import org.hibernate.annotations.OnDeleteAction;
  * again. It holds no text and no author, and goes with its repository.
  */
 @Entity
-@Table(name = "deleted_item")
+@Table(name = "deleted_item", schema = "github")
 @IdClass(DeletedItem.Key.class)
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)

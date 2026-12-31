@@ -1,8 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.integrations.github.milestone;
 
-import de.tum.cit.aet.hephaestus.work.integrations.github.issue.Issue;
+import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubEntity;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.BaseGitServiceEntity;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -11,12 +10,9 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
-import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import java.time.Instant;
-import java.util.HashSet;
-import java.util.Set;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -33,6 +29,7 @@ import org.jspecify.annotations.Nullable;
 @Entity
 @Table(
         name = "milestone",
+        schema = "github",
         uniqueConstraints = {
             @UniqueConstraint(
                     name = "uk_milestone_number_repository",
@@ -45,7 +42,11 @@ import org.jspecify.annotations.Nullable;
 @Setter
 @NoArgsConstructor
 @ToString(callSuper = true)
-public class Milestone extends BaseGitServiceEntity {
+public class Milestone extends GitHubEntity {
+
+    /** GitHub's id. Empty until GitHub sent it. */
+    @Column(name = "native_id")
+    private @Nullable Long nativeId;
 
     /**
      * Whether an erasure removed the row's authored text. Only the database writes it: it never clears, and the row
@@ -75,20 +76,10 @@ public class Milestone extends BaseGitServiceEntity {
 
     private @Nullable Instant dueOn;
 
-    @Column(name = "open_issues_count", nullable = false)
-    private int openIssuesCount;
-
-    @Column(name = "closed_issues_count", nullable = false)
-    private int closedIssuesCount;
-
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "creator_id")
     @ToString.Exclude
     private @Nullable User creator;
-
-    @OneToMany(mappedBy = "milestone")
-    @ToString.Exclude
-    private Set<Issue> issues = new HashSet<>();
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "repository_id")
@@ -103,17 +94,6 @@ public class Milestone extends BaseGitServiceEntity {
      * and detect stale data.
      */
     private Instant lastSyncAt;
-
-    /**
-     * Removes this milestone from all referencing issues (recommended before deletion).
-     * <p>
-     * This ensures data integrity by nullifying the milestone reference on issues
-     * before the milestone is deleted, preventing orphaned foreign key references.
-     */
-    public void removeAllIssues() {
-        this.issues.forEach(issue -> issue.setMilestone(null));
-        this.issues.clear();
-    }
 
     public enum State {
         OPEN,

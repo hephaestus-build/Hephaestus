@@ -164,7 +164,6 @@ public class GitHubSubIssueSyncService {
         if (parent == null) return;
         if (isStoredChildCount(parent, parent.getSubIssuesTotal(), parent.getSubIssuesCompleted())) return;
         parent.setSubIssuesCompleted(null);
-        parent.setSubIssuesPercentCompleted(null);
         issueRepository.save(parent);
     }
 
@@ -185,7 +184,6 @@ public class GitHubSubIssueSyncService {
                 || !Objects.equals(parent.getSubIssuesCompleted(), completed);
         parent.setSubIssuesTotal(total);
         parent.setSubIssuesCompleted(completed);
-        parent.setSubIssuesPercentCompleted(summary == null ? null : summary.percentCompleted());
         issueRepository.save(parent);
         return changed;
     }
@@ -197,8 +195,7 @@ public class GitHubSubIssueSyncService {
     }
 
     private EventContext syncContext(Issue parent, Long scopeId) {
-        return EventContext.forSync(
-                scopeId, parent.requireRepository().ref(), IdentityProviderType.GITHUB, Instant.now());
+        return EventContext.forSync(scopeId, parent.getRepository().ref(), IdentityProviderType.GITHUB, Instant.now());
     }
 
     // GRAPHQL BULK SYNC

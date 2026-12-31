@@ -19,7 +19,6 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubException
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubGraphQlSyncCoordinator;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubIssueSyncService;
-import de.tum.cit.aet.hephaestus.work.integrations.github.issuecomment.GitHubIssueCommentSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issuedependency.GitHubIssueDependencySyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issuetype.GitHubIssueTypeSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.label.GitHubLabelSyncService;
@@ -105,7 +104,6 @@ public class GitHubDataSyncService {
     private static final String GITHUB_SERVER_URL = "https://github.com";
 
     private final ActivityLedgerRepair activityLedgerRepair;
-    private final GitHubIssueCommentSyncService commentSyncService;
     private final SyncSchedulerProperties syncSchedulerProperties;
 
     private final IdentityProviderLookup identityProviders;
@@ -158,7 +156,6 @@ public class GitHubDataSyncService {
             GitHubTokenAccounts tokenAccounts,
             GitHubGraphQlClientProvider graphQlClientProvider,
             ActivityLedgerRepair activityLedgerRepair,
-            GitHubIssueCommentSyncService commentSyncService,
             SourceWrites sourceWrites) {
         this.syncSchedulerProperties = syncSchedulerProperties;
         this.identityProviders = identityProviders;
@@ -184,7 +181,6 @@ public class GitHubDataSyncService {
         this.tokenAccounts = tokenAccounts;
         this.graphQlClientProvider = graphQlClientProvider;
         this.activityLedgerRepair = activityLedgerRepair;
-        this.commentSyncService = commentSyncService;
         this.sourceWrites = sourceWrites;
     }
 
@@ -465,15 +461,6 @@ public class GitHubDataSyncService {
             }
             if (error == null) {
                 error = commitBackfillError;
-            }
-            // Comment parents before the ledger: the activity read groups a comment by its stored parent.
-            try {
-                commentSyncService.repairCanonicalParents(repositoryId);
-            } catch (ConnectionEndedException | SyncRunLostException e) {
-                throw e;
-            } catch (RuntimeException e) {
-                log.warn("Comment parent repair failed: workspaceId={}, repositoryId={}", scopeId, repositoryId, e);
-                if (error == null) error = "Comment parent repair failed";
             }
             try {
                 activityLedgerRepair.reconcileRepository(scopeId, repositoryId);

@@ -49,14 +49,22 @@ public interface LabelRepository extends JpaRepository<Label, Long> {
     @Modifying
     @Transactional
     @Query(value = """
-        INSERT INTO label (native_id, provider_id, name, color, repository_id)
+        INSERT INTO github.label (native_id, provider_id, name, color, repository_id)
         VALUES (:nativeId, :providerId, :name, :color, :repositoryId)
         ON CONFLICT (repository_id, name) DO NOTHING
         """, nativeQuery = true)
     int insertIfAbsent(
-            @Param("nativeId") Long nativeId,
+            @Param("nativeId") @Nullable Long nativeId,
             @Param("providerId") Long providerId,
             @Param("name") String name,
             @Param("color") @Nullable String color,
             @Param("repositoryId") Long repositoryId);
+
+    /** Takes a label off every issue and pull request. The database refuses to delete a label that work still has. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query(value = """
+        WITH issues AS (DELETE FROM github.issue_label WHERE label_id = :labelId)
+        DELETE FROM github.pull_request_label WHERE label_id = :labelId
+        """, nativeQuery = true)
+    void takeOffWork(@Param("labelId") long labelId);
 }

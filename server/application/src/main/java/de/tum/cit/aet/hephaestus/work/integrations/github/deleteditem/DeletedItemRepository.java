@@ -24,7 +24,7 @@ interface DeletedItemRepository extends Repository<DeletedItem, DeletedItem.Key>
 
     /** The complete key as one tuple is the form that the tenancy check accepts for a read of a shared row. */
     @Query(value = """
-            SELECT count(*) FROM deleted_item d
+            SELECT count(*) FROM github.deleted_item d
             WHERE (d.repository_id, d.kind, d.native_id) IN ((:repositoryId, :kind, :nativeId))
             """, nativeQuery = true)
     long count(@Param("repositoryId") long repositoryId, @Param("kind") String kind, @Param("nativeId") long nativeId);
@@ -33,7 +33,7 @@ interface DeletedItemRepository extends Repository<DeletedItem, DeletedItem.Key>
             "Records the provider's ID of an item deleted in one shared repository, taken from the event or sync")
     @Modifying
     @Query(value = """
-            INSERT INTO deleted_item (repository_id, kind, native_id) VALUES (:repositoryId, :kind, :nativeId)
+            INSERT INTO github.deleted_item (repository_id, kind, native_id) VALUES (:repositoryId, :kind, :nativeId)
             ON CONFLICT DO NOTHING
             """, nativeQuery = true)
     int insert(@Param("repositoryId") long repositoryId, @Param("kind") String kind, @Param("nativeId") long nativeId);

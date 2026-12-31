@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.integrations.github.events;
 
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubWork;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issuecomment.IssueComment;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issuetype.IssueType;
@@ -34,7 +35,7 @@ public final class GitHubPayloads {
                 issue.getStateReason() != null ? issue.getStateReason().name() : null,
                 issue.getHtmlUrl(),
                 issue.isPullRequest(),
-                issue.requireRepository().ref(),
+                issue.getRepository().ref(),
                 issue.getAuthor() != null ? issue.getAuthor().getId() : null,
                 issue.getIssueType() != null ? issue.getIssueType().getName() : null,
                 issue.getMilestone() != null ? issue.getMilestone().getTitle() : null,
@@ -61,7 +62,7 @@ public final class GitHubPayloads {
                 pr.getDeletions(),
                 pr.getChangedFiles(),
                 pr.getHtmlUrl(),
-                pr.requireRepository().ref(),
+                pr.getRepository().ref(),
                 pr.getAuthor() != null ? pr.getAuthor().getId() : null,
                 pr.getCreatedAt(),
                 pr.getUpdatedAt(),
@@ -98,10 +99,8 @@ public final class GitHubPayloads {
                 comment.getAuthor() != null ? comment.getAuthor().getId() : null,
                 comment.getCreatedAt(),
                 comment.getUpdatedAt(),
-                comment.getIssue() != null ? comment.getIssue().getId() : null,
-                comment.getIssue() != null && comment.getIssue().getRepository() != null
-                        ? comment.getIssue().getRepository().getId()
-                        : null);
+                comment.getWork().getId(),
+                comment.getWork().getRepository().getId());
     }
 
     public static Optional<ScmEventPayload.ReviewData> reviewData(PullRequestReview review) {
@@ -163,7 +162,7 @@ public final class GitHubPayloads {
     }
 
     /** The shared records still name the states of the shared rows. */
-    private static de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue.State state(Issue.State state) {
+    private static de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue.State state(GitHubWork.State state) {
         return de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue.State.valueOf(state.name());
     }
 }

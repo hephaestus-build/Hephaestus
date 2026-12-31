@@ -17,7 +17,6 @@ import jakarta.persistence.Table;
 import jakarta.persistence.Transient;
 import java.io.Serial;
 import java.io.Serializable;
-import java.time.Instant;
 import lombok.AllArgsConstructor;
 import lombok.EqualsAndHashCode;
 import lombok.Getter;
@@ -39,10 +38,10 @@ import org.springframework.data.domain.Persistable;
  * a merge operation that fails with EntityNotFoundException.
  */
 @Entity
-@Table(name = "team_membership")
+@Table(name = "team_member", schema = "github")
 // Two writers legitimately delete these rows: the sync's stale removal and the erasure sweep (#6185). An already
 // deleted row is not an error. The entity has no version, so no optimistic lock check is skipped.
-@SQLDelete(sql = "DELETE FROM team_membership WHERE team_id = ? AND user_id = ?", verify = Expectation.None.class)
+@SQLDelete(sql = "DELETE FROM github.team_member WHERE team_id = ? AND user_id = ?", verify = Expectation.None.class)
 @Getter
 @Setter
 @NoArgsConstructor
@@ -65,19 +64,6 @@ public class TeamMembership implements Persistable<TeamMembership.Id> {
     @Column(length = 32)
     @Enumerated(EnumType.STRING)
     private Role role;
-
-    @Nullable
-    private String nativeRole;
-
-    @Nullable
-    private String membershipOrigin;
-
-    /** The provider's id of the GitLab group that grants the membership; null where no single group was named. */
-    @Nullable
-    private Long grantedByGroupId;
-
-    @Nullable
-    private Instant expiresAt;
 
     /**
      * Tracks whether this entity is new (not yet persisted).

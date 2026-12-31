@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreviewthread;
 
+import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubEntity;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreviewcomment.PullRequestReviewComment;
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.BaseGitServiceEntity;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
@@ -34,7 +34,8 @@ import org.jspecify.annotations.Nullable;
 // writes back a link that the erasure cleared after this row was read (#6188).
 @DynamicUpdate
 @Table(
-        name = "pull_request_review_thread",
+        name = "review_thread",
+        schema = "github",
         uniqueConstraints = {
             @UniqueConstraint(
                     name = "uq_pr_review_thread_provider_native_id",
@@ -44,7 +45,11 @@ import org.jspecify.annotations.Nullable;
 @Setter
 @NoArgsConstructor
 @ToString(callSuper = true)
-public class PullRequestReviewThread extends BaseGitServiceEntity {
+public class PullRequestReviewThread extends GitHubEntity {
+
+    /** GitHub's id. */
+    @Column(name = "native_id", nullable = false)
+    private Long nativeId;
 
     /**
      * GitHub GraphQL node ID for the thread.
@@ -78,16 +83,7 @@ public class PullRequestReviewThread extends BaseGitServiceEntity {
     @Column(name = "commit_sha", length = 64)
     private @Nullable String commitSha;
 
-    /**
-     * SHA of the base commit the thread's root note anchors to (GitLab: {@code diffRefs.baseSha},
-     * falling back to {@code startSha} when the base is unavailable).
-     */
-    @Column(name = "original_commit_sha", length = 64)
-    private @Nullable String originalCommitSha;
-
     private @Nullable Boolean outdated;
-
-    private @Nullable Boolean collapsed;
 
     @OneToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "root_comment_id")

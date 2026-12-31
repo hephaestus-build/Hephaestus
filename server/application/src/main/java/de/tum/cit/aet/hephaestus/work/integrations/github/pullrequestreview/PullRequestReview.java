@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreview;
 
+import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubEntity;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreviewcomment.PullRequestReviewComment;
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.BaseGitServiceEntity;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
@@ -33,7 +33,8 @@ import org.jspecify.annotations.Nullable;
 @DynamicUpdate
 @Entity
 @Table(
-        name = "pull_request_review",
+        name = "review",
+        schema = "github",
         uniqueConstraints = {
             @UniqueConstraint(
                     name = "uq_pr_review_provider_native_id",
@@ -43,7 +44,11 @@ import org.jspecify.annotations.Nullable;
 @Setter
 @NoArgsConstructor
 @ToString(callSuper = true)
-public class PullRequestReview extends BaseGitServiceEntity {
+public class PullRequestReview extends GitHubEntity {
+
+    /** GitHub's id. */
+    @Column(name = "native_id", nullable = false)
+    private Long nativeId;
 
     /** HQL: the review {@code review} is a verdict that still stands: an approval or a request for changes. */
     public static final String VERDICT = """
@@ -89,8 +94,6 @@ public class PullRequestReview extends BaseGitServiceEntity {
     private @Nullable Instant submittedAt;
 
     private @Nullable String commitId;
-
-    private @Nullable Boolean authorCanPushToRepository;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "author_id")

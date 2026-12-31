@@ -196,27 +196,6 @@ public class RepositoryObservationStore implements Observations {
                         providerId, nativeId, () -> queries.restrictPublicAccess(providerId, repositoryId, checkedAt)));
     }
 
-    /**
-     * Stores who may open the issues, the merge requests and the files of a project. Null replaces a known level: a setting that
-     * can no longer be read may have changed.
-     *
-     * @param readAt the time before the provider was asked
-     */
-    @Transactional(propagation = Propagation.MANDATORY)
-    public void featureAccess(
-            long repositoryId,
-            Repository.@Nullable FeatureAccess issues,
-            Repository.@Nullable FeatureAccess mergeRequests,
-            Repository.@Nullable FeatureAccess files,
-            Instant readAt) {
-        queries.storeFeatureAccess(
-                repositoryId,
-                issues == null ? null : issues.name(),
-                mergeRequests == null ? null : mergeRequests.name(),
-                files == null ? null : files.name(),
-                readAt);
-    }
-
     private Result apply(ReadersRead read, Observation observation) {
         if (observation.deleteMirror()) {
             if (read.scopeId() != 0 || read.credential() != null || read.syncTargetId() != null) {

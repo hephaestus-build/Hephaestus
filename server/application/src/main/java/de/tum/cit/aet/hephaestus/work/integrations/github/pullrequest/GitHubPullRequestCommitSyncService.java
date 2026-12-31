@@ -285,10 +285,7 @@ public class GitHubPullRequestCommitSyncService {
             }
             list.commits().values().forEach(commit -> storeIfMissing(repository, commit));
             removeErased(repository, list, erased);
-            commits.linkPullRequestToCommits(
-                    repository.getId(),
-                    pullRequest.getNativeId(),
-                    List.copyOf(list.commits().keySet()));
+            pullRequests.linkCommits(pullRequest.getId(), list.commits().keySet());
             pullRequest.setCommitsReadHead(list.head());
             return true;
         });

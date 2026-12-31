@@ -208,16 +208,13 @@ public class GitHubMembershipEventHandler extends WorkEventHandling<GitHubMember
     private void storeMembership(Team team, User user, TeamMembership.Role role) {
         var existing = teamMembershipRepository.findByTeam_IdAndUser_Id(team.getId(), user.getId());
         if (existing.isPresent()) {
-            if (existing.get().getRole() != role
-                    || !role.name().equals(existing.get().getNativeRole())) {
-                existing.get().setNativeRole(role.name());
+            if (existing.get().getRole() != role) {
                 existing.get().setRole(role);
                 teamMembershipRepository.save(existing.get());
             }
             return;
         }
         var membership = new TeamMembership(team, user, role);
-        membership.setNativeRole(role.name());
         teamMembershipRepository.save(membership);
         log.info("Created team membership: userId={}, teamName={}", user.getId(), sanitizeForLog(team.getName()));
     }

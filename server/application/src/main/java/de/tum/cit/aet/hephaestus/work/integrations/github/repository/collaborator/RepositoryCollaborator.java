@@ -29,11 +29,11 @@ import org.hibernate.jdbc.Expectation;
 import org.jspecify.annotations.Nullable;
 
 @Entity
-@Table(name = "repository_collaborator")
+@Table(name = "repository_collaborator", schema = "github")
 // Two writers legitimately delete these rows: the sync's stale removal and the erasure sweep (#6185). An already
 // deleted row is not an error. The entity has no version, so no optimistic lock check is skipped.
 @SQLDelete(
-        sql = "DELETE FROM repository_collaborator WHERE repository_id = ? AND user_id = ?",
+        sql = "DELETE FROM github.repository_collaborator WHERE repository_id = ? AND user_id = ?",
         verify = Expectation.None.class)
 @Getter
 @Setter

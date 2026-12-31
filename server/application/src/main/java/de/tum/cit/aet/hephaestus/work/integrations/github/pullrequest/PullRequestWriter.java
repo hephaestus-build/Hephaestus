@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest;
 
 import static de.tum.cit.aet.hephaestus.work.scm.domain.common.PostgresStringUtils.sanitize;
 
-import de.tum.cit.aet.hephaestus.work.integrations.github.issue.Issue;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubWork;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
 import java.time.Instant;
 import java.util.Objects;
@@ -26,8 +26,7 @@ public class PullRequestWriter {
             Identity identity,
             @Nullable String title,
             @Nullable String body,
-            Issue.State state,
-            @Nullable String nativeState,
+            GitHubWork.State state,
             @Nullable String htmlUrl,
             @Nullable Boolean locked,
             @Nullable Instant createdAt,
@@ -43,7 +42,7 @@ public class PullRequestWriter {
             Instant lastSyncAt) {}
 
     @NamedInterface("spi")
-    public record Identity(Repository repository, long nativeId, int number) {}
+    public record Identity(Repository repository, @Nullable Long nativeId, int number) {}
 
     @NamedInterface("spi")
     public record Merge(
@@ -86,18 +85,8 @@ public class PullRequestWriter {
     @NamedInterface("spi")
     public record Result(PullRequest stored, boolean applied) {}
 
-    /** GitHub keeps the number when an issue becomes a pull request. */
-    public Result writeStableNumber(Snapshot change) {
-        return write(change, /* sameItemOnly= */ false);
-    }
-
-    /** GitLab can assign a deleted merge request's number to a different item. */
-    public Result writeReusableNumber(Snapshot change) {
-        return write(change, /* sameItemOnly= */ true);
-    }
-
     /** The upsert clears the persistence context. Reload even on refusal to see a concurrent insert. */
-    private Result write(Snapshot change, boolean sameItemOnly) {
+    public Result write(Snapshot change) {
         var identity = change.identity();
         var counts = change.counts();
         var merge = change.merge();
@@ -110,7 +99,6 @@ public class PullRequestWriter {
                 Objects.requireNonNullElse(sanitize(change.title()), ""),
                 sanitize(change.body()),
                 change.state().name(),
-                null, // Only issues have a state reason.
                 change.htmlUrl(),
                 change.locked(),
                 change.closedAt(),
@@ -136,9 +124,7 @@ public class PullRequestWriter {
                 revision.headRefOid(),
                 revision.baseRefOid(),
                 merge.mergedById(),
-                merge.commitSha(),
-                sameItemOnly,
-                change.nativeState());
+                merge.commitSha());
         PullRequest stored = pullRequests
                 .findByRepositoryIdAndNumber(identity.repository().getId(), identity.number())
                 .orElseThrow(() -> new IllegalStateException("PullRequest not found after upsert: repositoryId="

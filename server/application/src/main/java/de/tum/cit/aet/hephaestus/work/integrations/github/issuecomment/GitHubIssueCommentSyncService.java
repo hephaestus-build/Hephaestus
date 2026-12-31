@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.common.ProcessingConte
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.listing.GitHubReads;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.listing.GitHubReads.ListQuery;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHIssueComment;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubWork;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issuecomment.dto.GitHubIssueCommentEventDTO.GitHubCommentDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequest;
@@ -49,31 +50,6 @@ public class GitHubIssueCommentSyncService {
     private final RepositoryRepository repositoryRepository;
     private final SourceWrites sourceWrites;
     private final GitHubReads reads;
-    private static final int PARENT_REPAIR_CHUNK = 1000;
-
-    /**
-     * Moves this repository's comments from issue rows a stored GitHub pull request contradicts to that pull
-     * request, from what is already stored and with no provider call. The ceiling is fixed when the pass starts,
-     * each chunk commits on its own and starts after the last id the previous one covered; comments stored after
-     * the start wait for the next pass.
-     *
-     * @return the number of comments moved
-     */
-    public int repairCanonicalParents(long repositoryId) {
-        long ceiling = commentProcessor.canonicalParentCeiling(repositoryId);
-        long after = 0;
-        int moved = 0;
-        while (after < ceiling) {
-            var chunk = commentProcessor.moveToCanonicalParents(repositoryId, after, ceiling, PARENT_REPAIR_CHUNK);
-            moved += chunk.moved();
-            if (chunk.lastId() <= after) break;
-            after = chunk.lastId();
-        }
-        if (moved > 0) {
-            log.info("Moved comments to their pull request: repositoryId={}, comments={}", repositoryId, moved);
-        }
-        return moved;
-    }
 
     /**
      * @param startsReviews whether a review command in a comment that is new here starts a review. The history passes
@@ -92,7 +68,7 @@ public class GitHubIssueCommentSyncService {
     /** Each page is read outside a transaction and stored in its own fenced write, so a stop keeps the pages before it. */
     private SyncResult comments(
             long scopeId,
-            Issue issue,
+            GitHubWork issue,
             @Nullable String startCursor,
             @Nullable Grant issueGrant,
             boolean startsReviews) {

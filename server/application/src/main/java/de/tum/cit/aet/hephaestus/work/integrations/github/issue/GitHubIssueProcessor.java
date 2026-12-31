@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.integrations.github.issue;
 
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.BaseGitHubProcessor;
-import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubMisfiledWork;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.integrations.github.deleteditem.DeletedItemKind;
 import de.tum.cit.aet.hephaestus.work.integrations.github.deleteditem.DeletedItems;
@@ -19,7 +18,6 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.organization.Organizat
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.user.GitHubUserProcessor;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
@@ -58,7 +56,6 @@ public class GitHubIssueProcessor extends BaseGitHubProcessor {
     private final PullRequestRepository pullRequestRepository;
     private final GitHubIssueTypeSyncService issueTypeSyncService;
     private final ApplicationEventPublisher eventPublisher;
-    private final GitHubMisfiledWork misfiledWork;
     private final DeletedIssues deletedIssues;
     private final DeletedItems deletedItems;
 
@@ -72,7 +69,6 @@ public class GitHubIssueProcessor extends BaseGitHubProcessor {
             GitHubIssueTypeSyncService issueTypeSyncService,
             GitHubUserProcessor gitHubUserProcessor,
             ApplicationEventPublisher eventPublisher,
-            GitHubMisfiledWork misfiledWork,
             DeletedIssues deletedIssues,
             DeletedItems deletedItems) {
         super(userRepository, labelRepository, milestoneRepository, gitHubUserProcessor);
@@ -81,7 +77,6 @@ public class GitHubIssueProcessor extends BaseGitHubProcessor {
         this.pullRequestRepository = pullRequestRepository;
         this.issueTypeSyncService = issueTypeSyncService;
         this.eventPublisher = eventPublisher;
-        this.misfiledWork = misfiledWork;
         this.deletedIssues = deletedIssues;
         this.deletedItems = deletedItems;
     }
@@ -168,9 +163,6 @@ public class GitHubIssueProcessor extends BaseGitHubProcessor {
             return null;
         }
 
-        if (misfiledWork.relocate(repository, providerId, dbId, dto.number(), "ISSUE", ScmItemEvents.ISSUE)
-                == GitHubMisfiledWork.Outcome.SKIPPED) return null;
-
         // Compare by natural key (repository_id, number), not dbId — the same issue can arrive
         // with different provider IDs from different sources.
         // The row lock makes the compare with the stored updated_at and the write after it one step.
@@ -206,14 +198,13 @@ public class GitHubIssueProcessor extends BaseGitHubProcessor {
         }
 
         Instant now = Instant.now();
-        var write = issueWriter.writeStableNumber(new IssueWriter.Snapshot(
+        var write = issueWriter.write(new IssueWriter.Snapshot(
                 dbId,
                 repository,
                 dto.number(),
                 Objects.requireNonNullElse(sanitize(dto.title()), ""),
                 sanitize(dto.body()),
                 Objects.requireNonNull(convertState(dto.state()), "Issue state is required"),
-                dto.state(),
                 stateReasonName(dto.stateReason()),
                 dto.htmlUrl(),
                 dto.locked(),
@@ -252,7 +243,7 @@ public class GitHubIssueProcessor extends BaseGitHubProcessor {
 
                 // Emit lifecycle events for issues that arrived already closed during sync.
                 // Skipped when called from processClosed() which emits its own IssueClosed event.
-                if (emitDerivedEvents && issue.getState() == Issue.State.CLOSED) {
+                if (emitDerivedEvents && issue.getState() == GitHubWork.State.CLOSED) {
                     String stateReason = dto.stateReason() != null ? dto.stateReason() : "completed";
                     eventPublisher.publishEvent(new ScmDomainEvent.IssueClosed(
                             GitHubPayloads.issueData(issue), stateReason, context.event()));
@@ -279,7 +270,7 @@ public class GitHubIssueProcessor extends BaseGitHubProcessor {
     }
 
     private void offerOpening(Issue issue, ProcessingContext context) {
-        if (issue.getState() != Issue.State.OPEN || issue.getDeletedAt() != null) return;
+        if (issue.getState() != GitHubWork.State.OPEN || issue.getDeletedAt() != null) return;
         eventPublisher.publishEvent(new ScmDomainEvent.IssueCreated(
                 GitHubPayloads.issueData(issue), context.event().withoutReport()));
     }
@@ -389,7 +380,7 @@ public class GitHubIssueProcessor extends BaseGitHubProcessor {
         if (processed == null) return null;
         Issue issue = processed.issue();
         // A first close that arrives after a later edit still records its occasion; a redelivery records none.
-        if (issue.getState() != Issue.State.CLOSED) return issue;
+        if (issue.getState() != GitHubWork.State.CLOSED) return issue;
         String stateReason = issueDto.stateReason() != null ? issueDto.stateReason() : "completed";
         eventPublisher.publishEvent(
                 new ScmDomainEvent.IssueClosed(GitHubPayloads.issueData(issue), stateReason, context.event()));
@@ -402,7 +393,7 @@ public class GitHubIssueProcessor extends BaseGitHubProcessor {
         Processed processed = processInternal(issueDto, context, true, true);
         if (processed == null) return null;
         Issue issue = processed.issue();
-        if (issue.getState() != Issue.State.OPEN) return issue;
+        if (issue.getState() != GitHubWork.State.OPEN) return issue;
         eventPublisher.publishEvent(new ScmDomainEvent.IssueReopened(
                 GitHubPayloads.issueData(issue),
                 context.event()
@@ -497,13 +488,13 @@ public class GitHubIssueProcessor extends BaseGitHubProcessor {
     /**
      * Issues cannot be MERGED - only PRs can. This only handles OPEN/CLOSED.
      */
-    private Issue.@Nullable State convertState(@Nullable String state) {
+    private GitHubWork.@Nullable State convertState(@Nullable String state) {
         if (state == null) {
-            return Issue.State.OPEN;
+            return GitHubWork.State.OPEN;
         }
         return switch (state.toUpperCase(Locale.ROOT)) {
-            case "CLOSED" -> Issue.State.CLOSED;
-            default -> Issue.State.OPEN;
+            case "CLOSED" -> GitHubWork.State.CLOSED;
+            default -> GitHubWork.State.OPEN;
         };
     }
 

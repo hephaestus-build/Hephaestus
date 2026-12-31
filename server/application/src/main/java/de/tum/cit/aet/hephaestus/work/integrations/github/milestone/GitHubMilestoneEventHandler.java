@@ -73,7 +73,8 @@ public class GitHubMilestoneEventHandler extends WorkEventHandling<GitHubMilesto
         }
 
         if (event.actionType() == GitHubEventAction.Milestone.DELETED) {
-            milestoneProcessor.delete(Objects.requireNonNull(milestoneDto.id()), context);
+            milestoneProcessor.delete(
+                    Objects.requireNonNull(context.repository()).getId(), milestoneDto.number(), context);
         } else {
             milestoneProcessor.process(milestoneDto, Objects.requireNonNull(context.repository()), null, context);
         }

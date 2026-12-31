@@ -1,18 +1,15 @@
 package de.tum.cit.aet.hephaestus.work.integrations.github.label;
 
-import de.tum.cit.aet.hephaestus.work.integrations.github.issue.Issue;
+import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubEntity;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.BaseGitServiceEntity;
+import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.JoinColumn;
-import jakarta.persistence.ManyToMany;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import java.time.Instant;
-import java.util.HashSet;
-import java.util.Set;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
@@ -23,6 +20,7 @@ import org.jspecify.annotations.Nullable;
 @Entity
 @Table(
         name = "label",
+        schema = "github",
         uniqueConstraints = {
             @UniqueConstraint(
                     name = "uq_label_repository_name",
@@ -35,7 +33,11 @@ import org.jspecify.annotations.Nullable;
 @Setter
 @NoArgsConstructor
 @ToString(callSuper = true)
-public class Label extends BaseGitServiceEntity {
+public class Label extends GitHubEntity {
+
+    /** GitHub's id. Empty until GitHub sent it. */
+    @Column(name = "native_id")
+    private @Nullable Long nativeId;
 
     @NonNull
     private String name;
@@ -45,10 +47,6 @@ public class Label extends BaseGitServiceEntity {
     // 6-character hex code, without the leading #, identifying the color
     @NonNull
     private String color;
-
-    @ManyToMany(mappedBy = "labels")
-    @ToString.Exclude
-    private Set<Issue> issues = new HashSet<>();
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "repository_id")
@@ -63,12 +61,4 @@ public class Label extends BaseGitServiceEntity {
      * and detect stale data.
      */
     private Instant lastSyncAt;
-
-    /**
-     * Removes this label from all referencing issues (required before deletion).
-     */
-    public void removeAllIssues() {
-        this.issues.forEach(issue -> issue.getLabels().remove(this));
-        this.issues.clear();
-    }
 }

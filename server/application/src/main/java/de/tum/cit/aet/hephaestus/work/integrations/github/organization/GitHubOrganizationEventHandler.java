@@ -220,10 +220,7 @@ public class GitHubOrganizationEventHandler extends WorkEventHandling<GitHubOrga
             Long userId = Objects.requireNonNull(user.getId());
             OrganizationMemberRole role = parseRole(current.role());
             boolean erasedPerson = userProcessor.erased(providerId, nativeUserId);
-            if (erasedPerson
-                    || membershipRepository.upsertMembership(
-                                    organizationId, userId, role, current.role().toUpperCase(Locale.ROOT), null)
-                            == 0) {
+            if (erasedPerson || membershipRepository.upsertMembership(organizationId, userId, role) == 0) {
                 // An erased person gets no membership. A stored one is removed, and so is the grant it gave (#6185).
                 membershipRepository.deleteByOrganizationIdAndUserIdIn(organizationId, List.of(userId));
                 log.info("Removed organization membership: reason=erased, orgId={}, userId={}", organizationId, userId);

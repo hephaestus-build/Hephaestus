@@ -48,7 +48,9 @@ public interface RepositoryRepository extends JpaRepository<Repository, Long> {
      * other workspaces and ordinary mirror updates. They never wait behind deletion: a provider transaction can
      * already hold a work row that deletion needs.
      */
-    @Query(value = "SELECT r.id FROM repository r WHERE r.id=:repositoryId FOR KEY SHARE NOWAIT", nativeQuery = true)
+    @Query(
+            value = "SELECT r.id FROM github.repository r WHERE r.id=:repositoryId FOR KEY SHARE NOWAIT",
+            nativeQuery = true)
     @Transactional(propagation = Propagation.MANDATORY)
     Optional<Long> acquireIndexClaim(@Param("repositoryId") long repositoryId);
 
@@ -62,7 +64,9 @@ public interface RepositoryRepository extends JpaRepository<Repository, Long> {
      * Fences source deletion against new workspace roots. NOWAIT also avoids a cycle with a caller's removed item
      * and an in-flight event that still sees the old monitor. A refused claim rolls the whole removal back.
      */
-    @Query(value = "SELECT r.id FROM repository r WHERE r.id=:repositoryId FOR UPDATE NOWAIT", nativeQuery = true)
+    @Query(
+            value = "SELECT r.id FROM github.repository r WHERE r.id=:repositoryId FOR UPDATE NOWAIT",
+            nativeQuery = true)
     @Transactional(propagation = Propagation.MANDATORY)
     Optional<Long> acquireDeletionClaim(@Param("repositoryId") long repositoryId);
 
@@ -130,8 +134,8 @@ public interface RepositoryRepository extends JpaRepository<Repository, Long> {
 
     /** The repository path also names the owner before sync links the organization row. */
     @Query(value = """
-        SELECT r.native_id FROM repository r
-        LEFT JOIN organization org ON org.id = r.organization_id AND org.provider_id = r.provider_id
+        SELECT r.native_id FROM github.repository r
+        LEFT JOIN github.organization org ON org.id = r.organization_id AND org.provider_id = r.provider_id
         WHERE r.provider_id = :providerId
           AND LOWER(:login) IN (LOWER(org.login), LOWER(split_part(r.name_with_owner, '/', 1)))
         ORDER BY r.native_id
@@ -201,15 +205,6 @@ public interface RepositoryRepository extends JpaRepository<Repository, Long> {
 
         @Nullable
         Instant getReadersListedAt();
-
-        Repository.@Nullable FeatureAccess getIssuesAccess();
-
-        Repository.@Nullable FeatureAccess getMergeRequestsAccess();
-
-        Repository.@Nullable FeatureAccess getRepositoryAccess();
-
-        @Nullable
-        Instant getFeatureAccessReadAt();
     }
 
     /** The monitored repositories and the facts needed to check who may read and check out each one. */
@@ -220,9 +215,7 @@ public interface RepositoryRepository extends JpaRepository<Repository, Long> {
                 AND r.isPrivate = false THEN true ELSE false END AS publicOnProvider,
             CASE WHEN r.visibility = de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository.Visibility.PRIVATE
                 THEN true ELSE false END AS privateOnProvider,
-            r.readersListedAt AS readersListedAt,
-            r.issuesAccess AS issuesAccess, r.mergeRequestsAccess AS mergeRequestsAccess,
-            r.repositoryAccess AS repositoryAccess, r.featureAccessReadAt AS featureAccessReadAt
+            r.readersListedAt AS readersListedAt
         FROM Repository r JOIN RepositoryToMonitor m ON m.nameWithOwner = r.nameWithOwner
             AND monitor_covers_repository(m.workspaceId, m.connectionId, m.nativeId, m.providerId, r.nativeId, r.providerId) = true
         WHERE m.workspaceId = :workspaceId
@@ -241,8 +234,8 @@ public interface RepositoryRepository extends JpaRepository<Repository, Long> {
     Set<Long> findMonitoredRepositoryIds(@Param("workspaceId") long workspaceId);
 
     @Query(value = """
-        SELECT EXISTS (SELECT FROM repository r JOIN repository_to_monitor rtm ON rtm.name_with_owner=r.name_with_owner
-            JOIN repository_proof proof ON proof.monitor_id=rtm.id AND proof.workspace_id=rtm.workspace_id
+        SELECT EXISTS (SELECT FROM github.repository r JOIN github.connected_repository rtm ON rtm.name_with_owner=r.name_with_owner
+            JOIN github.repository_proof proof ON proof.monitor_id=rtm.id AND proof.workspace_id=rtm.workspace_id
             WHERE r.id=:repositoryId AND rtm.workspace_id=:workspaceId AND rtm.connection_id=:connectionId
               AND rtm.unavailable_since IS NULL AND proof.is_current AND
         """ + MonitoredRepositoryScope.NATIVE_RTM_R + ")", nativeQuery = true)

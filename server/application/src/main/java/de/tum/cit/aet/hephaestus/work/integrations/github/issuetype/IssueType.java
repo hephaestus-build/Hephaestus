@@ -30,6 +30,7 @@ import org.jspecify.annotations.Nullable;
 @Entity
 @Table(
         name = "issue_type",
+        schema = "github",
         uniqueConstraints =
                 @UniqueConstraint(
                         name = "uq_issue_type_organization_native_id",

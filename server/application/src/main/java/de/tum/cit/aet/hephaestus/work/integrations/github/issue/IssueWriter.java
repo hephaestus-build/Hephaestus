@@ -23,13 +23,12 @@ public class IssueWriter {
 
     @NamedInterface("spi")
     public record Snapshot(
-            long nativeId,
+            @Nullable Long nativeId,
             Repository repository,
             int number,
             String title,
             @Nullable String body,
-            Issue.State state,
-            @Nullable String nativeState,
+            GitHubWork.State state,
             @Nullable String stateReason,
             @Nullable String htmlUrl,
             @Nullable Boolean locked,
@@ -46,17 +45,7 @@ public class IssueWriter {
     @NamedInterface("spi")
     public record Result(Optional<Issue> stored, boolean applied) {}
 
-    /** GitHub keeps the number even when two sources report different IDs. */
-    public Result writeStableNumber(Snapshot issue) {
-        return write(issue, /* sameItemOnly= */ false);
-    }
-
-    /** GitLab can reuse a deleted issue's number for a different issue. */
-    public Result writeReusableNumber(Snapshot issue) {
-        return write(issue, /* sameItemOnly= */ true);
-    }
-
-    private Result write(Snapshot issue, boolean sameItemOnly) {
+    public Result write(Snapshot issue) {
         int written = issues.upsertCore(
                 issue.nativeId(),
                 issue.repository().getProviderId(),
@@ -79,10 +68,7 @@ public class IssueWriter {
                 // Dependency and sub-issue sync own the parent and progress fields.
                 null,
                 null,
-                null,
-                null,
-                sameItemOnly,
-                issue.nativeState());
+                null);
 
         // The native write clears the persistence context. Relationship updates need a managed issue.
         return new Result(issues.findByRepositoryIdAndNumber(issue.repository().getId(), issue.number()), written != 0);

@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubWork;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.HeadCheckRuns;
@@ -95,14 +96,13 @@ public class GitHubActivity {
             String commit, @Nullable String path, @Nullable String blob) implements Detail {}
 
     public record Ticket(
-            long nativeId,
+            @Nullable Long nativeId,
             int number,
             String title,
             @Nullable String body,
-            Issue.State state,
+            GitHubWork.State state,
             @Nullable Instant openedAt,
             @Nullable Instant closedAt,
-            @Nullable Instant stateObservedAt,
             List<String> labels,
             @Nullable String milestone)
             implements Detail {}
@@ -247,7 +247,7 @@ public class GitHubActivity {
                 changeAvailable));
     }
 
-    private static Ticket ticket(Issue issue) {
+    private static Ticket ticket(GitHubWork issue) {
         var milestone = issue.getMilestone();
         return new Ticket(
                 issue.getNativeId(),
@@ -257,7 +257,6 @@ public class GitHubActivity {
                 issue.getState(),
                 issue.getCreatedAt(),
                 issue.getClosedAt(),
-                issue.getNativeStateObservedAt(),
                 issue.getLabels().stream()
                         .map(label -> label.getName())
                         .sorted()
@@ -333,7 +332,7 @@ public class GitHubActivity {
         List<Closing> closing = new ArrayList<>();
         if (catalog.isSourceUsePermitted(LinkedWorkItemContentSource.KIND, purpose)) {
             var targets = pull.getClosingIssues().stream()
-                    .filter(issue -> Objects.equals(pull.requireRepository(), issue.getRepository())
+                    .filter(issue -> Objects.equals(pull.getRepository(), issue.getRepository())
                             && issue.getDeletedAt() == null
                             && !issue.isAuthoredTextErased())
                     .sorted(Comparator.comparingInt(Issue::getNumber))

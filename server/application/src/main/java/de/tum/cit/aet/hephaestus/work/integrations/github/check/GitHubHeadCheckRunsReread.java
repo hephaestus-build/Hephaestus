@@ -8,7 +8,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.ProcessingContext;
-import de.tum.cit.aet.hephaestus.work.integrations.github.issue.Issue;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubWork;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.HeadCheckRuns;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.HeadCheckRunsRecorder;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequestRepository;
@@ -63,7 +63,7 @@ public class GitHubHeadCheckRunsReread {
         var since = clock.instant().minus(RECENT);
         var heads = new LinkedHashSet<String>();
         for (var pr : pullRequests.findAllByRepository_IdAndStateAndHeadCheckRunsIsNotNull(
-                repository.getId(), Issue.State.OPEN)) {
+                repository.getId(), GitHubWork.State.OPEN)) {
             HeadCheckRuns runs = pr.getHeadCheckRuns();
             if (runs != null
                     && runs.sha().equals(pr.getHeadRefOid())

@@ -1,11 +1,10 @@
 package de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreviewcomment;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubEntity;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreview.PullRequestReview;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreviewthread.PullRequestReviewThread;
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.AuthorAssociation;
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.BaseGitServiceEntity;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -35,7 +34,8 @@ import org.jspecify.annotations.Nullable;
 @DynamicUpdate
 @Entity
 @Table(
-        name = "pull_request_review_comment",
+        name = "review_comment",
+        schema = "github",
         indexes = {
             @Index(name = "idx_review_comment_review_reply", columnList = "review_id,in_reply_to_id"),
             @Index(name = "idx_review_comment_pull_request", columnList = "pull_request_id,id")
@@ -49,7 +49,11 @@ import org.jspecify.annotations.Nullable;
 @Setter
 @NoArgsConstructor
 @ToString(callSuper = true)
-public class PullRequestReviewComment extends BaseGitServiceEntity {
+public class PullRequestReviewComment extends GitHubEntity {
+
+    /** GitHub's id. */
+    @Column(name = "native_id", nullable = false)
+    private Long nativeId;
 
     /**
      * Whether an erasure removed the row's authored text. Only the database writes it: it never clears, and the row
@@ -80,10 +84,6 @@ public class PullRequestReviewComment extends BaseGitServiceEntity {
 
     @NonNull
     private String htmlUrl;
-
-    // Nullable: GitLab does not have the concept of author association.
-    @Enumerated(EnumType.STRING)
-    private @Nullable AuthorAssociation authorAssociation;
 
     // The first line of the range for a multi-line comment.
     private Integer startLine;

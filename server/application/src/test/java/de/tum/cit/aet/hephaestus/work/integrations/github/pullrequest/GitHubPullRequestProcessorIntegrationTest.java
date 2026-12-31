@@ -1045,7 +1045,7 @@ class GitHubPullRequestProcessorIntegrationTest extends BaseIntegrationTest {
             assertThat(result.getState()).isEqualTo(PullRequest.State.OPEN);
             assertThat(result.isDraft()).isFalse();
             assertThat(result.isMerged()).isFalse();
-            assertThat(result.requireRepository().getNativeId()).isEqualTo(FIXTURE_REPO_ID);
+            assertThat(result.getRepository().getNativeId()).isEqualTo(FIXTURE_REPO_ID);
 
             assertThat(eventListener.inRepository(ScmDomainEvent.PullRequestCreated.class, testRepository.getId()))
                     .hasSize(1);

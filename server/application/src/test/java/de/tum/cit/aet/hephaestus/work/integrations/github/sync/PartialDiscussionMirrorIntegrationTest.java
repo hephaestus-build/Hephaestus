@@ -1015,7 +1015,7 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
                                 synced,
                                 NUMBER,
                                 ProcessingContext.forSync(
-                                        workspaceId, work.requireRepository(), IdentityProviderType.GITHUB),
+                                        workspaceId, work.getRepository(), IdentityProviderType.GITHUB),
                                 CommentRead.UNCONFIRMED));
         var reading = CompletableFuture.supplyAsync(() -> discussionReader()
                 .read(workspaceId, integration().connectionId(), ScmDiscussionSource.Target.of(work)));

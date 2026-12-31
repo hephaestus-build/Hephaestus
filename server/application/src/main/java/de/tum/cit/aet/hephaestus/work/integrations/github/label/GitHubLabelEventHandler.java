@@ -73,7 +73,7 @@ public class GitHubLabelEventHandler extends WorkEventHandling<GitHubLabelEventD
         }
 
         if (event.actionType() == GitHubEventAction.Label.DELETED) {
-            labelProcessor.deleteByNativeId(Objects.requireNonNull(labelDto.id()), context);
+            labelProcessor.delete(Objects.requireNonNull(context.repository()), labelDto, context);
         } else {
             labelProcessor.process(labelDto, Objects.requireNonNull(context.repository()), context);
         }

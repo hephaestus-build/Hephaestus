@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.work.integrations.github.issuecomment;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.BaseGitHubProcessor;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.ProcessingContext;
@@ -8,7 +7,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.deleteditem.DeletedIte
 import de.tum.cit.aet.hephaestus.work.integrations.github.deleteditem.DeletedItems;
 import de.tum.cit.aet.hephaestus.work.integrations.github.events.GitHubPayloads;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubIssueProcessor;
-import de.tum.cit.aet.hephaestus.work.integrations.github.issue.Issue;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubWork;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.dto.GitHubIssueDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issuecomment.dto.GitHubIssueCommentEventDTO.GitHubCommentDTO;
@@ -17,14 +16,12 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullReques
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.user.GitHubUserProcessor;
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.AuthorAssociation;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.CommentRead;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.DataSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.work.spi.SyncedReviewCommand;
-import de.tum.cit.aet.hephaestus.work.sync.SyncRunWriteCheck;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
@@ -35,7 +32,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -57,6 +53,9 @@ public class GitHubIssueCommentProcessor extends BaseGitHubProcessor {
 
     private static final Logger log = LoggerFactory.getLogger(GitHubIssueCommentProcessor.class);
 
+    /** The provider's id of the pull request in a review command. Only GitLab reads it, to address its reply. */
+    static final long GITLAB_ONLY = 0;
+
     private final IssueCommentRepository commentRepository;
     private final IssueRepository issueRepository;
     private final PullRequestRepository pullRequestRepository;
@@ -64,7 +63,6 @@ public class GitHubIssueCommentProcessor extends BaseGitHubProcessor {
     private final GitHubIssueProcessor issueProcessor;
     private final GitHubPullRequestParents pullRequestParents;
     private final DeletedItems deletedItems;
-    private final SyncRunWriteCheck writeCheck;
 
     public GitHubIssueCommentProcessor(
             IssueCommentRepository commentRepository,
@@ -75,8 +73,7 @@ public class GitHubIssueCommentProcessor extends BaseGitHubProcessor {
             ApplicationEventPublisher eventPublisher,
             GitHubIssueProcessor issueProcessor,
             GitHubPullRequestParents pullRequestParents,
-            DeletedItems deletedItems,
-            SyncRunWriteCheck writeCheck) {
+            DeletedItems deletedItems) {
         super(userRepository, null, null, gitHubUserProcessor);
         this.commentRepository = commentRepository;
         this.issueRepository = issueRepository;
@@ -85,7 +82,6 @@ public class GitHubIssueCommentProcessor extends BaseGitHubProcessor {
         this.issueProcessor = issueProcessor;
         this.pullRequestParents = pullRequestParents;
         this.deletedItems = deletedItems;
-        this.writeCheck = writeCheck;
     }
 
     /**
@@ -113,7 +109,7 @@ public class GitHubIssueCommentProcessor extends BaseGitHubProcessor {
             return null;
         }
 
-        Issue issue = findParent(context.repository(), issueNumber, context);
+        GitHubWork issue = findParent(context.repository(), issueNumber);
         if (issue == null) {
             log.warn(
                     "Skipped comment processing: reason=parentNotFound, repoId={}, issueNumber={}, commentId={}",
@@ -174,7 +170,7 @@ public class GitHubIssueCommentProcessor extends BaseGitHubProcessor {
             return null;
         }
 
-        Issue issue = findParent(context.repository(), issueDto.number(), context);
+        GitHubWork issue = findParent(context.repository(), issueDto.number());
 
         if (issue == null) {
             issue = issueDto.isPullRequest()
@@ -210,7 +206,7 @@ public class GitHubIssueCommentProcessor extends BaseGitHubProcessor {
      * Internal method that processes a comment given a resolved parent Issue/PR.
      */
     private @Nullable IssueComment processCommentInternal(
-            GitHubCommentDTO dto, Issue issue, ProcessingContext context, CommentRead read) {
+            GitHubCommentDTO dto, GitHubWork issue, ProcessingContext context, CommentRead read) {
         Long issueId = issue.getId();
         Long commentId = Objects.requireNonNull(dto.id());
         Long providerId = Objects.requireNonNull(context.providerId());
@@ -262,15 +258,7 @@ public class GitHubIssueCommentProcessor extends BaseGitHubProcessor {
             comment.setUpdatedAt(dto.updatedAt());
         }
 
-        // Set author association
-        AuthorAssociation authorAssociation = AuthorAssociation.fromString(dto.authorAssociation());
-        if (!authorAssociation.equals(comment.getAuthorAssociation())) {
-            changedFields.add("authorAssociation");
-            comment.setAuthorAssociation(authorAssociation);
-        }
-
-        // Set issue relationship
-        comment.setIssue(issue);
+        comment.setWork(issue);
 
         // Link author if present and not already set. A marked row takes none: the trigger discards it, so the
         // event must not name it (#6208).
@@ -307,7 +295,7 @@ public class GitHubIssueCommentProcessor extends BaseGitHubProcessor {
                             repository.getNativeId(),
                             repository.getNameWithOwner(),
                             issue.getNumber(),
-                            issue.getNativeId(),
+                            GITLAB_ONLY,
                             null,
                             dto.createdAt()));
                 }
@@ -323,12 +311,7 @@ public class GitHubIssueCommentProcessor extends BaseGitHubProcessor {
     }
 
     /**
-     * Delete an issue comment by ID, and remember the ID, so no later delivery stores the comment again.
-     * Publishes a Deleted domain event.
-     * <p>
-     * IMPORTANT: For bidirectional @OneToMany with orphanRemoval=true,
-     * we must remove the comment from the parent Issue's collection before deleting
-     * to avoid TransientObjectException when Hibernate flushes the persistence context.
+     * Deletes the comment, and remembers its ID, so that no later delivery stores the comment again.
      *
      * @param dto the deleted comment from the event
      * @param context processing context
@@ -345,65 +328,22 @@ public class GitHubIssueCommentProcessor extends BaseGitHubProcessor {
         commentRepository
                 .findByNativeIdAndProviderId(commentId, Objects.requireNonNull(context.providerId()))
                 .ifPresent(comment -> {
-                    Long issueId =
-                            comment.getIssue() != null ? comment.getIssue().getId() : null;
-
-                    // CRITICAL: Remove from parent Issue's collection BEFORE deleting
-                    // to prevent TransientObjectException with orphanRemoval=true
-                    Issue parentIssue = comment.getIssue();
-                    if (parentIssue != null) {
-                        parentIssue.getComments().remove(comment);
-                    }
-
+                    Long workId = comment.getWork().getId();
                     commentRepository.delete(comment);
                     eventPublisher.publishEvent(
-                            new ScmDomainEvent.CommentDeleted(commentId, issueId, dto.nodeId(), context.event()));
+                            new ScmDomainEvent.CommentDeleted(commentId, workId, dto.nodeId(), context.event()));
                     log.info("Deleted comment: commentId={}", commentId);
                 });
     }
 
-    /**
-     * The stored parent of a comment on {@code number}. GitHub numbers issues and pull requests in one space
-     * per repository, so a stored pull request of this provider is the parent even where an issue row with the
-     * same number also exists; that issue row is the parent only without one. The issue row is not changed.
-     */
-    private @Nullable Issue findParent(Repository repository, int number, ProcessingContext context) {
-        Optional<PullRequest> pullRequest = pullRequestRepository
-                .findByRepositoryIdAndNumber(repository.getId(), number)
-                .filter(pr -> Objects.equals(pr.getProviderId(), context.providerId()));
-        if (context.providerType() == IdentityProviderType.GITHUB && pullRequest.isPresent()) {
-            return pullRequest.get();
-        }
-        return issueRepository
-                .findByRepositoryIdAndNumber(repository.getId(), number)
-                .filter(issue -> Objects.equals(issue.getProviderId(), context.providerId()))
-                .orElseGet(() -> pullRequest.orElse(null));
-    }
-
-    /** A bounded parent repair: the last comment id it covered and how many comments it moved. */
-    public record ParentRepair(long lastId, int moved) {}
-
-    /** The highest comment id {@link #moveToCanonicalParents} may move in this pass. */
-    @Transactional(readOnly = true)
-    public long canonicalParentCeiling(long repositoryId) {
-        return commentRepository.findCanonicalParentCeiling(repositoryId);
-    }
-
-    /**
-     * Moves one chunk of this repository's comments, ids in {@code (after, ceiling]}, from an issue row a stored
-     * pull request contradicts to that pull request. Its own transaction, and a bulk update that clears the
-     * persistence context, keep it apart from any managed parent and its orphan-removing comment collection.
-     * Comment ids, content, authors, times and the source rows stay; no comment event is published, as only
-     * the parent moved.
-     */
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public ParentRepair moveToCanonicalParents(long repositoryId, long after, long ceiling, int limit) {
-        List<Long> ids = commentRepository.findCanonicalParentChunk(repositoryId, after, ceiling, limit);
-        if (ids.isEmpty()) {
-            return new ParentRepair(ceiling, 0);
-        }
-        long last = ids.getLast();
-        writeCheck.checkWithConnection();
-        return new ParentRepair(last, commentRepository.moveToCanonicalPullRequest(repositoryId, ids));
+    /** GitHub numbers issues and pull requests in one series, so a number names one of them. */
+    private @Nullable GitHubWork findParent(Repository repository, int number) {
+        Optional<? extends GitHubWork> pullRequest =
+                pullRequestRepository.findByRepositoryIdAndNumber(repository.getId(), number);
+        return pullRequest.isPresent()
+                ? pullRequest.get()
+                : issueRepository
+                        .findByRepositoryIdAndNumber(repository.getId(), number)
+                        .orElse(null);
     }
 }

@@ -1,14 +1,15 @@
 package de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest;
 
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubWork;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreview.PullRequestReview;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreviewcomment.PullRequestReviewComment;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreviewthread.PullRequestReviewThread;
 import de.tum.cit.aet.hephaestus.work.integrations.github.team.Team;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
+import jakarta.persistence.AssociationOverride;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
-import jakarta.persistence.DiscriminatorValue;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -19,6 +20,8 @@ import jakarta.persistence.JoinTable;
 import jakarta.persistence.ManyToMany;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
+import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Collections;
@@ -68,12 +71,38 @@ import org.jspecify.annotations.Nullable;
 // takes no FOR UPDATE lock that blocks foreign-key writes to this row (database-migration.mdx). A save also never
 // writes back a link that the erasure cleared after this row was read (#6188).
 @DynamicUpdate
-@DiscriminatorValue(value = "PULL_REQUEST")
+@Table(
+        name = "pull_request",
+        schema = "github",
+        uniqueConstraints =
+                @UniqueConstraint(
+                        name = "uq_pull_request",
+                        columnNames = {"repository_id", "number"}))
+@AssociationOverride(
+        name = "closedBy",
+        joinColumns = @JoinColumn(name = "closed_by_id", insertable = false, updatable = false),
+        foreignKey = @ForeignKey(name = "fk_pull_request_closed_by"))
+@AssociationOverride(
+        name = "labels",
+        joinTable =
+                @JoinTable(
+                        name = "pull_request_label",
+                        schema = "github",
+                        joinColumns = @JoinColumn(name = "pull_request_id"),
+                        inverseJoinColumns = @JoinColumn(name = "label_id")))
+@AssociationOverride(
+        name = "assignees",
+        joinTable =
+                @JoinTable(
+                        name = "pull_request_assignee",
+                        schema = "github",
+                        joinColumns = @JoinColumn(name = "pull_request_id"),
+                        inverseJoinColumns = @JoinColumn(name = "user_id")))
 @Getter
 @Setter
 @NoArgsConstructor
 @ToString(callSuper = true)
-public class PullRequest extends Issue {
+public class PullRequest extends GitHubWork {
 
     @Override
     public Map<String, String> reviewState() {
@@ -84,8 +113,10 @@ public class PullRequest extends Issue {
 
     private @Nullable Instant mergedAt;
 
+    @Column(name = "draft")
     private boolean isDraft;
 
+    @Column(name = "merged")
     private boolean isMerged;
 
     private int commits;
@@ -106,7 +137,7 @@ public class PullRequest extends Issue {
     /**
      * The head whose whole commit list was read from GitHub, stored and linked. All commits of the pull request are
      * known while this is {@link #headRefOid}, so a push makes them unknown. The list holds what the target does not, so
-     * another target empties this. Null until such a read, and on GitLab.
+     * another target empties this. Null until such a read.
      */
     @Column(name = "commits_read_head", length = 40)
     private @Nullable String commitsReadHead;
@@ -114,15 +145,6 @@ public class PullRequest extends Issue {
     /** The head for which GitHub counts more commits than it lists. It is not asked again for that head and target. */
     @Column(name = "commits_unlisted_head", length = 40)
     private @Nullable String commitsUnlistedHead;
-
-    /**
-     * Whether the last read of this work from the provider reached the end of its threads, reviews and comments: false
-     * when it did not, null when no such read happened. Only the repository writes this flag, so no stale entity can
-     * overwrite it. Unstored notes limit evidence separately from read progress.
-     */
-    @Column(name = "discussion_read_whole", insertable = false, updatable = false)
-    @Nullable
-    private Boolean discussionReadWhole;
 
     /**
      * The review decision state of the pull request.
@@ -163,13 +185,13 @@ public class PullRequest extends Issue {
     /**
      * The SHA of the head commit (40 characters).
      */
-    @Column(length = 40)
+    @Column(name = "head_sha", length = 40)
     private @Nullable String headRefOid;
 
     /**
      * The SHA of the base commit (40 characters).
      */
-    @Column(length = 40)
+    @Column(name = "base_sha", length = 40)
     private @Nullable String baseRefOid;
 
     /**
@@ -223,6 +245,7 @@ public class PullRequest extends Issue {
     @ManyToMany
     @JoinTable(
             name = "pull_request_closing_issue",
+            schema = "github",
             joinColumns =
                     @JoinColumn(
                             name = "pull_request_id",
@@ -242,11 +265,11 @@ public class PullRequest extends Issue {
      */
     @Nullable
     @Enumerated(EnumType.STRING)
-    @Column(name = "head_check_state", length = 16)
+    @Column(name = "checks_state", length = 16)
     private CheckState headCheckState;
 
     @Nullable
-    @Column(name = "head_check_sha", length = 40)
+    @Column(name = "checks_sha", length = 40)
     private String headCheckSha;
 
     /**
@@ -255,7 +278,7 @@ public class PullRequest extends Issue {
      * records stored before, so its age is unknown.
      */
     @Nullable
-    @Column(name = "head_check_observed_at")
+    @Column(name = "checks_observed_at")
     private Instant headCheckObservedAt;
 
     /**
@@ -265,22 +288,8 @@ public class PullRequest extends Issue {
      */
     @Nullable
     @JdbcTypeCode(SqlTypes.JSON)
-    @Column(name = "head_check_runs", columnDefinition = "jsonb")
+    @Column(name = "checks_runs", columnDefinition = "jsonb")
     private HeadCheckRuns headCheckRuns;
-
-    /** GitLab jobs for the current pipeline observation. They do not determine review readiness. */
-    @Nullable
-    @JdbcTypeCode(SqlTypes.JSON)
-    @Column(name = "head_pipeline_details", columnDefinition = "jsonb")
-    private HeadPipelineDetails headPipelineDetails;
-
-    /**
-     * When the provider was last asked for the discussions whose resolution is stored on this pull request's threads: a
-     * read begun earlier records none of it. Null until one was stored.
-     */
-    @Nullable
-    @Column(name = "discussions_observed_at")
-    private Instant discussionsObservedAt;
 
     @OneToMany(mappedBy = "pullRequest", cascade = CascadeType.REMOVE, orphanRemoval = true)
     @BatchSize(size = 50)
@@ -369,24 +378,19 @@ public class PullRequest extends Issue {
      *
      * @return whether anything changed
      */
-    public boolean replaceRequestedReviewers(
-            Map<User, RequestedReviewer.@Nullable ReviewState> reviewers, Instant observedAt) {
+    public boolean replaceRequestedReviewers(Set<User> reviewers, Instant observedAt) {
         if (!takesReviewSnapshotAt(observedAt)) {
             return false;
         }
-        Map<Long, RequestedReviewer.@Nullable ReviewState> wanted = new HashMap<>();
-        reviewers.forEach((user, state) -> wanted.put(user.getId(), state));
+        Set<Long> wanted = reviewers.stream().map(User::getId).collect(Collectors.toSet());
         boolean changed = requestedReviewers.removeIf(
-                listed -> !wanted.containsKey(listed.getUser().getId()));
-        Map<Long, RequestedReviewer> listed = new HashMap<>();
-        requestedReviewers.forEach(reviewer -> listed.put(reviewer.getUser().getId(), reviewer));
-        for (Map.Entry<User, RequestedReviewer.@Nullable ReviewState> entry : reviewers.entrySet()) {
-            RequestedReviewer existing = listed.get(entry.getKey().getId());
-            if (existing == null) {
-                requestedReviewers.add(new RequestedReviewer(this, entry.getKey(), entry.getValue()));
-                changed = true;
-            } else if (existing.getReviewState() != entry.getValue()) {
-                existing.setReviewState(entry.getValue());
+                listed -> !wanted.contains(listed.getUser().getId()));
+        Set<Long> listed = requestedReviewers.stream()
+                .map(reviewer -> reviewer.getUser().getId())
+                .collect(Collectors.toSet());
+        for (User reviewer : reviewers) {
+            if (listed.add(reviewer.getId())) {
+                requestedReviewers.add(new RequestedReviewer(this, reviewer));
                 changed = true;
             }
         }

@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubGraphQlCl
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubGraphQlSyncCoordinator;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubGraphQlSyncCoordinator.GraphQlClassificationContext;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.GitHubGraphQlFragments;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
@@ -50,7 +51,7 @@ import org.springframework.stereotype.Service;
  * <p>
  * <b>PR Links (R2):</b> Fetches associated pull requests from GitHub's
  * {@code Commit.associatedPullRequests(first:10)} GraphQL field and stores them in the
- * {@code commit_pull_request} join table.
+ * {@code github.pull_request_commit}.
  * <p>
  * A sync retries incomplete reads from the first page. Contributor and pull request writes are idempotent.
  * GitHub is asked outside transactions, including when either connection has more pages.
@@ -92,6 +93,7 @@ public class CommitMetadataEnrichmentService {
             new ParameterizedTypeReference<>() {};
 
     private final CommitRepository commitRepository;
+    private final PullRequestRepository pullRequests;
     private final CommitContributorRepository contributorRepository;
     private final GitHubGraphQlClientProvider graphQlClientProvider;
     private final GitHubGraphQlSyncCoordinator graphQlSyncCoordinator;
@@ -548,7 +550,7 @@ public class CommitMetadataEnrichmentService {
         }
 
         if (!prNumbers.isEmpty()) {
-            commitRepository.linkCommitToPullRequests(commitId, repositoryId, prNumbers);
+            pullRequests.linkCommit(commitId, repositoryId, prNumbers);
         }
 
         return prNumbers.size() == nodes.size();

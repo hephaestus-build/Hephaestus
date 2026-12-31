@@ -1,10 +1,9 @@
 package de.tum.cit.aet.hephaestus.work.integrations.github.team;
 
+import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubEntity;
 import de.tum.cit.aet.hephaestus.work.integrations.github.organization.Organization;
-import de.tum.cit.aet.hephaestus.work.integrations.github.team.membership.TeamInheritedMember;
 import de.tum.cit.aet.hephaestus.work.integrations.github.team.membership.TeamMembership;
 import de.tum.cit.aet.hephaestus.work.integrations.github.team.permission.TeamRepositoryPermission;
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.BaseGitServiceEntity;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -37,6 +36,7 @@ import org.jspecify.annotations.Nullable;
 @Entity
 @Table(
         name = "team",
+        schema = "github",
         uniqueConstraints = {
             @UniqueConstraint(
                     name = "uk_team_organization_slug",
@@ -49,7 +49,11 @@ import org.jspecify.annotations.Nullable;
 @Setter
 @NoArgsConstructor
 @ToString(callSuper = true)
-public class Team extends BaseGitServiceEntity {
+public class Team extends GitHubEntity {
+
+    /** GitHub's id. */
+    @Column(name = "native_id", nullable = false)
+    private Long nativeId;
 
     private String name;
 
@@ -115,10 +119,6 @@ public class Team extends BaseGitServiceEntity {
     @OneToMany(mappedBy = "team", cascade = CascadeType.REMOVE, orphanRemoval = true)
     @ToString.Exclude
     private Set<TeamMembership> memberships = new HashSet<>();
-
-    @OneToMany(mappedBy = "team")
-    @ToString.Exclude
-    private Set<TeamInheritedMember> inheritedMembers = new HashSet<>();
 
     public void setOrganization(Organization organization) {
         this.organization = organization;

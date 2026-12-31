@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.integrations.github.organization;
 
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
-import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -45,26 +44,6 @@ public interface OrganizationMembershipRepository
 
     Optional<OrganizationMembership> findByOrganizationIdAndUserId(Long organizationId, Long userId);
 
-    default int upsertMembership(Long organizationId, Long userId, OrganizationMemberRole role) {
-        return upsertMembership(organizationId, userId, role, null, null);
-    }
-
-    default int upsertMembership(
-            Long organizationId,
-            Long userId,
-            OrganizationMemberRole role,
-            @Nullable String nativeRole,
-            @Nullable String origin) {
-        return upsertMembership(organizationId, userId, role, new Grant(nativeRole, origin, null, null));
-    }
-
-    /** How the tool gives the membership: its own role name, where it comes from, the group that gives it, its end. */
-    record Grant(
-            @Nullable String nativeRole,
-            @Nullable String origin,
-            @Nullable Long groupId,
-            @Nullable Instant expiresAt) {}
-
     /**
      * Stores the membership and returns the row count: 0 when the database refused the row because an erasure
      * restricts the person (#6185).
@@ -72,21 +51,14 @@ public interface OrganizationMembershipRepository
     @Modifying
     @Transactional
     @Query(value = """
-        INSERT INTO organization_membership (organization_id, user_id, role, native_role, membership_origin,
-            granted_by_group_id, expires_at)
-        VALUES (:orgId, :userId, :#{#role.name()}, CAST(:#{#grant.nativeRole()} AS varchar),
-            CAST(:#{#grant.origin()} AS varchar), CAST(:#{#grant.groupId()} AS bigint),
-            CAST(:#{#grant.expiresAt()} AS timestamptz))
-        ON CONFLICT (organization_id, user_id)
-        DO UPDATE SET role = EXCLUDED.role, native_role = EXCLUDED.native_role,
-            membership_origin = EXCLUDED.membership_origin, granted_by_group_id = EXCLUDED.granted_by_group_id,
-            expires_at = EXCLUDED.expires_at
+        INSERT INTO github.organization_member (organization_id, user_id, role)
+        VALUES (:orgId, :userId, :#{#role.name()})
+        ON CONFLICT (organization_id, user_id) DO UPDATE SET role = EXCLUDED.role
         """, nativeQuery = true)
     int upsertMembership(
             @Param("orgId") Long organizationId,
             @Param("userId") Long userId,
-            @Param("role") OrganizationMemberRole role,
-            @Param("grant") Grant grant);
+            @Param("role") OrganizationMemberRole role);
 
     /**
      * Stores the membership of a person whose role the provider does not name: a stored role stays, and a new membership
@@ -95,10 +67,10 @@ public interface OrganizationMembershipRepository
     @Modifying
     @Transactional
     @Query(value = """
-        INSERT INTO organization_membership (organization_id, user_id, role)
+        INSERT INTO github.organization_member (organization_id, user_id, role)
         VALUES (:orgId, :userId, 'MEMBER')
         ON CONFLICT (organization_id, user_id)
-        DO UPDATE SET role = organization_membership.role
+        DO UPDATE SET role = organization_member.role
         """, nativeQuery = true)
     int upsertMembershipWithoutRole(@Param("orgId") Long organizationId, @Param("userId") Long userId);
 

@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest;
 
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.BaseGitHubProcessor;
-import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubMisfiledWork;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.dto.GitHubIssueDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.github.label.LabelRepository;
@@ -9,7 +8,6 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.milestone.MilestoneRep
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.dto.GitHubPullRequestDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.user.GitHubUserProcessor;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.sync.ProviderStateVersion;
 import java.time.Instant;
@@ -25,40 +23,29 @@ import org.springframework.transaction.annotation.Transactional;
 public class GitHubPullRequestParents extends BaseGitHubProcessor {
 
     private final PullRequestRepository pullRequestRepository;
-    private final GitHubMisfiledWork misfiledWork;
 
     public GitHubPullRequestParents(
             PullRequestRepository pullRequestRepository,
             LabelRepository labelRepository,
             MilestoneRepository milestoneRepository,
             UserRepository userRepository,
-            GitHubUserProcessor gitHubUserProcessor,
-            GitHubMisfiledWork misfiledWork) {
+            GitHubUserProcessor gitHubUserProcessor) {
         super(userRepository, labelRepository, milestoneRepository, gitHubUserProcessor);
         this.pullRequestRepository = pullRequestRepository;
-        this.misfiledWork = misfiledWork;
     }
 
     /**
      * The pull request that a delivered review or review comment is on, stored as far as the delivery states it. Its own
      * event or the next sync brings the rest: until then {@link PullRequest#countsKnown} is false. No event is published.
      *
-     * @return null when GitHub's id is missing, or another repository holds it
      */
     @Transactional
-    public @Nullable PullRequest store(GitHubPullRequestDTO dto, ProcessingContext context) {
+    public PullRequest store(GitHubPullRequestDTO dto, ProcessingContext context) {
         Repository repository = Objects.requireNonNull(context.repository(), "A parent requires a repository");
         Long providerId = Objects.requireNonNull(context.providerId(), "A parent requires a provider");
         PullRequest stored = lockStored(repository, dto.number());
-        Long nativeId = dto.getDatabaseId();
-        if (stored == null && nativeId != null) {
-            // A row filed under another repository holds the pull request's id, and a new row would collide with it.
-            var relocation = misfiledWork.relocate(
-                    repository, providerId, nativeId, dto.number(), "PULL_REQUEST", ScmItemEvents.PULL_REQUEST);
-            if (relocation == GitHubMisfiledWork.Outcome.SKIPPED) return null;
-            if (relocation == GitHubMisfiledWork.Outcome.MOVED) stored = lockStored(repository, dto.number());
-        }
-        if (stored == null) return create(dto, repository, providerId);
+        if (stored == null) return create(dto, dto.getDatabaseId(), repository, providerId);
+        if (stored.getNativeId() == null) stored.setNativeId(dto.getDatabaseId());
         if (stored.getHeadRefOid() == null && !ProviderStateVersion.isOlder(dto.updatedAt(), stored.getUpdatedAt())) {
             // A comment stored the pull request without its branches, and a review without them has no version. The
             // update time stays: if it is before this payload, an event or a sync with the time of the payload still
@@ -71,15 +58,15 @@ public class GitHubPullRequestParents extends BaseGitHubProcessor {
 
     /**
      * As {@link #store(GitHubPullRequestDTO, ProcessingContext)}, for a comment in the conversation, which names
-     * the pull request as an issue and has no branches to complete a stored one with. A new row keeps the id of that
-     * issue until the next payload of the pull request replaces it.
+     * the pull request as an issue and has no branches to complete a stored one with. The id in it is not the id of
+     * the pull request, so a new row has none until a payload of the pull request brings it.
      */
     @Transactional
-    public @Nullable PullRequest store(GitHubIssueDTO dto, ProcessingContext context) {
+    public PullRequest store(GitHubIssueDTO dto, ProcessingContext context) {
         Repository repository = Objects.requireNonNull(context.repository(), "A parent requires a repository");
         Long providerId = Objects.requireNonNull(context.providerId(), "A parent requires a provider");
         PullRequest stored = lockStored(repository, dto.number());
-        return stored != null ? stored : create(GitHubPullRequestDTO.fromIssue(dto), repository, providerId);
+        return stored != null ? stored : create(GitHubPullRequestDTO.fromIssue(dto), null, repository, providerId);
     }
 
     private @Nullable PullRequest lockStored(Repository repository, int number) {
@@ -88,12 +75,8 @@ public class GitHubPullRequestParents extends BaseGitHubProcessor {
                 .orElse(null);
     }
 
-    private @Nullable PullRequest create(GitHubPullRequestDTO dto, Repository repository, Long providerId) {
-        Long nativeId = dto.getDatabaseId();
-        if (nativeId == null) {
-            log.warn("Skipped the parent of a delivery: reason=missingDatabaseId, prNumber={}", dto.number());
-            return null;
-        }
+    private PullRequest create(
+            GitHubPullRequestDTO dto, @Nullable Long nativeId, Repository repository, Long providerId) {
         PullRequest pr = new PullRequest();
         pr.setNativeId(nativeId);
         pr.setProviderId(providerId);
@@ -128,7 +111,6 @@ public class GitHubPullRequestParents extends BaseGitHubProcessor {
             pr.setBody(sanitize(dto.body()));
         }
         pr.setState(GitHubPullRequestProcessor.convertState(dto.state()));
-        pr.observeNativeState(dto.state(), Instant.now());
         pr.setDraft(dto.isDraft());
         pr.setMerged(dto.isMerged());
         pr.setMergedAt(dto.mergedAt());

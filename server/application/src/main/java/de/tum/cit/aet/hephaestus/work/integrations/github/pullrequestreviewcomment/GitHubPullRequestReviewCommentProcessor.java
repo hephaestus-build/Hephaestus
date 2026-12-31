@@ -13,7 +13,6 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreviewcomme
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreviewthread.PullRequestReviewThread;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreviewthread.PullRequestReviewThreadRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.user.GitHubUserProcessor;
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.AuthorAssociation;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import java.util.List;
@@ -241,7 +240,7 @@ public class GitHubPullRequestReviewCommentProcessor {
             PullRequestReviewThread thread) {
         PullRequestReviewComment comment = new PullRequestReviewComment();
         comment.setNativeId(dto.id());
-        comment.setProviderId(pr.requireRepository().getProviderId());
+        comment.setProviderId(pr.getRepository().getProviderId());
         comment.setBody(dto.body());
         comment.setDiffHunk(dto.diffHunk());
         comment.setPath(dto.path());
@@ -265,7 +264,6 @@ public class GitHubPullRequestReviewCommentProcessor {
         // The current location can move independently of the original review.
         comment.setCommitId(dto.commitId());
         if (dto.originalCommitId() != null) comment.setOriginalCommitId(dto.originalCommitId());
-        comment.setAuthorAssociation(mapAuthorAssociation(dto.authorAssociation()));
         comment.setLine(dto.line() != null ? dto.line() : 0);
         if (dto.originalLine() != null) comment.setOriginalLine(dto.originalLine());
 
@@ -293,7 +291,7 @@ public class GitHubPullRequestReviewCommentProcessor {
         // Link author if present - ensure user exists (create if needed)
         if (dto.author() != null) {
             User author = userProcessor.findOrCreateAuthor(
-                    dto.author(), pr.requireRepository().getProviderId());
+                    dto.author(), pr.getRepository().getProviderId());
             if (author != null) {
                 comment.setAuthor(author);
             }
@@ -303,7 +301,7 @@ public class GitHubPullRequestReviewCommentProcessor {
         if (dto.inReplyToId() != null) {
             commentRepository
                     .findByNativeIdAndProviderId(
-                            dto.inReplyToId(), pr.requireRepository().getProviderId())
+                            dto.inReplyToId(), pr.getRepository().getProviderId())
                     .ifPresent(comment::setInReplyTo);
         }
 
@@ -326,7 +324,7 @@ public class GitHubPullRequestReviewCommentProcessor {
         // If this is a reply, use the parent comment's thread
         if (dto.inReplyToId() != null) {
             // First try to get the thread from the existing parent comment
-            Long providerId = pr.requireRepository().getProviderId();
+            Long providerId = pr.getRepository().getProviderId();
             var parentThread = commentRepository
                     .findByNativeIdAndProviderId(dto.inReplyToId(), providerId)
                     .map(PullRequestReviewComment::getThread)
@@ -357,13 +355,13 @@ public class GitHubPullRequestReviewCommentProcessor {
      */
     private PullRequestReviewThread findOrCreateThreadForParent(
             Long parentCommentId, GitHubPullRequestReviewCommentEventDTO.GitHubReviewCommentDTO dto, PullRequest pr) {
-        Long providerId = pr.requireRepository().getProviderId();
+        Long providerId = pr.getRepository().getProviderId();
         return threadRepository
                 .findByNativeIdAndProviderId(parentCommentId, providerId)
                 .orElseGet(() -> {
                     PullRequestReviewThread thread = new PullRequestReviewThread();
                     thread.setNativeId(parentCommentId); // Use parent's ID, not this comment's ID
-                    thread.setProviderId(pr.requireRepository().getProviderId());
+                    thread.setProviderId(pr.getRepository().getProviderId());
                     thread.setPullRequest(pr);
                     thread.setPath(dto.path()); // Use reply's path as best guess
                     thread.setLine(dto.line());
@@ -382,13 +380,13 @@ public class GitHubPullRequestReviewCommentProcessor {
      */
     private PullRequestReviewThread createSyntheticThread(
             GitHubPullRequestReviewCommentEventDTO.GitHubReviewCommentDTO dto, PullRequest pr) {
-        Long providerId = pr.requireRepository().getProviderId();
+        Long providerId = pr.getRepository().getProviderId();
         return threadRepository
                 .findByNativeIdAndProviderId(dto.id(), providerId)
                 .orElseGet(() -> {
                     PullRequestReviewThread thread = new PullRequestReviewThread();
                     thread.setNativeId(dto.id());
-                    thread.setProviderId(pr.requireRepository().getProviderId());
+                    thread.setProviderId(pr.getRepository().getProviderId());
                     thread.setPullRequest(pr);
                     thread.setPath(dto.path());
                     thread.setLine(dto.line());
@@ -399,30 +397,6 @@ public class GitHubPullRequestReviewCommentProcessor {
                     thread.setUpdatedAt(dto.updatedAt());
                     return threadRepository.save(thread);
                 });
-    }
-
-    /**
-     * Maps string author association to enum.
-     */
-    private AuthorAssociation mapAuthorAssociation(String value) {
-        if (value == null) {
-            log.debug("Author association is null, using NONE");
-            return AuthorAssociation.NONE;
-        }
-        return switch (value.toUpperCase(Locale.ROOT)) {
-            case "COLLABORATOR" -> AuthorAssociation.COLLABORATOR;
-            case "CONTRIBUTOR" -> AuthorAssociation.CONTRIBUTOR;
-            case "FIRST_TIMER" -> AuthorAssociation.FIRST_TIMER;
-            case "FIRST_TIME_CONTRIBUTOR" -> AuthorAssociation.FIRST_TIME_CONTRIBUTOR;
-            case "MANNEQUIN" -> AuthorAssociation.MANNEQUIN;
-            case "MEMBER" -> AuthorAssociation.MEMBER;
-            case "NONE" -> AuthorAssociation.NONE;
-            case "OWNER" -> AuthorAssociation.OWNER;
-            default -> {
-                log.warn("Unknown author association '{}', using NONE", value);
-                yield AuthorAssociation.NONE;
-            }
-        };
     }
 
     /**

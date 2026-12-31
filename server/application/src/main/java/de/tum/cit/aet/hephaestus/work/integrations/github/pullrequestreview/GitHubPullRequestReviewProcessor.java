@@ -218,9 +218,6 @@ public class GitHubPullRequestReviewProcessor extends BaseGitHubProcessor {
         if (dto.updatedAt() != null) {
             review.setUpdatedAt(dto.updatedAt());
         }
-        if (dto.authorCanPushToRepository() != null) {
-            review.setAuthorCanPushToRepository(dto.authorCanPushToRepository());
-        }
         PullRequestReview saved = reviewRepository.save(review);
         GitHubPayloads.reviewData(saved).ifPresent(reviewData -> {
             if (!wasSubmitted
@@ -257,7 +254,6 @@ public class GitHubPullRequestReviewProcessor extends BaseGitHubProcessor {
         review.setCommitId(dto.commitId());
         review.setCreatedAt(dto.createdAt());
         review.setUpdatedAt(dto.updatedAt());
-        review.setAuthorCanPushToRepository(dto.authorCanPushToRepository());
 
         if (dto.author() != null) {
             User author = findOrCreateAuthor(dto.author(), Objects.requireNonNull(context.providerId()));

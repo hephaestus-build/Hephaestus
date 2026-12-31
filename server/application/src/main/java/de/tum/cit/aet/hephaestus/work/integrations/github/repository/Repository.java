@@ -1,12 +1,11 @@
 package de.tum.cit.aet.hephaestus.work.integrations.github.repository;
 
-import de.tum.cit.aet.hephaestus.work.integrations.github.issue.Issue;
+import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubEntity;
 import de.tum.cit.aet.hephaestus.work.integrations.github.label.Label;
 import de.tum.cit.aet.hephaestus.work.integrations.github.milestone.Milestone;
 import de.tum.cit.aet.hephaestus.work.integrations.github.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.collaborator.RepositoryCollaborator;
 import de.tum.cit.aet.hephaestus.work.integrations.github.team.permission.TeamRepositoryPermission;
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.BaseGitServiceEntity;
 import de.tum.cit.aet.hephaestus.work.scm.events.RepositoryRef;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
@@ -43,7 +42,6 @@ import org.jspecify.annotations.Nullable;
  * <b>Relationship Summary:</b>
  * <ul>
  *   <li>{@link #organization} – Parent organization (null for user-owned repos)</li>
- *   <li>{@link #issues} – All issues and PRs in this repository</li>
  *   <li>{@link #labels} – Labels available for categorization</li>
  *   <li>{@link #milestones} – Milestones for release planning</li>
  *   <li>{@link #collaborators} – Users with direct repository access</li>
@@ -59,6 +57,7 @@ import org.jspecify.annotations.Nullable;
 @DynamicUpdate
 @Table(
         name = "repository",
+        schema = "github",
         uniqueConstraints = {
             @UniqueConstraint(
                     name = "uq_repository_provider_name_with_owner",
@@ -71,7 +70,11 @@ import org.jspecify.annotations.Nullable;
 @Setter
 @NoArgsConstructor
 @ToString(callSuper = true)
-public class Repository extends BaseGitServiceEntity {
+public class Repository extends GitHubEntity {
+
+    /** GitHub's id. */
+    @Column(name = "native_id", nullable = false)
+    private Long nativeId;
 
     @NonNull
     private String name;
@@ -91,9 +94,6 @@ public class Repository extends BaseGitServiceEntity {
 
     @Column(columnDefinition = "TEXT")
     private @Nullable String description;
-
-    @NonNull
-    private Instant pushedAt;
 
     private boolean isArchived;
 
@@ -127,32 +127,6 @@ public class Repository extends BaseGitServiceEntity {
     @Column(insertable = false, updatable = false)
     private @Nullable Instant readersListedAt;
 
-    /**
-     * Who may open the issues of a GitLab project: everyone who may open the project, or only its members. Null is
-     * unknown, and then counts as limited. Only {@link RepositoryObservationStore#featureAccess} writes these fields.
-     */
-    @Enumerated(EnumType.STRING)
-    @Column(length = 16, insertable = false, updatable = false)
-    @Setter(AccessLevel.NONE)
-    private @Nullable FeatureAccess issuesAccess;
-
-    /** As {@link #issuesAccess}, for merge requests. */
-    @Enumerated(EnumType.STRING)
-    @Column(length = 16, insertable = false, updatable = false)
-    @Setter(AccessLevel.NONE)
-    private @Nullable FeatureAccess mergeRequestsAccess;
-
-    /** As {@link #issuesAccess}, for the files of the repository. */
-    @Enumerated(EnumType.STRING)
-    @Column(length = 16, insertable = false, updatable = false)
-    @Setter(AccessLevel.NONE)
-    private @Nullable FeatureAccess repositoryAccess;
-
-    /** When the levels were read last. */
-    @Column(insertable = false, updatable = false)
-    @Setter(AccessLevel.NONE)
-    private @Nullable Instant featureAccessReadAt;
-
     /** A listing must still hold the generation it saw before the provider read. */
     @Column(nullable = false, insertable = false, updatable = false)
     @ColumnDefault("0")
@@ -163,10 +137,6 @@ public class Repository extends BaseGitServiceEntity {
     @JoinColumn(name = "organization_id", foreignKey = @ForeignKey(name = "fk_repository_organization"))
     @ToString.Exclude
     private @Nullable Organization organization;
-
-    @OneToMany(mappedBy = "repository", cascade = CascadeType.REMOVE, orphanRemoval = true)
-    @ToString.Exclude
-    private Set<Issue> issues = new HashSet<>();
 
     @OneToMany(mappedBy = "repository", cascade = CascadeType.REMOVE, orphanRemoval = true)
     @BatchSize(size = 50) // Batch fetch labels to avoid Cartesian product in team queries
@@ -193,12 +163,6 @@ public class Repository extends BaseGitServiceEntity {
     /** Whether only people with a grant read it, so that the provider can list them all. */
     public boolean isPrivateOnProvider() {
         return visibility == Visibility.PRIVATE;
-    }
-
-    public enum FeatureAccess {
-        ENABLED,
-        PRIVATE,
-        DISABLED
     }
 
     public enum Visibility {

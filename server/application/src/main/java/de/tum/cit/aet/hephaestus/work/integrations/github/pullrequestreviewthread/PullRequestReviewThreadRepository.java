@@ -5,7 +5,6 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreviewcomme
 import java.util.List;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
-import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -14,24 +13,6 @@ import org.springframework.data.repository.query.Param;
 /** Review threads are shared mirror rows: a workspace reaches them through its monitored scope (ADR 0077). */
 @WorkspaceAgnostic("SCM mirror rows are shared across workspaces; callers validate the provider or monitored scope")
 public interface PullRequestReviewThreadRepository extends JpaRepository<PullRequestReviewThread, Long> {
-    @WorkspaceAgnostic(
-            "GitLab note reconciliation clears or deletes what the provider no longer lists, under one shared parent it syncs")
-    @Modifying
-    @Query(
-            "UPDATE PullRequestReviewThread t SET t.rootComment = NULL WHERE t.pullRequest.id = :parentId AND t.rootComment.id IN :ids")
-    int clearDeletedRoots(@Param("parentId") long parentId, @Param("ids") List<Long> ids);
-
-    @WorkspaceAgnostic(
-            "GitLab note reconciliation clears or deletes what the provider no longer lists, under one shared parent it syncs")
-    @Modifying
-    @Query(
-            "DELETE FROM PullRequestReviewThread t WHERE t.pullRequest.id = :parentId AND t.id IN :ids AND NOT EXISTS (SELECT c.id FROM PullRequestReviewComment c WHERE c.thread = t)")
-    int deleteEmptyReconciled(@Param("parentId") long parentId, @Param("ids") List<Long> ids);
-
-    @Query(
-            "SELECT COUNT(t) > 0 FROM PullRequestReviewThread t WHERE t.pullRequest.id = :parentId AND NOT EXISTS (SELECT c.id FROM PullRequestReviewComment c WHERE c.thread = t)")
-    boolean existsEmptyByParentId(@Param("parentId") long parentId);
-
     Optional<PullRequestReviewThread> findByNativeIdAndProviderId(Long nativeId, Long providerId);
 
     /**
@@ -98,19 +79,8 @@ public interface PullRequestReviewThreadRepository extends JpaRepository<PullReq
      */
     @WorkspaceAgnostic("Sync locks one shared mirror row of a repository taken from the provider event")
     @Query(
-            value =
-                    "SELECT id FROM pull_request_review_thread WHERE native_id = :nativeId AND provider_id = :providerId"
-                            + " FOR NO KEY UPDATE",
+            value = "SELECT id FROM github.review_thread WHERE native_id = :nativeId AND provider_id = :providerId"
+                    + " FOR NO KEY UPDATE",
             nativeQuery = true)
     Optional<Long> lockByNativeIdAndProviderId(@Param("nativeId") long nativeId, @Param("providerId") long providerId);
-
-    Optional<PullRequestReviewThread> findByNodeIdAndProviderId(String nodeId, Long providerId);
-
-    @Query("SELECT t.id FROM PullRequestReviewThread t WHERE t.pullRequest.id = :pullRequestId ORDER BY t.id DESC")
-    List<Long> findRecentIdsByPullRequestId(@Param("pullRequestId") Long pullRequestId, Pageable pageable);
-
-    @Query("SELECT DISTINCT t FROM PullRequestReviewThread t "
-            + "LEFT JOIN FETCH t.resolvedBy LEFT JOIN FETCH t.comments c LEFT JOIN FETCH c.author LEFT JOIN FETCH c.review "
-            + "WHERE t.id IN :ids ORDER BY t.id")
-    List<PullRequestReviewThread> findAllByIdWithResolvedBy(@Param("ids") List<Long> ids);
 }

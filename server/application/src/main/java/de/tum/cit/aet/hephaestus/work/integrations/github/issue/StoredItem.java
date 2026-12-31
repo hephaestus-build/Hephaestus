@@ -5,4 +5,4 @@ import org.jspecify.annotations.Nullable;
 
 /** What a comparison with a list of the provider needs of a stored issue or pull request. */
 public record StoredItem(
-        int number, long nativeId, @Nullable Instant deletedAt, boolean confidential) {}
+        int number, @Nullable Long nativeId, @Nullable Instant deletedAt) {}

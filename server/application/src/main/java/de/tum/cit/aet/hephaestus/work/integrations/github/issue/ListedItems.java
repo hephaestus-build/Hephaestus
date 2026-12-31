@@ -20,8 +20,7 @@ public record ListedItems(Set<Integer> numbers, Set<Long> publicIds) {
      * Compares the list with the items that were stored before it was read. A later item can be missing in the list
      * without a deletion.
      *
-     * <p>A hidden item is found by its ID, because a provider can give the number of a deleted item to a new one. An
-     * item that is stored as confidential stays hidden: only a read of the item itself shows it again.
+     * <p>A hidden item is found by its ID. An item without one stays hidden until GitHub sends the item itself.
      */
     public ListedItemChanges changes(Collection<StoredItem> stored) {
         return new ListedItemChanges(
@@ -30,8 +29,9 @@ public record ListedItems(Set<Integer> numbers, Set<Long> publicIds) {
                         .map(StoredItem::number)
                         .toList(),
                 stored.stream()
-                        .filter(item ->
-                                item.deletedAt() != null && !item.confidential() && publicIds.contains(item.nativeId()))
+                        .filter(item -> item.deletedAt() != null
+                                && item.nativeId() != null
+                                && publicIds.contains(item.nativeId()))
                         .map(StoredItem::nativeId)
                         .toList());
     }

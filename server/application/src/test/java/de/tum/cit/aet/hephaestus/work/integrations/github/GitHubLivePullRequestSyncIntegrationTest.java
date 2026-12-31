@@ -92,7 +92,7 @@ class GitHubLivePullRequestSyncIntegrationTest extends AbstractGitHubLiveSyncInt
         assertThat(storedPR.getBody()).isEqualTo(prBody);
         assertThat(storedPR.getNumber()).isEqualTo(createdPR.number());
         assertThat(storedPR.getState()).isEqualTo(PullRequest.State.OPEN);
-        assertThat(storedPR.requireRepository().getId()).isEqualTo(localRepo.getId());
+        assertThat(storedPR.getRepository().getId()).isEqualTo(localRepo.getId());
     }
 
     @Test

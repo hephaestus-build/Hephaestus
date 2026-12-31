@@ -229,7 +229,7 @@ public class GitHubPullRequestPages {
                 log.warn(
                         "Could not finish a list of a pull request: list={}, repositoryId={}, number={}, error={}",
                         open.list(),
-                        pull.requireRepository().getId(),
+                        pull.getRepository().getId(),
                         pull.getNumber(),
                         failure.getClass().getSimpleName());
                 pass.reads.record(open.pullRequestId(), SyncResult.abortedError(0));

@@ -33,7 +33,8 @@ import org.jspecify.annotations.Nullable;
  */
 @Entity
 @Table(
-        name = "pull_request_requested_team",
+        name = "requested_team",
+        schema = "github",
         indexes = {
             @Index(name = "idx_pull_request_requested_team_team", columnList = "team_id"),
             @Index(name = "idx_requested_team_requested_by", columnList = "requested_by_id")

@@ -566,7 +566,7 @@ class GitHubIssueProcessorIntegrationTest extends BaseIntegrationTest {
             assertThat(result.getNumber()).isEqualTo(20);
             assertThat(result.getTitle()).isEqualTo("Test Issue #20");
             assertThat(result.getState()).isEqualTo(Issue.State.OPEN);
-            assertThat(result.requireRepository().getNativeId()).isEqualTo(FIXTURE_REPO_ID);
+            assertThat(result.getRepository().getNativeId()).isEqualTo(FIXTURE_REPO_ID);
 
             assertThat(issueRepository.findByRepositoryIdAndNumber(testRepository.getId(), 20))
                     .isPresent();

@@ -191,7 +191,7 @@ public class GitHubIssueCommentEventHandler extends WorkEventHandling<GitHubIssu
                         commentId,
                         repository.getNameWithOwner(),
                         number,
-                        pull.getNativeId(),
+                        GitHubIssueCommentProcessor.GITLAB_ONLY,
                         null)));
     }
 }

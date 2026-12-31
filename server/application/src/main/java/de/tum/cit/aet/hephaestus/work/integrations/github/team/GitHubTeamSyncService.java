@@ -359,10 +359,7 @@ public class GitHubTeamSyncService {
                 TeamMembership existingMembership = existingMemberships.get(user.getId());
                 if (existingMembership != null) {
                     // Update role if changed
-                    if (existingMembership.getRole() != role
-                            || !Objects.equals(
-                                    existingMembership.getNativeRole(),
-                                    graphQlRole == null ? null : graphQlRole.name())) {
+                    if (existingMembership.getRole() != role) {
                         log.debug(
                                 "Updated team membership role: userId={}, teamName={}, oldRole={}, newRole={}",
                                 user.getId(),
@@ -370,13 +367,11 @@ public class GitHubTeamSyncService {
                                 existingMembership.getRole(),
                                 role);
                         existingMembership.setRole(role);
-                        existingMembership.setNativeRole(graphQlRole == null ? null : graphQlRole.name());
                         teamMembershipRepository.save(existingMembership);
                     }
                 } else {
                     // Create new membership
                     TeamMembership membership = new TeamMembership(team, user, role);
-                    membership.setNativeRole(graphQlRole == null ? null : graphQlRole.name());
                     teamMembershipRepository.save(membership);
                     log.debug(
                             "Created team membership: userId={}, teamName={}, role={}",
