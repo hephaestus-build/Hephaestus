@@ -912,6 +912,27 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     @Nested
+    class SharedEntityProtection {
+        private static final String LINKED = "SELECT group_id FROM gitlab.workspace_group WHERE workspace_id = ?";
+
+        @Test
+        void purgeKeepsTheGitLabGroup() {
+            Workspace workspace = createGitLabWorkspaceWithData("org-protect");
+            Long workspaceId = workspace.getId();
+            var owner = PostgreSQLTestContainer.ownerJdbc();
+            assertThat(owner.queryForList(LINKED, Long.class, workspaceId)).hasSize(1);
+
+            workspaceLifecycleService.purgeWorkspace(workspace.getWorkspaceSlug());
+
+            assertThat(owner.queryForList(LINKED, Long.class, workspaceId)).isEmpty();
+            assertThat(owner.queryForList(
+                            "SELECT id FROM gitlab.\"group\" WHERE full_path = 'org-protect-group'", Long.class))
+                    .as("the group itself stays")
+                    .hasSize(1);
+        }
+    }
+
+    @Nested
     class SensitiveFieldClearing {
 
         @Test
