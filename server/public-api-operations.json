@@ -1239,8 +1239,6 @@
 		"access": "internal"
 	},
 	{
-<<<<<<< HEAD
-=======
 		"operation": "GET /workspaces/{workspaceSlug}/work-options",
 		"access": "internal"
 	},
@@ -1249,7 +1247,6 @@
 		"access": "internal"
 	},
 	{
->>>>>>> 8baf124f56
 		"operation": "GET /workspaces/{workspaceSlug}/work/items",
 		"access": "internal"
 	},
