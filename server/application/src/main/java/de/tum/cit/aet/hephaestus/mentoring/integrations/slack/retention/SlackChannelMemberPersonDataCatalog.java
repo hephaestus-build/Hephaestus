@@ -1,0 +1,68 @@
+package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.retention;
+
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasesColumns;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.JdbcPersonDataStore;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataStores;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import java.util.List;
+import lombok.RequiredArgsConstructor;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.stereotype.Component;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+
+@Component
+@ConditionalOnServerRole
+@RequiredArgsConstructor
+@PersonDataStores("slack_channel_member")
+@ErasesColumns("slack_channel_member.slack_user_id")
+public class SlackChannelMemberPersonDataCatalog implements PersonDataCatalog.MentorStores {
+    private final NamedParameterJdbcTemplate jdbc;
+    private final ObjectMapper mapper;
+    private final IdentityProviderLookup providers;
+
+    /**
+     * The channels that the person is in. Slack can say so again until the removal closes the identity, so the step
+     * takes the rows that match now too. An export gives only the selected rows that are still there.
+     */
+    @Override
+    public List<PersonDataContributor> contributors() {
+        var users = new SlackTeamUsers(providers, mapper);
+        String key = "workspace_id,connection_id,slack_team_id,slack_channel_id,slack_user_id";
+        return List.of(
+                new JdbcPersonDataStore(
+                        jdbc,
+                        mapper,
+                        "slack_channel_member",
+                        "slack_channel_member",
+                        SlackTeamUsers.ROW,
+                        key,
+                        key,
+                        "") {
+                    @Override
+                    public PersonDataSelection select(PersonScope person) {
+                        return selectUsing(users.binding(person));
+                    }
+
+                    @Override
+                    public List<JsonNode> export(PersonDataSelection selection, PersonScope frozenScope) {
+                        return exportMatchingScope(selection, users.binding(frozenScope));
+                    }
+
+                    @Override
+                    public long erase(PersonDataSelection selection, PersonScope frozenScope) {
+                        return eraseIncludingCurrentMatches(selection, users.binding(frozenScope));
+                    }
+
+                    @Override
+                    public boolean selectionMustStayUnchanged() {
+                        return false;
+                    }
+                });
+    }
+}
