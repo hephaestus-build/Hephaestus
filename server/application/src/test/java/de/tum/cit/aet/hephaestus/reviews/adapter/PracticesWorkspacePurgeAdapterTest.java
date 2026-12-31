@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import java.time.Instant;
+import java.util.Objects;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -68,7 +69,12 @@ class PracticesWorkspacePurgeAdapterTest extends BaseIntegrationTest {
     @Transactional
     void shouldDeleteARunningReviewAndKeepTheChargeOfItsOpenCall() {
         long workspace = scenario.workspace().getId();
-        var review = data.activeReview(scenario, scenario.account().getId(), ReviewStatus.RUNNING, Instant.now(), null);
+        var review = data.activeReview(
+                scenario,
+                Objects.requireNonNull(scenario.account().getId()),
+                ReviewStatus.RUNNING,
+                Instant.now(),
+                null);
         data.openRun(review);
         var call = data.openCall(review);
 
