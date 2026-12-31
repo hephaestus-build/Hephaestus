@@ -205,10 +205,13 @@ public class WorkspaceLifecycleService {
         return true;
     }
 
-    private Workspace purge(Workspace workspace) {
-        WorkspaceStatus previousStatus = workspace.getStatus();
-        Long workspaceId = workspace.getId();
+    private Workspace purge(Workspace locked) {
+        WorkspaceStatus previousStatus = locked.getStatus();
+        Long workspaceId = locked.getId();
         dataPurge.delete(workspaceId);
+        // A contributor can clear the persistence context and change this row. Saving the instance from before would
+        // then restore what the purge erased, such as the login of a person.
+        Workspace workspace = workspaceRepository.findByIdForUpdate(workspaceId).orElseThrow();
 
         slugs.forgetEarlier(workspaceId);
         boundPurges.forEach(purge -> purge.deleteBoundRows(workspaceId));
