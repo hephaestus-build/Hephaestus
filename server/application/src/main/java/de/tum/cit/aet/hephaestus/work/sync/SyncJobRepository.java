@@ -48,6 +48,21 @@ public interface SyncJobRepository extends JpaRepository<SyncJob, Long> {
     boolean hasReadSince(
             long workspaceId, long connectionId, SyncJobType type, Instant since, Collection<SyncJobStatus> successful);
 
+    /** At most one for each connection. */
+    List<SyncJob> findByWorkspaceIdAndStatusIn(long workspaceId, Collection<SyncJobStatus> statuses);
+
+    @Query("""
+        SELECT j.connectionId AS connectionId, MAX(j.finishedAt) AS finishedAt FROM SyncJob j
+        WHERE j.workspaceId = :workspaceId AND j.status IN :statuses GROUP BY j.connectionId
+        """)
+    List<LastFinished> findLastFinished(long workspaceId, Collection<SyncJobStatus> statuses);
+
+    interface LastFinished {
+        long getConnectionId();
+
+        Instant getFinishedAt();
+    }
+
     /** Most recent job that has actually finished — the source for connection health derivation. */
     Optional<SyncJob> findFirstByWorkspaceIdAndConnectionIdAndStatusInOrderByFinishedAtDesc(
             long workspaceId, long connectionId, Collection<SyncJobStatus> statuses);

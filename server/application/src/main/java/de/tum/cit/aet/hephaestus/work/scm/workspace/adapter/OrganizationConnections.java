@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.workspaces.ProviderSync;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRoots;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -16,6 +17,7 @@ import org.springframework.stereotype.Component;
 class OrganizationConnections {
     private final ActiveConnections sources;
     private final GitProviderRegistry providers;
+    private final WorkspaceRoots.Organizations links;
 
     boolean matches(ProviderSync sync, ConnectionFencingToken grant, Organization organization) {
         var source = sources.findActive(sync.workspaceId(), grant.connectionId())
@@ -26,7 +28,8 @@ class OrganizationConnections {
                         .findProviderId(source.kind().name(), source.serverUrl())
                         .filter(organization.getProviderId()::equals)
                         .isEmpty()) return false;
-        Long linked = sync.organizationId();
+        Long linked =
+                links.organizationOf(sync.workspaceId(), grant.connectionId()).orElse(null);
         if (linked != null && !linked.equals(organization.getId())) return false;
         Long root = source.accountId();
         Long group = GroupFacts.groupOf(source).orElse(null);

@@ -69,7 +69,7 @@ async function smoke(base: string, file: string) {
 				title: TITLE,
 				status: "pass",
 				rule: `${RULES} § Turn smoke`,
-				detail: `turn ${submitted.id} is done and has one answer`,
+				detail: `turn ${submitted.id} has one answer`,
 			});
 			return;
 		}

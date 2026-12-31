@@ -6,7 +6,6 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.reviews.job.ReviewIssueNotes;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewContentState;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewLiveDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewLivePracticeDTO;
@@ -46,15 +45,12 @@ class ReviewDetailQueryServiceTest {
         when(summaries.require(1L, id)).thenReturn(review);
         when(summaries.summary(review)).thenReturn(ended);
         var runtime = mock(ReviewRuntimeQuery.class);
-        var issues = mock(ReviewIssueNotes.class);
-        when(issues.forReview(1L, id, true)).thenReturn(List.of("Issue not read"));
         when(runtime.usage(anyLong(), any())).thenReturn(new ReviewUsageSnapshot(null, false, 0, 0, 0, List.of()));
 
         var detail = new ReviewDetailQueryService(
-                        live, summaries, runtime, mock(ReviewReferences.class), issues, mock(RunHistory.class))
+                        live, summaries, runtime, mock(ReviewReferences.class), mock(RunHistory.class))
                 .detailForRequester(1L, id, 2L);
 
         assertThat(detail.live()).isEqualTo(new ReviewLiveDTO(ReviewStatus.FAILED, false, null, List.of(), null));
-        assertThat(detail.linkedIssueNotes()).isEmpty();
     }
 }

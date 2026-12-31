@@ -1,4 +1,4 @@
 ---
 ---
 
-The repository now holds a generated description of the internal routes that a sandbox calls. This internal change has no user-visible effect.
+No release note: this change was to the sandboxes of reviews and conversations, which are gone before a release has it.

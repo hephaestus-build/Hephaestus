@@ -26,7 +26,8 @@ class GitHubClosingInventory {
     boolean empty(GitHubActivity.Origin origin, GitHubActivity.Pull pull, GitHubActivity.ClosingCheck check) {
         if (TransactionSynchronizationManager.isActualTransactionActive()
                 || check.token().connectionId() != origin.connectionId()
-                || !pull.closing().isEmpty()) return false;
+                || pull.issues() == null
+                || !pull.issues().namesNothing()) return false;
         var repo = GitHubRepositoryNameParser.parse(origin.repository()).orElse(null);
         if (repo == null) return false;
         try {

@@ -17,6 +17,7 @@ import type {
 	ReviewLineage,
 	ReviewRequestOutcome,
 	ReviewResult,
+	WorkAction,
 } from "@/api/types.gen";
 import {
 	practiceCounts,
@@ -1122,6 +1123,47 @@ describe("the way to a review an accepted ask created", () => {
 		await screen.findAllByText("Queued", undefined, ROUTE_RENDER_WAIT);
 		expect(readsOf(NEW_ID).length).toBeGreaterThan(1);
 		expect(bodies).toHaveLength(1);
+	});
+
+	/** The page of the work with this answer about what the reader can ask for, and its list of reviews read. */
+	async function workWith(actions?: WorkAction[]) {
+		serveReviews({});
+		server.use(
+			http.get(`*/workspaces/:workspaceSlug/work/items/${base.item.id}`, () =>
+				HttpResponse.json({
+					item: base.item,
+					asOf: base.createdAt,
+					history: [],
+					relations: [],
+					actions,
+				}),
+			),
+		);
+		renderRouteAtWithRouter(`${REVIEWS}?detail=item:${base.item.id}`);
+		const sheet = await screen.findByRole("main", {}, ROUTE_RENDER_WAIT);
+		await within(sheet).findByText("Work ID", undefined, ROUTE_RENDER_WAIT);
+		return sheet;
+	}
+
+	it("offers no review of work whose answer does not say what the reader can ask for", async () => {
+		const sheet = await workWith();
+		expect(within(sheet).queryByRole("button", { name: /^Request review/u })).toBeNull();
+	});
+
+	it("says in the server's sentence why the reader cannot request a review of the work", async () => {
+		const reason = "You asked for a review of this work a moment ago. Try again later.";
+		const bodies = answerAsks();
+		const sheet = await workWith([{ kind: "REQUEST_REVIEW", allowed: false, reason }]);
+		const button = await within(sheet).findByRole(
+			"button",
+			{ name: "Request review" },
+			ROUTE_RENDER_WAIT,
+		);
+		expect(button.getAttribute("aria-disabled")).toBe("true");
+		await userEvent.hover(button);
+		await screen.findByText(reason, undefined, ROUTE_RENDER_WAIT);
+		await userEvent.click(button);
+		expect(bodies).toHaveLength(0);
 	});
 
 	it("keeps the latest accepted request when an earlier row request is refused later", async () => {

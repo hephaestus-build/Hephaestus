@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabItemIdent
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabItemWrite;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabSyncConstants;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabUserLookup;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.SyncLabelData;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.milestone.GitLabMilestoneProcessor;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.milestone.dto.GitLabMilestoneDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest.dto.GitLabMergeRequestEventDTO;
@@ -28,7 +29,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.ListedItems;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.WorkActors;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
-import de.tum.cit.aet.hephaestus.work.scm.domain.label.Label;
 import de.tum.cit.aet.hephaestus.work.scm.domain.label.LabelRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.milestone.Milestone;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
@@ -46,7 +46,6 @@ import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventIdentity;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventPayload;
 import de.tum.cit.aet.hephaestus.work.sync.ProviderStateVersion;
 import java.time.Instant;
-import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -190,24 +189,9 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
         return issues;
     }
 
-    public record SyncLabelData(
-            @Nullable String globalId,
-            @Nullable String title,
-            @Nullable String color) {}
-
-    /** Shared record for user references in sync data (assignees, reviewers, approvers). */
-    public record SyncUserData(
-            @Nullable String globalId,
-            @Nullable String username,
-            @Nullable String name,
-            @Nullable String avatarUrl,
-            @Nullable String webUrl,
-            @Nullable String publicEmail,
-            @Nullable Boolean bot) {}
-
     /** A reviewer in sync data, with GitLab's {@code MergeRequestReviewState} for them when it gave one. */
     public record SyncReviewerData(
-            SyncUserData user, @Nullable String reviewState) {}
+            GitLabUserLookup user, @Nullable String reviewState) {}
 
     /**
      * @param approved GitLab's {@code approved}; null where the read did not capture it
@@ -256,10 +240,10 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
             @Nullable String mergeUserPublicEmail,
             @Nullable Boolean mergeUserBot,
             @Nullable List<SyncLabelData> syncLabels,
-            @Nullable List<SyncUserData> syncAssignees,
+            @Nullable List<GitLabUserLookup> syncAssignees,
             @Nullable List<SyncReviewerData> syncReviewers,
-            @Nullable List<SyncUserData> syncApprovers,
-            @Nullable List<SyncUserData> syncParticipants,
+            @Nullable List<GitLabUserLookup> syncApprovers,
+            @Nullable List<GitLabUserLookup> syncParticipants,
             @Nullable GitLabMilestoneDTO milestone,
             GitLabHeadPipeline headPipeline,
             @Nullable List<GitLabClosingIssueClient.IssueRef> closingIssues,
@@ -408,7 +392,7 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
 
         User author = findAuthor(attrs.authorId(), event.user(), Objects.requireNonNull(context.providerId()));
         User mergedBy = resolveWebhookMergeUser(event, Objects.requireNonNull(context.providerId()));
-        Long milestoneId = resolveWebhookMilestoneId(attrs.milestoneId(), Objects.requireNonNull(context.repository()));
+        Long milestoneId = milestones.storedId(attrs.milestoneId(), Objects.requireNonNull(context.repository()));
 
         String headRefOid = attrs.lastCommit() != null ? attrs.lastCommit().id() : null;
 
@@ -731,7 +715,7 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
                         stored,
                         data.mergeUserGlobalId() == null
                                 ? null
-                                : new SyncUserData(
+                                : new GitLabUserLookup(
                                         data.mergeUserGlobalId(),
                                         data.mergeUserUsername(),
                                         data.mergeUserName(),
@@ -803,17 +787,8 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
         // events (notes, reviews, approvals) do not need to create identities on the hot path.
         // No relationship is attached — PullRequest has no participants column.
         if (data.syncParticipants() != null) {
-            for (SyncUserData participant : data.syncParticipants()) {
-                findOrCreateUser(
-                        new GitLabUserLookup(
-                                participant.globalId(),
-                                participant.username(),
-                                participant.name(),
-                                participant.avatarUrl(),
-                                participant.webUrl(),
-                                participant.publicEmail(),
-                                participant.bot()),
-                        providerId);
+            for (GitLabUserLookup participant : data.syncParticipants()) {
+                findOrCreateUser(participant, providerId);
             }
         }
 
@@ -975,17 +950,6 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
     }
 
     @Nullable
-    private Long resolveWebhookMilestoneId(@Nullable Long gitlabMilestoneId, Repository repository) {
-        if (gitlabMilestoneId == null) {
-            return null;
-        }
-        return milestones
-                .findByGitLabId(gitlabMilestoneId, repository)
-                .map(Milestone::getId)
-                .orElse(null);
-    }
-
-    @Nullable
     private PullRequest upsertMergeRequest(
             Long rawId,
             Integer iid,
@@ -1090,51 +1054,5 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
             if (user != null) reviewers.put(user, reviewState(dto.state(), pr, user));
         }
         return pr.replaceRequestedReviewers(reviewers, context.observedAt());
-    }
-
-    private boolean updateSyncLabels(
-            @Nullable List<SyncLabelData> syncLabels, Collection<Label> currentLabels, Repository repository) {
-        if (syncLabels == null) return false;
-
-        Set<Label> newLabels = new HashSet<>();
-        for (SyncLabelData data : syncLabels) {
-            Label label = findOrCreateLabel(data.title(), data.color(), repository);
-            if (label != null) newLabels.add(label);
-        }
-
-        if (!new HashSet<>(currentLabels).equals(newLabels)) {
-            currentLabels.clear();
-            currentLabels.addAll(newLabels);
-            return true;
-        }
-        return false;
-    }
-
-    private boolean updateSyncAssignees(
-            @Nullable List<SyncUserData> syncAssignees, Set<User> currentAssignees, Long providerId) {
-        if (syncAssignees == null) return false;
-
-        Set<User> newAssignees = new HashSet<>();
-        for (SyncUserData data : syncAssignees) {
-            var lookup = new GitLabUserLookup(
-                    data.globalId(),
-                    data.username(),
-                    data.name(),
-                    data.avatarUrl(),
-                    data.webUrl(),
-                    data.publicEmail(),
-                    data.bot());
-            // An erased person is assigned to nothing again (#6188).
-            if (isErased(lookup, providerId)) continue;
-            User user = findOrCreateUser(lookup, providerId);
-            if (user != null) newAssignees.add(user);
-        }
-
-        if (!currentAssignees.equals(newAssignees)) {
-            currentAssignees.clear();
-            currentAssignees.addAll(newAssignees);
-            return true;
-        }
-        return false;
     }
 }

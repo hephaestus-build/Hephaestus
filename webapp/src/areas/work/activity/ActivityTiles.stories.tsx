@@ -15,7 +15,7 @@ import {
 	SPARSE_OVERVIEW,
 	YEAR_OVERVIEW,
 } from "@/stories/activity-story-data";
-import { drawnCharts } from "@/stories/charts";
+import { activityTiles, drawnCharts, trendBlocks } from "@/stories/charts";
 import { withStandardPage } from "@/stories/decorators";
 import { expectNoPageOverflow } from "@/stories/reflow";
 
@@ -79,12 +79,30 @@ export const Default = meta.story({
 			await expect(columns(tile)).toBe(MONTH_WEEKS);
 		}
 		await expect(canvas.getByRole("link", { name: /^Issues\s*1\s*opened/u })).toBeVisible();
+		await expect(activityTiles(canvasElement)).toEqual(["Work", "Reviews", "Comments", "Issues"]);
 		await expect(canvas.getAllByRole("figure")).toHaveLength(4);
 		await expect(canvas.getByRole("figure", { name: "18 reviews issued" })).toBeVisible();
 		await userEvent.click(canvas.getByRole("radio", { name: "Week" }));
 		await expect(
 			canvas.getByRole("figure", { name: /^18 reviews issued\. Busiest week/u }),
 		).toBeVisible();
+	},
+});
+
+/** A page that counts the requests elsewhere: no tile of them, and no block of them in the trend under the tiles. */
+export const WithoutRequests = meta.story({
+	args: { hideRequests: true },
+	play: async ({ canvasElement }) => {
+		await expect(activityTiles(canvasElement)).toEqual(["Reviews", "Comments", "Issues"]);
+		await expect(trendBlocks(canvasElement)).toEqual(["Reviews", "Comments", "Issues"]);
+	},
+});
+
+/** The same page while the summary loads: as many shapes as it will have tiles. */
+export const WithoutRequestsLoading = meta.story({
+	args: { hideRequests: true, state: { status: "loading" } },
+	play: async ({ canvasElement }) => {
+		await expect(canvasElement.querySelectorAll("ul[data-stale] > li")).toHaveLength(3);
 	},
 });
 

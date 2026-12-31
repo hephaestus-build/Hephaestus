@@ -55,6 +55,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
+import de.tum.cit.aet.hephaestus.reviews.result.ResultMarkService;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.Standing;
 import de.tum.cit.aet.hephaestus.reviews.result.ThreadEvidence;
@@ -71,14 +72,9 @@ import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.IntroducedBasis;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProblemCandidate;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProblemState;
-import de.tum.cit.aet.hephaestus.reviews.spi.ProcessingStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultCandidate;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultStore;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobSnapshot;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRuntimeSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
 import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
@@ -144,7 +140,7 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
     ReviewAdmissionData admissions;
 
     @Autowired
-    ResultStore store;
+    ResultMarkService marks;
 
     @Autowired
     ResultRepository results;
@@ -1000,7 +996,7 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
                 ResultOutcome.NOT_MET,
                 c -> withProblems(c, List.of(problem(0, "problem-1", "first();"))),
                 CapturedTextProbe.NONE);
-        store.mark(scenario.workspace().getId(), first, ResultMarkKind.INCORRECT, developer, "Wrong");
+        marks.create(scenario.workspace().getId(), first, ResultMarkKind.INCORRECT, developer, "Wrong");
         var second = sealed(
                 "s2",
                 20,
@@ -1049,7 +1045,7 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
                 "k2", 20, ResultOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
         assertThat(run(resolution(thread))).containsInstanceOf(ActionResult.Done.class);
 
-        store.mark(scenario.workspace().getId(), proof, ResultMarkKind.INCORRECT, developer, "The fix is not there.");
+        marks.create(scenario.workspace().getId(), proof, ResultMarkKind.INCORRECT, developer, "The fix is not there.");
 
         assertThat(run(resolution(thread))).isEmpty();
         assertThat(provider.threads).containsEntry(thread, true);
@@ -1067,7 +1063,7 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
         int generation = resolution(thread).getGeneration();
 
         // The note is wrong, so it is retracted. Its thread must not tell the developer that the problem is back.
-        store.mark(
+        marks.create(
                 scenario.workspace().getId(), first, ResultMarkKind.INCORRECT, developer, "This was never a problem.");
 
         assertThat(resolution(thread).getGeneration()).isEqualTo(generation);
@@ -1236,33 +1232,8 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
         var pending =
                 admissions.pending(scenario, Instant.now().minus(Duration.ofMinutes(minutesAgo)), developer, version);
         admissions.running(pending, 1);
-        when(runtime.activeJobIds(
-                        pending.review().getWorkspaceId(), pending.review().getId()))
-                .thenReturn(Set.of(pending.jobId()));
-        when(runtime.unsettledJobIds(
-                        pending.review().getWorkspaceId(), pending.review().getId()))
-                .thenReturn(Set.of());
-        when(runtime.runtime(pending.review().getWorkspaceId(), pending.review().getId()))
-                .thenReturn(Optional.of(new ReviewRuntimeSnapshot(List.of(new ReviewJobSnapshot(
-                        pending.jobId(),
-                        ReviewJobStatus.RUNNING,
-                        1,
-                        ProcessingStatus.PENDING,
-                        Instant.now(),
-                        Instant.now(),
-                        null,
-                        null,
-                        "test-trace")))));
         var candidate = shaped.apply(admissions.candidate(pending, outcome));
-        return store.admit(
-                        pending.review().getWorkspaceId(),
-                        pending.review().getId(),
-                        pending.jobId(),
-                        1,
-                        List.of(candidate),
-                        probe)
-                .resultIds()
-                .getFirst();
+        return admissions.admit(pending, probe, candidate).getFirst();
     }
 
     private static ResultCandidate withProblems(ResultCandidate c, List<ProblemCandidate> problems) {

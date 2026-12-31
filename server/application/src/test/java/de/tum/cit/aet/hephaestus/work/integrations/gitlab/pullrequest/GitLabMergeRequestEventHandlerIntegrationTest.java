@@ -28,6 +28,8 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabSyncProperties;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabGraphQlResponseHandler;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabItemWrite;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabListReader;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabUserLookup;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabWebhookContextResolver;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssueProcessor;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.dto.GitLabIssueEventDTO;
@@ -1867,7 +1869,7 @@ class GitLabMergeRequestEventHandlerIntegrationTest extends BaseIntegrationTest 
                 String head,
                 GitLabHeadPipeline pipeline,
                 @Nullable Boolean approved,
-                @Nullable List<GitLabMergeRequestProcessor.SyncUserData> approvers,
+                @Nullable List<GitLabUserLookup> approvers,
                 String detailedMergeStatus) {
             return new GitLabMergeRequestReadinessReader.Facts(
                     savedRepo.getNativeId(),
@@ -2393,7 +2395,8 @@ class GitLabMergeRequestEventHandlerIntegrationTest extends BaseIntegrationTest 
                 gitLabProperties,
                 approvalClient,
                 projectAdmission,
-                mock()));
+                mock(),
+                new GitLabListReader(provider, graphQlResponseHandler, gitLabProperties)));
     }
 
     private static final String FIXTURE_HEAD = "2be093fe73e06752381b635b99518c2255ee7946";
@@ -2447,8 +2450,7 @@ class GitLabMergeRequestEventHandlerIntegrationTest extends BaseIntegrationTest 
         return objectMapper.treeToValue(payload, GitLabMergeRequestEventDTO.class);
     }
 
-    private void receiveWithApprovals(
-            GitLabMergeRequestEventDTO event, List<GitLabMergeRequestProcessor.SyncUserData> currentApprovers) {
+    private void receiveWithApprovals(GitLabMergeRequestEventDTO event, List<GitLabUserLookup> currentApprovers) {
         receive(event);
         PullRequest current = stored();
         var facts = new GitLabMergeRequestReadinessReader.Facts(
@@ -2474,11 +2476,11 @@ class GitLabMergeRequestEventHandlerIntegrationTest extends BaseIntegrationTest 
                 .isTrue();
     }
 
-    private GitLabMergeRequestProcessor.SyncUserData approver() {
+    private GitLabUserLookup approver() {
         return syncedUser(NATIVE_APPROVER_ID, "project_246765_bot_75d5fb2b096a67c668541ae88aa22385");
     }
 
-    private GitLabMergeRequestProcessor.SyncUserData tutor() {
+    private GitLabUserLookup tutor() {
         return syncedUser(NATIVE_TUTOR_ID, "tutor");
     }
 
@@ -2944,9 +2946,8 @@ class GitLabMergeRequestEventHandlerIntegrationTest extends BaseIntegrationTest 
         return new GitLabMergeRequestProcessor.SyncReviewerData(syncedUser(id, username), state);
     }
 
-    private GitLabMergeRequestProcessor.SyncUserData syncedUser(long id, String username) {
-        return new GitLabMergeRequestProcessor.SyncUserData(
-                "gid://gitlab/User/" + id, username, username, null, null, null, null);
+    private GitLabUserLookup syncedUser(long id, String username) {
+        return new GitLabUserLookup("gid://gitlab/User/" + id, username, username, null, null, null, null);
     }
 
     /** MR !2 as a sync reads it, with only what these tests need; a list the sync did not read whole is null. */
@@ -2954,7 +2955,7 @@ class GitLabMergeRequestEventHandlerIntegrationTest extends BaseIntegrationTest 
             boolean approved,
             @Nullable String detailedMergeStatus,
             @Nullable List<GitLabMergeRequestProcessor.SyncReviewerData> reviewers,
-            @Nullable List<GitLabMergeRequestProcessor.SyncUserData> approvers) {
+            @Nullable List<GitLabUserLookup> approvers) {
         return syncedMergeRequest(
                 approved, detailedMergeStatus, reviewers, approvers, MR2_HEAD, GitLabHeadPipeline.NOT_CAPTURED);
     }
@@ -2964,7 +2965,7 @@ class GitLabMergeRequestEventHandlerIntegrationTest extends BaseIntegrationTest 
             boolean approved,
             @Nullable String detailedMergeStatus,
             @Nullable List<GitLabMergeRequestProcessor.SyncReviewerData> reviewers,
-            @Nullable List<GitLabMergeRequestProcessor.SyncUserData> approvers,
+            @Nullable List<GitLabUserLookup> approvers,
             @Nullable String head,
             GitLabHeadPipeline headPipeline) {
         return syncedMergeRequest(approved, detailedMergeStatus, reviewers, approvers, head, headPipeline, null);
@@ -2975,7 +2976,7 @@ class GitLabMergeRequestEventHandlerIntegrationTest extends BaseIntegrationTest 
             boolean approved,
             @Nullable String detailedMergeStatus,
             @Nullable List<GitLabMergeRequestProcessor.SyncReviewerData> reviewers,
-            @Nullable List<GitLabMergeRequestProcessor.SyncUserData> approvers,
+            @Nullable List<GitLabUserLookup> approvers,
             @Nullable String head,
             GitLabHeadPipeline headPipeline,
             @Nullable String base) {

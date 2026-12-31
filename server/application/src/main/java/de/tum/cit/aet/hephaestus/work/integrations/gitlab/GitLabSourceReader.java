@@ -120,6 +120,7 @@ class GitLabSourceReader implements SourceOperationManifest.Reader {
         result.add(change.decisions(place, merged.said()));
         result.add(change.checks(place, merged.checks(), head, "GitLab"));
         result.add(change.discussion(place, merged.said()));
+        if (merged.issues() != null) result.add(change.issues(place, merged.issues()));
         if (access.ownerKind().equals("mentor")) return result;
         var authors = merged.changeAuthors();
         result.addAll(

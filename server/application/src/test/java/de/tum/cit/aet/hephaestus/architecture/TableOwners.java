@@ -48,17 +48,15 @@ final class TableOwners {
             for (JavaClass type : module.getBasePackage().stream().toList()) {
                 if (type.isAnnotatedWith(Entity.class)) owners.put(table(type), name);
                 for (JavaField field : type.getFields())
-                    associationTable(field, JoinTable.class, JoinTable::name)
+                    associationTable(field, JoinTable.class, table -> named(table.schema(), table.name()))
                             .ifPresent(table -> owners.put(table, name));
                 for (JavaField field : type.getFields())
-                    associationTable(field, CollectionTable.class, CollectionTable::name)
+                    associationTable(field, CollectionTable.class, table -> named(table.schema(), table.name()))
                             .ifPresent(table -> owners.put(table, name));
                 for (JavaMethod method : type.getMethods()) {
-                    if (method.isAnnotatedWith(JoinTable.class))
-                        owners.put(
-                                unquoted(method.getAnnotationOfType(JoinTable.class)
-                                        .name()),
-                                name);
+                    if (!method.isAnnotatedWith(JoinTable.class)) continue;
+                    var table = method.getAnnotationOfType(JoinTable.class);
+                    owners.put(named(table.schema(), table.name()), name);
                 }
             }
         }
@@ -69,20 +67,22 @@ final class TableOwners {
     private static <A extends Annotation> Optional<String> associationTable(
             JavaField field, Class<A> annotation, Function<A, String> name) {
         return field.isAnnotatedWith(annotation)
-                ? Optional.of(unquoted(name.apply(field.getAnnotationOfType(annotation))))
+                ? Optional.of(name.apply(field.getAnnotationOfType(annotation)))
                 : Optional.empty();
     }
 
     static String table(JavaClass entity) {
-        String table = entity.isAnnotatedWith(Table.class)
-                ? entity.getAnnotationOfType(Table.class).name()
-                : "";
-        // A reserved word such as "user" is quoted in the mapping, and the database names it without quotes.
-        if (!table.isBlank()) return unquoted(table);
+        var table = entity.isAnnotatedWith(Table.class) ? entity.getAnnotationOfType(Table.class) : null;
+        if (table != null && !table.name().isBlank()) return named(table.schema(), table.name());
         return entity.getSimpleName().replaceAll("([a-z0-9])([A-Z])", "$1_$2").toLowerCase(Locale.ROOT);
     }
 
-    private static String unquoted(String name) {
+    /**
+     * The name of a table with its schema, unless that is {@code public}. A reserved word such as "user" is quoted in the
+     * mapping, and the database names it without quotes.
+     */
+    private static String named(String schema, String table) {
+        String name = schema.isBlank() || schema.equals("public") || table.isBlank() ? table : schema + "." + table;
         return name.replace("\"", "").toLowerCase(Locale.ROOT);
     }
 }

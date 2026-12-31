@@ -35,7 +35,7 @@ public class DeclaredItemEventCoverage implements ItemEventCoverage {
     public Set<ItemEventName> connectedCoverage(long workspaceId) {
         Set<ItemEventName> covered = new HashSet<>();
         for (IntegrationKind kind : manifests.registeredKinds()) {
-            if (connections.findActiveId(workspaceId, kind).isPresent()) {
+            if (connections.hasActive(workspaceId, kind)) {
                 covered.addAll(contributionOf(kind).raises().keySet());
             }
         }

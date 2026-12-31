@@ -16,12 +16,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.spi.NoLongerHolds;
 import de.tum.cit.aet.hephaestus.reviews.spi.PracticeStanding;
-import de.tum.cit.aet.hephaestus.reviews.spi.ProcessingStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultStore;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobSnapshot;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRuntimeSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.StandingBasis;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.AuthorAssociation;
@@ -33,7 +28,6 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import org.junit.jupiter.api.BeforeEach;
@@ -55,9 +49,6 @@ class PracticeStandingReplacementIntegrationTest extends AbstractResultAdmission
 
     @Autowired
     ReviewAdmissionData admissions;
-
-    @Autowired
-    ResultStore store;
 
     @Autowired
     ResultRepository results;
@@ -304,27 +295,9 @@ class PracticeStandingReplacementIntegrationTest extends AbstractResultAdmission
     private Result admit(ResultOutcome outcome, String itemVersion) {
         var pending =
                 admissions.pending(scenario, Instant.now(), scenario.account().getId(), itemVersion);
-        admissions.running(pending, 0);
-        when(runtime.runtime(scenario.workspace().getId(), pending.review().getId()))
-                .thenReturn(Optional.of(new ReviewRuntimeSnapshot(List.of(new ReviewJobSnapshot(
-                        pending.jobId(),
-                        ReviewJobStatus.RUNNING,
-                        0,
-                        ProcessingStatus.PENDING,
-                        Instant.now(),
-                        Instant.now(),
-                        null,
-                        null,
-                        "standing-replacement")))));
-        var receipt = store.admit(
-                scenario.workspace().getId(),
-                pending.review().getId(),
-                pending.jobId(),
-                0,
-                List.of(admissions.candidate(pending, outcome)));
-        assertThat(receipt.withheldItems()).isEmpty();
-        assertThat(receipt.resultIds()).hasSize(1);
-        return results.findById(receipt.resultIds().getFirst()).orElseThrow();
+        var stored = admissions.admit(pending, admissions.candidate(pending, outcome));
+        assertThat(stored).hasSize(1);
+        return results.findById(stored.getFirst()).orElseThrow();
     }
 
     private PracticeStandingService.StandingSnapshot.PracticeStandingSnapshot processingSnapshot() {

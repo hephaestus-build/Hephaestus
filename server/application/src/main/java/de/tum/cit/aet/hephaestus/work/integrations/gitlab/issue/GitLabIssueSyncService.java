@@ -9,9 +9,11 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabSyncProperties;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabGraphQlResponseHandler;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabItemWrite;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabListReader;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabRetryPage;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabSyncConstants;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabUserLookup;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.SyncLabelData;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.graphql.GitLabPageInfo;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issuecomment.GitLabNoteSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.milestone.dto.GitLabMilestoneDTO;
@@ -29,10 +31,10 @@ import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.RecentWindow;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRunLostException;
 import java.time.Instant;
 import java.time.OffsetDateTime;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -49,8 +51,7 @@ import org.springframework.stereotype.Service;
  * Confidential issues are skipped. Per-issue error handling ensures one bad issue
  * doesn't abort the entire sync.
  * <p>
- * Nested collections (labels, assignees) are fetched with overflow detection via
- * {@code count} fields and follow-up pagination when the initial page is insufficient.
+ * {@link GitLabListReader} reads the labels and assignees beyond the first page.
  */
 @Service
 @ConditionalOnProperty(name = "hephaestus.integration.gitlab.enabled", havingValue = "true", matchIfMissing = false)
@@ -70,6 +71,7 @@ public class GitLabIssueSyncService {
     private final GitLabSyncProperties gitLabProperties;
     private final GitLabProjectAdmission admission;
     private final GitLabReadProgress progress;
+    private final GitLabListReader lists;
 
     public GitLabIssueSyncService(
             GitLabGraphQlClientProvider graphQlClientProvider,
@@ -78,7 +80,8 @@ public class GitLabIssueSyncService {
             GitLabNoteSyncService noteSyncService,
             GitLabSyncProperties gitLabProperties,
             GitLabProjectAdmission admission,
-            GitLabReadProgress progress) {
+            GitLabReadProgress progress,
+            GitLabListReader lists) {
         this.graphQlClientProvider = graphQlClientProvider;
         this.responseHandler = responseHandler;
         this.issueProcessor = issueProcessor;
@@ -86,6 +89,7 @@ public class GitLabIssueSyncService {
         this.gitLabProperties = gitLabProperties;
         this.admission = admission;
         this.progress = progress;
+        this.lists = lists;
     }
 
     /**
@@ -229,9 +233,17 @@ public class GitLabIssueSyncService {
                     break;
                 }
 
-                for (Map<String, Object> issueNode : nodes) {
+                for (int index = 0; index < nodes.size(); index++) {
+                    Map<String, Object> issueNode = nodes.get(index);
                     try {
-                        var write = processIssueNode(issueNode, repository, scopeId, pageRead, observedAt);
+                        var write = processIssueNode(
+                                response,
+                                "project.issues.nodes[" + index + "]",
+                                issueNode,
+                                repository,
+                                scopeId,
+                                pageRead,
+                                observedAt);
                         // A confidential read also stores its result: it hides an earlier public copy.
                         // A malformed node that the processor skipped proves nothing about its item.
                         if (write instanceof GitLabItemWrite.Stored<?>
@@ -426,7 +438,8 @@ public class GitLabIssueSyncService {
                 List<Map<String, Object>> nodes =
                         (List) page.field("project.issues.nodes").toEntityList(Map.class);
 
-                for (Map<String, Object> issueNode : nodes) {
+                for (int index = 0; index < nodes.size(); index++) {
+                    Map<String, Object> issueNode = nodes.get(index);
                     try {
                         Object iidObj = issueNode.get("iid");
                         if (iidObj != null) {
@@ -436,7 +449,14 @@ public class GitLabIssueSyncService {
                             minIid = Math.min(minIid, iid);
                             maxIid = Math.max(maxIid, iid);
                         }
-                        processIssueNode(issueNode, repository, scopeId, pageRead, observedAt);
+                        processIssueNode(
+                                page,
+                                "project.issues.nodes[" + index + "]",
+                                issueNode,
+                                repository,
+                                scopeId,
+                                pageRead,
+                                observedAt);
                         totalProcessed++;
                     } catch (SyncRunLostException | ConcurrencyFailureException conflict) {
                         throw conflict;
@@ -518,14 +538,15 @@ public class GitLabIssueSyncService {
      * Label and assignee data is extracted here and passed to the processor, which
      * handles persistence within its {@code @Transactional} boundary.
      * <p>
-     * When nested collections (labels, assignees) overflow their initial page,
-     * follow-up queries are issued to fetch the remaining items.
+     * A label or assignee list that could not be read to its end is handed on as null, which leaves the stored one.
      *
      * @return the outcome, or {@code null} if the project no longer admits the write
      */
     @SuppressWarnings("unchecked")
     @Nullable
     private GitLabItemWrite<Issue> processIssueNode(
+            ClientGraphQlResponse response,
+            String nodePath,
             Map<String, Object> node,
             Repository repository,
             Long scopeId,
@@ -569,57 +590,16 @@ public class GitLabIssueSyncService {
             authorBot = GitLabUserLookup.botOf(authorMap);
         }
 
-        // Extract labels (with overflow detection and follow-up pagination)
-        List<GitLabIssueProcessor.SyncLabelData> syncLabels = null;
-        Map<String, Object> labelsMap = (Map<String, Object>) node.get("labels");
-        if (labelsMap != null) {
-            List<Map<String, Object>> labelNodes = (List<Map<String, Object>>) labelsMap.get("nodes");
-            if (labelNodes != null) {
-                syncLabels = new ArrayList<>(labelNodes.size());
-                for (Map<String, Object> lbl : labelNodes) {
-                    syncLabels.add(new GitLabIssueProcessor.SyncLabelData(
-                            (String) lbl.get("id"), (String) lbl.get("title"), (String) lbl.get("color")));
-                }
-                // Detect nested pagination overflow for labels and fetch remaining if needed
-                NestedOverflow overflow = detectNestedOverflow(labelsMap, "labels", labelNodes.size(), issueContext);
-                if (overflow.hasOverflow()) {
-                    List<GitLabIssueProcessor.SyncLabelData> remaining = fetchRemainingLabels(
-                            scopeId, repository.getNameWithOwner(), iid, overflow.endCursor(), issueContext);
-                    if (remaining != null) {
-                        syncLabels.addAll(remaining);
-                    }
-                }
-            }
-        }
-
-        // Extract assignees (with overflow detection and follow-up pagination)
-        List<GitLabIssueProcessor.SyncAssigneeData> syncAssignees = null;
-        Map<String, Object> assigneesMap = (Map<String, Object>) node.get("assignees");
-        if (assigneesMap != null) {
-            List<Map<String, Object>> assigneeNodes = (List<Map<String, Object>>) assigneesMap.get("nodes");
-            if (assigneeNodes != null) {
-                syncAssignees = new ArrayList<>(assigneeNodes.size());
-                for (Map<String, Object> a : assigneeNodes) {
-                    syncAssignees.add(new GitLabIssueProcessor.SyncAssigneeData(
-                            (String) a.get("id"),
-                            (String) a.get("username"),
-                            (String) a.get("name"),
-                            (String) a.get("avatarUrl"),
-                            (String) a.get("webUrl"),
-                            GitLabUserLookup.botOf(a)));
-                }
-                // Detect nested pagination overflow for assignees and fetch remaining if needed
-                NestedOverflow overflow =
-                        detectNestedOverflow(assigneesMap, "assignees", assigneeNodes.size(), issueContext);
-                if (overflow.hasOverflow()) {
-                    List<GitLabIssueProcessor.SyncAssigneeData> remaining = fetchRemainingAssignees(
-                            scopeId, repository.getNameWithOwner(), iid, overflow.endCursor(), issueContext);
-                    if (remaining != null) {
-                        syncAssignees.addAll(remaining);
-                    }
-                }
-            }
-        }
+        List<SyncLabelData> syncLabels = GitLabListReader.wholeOrNull(lists.startingWith(
+                response,
+                nodePath,
+                scopeId,
+                listOf(node, repository, GET_ISSUE_LABELS_DOCUMENT, "labels", SyncLabelData::from)));
+        List<GitLabUserLookup> syncAssignees = GitLabListReader.wholeOrNull(lists.startingWith(
+                response,
+                nodePath,
+                scopeId,
+                listOf(node, repository, GET_ISSUE_ASSIGNEES_DOCUMENT, "assignees", GitLabUserLookup::from)));
 
         var syncData = new GitLabIssueProcessor.SyncIssueData(
                 globalId,
@@ -669,247 +649,18 @@ public class GitLabIssueSyncService {
         return write;
     }
 
-    // Nested overflow detection and follow-up pagination
-
-    /**
-     * Result of checking a nested GraphQL connection for overflow.
-     *
-     * @param hasOverflow whether more items exist beyond what was fetched
-     * @param endCursor   the cursor for fetching the next page (null if no overflow)
-     * @param count       the total count reported by the connection (-1 if unavailable)
-     */
-    private record NestedOverflow(
-            boolean hasOverflow, @Nullable String endCursor, int count) {}
-
-    /**
-     * Checks if a nested GraphQL connection has more pages than were fetched.
-     * Uses both {@code count} and {@code pageInfo.hasNextPage} for detection.
-     */
-    @SuppressWarnings("unchecked")
-    private static NestedOverflow detectNestedOverflow(
-            Map<String, Object> connectionMap, String connectionName, int fetchedCount, String context) {
-        int count = -1;
-        Object countField = connectionMap.get("count");
-        if (countField instanceof Number number) {
-            count = number.intValue();
-        }
-
-        Map<String, Object> pageInfo = (Map<String, Object>) connectionMap.get("pageInfo");
-        boolean hasNextPage = pageInfo != null && Boolean.TRUE.equals(pageInfo.get("hasNextPage"));
-        String endCursor = pageInfo != null ? (String) pageInfo.get("endCursor") : null;
-
-        boolean overflow = hasNextPage || (count >= 0 && count > fetchedCount);
-
-        if (overflow) {
-            log.warn(
-                    "GraphQL nested connection overflow: connection={}, fetchedCount={}, count={}, "
-                            + "hasNextPage={}, context={}. Will attempt follow-up pagination.",
-                    connectionName,
-                    fetchedCount,
-                    count,
-                    hasNextPage,
-                    context);
-        }
-
-        return new NestedOverflow(overflow, endCursor, count);
-    }
-
-    /**
-     * Fetches remaining labels for an issue via follow-up paginated queries.
-     *
-     * @param scopeId     the workspace/scope ID for authentication
-     * @param projectPath the full project path
-     * @param iid         the issue IID
-     * @param afterCursor the cursor from the initial page's endCursor
-     * @param context     logging context string
-     * @return additional labels fetched, or null on failure
-     */
-    @SuppressWarnings("unchecked")
-    @Nullable
-    private List<GitLabIssueProcessor.SyncLabelData> fetchRemainingLabels(
-            Long scopeId, String projectPath, String iid, @Nullable String afterCursor, String context) {
-        if (afterCursor == null) {
-            log.warn("Cannot fetch remaining labels: endCursor is null, context={}", context);
-            return null;
-        }
-
-        List<GitLabIssueProcessor.SyncLabelData> allRemaining = new ArrayList<>();
-        String cursor = afterCursor;
-        String previousLabelCursor = null;
-        int followUpPages = 0;
-
-        try {
-            HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId, gitLabProperties.graphqlTimeout());
-            while (cursor != null && followUpPages < GitLabSyncConstants.MAX_PAGINATION_PAGES) {
-                graphQlClientProvider.waitIfRateLimitLow(scopeId);
-
-                ClientGraphQlResponse response = ScmGraphQlRead.execute(client.documentName(GET_ISSUE_LABELS_DOCUMENT)
-                        .variable("fullPath", projectPath)
-                        .variable("iid", iid)
-                        .variable("first", GitLabSyncConstants.LARGE_PAGE_SIZE)
-                        .variable("after", cursor));
-
-                var handleResult = responseHandler.handle(response, "remaining labels for " + context, log);
-                if (handleResult.action() == GitLabGraphQlResponseHandler.HandleResult.Action.ABORT) {
-                    break;
-                }
-
-                // Navigate: project.issues.nodes[0].labels
-                @SuppressWarnings("rawtypes")
-                List issueNodesRaw = Objects.requireNonNull(response)
-                        .field("project.issues.nodes")
-                        .toEntityList(Map.class);
-                @SuppressWarnings("unchecked")
-                List<Map<String, Object>> issueNodes = (List<Map<String, Object>>) issueNodesRaw;
-
-                if (issueNodes == null || issueNodes.isEmpty()) {
-                    break;
-                }
-
-                Map<String, Object> labelsMap =
-                        (Map<String, Object>) issueNodes.get(0).get("labels");
-                if (labelsMap == null) {
-                    break;
-                }
-
-                List<Map<String, Object>> labelNodes = (List<Map<String, Object>>) labelsMap.get("nodes");
-                if (labelNodes == null || labelNodes.isEmpty()) {
-                    break;
-                }
-
-                for (Map<String, Object> lbl : labelNodes) {
-                    allRemaining.add(new GitLabIssueProcessor.SyncLabelData(
-                            (String) lbl.get("id"), (String) lbl.get("title"), (String) lbl.get("color")));
-                }
-
-                // Check for more pages
-                Map<String, Object> pageInfo = (Map<String, Object>) labelsMap.get("pageInfo");
-                if (pageInfo == null || !Boolean.TRUE.equals(pageInfo.get("hasNextPage"))) {
-                    break;
-                }
-                cursor = (String) pageInfo.get("endCursor");
-                if (responseHandler.isPaginationLoop(
-                        cursor, previousLabelCursor, "remaining labels for " + context, log)) {
-                    break;
-                }
-                previousLabelCursor = cursor;
-                followUpPages++;
-            }
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            log.warn("Interrupted during label follow-up pagination: context={}", context);
-        } catch (Exception e) {
-            log.warn("Error during label follow-up pagination: context={}", context, e);
-        }
-
-        if (!allRemaining.isEmpty()) {
-            log.info("Fetched {} additional labels via follow-up pagination: context={}", allRemaining.size(), context);
-        }
-
-        return allRemaining;
-    }
-
-    /**
-     * Fetches remaining assignees for an issue via follow-up paginated queries.
-     *
-     * @param scopeId     the workspace/scope ID for authentication
-     * @param projectPath the full project path
-     * @param iid         the issue IID
-     * @param afterCursor the cursor from the initial page's endCursor
-     * @param context     logging context string
-     * @return additional assignees fetched, or null on failure
-     */
-    @SuppressWarnings("unchecked")
-    @Nullable
-    private List<GitLabIssueProcessor.SyncAssigneeData> fetchRemainingAssignees(
-            Long scopeId, String projectPath, String iid, @Nullable String afterCursor, String context) {
-        if (afterCursor == null) {
-            log.warn("Cannot fetch remaining assignees: endCursor is null, context={}", context);
-            return null;
-        }
-
-        List<GitLabIssueProcessor.SyncAssigneeData> allRemaining = new ArrayList<>();
-        String cursor = afterCursor;
-        String previousAssigneeCursor = null;
-        int followUpPages = 0;
-
-        try {
-            HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId, gitLabProperties.graphqlTimeout());
-            while (cursor != null && followUpPages < GitLabSyncConstants.MAX_PAGINATION_PAGES) {
-                graphQlClientProvider.waitIfRateLimitLow(scopeId);
-
-                ClientGraphQlResponse response =
-                        ScmGraphQlRead.execute(client.documentName(GET_ISSUE_ASSIGNEES_DOCUMENT)
-                                .variable("fullPath", projectPath)
-                                .variable("iid", iid)
-                                .variable("first", GitLabSyncConstants.LARGE_PAGE_SIZE)
-                                .variable("after", cursor));
-
-                var handleResult = responseHandler.handle(response, "remaining assignees for " + context, log);
-                if (handleResult.action() == GitLabGraphQlResponseHandler.HandleResult.Action.ABORT) {
-                    break;
-                }
-
-                // Navigate: project.issues.nodes[0].assignees
-                @SuppressWarnings("rawtypes")
-                List assigneeIssueNodesRaw = Objects.requireNonNull(response)
-                        .field("project.issues.nodes")
-                        .toEntityList(Map.class);
-                @SuppressWarnings("unchecked")
-                List<Map<String, Object>> issueNodes = (List<Map<String, Object>>) assigneeIssueNodesRaw;
-
-                if (issueNodes == null || issueNodes.isEmpty()) {
-                    break;
-                }
-
-                Map<String, Object> assigneesMap =
-                        (Map<String, Object>) issueNodes.get(0).get("assignees");
-                if (assigneesMap == null) {
-                    break;
-                }
-
-                List<Map<String, Object>> assigneeNodes = (List<Map<String, Object>>) assigneesMap.get("nodes");
-                if (assigneeNodes == null || assigneeNodes.isEmpty()) {
-                    break;
-                }
-
-                for (Map<String, Object> a : assigneeNodes) {
-                    allRemaining.add(new GitLabIssueProcessor.SyncAssigneeData(
-                            (String) a.get("id"),
-                            (String) a.get("username"),
-                            (String) a.get("name"),
-                            (String) a.get("avatarUrl"),
-                            (String) a.get("webUrl"),
-                            GitLabUserLookup.botOf(a)));
-                }
-
-                // Check for more pages
-                Map<String, Object> pageInfo = (Map<String, Object>) assigneesMap.get("pageInfo");
-                if (pageInfo == null || !Boolean.TRUE.equals(pageInfo.get("hasNextPage"))) {
-                    break;
-                }
-                cursor = (String) pageInfo.get("endCursor");
-                if (responseHandler.isPaginationLoop(
-                        cursor, previousAssigneeCursor, "remaining assignees for " + context, log)) {
-                    break;
-                }
-                previousAssigneeCursor = cursor;
-                followUpPages++;
-            }
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            log.warn("Interrupted during assignee follow-up pagination: context={}", context);
-        } catch (Exception e) {
-            log.warn("Error during assignee follow-up pagination: context={}", context, e);
-        }
-
-        if (!allRemaining.isEmpty()) {
-            log.info(
-                    "Fetched {} additional assignees via follow-up pagination: context={}",
-                    allRemaining.size(),
-                    context);
-        }
-
-        return allRemaining;
+    private static <T> GitLabListReader.Query<T> listOf(
+            Map<String, Object> issue,
+            Repository repository,
+            String document,
+            String list,
+            Function<Map<String, Object>, @Nullable T> entry) {
+        return new GitLabListReader.Query<>(
+                document,
+                Map.of("fullPath", repository.getNameWithOwner(), "iid", String.valueOf(issue.get("iid"))),
+                "project.issues.nodes[0]",
+                String.valueOf(issue.get("id")),
+                list,
+                entry);
     }
 }

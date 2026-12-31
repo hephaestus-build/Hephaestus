@@ -228,8 +228,7 @@ To see the team’s work across tools again, clear any repository or project fil
 Select **Everyone** to clear the team or group filter.
 
 The filter includes members of subteams or subgroups.
-On the team’s own site, its repository or project settings apply.
-If the team filters reviews by label, only reviews of work with a matching label count on that site.
+On the team’s own site, only work in the team’s repositories or projects counts.
 On other tools, Hephaestus uses members’ linked accounts to find their work.
 People who worked in the selected repositories or projects can appear even without a workspace role.
 
@@ -293,7 +292,8 @@ A bot account from GitHub or GitLab always stays automation.
 
 ### Hide a person from workspace activity
 
-Workspace admins can hide a member under **People**, on the **Members** tab, or a team on the **Team setup** tab.
+Workspace admins can hide a member under **People**, on the **Members** tab.
+To hide a GitHub team or a GitLab group, open it under **People** and select **Hide**.
 A person without a membership has no setting of their own. To hide such a person when they ask:
 
 1. On **Workspace**, select **People**.
@@ -310,7 +310,7 @@ Members you hide can still see their own activity.
 Hiding is about lists and numbers. If you open a pull request or an issue, you still see the names that its tool shows there.
 
 A hidden team and its subteams stay out of the team filter and its counts.
-Members see a secret GitHub team only when they are in it.
+Members see a secret GitHub team only when they are in it, or when GitHub says that they own the organization.
 Requests to a hidden team appear under **Requested from your team** for its members.
 
 ## Troubleshooting

@@ -5,25 +5,28 @@ import de.tum.cit.aet.hephaestus.work.spi.ActivityWord;
 import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.PlaceKind;
-import de.tum.cit.aet.hephaestus.work.workspace.WorkOptionsDTO.WorkOptionDTO;
+import de.tum.cit.aet.hephaestus.work.workspace.WorkTypeDTO;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.List;
 import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 
 @Schema(description = "A tool of the workspace in its own words for places, roles and activities")
 public record ToolDTO(
         @NonNull IntegrationKind key,
         @NonNull String name,
 
+        @Nullable
         @Schema(
-                requiredMode = Schema.RequiredMode.REQUIRED,
-                description = "Whether you can see a place of this tool in the workspace")
-        boolean connected,
+                description =
+                        "Whether your access covers a connection of this tool, or you see a place of it. You may still"
+                                + " see no work there. False if the tool only takes work that members submit; absent for an"
+                                + " instance admin who is not a member")
+        Boolean connected,
 
         @NonNull List<PlaceKindDTO> placeKinds,
 
-        @NonNull @Schema(description = "The kinds of work that you can see of this tool")
-        List<WorkOptionDTO> workKinds,
+        @NonNull List<WorkTypeDTO> types,
 
         @NonNull List<ActivityWordDTO> activities) {
 

@@ -52,7 +52,6 @@ class GitLabWorkDetailReader implements WorkDetailReader {
                                 read.closedBy(),
                                 merge(read.merge()),
                                 read.milestone()),
-                        null,
                         null));
     }
 

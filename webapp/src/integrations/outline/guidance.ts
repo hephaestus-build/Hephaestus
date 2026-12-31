@@ -1,9 +1,9 @@
 import type { Guidance } from "@/integrations/guidance";
-import { adapter } from "./integration";
+import { tool } from "./tool";
 
 export const guidance = {
-	order: adapter.order,
-	connectedWork: `${adapter.name} collections`,
+	order: tool.order,
+	connectedWork: `${tool.name} collections`,
 	reviewScope: "Outline documents must be in selected collections.",
 	answerContext: "It can also use documents from selected Outline collections.",
 } satisfies Guidance;

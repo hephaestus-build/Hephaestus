@@ -196,8 +196,8 @@ public class PracticesPersonDataCatalog
      * Whether the workspace in {@code column} is one where the person was active. {@link PersonBindings} binds the
      * workspaces of their memberships, also those they left, and of the items of their sources. The rest comes from
      * this module's tables: a result or feedback with them as its developer, a review item or migrated result of a job
-     * derived from their evidence, and a copy record that names them. A result of migrated history has no copy
-     * record, so an erasure clears it in each of these workspaces.
+     * derived from their evidence, and a copy record that names them. The copy record of a result of migrated
+     * history can be missing or incomplete, so an erasure clears it in each of these workspaces.
      */
     private static String activeWorkspace(String column) {
         return "(" + column + "=ANY(:activeWorkspaces) OR " + column + " IN("
@@ -664,8 +664,9 @@ public class PracticesPersonDataCatalog
                                 return selection.rows().size();
                             }
                         },
-                        // A result of migrated history has no copy record, so nothing tells whose words it
-                        // holds. In each workspace where the person was active, its text goes and its facts stay:
+                        // The copy record of a result of migrated history can be missing or incomplete, so it cannot
+                        // tell whose words the result holds. In each workspace where the person was active, its text
+                        // goes and its facts stay:
                         // practice and version, item with its kind and revision, who it is about, outcome, the
                         // severity of each problem, and the date.
                         // The text of its sightings, quotes and marks goes in the same transaction. The rows that the

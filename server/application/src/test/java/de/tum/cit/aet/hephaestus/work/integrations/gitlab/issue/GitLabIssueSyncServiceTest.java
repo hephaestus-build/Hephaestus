@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabSyncProperties;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabGraphQlResponseHandler;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabItemWrite;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabListReader;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabSyncConstants;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issuecomment.GitLabNoteSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.milestone.dto.GitLabMilestoneDTO;
@@ -54,6 +55,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
@@ -105,7 +107,11 @@ class GitLabIssueSyncServiceTest extends BaseUnitTest {
                 noteSyncService,
                 new GitLabSyncProperties(Duration.ofSeconds(30), Duration.ofSeconds(60), Duration.ZERO),
                 projectAdmission,
-                progress);
+                progress,
+                new GitLabListReader(
+                        graphQlClientProvider,
+                        new GitLabGraphQlResponseHandler(new SimpleMeterRegistry()),
+                        new GitLabSyncProperties(Duration.ofSeconds(30), Duration.ofSeconds(60), Duration.ZERO)));
         when(graphQlClientProvider.forScope(eq(SCOPE_ID), any())).thenReturn(client);
         when(graphQlClientProvider.getRateLimitRemaining(SCOPE_ID)).thenReturn(100);
         when(client.documentName(anyString())).thenReturn(requestSpec);
@@ -487,6 +493,115 @@ class GitLabIssueSyncServiceTest extends BaseUnitTest {
                         null,
                         null,
                         null));
+    }
+
+    @ParameterizedTest(name = "{0}: {2}")
+    @CsvSource({
+        "labels, GetIssueLabels, fails",
+        "labels, GetIssueLabels, refused",
+        "labels, GetIssueLabels, circle",
+        "labels, GetIssueLabels, other issue",
+        "assignees, GetIssueAssignees, fails",
+        "assignees, GetIssueAssignees, refused",
+        "assignees, GetIssueAssignees, circle",
+        "assignees, GetIssueAssignees, other issue"
+    })
+    void shouldLeaveTheStoredListWhenALaterPageOfItCannotBeRead(String list, String document, String laterPage) {
+        scriptedResponses.add(issuePage(list, listPage(list, 1, "a")));
+        scriptedResponses.add(followUp(document, list, 3003, listPage(list, 2, "b")));
+        switch (laterPage) {
+            case "fails" -> {
+                // The script ends here, so the next page has no answer.
+            }
+            case "refused" ->
+                scriptedResponses.add(GraphQlResponses.of(
+                        nullable("project", null), List.of(GraphQlResponses.error("Not found", "project"))));
+            case "circle" -> {
+                // GitLab leads back to the page before the last one.
+                scriptedResponses.add(followUp(document, list, 3003, listPage(list, 3, "a")));
+                scriptedResponses.add(followUp(document, list, 3003, listPage(list, 2, null)));
+            }
+            default -> scriptedResponses.add(followUp(document, list, 4004, listPage(list, 9, null)));
+        }
+
+        var issue = syncedIssue();
+
+        assertThat(issue.globalId()).isEqualTo("gid://gitlab/Issue/3003");
+        assertThat(list.equals("labels") ? issue.syncLabels() : issue.syncAssignees())
+                .isNull();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"labels, GetIssueLabels", "assignees, GetIssueAssignees"})
+    void shouldHandOnTheWholeListWhenTheLaterPagesReachItsEnd(String list, String document) {
+        scriptedResponses.add(issuePage(list, listPage(list, 1, "a")));
+        scriptedResponses.add(followUp(document, list, 3003, listPage(list, 2, "b")));
+        scriptedResponses.add(followUp(document, list, 3003, listPage(list, 3, null)));
+
+        var issue = syncedIssue();
+
+        assertThat(list.equals("labels") ? issue.syncLabels() : issue.syncAssignees())
+                .hasSize(3);
+        verify(requestSpec).variable("after", "a");
+        verify(requestSpec).variable("after", "b");
+    }
+
+    private GitLabIssueProcessor.SyncIssueData syncedIssue() {
+        when(issueProcessor.processFromSync(any(), any())).thenReturn(new GitLabItemWrite.Stored<>(new Issue()));
+        assertThat(service.syncIssues(SCOPE_ID, repository(), null)).isEqualTo(SyncResult.completed(1));
+        ArgumentCaptor<GitLabIssueProcessor.SyncIssueData> synced =
+                ArgumentCaptor.forClass(GitLabIssueProcessor.SyncIssueData.class);
+        verify(issueProcessor).processFromSync(synced.capture(), any());
+        return synced.getValue();
+    }
+
+    /** A page of {@code list} with one of its three entries. The next page starts at {@code endCursor}, if any. */
+    private static Map<String, Object> listPage(String list, int id, @Nullable String endCursor) {
+        Map<String, Object> entry = list.equals("labels")
+                ? Map.of("id", "gid://gitlab/ProjectLabel/" + id, "title", "label-" + id, "color", "#ffffff")
+                : Map.of("id", "gid://gitlab/User/" + id, "username", "user" + id);
+        Map<String, @Nullable Object> pageInfo = nullable("endCursor", endCursor);
+        pageInfo.put("hasNextPage", endCursor != null);
+        return Map.of("count", 3, "pageInfo", pageInfo, "nodes", List.of(entry));
+    }
+
+    private static ClientGraphQlResponse issuePage(String list, Map<String, Object> firstPage) {
+        return issues(
+                "GetProjectIssues",
+                Map.of(
+                        "id",
+                        "gid://gitlab/Issue/3003",
+                        "iid",
+                        "3",
+                        "title",
+                        "Issue #3",
+                        "state",
+                        "opened",
+                        list,
+                        firstPage));
+    }
+
+    private static ClientGraphQlResponse followUp(String document, String list, long issue, Map<String, Object> page) {
+        return issues(document, Map.of("id", "gid://gitlab/Issue/" + issue, list, page));
+    }
+
+    private static ClientGraphQlResponse issues(String document, Map<String, Object> node) {
+        assertVendorCouldReturn(GITLAB, document, "project.issues.nodes", List.of(node));
+        return GraphQlResponses.of(
+                Map.of(
+                        "project",
+                        Map.of(
+                                "id",
+                                "gid://gitlab/Project/7",
+                                "issues",
+                                Map.of("nodes", List.of(node), "pageInfo", Map.of("hasNextPage", false)))),
+                List.of());
+    }
+
+    private static Map<String, @Nullable Object> nullable(String key, @Nullable Object value) {
+        Map<String, @Nullable Object> map = new HashMap<>();
+        map.put(key, value);
+        return map;
     }
 
     private void assertConcurrentWriteStayedLocal() {

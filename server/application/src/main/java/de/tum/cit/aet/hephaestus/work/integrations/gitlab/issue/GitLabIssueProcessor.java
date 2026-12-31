@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabItemIdent
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabItemWrite;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabSyncConstants;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabUserLookup;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.SyncLabelData;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.dto.GitLabWebhookLabel;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.dto.GitLabIssueEventDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.milestone.GitLabMilestoneProcessor;
@@ -33,7 +34,6 @@ import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventIdentity;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventPayload;
 import de.tum.cit.aet.hephaestus.work.sync.ProviderStateVersion;
 import java.time.Instant;
-import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
@@ -169,7 +169,7 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
         ScmEventPayload.@Nullable IssueData previous = stored == null ? null : ScmEventPayload.IssueData.from(stored);
 
         User author = findAuthor(attrs.authorId(), event.user(), Objects.requireNonNull(context.providerId()));
-        Long milestoneId = resolveWebhookMilestoneId(attrs.milestoneId(), Objects.requireNonNull(context.repository()));
+        Long milestoneId = milestones.storedId(attrs.milestoneId(), Objects.requireNonNull(context.repository()));
         Issue.State issueState = convertState(attrs.state());
         // Webhook and sync must resolve both version inputs identically.
         // Otherwise an unchanged issue appears edited.
@@ -291,25 +291,6 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
     }
 
     /**
-     * Label data extracted from GraphQL response for sync processing.
-     */
-    public record SyncLabelData(
-            @Nullable String globalId,
-            @Nullable String title,
-            @Nullable String color) {}
-
-    /**
-     * Assignee data extracted from GraphQL response for sync processing.
-     */
-    public record SyncAssigneeData(
-            @Nullable String globalId,
-            @Nullable String username,
-            @Nullable String name,
-            @Nullable String avatarUrl,
-            @Nullable String webUrl,
-            @Nullable Boolean bot) {}
-
-    /**
      * All data needed to sync a single GitLab issue from GraphQL.
      */
     public record SyncIssueData(
@@ -331,7 +312,7 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
             @Nullable Boolean authorBot,
             @Nullable Integer commentsCount,
             @Nullable List<SyncLabelData> syncLabels,
-            @Nullable List<SyncAssigneeData> syncAssignees,
+            @Nullable List<GitLabUserLookup> syncAssignees,
             @Nullable GitLabMilestoneDTO milestone,
             @Nullable String typeName,
             @Nullable String closedAsDuplicateOfGid) {}
@@ -602,17 +583,6 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
     }
 
     @Nullable
-    private Long resolveWebhookMilestoneId(@Nullable Long gitlabMilestoneId, Repository repository) {
-        if (gitlabMilestoneId == null) {
-            return null;
-        }
-        return milestones
-                .findByGitLabId(gitlabMilestoneId, repository)
-                .map(Milestone::getId)
-                .orElse(null);
-    }
-
-    @Nullable
     private Issue upsertIssue(
             Long rawId,
             Integer iid,
@@ -703,31 +673,6 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
     }
 
     /**
-     * Updates labels from GraphQL sync data within the current transaction.
-     */
-    private boolean updateSyncLabels(
-            @Nullable List<SyncLabelData> syncLabels, Collection<Label> currentLabels, Repository repository) {
-        if (syncLabels == null) {
-            return false;
-        }
-
-        Set<Label> newLabels = new HashSet<>();
-        for (SyncLabelData data : syncLabels) {
-            Label label = findOrCreateLabel(data.title(), data.color(), repository);
-            if (label != null) {
-                newLabels.add(label);
-            }
-        }
-
-        if (!new HashSet<>(currentLabels).equals(newLabels)) {
-            currentLabels.clear();
-            currentLabels.addAll(newLabels);
-            return true;
-        }
-        return false;
-    }
-
-    /**
      * Maps a GitLab issue state + duplicate marker ({@code closedAsDuplicateOf} in GraphQL,
      * {@code duplicated_to_id} in webhooks) to the denormalized {@code issue.state_reason} column.
      * <p>
@@ -792,34 +737,5 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
             }
         }
         return sb.toString();
-    }
-
-    /**
-     * Updates assignees from GraphQL sync data within the current transaction.
-     */
-    private boolean updateSyncAssignees(
-            @Nullable List<SyncAssigneeData> syncAssignees, Set<User> currentAssignees, Long providerId) {
-        if (syncAssignees == null) {
-            return false;
-        }
-
-        Set<User> newAssignees = new HashSet<>();
-        for (SyncAssigneeData data : syncAssignees) {
-            GitLabUserLookup lookup = GitLabUserLookup.of(
-                    data.globalId(), data.username(), data.name(), data.avatarUrl(), data.webUrl(), data.bot());
-            // An erased person is assigned to nothing again (#6188).
-            if (isErased(lookup, providerId)) continue;
-            User user = findOrCreateUser(lookup, providerId);
-            if (user != null) {
-                newAssignees.add(user);
-            }
-        }
-
-        if (!currentAssignees.equals(newAssignees)) {
-            currentAssignees.clear();
-            currentAssignees.addAll(newAssignees);
-            return true;
-        }
-        return false;
     }
 }

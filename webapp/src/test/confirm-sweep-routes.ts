@@ -175,10 +175,6 @@ export const WORKSPACE_ADMIN_ROUTES = {
 		heading: "Final project plan",
 		parts: 3,
 	},
-	"/_authenticated/w/$workspaceSlug/admin/teams": {
-		url: "/w/acme/admin/teams",
-		heading: "People",
-	},
 	"/_authenticated/w/$workspaceSlug/admin/usage": {
 		url: "/w/acme/admin/usage",
 		heading: "AI models",

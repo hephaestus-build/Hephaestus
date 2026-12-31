@@ -32,8 +32,8 @@ import org.springframework.stereotype.Component;
 /**
  * Steps 1 to 3 of an item's readiness edge: of the practices that an event review's occasions select, those that the
  * review measures now, given the item's earlier reviews and the currentness of its newest results. A review with an
- * active or unsettled job is still in progress ({@code REVIEW_IN_PROGRESS}): it holds the edge for the practices that
- * it measures, and it does not close until that job settles.
+ * open run is still in progress ({@code REVIEW_IN_PROGRESS}): it holds the edge for the practices that
+ * it measures, and it does not close until that run ends.
  */
 @Component
 @ConditionalOnServerRole
@@ -68,7 +68,7 @@ class ReviewReadinessEdge {
      * Of the practices the occasions select, those to measure now. Occasions that all continue leave out a practice in
      * feedback mode Off that reviews at a milestone: it waits for that milestone and never follows a newer head. One
      * that this version still owes, such as for its checks or a spent deadline, finishes here. A practice that an
-     * earlier review of the item still measures (queued, or running with an unsettled job) holds the whole window until
+     * earlier review of the item still measures (queued, or running with an open run) holds the whole window until
      * that review ends, so its occasions are never lost. An event review that never started holds a window of
      * occasions that join it whatever it lists. The window's edge has already replaced it if its sources moved
      * ({@link ReviewOccasionWorker}), so one that still holds measures current sources, and its claim replaces it if
@@ -91,8 +91,8 @@ class ReviewReadinessEdge {
         }
         var selected = gated.stream().filter(p -> !waiting.contains(p.id())).toList();
         var selectedIds = selected.stream().map(PracticeFacts::id).collect(Collectors.toSet());
-        // Starting a review commits before its job is enqueued, so a running review with no job yet still measures.
-        // One that never got a job stops holding the window one cap after it started.
+        // Starting a review commits before its run is queued, so a running review with no run yet still measures.
+        // One that never got a run stops holding the window one cap after it started.
         Instant enqueuedBy = clock.instant().minus(windows.quietWindowCap(kind));
         // An event review that never started holds a window whatever it lists: the edge replaced it already if its
         // sources moved, and otherwise its claim replaces it once they move. Only an occasion that joins a window can
@@ -106,7 +106,7 @@ class ReviewReadinessEdge {
                                 && listed.getOrigin().equals(ReviewOrigin.EVENT.name()))
                         || (selectedIds.contains(listed.getPracticeId())
                                 && (listed.getStatus().equals(ReviewStatus.QUEUED.name())
-                                        || hasUnsettledInvocation(workspaceId, listed.getReviewId())
+                                        || hasOpenRun(workspaceId, listed.getReviewId())
                                         || listed.getStartedAt() == null
                                         || listed.getStartedAt().isAfter(enqueuedBy))));
         if (measured)
@@ -142,8 +142,7 @@ class ReviewReadinessEdge {
         return pending;
     }
 
-    boolean hasUnsettledInvocation(long workspaceId, UUID reviewId) {
-        return !runtime.activeJobIds(workspaceId, reviewId).isEmpty()
-                || !runtime.unsettledJobIds(workspaceId, reviewId).isEmpty();
+    boolean hasOpenRun(long workspaceId, UUID reviewId) {
+        return !runtime.activeJobIds(workspaceId, reviewId).isEmpty();
     }
 }

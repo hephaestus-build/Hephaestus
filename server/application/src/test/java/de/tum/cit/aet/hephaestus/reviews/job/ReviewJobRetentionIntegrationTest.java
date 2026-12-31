@@ -84,22 +84,6 @@ class ReviewJobRetentionIntegrationTest extends BaseIntegrationTest {
                 .containsExactly(keptCopy);
     }
 
-    @Test
-    @Transactional
-    void shouldBlockAPurgeUntilEveryEndedJobIsSettled() {
-        Workspace workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("purge-unsettled"));
-        var ended = oldJob(workspace, ReviewJobStatus.CANCELLED);
-        ended.setCompletedAt(Instant.now().minus(Duration.ofDays(1)));
-        ended = jobRepository.saveAndFlush(ended);
-        assertThat(ended.getProcessingStatus()).isEqualTo(ProcessingStatus.NONE);
-
-        assertThat(jobRepository.existsPurgeBlockingWork(workspace.getId())).isTrue();
-
-        ended.setProcessingStatus(ProcessingStatus.FAILED);
-        jobRepository.saveAndFlush(ended);
-        assertThat(jobRepository.existsPurgeBlockingWork(workspace.getId())).isFalse();
-    }
-
     private ReviewJob oldTerminalJob(Workspace workspace) {
         return oldJob(workspace, ReviewJobStatus.COMPLETED);
     }

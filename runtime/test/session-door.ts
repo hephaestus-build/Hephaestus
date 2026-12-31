@@ -433,7 +433,7 @@ console.log("ok a stopped answer holds up nothing");
 	} while (cursor !== undefined);
 	assert.match(exported, /And now\?/u);
 	assert.doesNotMatch(exported, /payment:|pending:|call:/u);
-	world.holds(["And now?"]);
+	await world.holds(["And now?"]);
 	await accepted(control("erase"));
 	assert.deepEqual(await world.say("7", "Again"), gone);
 	await world.forgets(["And now?"]);

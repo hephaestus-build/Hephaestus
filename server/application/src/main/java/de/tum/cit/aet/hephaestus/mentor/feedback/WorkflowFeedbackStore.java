@@ -17,7 +17,6 @@ import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultAccepted;
 import de.tum.cit.aet.hephaestus.reviews.spi.Results;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
@@ -38,7 +37,6 @@ import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.json.JsonMapper;
@@ -65,35 +63,6 @@ public class WorkflowFeedbackStore {
 
     /** Records the feedback, its sources and its delivery work in the caller's transaction. */
     public void write(long workspaceId, UUID reviewId, List<FeedbackDraft> drafts) {
-        store(workspaceId, reviewId, drafts, false);
-    }
-
-    /** The caller holds the audience and the accepted result through this write and its Delivery actions. */
-    @Transactional(propagation = Propagation.MANDATORY)
-    public void accepted(ResultAccepted event, String page) {
-        long workspace = event.workspaceId();
-        long account = event.accountId();
-        var review = event.reviewId();
-        var basis = List.of(new FeedbackBasisInput(event.resultId(), null, 0));
-        var draft = new FeedbackDraft(
-                FeedbackIds.practicePage(workspace, review, account, event.resultId()),
-                workspace,
-                review,
-                null,
-                account,
-                FeedbackDestination.PRACTICE_PAGE,
-                FeedbackState.READY,
-                null,
-                page,
-                basis,
-                List.of(),
-                Map.of(),
-                null,
-                null);
-        store(workspace, review, List.of(draft), true);
-    }
-
-    private void store(long workspaceId, UUID reviewId, List<FeedbackDraft> drafts, boolean accepted) {
         if (workspaceId <= 0
                 || drafts.stream()
                         .anyMatch(draft -> draft.workspaceId() != workspaceId
@@ -104,8 +73,7 @@ public class WorkflowFeedbackStore {
         var review = reviews.lockByIdAndWorkspaceId(reviewId, workspaceId)
                 .orElseThrow(() -> new EntityNotFoundException("Review", reviewId.toString()));
         if (review.getKind() != ReviewKind.ITEM) throw conflict("A trial cannot prepare developer feedback.");
-        if (!accepted
-                && review.getStatus() != ReviewStatus.RUNNING
+        if (review.getStatus() != ReviewStatus.RUNNING
                 && drafts.stream()
                         .anyMatch(draft -> feedback.findByIdAndWorkspaceId(draft.id(), workspaceId)
                                 .isEmpty())) throw conflict("This review is no longer running.");

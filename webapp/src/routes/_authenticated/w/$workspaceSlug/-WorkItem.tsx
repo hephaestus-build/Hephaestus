@@ -16,16 +16,18 @@ import { Collapsible, CollapsibleContent, CollapsibleSummary } from "@/component
 import { useConversationAnswers } from "@/hooks/use-conversation-in-navigation";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
 import { additionalEvidence, CitationEvidence } from "@/integrations/citations/CitationEvidence";
+import type { Artwork, OwnItem } from "@/integrations/define-integration";
 import { type Arrival, AskAboutPart } from "@/integrations/items/ArrivalTarget";
 import { partLabel } from "@/integrations/items/item-part";
 import { refKey, refText } from "@/integrations/items/ladder";
 import { LevelLoading } from "@/integrations/levels/LevelStates";
-import { useArtwork } from "@/integrations/registry";
+import { typeOfReference, useArtwork } from "@/integrations/registry";
 import { isAvailableReference, isVisibleReference } from "@/lib/item-reference";
 import { entryLabel } from "@/lib/navigation-labels";
 import { panelState } from "@/lib/panel-state";
 import { hasText } from "@/lib/text";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
+import { isOwnItem, useOpenedItem } from "./-opened-item";
 import { PersonalFeedback } from "./-PersonalFeedback";
 
 /** Only an admin can open the review history. */
@@ -41,9 +43,19 @@ const relationLabels = new Map([
 	["CLOSED_BY", "Closed by"],
 ]);
 
+/** A tool with its own read brings its content. Another tool draws it from the shared answer. */
+function contentOf(
+	opened: GetWorkItemResponse | OwnItem,
+	artwork: Artwork | undefined,
+	level: 2 | 3,
+) {
+	return isOwnItem(opened) ? opened.detail(level) : artwork?.workDetail?.(opened, level);
+}
+
 export function WorkItem({
 	workspaceSlug,
 	itemId,
+	type,
 	panel = false,
 	part,
 	at,
@@ -51,6 +63,8 @@ export function WorkItem({
 }: {
 	workspaceSlug: string;
 	itemId: string;
+	/** The type of the item as the tools name it, where the address has it. It names the tool that reads the item. */
+	type?: string;
 	panel?: boolean;
 	part?: string;
 	at?: Arrival;
@@ -63,11 +77,9 @@ export function WorkItem({
 	const selected = part ?? target.part;
 	const feedback = hash === "feedback";
 	const { chromeWorkspace, isAdmin, error } = useWorkspaceAccess();
-	const options = getWorkItemOptions({ path: { workspaceSlug, itemId } });
-	// Each visit checks access to the discussion and the reader’s own review again.
-	const query = useQuery({ ...options, staleTime: 0, gcTime: 0 });
-	useQueryReadRefusal(options.queryKey, query.isError, query.error);
+	const query = useOpenedItem(workspaceSlug, itemId, type);
 	const artwork = useArtwork(query.data?.item.reference.origin.provider);
+	const requestReview = query.data?.actions?.find(({ kind }) => kind === "REQUEST_REVIEW");
 	const {
 		name: workName,
 		partIn,
@@ -137,16 +149,18 @@ export function WorkItem({
 			? { ...peer.reference, state: { code: work.state, name: signal.label } }
 			: peer.reference;
 	}
-	const pageLink = (id: string) => <WorkLink workspaceSlug={workspaceSlug} itemId={id} />;
-	const state = panelState(query, (detail): WorkItemState => {
+	const pageLink = (id: string, itemType?: string) => (
+		<WorkLink workspaceSlug={workspaceSlug} itemId={id} itemType={itemType} />
+	);
+	const state = panelState(query, (opened): WorkItemState => {
 		// A timeline actor or linked issue can keep an earlier detail in the cache.
 		if (!query.isFetchedAfterMount) {
 			return { status: "loading" };
 		}
-		const { item, asOf, revision, relations, outcome, discussion, history, omitted, results } =
-			detail;
+		const { item, asOf, revision, relations, outcome, history, omitted, results } = opened;
+		const discussion = isOwnItem(opened) ? undefined : opened.discussion;
 		const native = isAvailableReference(item.reference)
-			? artwork?.workDetail?.(detail, panel ? 3 : 2)
+			? contentOf(opened, artwork, panel ? 3 : 2)
 			: undefined;
 		const ref = native?.work?.reference;
 		const matches =
@@ -184,7 +198,11 @@ export function WorkItem({
 						</h2>
 						<CollapsibleContent>
 							<Suspense fallback={<LevelLoading label="Loading reviews…" />}>
-								<WorkReviewRead workspaceSlug={workspaceSlug} itemId={itemId} />
+								<WorkReviewRead
+									workspaceSlug={workspaceSlug}
+									itemId={itemId}
+									requestReview={requestReview}
+								/>
 							</Suspense>
 						</CollapsibleContent>
 					</Collapsible>
@@ -254,7 +272,13 @@ export function WorkItem({
 				}
 				const label = relationLabels.get(kind);
 				return label !== undefined && isVisibleReference(peer.reference)
-					? [{ label, reference: linkedReference(peer), link: pageLink(peer.id) }]
+					? [
+							{
+								label,
+								reference: linkedReference(peer),
+								link: pageLink(peer.id, typeOfReference(peer.reference)),
+							},
+						]
 					: [];
 			}),
 		};
@@ -272,6 +296,7 @@ export function WorkItem({
 						<WorkLink
 							workspaceSlug={workspaceSlug}
 							itemId={itemId}
+							itemType={type}
 							hash={encodeURI(anchor).replaceAll("#", "%23")}
 						/>
 					))
@@ -290,6 +315,7 @@ export function WorkItem({
 													}
 												: {
 														path: `/w/${encodeURIComponent(workspaceSlug)}/work/items/${encodeURIComponent(itemId)}`,
+														search: type === undefined ? undefined : { type },
 														name: state.status === "ready" ? state.reference.noun.one : "item",
 													}
 										}
@@ -376,7 +402,10 @@ function ObservationEvidence({
 }
 
 /** How a question names the open work. A part that the tool does not find here is not named. */
-function subjectIn(detail: GetWorkItemResponse | undefined, selected: string | undefined) {
+function subjectIn(
+	detail: GetWorkItemResponse | OwnItem | undefined,
+	selected: string | undefined,
+) {
 	const reference = detail?.item.reference;
 	if (!detail || !isAvailableReference(reference)) {
 		return {};

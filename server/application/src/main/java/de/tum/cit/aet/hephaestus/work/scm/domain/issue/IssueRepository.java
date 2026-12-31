@@ -121,6 +121,25 @@ public interface IssueRepository extends JpaRepository<Issue, Long> {
     Optional<Issue> findByRepositoryIdAndNumber(@Param("repositoryId") long repositoryId, @Param("number") int number);
 
     /**
+     * The live issues of a repository with these numbers.
+     *
+     * @param changes whether a pull request with such a number is also an answer, as where both share one sequence
+     */
+    @WorkspaceAgnostic("The reader holds the change of its workspace that names these numbers, and checks each answer")
+    @Query("""
+        SELECT i
+        FROM Issue i
+        LEFT JOIN FETCH i.author
+        LEFT JOIN FETCH i.labels
+        WHERE i.repository.id = :repositoryId AND i.number IN :numbers AND i.retired = false AND i.deletedAt IS NULL
+          AND (:changes = true OR TYPE(i) = Issue)
+        """)
+    List<Issue> findAllByRepositoryIdAndNumberIn(
+            @Param("repositoryId") long repositoryId,
+            @Param("numbers") Collection<Integer> numbers,
+            @Param("changes") boolean changes);
+
+    /**
      * Locks the issue without loading it, so a compare with its stored state and the write after it are atomic. The
      * caller then reads it through {@link #findByRepositoryIdAndNumber}, which fetches what the compare needs.
      */

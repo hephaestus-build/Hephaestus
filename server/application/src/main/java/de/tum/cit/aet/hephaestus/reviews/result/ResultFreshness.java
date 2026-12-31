@@ -352,9 +352,9 @@ public class ResultFreshness implements FreshnessRead {
         return Freshness.compared(compare(captured, current), capturedAt);
     }
 
-    /** When the capture read its sources, as its readiness decision recorded it. */
+    /** When the review read the sources that a result is compared with. */
     static @Nullable Instant decidedAt(JsonNode decision) {
-        var value = decision.path("decidedAt");
+        var value = decision.path(ReviewCaptureDecision.DECIDED_AT);
         if (!value.isString()) return null;
         try {
             return Instant.parse(value.asString());

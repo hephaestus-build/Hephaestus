@@ -50,7 +50,6 @@ public class CalibrationController {
     private final TestCaseOperations testCases;
 
     @GetMapping("/workflows")
-    @RateLimitExempt(reason = STARTS_NO_MODEL)
     @AuditExempt(reason = "Private calibration work changes no workspace settings")
     @Operation(operationId = "listWorkflows", summary = "List workflows in this workspace")
     public List<CalibrationDTO.WorkflowSummaryDTO> listWorkflows(WorkspaceContext workspace) {
@@ -99,7 +98,6 @@ public class CalibrationController {
     }
 
     @GetMapping("/test-cases")
-    @RateLimitExempt(reason = STARTS_NO_MODEL)
     @Operation(operationId = "listTestCases", summary = "List the test cases of this workspace that you may open")
     public CursorPageDTO<CalibrationDTO.TestCaseDTO> listTestCases(
             WorkspaceContext workspace,

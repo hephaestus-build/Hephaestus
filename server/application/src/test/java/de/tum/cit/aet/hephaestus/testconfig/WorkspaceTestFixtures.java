@@ -102,6 +102,7 @@ public final class WorkspaceTestFixtures {
         long connectionId = connectionRepository.save(connection).getId();
         if (workspace.getAccountType() == AccountType.ORG) {
             workspace.setMembershipConnectionId(connectionId);
+            workspace.letMembersJoinFrom(connectionId, true);
             if (!TransactionSynchronizationManager.isActualTransactionActive()) {
                 designate(workspace, connectionId);
             }
@@ -151,6 +152,7 @@ public final class WorkspaceTestFixtures {
         long connectionId = connectionRepository.save(connection).getId();
         if (workspace.getAccountType() == AccountType.ORG) {
             workspace.setMembershipConnectionId(connectionId);
+            workspace.letMembersJoinFrom(connectionId, true);
             if (!TransactionSynchronizationManager.isActualTransactionActive()) {
                 designate(workspace, connectionId);
             }
@@ -303,8 +305,13 @@ public final class WorkspaceTestFixtures {
 
     private static void designate(Workspace workspace, long connectionId) {
         workspace.setMembershipConnectionId(connectionId);
+        workspace.letMembersJoinFrom(connectionId, true);
         PostgreSQLTestContainer.ownerJdbc()
-                .update("UPDATE workspace SET membership_connection_id=? WHERE id=?", connectionId, workspace.getId());
+                .update(
+                        "UPDATE workspace SET membership_connection_id=?, member_connection_ids=ARRAY[?::bigint] WHERE id=?",
+                        connectionId,
+                        connectionId,
+                        workspace.getId());
     }
 
     /** Retained monitors in a fixture that exercises no live connection still need an owner. */

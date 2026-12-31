@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabUserLookup;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -18,9 +19,8 @@ import reactor.core.publisher.Mono;
 
 class GitLabApprovalClientTest extends BaseUnitTest {
     private static final Instant APPROVED_AT = Instant.parse("2026-10-01T14:11:19.087Z");
-    private static final List<GitLabMergeRequestProcessor.SyncUserData> APPROVERS =
-            List.of(new GitLabMergeRequestProcessor.SyncUserData(
-                    "gid://gitlab/User/90393", "tutor", null, null, null, null, true));
+    private static final List<GitLabUserLookup> APPROVERS =
+            List.of(new GitLabUserLookup("gid://gitlab/User/90393", "tutor", null, null, null, null, true));
 
     @Test
     void shouldDecodeTheNativeStandingRowDateThroughTheAuthenticatedProjectRoute() {

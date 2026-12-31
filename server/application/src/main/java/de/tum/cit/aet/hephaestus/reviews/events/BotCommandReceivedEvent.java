@@ -32,4 +32,10 @@ public record BotCommandReceivedEvent(
         long providerId,
         long authorNativeId,
         long commentId,
-        @ContentFree @Nullable String replyAddress) {}
+        @ContentFree @Nullable String replyAddress) {
+    /** The same comment on another import of the same work. */
+    public BotCommandReceivedEvent onItem(long other) {
+        return new BotCommandReceivedEvent(
+                kind, workspaceId, other, providerId, authorNativeId, commentId, replyAddress);
+    }
+}

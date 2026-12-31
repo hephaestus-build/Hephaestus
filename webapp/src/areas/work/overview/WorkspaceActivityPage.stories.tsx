@@ -20,6 +20,7 @@ import {
 	TEAMS,
 	WORKSPACE_WORK_LOG,
 } from "@/stories/activity-story-data";
+import { trendBlocks } from "@/stories/charts";
 import { withStandardPage } from "@/stories/decorators";
 import { merge, pull } from "@/stories/integrations/examples";
 import { settledPopup } from "@/stories/overlay";
@@ -38,6 +39,7 @@ import {
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { StatefulPatch } from "@/stories/stateful";
 import { daysBefore, hoursBefore } from "@/stories/story-clock";
+import { tableExample } from "@/stories/work-groups";
 import { overviewWorld, worldOverview } from "@/stories/world-overview";
 
 import { ActivityProvider } from "@/areas/work/activity/activity-grammar";
@@ -110,17 +112,7 @@ const meta = preview.meta({
 	args: {
 		headingId: "workspace-activity-heading",
 		view: "overview",
-		groupings: [
-			{
-				key: "person",
-				label: "Person",
-				link: <DetailStackLink entry={{ kind: "list", id: "person" }} />,
-			},
-		],
-		rowPersonLink: (row) => (
-			<DetailStackLink entry={{ kind: "person", id: row.account.person.login }} />
-		),
-		rowItemLink: (id) => <DetailStackLink entry={{ kind: "item", id }} />,
+		table: tableExample,
 		period: { kind: "preset", preset: "90d" },
 		onPeriodChange: fn(),
 		team: undefined,
@@ -133,7 +125,7 @@ const meta = preview.meta({
 		overview: overviewOf({
 			people: NORMAL_PEOPLE,
 			summary: CHAT_SUMMARY,
-			year: CHAT_YEAR,
+			years: CHAT_YEAR,
 		}),
 		listLink: (query) => <DetailStackLink entry={{ kind: "list", id: query }} />,
 		personLink: (key) => <DetailStackLink entry={{ kind: "person", id: key }} />,
@@ -156,8 +148,7 @@ const meta = preview.meta({
 		toolFilter: { control: false },
 		overview: { control: false },
 		listLink: { control: false },
-		rowPersonLink: { control: false },
-		rowItemLink: { control: false },
+		table: { control: false },
 		personLink: { control: false },
 		placeLink: { control: false },
 		itemLink: { control: false },
@@ -237,8 +228,8 @@ const FIVE_TOOLS = {
 
 /**
  * The page from top to bottom in a workspace with all five tools: the filters and the period, one
- * card per tool in the order of the registry, then one table of the people with their latest
- * work. Automation is a count under the table. The other charts stay closed.
+ * card per tool in the order of the registry, then its work in groups. The other charts stay
+ * closed.
  */
 export const Default = meta.story({
 	args: FIVE_TOOLS,
@@ -251,13 +242,10 @@ export const Default = meta.story({
 		const cards = toolCardNames(canvasElement);
 		await expect(cards.length).toBeGreaterThan(3);
 		await expect(cards).toEqual(TOOL_NAMES.filter((name) => cards.includes(name)));
-		const people = canvas.getByRole("table", { name: "Work" });
-		await expect(within(people).getByText("Bob Brenner")).toBeVisible();
-		await expect(within(people).queryByText("dependabot[bot]")).toBeNull();
-		await expect(canvas.getByText("Automation · 2")).toBeVisible();
-		// The people stand under the overview, and the trends open with the other charts.
+		const table = canvas.getByRole("table", { name: "Work" });
+		// The table stands under the overview, and the trends open with the other charts.
 		await expect(
-			canvas.getByRole("heading", { name: "Overview" }).compareDocumentPosition(people),
+			canvas.getByRole("heading", { name: "Overview" }).compareDocumentPosition(table),
 		).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
 		await expect(canvas.queryByRole("heading", { name: "Trends" })).toBeNull();
 		await expect(canvas.getByRole("button", { name: "Show all charts" })).toBeVisible();
@@ -266,18 +254,20 @@ export const Default = meta.story({
 
 /**
  * The same page with every chart open. The trends of each code tool stand under the name of that
- * tool, in its own words.
+ * tool. The cards and "Activity" count the requests, so the trends have no block of them.
  */
 export const AllCharts = meta.story({
 	args: FIVE_TOOLS,
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Show all charts" }));
 		const trends = within(await canvas.findByRole("region", { name: "Trends" }));
-		const first = within(trends.getByRole("region", { name: "GitHub" }));
-		await expect(first.getAllByText("Pull requests").length).toBeGreaterThan(0);
-		const second = within(trends.getByRole("region", { name: "GitLab" }));
-		await expect(second.getAllByText("Merge requests").length).toBeGreaterThan(0);
-		await expect(second.queryByText("Pull requests")).toBeNull();
+		for (const tool of ["GitHub", "GitLab"]) {
+			await expect(trendBlocks(trends.getByRole("region", { name: tool }))).toEqual([
+				"Reviews",
+				"Comments",
+				"Issues",
+			]);
+		}
 		const activity = within(canvas.getByRole("table", { name: "Activity" }));
 		await expect(activity.getByRole("columnheader", { name: "Last 30 days" })).toBeVisible();
 		await expect(activity.getByRole("columnheader", { name: "Previous 30 days" })).toBeVisible();
@@ -313,9 +303,9 @@ export const OneToolAllCharts = meta.story({
 	args: OneTool.input.args,
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Show all charts" }));
-		const trends = within(await canvas.findByRole("region", { name: "Trends" }));
-		await expect(trends.getByText(TOOL_NAMES[0] ?? "")).toBeVisible();
-		await expect(trends.getAllByText("Pull requests").length).toBeGreaterThan(0);
+		const trends = await canvas.findByRole("region", { name: "Trends" });
+		await expect(within(trends).getByText(TOOL_NAMES[0] ?? "")).toBeVisible();
+		await expect(trendBlocks(trends)).toEqual(["Reviews", "Comments", "Issues"]);
 	},
 });
 
@@ -420,7 +410,7 @@ export const Failed = meta.story({
 	},
 	play: async ({ canvas, userEvent }) => {
 		const alert = canvas.getByRole("alert");
-		await expect(alert).toHaveTextContent("We could not load work");
+		await expect(alert).toHaveTextContent("We could not load trends");
 		await userEvent.click(within(alert).getByRole("button", { name: "Retry" }));
 		await expect(retry).toHaveBeenCalledOnce();
 		await expect(canvas.queryByRole("heading", { name: "Trends" })).toBeNull();
@@ -493,7 +483,7 @@ export const WithoutCode = meta.story({
 	args: {
 		itemsOnly: true,
 		people: { status: "loading" },
-		overview: overviewOf({ summary: NO_CODE_SUMMARY, year: NO_CODE_YEAR }),
+		overview: overviewOf({ summary: NO_CODE_SUMMARY, years: NO_CODE_YEAR }),
 		facets: { teams: TEAMS, repositories: [] },
 		toolFilter: <ActivityToolFilter choices={noCodeSources} onChange={fn()} />,
 	},

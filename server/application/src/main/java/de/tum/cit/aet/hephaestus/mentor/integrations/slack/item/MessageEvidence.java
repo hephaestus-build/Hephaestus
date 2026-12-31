@@ -84,7 +84,7 @@ public class MessageEvidence implements EvidenceReader.Checked {
         if (!proof.permits(request.reader(), team, channel)
                 || !messages.fitsEvidenceWindow(ws, team.teamId(), channel, ts)
                 || !(references
-                                .references(ws, request.reader(), List.of(request.item()))
+                                .whole(ws, List.of(request.item()))
                                 .get(request.item().itemId())
                         instanceof ProviderReference.Visible source)
                 || projection.threadReadability(ws, team.teamId(), channel, ts)

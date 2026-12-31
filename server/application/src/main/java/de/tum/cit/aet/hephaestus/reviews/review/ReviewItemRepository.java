@@ -386,13 +386,6 @@ public interface ReviewItemRepository extends JpaRepository<ReviewItem, ReviewIt
     List<ReviewItem> findByWorkspaceIdAndReviewIdAndItemIdAndPracticeIdIn(
             long workspaceId, UUID reviewId, long itemId, Collection<Long> practiceIds);
 
-    List<ReviewItem> findByWorkspaceIdAndReviewIdAndPracticeIdAndJobIdOrderByItemIdAsc(
-            long workspaceId, UUID reviewId, long practiceId, UUID jobId);
-
-    /** The assignments of a review bound to one job, for a retained job that recorded none of its own. */
-    List<ReviewItem> findByWorkspaceIdAndReviewIdAndJobIdOrderByPracticeIdAscItemIdAsc(
-            long workspaceId, UUID reviewId, UUID jobId);
-
     /** Every assignment of the given reviews, for one read that resolves many results' producers at once. */
     List<ReviewItem> findByWorkspaceIdAndReviewIdIn(long workspaceId, Collection<UUID> reviewIds);
 
@@ -444,7 +437,4 @@ public interface ReviewItemRepository extends JpaRepository<ReviewItem, ReviewIt
             @Param("reviewId") UUID reviewId,
             @Param("practiceId") long practiceId,
             @Param("itemId") long itemId);
-
-    boolean existsByWorkspaceIdAndReviewIdAndJobIdAndState(
-            long workspaceId, UUID reviewId, UUID jobId, ReviewItemState state);
 }

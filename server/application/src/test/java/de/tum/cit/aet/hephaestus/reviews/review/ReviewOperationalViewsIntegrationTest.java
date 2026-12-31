@@ -5,7 +5,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
@@ -168,15 +167,7 @@ class ReviewOperationalViewsIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldExposeRealQueueReferencesAndTheEstablishedCompletionRate() {
         var result = data.result(scenario, ResultOutcome.MET, FROM, ReviewStatus.RUNNING);
-        var jobId = data.job(result);
-        RuntimeJobTestData.moveJob(
-                jdbcTemplate,
-                jobId,
-                () -> jdbc.sql("UPDATE review_job SET status='QUEUED',processing_status='NONE',completed_at=NULL WHERE"
-                                + " workspace_id=:ws AND id=:id")
-                        .param("ws", result.getWorkspaceId())
-                        .param("id", jobId)
-                        .update());
+        var run = UUID.randomUUID();
         when(runtime.queue(eq(scenario.workspace().getId()), any(), eq(5), any()))
                 .thenReturn(new ReviewQueueSnapshot(
                         FROM,
@@ -184,7 +175,7 @@ class ReviewOperationalViewsIntegrationTest extends BaseIntegrationTest {
                         3,
                         FROM.minusSeconds(20),
                         List.of(new ReviewQueueJob(
-                                jobId, result.getReviewId(), result.getItemId(), ReviewJobStatus.QUEUED, FROM)),
+                                run, result.getReviewId(), result.getItemId(), ReviewJobStatus.QUEUED, FROM)),
                         4,
                         48));
         get("/queue")

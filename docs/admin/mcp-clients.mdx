@@ -169,7 +169,7 @@ Its `type` tells practice conflicts apart, such as a changed version or a slug t
 | Review tool | What the client reads |
 | --- | --- |
 | `get_review_health` | Current problems with review operation or workspace configuration. Start here to see what needs attention. Each problem names a tool for more detail. If a problem stops the reviews of practices, such as a missing review model, the report counts the practices and names up to 20 of them. |
-| `get_review_queue` | What runs, waits, or is held for budget now. The tool shows the first five jobs and how many reviews finished in the last hour and day. |
+| `get_review_queue` | What runs or waits now. The tool shows the first five jobs and how many reviews finished in the last hour and day. |
 | `get_review_timing` | How long each review stage took over the last 7, 30, or 90 UTC days. The default is 7 days. Figures based on 1 to 4 reviews are withheld. A timing group can also be withheld when a part is withheld in the same response. |
 | `list_reviews` | Reviews that match a status, queue state, item, practice, or time range, 8 to a page. By default, the client gets the fields of the **All reviews** list. `practiceCounts` gives the number of practices in each status in place of the list of practices. With `signal`, `reviewId` or `practiceVersionId`, the client gets matching attempts. With `daily=true`, it gets counts by day. |
 | `get_review_feedback` | One piece of feedback, the latest answer if it is open to admins, and the results and problems behind the feedback. |
@@ -220,10 +220,11 @@ The output schema of `try_practice` and `get_practice_trial` describes each valu
 - **Who reads the details.** The admin who started the trial can read the result, including the problems, reasons and cited lines.
   For work in a repository, other workspace admins who can read that repository can also read the result.
   For a Slack thread, a document or a saved case, only the admin who started the trial can read the result.
-  For a live trial, Hephaestus does not check whether the admin who started it can open the original work.
-  The trial can cite lines from a private repository, a private Slack channel or a document that this admin cannot open.
+  To start a live trial or save a case, the admin must be able to open the work in Hephaestus.
+  Hephaestus checks this again each time the admin or a client reads the result.
+  A pull request or merge request can quote linked issues, so its details also need access to the issues of the repository.
   For a saved case from a repository, Hephaestus checks that the owner can still read the repository.
-- **Withheld detail.** For a live trial with an outcome, `detailWithheld` is `true` if the source withholds access.
+- **Withheld detail.** For a live trial with an outcome, `detailWithheld` is `true` if the admin cannot open the work now or the source withholds access.
   For example, this happens while a Slack channel is paused or Slack refuses the token.
   An author can turn off the use of their Slack messages.
   After that choice or the start of person erasure, Hephaestus withholds details until it clears the affected report.

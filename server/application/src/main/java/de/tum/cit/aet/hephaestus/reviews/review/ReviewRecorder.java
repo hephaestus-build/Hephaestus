@@ -68,7 +68,7 @@ class ReviewRecorder {
         var ordered = plan.occurredAt() != null ? plan.occurredAt() : now;
         var planned = plan.planned();
         var kinds = sourceReads.readKinds(pinned, plan.queuedDefinitions());
-        var queuedSources = sourceReads.queuedSources(kinds, ReviewSourceReads.fingerprints(kinds, unlocked));
+        var queuedSources = sourceReads.queuedSources(kinds, unlocked);
         var cause = request.cause();
         var question = request.question();
         var review = reviews.save(Review.builder()

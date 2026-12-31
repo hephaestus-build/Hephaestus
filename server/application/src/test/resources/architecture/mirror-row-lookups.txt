@@ -22,6 +22,7 @@ work.integrations.scm.ChangeDiscussion#read -> PullRequestReviewCommentRepositor
 work.integrations.scm.ChangeDiscussion#read -> PullRequestReviewRepository#findRecentByPullRequestIdWithAuthor | HELD the admitted change names the pull request
 work.integrations.github.GitHubCaptureAccess#admit -> RepositoryRepository#findById | CHECKED the reader grant binds the repository id to this workspace and connection
 work.integrations.scm.CommentErasure#erase -> ScmItemSourceQuery#commentItems | NO_REQUEST the provider deletion event names the repository and native comment
+work.integrations.scm.LinkedIssues#read -> IssueRepository#findAllByRepositoryIdAndNumberIn | CHECKED the admitted change names the repository, and the read keeps only issues that its workspace admits
 work.scm.domain.capture.GeneralReviewCommentContentSource#capture -> PullRequestRepository#findById | HELD the capture holds an item of the workspace that the source access admitted
 work.scm.domain.capture.GeneralReviewCommentContentSource#collect -> IssueCommentRepository#findRecentByIssueIdWithAuthor | HELD the capture holds an item of the workspace that the source access admitted
 work.scm.domain.capture.IssueContentSource#capture -> IssueRepository#countChildrenByParentIssueId | HELD the capture holds an item of the workspace that the source access admitted
@@ -107,6 +108,7 @@ work.scm.domain.item.ScmItemEventRecorder#onDeleted -> ScmItemSourceQuery#delete
 work.scm.domain.item.ScmItemEventRecorder#onIssue -> IssueRepository#findByIdWithRepository | NO_REQUEST a provider event names the source; each workspace is authorized for its repository on its own
 work.scm.domain.item.ScmItemEventRecorder#onPullRequestDeleted -> ScmItemSourceQuery#deletedItems | NO_REQUEST the deletion sweep of a sync names the merge request; each item row carries its own workspace
 work.scm.domain.item.ScmItemEventRecorder#onReviewDeleted -> ScmItemSourceQuery#deletedItems | NO_REQUEST a provider event names the source; each workspace is authorized for its repository on its own
+work.scm.domain.item.ScmItemEventRecorder#refresh -> IssueRepository#findById | NO_REQUEST a provider event names the source; the refresh lists it in each workspace that holds it
 work.scm.domain.item.ScmItemMergeTimeQuery#mergedAt -> RepositoryRepository#findAllById | HELD the repositories are the containers of items that the workspace holds
 work.scm.domain.item.ScmItemSourceAccess#review -> PullRequestReviewRepository#findById | CHECKED the access authorizes the workspace for the repository of the item's source
 work.scm.domain.item.ScmItemSourceAccess$Direct#repository -> RepositoryRepository#findById | CHECKED the access authorizes the workspace for the repository of the item's source
@@ -172,9 +174,4 @@ work.scm.workspace.adapter.WorkspaceTeamMembershipAdapter#onTeamMembershipsSynce
 work.integrations.gitlab.monitoring.GitLabPendingItemVersion#complete -> PullRequestRepository#findByIdWithRepository | HELD the source id comes from an item of the workspace
 work.scm.workspace.place.ScmPlaces#addTeams -> TeamRepository#findAllByOrganizationIdAndProviderId | HELD WorkspaceMirror gave the organization of the workspace
 work.scm.workspace.place.ScmPlaces#members -> TeamRepository#findAllByOrganizationIdAndProviderId | HELD WorkspaceMirror gave the organization of the workspace
-work.scm.workspace.team.TeamService#root -> OrganizationMembershipRepository#roster | HELD the organization is the one of the workspace
-work.scm.workspace.team.TeamService#teams -> TeamRepository#findWithInheritedMembersByOrganizationIdAndProviderId | HELD the organization is the one of the workspace
-work.scm.workspace.team.TeamService#teams -> TeamRepository#findWithMembershipsByOrganizationIdAndProviderId | HELD the organization is the one of the workspace
-work.scm.workspace.team.TeamService#teams -> TeamRepository#findWithRepoPermissionsByOrganizationIdAndProviderId | HELD the organization is the one of the workspace
-work.scm.workspace.team.TeamService#teamInfo -> TeamRepository#findWithMembershipsById | HELD WorkspaceMirror resolved the team
-work.scm.workspace.team.TeamService#teamInfo -> TeamRepository#findWithRepoPermissionsById | HELD WorkspaceMirror resolved the team
+work.scm.workspace.place.TeamVisibility#teamIds -> TeamRepository#findAllByOrganizationIdAndProviderId | HELD WorkspaceMirror gave the organization of the workspace

@@ -1,6 +1,7 @@
 import { renderHook, waitFor } from "@testing-library/react";
 import { expect, it } from "vitest";
-import { byProvider, useScopeGlyph } from "./registry";
+import { loadArtwork } from "./artwork";
+import { useScopeGlyph } from "./registry";
 import { workSourceSettings } from "./setup";
 
 it.each([
@@ -12,7 +13,7 @@ it.each([
 ])("uses the %s scope for settings and empty sync results", async (provider, kind, plural) => {
 	const source = workSourceSettings(provider);
 	expect(source.scope?.many).toBe(plural);
-	const artwork = await byProvider.get(provider)?.artwork?.();
+	const artwork = await loadArtwork(provider);
 	const expected = artwork?.kind?.(kind);
 	expect(expected).toBeDefined();
 	const view = renderHook(() => useScopeGlyph(provider));
