@@ -47,7 +47,6 @@ class EntryPointArchTest extends HephaestusArchitectureTest {
     private static final List<String> DOMAIN_MODULES = List.of(
             "practices",
             "ai.job",
-            "reviews.calibration",
             "mentoring",
             "reviews",
             "operations.productfeedback",

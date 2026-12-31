@@ -107,9 +107,9 @@ Masking is a last defense. It masks a known sensitive field by name and a known 
 format in every value. Patterns must work independently of their order. No regex can reliably recognize every secret or personal datum in arbitrary prose.
 Never enable request-body debugging as a substitute for safe structured diagnostics.
 
-## The Mentor module
+## The Mentoring module
 
-The `mentor` module holds a person's own words.
+The `mentoring` module holds a person's own words.
 Its emitters use the [field classes in the personal-data map](/admin/dsms/personal-data-map#mentoring-telemetry).
 
 - Write logs through `MentoringLog`. It keeps the validated trace, span, workspace and run context.
@@ -127,7 +127,7 @@ Its emitters use the [field classes in the personal-data map](/admin/dsms/person
 
 - The test lists the approved packages and individual types.
   These include the mentoring modules, published ports, JDK types and framework dependencies.
-  The [module rules](./system-design#the-mentor-module) describe how to record an exception.
+  The [module rules](./system-design#the-mentoring-module) describe how to record an exception.
 - The test refuses some JDK types in those packages.
   Each one writes a value to a log or a console, starts a process, or names a thread.
 - A mentoring class does not access `System.out` or `System.err`.

@@ -4,7 +4,7 @@ description: The target for the modules of the server. Which module decides what
 page_type: explanation
 ---
 
-The server moves from twelve modules to ten.
+The server has ten modules.
 These pages show the target. They do not describe the code on main today.
 [System design § Module borders](../system-design.mdx#module-borders) says how main is packaged and which tests hold the borders.
 [ADR 0198](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0198-the-server-has-ten-modules-and-each-rule-has-one-owner.md) has the decision, the rules for the borders and the reasons.
@@ -83,10 +83,9 @@ Only the pages of Accounts and Workspaces show them.
 
 ## What main has today
 
-- `ModulithVerificationTest` checks twelve modules. `target-modules.tsv` gives each package its module in the target.
-- AI is two modules on main, `agentruns` and `aimodels` ([#7554](https://github.com/hephaestus-build/Hephaestus/issues/7554)).
+- `ModulithVerificationTest` checks ten modules. `target-modules.tsv` gives each package its module in the target.
 - Instance has the name `operations`.
-- `calibration`, the trials of practices, is a module of its own. It goes to Reviews ([#7532](https://github.com/hephaestus-build/Hephaestus/issues/7532)).
+- The trials of practices are the package `reviews.calibration`.
 - Some uses still point up. The files in `borders/` beside the map list them.
 - Of the packages in these pictures, main has those of Connections. Other modules have a few packages with the same name, and their pages name them.
 

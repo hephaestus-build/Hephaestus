@@ -18,6 +18,8 @@
 
 > 2026-12-28. The tests now list each use by module and type or table. A second class of the same module needs no new line. The list of published types and `PublishedTypesArchTest` are gone.
 
+> 2026-12-31. The packages have their final names: `accounts`, `workspaces`, `connections`, `work`, `practices`, `reviews`, `mentoring`, `actions`, `ai` and `operations`. Agent Runs and AI Models are one module, `ai`. Calibration is the package `reviews.calibration`.
+
 ## Context
 
 ADR 0188 put each package below one of twelve owners. The folders are now clear. The borders are not.

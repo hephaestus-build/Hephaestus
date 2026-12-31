@@ -19,8 +19,6 @@ accounts	Accounts
 accounts.identity.spi.IntegrationFamily	Workspaces
 accounts.identity.spi.IntegrationKind	Workspaces
 ai	AI
-ai	AI
-reviews.calibration	Reviews
 connections	Connections
 connections.connection.ActiveConnection	Connections	published
 connections.connection.ActiveConnections	Connections	published

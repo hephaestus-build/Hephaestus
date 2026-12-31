@@ -188,7 +188,7 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
                 .toList();
         assertThat(writers).hasSize(11);
         for (var writer : writers) {
-            String fence = writer.getName().startsWith("mentoring") ? "lock" : "lockOwn";
+            String fence = writer.getName().startsWith("mentor") ? "lock" : "lockOwn";
             assertThat(writer.getMethodCallsFromSelf())
                     .as(writer.getFullName())
                     .anyMatch(call -> call.getName().equals(fence));

@@ -85,18 +85,18 @@ class CascadeTableTest extends BaseUnitTest {
 
     private static final String PACKAGE = "de.tum.cit.aet.hephaestus.";
 
-    private static final String ENTRIES = "mentor.conversation.ConversationEntryServiceIntegrationTest#";
-    private static final String LEDGER = "mentor.conversation.ConversationLedgerConcurrencyIntegrationTest#";
-    private static final String TURNS = "mentor.conversation.ConversationTurnServiceIntegrationTest#";
-    private static final String RETENTION = "mentor.conversation.ConversationRetentionIntegrationTest#";
-    private static final String CONTEXT = "mentor.conversation.ConversationContextChangesTest#";
+    private static final String ENTRIES = "mentoring.conversation.ConversationEntryServiceIntegrationTest#";
+    private static final String LEDGER = "mentoring.conversation.ConversationLedgerConcurrencyIntegrationTest#";
+    private static final String TURNS = "mentoring.conversation.ConversationTurnServiceIntegrationTest#";
+    private static final String RETENTION = "mentoring.conversation.ConversationRetentionIntegrationTest#";
+    private static final String CONTEXT = "mentoring.conversation.ConversationContextChangesTest#";
     private static final String PERSON_ERASURE = "accounts.privacy.ConversationTurnPersonErasureIntegrationTest#";
     private static final String SLACK =
-            "mentor.integrations.slack.conversation.SlackConversationProjectorIntegrationTest#";
+            "mentoring.integrations.slack.conversation.SlackConversationProjectorIntegrationTest#";
     private static final String DERIVED_RESULTS = "reviews.adapter.ProviderDerivedErasureIntegrationTest#";
-    private static final String BASIS = "mentor.conversation.ConversationBasisIntegrationTest#";
+    private static final String BASIS = "mentoring.conversation.ConversationBasisIntegrationTest#";
     private static final String CLAIMED = "accounts.privacy.ClaimedFeedbackAnswerErasureIntegrationTest#";
-    private static final String OUTLINE_SOURCE = "mentor.conversation.OutlineSourceErasureIntegrationTest#";
+    private static final String OUTLINE_SOURCE = "mentoring.conversation.OutlineSourceErasureIntegrationTest#";
 
     private static final String EXPORTS = "accounts.auth.export.AccountExportMessageErasureIntegrationTest#";
     private static final String RESTORE = "accounts.privacy.ErasureRecoveryRestoreIntegrationTest#";
@@ -125,7 +125,7 @@ class CascadeTableTest extends BaseUnitTest {
     private static final List<String> CONTEXT_CHANGE_PROOFS = List.of(
             "connections.connection.ConnectionErasuresTest#"
                     + "shouldHoldEveryOwnerThenFenceThenEraseTheResultsBeforeTheirSources",
-            "mentor.integrations.slack.channel.SlackChannelConsentServiceTest#"
+            "mentoring.integrations.slack.channel.SlackChannelConsentServiceTest#"
                     + "transitionToRevoked_tellsRunningTurnsTheContextChanged",
             "work.integrations.outline.collection.OutlineCollectionAdminServiceTest#"
                     + "delete_erasesTheCollectionsDocuments_andTheRegistryRow",
@@ -138,7 +138,7 @@ class CascadeTableTest extends BaseUnitTest {
 
     /** Every server drops the partial answers of a workspace whose context changed. */
     private static final List<String> PARTIAL_DROPPED =
-            List.of("mentor.conversation.ConversationTurnProgressTest#shouldDropThePartialAnswersOfAChangedWorkspace");
+            List.of("mentoring.conversation.ConversationTurnProgressTest#shouldDropThePartialAnswersOfAChangedWorkspace");
 
     /** The turns run in the runtime, which holds no right to read: the server decides at each call. */
     private static final String READS_AT_THE_CALL = "A turn that runs goes on. Each call that reads work or results"
@@ -186,13 +186,13 @@ class CascadeTableTest extends BaseUnitTest {
                     Action.KEEP,
                     List.of(
                             DISCONNECT_PROOF,
-                            "mentor.conversation.ConversationStoredTurnIntegrationTest#"
+                            "mentoring.conversation.ConversationStoredTurnIntegrationTest#"
                                     + "shouldStoreTheNoteOfAContextToolResultWhenTheAgentSentItsOutput",
-                            "mentor.conversation.ConversationStoredTurnIntegrationTest#"
+                            "mentoring.conversation.ConversationStoredTurnIntegrationTest#"
                                     + "shouldStoreNoSummaryThatTheTurnWroteAfterItsQuestion",
-                            "mentor.conversation.StoredToolOutputMigrationTest#"
+                            "mentoring.conversation.StoredToolOutputMigrationTest#"
                                     + "shouldReplaceEachStoredOutputByTheNoteThatTheServerWrites",
-                            "mentor.conversation.StoredToolOutputMigrationTest#"
+                            "mentoring.conversation.StoredToolOutputMigrationTest#"
                                     + "shouldReplaceEachSummaryAndChangeNoOtherRow"),
                     "A Slack disconnect erases every tool result that could have copied a message. A turn stores a"
                             + " context tool's result as its note, never its output (ADR 0154). A turn stores no summary that"
@@ -241,7 +241,7 @@ class CascadeTableTest extends BaseUnitTest {
                     CascadeCause.REMOVAL,
                     CascadeDependent.PARTIAL_ANSWER,
                     Action.EVICT,
-                    List.of("mentor.conversation.ConversationTurnProgressTest#"
+                    List.of("mentoring.conversation.ConversationTurnProgressTest#"
                             + "shouldForgetTheAnswerOnceTheTurnNoLongerRuns"),
                     "An epoch check also rejects old partials while a replica has yet to hear the removal."),
             new Cell(CascadeCause.SOURCE_ERASURE, CascadeDependent.PARTIAL_ANSWER, Action.EVICT, PARTIAL_DROPPED, ""),
@@ -371,8 +371,8 @@ class CascadeTableTest extends BaseUnitTest {
                     CascadeDependent.SESSION_STORE,
                     Action.DELETE,
                     List.of(
-                            "mentor.runtime.MentorOperationsTest#shouldTakeOnlyADeletionFromAPersonWhoLeft",
-                            "mentor.integrations.slack.conversation.MentorSlackTest"
+                            "mentoring.runtime.MentorOperationsTest#shouldTakeOnlyADeletionFromAPersonWhoLeft",
+                            "mentoring.integrations.slack.conversation.MentorSlackTest"
                                     + "#shouldTakeADeletedMessageAndItsSentAnswerFromTheMentorThatHoldsThem"),
                     "The session removes the message with each answer and note that rests on it"
                             + " (runtime/test/session-door.ts)."),
@@ -381,8 +381,8 @@ class CascadeTableTest extends BaseUnitTest {
                     CascadeDependent.SESSION_STORE,
                     Action.DELETE,
                     List.of(
-                            "mentor.runtime.ToolDisconnectsTest#shouldStayOpenWhileAMentorHasNotConfirmed",
-                            "mentor.runtime.ToolDisconnectsTest"
+                            "mentoring.runtime.ToolDisconnectsTest#shouldStayOpenWhileAMentorHasNotConfirmed",
+                            "mentoring.runtime.ToolDisconnectsTest"
                                     + "#shouldTellEachSessionTheTimeOfTheLooksAgainAfterARestore"),
                     "The erasure of a source that a tool shows stays open until each session confirms that it ended what"
                             + " it wrote after a look at that time. The notes of a work session stay after its"
@@ -392,9 +392,9 @@ class CascadeTableTest extends BaseUnitTest {
                     CascadeDependent.SESSION_STORE,
                     Action.DELETE,
                     List.of(
-                            "mentor.runtime.MentorHistoryTest"
+                            "mentoring.runtime.MentorHistoryTest"
                                     + "#shouldNameEachStoreBeforeItsRowIsGoneWhileTheRuntimeIsOffline",
-                            "mentor.runtime.SessionSubjectsTest#shouldStayOpenUntilTheSessionConfirmsOrIsErased"),
+                            "mentoring.runtime.SessionSubjectsTest#shouldStayOpenUntilTheSessionConfirmsOrIsErased"),
                     "The transaction that removes the rows stores the command to the runtime. The server repeats it"
                             + " until the runtime confirms."),
             new Cell(
@@ -469,7 +469,7 @@ class CascadeTableTest extends BaseUnitTest {
                     CascadeDependent.PRACTICE_RESULT,
                     Action.KEEP,
                     List.of(
-                            "mentor.integrations.slack.events.SlackIngestServiceTest#"
+                            "mentoring.integrations.slack.events.SlackIngestServiceTest#"
                                     + "eraseChannel_revokesConsentErasesDerivedFeedbackAndDeletesStoredContentPromptly",
                             DERIVED_RESULTS + "shouldEraseOnlyTheRowsOfTheEndedWorkUnlessItsToolDeletedIt",
                             DERIVED_RESULTS + "shouldEraseOnlyTheRowsOfTheWorkThatTheEndedConnectionBrought"),

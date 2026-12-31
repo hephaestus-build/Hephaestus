@@ -1,4 +1,7 @@
-/** The identifiers that AI needs from other modules for personal exports and erasure. */
+/**
+ * Commands and queries that other modules can send to AI, and the identifiers that AI needs from them for personal
+ * exports and erasure.
+ */
 @NamedInterface("contract")
 @NullMarked
 package de.tum.cit.aet.hephaestus.ai.contract;

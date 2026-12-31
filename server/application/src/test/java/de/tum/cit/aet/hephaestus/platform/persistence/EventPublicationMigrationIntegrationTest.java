@@ -51,6 +51,7 @@ class EventPublicationMigrationIntegrationTest extends BaseIntegrationTest {
     private static final String CONNECTIONS_FINAL_NAMES = "1797973201000-1";
     private static final String WORKSPACE_RESUMED_EVENT = "1798511286000-1";
     private static final String INTEGRATIONS_FOLDERS = "1798657524000-1";
+    private static final String MODULE_NAMES = "1798761540000-1";
     /** Every move after the upgrade floor, in the order in which a database runs them. A later move can rename a class again. */
     private static final List<String> MOVES = List.of(
             "all",
@@ -59,7 +60,8 @@ class EventPublicationMigrationIntegrationTest extends BaseIntegrationTest {
             "connections-final-names",
             "reviewed-item",
             "workspace-resumed-event",
-            "integrations-folders");
+            "integrations-folders",
+            "module-names");
 
     private static final Identity READBACK_LISTENER = Identity.of(
             "mentor.job" + ".FeedbackRepairWake.observed", "delivery.spi" + ".FeedbackReadbackObservedEvent");
@@ -242,6 +244,11 @@ class EventPublicationMigrationIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldResolveEveryPublicationWhenEachModuleGetsItsIntegrationsFolder() throws Exception {
         verifyMove("integrations-folders", INTEGRATIONS_FOLDERS, 14, 7, "moved", UnaryOperator.identity());
+    }
+
+    @Test
+    void shouldResolveEveryPublicationWhenTheModulesGetTheirNames() throws Exception {
+        verifyMove("module-names", MODULE_NAMES, 27, 18, "moved", UnaryOperator.identity());
     }
 
     @Test

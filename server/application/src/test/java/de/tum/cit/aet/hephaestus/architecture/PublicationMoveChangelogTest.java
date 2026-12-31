@@ -35,7 +35,8 @@ class PublicationMoveChangelogTest extends HephaestusArchitectureTest {
             "connections-folders",
             "connections-final-names",
             "workspace-resumed-event",
-            "integrations-folders");
+            "integrations-folders",
+            "module-names");
 
     /** The moves that also give a class a new simple name. Every other move changes the package alone. */
     private static final Set<String> RENAMES = Set.of("connections-final-names");
@@ -71,7 +72,8 @@ class PublicationMoveChangelogTest extends HephaestusArchitectureTest {
                 "connections-folders",
                 "connections-final-names",
                 "workspace-resumed-event",
-                "integrations-folders"
+                "integrations-folders",
+                "module-names"
             })
     void shouldNameTheClassOfTodayWhenEveryMoveRan(String move) throws IOException {
         var forward = pairs(sections(move)[0]);
@@ -104,7 +106,8 @@ class PublicationMoveChangelogTest extends HephaestusArchitectureTest {
                 "connections-folders",
                 "connections-final-names",
                 "workspace-resumed-event",
-                "integrations-folders"
+                "integrations-folders",
+                "module-names"
             })
     void shouldRestoreTheOldNamesWhenTheChangelogRollsBack(String move) throws IOException {
         var sections = sections(move);
@@ -132,7 +135,8 @@ class PublicationMoveChangelogTest extends HephaestusArchitectureTest {
                 "connections-folders",
                 "connections-final-names",
                 "workspace-resumed-event",
-                "integrations-folders"
+                "integrations-folders",
+                "module-names"
             })
     void shouldJoinTheTokensOfEachListenerIdInTheirOriginalOrderInBothDirections(String move) throws IOException {
         for (String section : sections(move)) {
@@ -148,7 +152,8 @@ class PublicationMoveChangelogTest extends HephaestusArchitectureTest {
                 "connections-folders",
                 "connections-final-names",
                 "workspace-resumed-event",
-                "integrations-folders"
+                "integrations-folders",
+                "module-names"
             })
     void shouldRejectAChangelogThatJoinsTheTokensWithoutTheirOrder(String move) throws IOException {
         for (String section : sections(move)) {
@@ -181,7 +186,8 @@ class PublicationMoveChangelogTest extends HephaestusArchitectureTest {
                 "connections-folders",
                 "connections-final-names",
                 "workspace-resumed-event",
-                "integrations-folders"
+                "integrations-folders",
+                "module-names"
             })
     void shouldRunEveryRenamedClassThroughTheFixtureThatExecutesTheChangelog(String move) throws IOException {
         var forward = pairs(sections(move)[0]);
