@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.work.integrations.gitlab.issuecomment.dto;
+package de.tum.cit.aet.hephaestus.work.integrations.gitlab.discussion.dto;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;

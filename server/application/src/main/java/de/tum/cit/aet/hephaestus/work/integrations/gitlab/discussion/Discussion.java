@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.integrations.gitlab.discussion;
 
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabWork;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssue;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.MergeRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
@@ -64,4 +65,10 @@ public class Discussion {
 
     private @Nullable Instant createdAt;
     private @Nullable Instant updatedAt;
+
+    public Discussion(GitLabWork work) {
+        providerId = work.getProviderId();
+        if (work instanceof MergeRequest parent) mergeRequest = parent;
+        else issue = (GitLabIssue) work;
+    }
 }

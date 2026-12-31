@@ -1,0 +1,71 @@
+package de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest;
+
+import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.UnstoredNotes;
+import jakarta.persistence.LockModeType;
+import java.time.Instant;
+import java.util.Optional;
+import org.jspecify.annotations.Nullable;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+
+/** The merge requests of one GitLab server. A caller proves its connection before it asks. */
+@WorkspaceAgnostic(
+        "Merge requests are shared by the workspaces of one GitLab server; a caller proves its connection first")
+public interface MergeRequestRepository extends JpaRepository<MergeRequest, Long> {
+    Optional<MergeRequest> findByProviderIdAndNativeId(long providerId, long nativeId);
+
+    /** The merge request that has the number now. A deleted one frees its number. */
+    Optional<MergeRequest> findByProject_IdAndIidAndDeletedAtIsNull(long projectId, int iid);
+
+    boolean existsByProject_IdAndIid(long projectId, int iid);
+
+    /** Every writer of a merge request, its notes and its reviews takes this lock first. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT m FROM MergeRequest m WHERE m.project.id = :projectId AND m.iid = :iid AND m.deletedAt IS NULL")
+    Optional<MergeRequest> lock(@Param("projectId") long projectId, @Param("iid") int iid);
+
+    /** As {@link #lock(long, int)}, of a row that the caller read before. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT m FROM MergeRequest m WHERE m.id = :id AND m.deletedAt IS NULL")
+    Optional<MergeRequest> lockById(@Param("id") long id);
+
+    /**
+     * Records how much of the discussions a read stored. A partial read keeps the previous gap, unless it finds a more
+     * severe one. A whole read writes only if the gap is the one that it saw before it began, so it does not clear what
+     * a webhook recorded meanwhile.
+     */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+            UPDATE MergeRequest m SET m.discussionsReadWhole = :whole,
+                m.discussionsUnstoredNotes = CASE WHEN :whole = TRUE THEN :unstored
+                    WHEN m.discussionsUnstoredNotes = REFUSED THEN m.discussionsUnstoredNotes
+                    ELSE COALESCE(:unstored, m.discussionsUnstoredNotes) END
+            WHERE m.id = :id AND m.deletedAt IS NULL
+                AND (:whole = FALSE OR m.discussionsUnstoredNotes IS NOT DISTINCT FROM :seen)
+            """)
+    int recordDiscussions(
+            @Param("id") long id,
+            @Param("whole") boolean whole,
+            @Param("unstored") @Nullable UnstoredNotes unstored,
+            @Param("seen") @Nullable UnstoredNotes seen);
+
+    /** A webhook can report a gap. Only a whole read can clear it. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+            UPDATE MergeRequest m SET m.discussionsUnstoredNotes = :unstored
+            WHERE m.id = :id AND (m.discussionsUnstoredNotes IS NULL OR m.discussionsUnstoredNotes <> REFUSED)
+            """)
+    int recordUnstoredNote(@Param("id") long id, @Param("unstored") UnstoredNotes unstored);
+
+    /** Whether a merge request that a sync reached since {@code since} has discussions that are not read whole. */
+    @Query("""
+            SELECT COUNT(m) > 0 FROM MergeRequest m
+            WHERE m.project.id = :projectId AND m.deletedAt IS NULL AND m.lastSyncAt >= :since
+                AND (m.discussionsReadWhole = FALSE OR m.discussionsReadWhole IS NULL)
+            """)
+    boolean existsUnfinishedDiscussionsSince(@Param("projectId") long projectId, @Param("since") Instant since);
+}

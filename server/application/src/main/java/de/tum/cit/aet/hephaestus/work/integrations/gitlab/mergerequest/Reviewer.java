@@ -21,7 +21,10 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 import org.jspecify.annotations.Nullable;
 
-/** A person asked to review a merge request, with GitLab's state of that review. No note makes or changes a row. */
+/**
+ * A person asked to review a merge request, with GitLab's state of that review. A note of GitLab dates a request for
+ * changes, but makes no row.
+ */
 @Entity
 @Table(schema = "gitlab", name = "reviewer")
 @Getter

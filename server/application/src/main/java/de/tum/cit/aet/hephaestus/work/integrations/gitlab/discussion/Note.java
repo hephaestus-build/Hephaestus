@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.integrations.gitlab.discussion;
 
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabWork;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssue;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.MergeRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.BaseGitServiceEntity;
@@ -12,6 +13,7 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import java.util.Map;
+import java.util.Objects;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
@@ -80,4 +82,28 @@ public class Note extends BaseGitServiceEntity {
     @Column(nullable = false, insertable = false, updatable = false)
     @ColumnDefault("false")
     private boolean authoredTextErased;
+
+    public GitLabWork getWork() {
+        return Objects.requireNonNull(mergeRequest != null ? mergeRequest : issue);
+    }
+
+    public void setWork(GitLabWork work) {
+        if (work instanceof MergeRequest parent) mergeRequest = parent;
+        else issue = (GitLabIssue) work;
+    }
+
+    /** Whether the note stands on a file of the changes, also when GitLab names no line of it any more. */
+    public boolean isOnChanges() {
+        return newPath != null || oldPath != null;
+    }
+
+    /** The file as the head has it. A file that the merge request deletes has only its old path. */
+    public @Nullable String getPath() {
+        return newPath != null ? newPath : oldPath;
+    }
+
+    /** The line in {@link #getPath()}, or the old line of a note on a removed line. */
+    public @Nullable Integer getLine() {
+        return newLine != null ? newLine : oldLine;
+    }
 }

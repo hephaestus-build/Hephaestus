@@ -50,7 +50,7 @@ public class FeedbackPublicHistory {
     private final Practices practices;
     private final FeedbackCopyRepository copies;
     private final ProblemIdentityQuery problemIdentities;
-    private final MirroredThreadStateQuery mirroredThreads;
+    private final List<MirroredThreadStateQuery> mirroredThreads;
     private final FeedbackCopiedIdentities copied;
 
     public record AuthorizedSupport(UUID resultId, String practiceSlug, HistoryCustody custody) {}
@@ -73,10 +73,11 @@ public class FeedbackPublicHistory {
             long workspaceId, Collection<Long> itemIds, Collection<String> threadRefs) {
         if (itemIds.isEmpty() || threadRefs.isEmpty()) return Map.of();
         var states = new HashMap<String, NoteThreadState>();
-        mirroredThreads
-                .resolved(workspaceId, itemIds, threadRefs)
-                .forEach(
-                        (ref, resolved) -> states.put(ref, resolved ? NoteThreadState.RESOLVED : NoteThreadState.OPEN));
+        for (var tool : mirroredThreads) {
+            tool.resolved(workspaceId, itemIds, threadRefs)
+                    .forEach((ref, resolved) ->
+                            states.put(ref, resolved ? NoteThreadState.RESOLVED : NoteThreadState.OPEN));
+        }
         return states;
     }
 

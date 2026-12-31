@@ -1,0 +1,56 @@
+package de.tum.cit.aet.hephaestus.work.integrations.gitlab.discussion;
+
+import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import jakarta.persistence.LockModeType;
+import java.time.Instant;
+import java.util.Collection;
+import java.util.List;
+import java.util.Optional;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+
+/** The notes of one GitLab server. A caller proves its connection before it asks. */
+@WorkspaceAgnostic("Notes are shared by the workspaces of one GitLab server; a caller proves its connection first")
+public interface NoteRepository extends JpaRepository<Note, Long> {
+    Optional<Note> findByProviderIdAndNativeId(long providerId, long nativeId);
+
+    /** The lock makes the compare with the stored note and the write after it one step. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT n FROM Note n WHERE n.providerId = :providerId AND n.nativeId = :nativeId")
+    Optional<Note> lock(@Param("providerId") long providerId, @Param("nativeId") long nativeId);
+
+    /** The note that started the discussion, as far as it is stored. */
+    Optional<Note> findFirstByDiscussion_IdOrderByCreatedAtAscNativeIdAsc(long discussionId);
+
+    /** Leaves a note as its author's erasure does. The database takes the author and the words with the mark. */
+    @Modifying(flushAutomatically = true)
+    @Query(
+            value = "UPDATE gitlab.note SET authored_text_erased = TRUE WHERE id = :id AND NOT authored_text_erased",
+            nativeQuery = true)
+    int withhold(@Param("id") long id);
+
+    interface Listed {
+        long getId();
+
+        long getNativeId();
+
+        boolean isOnChanges();
+    }
+
+    /** The notes that were there before {@code settled}: a list that GitLab gives now names each of them. */
+    @Query(value = """
+            SELECT n.id AS id, n.native_id AS "nativeId",
+                (n.new_path IS NOT NULL OR n.old_path IS NOT NULL) AS "onChanges"
+            FROM gitlab.note n
+            WHERE (n.merge_request_id = :workId OR n.issue_id = :workId)
+                AND (n.created_at IS NULL OR n.created_at <= :settled)
+            """, nativeQuery = true)
+    List<Listed> findListed(@Param("workId") long workId, @Param("settled") Instant settled);
+
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("DELETE FROM Note n WHERE n.id IN :ids AND (n.mergeRequest.id = :workId OR n.issue.id = :workId)")
+    int deleteListed(@Param("workId") long workId, @Param("ids") Collection<Long> ids);
+}

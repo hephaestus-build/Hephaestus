@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest;
 
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabWord;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabWork;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.UnstoredNotes;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssue;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.label.GitLabLabel;
@@ -25,6 +26,7 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import java.time.Instant;
 import java.util.HashSet;
+import java.util.Locale;
 import java.util.Set;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -34,6 +36,8 @@ import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /** A merge request of a project. A row without a title was only named by another item and waits for its first read. */
 @Entity
@@ -42,7 +46,7 @@ import org.jspecify.annotations.Nullable;
 @Setter
 @NoArgsConstructor
 @ToString(callSuper = true)
-public class MergeRequest extends BaseGitServiceEntity {
+public class MergeRequest extends BaseGitServiceEntity implements GitLabWork {
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "project_id", foreignKey = @ForeignKey(name = "fk_merge_request_project"))
@@ -205,7 +209,28 @@ public class MergeRequest extends BaseGitServiceEntity {
         OPENED,
         CLOSED,
         LOCKED,
-        MERGED,
+        MERGED;
+
+        private static final Logger log = LoggerFactory.getLogger(State.class);
+
+        /** GitLab locks a merge request while it merges it. If the merge fails, it is open again. */
+        public boolean isOpen() {
+            return this == OPENED || this == LOCKED;
+        }
+
+        /** The state that GitLab's {@code word} names. No word, or an unknown one, is an open merge request. */
+        public static State of(@Nullable String word) {
+            return switch (word == null ? "opened" : word.toLowerCase(Locale.ROOT)) {
+                case "opened" -> OPENED;
+                case "closed" -> CLOSED;
+                case "locked" -> LOCKED;
+                case "merged" -> MERGED;
+                default -> {
+                    log.warn("Unknown state of a GitLab merge request, taken as open: length={}", word.length());
+                    yield OPENED;
+                }
+            };
+        }
     }
 
     @Converter
