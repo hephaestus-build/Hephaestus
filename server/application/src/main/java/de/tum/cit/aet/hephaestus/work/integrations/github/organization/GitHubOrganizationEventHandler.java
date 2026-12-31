@@ -13,8 +13,6 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.organization.dto.GitHu
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.collaborator.GitHubReaderRemovals;
 import de.tum.cit.aet.hephaestus.work.integrations.github.user.GitHubUserProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationMemberRole;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationMembershipRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.adapter.WorkspaceOrganizationMembershipAdapter;
@@ -222,10 +220,7 @@ public class GitHubOrganizationEventHandler extends WorkEventHandling<GitHubOrga
             Long userId = Objects.requireNonNull(user.getId());
             OrganizationMemberRole role = parseRole(current.role());
             boolean erasedPerson = userProcessor.erased(providerId, nativeUserId);
-            if (erasedPerson
-                    || membershipRepository.upsertMembership(
-                                    organizationId, userId, role, current.role().toUpperCase(Locale.ROOT), null)
-                            == 0) {
+            if (erasedPerson || membershipRepository.upsertMembership(organizationId, userId, role) == 0) {
                 // An erased person gets no membership. A stored one is removed, and so is the grant it gave (#6185).
                 membershipRepository.deleteByOrganizationIdAndUserIdIn(organizationId, List.of(userId));
                 log.info("Removed organization membership: reason=erased, orgId={}, userId={}", organizationId, userId);

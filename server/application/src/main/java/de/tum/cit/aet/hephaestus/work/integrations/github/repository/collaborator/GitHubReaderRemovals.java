@@ -2,8 +2,8 @@ package de.tum.cit.aet.hephaestus.work.integrations.github.repository.collaborat
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryObservationStore;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider;
 import java.util.List;
 import lombok.RequiredArgsConstructor;

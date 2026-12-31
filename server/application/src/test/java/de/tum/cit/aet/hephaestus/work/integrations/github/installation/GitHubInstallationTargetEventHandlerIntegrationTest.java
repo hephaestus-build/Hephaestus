@@ -14,8 +14,8 @@ import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitH
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.github.installation.dto.GitHubInstallationTargetEventDTO;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.organization.Organization;
+import de.tum.cit.aet.hephaestus.work.integrations.github.organization.OrganizationRepository;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;

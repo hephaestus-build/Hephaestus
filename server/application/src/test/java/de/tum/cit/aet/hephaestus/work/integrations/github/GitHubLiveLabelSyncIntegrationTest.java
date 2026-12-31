@@ -3,9 +3,9 @@ package de.tum.cit.aet.hephaestus.work.integrations.github;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.work.integrations.github.label.GitHubLabelSyncService;
+import de.tum.cit.aet.hephaestus.work.integrations.github.label.LabelRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.GitHubRepositorySyncService;
-import de.tum.cit.aet.hephaestus.work.scm.domain.label.LabelRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
@@ -43,7 +43,9 @@ class GitHubLiveLabelSyncIntegrationTest extends AbstractGitHubLiveSyncIntegrati
                 .isPresent();
         var localRepo =
                 repositoryRepository.findByNameWithOwner(repository.fullName()).orElseThrow();
-        assertThat(labelSyncService.syncLabelsForRepository(workspace.getId(), localRepo.getId()))
+        assertThat(labelSyncService
+                        .syncLabelsForRepository(workspace.getId(), localRepo.getId())
+                        .count())
                 .isPositive();
 
         var storedLabel = labelRepository

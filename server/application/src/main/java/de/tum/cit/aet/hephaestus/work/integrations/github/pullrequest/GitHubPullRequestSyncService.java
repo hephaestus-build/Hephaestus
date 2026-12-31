@@ -28,33 +28,19 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubRepositor
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubSyncProperties;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubTimeline;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubTimelineRecorder;
+import de.tum.cit.aet.hephaestus.work.integrations.github.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.listing.GitHubReads;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.listing.GitHubReads.Query;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHIssueConnection;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHPageInfo;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHPullRequest;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHPullRequestConnection;
-import de.tum.cit.aet.hephaestus.work.integrations.github.issue.dto.EmbeddedCommentsDTO;
-import de.tum.cit.aet.hephaestus.work.integrations.github.issuecomment.GitHubIssueCommentProcessor;
-import de.tum.cit.aet.hephaestus.work.integrations.github.issuecomment.GitHubIssueCommentSyncService;
-import de.tum.cit.aet.hephaestus.work.integrations.github.issuecomment.dto.GitHubIssueCommentEventDTO.GitHubCommentDTO;
-import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.dto.EmbeddedReviewThreadsDTO;
-import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.dto.EmbeddedReviewsDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.dto.GitHubPullRequestDTO;
-import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.dto.GitHubReviewThreadDTO;
-import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.dto.PullRequestWithReviewThreads;
-import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreview.GitHubPullRequestReviewSyncService;
-import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreview.dto.GitHubPullRequestReviewEventDTO.GitHubReviewDTO;
-import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreviewcomment.GitHubPullRequestReviewCommentSyncService;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.CommentRead;
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.spi.ListRead.Stop;
 import de.tum.cit.aet.hephaestus.work.spi.RecentSyncResult;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
@@ -64,21 +50,17 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
-import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.BiFunction;
-import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.data.domain.Limit;
-import org.springframework.graphql.ResponseError;
 import org.springframework.graphql.client.ClientGraphQlResponse;
 import org.springframework.graphql.client.HttpGraphQlClient;
 import org.springframework.stereotype.Service;
@@ -118,10 +100,7 @@ public class GitHubPullRequestSyncService {
     private final GitHubPullRequestProcessor pullRequestProcessor;
     private final GitHubTimelineRecorder timelines;
     private final GitHubClosingIssueClient closingIssueClient;
-    private final GitHubPullRequestReviewSyncService reviewSyncService;
-    private final GitHubPullRequestReviewCommentSyncService reviewCommentSyncService;
-    private final GitHubIssueCommentProcessor issueCommentProcessor;
-    private final GitHubIssueCommentSyncService issueCommentSyncService;
+    private final GitHubPullRequestPages pages;
     private final SourceWrites sourceWrites;
     private final GitHubSyncProperties syncProperties;
     private final SyncSchedulerProperties syncSchedulerProperties;
@@ -132,24 +111,6 @@ public class GitHubPullRequestSyncService {
     private static final int MAX_RETRY_ATTEMPTS = 3;
 
     private static final int MAX_PULL_REQUEST_REREADS = 20;
-
-    /**
-     * PRs needing additional review pagination. Stores PR ID rather than an entity reference so
-     * the reference survives if the creating transaction rolls back.
-     */
-    private record PullRequestWithReviewCursor(Long pullRequestId, String reviewCursor) {}
-
-    /**
-     * PRs needing additional review thread/comment pagination. Stores PR ID rather than an
-     * entity reference to survive transaction rollbacks.
-     */
-    private record PullRequestWithThreadCursor(Long pullRequestId, String threadCursor) {}
-
-    /**
-     * PRs needing additional conversation comment pagination. Stores PR ID rather than an entity
-     * reference to survive transaction rollbacks.
-     */
-    private record PullRequestWithCommentCursor(Long pullRequestId, String commentCursor) {}
 
     /**
      * Synchronizes the pull requests of a repository that changed since the buffered watermark, or within the
@@ -218,14 +179,9 @@ public class GitHubPullRequestSyncService {
         }
 
         int totalPRsSynced = 0;
-        int totalReviewsSynced = 0;
-        int totalReviewCommentsSynced = 0;
-        int totalCommentsSynced = 0;
+        int totalEntriesSynced = 0;
         int reportedTotalCount = -1;
-        List<PullRequestWithReviewCursor> prsNeedingReviewPagination = new ArrayList<>();
-        List<PullRequestWithThreadCursor> prsNeedingThreadPagination = new ArrayList<>();
-        DiscussionReads discussionReads = new DiscussionReads();
-        List<PullRequestWithCommentCursor> prsNeedingCommentPagination = new ArrayList<>();
+        var pass = GitHubPullRequestPages.Pass.ofSync();
         String cursor = resumeCursor;
         boolean hasMore = true;
         int pageCount = 0;
@@ -313,52 +269,21 @@ public class GitHubPullRequestSyncService {
                     reportedTotalCount = connection.getTotalCount();
                 }
 
-                // The remaining comments of every embedded thread are read from GitHub before the page's
-                // transaction opens, so that transaction only writes.
-                List<PullRequestWithReviewThreads> pullRequests = new ArrayList<>();
-                Map<String, SyncResult.Status> threadReads = new HashMap<>();
-                omitUnansweredRollups(connection, response);
-                for (var graphQlPullRequest : connection.getNodes()) {
-                    closingIssueClient.completeReferences(scopeId, graphQlPullRequest);
-                    PullRequestWithReviewThreads prWithReviews =
-                            PullRequestWithReviewThreads.fromPullRequest(graphQlPullRequest);
-                    if (prWithReviews == null || prWithReviews.pullRequest() == null) {
-                        continue;
-                    }
-                    pullRequests.add(prWithReviews);
-                    for (GitHubReviewThreadDTO thread :
-                            prWithReviews.embeddedReviewThreads().threads()) {
-                        threadReads.put(
-                                thread.nodeId(), reviewCommentSyncService.completeThreadComments(thread, scopeId));
-                    }
-                }
-
+                var page = pages.complete(scopeId, connection, response);
                 // Process the page within its own transaction to keep transactions short.
-                final Long repoId = repositoryId;
-                PageSyncResult pageResult = sourceWrites.write(pageGrant, () -> {
+                var stored = sourceWrites.write(pageGrant, () -> {
                     // Re-fetch repository within transaction to ensure it's attached to session
-                    Repository repo = repositoryRepository.findById(repoId).orElse(null);
+                    Repository repo =
+                            repositoryRepository.findById(repositoryId).orElse(null);
                     if (repo == null) {
-                        return new PageSyncResult(0, 0, 0, 0);
+                        return new GitHubPullRequestPages.Stored(0, 0, 0, 0);
                     }
                     ProcessingContext context = ProcessingContext.forSync(scopeId, repo, IdentityProviderType.GITHUB)
                             .withObservedAt(fetchedAt);
-                    return processPullRequestPage(
-                            pageGrant.connection().connectionId(),
-                            pullRequests,
-                            threadReads,
-                            context,
-                            scopeId,
-                            prsNeedingReviewPagination,
-                            prsNeedingThreadPagination,
-                            prsNeedingCommentPagination,
-                            discussionReads);
+                    return pages.store(pageGrant, page, context, pass);
                 });
-
-                totalPRsSynced += pageResult.prsSynced();
-                totalReviewsSynced += pageResult.reviewsSynced();
-                totalReviewCommentsSynced += pageResult.reviewCommentsSynced();
-                totalCommentsSynced += pageResult.commentsSynced();
+                totalPRsSynced += stored.pullRequests();
+                totalEntriesSynced += stored.entries();
 
                 GHPageInfo pageInfo = connection.getPageInfo();
                 hasMore = pageInfo != null && Boolean.TRUE.equals(pageInfo.getHasNextPage());
@@ -418,7 +343,7 @@ public class GitHubPullRequestSyncService {
                     abortReason = references.stop == Stop.RATE_LIMITED
                             ? SyncResult.Status.ABORTED_RATE_LIMIT
                             : SyncResult.Status.ABORTED_ERROR;
-                    discussionReads.stop(abortReason);
+                    pass.stop(abortReason);
                     break;
                 }
                 ClassificationResult classification = exceptionClassifier.classifyWithDetails(e);
@@ -519,110 +444,24 @@ public class GitHubPullRequestSyncService {
             }
         }
 
-        if (!prsNeedingReviewPagination.isEmpty()) {
-            log.debug(
-                    "Starting additional review fetch for PRs with pagination: repoName={}, prCount={}",
-                    safeNameWithOwner,
-                    prsNeedingReviewPagination.size());
-            for (PullRequestWithReviewCursor prWithCursor : prsNeedingReviewPagination) {
-                if (discussionReads.rateLimited()) break;
-                // Pagination runs in a new transaction, so reload the repository eagerly.
-                PullRequest pr = pullRequestRepository
-                        .findByIdWithRepository(prWithCursor.pullRequestId())
-                        .orElse(null);
-                if (pr == null) {
-                    log.debug(
-                            "Skipped review pagination: reason=prNotFound (likely transaction rollback), prId={}",
-                            prWithCursor.pullRequestId());
-                    continue;
-                }
-                SyncResult read = reviewSyncService.syncRemainingReviews(scopeId, pr, prWithCursor.reviewCursor());
-                totalReviewsSynced += read.count();
-                discussionReads.record(prWithCursor.pullRequestId(), read);
-            }
-        }
-
-        if (!prsNeedingThreadPagination.isEmpty()) {
-            log.debug(
-                    "Starting additional review thread fetch for PRs with pagination: repoName={}, prCount={}",
-                    safeNameWithOwner,
-                    prsNeedingThreadPagination.size());
-            for (PullRequestWithThreadCursor prWithCursor : prsNeedingThreadPagination) {
-                if (discussionReads.rateLimited()) break;
-                // Re-fetch with repository eagerly loaded to avoid LazyInitializationException in
-                // the new transaction; skip if the creating transaction was rolled back.
-                PullRequest pr = pullRequestRepository
-                        .findByIdWithRepository(prWithCursor.pullRequestId())
-                        .orElse(null);
-                if (pr == null) {
-                    log.debug(
-                            "Skipped thread pagination: reason=prNotFound (likely transaction rollback), prId={}",
-                            prWithCursor.pullRequestId());
-                    continue;
-                }
-                SyncResult read =
-                        reviewCommentSyncService.syncRemainingThreads(scopeId, pr, prWithCursor.threadCursor());
-                totalReviewCommentsSynced += read.count();
-                discussionReads.record(prWithCursor.pullRequestId(), read);
-            }
-        }
-
-        // Reuses the issue-comment sync service: a PR's conversation comments are IssueComments,
-        // and that service routes on the parent's concrete type.
-        if (!prsNeedingCommentPagination.isEmpty()) {
-            log.debug(
-                    "Starting additional conversation comment fetch for PRs with pagination: repoName={}, prCount={}",
-                    safeNameWithOwner,
-                    prsNeedingCommentPagination.size());
-            for (PullRequestWithCommentCursor prWithCursor : prsNeedingCommentPagination) {
-                if (discussionReads.rateLimited()) break;
-                // Pagination runs in a new transaction, so reload the repository eagerly.
-                PullRequest pr = pullRequestRepository
-                        .findByIdWithRepository(prWithCursor.pullRequestId())
-                        .orElse(null);
-                if (pr == null) {
-                    log.debug(
-                            "Skipped comment pagination: reason=prNotFound (likely transaction rollback), prId={}",
-                            prWithCursor.pullRequestId());
-                    continue;
-                }
-                SyncResult read =
-                        issueCommentSyncService.syncRemainingComments(scopeId, pr, prWithCursor.commentCursor());
-                totalCommentsSynced += read.count();
-                discussionReads.record(prWithCursor.pullRequestId(), read);
-            }
-        }
-
-        sourceWrites.write(grant, () -> {
-            discussionReads.settle(pullRequestRepository);
-            return null;
-        });
-        SyncResult.Status finalStatus = abortReason != null ? abortReason : discussionReads.status();
+        totalEntriesSynced += pages.finish(grant, pass);
+        SyncResult.Status finalStatus = abortReason != null ? abortReason : pass.status();
 
         log.info(
-                "Completed pull request sync: repoName={}, prCount={}, reviewCount={}, reviewCommentCount={},"
-                        + " commentCount={}, prsWithReviewPagination={}, prsWithThreadPagination={},"
-                        + " prsWithCommentPagination={}, resumed={}, stoppedByIncremental={}, status={}",
+                "Completed pull request sync: repoName={}, prCount={}, entryCount={}, resumed={},"
+                        + " stoppedByIncremental={}, status={}",
                 safeNameWithOwner,
                 totalPRsSynced,
-                totalReviewsSynced,
-                totalReviewCommentsSynced,
-                totalCommentsSynced,
-                prsNeedingReviewPagination.size(),
-                prsNeedingThreadPagination.size(),
-                prsNeedingCommentPagination.size(),
+                totalEntriesSynced,
                 resuming,
                 stoppedByIncrementalSync,
                 finalStatus);
         // A work item whose lists stopped short is read again only from the watermark, which a resumed window would
         // move past it, so such a pass does not resume. The rule is the one that moves the watermark.
-        String resumeAt = capped && !discussionReads.status().isWorseThan(SyncResult.Status.COMPLETED_WITH_WARNINGS)
-                ? cursor
-                : null;
+        String resumeAt =
+                capped && !pass.status().isWorseThan(SyncResult.Status.COMPLETED_WITH_WARNINGS) ? cursor : null;
         return new RecentSyncResult(new SyncResult(finalStatus, totalPRsSynced), resumeAt);
     }
-
-    private record PageSyncResult(int prsSynced, int reviewsSynced, int reviewCommentsSynced, int commentsSynced) {}
 
     private static final String SINGLE_PR_DOCUMENT = "GetPullRequestByNumber";
 
@@ -688,7 +527,7 @@ public class GitHubPullRequestSyncService {
                 return false;
             }
             var pull = result.value();
-            omitUnansweredRollup(
+            GitHubPullRequestPages.omitUnansweredRollup(
                     pull, "repository.pullRequest", result.unanswered().stream().map(Gap::path));
             if (pull != null && result.missingItem()) pull.setClosingIssuesReferences(new GHIssueConnection());
             else closingIssueClient.completeReferences(() -> grant, waiter, pull);
@@ -733,29 +572,6 @@ public class GitHubPullRequestSyncService {
         });
     }
 
-    /** Match errors to the original page positions before either sync skips or converts any node. */
-    public static void omitUnansweredRollups(GHPullRequestConnection page, ClientGraphQlResponse response) {
-        var errors = response.getErrors();
-        if (errors.isEmpty()) return;
-        int index = 0;
-        for (var pull : page.getNodes()) {
-            omitUnansweredRollup(
-                    pull,
-                    "repository.pullRequests.nodes[" + index++ + "]",
-                    errors.stream().map(ResponseError::getPath));
-        }
-    }
-
-    /** The queries read only the head node. Keep totalCount even when GitHub could not answer for its checks. */
-    private static void omitUnansweredRollup(
-            @Nullable GHPullRequest pull, String path, Stream<? extends @Nullable String> errors) {
-        if (pull == null || pull.getCommits() == null) return;
-        String rollup = path + ".commits.nodes[0].commit.statusCheckRollup";
-        if (errors.anyMatch(error -> rollup.equals(error) || (rollup + ".state").equals(error))) {
-            pull.getCommits().setNodes(List.of());
-        }
-    }
-
     /**
      * Reads up to {@link #MAX_PULL_REQUEST_REREADS} pull requests with unknown counts or unsettled checks.
      * A check can finish without changing the pull request's update time. A later sync can select a failed read again.
@@ -791,92 +607,6 @@ public class GitHubPullRequestSyncService {
                     sanitizeForLog(repository.getNameWithOwner()),
                     read);
         }
-    }
-
-    /**
-     * Processes a page of pull requests with their embedded conversation comments, reviews,
-     * and review threads.
-     */
-    private PageSyncResult processPullRequestPage(
-            long connectionId,
-            List<PullRequestWithReviewThreads> pullRequests,
-            Map<String, SyncResult.Status> threadReads,
-            ProcessingContext context,
-            Long scopeId,
-            List<PullRequestWithReviewCursor> prsNeedingReviewPagination,
-            List<PullRequestWithThreadCursor> prsNeedingThreadPagination,
-            List<PullRequestWithCommentCursor> prsNeedingCommentPagination,
-            DiscussionReads discussionReads) {
-        int prsSynced = 0;
-        int reviewsSynced = 0;
-        int reviewCommentsSynced = 0;
-        int commentsSynced = 0;
-
-        for (PullRequestWithReviewThreads prWithReviews : pullRequests) {
-            PullRequest entity = pullRequestProcessor.process(prWithReviews.pullRequest(), context);
-            if (entity == null) {
-                continue;
-            }
-            timelines.record(entity, prWithReviews.timeline(), context);
-            prsSynced++;
-
-            // Process embedded conversation comments through the shared issue-comment processor —
-            // same entity, same table as issue comments. Keyed by PR number, which the processor
-            // resolves against the PullRequest rows the IssueRepository lookup skips.
-            EmbeddedCommentsDTO embeddedComments = prWithReviews.embeddedComments();
-            var branch = prWithReviews.pullRequest().head();
-            var commentRead = new CommentRead(branch == null ? null : branch.sha(), true, connectionId);
-            for (GitHubCommentDTO commentDTO : embeddedComments.comments()) {
-                if (issueCommentProcessor.process(commentDTO, entity.getNumber(), context, commentRead) != null) {
-                    commentsSynced++;
-                }
-            }
-
-            if (embeddedComments.needsPagination()) {
-                prsNeedingCommentPagination.add(new PullRequestWithCommentCursor(
-                        entity.getId(), Objects.requireNonNull(embeddedComments.endCursor())));
-            }
-
-            // context enables activity event creation for inline reviews
-            EmbeddedReviewsDTO embeddedReviews = prWithReviews.embeddedReviews();
-            for (GitHubReviewDTO reviewDTO : embeddedReviews.reviews()) {
-                if (reviewSyncService.processInlineReview(reviewDTO, entity.getId(), context) != null) {
-                    reviewsSynced++;
-                }
-            }
-
-            if (embeddedReviews.needsPagination()) {
-                prsNeedingReviewPagination.add(new PullRequestWithReviewCursor(
-                        entity.getId(), Objects.requireNonNull(embeddedReviews.endCursor())));
-            }
-
-            EmbeddedReviewThreadsDTO embeddedThreads = prWithReviews.embeddedReviewThreads();
-            boolean threadsWhole = true;
-            for (GitHubReviewThreadDTO thread : embeddedThreads.threads()) {
-                var read = reviewCommentSyncService.processThread(
-                        thread,
-                        entity,
-                        scopeId,
-                        threadReads.getOrDefault(thread.nodeId(), SyncResult.Status.COMPLETED));
-                reviewCommentsSynced += read.comments();
-                threadsWhole &= read.whole();
-                if (!read.whole()) discussionReads.stop(entity.getId(), read.read());
-            }
-            discussionReads.start(
-                    pullRequestRepository,
-                    entity.getId(),
-                    threadsWhole,
-                    embeddedComments.needsPagination(),
-                    embeddedReviews.needsPagination(),
-                    embeddedThreads.needsPagination());
-
-            if (embeddedThreads.needsPagination()) {
-                prsNeedingThreadPagination.add(new PullRequestWithThreadCursor(
-                        entity.getId(), Objects.requireNonNull(embeddedThreads.endCursor())));
-            }
-        }
-
-        return new PageSyncResult(prsSynced, reviewsSynced, reviewCommentsSynced, commentsSynced);
     }
 
     /**

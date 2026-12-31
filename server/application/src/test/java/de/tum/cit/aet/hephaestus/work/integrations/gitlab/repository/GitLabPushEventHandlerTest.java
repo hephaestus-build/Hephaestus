@@ -48,6 +48,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager.GitOperationException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryKey;
+import de.tum.cit.aet.hephaestus.work.scm.events.RepositoryRef;
 import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider;
 import java.io.IOException;
 import java.time.Instant;
@@ -250,7 +251,7 @@ class GitLabPushEventHandlerTest extends BaseUnitTest {
                 })
                 .when(gitRepositoryManager)
                 .forEachCommitInRange(eq(new RepositoryKey(7L, 42L)), eq("before"), eq("after"), any(), any());
-        when(persister.persist(any(), eq(repo), any(), any()))
+        when(persister.persist(any(), eq(RepositoryRef.of(repo)), any(), any()))
                 .thenAnswer(invocation ->
                         "broken".equals(invocation.<CommitDetails>getArgument(0).sha())
                                 ? Outcome.FAILED
@@ -303,7 +304,7 @@ class GitLabPushEventHandlerTest extends BaseUnitTest {
         Repository repo = activeLocalGitRepository(projectInfo);
         when(repositoryFetch.fetch(new RepositoryKey(7L, 42L), "org/proj", 1L)).thenReturn(DEFAULT_SERVER_URL);
         walkHandsOn("rolled back", "refused at the flush", "fine");
-        when(persister.persist(any(), eq(repo), any(), any()))
+        when(persister.persist(any(), eq(RepositoryRef.of(repo)), any(), any()))
                 .thenAnswer(call -> switch (call.<CommitDetails>getArgument(0).sha()) {
                     case "rolled back" -> throw new UnexpectedRollbackException("fixture commit failed");
                     case "refused at the flush" -> throw new DataIntegrityViolationException("fixture row refused");
@@ -313,7 +314,7 @@ class GitLabPushEventHandlerTest extends BaseUnitTest {
 
         onRoute(pushEvent);
 
-        verify(persister).persist(eq(capturedCommit("fine")), eq(repo), any(), any());
+        verify(persister).persist(eq(capturedCommit("fine")), eq(RepositoryRef.of(repo)), any(), any());
         verify(commitRepository)
                 .upsertPushedCommit(argThat(pushed -> Objects.equals(pushed.sha(), "rolled back")), eq(0), any());
         verify(commitMergeRequestLinker).linkCommits(eq(7L), eq(repo), any(), any());
@@ -364,7 +365,7 @@ class GitLabPushEventHandlerTest extends BaseUnitTest {
         Repository repo = activeLocalGitRepository(project);
         when(repositoryFetch.fetch(new RepositoryKey(7L, 42L), "org/proj", 1L)).thenReturn(DEFAULT_SERVER_URL);
         walkHandsOn("blocked", "next");
-        when(persister.persist(any(), eq(repo), any(), any())).thenAnswer(call -> {
+        when(persister.persist(any(), eq(RepositoryRef.of(repo)), any(), any())).thenAnswer(call -> {
             call.<EventSteps>getArgument(3).claim("capture");
             return Outcome.CAPTURED;
         });

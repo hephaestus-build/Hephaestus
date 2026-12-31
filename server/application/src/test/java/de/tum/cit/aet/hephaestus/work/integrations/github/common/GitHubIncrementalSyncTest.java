@@ -12,19 +12,21 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.listing.GitHubReads;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.listing.GitHubRepositoryPagesFixture;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHPullRequestConnection;
-import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubIssueProcessor;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubIssuePages;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubIssueSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issuecomment.GitHubIssueCommentProcessor;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issuecomment.GitHubIssueCommentSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.GitHubClosingIssueClient;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.GitHubPullRequestPages;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.GitHubPullRequestProcessor;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.GitHubPullRequestSyncService;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequestRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreview.GitHubPullRequestReviewProcessor;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreview.GitHubPullRequestReviewSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreviewcomment.GitHubPullRequestReviewCommentSyncService;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties.BackfillProperties;
@@ -236,9 +238,7 @@ class GitHubIncrementalSyncTest extends BaseUnitTest {
                             {"repository":{"issues":{"totalCount":0,"nodes":[]}}}
                             """, List.of());
                 }),
-                mock(GitHubIssueProcessor.class),
-                mock(GitHubTimelineRecorder.class),
-                mock(GitHubIssueCommentProcessor.class),
+                mock(GitHubIssuePages.class),
                 mock(GitHubIssueCommentSyncService.class),
                 SourceWritesFixture.over(transactions),
                 SYNC,
@@ -255,10 +255,18 @@ class GitHubIncrementalSyncTest extends BaseUnitTest {
                 mock(GitHubPullRequestProcessor.class),
                 mock(GitHubTimelineRecorder.class),
                 mock(GitHubClosingIssueClient.class),
-                mock(GitHubPullRequestReviewSyncService.class),
-                mock(GitHubPullRequestReviewCommentSyncService.class),
-                mock(GitHubIssueCommentProcessor.class),
-                mock(GitHubIssueCommentSyncService.class),
+                new GitHubPullRequestPages(
+                        mock(GitHubPullRequestProcessor.class),
+                        mock(GitHubTimelineRecorder.class),
+                        mock(GitHubClosingIssueClient.class),
+                        mock(GitHubIssueCommentProcessor.class),
+                        mock(GitHubIssueCommentSyncService.class),
+                        mock(GitHubPullRequestReviewProcessor.class),
+                        mock(GitHubPullRequestReviewSyncService.class),
+                        mock(GitHubPullRequestReviewCommentSyncService.class),
+                        mock(PullRequestRepository.class),
+                        SourceWritesFixture.over(transactions),
+                        mock(GitHubExceptionClassifier.class)),
                 SourceWritesFixture.over(transactions),
                 SYNC,
                 SCHEDULE,

@@ -20,22 +20,25 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubException
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubSyncProperties;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubTimelineRecorder;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubIssuePages;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubIssueProcessor;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubWork;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.Issue;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issuecomment.GitHubIssueCommentProcessor;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issuecomment.GitHubIssueCommentSyncService;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.CheckState;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.GitHubClosingIssueClient;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.GitHubPullRequestPages;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.GitHubPullRequestProcessor;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequest;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreview.GitHubPullRequestReviewProcessor;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreview.GitHubPullRequestReviewSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreviewcomment.GitHubPullRequestReviewCommentSyncService;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.CheckState;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetTestBuilder;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider;
@@ -102,12 +105,22 @@ class GitHubIssueBackfillReplayIntegrationTest extends BaseIntegrationTest {
                 application.getBean(SyncSchedulerProperties.class),
                 application.getBean(GitHubSyncProperties.class),
                 clients,
-                application.getBean(GitHubExceptionClassifier.class),
-                application.getBean(GitHubIssueProcessor.class),
-                mock(GitHubIssueCommentProcessor.class),
-                pullRequests,
-                mock(GitHubClosingIssueClient.class),
-                mock(GitHubPullRequestReviewProcessor.class),
+                new GitHubIssuePages(
+                        application.getBean(GitHubIssueProcessor.class),
+                        timelineRecorder,
+                        mock(GitHubIssueCommentProcessor.class)),
+                new GitHubPullRequestPages(
+                        pullRequests,
+                        timelineRecorder,
+                        mock(GitHubClosingIssueClient.class),
+                        mock(GitHubIssueCommentProcessor.class),
+                        mock(GitHubIssueCommentSyncService.class),
+                        mock(GitHubPullRequestReviewProcessor.class),
+                        mock(GitHubPullRequestReviewSyncService.class),
+                        mock(GitHubPullRequestReviewCommentSyncService.class),
+                        mock(PullRequestRepository.class),
+                        SourceWritesFixture.over(application.getBean(TransactionTemplate.class)),
+                        application.getBean(GitHubExceptionClassifier.class)),
                 mock(GitHubPullRequestReviewSyncService.class),
                 mock(GitHubPullRequestReviewCommentSyncService.class),
                 mock(GitHubIssueCommentSyncService.class),
@@ -116,8 +129,7 @@ class GitHubIssueBackfillReplayIntegrationTest extends BaseIntegrationTest {
                 SourceWritesFixture.over(application.getBean(TransactionTemplate.class)),
                 Runnable::run,
                 mock(ActivityLedgerRepair.class),
-                repair,
-                timelineRecorder);
+                repair);
     }
 
     @ParameterizedTest
@@ -132,7 +144,7 @@ class GitHubIssueBackfillReplayIntegrationTest extends BaseIntegrationTest {
         issue.setProviderId(Objects.requireNonNull(provider.getId()));
         issue.setRepository(savedRepository);
         issue.setNumber(1);
-        issue.setState(Issue.State.OPEN);
+        issue.setState(GitHubWork.State.OPEN);
         issue.setTitle("Stored title");
         issue.setCreatedAt(VERSION);
         issue.setUpdatedAt(VERSION);
@@ -197,7 +209,7 @@ class GitHubIssueBackfillReplayIntegrationTest extends BaseIntegrationTest {
         pull.setProviderId(repository.getProviderId());
         pull.setNativeId(repository.getNativeId());
         pull.setNumber(1);
-        pull.setState(Issue.State.OPEN);
+        pull.setState(GitHubWork.State.OPEN);
         pull.setTitle("Stored title");
         pull.setCreatedAt(VERSION);
         pull.setUpdatedAt(VERSION);

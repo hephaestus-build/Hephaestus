@@ -8,7 +8,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.github.AppInstallation
 import de.tum.cit.aet.hephaestus.connections.integrations.github.GitHubApp;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationService;
+import de.tum.cit.aet.hephaestus.work.integrations.github.organization.OrganizationService;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ClosedWorkspaceErasure;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ClosedWorkspaceErasure.DueErasure;
 import java.time.Instant;

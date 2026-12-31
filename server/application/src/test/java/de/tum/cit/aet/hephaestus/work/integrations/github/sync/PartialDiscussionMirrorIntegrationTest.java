@@ -35,12 +35,15 @@ import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.activity.spi.ActivityLedgerRepair;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceCompleteness;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureContribution;
+import de.tum.cit.aet.hephaestus.work.integrations.github.GitHubTestEntities;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubExceptionClassifier;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubGraphQlSyncCoordinator;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubSyncProperties;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubTimelineRecorder;
+import de.tum.cit.aet.hephaestus.work.integrations.github.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.listing.GitHubRepositoryPagesFixture;
+import de.tum.cit.aet.hephaestus.work.integrations.github.events.GitHubPayloads;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.GitHubGraphQlConfig;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHIssue;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHIssueComment;
@@ -59,18 +62,26 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHPullRe
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHPullRequestReviewThreadConnection;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHPullRequestState;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHRepository;
-import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubIssueProcessor;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubIssuePages;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubWork;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.Issue;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issuecomment.GitHubIssueCommentProcessor;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issuecomment.GitHubIssueCommentSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issuecomment.dto.GitHubIssueCommentEventDTO.GitHubCommentDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.GitHubClosingIssueClient;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.GitHubDiscussionReader;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.GitHubPullRequestPages;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.GitHubPullRequestProcessor;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.GitHubPullRequestSyncService;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequest;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreview.GitHubPullRequestReviewProcessor;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreview.GitHubPullRequestReviewSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreviewcomment.GitHubPullRequestReviewCommentProcessor;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreviewcomment.GitHubPullRequestReviewCommentSyncService;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreviewthread.PullRequestReviewThreadRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.sync.backfill.BackfillPageObserver;
 import de.tum.cit.aet.hephaestus.work.integrations.github.sync.backfill.GitHubBackfillRepair;
 import de.tum.cit.aet.hephaestus.work.integrations.github.sync.backfill.GitHubHistoricalBackfillService;
@@ -85,15 +96,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmDiscussionRead;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmDiscussionSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmDiscussionSource.Outcome;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.CommentRead;
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.IssueEvidenceVersion;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewthread.PullRequestReviewThreadRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
-import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventPayload;
 import de.tum.cit.aet.hephaestus.work.spi.SyncContextProvider;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetTestBuilder;
@@ -134,6 +137,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.AdditionalAnswers;
+import org.mockito.ArgumentCaptor;
 import org.springframework.aop.framework.ProxyFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
@@ -206,6 +211,8 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
     private GitHubPullRequestSyncService sync;
     private GitHubPullRequestReviewCommentSyncService reviewComments;
     private GitHubHistoricalBackfillService backfill;
+    // The processor of the application. A test reads from it with what each comment was stored.
+    private GitHubIssueCommentProcessor comments;
     private SyncTargetProvider targets;
     private final AtomicBoolean critical = new AtomicBoolean();
     // Whether a transaction was open each time GitHub was asked for the rest of a list.
@@ -267,6 +274,9 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
     }
 
     private void wireServicesOverTheStubbedProvider() {
+        comments = mock(
+                GitHubIssueCommentProcessor.class,
+                AdditionalAnswers.delegatesTo(context.getBean(GitHubIssueCommentProcessor.class)));
         var properties = context.getBean(GitHubSyncProperties.class);
         var classifier = new GitHubExceptionClassifier(metrics);
         var coordinator = new GitHubGraphQlSyncCoordinator(clients, classifier);
@@ -291,11 +301,23 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
         var issueComments = transactional(
                 GitHubIssueCommentSyncService.class,
                 new GitHubIssueCommentSyncService(
-                        context.getBean(GitHubIssueCommentProcessor.class),
+                        comments,
                         repositories,
                         SourceWritesFixture.over(new TransactionTemplate(transactionManager)),
                         reads));
         var transactions = new TransactionTemplate(transactionManager);
+        var pages = new GitHubPullRequestPages(
+                context.getBean(GitHubPullRequestProcessor.class),
+                timelineRecorder,
+                closingIssues,
+                comments,
+                issueComments,
+                context.getBean(GitHubPullRequestReviewProcessor.class),
+                reviews,
+                reviewComments,
+                pullRequests,
+                SourceWritesFixture.over(transactions),
+                classifier);
         sync = new GitHubPullRequestSyncService(
                 repositories,
                 pullRequests,
@@ -303,10 +325,7 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
                 context.getBean(GitHubPullRequestProcessor.class),
                 timelineRecorder,
                 closingIssues,
-                reviews,
-                reviewComments,
-                context.getBean(GitHubIssueCommentProcessor.class),
-                issueComments,
+                pages,
                 SourceWritesFixture.over(transactions),
                 properties,
                 context.getBean(SyncSchedulerProperties.class),
@@ -326,12 +345,8 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
                 scheduler,
                 properties,
                 clients,
-                classifier,
-                context.getBean(GitHubIssueProcessor.class),
-                context.getBean(GitHubIssueCommentProcessor.class),
-                context.getBean(GitHubPullRequestProcessor.class),
-                closingIssues,
-                context.getBean(GitHubPullRequestReviewProcessor.class),
+                context.getBean(GitHubIssuePages.class),
+                pages,
                 reviews,
                 reviewComments,
                 issueComments,
@@ -340,8 +355,7 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
                 SourceWritesFixture.over(transactions),
                 Runnable::run,
                 context.getBean(ActivityLedgerRepair.class),
-                context.getBean(GitHubBackfillRepair.class),
-                timelineRecorder);
+                context.getBean(GitHubBackfillRepair.class));
     }
 
     /** Applies the service's own {@code @Transactional} methods, as its Spring proxy does. */
@@ -533,7 +547,7 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
         pull.setNumber(number);
         pull.setTitle("Work");
         pull.setHtmlUrl("https://example.com/repo/pull/" + number);
-        pull.setState(Issue.State.OPEN);
+        pull.setState(GitHubWork.State.OPEN);
         pull.setHeadRefName("topic");
         pull.setBaseRefName("main");
         pull.setHeadRefOid("a".repeat(40));
@@ -554,7 +568,7 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
         issue.setNativeId(base);
         issue.setNumber(NUMBER);
         issue.setTitle("Work");
-        issue.setState(Issue.State.OPEN);
+        issue.setState(GitHubWork.State.OPEN);
         issue.setCreatedAt(AT.toInstant());
         issue.setUpdatedAt(AT.toInstant());
         issue.setHtmlUrl("https://example.com/repo/issues/42");
@@ -581,7 +595,7 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
     void shouldRequireEveryDiscussionListWhenTheWebhookReportsNoComments() {
         var pull = openedPullRequest();
         long id = pull.getId();
-        var target = ScmDiscussionSource.Target.of(pull);
+        var target = GitHubTestEntities.target(pull);
         var reader = discussionReader();
         var empty = pageOf(List.of());
         var more = pageOf(List.of());
@@ -625,7 +639,7 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldReadTheDiscussionWholeWhenTheMirrorHoldsAnInlineCommentAlready() {
         var pull = openedPullRequest();
-        var target = ScmDiscussionSource.Target.of(pull);
+        var target = GitHubTestEntities.target(pull);
         var none = pageOf(List.of());
         var root = inlineComment(3);
         answerDiscussion(
@@ -657,7 +671,7 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldKeepTheRootOfTheStoredThreadWhenGitHubListsItWithoutItsFirstComment() {
         var pull = openedPullRequest();
-        var target = ScmDiscussionSource.Target.of(pull);
+        var target = GitHubTestEntities.target(pull);
         var none = pageOf(List.of());
         answerDiscussion(
                 "GetPullRequestDiscussion",
@@ -871,12 +885,11 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
                 discussion(pageOf(List.of(message)), pageOf(List.of(review)), pageOf(List.of(thread(replies)))));
 
         var outcome = discussionReader()
-                .read(workspaceId, integration().connectionId(), ScmDiscussionSource.Target.of(pull))
+                .read(workspaceId, integration().connectionId(), GitHubTestEntities.target(pull))
                 .outcome();
 
         assertThat(outcome).isEqualTo(expected);
         var storedPull = pullRequests.findById(id).orElseThrow();
-        assertThat(storedPull.getDiscussionUnstoredNotes()).isNull();
         if (expected == Outcome.NOTE_NOT_STORED)
             assertThat(storedPull.getDiscussionReadWhole()).isFalse();
         assertThat(jdbc.queryForObject(
@@ -947,7 +960,7 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
         answerDiscussion("GetIssueComments", "issue", Map.of("comments", page));
 
         var outcome = discussionReader()
-                .read(workspaceId, integration().connectionId(), ScmDiscussionSource.Target.of(saved))
+                .read(workspaceId, integration().connectionId(), GitHubTestEntities.target(saved))
                 .outcome();
 
         assertThat(outcome).isEqualTo(expected);
@@ -955,13 +968,12 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
                 .containsExactlyElementsOf(complete && listed == 1 ? List.of("Run both examples") : List.of());
         new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
             var stored = issues.findByIdWithRepository(id).orElseThrow();
-            assertThat(stored.getDiscussionUnstoredNotes()).isNull();
             if (!complete) assertThat(stored.getCommentsCount()).isNull();
             else assertThat(stored.getCommentsCount()).isEqualTo(listed);
             var metadata = JsonMapper.builder().build().createObjectNode();
             metadata.put("repository_id", repositoryId);
             metadata.put("issue_id", id);
-            var version = context.getBean(IssueEvidenceVersion.class).of(ScmEventPayload.IssueData.from(stored));
+            var version = context.getBean(IssueEvidenceVersion.class).of(GitHubPayloads.issueData(stored));
             var capture =
                     ScmCaptureFixtures.withVersion(ScmCaptureFixtures.context(metadata, true, integration()), version);
             var kind = IssueContentSource.COMMENTS;
@@ -1001,10 +1013,10 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
                                 synced,
                                 NUMBER,
                                 ProcessingContext.forSync(
-                                        workspaceId, work.requireRepository(), IdentityProviderType.GITHUB),
+                                        workspaceId, work.getRepository(), IdentityProviderType.GITHUB),
                                 CommentRead.UNCONFIRMED));
-        var reading = CompletableFuture.supplyAsync(() -> discussionReader()
-                .read(workspaceId, integration().connectionId(), ScmDiscussionSource.Target.of(work)));
+        var reading = CompletableFuture.supplyAsync(() ->
+                discussionReader().read(workspaceId, integration().connectionId(), GitHubTestEntities.target(work)));
         sync.commitAfter(
                 reading,
                 () -> assertThat(reading).as("the reader waits for the work").isNotDone());
@@ -1158,6 +1170,7 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
         runScheduledBatch();
 
         assertRepaired();
+        verify(comments).process(any(), eq(NUMBER), any(), eq(CommentRead.UNCONFIRMED));
     }
 
     @Test
@@ -1556,6 +1569,54 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
                 .as("the second thread page, then the second conversation page, each with no transaction open")
                 .containsExactly(false, false);
         assertThat(issueComments(base + 200)).isEqualTo(1);
+    }
+
+    /** The history can be the first to store an old command. It starts no review, on the first page or a later one. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldLetOnlyTheSyncStartAReviewForAStoredCommand(boolean history) {
+        var pull = pullRequestWithAConversationPage();
+        pull.getComments().setNodes(List.of(command(base + 201)));
+        stubPage(history ? "GetRepositoryPullRequestsHistorical" : "GetRepositoryPullRequests", pull);
+        stubNoIssues();
+        stubTheSixthThread();
+        stubTheConversation(answer(
+                "repository.pullRequest",
+                Map.of(
+                        "headRefOid",
+                        Objects.requireNonNull(pull.getHeadRefOid()),
+                        "comments",
+                        commandList(command(base + 202)))));
+
+        if (history) runBackfill();
+        else sync.syncForRepository(workspaceId, repositoryId, null, null);
+
+        assertThat(issueComments(base + 201) + issueComments(base + 202)).isEqualTo(2);
+        var reads = ArgumentCaptor.forClass(CommentRead.class);
+        verify(comments, times(2)).process(any(), eq(NUMBER), any(), reads.capture());
+        assertThat(reads.getAllValues())
+                .extracting(read ->
+                        read.canRecover(1L, "/hephaestus review", AT.toInstant(), AT.toInstant(), pull.getHeadRefOid()))
+                .containsExactly(!history, !history);
+    }
+
+    private static GHIssueComment command(long nativeId) {
+        var comment = new GHIssueComment();
+        comment.setId("IC_" + nativeId);
+        comment.setFullDatabaseId(BigInteger.valueOf(nativeId));
+        comment.setBody("/hephaestus review");
+        comment.setUrl(URI.create("https://example.com/repo/pull/42#issuecomment-" + nativeId));
+        comment.setCreatedAt(AT);
+        comment.setUpdatedAt(AT);
+        return comment;
+    }
+
+    private static GHIssueCommentConnection commandList(GHIssueComment comment) {
+        var list = new GHIssueCommentConnection();
+        list.setNodes(List.of(comment));
+        list.setTotalCount(2);
+        list.setPageInfo(page(false, null));
+        return list;
     }
 
     /** A conversation page that fails after another was read leaves the comments already read stored. */

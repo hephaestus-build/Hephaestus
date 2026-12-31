@@ -24,5 +24,5 @@ public record ReviewCommandStored(
         long commentId,
         @ContentFree String repositoryPath,
         int pullRequestNumber,
-        long pullRequestNativeId,
+        @Nullable Long pullRequestNativeId,
         @ContentFree @Nullable String discussionId) {}

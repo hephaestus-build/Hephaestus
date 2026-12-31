@@ -11,30 +11,28 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.work.integrations.github.common.ProcessingContext;
+import de.tum.cit.aet.hephaestus.work.integrations.github.events.GitHubPayloads;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.dto.GitHubIssueDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.dto.GitHubIssueTypeDTO;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issuetype.IssueType;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issuetype.IssueTypeRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.label.Label;
+import de.tum.cit.aet.hephaestus.work.integrations.github.label.LabelRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.label.dto.GitHubLabelDTO;
+import de.tum.cit.aet.hephaestus.work.integrations.github.milestone.Milestone;
+import de.tum.cit.aet.hephaestus.work.integrations.github.milestone.MilestoneRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.milestone.dto.GitHubMilestoneDTO;
+import de.tum.cit.aet.hephaestus.work.integrations.github.organization.Organization;
+import de.tum.cit.aet.hephaestus.work.integrations.github.organization.OrganizationRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.user.dto.GitHubUserDTO;
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issuetype.IssueType;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issuetype.IssueTypeRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.IssueEvidenceVersion;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
-import de.tum.cit.aet.hephaestus.work.scm.domain.label.Label;
-import de.tum.cit.aet.hephaestus.work.scm.domain.label.LabelRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.milestone.Milestone;
-import de.tum.cit.aet.hephaestus.work.scm.domain.milestone.MilestoneRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
-import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventPayload;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -411,7 +409,7 @@ class GitHubIssueProcessorIntegrationTest extends BaseIntegrationTest {
                     VALUES (9104,?,?,'Discussion before deletion','https://github.com/comment/9104',now())
                     """, githubProvider.getId(), issue.getId());
             var version = Objects.requireNonNull(
-                    transactions.execute(ignored -> issueVersions.of(ScmEventPayload.IssueData.from(issueRepository
+                    transactions.execute(ignored -> issueVersions.of(GitHubPayloads.issueData(issueRepository
                             .findByIdWithRepository(issue.getId())
                             .orElseThrow()))));
 
@@ -566,8 +564,8 @@ class GitHubIssueProcessorIntegrationTest extends BaseIntegrationTest {
             assertThat(result.getNativeId()).isEqualTo(issueId);
             assertThat(result.getNumber()).isEqualTo(20);
             assertThat(result.getTitle()).isEqualTo("Test Issue #20");
-            assertThat(result.getState()).isEqualTo(Issue.State.OPEN);
-            assertThat(result.requireRepository().getNativeId()).isEqualTo(FIXTURE_REPO_ID);
+            assertThat(result.getState()).isEqualTo(GitHubWork.State.OPEN);
+            assertThat(result.getRepository().getNativeId()).isEqualTo(FIXTURE_REPO_ID);
 
             assertThat(issueRepository.findByRepositoryIdAndNumber(testRepository.getId(), 20))
                     .isPresent();
@@ -835,9 +833,9 @@ class GitHubIssueProcessorIntegrationTest extends BaseIntegrationTest {
 
         @ParameterizedTest
         @EnumSource(
-                value = Issue.State.class,
+                value = GitHubWork.State.class,
                 names = {"OPEN", "CLOSED"})
-        void shouldUpdateExistingIssueAndPublishEvent(Issue.State state) {
+        void shouldUpdateExistingIssueAndPublishEvent(GitHubWork.State state) {
             Long issueId = FIXTURE_ISSUE_ID;
             Issue existing = new Issue();
             existing.setNativeId(issueId);
@@ -901,7 +899,7 @@ class GitHubIssueProcessorIntegrationTest extends BaseIntegrationTest {
             existing.setNumber(20);
             existing.setTitle("Same Title");
             existing.setBody("Same body");
-            existing.setState(Issue.State.OPEN);
+            existing.setState(GitHubWork.State.OPEN);
             existing.setCommentsCount(5);
             existing.setHtmlUrl("https://github.com/" + FIXTURE_REPO_FULL_NAME + "/issues/20");
             existing.setRepository(testRepository);
@@ -971,7 +969,7 @@ class GitHubIssueProcessorIntegrationTest extends BaseIntegrationTest {
             existing.setNativeId(issueId);
             existing.setNumber(21);
             existing.setTitle("Issue");
-            existing.setState(Issue.State.OPEN);
+            existing.setState(GitHubWork.State.OPEN);
             existing.setHtmlUrl("https://example.com/issues/21");
             existing.setRepository(testRepository);
             existing.setProviderId(Objects.requireNonNull(githubProvider.getId()));
@@ -996,7 +994,7 @@ class GitHubIssueProcessorIntegrationTest extends BaseIntegrationTest {
             existing.setNativeId(issueId);
             existing.setNumber(22);
             existing.setTitle("Issue");
-            existing.setState(Issue.State.OPEN);
+            existing.setState(GitHubWork.State.OPEN);
             existing.setLocked(false);
             existing.setCommentsCount(0);
             existing.setHtmlUrl("https://example.com/issues/22");
@@ -1055,7 +1053,7 @@ class GitHubIssueProcessorIntegrationTest extends BaseIntegrationTest {
             existing.setNativeId(issueId);
             existing.setNumber(8);
             existing.setTitle("Issue");
-            existing.setState(Issue.State.OPEN);
+            existing.setState(GitHubWork.State.OPEN);
             existing.setHtmlUrl("https://example.com");
             existing.setRepository(testRepository);
             existing.setMilestone(null);
@@ -1131,7 +1129,7 @@ class GitHubIssueProcessorIntegrationTest extends BaseIntegrationTest {
             existing.setNativeId(issueId);
             existing.setNumber(9);
             existing.setTitle("Issue");
-            existing.setState(Issue.State.OPEN);
+            existing.setState(GitHubWork.State.OPEN);
             existing.setHtmlUrl("https://example.com");
             existing.setRepository(testRepository);
             existing.setMilestone(milestone);
@@ -1191,7 +1189,7 @@ class GitHubIssueProcessorIntegrationTest extends BaseIntegrationTest {
                 existing.setNumber(20);
                 existing.setTitle("Title");
                 existing.setBody("Old body");
-                existing.setState(Issue.State.OPEN);
+                existing.setState(GitHubWork.State.OPEN);
                 existing.setRepository(testRepository);
                 issueRepository.save(existing);
             }
@@ -1225,7 +1223,7 @@ class GitHubIssueProcessorIntegrationTest extends BaseIntegrationTest {
             Issue result = processor.processClosed(dto, createContext());
             assertNotNull(result);
 
-            assertThat(result.getState()).isEqualTo(Issue.State.CLOSED);
+            assertThat(result.getState()).isEqualTo(GitHubWork.State.CLOSED);
             assertThat(result.getStateReason()).isEqualTo(Issue.StateReason.COMPLETED);
             assertThat(eventListener.inRepository(ScmDomainEvent.IssueUpdated.class, testRepository.getId()))
                     .isEmpty();
@@ -1247,7 +1245,7 @@ class GitHubIssueProcessorIntegrationTest extends BaseIntegrationTest {
             existing.setNativeId(issueId);
             existing.setNumber(2);
             existing.setTitle("Closed Issue");
-            existing.setState(Issue.State.CLOSED);
+            existing.setState(GitHubWork.State.CLOSED);
             existing.setStateReason(Issue.StateReason.COMPLETED);
             existing.setHtmlUrl("https://example.com");
             existing.setRepository(testRepository);
@@ -1285,7 +1283,7 @@ class GitHubIssueProcessorIntegrationTest extends BaseIntegrationTest {
             Issue result = processor.processReopened(dto, createContext());
             assertNotNull(result);
 
-            assertThat(result.getState()).isEqualTo(Issue.State.OPEN);
+            assertThat(result.getState()).isEqualTo(GitHubWork.State.OPEN);
 
             assertThat(eventListener.inRepository(ScmDomainEvent.IssueUpdated.class, testRepository.getId()))
                     .anySatisfy(event -> assertThat(event.changedFields()).contains("state"));
@@ -1403,7 +1401,7 @@ class GitHubIssueProcessorIntegrationTest extends BaseIntegrationTest {
             existing.setNativeId(issueId);
             existing.setNumber(20);
             existing.setTitle("Typed Issue");
-            existing.setState(Issue.State.OPEN);
+            existing.setState(GitHubWork.State.OPEN);
             existing.setHtmlUrl("https://example.com");
             existing.setRepository(testRepository);
             existing.setIssueType(issueType);
@@ -1510,7 +1508,7 @@ class GitHubIssueProcessorIntegrationTest extends BaseIntegrationTest {
             existing.setNativeId(issueId);
             existing.setNumber(21);
             existing.setTitle("Issue with labels");
-            existing.setState(Issue.State.OPEN);
+            existing.setState(GitHubWork.State.OPEN);
             existing.setHtmlUrl("https://example.com");
             existing.setRepository(testRepository);
             existing.setProviderId(Objects.requireNonNull(githubProvider.getId()));
@@ -1526,7 +1524,7 @@ class GitHubIssueProcessorIntegrationTest extends BaseIntegrationTest {
             label = labelRepository.save(label);
 
             // Use helper method for proper bidirectional sync
-            existing.addLabel(label);
+            existing.getLabels().add(label);
             issueRepository.save(existing);
 
             assertThat(issueRepository.findByRepositoryIdAndNumber(testRepository.getId(), 21))
@@ -1611,7 +1609,7 @@ class GitHubIssueProcessorIntegrationTest extends BaseIntegrationTest {
             Issue result = processor.process(dto, createContext());
             assertNotNull(result);
 
-            assertThat(result.getState()).isEqualTo(Issue.State.OPEN);
+            assertThat(result.getState()).isEqualTo(GitHubWork.State.OPEN);
         }
 
         @Test
@@ -1646,7 +1644,7 @@ class GitHubIssueProcessorIntegrationTest extends BaseIntegrationTest {
             Issue result = processor.process(dto, createContext());
             assertNotNull(result);
 
-            assertThat(result.getState()).isEqualTo(Issue.State.OPEN);
+            assertThat(result.getState()).isEqualTo(GitHubWork.State.OPEN);
         }
 
         @Test

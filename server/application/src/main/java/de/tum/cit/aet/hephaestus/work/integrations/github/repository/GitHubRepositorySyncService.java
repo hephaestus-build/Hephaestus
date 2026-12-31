@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.work.integrations.github.repository;
 
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
 import static de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubExceptionClassifier.rethrowIfStopped;
-import static de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore.OWNED_BY_PERSON;
+import static de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryObservationStore.OWNED_BY_PERSON;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
@@ -21,16 +21,14 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHOrgani
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHRepositoryOwner;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHUser;
+import de.tum.cit.aet.hephaestus.work.integrations.github.organization.OrganizationRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryObservationStore.Observation;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryObservationStore.Result;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.RepositoryNotFoundOnGitProviderException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.StaleRepositoryMetadataException;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore.Observation;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore.Result;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReaders.ReadersRead;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryScopeFilter;
 import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider;

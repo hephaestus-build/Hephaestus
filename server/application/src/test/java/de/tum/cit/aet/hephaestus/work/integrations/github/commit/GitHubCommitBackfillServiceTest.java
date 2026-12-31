@@ -21,8 +21,9 @@ import de.tum.cit.aet.hephaestus.connections.integrations.GitCredential;
 import de.tum.cit.aet.hephaestus.connections.integrations.GitCredentialFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.PassThroughTransactionTemplate;
-import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
 import de.tum.cit.aet.hephaestus.work.fabric.FabricLayout;
+import de.tum.cit.aet.hephaestus.work.integrations.github.GitHubTestEntities;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
@@ -33,7 +34,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitDetailsPersister.O
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitFileChange;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.DataSource;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitCredentials;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryLockManager;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager;
@@ -166,7 +166,7 @@ class GitHubCommitBackfillServiceTest extends BaseUnitTest {
     void shouldNotFetchGitWhenRepositoryIsUnavailable() {
         var target = syncTarget();
         when(syncTargetProvider.isRepositoryUnavailable(100L, target.id())).thenReturn(true);
-        assertThat(service.backfillCommits(target, TestEntities.repository(1L, "owner/repo", "main"), 100L))
+        assertThat(service.backfillCommits(target, GitHubTestEntities.repository(1L, "owner/repo", "main"), 100L))
                 .isEqualTo(-1);
         verify(gitRepositoryManager, never()).ensureRepository(any(), any(), any());
     }
@@ -203,7 +203,7 @@ class GitHubCommitBackfillServiceTest extends BaseUnitTest {
     }
 
     private static Repository createMockRepository(Long id, String nameWithOwner, @Nullable String defaultBranch) {
-        Repository repo = TestEntities.repository(id, nameWithOwner, "main");
+        Repository repo = GitHubTestEntities.repository(id, nameWithOwner, "main");
         repo.setDefaultBranch(defaultBranch);
         repo.setProviderId(1L);
         return repo;
@@ -306,7 +306,7 @@ class GitHubCommitBackfillServiceTest extends BaseUnitTest {
 
         assertThatThrownBy(() -> service.backfillCommits(syncTarget(), repo, 100L))
                 .isInstanceOf(IllegalStateException.class);
-        for (CommitDetails commit : commits) verify(persister).persist(eq(commit), eq(repo), any(), any());
+        for (CommitDetails commit : commits) verify(persister).persist(eq(commit), eq(repo.ref()), any(), any());
     }
 
     @Test
@@ -339,7 +339,7 @@ class GitHubCommitBackfillServiceTest extends BaseUnitTest {
         assertThat(result).isEqualTo(1);
         ArgumentCaptor<CommitDetailsPersister.Origin> origin =
                 ArgumentCaptor.forClass(CommitDetailsPersister.Origin.class);
-        verify(persister).persist(eq(commitInfo), eq(repo), origin.capture(), any());
+        verify(persister).persist(eq(commitInfo), eq(repo.ref()), origin.capture(), any());
         assertThat(origin.getValue().scopeId()).isEqualTo(100L);
         assertThat(origin.getValue().grant()).isEqualTo(grant);
         assertThat(origin.getValue().dataSource()).isEqualTo(DataSource.GRAPHQL_SYNC);

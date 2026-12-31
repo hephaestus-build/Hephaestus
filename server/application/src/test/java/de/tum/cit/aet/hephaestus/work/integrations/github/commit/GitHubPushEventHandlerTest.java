@@ -31,7 +31,10 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.PassThroughTransactionTemplate;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
 import de.tum.cit.aet.hephaestus.testconfig.TestEventAttempt;
+import de.tum.cit.aet.hephaestus.work.integrations.github.GitHubTestEntities;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubEventAction;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.dto.GitHubRepositoryRefDTO;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
@@ -41,8 +44,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitDetailsPersister;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitDetailsPersister.Outcome;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.DataSource;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitCredentials;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitFetchFailures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager;
@@ -207,7 +208,7 @@ class GitHubPushEventHandlerTest extends BaseUnitTest {
     }
 
     private Repository createMockRepository(Long id, String nameWithOwner, String defaultBranch) {
-        Repository repo = TestEntities.repository(id, nameWithOwner, defaultBranch);
+        Repository repo = GitHubTestEntities.repository(id, nameWithOwner, defaultBranch);
         repo.setOrganization(null);
         repo.setProviderId(1L);
         return repo;
@@ -665,7 +666,7 @@ class GitHubPushEventHandlerTest extends BaseUnitTest {
 
             deliver(event);
 
-            verify(persister).persist(eq(commitInfo), eq(repo), any(), any());
+            verify(persister).persist(eq(commitInfo), eq(repo.ref()), any(), any());
             verify(commitRepository, never()).upsertPushedCommit(any(), anyInt(), any());
             verify(eventPublisher, never()).publishEvent(any(Object.class));
         }
@@ -710,7 +711,7 @@ class GitHubPushEventHandlerTest extends BaseUnitTest {
 
             ArgumentCaptor<CommitDetailsPersister.Origin> origin =
                     ArgumentCaptor.forClass(CommitDetailsPersister.Origin.class);
-            verify(persister).persist(eq(commitInfo), eq(repo), origin.capture(), any());
+            verify(persister).persist(eq(commitInfo), eq(repo.ref()), origin.capture(), any());
             assertThat(origin.getValue().scopeId()).isEqualTo(1L);
             assertThat(origin.getValue().grant()).isEqualTo(GRANT);
             assertThat(origin.getValue().dataSource()).isEqualTo(DataSource.WEBHOOK);
@@ -871,7 +872,7 @@ class GitHubPushEventHandlerTest extends BaseUnitTest {
             var persistedCommit = TestEntities.commit(1L, "abc123def456789012345678901234567890abcd");
             persistedCommit.setMessage("feat: publish test");
             persistedCommit.setAuthoredAt(Instant.parse("2024-01-15T10:30:00Z"));
-            persistedCommit.setRepository(repo);
+            persistedCommit.setRepository(TestEntities.repository(100L, "owner/repo", "main"));
             when(commitRepository.findByShaAndRepositoryId("abc123def456789012345678901234567890abcd", 100L))
                     .thenReturn(Optional.of(persistedCommit));
 

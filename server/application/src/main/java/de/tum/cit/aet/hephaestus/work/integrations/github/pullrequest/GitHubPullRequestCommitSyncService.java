@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHCommit
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHGitActor;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHPullRequest;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHPullRequestCommit;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
@@ -21,9 +22,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitDetailsPersister;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitObservation;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.ErasedCommitActors;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.spi.StartedReviews;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRunLostException;
@@ -287,10 +285,7 @@ public class GitHubPullRequestCommitSyncService {
             }
             list.commits().values().forEach(commit -> storeIfMissing(repository, commit));
             removeErased(repository, list, erased);
-            commits.linkPullRequestToCommits(
-                    repository.getId(),
-                    pullRequest.getNativeId(),
-                    List.copyOf(list.commits().keySet()));
+            pullRequests.linkCommits(pullRequest.getId(), list.commits().keySet());
             pullRequest.setCommitsReadHead(list.head());
             return true;
         });

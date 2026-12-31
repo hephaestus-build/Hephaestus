@@ -6,10 +6,10 @@ import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.work.events.WorkEventHandling;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubEventAction;
+import de.tum.cit.aet.hephaestus.work.integrations.github.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.ProcessingContextFactory;
 import de.tum.cit.aet.hephaestus.work.integrations.github.milestone.dto.GitHubMilestoneDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.github.milestone.dto.GitHubMilestoneEventDTO;
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -73,7 +73,8 @@ public class GitHubMilestoneEventHandler extends WorkEventHandling<GitHubMilesto
         }
 
         if (event.actionType() == GitHubEventAction.Milestone.DELETED) {
-            milestoneProcessor.delete(Objects.requireNonNull(milestoneDto.id()), context);
+            milestoneProcessor.delete(
+                    Objects.requireNonNull(context.repository()).getId(), milestoneDto.number());
         } else {
             milestoneProcessor.process(milestoneDto, Objects.requireNonNull(context.repository()), null, context);
         }

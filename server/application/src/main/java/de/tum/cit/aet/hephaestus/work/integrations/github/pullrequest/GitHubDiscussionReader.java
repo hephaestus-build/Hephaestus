@@ -7,9 +7,12 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubRepositoryNameParser;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubSyncProperties;
+import de.tum.cit.aet.hephaestus.work.integrations.github.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHIssueCommentConnection;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHPullRequestReviewConnection;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHPullRequestReviewThreadConnection;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubWork;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.dto.EmbeddedCommentsDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issuecomment.GitHubIssueCommentProcessor;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.dto.EmbeddedReviewThreadsDTO;
@@ -22,11 +25,6 @@ import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmDiscussionRead;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmDiscussionSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.CommentRead;
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
 import de.tum.cit.aet.hephaestus.work.sync.WorkReadTarget;
 import java.util.List;
@@ -100,7 +98,7 @@ public class GitHubDiscussionReader implements ScmDiscussionSource {
                 issues.lockByRepositoryIdAndNumber(target.repositoryId(), target.number());
                 var issue =
                         issues.findDiscussionTarget(workspaceId, target.id()).orElse(null);
-                if (issue == null || !target.equals(Target.of(issue))) return Outcome.NOT_ADMITTED;
+                if (issue == null || !target.equals(target(issue))) return Outcome.NOT_ADMITTED;
                 if (!storeComments(workspaceId, issue, messages, CommentRead.UNCONFIRMED))
                     return Outcome.NOTE_NOT_STORED;
                 return issue.getCommentsCount() != null
@@ -133,9 +131,8 @@ public class GitHubDiscussionReader implements ScmDiscussionSource {
             // Locked before its comments below, in the order the pull request sync takes the locks.
             pulls.lockById(target.id());
             if (seen.isEmpty() || !seen.equals(pulls.discussionVersion(target.id()))) return Outcome.NOT_ADMITTED;
-            var work = issues.findDiscussionTarget(workspaceId, target.id()).orElse(null);
-            if (!(work instanceof PullRequest current) || !target.equals(Target.of(current)))
-                return Outcome.NOT_ADMITTED;
+            var current = pulls.findDiscussionTarget(workspaceId, target.id()).orElse(null);
+            if (current == null || !target.equals(target(current))) return Outcome.NOT_ADMITTED;
             var outcome = storeDiscussion(
                     workspaceId,
                     connectionId,
@@ -148,6 +145,16 @@ public class GitHubDiscussionReader implements ScmDiscussionSource {
                     ? outcome
                     : Outcome.NOT_ADMITTED;
         });
+    }
+
+    private static Target target(GitHubWork work) {
+        var repository = work.getRepository();
+        return new Target(
+                work.getId(),
+                work.getNumber(),
+                work.isPullRequest(),
+                repository.getNameWithOwner(),
+                repository.getId());
     }
 
     private ScmDiscussionRead store(SourceGrant grant, Supplier<Outcome> write) {
@@ -168,7 +175,7 @@ public class GitHubDiscussionReader implements ScmDiscussionSource {
             @Nullable String head) {
         if (!storeComments(workspaceId, current, messages, new CommentRead(head, true, connectionId)))
             return Outcome.NOTE_NOT_STORED;
-        var context = ProcessingContext.forSync(workspaceId, current.requireRepository(), IdentityProviderType.GITHUB);
+        var context = ProcessingContext.forSync(workspaceId, current.getRepository(), IdentityProviderType.GITHUB);
         for (var review : submitted.reviews()) {
             if (reviews.process(review, current.getId(), context) == null) return Outcome.NOTE_NOT_STORED;
         }
@@ -181,8 +188,8 @@ public class GitHubDiscussionReader implements ScmDiscussionSource {
         return Outcome.WHOLE;
     }
 
-    private boolean storeComments(long workspaceId, Issue work, EmbeddedCommentsDTO messages, CommentRead read) {
-        var context = ProcessingContext.forSync(workspaceId, work.requireRepository(), IdentityProviderType.GITHUB);
+    private boolean storeComments(long workspaceId, GitHubWork work, EmbeddedCommentsDTO messages, CommentRead read) {
+        var context = ProcessingContext.forSync(workspaceId, work.getRepository(), IdentityProviderType.GITHUB);
         for (var message : messages.comments()) {
             if (comments.process(message, work.getNumber(), context, read) == null) return false;
         }

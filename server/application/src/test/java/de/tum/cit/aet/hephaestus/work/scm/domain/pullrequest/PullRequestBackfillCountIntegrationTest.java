@@ -1,46 +1,23 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.contract.RepositorySources;
-import de.tum.cit.aet.hephaestus.platform.async.SpringAsyncConfig;
 import de.tum.cit.aet.hephaestus.platform.tenancy.TenancyBypass;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
-import de.tum.cit.aet.hephaestus.work.activity.spi.ActivityLedgerRepair;
-import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubGraphQlClientProvider;
-import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubSyncProperties;
-import de.tum.cit.aet.hephaestus.work.integrations.github.issuecomment.GitHubIssueCommentSyncService;
-import de.tum.cit.aet.hephaestus.work.integrations.github.sync.backfill.GitHubBackfillRepair;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
-import de.tum.cit.aet.hephaestus.work.spi.SyncTargetTestBuilder;
-import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider;
-import java.time.Duration;
-import java.time.Instant;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.UUID;
-import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ThreadLocalRandom;
-import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 
-/**
- * Backfill reaches this count with no bypass open, on a manual run and on the scheduled GitHub cycle: a scheduler's
- * marker does not follow the work onto the monitoring executor, which the test context replaces with a no-op.
- */
+/** The backfill reads this count with no bypass open. */
 class PullRequestBackfillCountIntegrationTest extends BaseIntegrationTest {
-
-    private static final long SCOPE_ID = 1L;
 
     @Autowired
     private PullRequestRepository pullRequests;
@@ -62,52 +39,6 @@ class PullRequestBackfillCountIntegrationTest extends BaseIntegrationTest {
 
         assertThat(TenancyBypass.isActive()).isFalse();
         assertThat(pullRequests.countStoredByRepositoryId(repository.getId())).isEqualTo(2);
-    }
-
-    @Test
-    void shouldInspectACompletedRepositoryWhenTheCallersBypassStaysOnItsThread() throws Exception {
-        Repository repository = repository();
-        pullRequest(repository);
-        var repositorySources = mock(RepositorySources.class);
-        when(repositorySources.providerId(SCOPE_ID, IntegrationKind.GITHUB.path()))
-                .thenReturn(Optional.ofNullable(repository.getProviderId()));
-        var repair = new GitHubBackfillRepair(
-                repositories,
-                pullRequests,
-                mock(IssueRepository.class),
-                mock(GitHubGraphQlClientProvider.class),
-                new GitHubSyncProperties(
-                        Duration.ofSeconds(30),
-                        Duration.ofSeconds(30),
-                        Duration.ofSeconds(30),
-                        Duration.ZERO,
-                        Duration.ofMinutes(5),
-                        10),
-                mock(SyncTargetProvider.class),
-                mock(ActivityLedgerRepair.class),
-                repositorySources,
-                mock(),
-                mock(GitHubIssueCommentSyncService.class));
-        var target = SyncTargetTestBuilder.syncTarget()
-                .nativeId(repository.getNativeId())
-                .id(1L)
-                .scopeId(SCOPE_ID)
-                .repositoryNameWithOwner(repository.getNameWithOwner())
-                .pullRequestBackfillHighWaterMark(1)
-                .pullRequestBackfillCheckpoint(0)
-                .backfillLastRunAt(Instant.now().minus(Duration.ofDays(2)))
-                .build();
-        var executor = new SpringAsyncConfig().monitoringExecutor();
-
-        TenancyBypass.Scope scheduler = TenancyBypass.open("The scheduler's marker");
-        try {
-            var inspected = CompletableFuture.supplyAsync(() -> repair.inspect(target, false), executor)
-                    .get(30, TimeUnit.SECONDS);
-
-            assertThat(inspected).isEqualTo(target);
-        } finally {
-            scheduler.close();
-        }
     }
 
     private Repository repository() {

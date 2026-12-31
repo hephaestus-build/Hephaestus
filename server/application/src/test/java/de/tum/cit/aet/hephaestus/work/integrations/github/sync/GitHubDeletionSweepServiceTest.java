@@ -28,13 +28,14 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.PassThroughTransactionTemplate;
 import de.tum.cit.aet.hephaestus.work.conformance.ListingContract;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.listing.GitHubRepositoryPagesFixture;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.DeletedIssuesFixture;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubDeletedIssues;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.IssueRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.StoredItem;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequestRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.DeletedIssuesFixture;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.StoredItem;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.metrics.ScmMetrics;
 import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
 import de.tum.cit.aet.hephaestus.work.spi.SyncPhase;
@@ -83,6 +84,9 @@ class GitHubDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
     private IssueRepository issueRepository;
 
     @Mock
+    private PullRequestRepository pullRequestRepository;
+
+    @Mock
     private GitHubDeletedIssues deletedIssues;
 
     @Mock
@@ -114,6 +118,7 @@ class GitHubDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
     private GitHubDeletionSweepService service() {
         return new GitHubDeletionSweepService(
                 issueRepository,
+                pullRequestRepository,
                 deletedIssues,
                 repositoryRepository,
                 syncTargets,
@@ -145,7 +150,7 @@ class GitHubDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
     private static Data page(
             String field, List<Integer> numbers, @Nullable String cursor, boolean hasNextPage, int totalCount) {
         String nodes = numbers.stream()
-                .map(number -> "{\"number\":%d,\"fullDatabaseId\":\"%d\"}".formatted(number, 9_000 + number))
+                .map(number -> "{\"number\":%d}".formatted(number))
                 .collect(Collectors.joining(","));
         return new Data(
                 """
@@ -180,18 +185,16 @@ class GitHubDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
 
     private void stubLocalNumbers(List<Integer> issues, List<Integer> pullRequests) {
         lenient().when(issueRepository.findStoredIssues(REPO_ID)).thenReturn(visible(issues));
-        lenient().when(issueRepository.findStoredPullRequests(REPO_ID)).thenReturn(visible(pullRequests));
+        lenient().when(pullRequestRepository.findStoredPullRequests(REPO_ID)).thenReturn(visible(pullRequests));
     }
 
     private static List<StoredItem> visible(List<Integer> numbers) {
-        return numbers.stream()
-                .map(number -> new StoredItem(number, 9_000L + number, null, false))
-                .toList();
+        return numbers.stream().map(number -> new StoredItem(number, null)).toList();
     }
 
     private static List<StoredItem> hidden(int... numbers) {
         return IntStream.of(numbers)
-                .mapToObj(number -> new StoredItem(number, 9_000L + number, Instant.EPOCH, false))
+                .mapToObj(number -> new StoredItem(number, Instant.EPOCH))
                 .toList();
     }
 
@@ -202,7 +205,7 @@ class GitHubDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
      */
     private void verifyNothingTombstoned() {
         verify(issueRepository, never()).tombstoneIssuesByRepositoryIdAndNumbers(anyLong(), anyCollection(), any());
-        verify(issueRepository, never())
+        verify(pullRequestRepository, never())
                 .tombstonePullRequestsByRepositoryIdAndNumbers(anyLong(), anyCollection(), any());
     }
 
@@ -246,20 +249,21 @@ class GitHubDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
 
         private void stubHidden() {
             lenient().when(issueRepository.findStoredIssues(REPO_ID)).thenReturn(hidden(2, 9));
-            lenient().when(issueRepository.findStoredPullRequests(REPO_ID)).thenReturn(hidden(3, 9));
+            lenient()
+                    .when(pullRequestRepository.findStoredPullRequests(REPO_ID))
+                    .thenReturn(hidden(3, 9));
         }
 
         @Test
-        void shouldShowTheHiddenItemsWhoseIdsACompleteListNames() {
+        void shouldShowTheHiddenItemsWhoseNumbersACompleteListNames() {
             scriptedResponses.add(() -> issuePage(List.of(2), false, 1));
             scriptedResponses.add(() -> pullRequestPage(List.of(3), false, 1));
             stubHidden();
 
             service.sweepRepository(SCOPE_ID, repository(), handle);
 
-            verify(issueRepository).showIssues(eq(REPO_ID), eq(PROVIDER_ID), eq(List.of(9_002L)), any(Instant.class));
-            verify(issueRepository)
-                    .showPullRequests(eq(REPO_ID), eq(PROVIDER_ID), eq(List.of(9_003L)), any(Instant.class));
+            verify(issueRepository).showIssues(eq(REPO_ID), eq(List.of(2)), any(Instant.class));
+            verify(pullRequestRepository).showPullRequests(eq(REPO_ID), eq(List.of(3)), any(Instant.class));
         }
 
         @Test
@@ -275,7 +279,7 @@ class GitHubDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
             service.sweepRepository(SCOPE_ID, repository(), handle);
 
             ArgumentCaptor<Instant> before = ArgumentCaptor.captor();
-            verify(issueRepository).showIssues(eq(REPO_ID), eq(PROVIDER_ID), eq(List.of(9_002L)), before.capture());
+            verify(issueRepository).showIssues(eq(REPO_ID), eq(List.of(2)), before.capture());
             assertThat(before.getValue()).isBeforeOrEqualTo(asked.get());
         }
 
@@ -287,8 +291,8 @@ class GitHubDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
 
             service.sweepRepository(SCOPE_ID, repository(), handle);
 
-            verify(issueRepository, never()).showIssues(anyLong(), anyLong(), anyCollection(), any());
-            verify(issueRepository, never()).showPullRequests(anyLong(), anyLong(), anyCollection(), any());
+            verify(issueRepository, never()).showIssues(anyLong(), anyCollection(), any());
+            verify(pullRequestRepository, never()).showPullRequests(anyLong(), anyCollection(), any());
         }
     }
 
@@ -380,13 +384,13 @@ class GitHubDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
             scriptedResponses.add(() -> issuePage(List.of(), false, 0));
             scriptedResponses.add(() -> pullRequestPage(List.of(10), false, 1));
             stubLocalNumbers(List.of(), List.of(10, 11));
-            when(issueRepository.tombstonePullRequestsByRepositoryIdAndNumbers(anyLong(), anyCollection(), any()))
+            when(pullRequestRepository.tombstonePullRequestsByRepositoryIdAndNumbers(anyLong(), anyCollection(), any()))
                     .thenReturn(1);
 
             var outcome = service.sweepRepository(SCOPE_ID, repository(), handle);
 
             ArgumentCaptor<Collection<Integer>> captor = ArgumentCaptor.captor();
-            verify(issueRepository)
+            verify(pullRequestRepository)
                     .tombstonePullRequestsByRepositoryIdAndNumbers(eq(REPO_ID), captor.capture(), any(Instant.class));
             assertThat(captor.getValue()).containsExactly(11);
             assertThat(outcome.pullRequestsTombstoned()).isEqualTo(1);
@@ -436,7 +440,9 @@ class GitHubDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
             // resurrected it.
             List<Integer> mirror = new ArrayList<>(List.of(1, 3));
             lenient().when(issueRepository.findStoredIssues(REPO_ID)).thenAnswer(invocation -> visible(mirror));
-            lenient().when(issueRepository.findStoredPullRequests(REPO_ID)).thenReturn(List.of());
+            lenient()
+                    .when(pullRequestRepository.findStoredPullRequests(REPO_ID))
+                    .thenReturn(List.of());
             scriptedResponses.add(() -> {
                 mirror.add(4); // the webhook insert, landing mid-listing
                 return issuePage(List.of(1, 3), false, 2);
@@ -456,7 +462,9 @@ class GitHubDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
             // listing started and upstream does not have it, so it is a genuine deletion.
             List<Integer> mirror = new ArrayList<>(List.of(1, 2, 3));
             lenient().when(issueRepository.findStoredIssues(REPO_ID)).thenAnswer(invocation -> visible(mirror));
-            lenient().when(issueRepository.findStoredPullRequests(REPO_ID)).thenReturn(List.of());
+            lenient()
+                    .when(pullRequestRepository.findStoredPullRequests(REPO_ID))
+                    .thenReturn(List.of());
             scriptedResponses.add(() -> {
                 mirror.add(4);
                 return issuePage(List.of(1, 3), false, 2);
@@ -559,7 +567,7 @@ class GitHubDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
             scriptedResponses.add(() -> issuePage(List.of(1), false, 900));
             scriptedResponses.add(() -> pullRequestPage(List.of(10), false, 1));
             stubLocalNumbers(List.of(1, 2), List.of(10, 11));
-            when(issueRepository.tombstonePullRequestsByRepositoryIdAndNumbers(anyLong(), anyCollection(), any()))
+            when(pullRequestRepository.tombstonePullRequestsByRepositoryIdAndNumbers(anyLong(), anyCollection(), any()))
                     .thenReturn(1);
 
             var outcome = service.sweepRepository(SCOPE_ID, repository(), handle);
@@ -568,7 +576,7 @@ class GitHubDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
             assertThat(outcome.pullRequestsTombstoned()).isEqualTo(1);
             assertThat(outcome.skipped()).isTrue();
             verify(issueRepository, never()).tombstoneIssuesByRepositoryIdAndNumbers(anyLong(), anyCollection(), any());
-            verify(issueRepository, times(1))
+            verify(pullRequestRepository, times(1))
                     .tombstonePullRequestsByRepositoryIdAndNumbers(anyLong(), anyCollection(), any());
         }
 

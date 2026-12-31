@@ -20,13 +20,14 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHStatus
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHTeam;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHUser;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHUserConnection;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.dto.GitHubIssueDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.github.label.dto.GitHubLabelDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.github.milestone.dto.GitHubMilestoneDTO;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.CheckState;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.MergeStateStatus;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.ReviewDecision;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.dto.GitHubRepositoryRefDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.github.user.dto.GitHubUserDTO;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.CheckState;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.MergeStateStatus;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.ReviewDecision;
 import java.math.BigInteger;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -103,6 +104,54 @@ public record GitHubPullRequestDTO(
     public GitHubPullRequestDTO {
         isMerged = isMerged || mergedAt != null;
         body = body == null || body.isEmpty() ? null : body;
+    }
+
+    /**
+     * The pull request as a comment on it states it. GitHub describes it as an issue: with the id of the issue, and
+     * without branches, the size of the change, or whether it was merged.
+     */
+    public static GitHubPullRequestDTO fromIssue(GitHubIssueDTO issue) {
+        return new GitHubPullRequestDTO(
+                null,
+                issue.getDatabaseId(),
+                Objects.requireNonNullElse(issue.nodeId(), ""),
+                issue.number(),
+                Objects.requireNonNullElse(issue.title(), ""),
+                issue.body(),
+                issue.state(),
+                issue.htmlUrl(),
+                issue.createdAt(),
+                issue.updatedAt(),
+                issue.closedAt(),
+                null,
+                null,
+                null,
+                false,
+                false,
+                null,
+                issue.locked(),
+                null,
+                null,
+                null,
+                null,
+                issue.commentsCount(),
+                0,
+                issue.author(),
+                issue.assignees(),
+                null,
+                issue.labels(),
+                issue.milestone(),
+                null,
+                null,
+                issue.repository(),
+                null,
+                null,
+                null,
+                false,
+                null,
+                null,
+                null,
+                null);
     }
 
     /** A team asked to review, by GitHub's database id. */

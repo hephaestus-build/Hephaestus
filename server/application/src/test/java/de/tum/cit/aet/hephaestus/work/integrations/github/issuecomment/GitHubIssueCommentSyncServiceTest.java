@@ -15,14 +15,14 @@ import de.tum.cit.aet.hephaestus.connections.contract.github.GitHubContent;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.InstallationRefusedException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.listing.GitHubRepositoryPagesFixture;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubWork;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issuecomment.dto.GitHubIssueCommentEventDTO.GitHubCommentDTO;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequest;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.CommentRead;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueComment;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -149,7 +149,7 @@ class GitHubIssueCommentSyncServiceTest extends BaseUnitTest {
                     .thenReturn(commentPage("pullRequest", "c".repeat(40), false));
             when(commentProcessor.process(any(), eq(NUMBER), any(), any())).thenReturn(new IssueComment());
 
-            assertThat(service.syncRemainingComments(SCOPE_ID, pr, "cursor-page-1")
+            assertThat(service.syncRemainingComments(SCOPE_ID, pr, "cursor-page-1", true)
                             .count())
                     .isEqualTo(2);
             var reads = ArgumentCaptor.forClass(CommentRead.class);
@@ -180,8 +180,8 @@ class GitHubIssueCommentSyncServiceTest extends BaseUnitTest {
                         """, List.of());
                     });
 
-            int synced =
-                    service.syncRemainingComments(SCOPE_ID, pr, "cursor-page-1").count();
+            int synced = service.syncRemainingComments(SCOPE_ID, pr, "cursor-page-1", true)
+                    .count();
 
             assertThat(synced).isEqualTo(1);
             verify(content).read(eq(grant), eq("GetPullRequestComments"), any(), eq(GitHubContent.Waiter.SYNC));
@@ -194,19 +194,19 @@ class GitHubIssueCommentSyncServiceTest extends BaseUnitTest {
         @ParameterizedTest
         @ValueSource(booleans = {true, false})
         void shouldStoreTheConversationPrefixBeforeReportingARefusedInstallation(boolean pull) {
-            Issue issue = pull ? new PullRequest() : new Issue();
-            issue.setId(500L);
-            issue.setNumber(NUMBER);
-            issue.setRepository(createRepository());
+            GitHubWork work = pull ? new PullRequest() : new Issue();
+            work.setId(500L);
+            work.setNumber(NUMBER);
+            work.setRepository(createRepository());
             String document = pull ? "GetPullRequestComments" : "GetIssueComments";
             when(content.read(any(), eq(document), any(), eq(GitHubContent.Waiter.SYNC)))
                     .thenReturn(commentPage(pull ? "pullRequest" : "issue", "", true))
                     .thenReturn(new GitHubContent.Failed(new GitHubContent.Refused(17L)));
 
             assertThatThrownBy(() -> {
-                        if (issue instanceof PullRequest pr)
-                            service.syncRemainingComments(SCOPE_ID, pr, "cursor-page-1");
-                        else
+                        if (work instanceof PullRequest pr)
+                            service.syncRemainingComments(SCOPE_ID, pr, "cursor-page-1", true);
+                        else if (work instanceof Issue issue)
                             service.syncIssueComments(
                                     GitHubRepositoryPagesFixture.grant(SCOPE_ID), issue, "cursor-page-1");
                     })

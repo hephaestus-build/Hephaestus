@@ -13,24 +13,23 @@ import de.tum.cit.aet.hephaestus.connections.contract.github.GitHubContent.Argum
 import de.tum.cit.aet.hephaestus.connections.contract.github.GitHubContent.Page;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubExceptionClassifier;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubRepositoryNameParser;
+import de.tum.cit.aet.hephaestus.work.integrations.github.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.listing.GitHubReads;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.listing.GitHubReads.ListQuery;
+import de.tum.cit.aet.hephaestus.work.integrations.github.events.GitHubPayloads;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHIssue;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHSubIssuesSummary;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubIssueProcessor;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.Issue;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.dto.GitHubIssueDTO;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
-import de.tum.cit.aet.hephaestus.work.scm.events.RepositoryRef;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
-import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventPayload;
 import de.tum.cit.aet.hephaestus.work.spi.ListRead.Stop;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
 import de.tum.cit.aet.hephaestus.work.spi.WorkspaceSyncStates;
@@ -141,11 +140,11 @@ public class GitHubSubIssueSyncService {
             // A supplied provider summary is authoritative even when this mirror did not hold the relation.
             // Without a relationship change or a summary, there is no new progress fact to store.
             if (parentSummary != null && updateParentSummary(parent, parentSummary)) {
-                publishProgress(parent, EventContext.from(context));
+                publishProgress(parent, context.event());
             }
             return;
         }
-        var eventContext = EventContext.from(context);
+        var eventContext = context.event();
         boolean relationshipChanged = isLink ? !Objects.equals(previous, parent) : true;
         if (!relationshipChanged && parentSummary == null) return;
         child.setParentIssue(isLink ? parent : null);
@@ -193,12 +192,11 @@ public class GitHubSubIssueSyncService {
     /** GitHub dates no link and no count. The parent's own update can be something else, such as a comment. */
     private void publishProgress(Issue parent, EventContext context) {
         events.publishEvent(new ScmDomainEvent.IssueUpdated(
-                ScmEventPayload.IssueData.from(parent), Set.of(ScmItemEvents.ISSUE_PROGRESS_FIELD), null, context));
+                GitHubPayloads.issueData(parent), Set.of(ScmItemEvents.ISSUE_PROGRESS_FIELD), null, context));
     }
 
     private EventContext syncContext(Issue parent, Long scopeId) {
-        return EventContext.forSync(
-                scopeId, RepositoryRef.from(parent.getRepository()), IdentityProviderType.GITHUB, Instant.now());
+        return EventContext.forSync(scopeId, parent.getRepository().ref(), IdentityProviderType.GITHUB, Instant.now());
     }
 
     // GRAPHQL BULK SYNC

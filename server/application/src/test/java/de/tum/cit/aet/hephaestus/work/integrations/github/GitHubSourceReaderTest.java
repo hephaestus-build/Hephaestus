@@ -13,12 +13,12 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureContribution;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CitableText;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubWork;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreview.PullRequestReview;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.PullRequestContentSource;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReview;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSource;
@@ -89,7 +89,7 @@ class GitHubSourceReaderTest extends BaseUnitTest {
         var version = ScmVersion.pullRequest(target, head, "Title", null);
         var pinned = new ItemSnapshot(item, version, null, Map.of(), List.of(), mock());
         var ticket =
-                new GitHubActivity.Ticket(4, 1, "Title", null, Issue.State.OPEN, null, null, null, List.of(), null);
+                new GitHubActivity.Ticket(4L, 1, "Title", null, GitHubWork.State.OPEN, null, null, List.of(), null);
         var pull = new GitHubActivity.Pull(
                 ticket, target, head, null, null, false, null, null, null, null, List.of(), List.of(), List.of());
         var current = new GitHubActivity.Snapshot(

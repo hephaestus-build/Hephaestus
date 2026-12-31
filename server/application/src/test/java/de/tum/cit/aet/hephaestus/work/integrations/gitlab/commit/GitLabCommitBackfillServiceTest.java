@@ -29,6 +29,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryProperties
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitTransportFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryFetchException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryKey;
+import de.tum.cit.aet.hephaestus.work.scm.events.RepositoryRef;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetTestBuilder;
 import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider;
@@ -196,10 +197,11 @@ class GitLabCommitBackfillServiceTest extends BaseUnitTest {
         GitLabAdmissionTestFixtures.permit(projectAdmission, 100L, repository, 7L);
         var persister = mock(CommitDetailsPersister.class);
         List<CommitDetails> captured = new ArrayList<>();
-        when(persister.persist(any(), eq(repository), any(), any())).thenAnswer(invocation -> {
-            captured.add(invocation.getArgument(0));
-            return CommitDetailsPersister.Outcome.CAPTURED;
-        });
+        when(persister.persist(any(), eq(RepositoryRef.of(repository)), any(), any()))
+                .thenAnswer(invocation -> {
+                    captured.add(invocation.getArgument(0));
+                    return CommitDetailsPersister.Outcome.CAPTURED;
+                });
         var service = localBackfill(localGit(), persister);
 
         assertThat(service.backfillCommits(100L, repository)).isEqualTo(SyncResult.completed(1));

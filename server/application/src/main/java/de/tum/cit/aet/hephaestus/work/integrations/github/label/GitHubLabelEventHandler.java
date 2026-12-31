@@ -6,10 +6,10 @@ import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.work.events.WorkEventHandling;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubEventAction;
+import de.tum.cit.aet.hephaestus.work.integrations.github.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.ProcessingContextFactory;
 import de.tum.cit.aet.hephaestus.work.integrations.github.label.dto.GitHubLabelDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.github.label.dto.GitHubLabelEventDTO;
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -73,7 +73,7 @@ public class GitHubLabelEventHandler extends WorkEventHandling<GitHubLabelEventD
         }
 
         if (event.actionType() == GitHubEventAction.Label.DELETED) {
-            labelProcessor.deleteByNativeId(Objects.requireNonNull(labelDto.id()), context);
+            labelProcessor.delete(Objects.requireNonNull(context.repository()), labelDto, context);
         } else {
             labelProcessor.process(labelDto, Objects.requireNonNull(context.repository()), context);
         }

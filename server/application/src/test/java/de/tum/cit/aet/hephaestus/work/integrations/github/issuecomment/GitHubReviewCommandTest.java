@@ -13,18 +13,18 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.PassThroughTransactionTemplate;
-import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
 import de.tum.cit.aet.hephaestus.testconfig.TestEventAttempt;
+import de.tum.cit.aet.hephaestus.work.integrations.github.GitHubTestEntities;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubWaitingEvents;
+import de.tum.cit.aet.hephaestus.work.integrations.github.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.ProcessingContextFactory;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubIssueProcessor;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issuecomment.dto.GitHubIssueCommentEventDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issuecomment.dto.GitHubIssueCommentEventDTO.GitHubCommentDTO;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequest;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequestRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.DataSource;
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewCommand;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewCommandStored;
 import java.io.IOException;
@@ -47,7 +47,7 @@ class GitHubReviewCommandTest extends BaseUnitTest {
     private final ProcessingContextFactory contexts = mock(ProcessingContextFactory.class);
     private final GitHubIssueCommentProcessor comments = mock(GitHubIssueCommentProcessor.class);
     private final PullRequestRepository pullRequests = mock(PullRequestRepository.class);
-    private final PullRequest pullRequest = TestEntities.pullRequest(PULL_REQUEST_ID, 1, "A pull request");
+    private final PullRequest pullRequest = GitHubTestEntities.pullRequest(PULL_REQUEST_ID, 1, "A pull request");
     private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
     private final GitHubIssueCommentEventHandler handler = new GitHubIssueCommentEventHandler(
             contexts,
@@ -70,7 +70,7 @@ class GitHubReviewCommandTest extends BaseUnitTest {
             GitHubCommentDTO delivered = call.getArgument(0);
             return delivered.body();
         });
-        Repository repository = TestEntities.repository(60L, "HephaestusTest/TestRepository");
+        Repository repository = GitHubTestEntities.repository(60L, "HephaestusTest/TestRepository");
         lenient()
                 .when(contexts.forWebhookEvent(any(), any()))
                 .thenReturn(Optional.of(new ProcessingContext(

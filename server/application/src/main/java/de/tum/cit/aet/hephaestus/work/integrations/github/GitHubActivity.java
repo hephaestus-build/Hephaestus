@@ -7,28 +7,29 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubWork;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.Issue;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.IssueRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.HeadCheckRuns;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequest;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequestRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.ReviewDecision;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreview.PullRequestReview;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreview.PullRequestReviewRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreviewcomment.PullRequestReviewComment;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreviewcomment.PullRequestReviewCommentRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreviewthread.PullRequestReviewThread;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.IssueContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.LinkedWorkItemContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.PullRequestContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.RepositoryTreeContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ReviewThreadContentSource;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmCaptureConsent;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmFileVersions;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemSourceAccess;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.HeadCheckRuns;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.ReviewDecision;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReview;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReviewRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewcomment.PullRequestReviewComment;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewcomment.PullRequestReviewCommentRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewthread.PullRequestReviewThread;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.spi.DeliveredPullRequestCommentLookup;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
@@ -95,14 +96,13 @@ public class GitHubActivity {
             String commit, @Nullable String path, @Nullable String blob) implements Detail {}
 
     public record Ticket(
-            long nativeId,
+            @Nullable Long nativeId,
             int number,
             String title,
             @Nullable String body,
-            Issue.State state,
+            GitHubWork.State state,
             @Nullable Instant openedAt,
             @Nullable Instant closedAt,
-            @Nullable Instant stateObservedAt,
             List<String> labels,
             @Nullable String milestone)
             implements Detail {}
@@ -247,7 +247,7 @@ public class GitHubActivity {
                 changeAvailable));
     }
 
-    private static Ticket ticket(Issue issue) {
+    private static Ticket ticket(GitHubWork issue) {
         var milestone = issue.getMilestone();
         return new Ticket(
                 issue.getNativeId(),
@@ -257,7 +257,6 @@ public class GitHubActivity {
                 issue.getState(),
                 issue.getCreatedAt(),
                 issue.getClosedAt(),
-                issue.getNativeStateObservedAt(),
                 issue.getLabels().stream()
                         .map(label -> label.getName())
                         .sorted()
@@ -278,7 +277,7 @@ public class GitHubActivity {
         List<Decision> decisions = new ArrayList<>();
         if (catalog.isSourceUsePermitted(ReviewThreadContentSource.KIND, purpose)) {
             var recent = reviews.findRecentByPullRequestIdWithAuthor(
-                    pull.getId(), false, Set.of(PullRequestReview.State.PENDING), Pageable.ofSize(LIMIT));
+                    pull.getId(), Set.of(PullRequestReview.State.PENDING), Pageable.ofSize(LIMIT));
             var admitted = admitted(
                     item,
                     ScmItemEvents.PULL_REQUEST_REVIEW,
@@ -333,7 +332,7 @@ public class GitHubActivity {
         List<Closing> closing = new ArrayList<>();
         if (catalog.isSourceUsePermitted(LinkedWorkItemContentSource.KIND, purpose)) {
             var targets = pull.getClosingIssues().stream()
-                    .filter(issue -> Objects.equals(pull.requireRepository(), issue.getRepository())
+                    .filter(issue -> Objects.equals(pull.getRepository(), issue.getRepository())
                             && issue.getDeletedAt() == null
                             && !issue.isAuthoredTextErased())
                     .sorted(Comparator.comparingInt(Issue::getNumber))
