@@ -20,7 +20,15 @@ import type { Address, Ref } from "#src/together/forms.ts";
 
 import { Memory, refused } from "./memory.ts";
 import { opens } from "./readers.ts";
-import { Timeline, paused, tries, type Link, type Posted, type State } from "./timeline.ts";
+import {
+	Timeline,
+	interruptions,
+	paused,
+	tries,
+	type Link,
+	type Posted,
+	type State,
+} from "./timeline.ts";
 import type { Inspection } from "./wire.ts";
 
 export const self = "hephaestus";
@@ -67,6 +75,8 @@ export interface Turn {
 	// Raised when the transcript is built again, and for each new try.
 	epoch: number;
 	try: number;
+	// How often the process stopped while the model had this turn.
+	stops?: number;
 	// The requests to the model that this turn made, and when it made the first one.
 	used?: { steps: number; since: number };
 	// What earlier turns that read the same news spent. See `Cost`.
@@ -135,6 +145,8 @@ export const transcriptOf = ({ room, asked }: Turn) => {
 	const place = toolOf(asked?.surface);
 	return place === undefined ? room : `${room}/${place}`;
 };
+// The epoch in which the model got a turn. A later process that finds it again knows that the one before stopped.
+const asking = (position: number) => `pi:asking:${String(position)}`;
 // The calls of a turn that look at other work and have no answer yet, each with the time of its start.
 const looking = (position: number) => `pi:looking:${String(position)}:`;
 const both = (one: Copied | undefined, other: Copied): Copied => ({
@@ -536,20 +548,29 @@ export class Journal {
 			}
 		}
 	}
+	// The model gets the turn now. Returns whether an earlier process gave it the same try and stopped.
+	asks({ position, epoch }: Turn) {
+		const stopped = this.kv.get<number>(asking(position)) === epoch;
+		this.kv.put(asking(position), epoch);
+		return stopped;
+	}
 	// The turn ended without a decision: the process stopped during a model call, the model
 	// could not answer, or it called no tool. What the turn did has keys, so it can run again.
-	again(tried: Turn, reason: string) {
+	again(tried: Turn, reason: string, stopped = false) {
 		const turn = this.turn(tried.position);
 		// A turn whose transcript was built again meanwhile runs again anyway.
 		if (!turn || turn.epoch !== tried.epoch) {
 			return;
 		}
-		if (turn.try === tries) {
+		const next = stopped
+			? { ...turn, stops: (turn.stops ?? 0) + 1 }
+			: { ...turn, try: turn.try + 1 };
+		if (next.try > tries || next.stops === interruptions) {
 			this.finish(turn, { state: "failed", reason });
 			return;
 		}
 		this.kv.delete(`pi:input:${turn.position}`);
-		this.restart({ ...turn, try: turn.try + 1 });
+		this.restart(next);
 	}
 	finish({ position }: Turn, end: End, text?: string, links?: Link[]) {
 		// The stored turn knows every call that it made. The caller's copy can be older.
@@ -559,6 +580,7 @@ export class Journal {
 		}
 		this.kv.delete(key("pending:", position));
 		this.kv.delete(`pi:said:${position}`);
+		this.kv.delete(asking(position));
 		for (const [name] of this.kv.list({ prefix: looking(position) })) {
 			this.kv.delete(name);
 		}
@@ -1009,9 +1031,13 @@ export class Journal {
 			(items === undefined ||
 				copied.items === undefined ||
 				copied.items.some((item) => items.includes(item)));
+		let told = [...this.kv.list<Copied>({ prefix: "pi:copied:" })].some(([, copied]) =>
+			during(copied),
+		);
 		for (const { id, copied } of this.memory.current()) {
 			if (during(copied)) {
 				this.memory.end(id, "source gone");
+				told = true;
 			}
 		}
 		for (const turn of this.pending()) {
@@ -1033,12 +1059,19 @@ export class Journal {
 						late: undefined,
 					}));
 				this.save({ ...turn, calls, copied: undefined });
+				for (const [name] of open) {
+					this.kv.delete(name);
+				}
+				told = true;
 			}
 		}
-		this.remove(
-			this.rows<Posted>("message:").filter((m) => m.sender === self && during(m.copied)),
-			true,
+		const named = this.rows<Posted>("message:").filter(
+			(m) => m.sender === self && during(m.copied),
 		);
+		// A session that shows nothing of it keeps its transcripts and its open turns.
+		if (told || named.length > 0) {
+			this.remove(named, true);
+		}
 	}
 	// Erases what is older than the retention. The dates are Java's: `copies` for what a tool
 	// read, `messages` for everything else. A message keeps its place, as a deleted one does.
@@ -1224,6 +1257,12 @@ export class Journal {
 				),
 			)
 			.map((turn) => `pi:uses:${turn.position}`);
+		// The new transcript can repeat what a call showed before a stop of the process.
+		for (const { position } of this.pending()) {
+			for (const [, from] of this.kv.list<string>({ prefix: looking(position) })) {
+				this.took(position, { from, to: new Date().toISOString() });
+			}
+		}
 		for (const [id] of this.kv.list({ prefix: "pi:" })) {
 			if (!used.includes(id)) {
 				this.kv.delete(id);

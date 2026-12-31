@@ -7,11 +7,14 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.mentoring.export.MentorAccountErasure;
 import de.tum.cit.aet.hephaestus.mentoring.export.MentorContent;
 import de.tum.cit.aet.hephaestus.mentoring.runtime.ToolDisconnects.DeleteAgain;
+import de.tum.cit.aet.hephaestus.mentoring.runtime.ToolDisconnects.ForgetLooks;
 import de.tum.cit.aet.hephaestus.mentoring.runtime.ToolDisconnects.ForgetMessage;
 import de.tum.cit.aet.hephaestus.mentoring.runtime.ToolDisconnects.ForgetTool;
 import de.tum.cit.aet.hephaestus.platform.events.ContentFree;
 import de.tum.cit.aet.hephaestus.platform.events.EventPublicationStore;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.reviews.contract.ResultsErased;
+import de.tum.cit.aet.hephaestus.work.evidence.PersonWorkErased;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
@@ -40,6 +43,15 @@ public class MentorHistory implements MentorContent, MentorAccountErasure {
     private final ApplicationEventPublisher events;
     private final CopyEnds copies;
     private final EventPublicationStore publications;
+
+    /** What a Mentor must still hear. The mark of an end can miss a row that somebody else held. */
+    private static final List<Class<?>> ENDS = List.of(
+            ForgetTool.class,
+            ForgetMessage.class,
+            ForgetLooks.class,
+            DeleteAgain.class,
+            ResultsErased.class,
+            PersonWorkErased.class);
 
     /** A person who left a workspace still gets their own conversations there. */
     @Override
@@ -91,8 +103,7 @@ public class MentorHistory implements MentorContent, MentorAccountErasure {
     /** No export is complete, or free of what was erased, while a Mentor has not heard of it. */
     private void check(long workspace, long account) {
         absorption.check(workspace, account);
-        if (publications.hasOpen(workspace, List.of(ForgetTool.class, ForgetMessage.class, DeleteAgain.class)))
-            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE);
+        if (publications.hasOpen(workspace, ENDS)) throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE);
     }
 
     /**

@@ -180,7 +180,8 @@ async function rowsOf(turn: Turn, java: Java) {
 	// Another session can write about other work here.
 	const others =
 		picture.tasks.length + picture.open.length > 0 ||
-		picture.item?.advice.some((one) => one.text !== undefined) === true;
+		picture.item?.advice.some((one) => one.text !== undefined) === true ||
+		picture.item?.entries.some((one) => one.reason !== undefined) === true;
 	return { text, items: others ? undefined : [subject] };
 }
 // The items that a new input is about, or nothing if some of its words can be about any work.
@@ -1002,12 +1003,13 @@ export class Session extends Erasable<Env> {
 			return;
 		}
 		this.active.set(turn.position, { turn });
+		let stopped = false;
 		const again = (reason: string) =>
 			storage.transactionSync(() => {
 				if (this.paused.has(turn.position)) {
 					journal.pause(turn);
 				} else {
-					journal.again(turn, reason);
+					journal.again(turn, reason, stopped);
 				}
 			});
 		try {
@@ -1034,6 +1036,7 @@ export class Session extends Erasable<Env> {
 			}
 			this.active.set(turn.position, { turn, transcript: room });
 			storage.kv.put(`pi:turn:${room.id}`, turn.position);
+			stopped = storage.transactionSync(() => journal.asks(turn));
 			const submission = await room.submit(
 				{
 					type: "input",
@@ -1058,6 +1061,8 @@ export class Session extends Erasable<Env> {
 					return;
 				}
 			}
+			// The model decided nothing by itself, also when an earlier process had asked it.
+			stopped &&= settled.status !== "done";
 			again(settled.status === "done" ? undecided : "The turn could not finish.");
 		} catch {
 			if (!this.closing) {

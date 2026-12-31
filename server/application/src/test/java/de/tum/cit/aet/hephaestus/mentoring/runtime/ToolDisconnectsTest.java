@@ -31,9 +31,12 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
+import java.util.stream.LongStream;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.support.DefaultListableBeanFactory;
@@ -210,6 +213,25 @@ class ToolDisconnectsTest {
                         "session:work:5 [\"3\",\"4\"]",
                         "session:mentor:11/8 [\"9\"]",
                         "session:work:5 [\"9\"]");
+    }
+
+    @Test
+    void shouldNameEachItemOfALargeCollectionInSeveralInputs() {
+        var runtime = mock(RuntimeClient.class);
+        beans.registerSingleton("runtime", runtime);
+        when(sessions.findAddresses(11)).thenReturn(List.of("work:5"));
+        var told = new ArrayList<String>();
+        var keys = new HashSet<String>();
+        when(runtime.post(eq("event"), eq(11L), any(), eq("system"), any(), any()))
+                .thenAnswer(call -> {
+                    keys.add(call.getArgument(4));
+                    call.<JsonNode>getArgument(5).at("/body/items").forEach(item -> told.add(item.asString()));
+                    return TAKEN;
+                });
+        var items = LongStream.rangeClosed(1, 2_001).boxed().collect(Collectors.toSet());
+        disconnects.forget(new ResultsErased(UUID.randomUUID(), 11, items, Instant.EPOCH));
+        assertThat(keys).hasSize(3);
+        assertThat(told).hasSize(2_001).doesNotHaveDuplicates();
     }
 
     /** The end of every look waits in the row, so the items of a later end add nothing. */

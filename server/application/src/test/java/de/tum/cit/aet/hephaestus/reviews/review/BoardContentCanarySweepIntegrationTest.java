@@ -340,8 +340,6 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
                     W + "/mentor/notes",
                     "The caller's own Mentor session, addressed by their account. No session runs here."),
             Map.entry(W + "/work/overview", "WorkOverviewDTO: counts of work by type, status and day; no title."),
-            Map.entry(W + "/work/slack/insights", "Counts of Slack threads and messages."),
-            Map.entry(W + "/work/slack/memberships", "Slack channels of people, as the reader sees them."),
             Map.entry(W + "/work/durations", "WorkDurationsDTO: numbers and times of repository work."),
             Map.entry(
                     W + "/work/figma/insights",

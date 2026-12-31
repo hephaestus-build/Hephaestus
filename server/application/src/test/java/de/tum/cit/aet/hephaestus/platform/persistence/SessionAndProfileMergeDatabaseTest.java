@@ -163,7 +163,7 @@ class SessionAndProfileMergeDatabaseTest {
                         "mentor:7/11 02-06");
     }
 
-    private static List<String> absorbSessions(TestDatabase database) throws Exception {
+    private static List<@Nullable String> absorbSessions(TestDatabase database) throws Exception {
         try (var connection = connect(PostgreSQLTestContainer.asApplication(database))) {
             connection.setAutoCommit(false);
             admit(database, connection, RowSweepRule.ACCOUNT_ABSORB, 12, 11L);
@@ -174,7 +174,7 @@ class SessionAndProfileMergeDatabaseTest {
         }
     }
 
-    private static List<String> copiesGone(TestDatabase database) throws Exception {
+    private static List<@Nullable String> copiesGone(TestDatabase database) throws Exception {
         try (var connection = connect(PostgreSQLTestContainer.asOwner(database))) {
             return jdbc(connection).queryForList("""
                     SELECT address || ' ' || COALESCE(to_char(copies_gone_from AT TIME ZONE 'UTC', 'DD') || '-'

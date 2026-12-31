@@ -81,6 +81,15 @@ interface PracticesPrivacyRepository extends Repository<Result, UUID> {
         """, nativeQuery = true)
     int endQuotesBy(long ws, String kinds, boolean everySource, Long[] itemIds, long person);
 
+    /** The work whose results still hold a quote of these items, and when the first such result was recorded. */
+    @Query(value = """
+        SELECT r.item_id AS "itemId",MIN(r.recorded_at) AS since
+        FROM evidence e JOIN result r ON r.workspace_id=e.workspace_id AND r.id=e.result_id
+        WHERE e.workspace_id=:ws AND e.item_id=ANY(CAST(:itemIds AS bigint[])) AND e.quote IS NOT NULL
+        GROUP BY r.item_id ORDER BY r.item_id
+        """, nativeQuery = true)
+    List<ErasedOfItem> quoting(long ws, Long[] itemIds);
+
     /**
      * Ends the text of each quote of these items that a result of other work still holds. The row and its digest stay.
      */

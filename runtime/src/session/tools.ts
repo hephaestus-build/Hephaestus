@@ -54,7 +54,12 @@ export const source = (room: Conversation): Source => ({
 	readers: room.readers,
 });
 // The texts for the model name a subject as item:<id>, so a model names the item of a call that way too.
-export const itemId = (text: string) => text.trim().replace(/^item:/u, "");
+// Java reads "+04" as 4, and a look must name the item as Java does.
+export const itemId = (text: string) =>
+	text
+		.trim()
+		.replace(/^item:/u, "")
+		.replace(/^\+?0*(?=[1-9]\d*$)/u, "");
 // The key is in the store before the call leaves. See `Journal.call`.
 export async function keyed(desk: Desk, turn: Turn, op: string, request: object, item?: string) {
 	const key = await sha(JSON.stringify([desk.java.address, turn.id, op, request]));

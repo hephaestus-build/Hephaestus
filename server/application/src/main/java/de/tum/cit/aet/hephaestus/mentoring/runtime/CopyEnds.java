@@ -3,12 +3,12 @@ package de.tum.cit.aet.hephaestus.mentoring.runtime;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ExportSources;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -32,6 +32,9 @@ import tools.jackson.databind.node.JsonNodeFactory;
 class CopyEnds {
     /** A look that began before the erasure commits can still show the source. */
     private static final Duration OPEN_LOOKS = Duration.ofMinutes(5);
+
+    /** The items that one input names. A session stores each input, so a large collection takes several. */
+    private static final int MAX_ITEMS = 1_000;
 
     private final MentorRuntime runtime;
     private final SessionRecordRepository sessions;
@@ -112,26 +115,32 @@ class CopyEnds {
         if (session.getCopiesGoneFrom() != null) tell(session);
     }
 
-    /** The same time has the same id, so the session takes a repetition only once. */
+    /**
+     * Each time is new input. A session that heard the same time from an export can have looked at the source again before
+     * the erasure committed.
+     */
     private void tell(SessionRecord session) {
-        String address = session.getAddress();
-        var to = Objects.requireNonNull(session.getCopiesGoneTo());
-        String from = Objects.requireNonNull(session.getCopiesGoneFrom()).toString();
         var items = items(session);
-        String id = UUID.nameUUIDFromBytes((address + " " + from + " " + to + " " + Arrays.toString(items))
-                        .getBytes(StandardCharsets.UTF_8))
-                .toString();
+        if (items.length == 0) tell(session, List.of());
+        for (int from = 0; from < items.length; from += MAX_ITEMS)
+            tell(session, Arrays.asList(items).subList(from, Math.min(from + MAX_ITEMS, items.length)));
+    }
+
+    private void tell(SessionRecord session, List<Long> items) {
+        String id = UUID.randomUUID().toString();
+        var to = Objects.requireNonNull(session.getCopiesGoneTo());
         var input = JsonNodeFactory.instance
                 .objectNode()
                 .put("kind", "uncopy")
-                .put("from", from)
+                .put("from", Objects.requireNonNull(session.getCopiesGoneFrom()).toString())
                 .put("to", to.toString());
-        if (items.length > 0) {
+        if (!items.isEmpty()) {
             var named = input.putArray("items");
             for (long item : items) named.add(Long.toString(item));
         }
         try {
-            MentorOperations.tell(runtime.requireClient(), session.getWorkspaceId(), address, id, to, input);
+            MentorOperations.tell(
+                    runtime.requireClient(), session.getWorkspaceId(), session.getAddress(), id, to, input);
         } catch (ResponseStatusException failure) {
             if (!MentorOperations.erased(failure)) throw failure;
         }

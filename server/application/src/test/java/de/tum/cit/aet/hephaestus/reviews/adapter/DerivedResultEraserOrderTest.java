@@ -175,6 +175,28 @@ class DerivedResultEraserOrderTest {
         });
     }
 
+    /** A session names what it read of a result by the work of the result. */
+    @Test
+    void shouldTellTheSessionsOfOtherWorkWhoseResultQuotesAnErasedItem() {
+        var source = new WorkspaceConnectionRef(IntegrationKind.OUTLINE, WORKSPACE, null, 27L);
+        var since = Instant.parse("2026-01-02T00:00:00Z");
+        var quoting = mock(ErasedOfItem.class);
+        when(quoting.getItemId()).thenReturn(41L);
+        when(quoting.getSince()).thenReturn(since);
+        when(items.imports(source)).thenReturn(List.of(56L));
+        when(rows.quoting(WORKSPACE, new Long[] {56L})).thenReturn(List.of(quoting));
+
+        eraser.erase(WORKSPACE, ErasedWork.imports(source));
+
+        assertThat(events).singleElement().isInstanceOfSatisfying(ResultsErased.class, event -> {
+            assertThat(event.items()).isEqualTo(Set.of(41L));
+            assertThat(event.since()).isEqualTo(since);
+        });
+        var order = inOrder(rows);
+        order.verify(rows).quoting(WORKSPACE, new Long[] {56L});
+        order.verify(rows).endQuotesOf(WORKSPACE, new Long[] {56L});
+    }
+
     @Test
     void shouldLeaveTheConversationFenceToTheCallerWhenRetentionErases() {
         var ids = List.of(UUID.randomUUID());

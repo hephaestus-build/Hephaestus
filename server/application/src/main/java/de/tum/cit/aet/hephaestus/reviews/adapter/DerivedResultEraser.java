@@ -64,7 +64,11 @@ class DerivedResultEraser {
         Long person = work.person();
         if (person != null) erased += rows.endQuotesBy(ws, work.kinds(), work.everySource(), itemIds, person);
         // The results of the erased items are gone. A result of other work can still quote one of these items.
-        else if (itemIds.length > 0) erased += rows.endQuotesOf(ws, itemIds);
+        else if (itemIds.length > 0) {
+            // A session names what it read of that result by the work of the result, not by the quoted item.
+            tell(ws, rows.quoting(ws, itemIds));
+            erased += rows.endQuotesOf(ws, itemIds);
+        }
         return erased + clearTrialReports(ws, stopped);
     }
 
@@ -158,15 +162,7 @@ class DerivedResultEraser {
         results.lockInIdOrder(ws, selected);
         // A session can still repeat what it read. Words of a result that reached its retention end at their own age.
         var worked = rows.itemsOf(ws, selected);
-        if (cause != ResultErasureCause.RETENTION && !worked.isEmpty())
-            events.publishEvent(new ResultsErased(
-                    UUID.randomUUID(),
-                    ws,
-                    worked.stream().map(ErasedOfItem::getItemId).collect(Collectors.toSet()),
-                    worked.stream()
-                            .map(ErasedOfItem::getSince)
-                            .min(naturalOrder())
-                            .orElseThrow()));
+        if (cause != ResultErasureCause.RETENTION) tell(ws, worked);
         // An admission that gives one of them a new sighting ends first. It takes the feedback plan after that.
         var problems = rows.lockSightedProblems(ws, selected);
         var sighted = new FeedbackErasure.Sighted(
@@ -177,5 +173,14 @@ class DerivedResultEraser {
         results.keepReplaced(ws, selected);
         erased += rows.deleteResults(ws, selected);
         return erased + rows.deleteProblemsWithoutSighting(ws, problems.toArray(UUID[]::new));
+    }
+
+    private void tell(long ws, List<ErasedOfItem> items) {
+        if (items.isEmpty()) return;
+        events.publishEvent(new ResultsErased(
+                UUID.randomUUID(),
+                ws,
+                items.stream().map(ErasedOfItem::getItemId).collect(Collectors.toSet()),
+                items.stream().map(ErasedOfItem::getSince).min(naturalOrder()).orElseThrow()));
     }
 }

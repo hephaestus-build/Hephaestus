@@ -62,7 +62,8 @@ interface SessionRecordRepository extends JpaRepository<SessionRecord, String> {
     @Modifying
     @Query(value = """
             UPDATE session SET copies_gone_from = least(copies_gone_from, :from),
-                copies_gone_to = greatest(copies_gone_to, :to), copies_gone_items = """ + ITEMS + """
+                copies_gone_to = greatest(copies_gone_to, :to), copies_gone_items =
+            """ + ITEMS + """
             WHERE workspace_id = :workspaceId AND address IN (SELECT s.address FROM session s
                 WHERE s.workspace_id = :workspaceId AND s.address = ANY(:addresses)
                 ORDER BY s.address FOR UPDATE SKIP LOCKED)
@@ -77,7 +78,8 @@ interface SessionRecordRepository extends JpaRepository<SessionRecord, String> {
     @Modifying
     @Query(value = """
             UPDATE session SET copies_gone_from = least(copies_gone_from, :from),
-                copies_gone_to = greatest(copies_gone_to, :to), copies_gone_items = """ + ITEMS + """
+                copies_gone_to = greatest(copies_gone_to, :to), copies_gone_items =
+            """ + ITEMS + """
             WHERE workspace_id = :workspaceId AND address = :address
             """, nativeQuery = true)
     void markCopiesOf(

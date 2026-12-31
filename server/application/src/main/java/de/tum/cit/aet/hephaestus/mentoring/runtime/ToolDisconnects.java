@@ -67,13 +67,14 @@ public class ToolDisconnects {
     /**
      * What a session wrote after a look in this time can repeat the source.
      *
+     * @param to the end of this time, or null when it ends as the sessions are told
      * @param items the items that are gone, or null when nobody can say which look showed the source
      */
     public record ForgetLooks(
             UUID id,
             long workspaceId,
             Instant from,
-            Instant to,
+            @Nullable Instant to,
             @Nullable Set<Long> items) {}
 
     /** A restore brought back what the person deleted in their own conversation. */
@@ -141,9 +142,8 @@ public class ToolDisconnects {
      * @return the end of the time, which a restore repeats with {@link #forgetLooks(long, Instant, Instant)}
      */
     public Instant forgetLooks(long workspace, Instant from) {
-        var to = copies.until();
-        forgetLooks(workspace, from, to);
-        return to;
+        events.publishEvent(new ForgetLooks(UUID.randomUUID(), workspace, from, null, null));
+        return copies.until();
     }
 
     public void forgetLooks(long workspace, Instant from, Instant to) {
@@ -152,7 +152,7 @@ public class ToolDisconnects {
 
     /** Ends what can repeat these items. What rests only on other items stays. */
     public void forgetItems(long workspace, Set<Long> items, Instant from) {
-        forgetItems(workspace, items, from, copies.until());
+        events.publishEvent(new ForgetLooks(UUID.randomUUID(), workspace, from, null, Set.copyOf(items)));
     }
 
     /** As {@link #forgetItems(long, Set, Instant)}, for a restore that repeats an erasure with its recorded time. */
@@ -200,7 +200,12 @@ public class ToolDisconnects {
 
     @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
     public void forget(ForgetLooks event) {
-        endLooks(event.workspaceId(), event.from(), event.to(), event.items());
+        // The transaction of the erasure can take longer than a look that it must count.
+        endLooks(
+                event.workspaceId(),
+                event.from(),
+                Objects.requireNonNullElseGet(event.to(), copies::until),
+                event.items());
     }
 
     /** An export of now must not hold what the erasure ends, so the mark does not wait for the commit. */

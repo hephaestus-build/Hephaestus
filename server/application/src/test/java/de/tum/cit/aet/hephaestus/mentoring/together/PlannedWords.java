@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
 
@@ -23,9 +24,9 @@ public record PlannedWords(long itemId, UUID problemId) {
                 SELECT r.workspace_id, r.item_id, s.problem_id FROM result r JOIN sighting s ON s.result_id = r.id
                 WHERE r.id = ? ORDER BY s.position LIMIT 1
                 """, resultId);
-        long workspace = ((Number) seen.get("workspace_id")).longValue();
-        long item = ((Number) seen.get("item_id")).longValue();
-        UUID problem = (UUID) seen.get("problem_id");
+        long workspace = ((Number) Objects.requireNonNull(seen.get("workspace_id"))).longValue();
+        long item = ((Number) Objects.requireNonNull(seen.get("item_id"))).longValue();
+        UUID problem = (UUID) Objects.requireNonNull(seen.get("problem_id"));
         owner.update("""
                 INSERT INTO item_news_head(item_id, workspace_id, n, revision) VALUES (?, ?, 3, 'r1')
                 ON CONFLICT (item_id) DO NOTHING
@@ -51,7 +52,7 @@ public record PlannedWords(long itemId, UUID problemId) {
                 WHERE p.item_id = ? AND p.problem_id = ?
                 """, itemId, problemId);
         assertThat(problem).containsEntry("state", "OPEN").containsEntry("version", 1);
-        assertThat(((Number) problem.get("n")).longValue())
+        assertThat(((Number) Objects.requireNonNull(problem.get("n"))).longValue())
                 .as("an erasure of words is no news")
                 .isEqualTo(3);
         assertThat(owner().queryForList(
@@ -61,6 +62,6 @@ public record PlannedWords(long itemId, UUID problemId) {
                                 problemId))
                 .as("who was told")
                 .isEqualTo(List.of("SAID comment-1"));
-        return ((Number) problem.get("words")).intValue() == 0;
+        return ((Number) Objects.requireNonNull(problem.get("words"))).intValue() == 0;
     }
 }
