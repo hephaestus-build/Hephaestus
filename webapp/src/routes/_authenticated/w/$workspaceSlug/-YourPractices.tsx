@@ -5,24 +5,24 @@ import { OwnObservationDetail, observationLinkSearch } from "./-OwnObservationDe
 
 import { getOwnResultOptions } from "@/api/@tanstack/react-query.gen";
 import type { GroupRef, ResultDetail } from "@/api/types.gen";
-import { composeGroupOverview, composeOverview } from "@/areas/mentor/feedback/compose-overview";
-import { CopyOnTheWork, NoCopyOnTheWork } from "@/areas/mentor/feedback/CopyOnTheWork";
-import type { FeedbackTab, PracticeTab } from "@/areas/mentor/feedback/feedback-search";
+import { composeGroupOverview, composeOverview } from "@/areas/mentoring/feedback/compose-overview";
+import { CopyOnTheWork, NoCopyOnTheWork } from "@/areas/mentoring/feedback/CopyOnTheWork";
+import type { FeedbackTab, PracticeTab } from "@/areas/mentoring/feedback/feedback-search";
 import {
 	PracticeGroupDetailDrawer,
 	type PracticeLevelParts,
-} from "@/areas/mentor/feedback/PracticeGroupDetailDrawer";
+} from "@/areas/mentoring/feedback/PracticeGroupDetailDrawer";
 import {
 	PracticeProfilePage,
 	type PracticeProfilePageProps,
-} from "@/areas/mentor/feedback/PracticeProfilePage";
-import { useOwnCopyOnTheWork } from "@/areas/mentor/hooks/use-own-copy-on-the-work";
+} from "@/areas/mentoring/feedback/PracticeProfilePage";
+import { useOwnCopyOnTheWork } from "@/areas/mentoring/hooks/use-own-copy-on-the-work";
 import {
 	type PracticeGroupDetail,
 	usePracticeGroupDetail,
-} from "@/areas/mentor/hooks/use-practice-group-detail";
-import { usePracticePageFeedback } from "@/areas/mentor/hooks/use-practice-page-feedback";
-import { usePracticeProfileOverview } from "@/areas/mentor/hooks/use-practice-profile-overview";
+} from "@/areas/mentoring/hooks/use-practice-group-detail";
+import { usePracticePageFeedback } from "@/areas/mentoring/hooks/use-practice-page-feedback";
+import { usePracticeProfileOverview } from "@/areas/mentoring/hooks/use-practice-profile-overview";
 import {
 	offersGuide,
 	PracticeGuidance,

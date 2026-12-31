@@ -24,8 +24,8 @@ import {
 	clearDrafts,
 	mainConversationDraftKey,
 	readDraft,
-} from "@/areas/mentor/lib/composer-drafts";
-import { subjectOf } from "@/areas/mentor/lib/question-subject";
+} from "@/areas/mentoring/lib/composer-drafts";
+import { subjectOf } from "@/areas/mentoring/lib/question-subject";
 import { reviewRangeStart } from "@/areas/reviews/practice-profile/practice-profile-search";
 import { stackInSearch } from "@/components/patterns/details/drawer/detail-stack";
 import { formatDayTime } from "@/lib/dates";

@@ -1,5 +1,5 @@
 import type { Practice, PracticeStanding, ResultDetail, ReviewedPractice } from "@/api/types.gen";
-import type { PracticeLevelParts } from "@/areas/mentor/feedback/PracticeGroupDetailDrawer";
+import type { PracticeLevelParts } from "@/areas/mentoring/feedback/PracticeGroupDetailDrawer";
 import { WorkspacePracticeDefinitionPreview } from "@/areas/practices/admin/practices/WorkspacePracticeDefinitionPreview";
 import {
 	offersGuide,

@@ -14,9 +14,9 @@ import {
 	calibrationSteer,
 } from "@/api/sdk.gen";
 import type { WorkflowView } from "@/api/types.gen";
-import { TEST_LEVEL_KIND } from "@/areas/calibration/workflow-tests";
 import { workflowGraph } from "@/areas/reviews/admin/workflows/workflow-graph";
 import { WorkflowPage } from "@/areas/reviews/admin/workflows/WorkflowPage";
+import { TEST_LEVEL_KIND } from "@/areas/reviews/calibration/workflow-tests";
 import {
 	detailStackSchema,
 	parseDetailStack,

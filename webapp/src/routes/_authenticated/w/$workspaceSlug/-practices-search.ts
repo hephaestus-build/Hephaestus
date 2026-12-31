@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { feedbackSearch } from "@/areas/mentor/feedback/feedback-search";
+import { feedbackSearch } from "@/areas/mentoring/feedback/feedback-search";
 import {
 	observationFilters,
 	observationWorkSchema,

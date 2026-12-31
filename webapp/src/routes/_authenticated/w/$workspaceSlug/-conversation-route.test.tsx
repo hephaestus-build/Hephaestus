@@ -7,7 +7,7 @@ import type { ConversationTurnRequest } from "@/api/types.gen";
 import {
 	conversationEntriesOptions,
 	conversationOptions,
-} from "@/areas/mentor/hooks/conversation-cache";
+} from "@/areas/mentoring/hooks/conversation-cache";
 import { workspaceOnboarding } from "@/mocks/fixtures/onboarding";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";

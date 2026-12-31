@@ -1,7 +1,7 @@
-import { composeGroupOverview, composeOverview } from "@/areas/mentor/feedback/compose-overview";
-import type { PracticePattern } from "@/areas/mentor/feedback/practice-pattern";
-import type { GroupLevel } from "@/areas/mentor/feedback/PracticeGroupDetailDrawer";
-import { PracticePatternLine } from "@/areas/mentor/feedback/PracticePatternLine";
+import { composeGroupOverview, composeOverview } from "@/areas/mentoring/feedback/compose-overview";
+import type { PracticePattern } from "@/areas/mentoring/feedback/practice-pattern";
+import type { GroupLevel } from "@/areas/mentoring/feedback/PracticeGroupDetailDrawer";
+import { PracticePatternLine } from "@/areas/mentoring/feedback/PracticePatternLine";
 import {
 	AllPracticeGroupsTable,
 	type AllPracticeGroupsTableProps,
