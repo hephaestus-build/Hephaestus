@@ -12,6 +12,7 @@ import type {
 	Contributor,
 	EmailStatus,
 	EmergencyStop,
+	FeedbackPlan,
 	OffsetPageDtoFeedbackItem,
 	PasskeyStatus,
 	PersonalAiReadiness,
@@ -87,6 +88,9 @@ export const handlers = [
 	),
 	http.get("*/admin/settings/emergency-stop", () =>
 		HttpResponse.json({ engaged: false, etag: '"none"' } satisfies EmergencyStop),
+	),
+	http.get("*/workspaces/:workspaceSlug/practices/items/:itemId/feedback-plan", () =>
+		HttpResponse.json({ n: 0, entries: [], canDecide: false } satisfies FeedbackPlan),
 	),
 	http.get("*/admin/failed-events", () => HttpResponse.json({ content: [] })),
 	http.get("*/workspaces/:workspaceSlug/notices", () => HttpResponse.json([])),

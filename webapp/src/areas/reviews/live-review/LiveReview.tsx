@@ -6,17 +6,17 @@ import { LoadingRegion } from "@/components/ui/loading-region";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useNow } from "@/hooks/use-now";
 import type { PanelState } from "@/lib/panel-state";
+import { CommentsOnWork, type CommentsFailure, type SettleAction } from "./CommentsOnWork";
 import {
 	axisOf,
 	type Check,
 	type LiveReviewData,
 	type Selection,
+	type WorkComment,
 	type WorkflowRun,
 } from "./live-review";
-import { PostedQuestion, type SettleAction } from "./PostedQuestion";
 import { ReviewControls, type RepeatAction, type ReviewAction } from "./ReviewControls";
 import { ReviewDetail } from "./ReviewDetail";
-import { ReviewedParts } from "./ReviewedParts";
 import { ReviewGlance } from "./ReviewGlance";
 import { ReviewResults } from "./ReviewResults";
 import { WorkflowRuns } from "./WorkflowRuns";
@@ -39,7 +39,7 @@ export type LiveReviewState = PanelState<{
 
 export interface LiveReviewProps {
 	state: LiveReviewState;
-	/** The open run, check, step or part. The route keeps it in the address. */
+	/** The open run, check or step. The route keeps it in the address. */
 	selected?: Selection;
 	onSelect: (selection?: Selection) => void;
 	/** The stored record of the open step or check. */
@@ -48,6 +48,9 @@ export interface LiveReviewProps {
 	reconnecting?: boolean;
 	cancel?: ReviewAction;
 	repeat?: RepeatAction;
+	/** What Hephaestus says on the work itself. Absent for a reader who may not read it. */
+	comments?: readonly WorkComment[];
+	commentsFailure?: CommentsFailure;
 	/** Present for a reader who may say whether an unconfirmed comment is on the work. */
 	settle?: SettleAction;
 	checkActions?: (check: Check) => ReactNode;
@@ -56,7 +59,7 @@ export interface LiveReviewProps {
 
 /**
  * One Hephaestus review while it runs and after it: the work, the results by practice and
- * workflow, the workflow runs with their steps, and what was read of each part of the work.
+ * workflow, the comments on the work, and the workflow runs with their steps.
  * The same body serves a level of the drawer stack and a page.
  */
 export function LiveReview({
@@ -67,6 +70,8 @@ export function LiveReview({
 	reconnecting = false,
 	cancel,
 	repeat,
+	comments,
+	commentsFailure,
 	settle,
 	checkActions,
 	workflowLink,
@@ -108,9 +113,12 @@ export function LiveReview({
 					)
 				}
 			/>
-			{review.unconfirmed?.map((comment) => (
-				<PostedQuestion key={comment.id} work={review.work} comment={comment} settle={settle} />
-			))}
+			<CommentsOnWork
+				work={review.work}
+				comments={comments}
+				failure={commentsFailure}
+				settle={settle}
+			/>
 			{reconnecting && (
 				<p role="status" className="text-sm text-muted-foreground">
 					Reconnecting…
@@ -171,15 +179,6 @@ export function LiveReview({
 								checkActions={checkActions}
 							/>
 						</section>
-					)}
-					{review.parts.length > 0 && (
-						<Section
-							title={review.partsLabel}
-							level={2}
-							className={cn(open && "@max-5xl/review:hidden")}
-						>
-							<ReviewedParts review={review} selected={selected} onSelect={onSelect} />
-						</Section>
 					)}
 				</div>
 			</div>

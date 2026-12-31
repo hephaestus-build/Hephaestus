@@ -1,0 +1,202 @@
+import { cn } from "cn";
+import { MessageCircleQuestionIcon } from "lucide-react";
+import { type RefObject, useId, useRef } from "react";
+import { RelativeTime } from "@/components/patterns/content/RelativeTime";
+import { Section } from "@/components/patterns/page/Section";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
+import { definitionFor, statusToneClass } from "@/components/patterns/status/status-def";
+import { Alert, AlertAction, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { InlineLink } from "@/components/ui/inline-link";
+import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
+import { address } from "@/lib/external-address";
+import { isVisibleReference, type ProviderReference } from "@/lib/item-reference";
+import type { WorkComment } from "./live-review";
+import { COMMENT_STATE_DEFS } from "./live-review-defs";
+
+/** The answer of a person to whether a comment is on the work. */
+export interface SettleAction {
+	/** The comment whose answer is on its way. */
+	pending?: string;
+	/** The last answer that was not saved. */
+	failed?: { comment: string; message: string };
+	run: (comment: string, posted: boolean) => void;
+}
+
+export interface CommentsFailure {
+	error: unknown;
+	pending: boolean;
+	onRetry: () => void;
+}
+
+export interface CommentsOnWorkProps {
+	work: ProviderReference;
+	comments?: readonly WorkComment[];
+	/** The last read failed. The comments are the last known ones. */
+	failure?: CommentsFailure;
+	/** Absent where the reader may not answer. */
+	settle?: SettleAction;
+}
+
+/**
+ * What Hephaestus planned to say or said on the work itself. It never repeats a comment that nobody
+ * could confirm, so a person looks at the work and says whether the comment is there.
+ */
+export function CommentsOnWork({ work, comments, failure, settle }: CommentsOnWorkProps) {
+	const heading = useRef<HTMLHeadingElement>(null);
+	// A successful retry removes its button, and the whole section when there is no comment.
+	const retryRef = useFocusOnLeave("main-content");
+	const unconfirmed = comments?.filter(({ state }) => state === "unconfirmed") ?? [];
+	const listed = comments?.filter(({ state }) => state !== "unconfirmed") ?? [];
+	const known = unconfirmed.length + listed.length > 0;
+	if (!known && failure === undefined) {
+		return null;
+	}
+	return (
+		<Section title="Comments on the work" level={2} headingRef={heading}>
+			{failure && (
+				<QueryErrorAlert
+					title={
+						known
+							? "We could not refresh the comments. They show the last known state."
+							: "Couldn’t load the comments on the work"
+					}
+					retryRef={retryRef}
+					{...failure}
+				/>
+			)}
+			{unconfirmed.map((comment) => (
+				<PostedQuestion
+					key={comment.id}
+					work={work}
+					comment={comment}
+					settle={settle}
+					heading={heading}
+				/>
+			))}
+			{listed.length > 0 && (
+				<ul className="grid min-w-0 divide-y rounded-lg border">
+					{listed.map((comment) => (
+						<CommentRow key={comment.id} comment={comment} />
+					))}
+				</ul>
+			)}
+		</Section>
+	);
+}
+
+function CommentRow({ comment }: { comment: WorkComment }) {
+	const { label, icon: Icon, badgeVariant } = definitionFor(COMMENT_STATE_DEFS, comment.state);
+	return (
+		<li className="grid min-w-0 gap-0.5 px-3 py-2">
+			<div className="flex min-w-0 items-start gap-2">
+				<Icon aria-hidden className={cn("mt-0.5 size-4 shrink-0", statusToneClass(badgeVariant))} />
+				<div className="grid min-w-0 gap-0.5">
+					<Problems problems={comment.problems} />
+					<p className="text-xs text-muted-foreground">
+						{label}
+						{comment.answered && (
+							<>
+								{" · "}
+								{comment.answered.by === undefined
+									? "Somebody checked the work"
+									: `${comment.answered.by} checked the work`}
+								{comment.answered.at && (
+									<>
+										{" "}
+										<RelativeTime value={comment.answered.at} />
+									</>
+								)}
+							</>
+						)}
+					</p>
+				</div>
+			</div>
+		</li>
+	);
+}
+
+function Problems({ problems }: Pick<WorkComment, "problems">) {
+	if (problems.length === 0) {
+		return <p>Feedback on this work</p>;
+	}
+	return problems.map((problem) => <p key={problem}>{problem}</p>);
+}
+
+function PostedQuestion({
+	work,
+	comment,
+	settle,
+	heading,
+}: Pick<CommentsOnWorkProps, "work" | "settle"> & {
+	comment: WorkComment;
+	heading: RefObject<HTMLHeadingElement | null>;
+}) {
+	const id = useId();
+	// The answered question leaves the page with the button that had focus.
+	const keepFocus = useFocusOnLeave(heading);
+	const visible = isVisibleReference(work) ? work : undefined;
+	const href = address(visible?.url)?.href;
+	const pending = settle?.pending === comment.id;
+	// One answer at a time: the reply to an earlier one must not bring a question back.
+	const blocked = settle?.pending !== undefined && !pending;
+	return (
+		<Alert ref={keepFocus} role="group" aria-labelledby={`${id}-question ${id}-problems`}>
+			<MessageCircleQuestionIcon aria-hidden />
+			<AlertTitle id={`${id}-question`}>
+				{settle ? "Is this comment on the work?" : "Comment not confirmed yet"}
+			</AlertTitle>
+			<AlertDescription className="grid gap-1.5">
+				<div id={`${id}-problems`}>
+					<Problems problems={comment.problems} />
+				</div>
+				<p>
+					{visible
+						? `Hephaestus sent this comment, and ${visible.origin.name} did not confirm it.`
+						: "Hephaestus sent this comment, and nothing confirmed it."}
+					{settle && " If you answer No, Hephaestus may send it again."}
+				</p>
+				{visible && href !== undefined && (
+					<p>
+						<InlineLink tone="prose" href={href} external>
+							Open in {visible.origin.name}
+						</InlineLink>
+					</p>
+				)}
+				{settle?.failed?.comment === comment.id && (
+					<p role="alert" className="text-destructive">
+						{settle.failed.message}
+					</p>
+				)}
+			</AlertDescription>
+			{settle && (
+				<AlertAction>
+					<div className="flex flex-wrap gap-2">
+						<Button
+							variant="outline"
+							size="sm"
+							pending={pending}
+							disabled={blocked}
+							focusableWhenDisabled
+							data-agent-confirm="Says that the comment is on the work."
+							onClick={() => settle.run(comment.id, true)}
+						>
+							Yes
+						</Button>
+						<Button
+							variant="outline"
+							size="sm"
+							pending={pending}
+							disabled={blocked}
+							focusableWhenDisabled
+							data-agent-confirm="Says that the comment is not on the work, so Hephaestus may send it again."
+							onClick={() => settle.run(comment.id, false)}
+						>
+							No
+						</Button>
+					</div>
+				</AlertAction>
+			)}
+		</Alert>
+	);
+}
