@@ -221,6 +221,16 @@ DO $$ DECLARE k record; to_name text; BEGIN
 END $$;
 DROP TABLE github.renamed;
 DROP FUNCTION github.new_name(text, text, text);
+-- What belongs to a repository goes with it, as at GitLab. Work only loses its milestone.
+DO $$ DECLARE k record; BEGIN
+    FOR k IN SELECT * FROM (VALUES ('issue', 'repository', 'CASCADE'), ('pull_request', 'repository', 'CASCADE'), ('label', 'repository', 'CASCADE'), ('milestone', 'repository', 'CASCADE'),
+            ('repository_collaborator', 'repository', 'CASCADE'), ('team_repository', 'repository', 'CASCADE'), ('issue', 'milestone', 'SET NULL'), ('pull_request', 'milestone', 'SET NULL'),
+            ('issue_label', 'label', 'CASCADE'), ('pull_request_label', 'label', 'CASCADE'), ('issue_label', 'issue', 'CASCADE'), ('issue_assignee', 'issue', 'CASCADE'),
+            ('comment', 'issue', 'CASCADE'), ('pull_request_closing_issue', 'issue', 'CASCADE')) AS f(name, parent, action)
+    LOOP
+        EXECUTE format('ALTER TABLE github.%I DROP CONSTRAINT %I', k.name, 'fk_' || k.name || '_' || k.parent);
+        EXECUTE format('ALTER TABLE github.%I ADD CONSTRAINT %I FOREIGN KEY (%I) REFERENCES github.%I ON DELETE ' || k.action, k.name, 'fk_' || k.name || '_' || k.parent, k.parent || '_id', k.parent);
+    END LOOP; END $$;
 
 -- 4 The access functions keep their rights, triggers and behaviour. Only the names in them change. Each has its twin at GitLab.
 DROP FUNCTION public.narrow_repository_monitors(bigint);  -- nobody calls it, and it knows only github.com
