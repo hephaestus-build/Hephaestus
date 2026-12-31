@@ -112,7 +112,7 @@ export interface NativeDetail {
 /** An item as its tool's own read answers it: the part that all tools share, and the tool's content. */
 export interface OwnItem extends WorkItemPage {
 	history: SourceOccurrence[];
-	earlier?: boolean;
+	omitted?: number;
 	detail: (level: 2 | 3) => NativeDetail;
 	partLabel?: (anchor: string) => string | null;
 }

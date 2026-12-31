@@ -204,13 +204,13 @@ export const EarlierActivity = meta.story({
 	args: {
 		state: {
 			...ready,
-			history: <WorkHistory provider={merge.origin.provider} events={events} earlier />,
+			history: <WorkHistory provider={merge.origin.provider} events={events} omitted={8} />,
 			review: undefined,
 			links: [],
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Older activity isn’t shown here.")).toBeVisible();
+		await expect(canvas.getByText("8 earlier events omitted")).toBeVisible();
 		await expect(canvas.queryByRole("list", { name: "Practice results" })).toBeNull();
 	},
 });

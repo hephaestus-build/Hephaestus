@@ -17,6 +17,7 @@ import {
 import { useNow } from "@/hooks/use-now";
 import { ItemReference, ItemScope } from "@/integrations/items/ItemReference";
 import { refKey } from "@/integrations/items/ladder";
+import { count } from "@/integrations/items/phrasing";
 import { ProviderLink } from "@/integrations/items/ProviderLink";
 import { formatDate, timeAgo, formatTime } from "@/lib/dates";
 import { hasText } from "@/lib/text";
@@ -52,14 +53,13 @@ export function WorkHistory({
 	events: occurrences,
 	discussions,
 	historyDetails,
-	earlier = false,
+	omitted = 0,
 }: {
 	provider: string;
 	events: readonly SourceOccurrence[];
 	discussions?: WorkDiscussions;
 	historyDetails?: ReactElement;
-	/** Older events are stored than the listed ones. */
-	earlier?: boolean;
+	omitted?: number;
 }) {
 	const now = useNow();
 	const grammar = useActivityGrammar(provider);
@@ -94,6 +94,10 @@ export function WorkHistory({
 								hasText(path) && line !== undefined && line > 0
 									? codeCitationLocator({ path, startLine: line })
 									: path;
+							const sameMinute = (other?: SourceOccurrence) =>
+								other?.kind === kind &&
+								other.occurredAt.toISOString().slice(0, 16) === stamp.slice(0, 16);
+							const repeated = sameMinute(events[index - 1]) || sameMinute(events[index + 1]);
 							return (
 								<TimelineItem key={`${stamp}-${kind}-${index}`}>
 									<TimelineMarker variant="icon">
@@ -116,6 +120,7 @@ export function WorkHistory({
 										<ProviderLink href={hasText(location) ? undefined : url}>
 											{timeAgo(occurredAt, now)}
 										</ProviderLink>
+										{repeated && <> · Event {events.length - index + omitted}</>}
 									</TimelineTime>
 									{(hasText(text) || hasText(location)) && (
 										<TimelineDescription>
@@ -139,7 +144,11 @@ export function WorkHistory({
 					</Timeline>
 				</ItemScope>
 			)}
-			{earlier && <p className="text-sm text-muted-foreground">Older activity isn’t shown here.</p>}
+			{omitted > 0 && (
+				<p className="text-sm text-muted-foreground">
+					{count(omitted, { one: "earlier event", many: "earlier events" })} omitted
+				</p>
+			)}
 		</div>
 	);
 }

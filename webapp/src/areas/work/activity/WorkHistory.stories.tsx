@@ -93,12 +93,13 @@ export const SameMinute = meta.story({
 	args: {
 		provider: board.origin.provider,
 		events: [submission, { ...submission, occurredAt: new Date("2026-10-19T13:02:01Z") }],
-		earlier: true,
+		omitted: 2,
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getAllByRole("listitem")).toHaveLength(1);
 		await expect(canvas.getByText("Kim Lee")).toBeVisible();
-		await expect(canvas.getByText("Older activity isn’t shown here.")).toBeVisible();
+		await expect(canvas.queryByText(/Event \d/u)).toBeNull();
+		await expect(canvas.getByText("2 earlier events omitted")).toBeVisible();
 	},
 });
 export const DistinctSubmissions = meta.story({
