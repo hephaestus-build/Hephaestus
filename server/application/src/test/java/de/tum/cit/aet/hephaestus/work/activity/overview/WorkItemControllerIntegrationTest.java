@@ -108,8 +108,18 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         listed(workspace, open, reader);
         listed(workspace, closed);
         String shown = pull(workspace, open, reader, 7, "Restore the route");
-        pull(workspace, closed, reader, 8, "Rotate the key");
+        String hidden = pull(workspace, closed, reader, 8, "Rotate the key");
 
+        get(workspace, "/items/" + shown)
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.item.id")
+                .isEqualTo(shown)
+                .jsonPath("$.github")
+                .exists();
+        get(workspace, "/items/" + hidden).expectStatus().isNotFound();
+        get(other, "/items/" + shown).expectStatus().isNotFound();
         get(workspace, "/items?type=github.pull_request")
                 .expectStatus()
                 .isOk()

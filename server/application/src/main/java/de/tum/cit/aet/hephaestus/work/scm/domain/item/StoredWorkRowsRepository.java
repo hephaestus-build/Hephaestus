@@ -14,10 +14,11 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 
 /** The queries of {@link StoredWorkRows}. */
-@WorkspaceAgnostic(
-        "Mirror rows are shared across workspaces; ToolWorkRows is asked only for work that the reader may open")
 public interface StoredWorkRowsRepository extends Repository<Issue, Long> {
+    String ADMITTED = "Mirror rows are shared across workspaces; ToolWorkRows is asked only for admitted work";
+
     // Until a merge request was read whole, its zeros are not known.
+    @WorkspaceAgnostic(ADMITTED)
     @Query("""
         SELECT new de.tum.cit.aet.hephaestus.work.scm.domain.item.ToolWorkRows$Work(
           r.id,r.providerId,r.nameWithOwner,r.htmlUrl,CAST(w.state AS String),w.body,w.createdAt,w.updatedAt,
@@ -51,6 +52,7 @@ public interface StoredWorkRowsRepository extends Repository<Issue, Long> {
             @Nullable String url) {}
 
     // The tool names who closed work only for work that is closed now. A merge names who merged.
+    @WorkspaceAgnostic(ADMITTED)
     @NativeQuery("""
         SELECT x.role,a.id,a.login,a.name,a.avatar_url,a.html_url
         FROM issue w
@@ -69,6 +71,7 @@ public interface StoredWorkRowsRepository extends Repository<Issue, Long> {
 
     record LabelRow(long sourceId, long id, String name, String color) {}
 
+    @WorkspaceAgnostic(ADMITTED)
     @NativeQuery("""
         SELECT w.id,l.id,l.name,l.color FROM issue w
         JOIN issue_label tag ON tag.issue_id=w.id JOIN label l ON l.id=tag.label_id
@@ -96,6 +99,7 @@ public interface StoredWorkRowsRepository extends Repository<Issue, Long> {
     // A verdict counts over a comment, and the latest over an earlier one. GitHub lists only the reviewers that it
     // waits for.
     // GitLab keeps each one listed and says where the review stands; where it said nothing, the stored review counts.
+    @WorkspaceAgnostic(ADMITTED)
     @NativeQuery("""
         WITH review AS (
           SELECT DISTINCT ON (v.pull_request_id,v.author_id) v.pull_request_id AS work_id,v.author_id AS user_id,v.state
@@ -137,6 +141,7 @@ public interface StoredWorkRowsRepository extends Repository<Issue, Long> {
             @Nullable String byAvatar,
             @Nullable String byUrl) {}
 
+    @WorkspaceAgnostic(ADMITTED)
     @NativeQuery("""
         SELECT t.id,t.name,t.slug,q.requested_at,a.id,a.login,a.name,a.avatar_url,a.html_url
         FROM issue w JOIN pull_request_requested_team q ON q.pull_request_id=w.id
@@ -158,6 +163,7 @@ public interface StoredWorkRowsRepository extends Repository<Issue, Long> {
             @Nullable String url) {}
 
     // The mirror lists the commits. The stored commit names the account of the author and carries the erasure marks.
+    @WorkspaceAgnostic(ADMITTED)
     @NativeQuery("""
         SELECT c.sha, c.authored_text_erased OR c.author_erased, a.id,a.login,a.name,a.avatar_url,a.html_url
         FROM issue w
@@ -187,6 +193,7 @@ public interface StoredWorkRowsRepository extends Repository<Issue, Long> {
 
     // A close and a merge are the ones that the work has now, so reopened work has none. Text of an erased person is
     // not here.
+    @WorkspaceAgnostic(ADMITTED)
     @NativeQuery("""
         WITH work AS (
           SELECT w.*, CASE w.issue_type WHEN 'ISSUE' THEN 'issue' ELSE 'pull_request' END AS target,
@@ -252,6 +259,7 @@ public interface StoredWorkRowsRepository extends Repository<Issue, Long> {
             @Nullable Integer originalLine,
             @Nullable Integer originalStartLine) {}
 
+    @WorkspaceAgnostic(ADMITTED)
     @NativeQuery("""
         SELECT COALESCE(t.node_id,CAST(t.id AS text)), CASE t.state WHEN 'RESOLVED' THEN true WHEN 'UNRESOLVED' THEN false END, t.outdated,
                c.id, c.created_at, c.body, c.html_url,
