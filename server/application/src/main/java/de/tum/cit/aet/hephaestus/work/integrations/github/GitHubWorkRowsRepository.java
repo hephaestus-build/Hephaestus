@@ -3,12 +3,14 @@ package de.tum.cit.aet.hephaestus.work.integrations.github;
 import static de.tum.cit.aet.hephaestus.work.integrations.github.GitHubOwnWorkRows.SUBMITTED;
 
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequest;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.NativeQuery;
+import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 
 /** The queries of {@link GitHubWorkRows} and {@link GitHubWorkHistory}. */
@@ -85,6 +87,20 @@ interface GitHubWorkRowsRepository extends Repository<PullRequest, Long> {
             AND (a.id IS NULL OR
         """ + KNOWN + "))")
     boolean isShown(String type, long sourceId);
+
+    @WorkspaceAgnostic("A list asks only for work that the reader may open")
+    @Query("""
+        SELECT p FROM PullRequest p JOIN FETCH p.repository LEFT JOIN FETCH p.milestone
+        WHERE p.id IN :ids AND p.deletedAt IS NULL AND NOT p.authoredTextErased
+        """)
+    List<PullRequest> findListedChanges(Collection<Long> ids);
+
+    @WorkspaceAgnostic("A list asks only for work that the reader may open")
+    @Query("""
+        SELECT i FROM Issue i JOIN FETCH i.repository LEFT JOIN FETCH i.milestone
+        WHERE i.id IN :ids AND i.deletedAt IS NULL AND NOT i.authoredTextErased
+        """)
+    List<Issue> findListedIssues(Collection<Long> ids);
 
     interface PersonRow extends AccountRow {
         String getRole();

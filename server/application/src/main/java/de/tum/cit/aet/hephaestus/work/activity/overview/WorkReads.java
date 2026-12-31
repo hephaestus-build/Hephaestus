@@ -72,11 +72,59 @@ public class WorkReads {
     private final WorkTypes types;
     private final AdmittedWorkService admitted;
     private final PeopleService people;
+    private final WorkTeams teams;
     private final MemberWorkSources sources;
     private final Clock clock;
 
     static void requirePageSize(int size) {
         if (size < 1 || size > MAX_SIZE) throw new InvalidInputException("Choose a page size from 1 to 50.");
+    }
+
+    /** @return whether the oldest opening comes first, and not the latest change */
+    private static boolean oldestFirst(@Nullable String sort) {
+        if (sort != null && !Set.of("-lastEventAt", "openedAt").contains(sort))
+            throw new InvalidInputException("Sort by -lastEventAt or by openedAt.");
+        return "openedAt".equals(sort);
+    }
+
+    /**
+     * The list at the address of a tool: the same question and the same access as the list of all tools. The tool adds
+     * its own facts to the rows.
+     *
+     * @throws EntityNotFoundException for a person or a place that the reader cannot see, as for one that is not there
+     */
+    public ToolWork.Page list(
+            long workspaceId,
+            PersonAct act,
+            ToolWork tool,
+            Map<String, List<String>> parameters,
+            ToolWork.Paging paging) {
+        requirePageSize(paging.size());
+        boolean oldestFirst = oldestFirst(paging.sort());
+        var query = WorkItemQuery.parse(parameters, Set.of("sort", "cursor", "size"), tool);
+        requirePersonOfRole(query, List.of());
+        long accountId = act.requireSelf();
+        var filter = filter(accountId, query, List.of());
+        requireSeen(workspaceId, accountId, query);
+        requirePlaces(workspaceId, accountId, query);
+        var listed = rows.page(
+                workspaceId, accountId, filter, oldestFirst, TimeIdCursor.decode(paging.cursor()), paging.size());
+        return new ToolWork.Page(
+                listed.content().stream()
+                        .map(row -> {
+                            var stored = Objects.requireNonNull(listed.stored().get(row.id()));
+                            return new ToolWork.Row(row, stored.sourceId(), stored.files());
+                        })
+                        .toList(),
+                listed.next() == null ? null : listed.next().encode());
+    }
+
+    private void requirePlaces(long workspaceId, long accountId, WorkItemQuery query) {
+        // A team without a repository is no unknown team, so the repositories are asked apart from the teams.
+        var repositories = query.onlyRepositories();
+        if (!teams.seen(workspaceId, accountId, query)
+                || (repositories.placed() && !rows.readable(workspaceId, accountId, repositories)))
+            throw new EntityNotFoundException("There is no such place, or you cannot open it.");
     }
 
     /** @param sort {@code -lastEventAt}, the default, or {@code openedAt} */
@@ -88,12 +136,10 @@ public class WorkReads {
             @Nullable String cursor,
             int size) {
         requirePageSize(size);
-        if (sort != null && !Set.of("-lastEventAt", "openedAt").contains(sort))
-            throw new InvalidInputException("Sort by -lastEventAt or by openedAt.");
+        boolean oldestFirst = oldestFirst(sort);
         if (NARROWING.stream().noneMatch(query::has))
             throw new InvalidInputException(
                     "Name a tool, a type, a repository or project, a team or group, a status or a person, or search for words.");
-        boolean oldestFirst = "openedAt".equals(sort);
         long accountId = act.requireSelf();
         var asked = types(query);
         if (query.ofActivity()) {

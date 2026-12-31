@@ -41,7 +41,7 @@ class GitLabWorkRows implements ToolWorkRows {
                 : rows.findIssue(sourceId).map(GitLabWorkRows::work);
     }
 
-    private static Work work(GitLabIssue issue) {
+    static Work work(GitLabIssue issue) {
         var project = issue.getProject();
         var milestone = milestone(issue.getMilestone());
         return new Work(
@@ -79,7 +79,7 @@ class GitLabWorkRows implements ToolWorkRows {
                 milestone == null ? null : milestone.getDueOn());
     }
 
-    private Work work(MergeRequest change) {
+    Work work(MergeRequest change) {
         var project = change.getProject();
         var milestone = milestone(change.getMilestone());
         // Until a merge request was read whole, its zeros are not known.

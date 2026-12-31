@@ -55,6 +55,20 @@ interface GitLabWorkRowsRepository extends Repository<Item, Long> {
         """)
     Optional<MergeRequest> findChange(long id);
 
+    @WorkspaceAgnostic("A list asks only for work that the reader may open")
+    @Query("""
+        SELECT w FROM GitLabIssue w JOIN FETCH w.project LEFT JOIN FETCH w.milestone
+        WHERE w.id IN :ids AND w.deletedAt IS NULL AND NOT w.authoredTextErased AND NOT w.confidential
+        """)
+    List<GitLabIssue> findListedIssues(Collection<Long> ids);
+
+    @WorkspaceAgnostic("A list asks only for work that the reader may open")
+    @Query("""
+        SELECT w FROM MergeRequest w JOIN FETCH w.project LEFT JOIN FETCH w.milestone
+        WHERE w.id IN :ids AND w.deletedAt IS NULL AND NOT w.authoredTextErased
+        """)
+    List<MergeRequest> findListedChanges(Collection<Long> ids);
+
     record PersonRow(
             String role,
             long id,
