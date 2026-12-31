@@ -50,12 +50,12 @@ public final class ReadableItems {
     public record Grants(Map<String, Long[]> numbers, Map<String, String[]> words) {
         /** Several connections can read one repository: what any of them gives the reader counts, in one row. */
         public static Grants of(Map<Source, Set<Feature>> features) {
-            record Readable(long repository, String kind) {}
-            var readable = new LinkedHashMap<Readable, Long>();
+            record Right(long repository, String kind) {}
+            var readable = new LinkedHashMap<Right, Long>();
             features.forEach((source, granted) -> KINDS.forEach((feature, kind) -> {
                 if (granted.contains(feature))
                     readable.merge(
-                            new Readable(source.repositoryId(), kind),
+                            new Right(source.repositoryId(), kind),
                             granted.contains(Feature.FILES) ? 1L : 0L,
                             Math::max);
             }));
@@ -63,12 +63,10 @@ public final class ReadableItems {
                     Map.of(
                             "repositories",
                                     readable.keySet().stream()
-                                            .map(Readable::repository)
+                                            .map(Right::repository)
                                             .toArray(Long[]::new),
                             "files", readable.values().toArray(Long[]::new)),
-                    Map.of(
-                            "kinds",
-                            readable.keySet().stream().map(Readable::kind).toArray(String[]::new)));
+                    Map.of("kinds", readable.keySet().stream().map(Right::kind).toArray(String[]::new)));
         }
 
         /** Sets {@code workspaceId}, {@code repositories}, {@code kinds} and {@code files}. */

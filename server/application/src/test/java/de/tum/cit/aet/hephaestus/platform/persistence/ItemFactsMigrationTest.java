@@ -4,9 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
-import de.tum.cit.aet.hephaestus.testconfig.TestDatabaseCleanup;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer.TestDatabase;
 import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
+import de.tum.cit.aet.hephaestus.testconfig.TestDatabaseCleanup;
 import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.sql.Timestamp;
@@ -247,6 +247,13 @@ class ItemFactsMigrationTest {
             jdbc.update("DELETE FROM repository WHERE id=1");
         });
         assertThat(rows(database, WORK)).containsExactly(gone(101), gone(102));
+
+        // The tool named the repository again. The work under it did not change, and it is listed again with it.
+        live(database, jdbc -> {
+            jdbc.execute("SET session_replication_role = 'replica'");
+            repository(new SchemaRowSeeder(jdbc));
+        });
+        assertThat(rows(database, WORK)).containsExactly(gone(101), shown(102));
     }
 
     @Test

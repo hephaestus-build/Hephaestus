@@ -143,7 +143,7 @@ BEGIN
     UPDATE public.item i SET removed_at = NULL WHERE i.id = $2 AND i.workspace_id = $1 AND i.removed_at IS NOT NULL
         AND EXISTS (
             WITH RECURSIVE up AS (SELECT i.id, i.parent_id UNION ALL SELECT p.id, p.parent_id FROM up JOIN public.item p ON p.id = up.parent_id)
-            SELECT FROM up JOIN public.item_connection c ON c.item_id = up.id AND c.ended_at IS NULL WHERE up.parent_id IS NULL);
+            SELECT FROM up JOIN public.item_connection c ON c.item_id = up.id AND c.source_tool = i.source_tool AND c.ended_at IS NULL WHERE up.parent_id IS NULL);
     IF NOT FOUND THEN RETURN false; END IF;
     PERFORM public.item_refresh(ARRAY(SELECT i.id FROM public.item i WHERE i.workspace_id = $1 AND i.removed_at IS NULL AND (i.id = $2 OR i.parent_id = $2)));
     RETURN true;
@@ -187,27 +187,31 @@ BEGIN
     IF NOT EXISTS (SELECT FROM public.item_connection c WHERE c.item_id = $2 AND c.ended_at IS NULL) THEN PERFORM public.item_end($1, $2, $4); END IF;
     RETURN true;
 END $$;
+-- An item ends and comes back only through the functions above.
+REVOKE UPDATE (removed_at) ON public.item FROM hephaestus_app;
+REVOKE ALL ON public.item_stale FROM hephaestus_app;
 REVOKE ALL ON FUNCTION public.item_connect(bigint, bigint, bigint), public.item_disconnect(bigint, bigint, bigint, timestamp with time zone) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.item_connect(bigint, bigint, bigint), public.item_disconnect(bigint, bigint, bigint, timestamp with time zone) TO hephaestus_app;
 
 -- The connections of an item: those of its import, also for the work under it, and also the ones that read it before. Work lies at most two levels
--- under its import: a review under a pull request under a repository.
+-- under its import: a review under a pull request under a repository. A retired item has no tool, so it has no connection, also under a live import.
 -- The views run with the rights of the reader, so a transaction of one workspace sees only its own connections.
 CREATE VIEW public.item_reader WITH (security_invoker = true) AS
     SELECT i.id AS item_id, i.workspace_id, x.connection_id, x.ended_at
     FROM public.item i LEFT JOIN public.item p ON p.id = i.parent_id LEFT JOIN public.item g ON g.id = p.parent_id
-        JOIN public.item_connection x ON x.item_id = coalesce(g.id, p.id, i.id);
+        JOIN public.item_connection x ON x.item_id = coalesce(g.id, p.id, i.id) AND x.source_tool = i.source_tool;
 -- The connection that an admin chose to act on a repository. Each tool answers it after its move.
 CREATE VIEW public.item_actor WITH (security_invoker = true) AS
     SELECT m.workspace_id, r.id AS source_id, m.connection_id FROM public.repository_to_monitor m
-        JOIN public.repository r ON r.provider_id = m.provider_id AND r.native_id = m.native_id WHERE m.chosen_to_act;
+        JOIN public.repository r ON r.provider_id = m.provider_id AND r.native_id = m.native_id
+    WHERE m.chosen_to_act AND m.workspace_id = coalesce(public.current_owner_workspace(), m.workspace_id);
 -- The connection through which Hephaestus reads an item and acts on it: one of its connections. A connection that reads comes before one that read,
 -- an active one before another, then the one that an admin chose to act, then the oldest. An ended import names the connection that read it last.
 -- Who may open an item is another question: any active connection that reads its import can give that.
 CREATE VIEW public.item_source WITH (security_invoker = true) AS
     SELECT DISTINCT ON (i.id) i.id AS item_id, i.workspace_id, x.connection_id
     FROM public.item i LEFT JOIN public.item p ON p.id = i.parent_id LEFT JOIN public.item g ON g.id = p.parent_id
-        JOIN public.item_connection x ON x.item_id = coalesce(g.id, p.id, i.id) JOIN public.connection c ON c.id = x.connection_id
+        JOIN public.item_connection x ON x.item_id = coalesce(g.id, p.id, i.id) AND x.source_tool = i.source_tool JOIN public.connection c ON c.id = x.connection_id
     ORDER BY i.id, x.ended_at DESC NULLS FIRST, c.state = 'ACTIVE' DESC, EXISTS (SELECT FROM public.item_actor a
         WHERE coalesce(g.kind, p.kind, i.kind) = 'scm.repository' AND a.workspace_id = i.workspace_id AND a.connection_id = x.connection_id
           AND a.source_id = CASE WHEN g.id IS NOT NULL THEN g.source_id WHEN p.id IS NOT NULL THEN p.source_id ELSE i.source_id END) DESC, x.connection_id;
@@ -215,11 +219,17 @@ REVOKE ALL ON public.item_reader, public.item_actor, public.item_source FROM PUB
 GRANT SELECT ON public.item_reader, public.item_actor, public.item_source TO hephaestus_app;
 
 -- What the upgrade found. A Slack thread that was deleted left its item live: by retention, a disconnect or a removed channel. Its messages are gone, so
--- the item ends now. A thread that is stored but that no single connection reads stays as it is.
+-- the item ends now and its events keep no evidence. A thread that is stored but that no single connection reads stays as it is.
 DO $$ DECLARE gone record; deleted bigint := 0; unread bigint; retired bigint; BEGIN
     FOR gone IN SELECT i.workspace_id, i.id FROM public.item i WHERE i.kind = 'chat.thread' AND i.removed_at IS NULL
         AND NOT EXISTS (SELECT FROM public.slack_thread t WHERE t.id = i.source_id AND t.workspace_id = i.workspace_id) ORDER BY i.id
-    LOOP PERFORM public.item_end(gone.workspace_id, gone.id, now()); deleted := deleted + 1; END LOOP;
+    LOOP
+        PERFORM public.item_end(gone.workspace_id, gone.id, now());
+        UPDATE public.item_event e SET evidence = NULL, evidence_expires_at = NULL, pin_due_at = NULL,
+            stop_reason = CASE WHEN e.pin_due_at IS NULL THEN e.stop_reason ELSE 'REMOVED' END
+        WHERE e.workspace_id = gone.workspace_id AND e.item_id = gone.id AND (e.evidence IS NOT NULL OR e.pin_due_at IS NOT NULL);
+        deleted := deleted + 1;
+    END LOOP;
     SELECT count(*) INTO unread FROM public.item i WHERE i.kind = 'chat.thread' AND i.removed_at IS NULL AND i.source_tool IS NULL;
     SELECT count(*) INTO retired FROM public.item i WHERE i.kind IN ('scm.repository', 'docs.document') AND i.source_tool IS NULL;
     RAISE NOTICE '% repositories and documents have no connection that reads them. They stay ended with their history. One that is connected again starts new: its open pull requests can get a second review and a second comment.', retired;
@@ -227,6 +237,6 @@ DO $$ DECLARE gone record; deleted bigint := 0; unread bigint; retired bigint; B
     RAISE NOTICE '% Slack threads have no connection that reads them. They stay as they are.', unread;
 END $$;
 ]]></sql>
-        <rollback/>
+        <rollback><stop>Restore the verified database backup from before this change.</stop></rollback>
     </changeSet>
 </databaseChangeLog>

@@ -10,9 +10,9 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference.Origin;
-import de.tum.cit.aet.hephaestus.work.activity.overview.dto.WorkCountsDTO.IncompleteToolDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.WorkActivity.Group;
 import de.tum.cit.aet.hephaestus.work.activity.overview.WorkActivity.Row;
+import de.tum.cit.aet.hephaestus.work.activity.overview.dto.WorkCountsDTO.IncompleteToolDTO;
 import de.tum.cit.aet.hephaestus.work.people.PersonKeys;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;

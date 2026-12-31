@@ -49,10 +49,7 @@ public record WorkCountsDTO(
                         "How many groups are left out, automated accounts included. Absent if none is, or if only `moreGroups` is known")
         Integer groupsLeftOut,
 
-        @NonNull
-        @Schema(
-                description =
-                        "The tools that did not answer in full, so work of them can be missing here")
+        @NonNull @Schema(description = "The tools that did not answer in full, so work of them can be missing here")
         List<IncompleteToolDTO> incomplete) {
 
     @Schema(name = "IncompleteTool")
@@ -82,8 +79,7 @@ public record WorkCountsDTO(
                             servers.getOrDefault(origin.provider(), Set.of()).size() > 1 ? origin.host() : null))
                     .distinct()
                     .sorted(Comparator.comparing(IncompleteToolDTO::tool)
-                            .thenComparing(
-                                    IncompleteToolDTO::name, Comparator.nullsFirst(Comparator.naturalOrder())))
+                            .thenComparing(IncompleteToolDTO::name, Comparator.nullsFirst(Comparator.naturalOrder())))
                     .toList();
         }
     }

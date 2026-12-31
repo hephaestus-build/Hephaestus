@@ -421,10 +421,12 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
                 .isInstanceOfSatisfying(
                         JudgedScanReportItemDTO.class,
                         row -> assertThat(row.currentness()).isEqualTo(Currentness.CURRENT));
-        jdbc.sql("UPDATE item SET removed_at=now() WHERE workspace_id=:ws AND id=:item")
-                .param("ws", scan.getWorkspaceId())
-                .param("item", result.getItemId())
-                .update();
+        assertThat(jdbc.sql("SELECT item_end(:ws,:item,now())")
+                        .param("ws", scan.getWorkspaceId())
+                        .param("item", result.getItemId())
+                        .query(Boolean.class)
+                        .single())
+                .isTrue();
         var removed = reportItems.items(
                 scan.getWorkspaceId(),
                 scan.getId(),
@@ -702,10 +704,12 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
         var kept = data.scenario();
         var other = data.scan(kept, ReviewStatus.RUNNING, Instant.now().minusSeconds(40));
         for (var repository : List.of(scenario.repository(), waiting.repository()))
-            jdbc.sql("UPDATE item SET removed_at=now() WHERE workspace_id=:ws AND id=:id")
-                    .param("ws", repository.getWorkspaceId())
-                    .param("id", repository.getId())
-                    .update();
+            assertThat(jdbc.sql("SELECT item_end(:ws,:id,now())")
+                            .param("ws", repository.getWorkspaceId())
+                            .param("id", repository.getId())
+                            .query(Boolean.class)
+                            .single())
+                    .isTrue();
         var files = mock(ReviewQueue.class);
         var affordable = mock(ScanBudget.class);
         when(affordable.permits(any(), anyList())).thenReturn(true);

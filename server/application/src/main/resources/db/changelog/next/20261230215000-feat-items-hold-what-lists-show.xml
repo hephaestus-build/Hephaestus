@@ -242,7 +242,9 @@ BEGIN
     WITH noted AS (DELETE FROM public.item_stale s WHERE s.xact = NEW.xact RETURNING s.root, s.source_id)
     SELECT array_agg(source_id) FILTER (WHERE root), array_agg(source_id) FILTER (WHERE NOT root) INTO roots, works FROM noted;
     PERFORM public.item_refresh(ARRAY(SELECT i.id FROM public.item i WHERE i.removed_at IS NULL
-        AND ((i.kind = 'scm.repository' AND i.source_id = ANY (roots)) OR (i.kind IN ('scm.issue', 'scm.pull_request') AND i.source_id = ANY (works)))));
+        AND ((i.kind = 'scm.repository' AND i.source_id = ANY (roots)) OR (i.kind IN ('scm.issue', 'scm.pull_request') AND i.source_id = ANY (works))
+            -- A repository that is stored again is listed again, and with it the work under it that did not change meanwhile.
+            OR i.parent_id IN (SELECT r.id FROM public.item r WHERE r.kind = 'scm.repository' AND r.source_id = ANY (roots) AND r.removed_at IS NULL AND NOT r.listed)))));
     RETURN NULL;
 END $$;
 CREATE CONSTRAINT TRIGGER item_watch_stale AFTER INSERT ON public.item_stale DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.item_refresh_stale();
