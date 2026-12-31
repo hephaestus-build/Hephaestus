@@ -245,6 +245,8 @@ class PeopleControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var visitor = persistUser("visitor");
         openIssue(readable, visitor, 1);
         var admin = TestAuthUtils.withCurrentUser();
+        long account = accountId(reader);
+        Consumer<HttpHeaders> instanceAdmin = headers -> headers.setBearerAuth("mock-jwt-admin-" + account);
 
         for (String key : List.of(memberKey(member("colleague")), "github.account." + visitor.getId())) {
             String path = "/people/" + key;
@@ -257,6 +259,10 @@ class PeopleControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
             assertThat(keys(read("/people?hidden=true", admin), "$.content[*].key"))
                     .containsExactly(key);
             assertThat(keys(read("/people", admin), "$.content[*].key")).contains(key);
+            assertThat(keys(read("/people", instanceAdmin), "$.content[?(@.hidden==true)].key"))
+                    .as("an instance admin who is only a member here is told that the person is hidden")
+                    .containsExactly(key);
+            assertThat(read(path, instanceAdmin)).contains("\"hidden\":true");
 
             change(HttpMethod.PATCH, path, "{\"hidden\":false}", admin, 204);
             assertThat(read(path, as(reader))).doesNotContain("\"hidden\"");

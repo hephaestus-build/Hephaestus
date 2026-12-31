@@ -482,6 +482,22 @@ export const SharedAddress = meta.story({
 		await expect(panel).toHaveAttribute("data-detail-depth", "1");
 	},
 });
+/** An instance admin reads a hidden person without an admin role in the workspace. */
+export const HiddenPerson = meta.story({
+	args: {
+		view: { person: "member-1" },
+		data: {
+			...atlas,
+			people: atlas.people.map((person) =>
+				person.id === "member-1" ? { ...person, hidden: true } : person,
+			),
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(await canvas.findByText("Hidden from workspace activity")).toBeVisible();
+		await expect(canvas.queryByRole("button", { name: /workspace activity$/u })).toBeNull();
+	},
+});
 export const FromStructure = meta.story({
 	args: { view: { structure: "gitlab.group.21-1" } },
 	play: async () => {

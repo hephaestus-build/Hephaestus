@@ -276,6 +276,23 @@ it("keeps an owner's workspace access read-only for an admin", async () => {
 	expect(section.queryByRole("combobox")).toBeNull();
 	expect(section.queryByRole("button", { name: "Actions for Ada" })).toBeNull();
 });
+it.each(["ADMIN", "MEMBER"] as const)(
+	"marks a hidden member for an admin whose role here is %s",
+	async (reader) => {
+		memberDrawer(reader, "MEMBER");
+		// The list is asked without hidden people.
+		server.use(
+			http.get("*/workspaces/acme/people", () => HttpResponse.json({ content: [] })),
+			http.get("*/workspaces/acme/people/member.7", () =>
+				HttpResponse.json({ ...person, member, hidden: true }),
+			),
+		);
+		const panel = within(await screen.findByRole("dialog", { name: "Ada" }, ROUTE_RENDER_WAIT));
+		await panel.findByText("Hidden from workspace activity", undefined, ROUTE_RENDER_WAIT);
+		expect(panel.queryByRole("button", { name: /workspace activity$/u })).toBeNull();
+	},
+);
+
 it("does not read workspace access for a regular member", async () => {
 	const read = memberDrawer("MEMBER", "MEMBER");
 	const panel = within(await screen.findByRole("dialog", { name: "Ada" }, ROUTE_RENDER_WAIT));

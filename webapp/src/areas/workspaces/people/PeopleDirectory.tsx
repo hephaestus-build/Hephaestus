@@ -36,6 +36,7 @@ import { structureView } from "@/integrations/people/structure-tree";
 import type { LoadState } from "@/lib/panel-state";
 import { WORKSPACE_ROLE_LABELS, type WorkspaceRole } from "@/lib/workspace-roles";
 import type { MorePages } from "@/runtime/tanstack-query/infinite-list";
+import { ActivityVisibility } from "./ActivityVisibility";
 import { MembersNotVisible, membershipDetails } from "./membership-details";
 import { peopleKinds, peopleStack } from "./people-address";
 import { StructureFilter } from "./StructureFilter";
@@ -71,7 +72,7 @@ export interface DirectoryEntry {
 	accountId?: string;
 	workspaceRole?: WorkspaceRole;
 	isYou?: boolean;
-	/** Only workspace admins get it. */
+	/** Only workspace and instance admins get it. */
 	hidden?: boolean;
 	accounts: {
 		key: string;
@@ -222,6 +223,10 @@ export function PeopleDirectory({
 			? (peopleById.get(entry.id)?.name ?? "Person")
 			: (structureByKey.get(entry.id)?.name ?? "Unavailable");
 	const { trail, backTo } = useWorkTrail(peopleKinds);
+	const accessOf = (person: DirectoryEntry): ReactNode =>
+		adminControls
+			? adminControls(person)
+			: person.hidden === true && <ActivityVisibility name={person.name} hidden />;
 	const levels = (
 		<WorkLevelStack
 			stack={stack}
@@ -268,7 +273,7 @@ export function PeopleDirectory({
 					return (
 						<Suspense fallback={<LoadingDrawer nested={at.nested} title="Person" />}>
 							<PersonDrawer
-								access={person && adminControls?.(person)}
+								access={person && accessOf(person)}
 								{...at}
 								person={person}
 								state={personStates?.get(entry.id)}
@@ -290,7 +295,7 @@ export function PeopleDirectory({
 			<>
 				<Suspense fallback={<LevelLoading label="Loading person…" />}>
 					<PersonPage
-						access={subject && adminControls?.(subject)}
+						access={subject && accessOf(subject)}
 						person={subject}
 						structures={data.structures}
 						selected={selected}

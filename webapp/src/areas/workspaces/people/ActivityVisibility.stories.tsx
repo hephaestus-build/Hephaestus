@@ -28,4 +28,13 @@ export const Hidden = meta.story({
 	},
 });
 
+/** An instance admin without an admin role here reads that the person is hidden, and changes nothing. */
+export const HiddenWithoutControl = meta.story({
+	args: { name: "Ada Lindqvist", hidden: true, onChange: undefined },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Hidden from workspace activity")).toBeVisible();
+		await expect(canvas.queryByRole("button")).toBeNull();
+	},
+});
+
 export const Pending = meta.story({ args: { pending: true } });
