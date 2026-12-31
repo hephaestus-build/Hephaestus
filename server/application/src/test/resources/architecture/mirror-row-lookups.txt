@@ -22,6 +22,7 @@ work.integrations.scm.ChangeDiscussion#read -> PullRequestReviewCommentRepositor
 work.integrations.scm.ChangeDiscussion#read -> PullRequestReviewRepository#findRecentByPullRequestIdWithAuthor | HELD the admitted change names the pull request
 work.integrations.github.GitHubCaptureAccess#admit -> RepositoryRepository#findById | CHECKED the reader grant binds the repository id to this workspace and connection
 work.integrations.scm.CommentErasure#erase -> ScmItemSourceQuery#commentItems | NO_REQUEST the provider deletion event names the repository and native comment
+work.integrations.scm.LinkedIssues#read -> IssueRepository#findAllByRepositoryIdAndNumberIn | CHECKED the admitted change names the repository, and the read keeps only issues that its workspace admits
 work.scm.domain.capture.GeneralReviewCommentContentSource#capture -> PullRequestRepository#findById | HELD the capture holds an item of the workspace that the source access admitted
 work.scm.domain.capture.GeneralReviewCommentContentSource#collect -> IssueCommentRepository#findRecentByIssueIdWithAuthor | HELD the capture holds an item of the workspace that the source access admitted
 work.scm.domain.capture.IssueContentSource#capture -> IssueRepository#countChildrenByParentIssueId | HELD the capture holds an item of the workspace that the source access admitted

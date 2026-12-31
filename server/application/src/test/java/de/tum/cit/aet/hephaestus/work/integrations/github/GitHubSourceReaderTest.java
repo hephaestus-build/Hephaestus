@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.capture.CitableText;
 import de.tum.cit.aet.hephaestus.work.integrations.scm.ChangeDiscussion;
 import de.tum.cit.aet.hephaestus.work.integrations.scm.ChangeFiles;
 import de.tum.cit.aet.hephaestus.work.integrations.scm.ChangeSections;
+import de.tum.cit.aet.hephaestus.work.integrations.scm.LinkedIssues;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.PullRequestContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.RepositoryTreeContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
@@ -57,8 +58,17 @@ class GitHubSourceReaderTest extends BaseUnitTest {
     private final People people = mock();
     private final JsonMapper mapper = JsonMapper.builder().build();
     private final ScmItemService items = mock();
+    private static final LinkedIssues.Linked NO_ISSUES = new LinkedIssues.Linked(
+            List.of(),
+            List.of(),
+            List.of(),
+            List.of(),
+            List.of(),
+            List.of("Issues that GitHub links to this change and that Hephaestus has not read"),
+            List.of());
+    private final GitHubClosingInventory inventory = mock();
     private final GitHubSourceReader reader = new GitHubSourceReader(
-            activity, identities, people, mapper, items, mock(), new ChangeSections(items, mapper));
+            activity, identities, people, mapper, items, inventory, new ChangeSections(items, mapper));
 
     @Test
     void refusesOtherWorkspacesAndUnprovenAudiencesBeforeLookingUpTheItem() {
@@ -213,6 +223,42 @@ class GitHubSourceReaderTest extends BaseUnitTest {
     }
 
     @Test
+    void saysThatNoIssueIsLinkedOnlyAfterGitHubConfirmsIt() {
+        var access = new SourceOperations.Access(1, 7, "review", "1", 1, "PERSONAL");
+        var item = new ItemRef(1, 2, ScmItemEvents.PULL_REQUEST, 3L, 4L, 5L, "GITHUB");
+        var read = pull("b".repeat(40), null, List.of(), List.of(), ChangeDiscussion.Gaps.NONE);
+        var check = new GitHubActivity.ClosingCheck(mock(), "https://example.org/o/r/pull/1", Instant.EPOCH);
+        var current = new GitHubActivity.Snapshot(
+                read.origin(),
+                read.version(),
+                read.detail(),
+                read.grant(),
+                read.connectionEpoch(),
+                Set.of(),
+                List.of(),
+                Set.of(),
+                null,
+                check);
+        var pinned = new ItemSnapshot(item, read.version(), null, Map.of(), List.of(), mock());
+        when(activity.read(item, read.version(), 7, SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW))
+                .thenReturn(Optional.of(current));
+
+        var unconfirmed = section(reader.read(access, pinned), "issues");
+        assertThat(unconfirmed.status()).isEqualTo("partial");
+        assertThat(unconfirmed.omissions()).isEqualTo(NO_ISSUES.gaps());
+
+        when(inventory.empty(current.origin(), (GitHubActivity.Pull) current.detail(), check))
+                .thenReturn(true);
+        assertThat(reader.read(access, pinned))
+                .filteredOn(section -> section.scope().equals("issues"))
+                .singleElement()
+                .satisfies(section -> {
+                    assertThat(section.status()).isEqualTo("complete");
+                    assertThat(section.entries()).isEmpty();
+                });
+    }
+
+    @Test
     void namesTheNewestCommentsThatDoNotFit() {
         var at = Instant.parse("2026-01-02T03:04:05Z");
         var comments = IntStream.range(0, 300)
@@ -264,7 +310,7 @@ class GitHubSourceReaderTest extends BaseUnitTest {
                         null,
                         checks,
                         new ChangeDiscussion.Said(List.of(), inline, comments, gaps, List.of()),
-                        List.of()),
+                        NO_ISSUES),
                 new RepositoryReadAccess.Grant(Instant.MAX, "grant"),
                 "epoch",
                 Set.of(),
@@ -297,7 +343,7 @@ class GitHubSourceReaderTest extends BaseUnitTest {
                 null,
                 null,
                 ChangeDiscussion.Said.NOTHING,
-                List.of());
+                NO_ISSUES);
         var current = new GitHubActivity.Snapshot(
                 new GitHubActivity.Origin(1, 5, 3, "example/repo", "main"),
                 version,
@@ -430,7 +476,7 @@ class GitHubSourceReaderTest extends BaseUnitTest {
                 null,
                 null,
                 ChangeDiscussion.Said.NOTHING,
-                List.of());
+                NO_ISSUES);
         var check = new GitHubActivity.ClosingCheck(mock(), "https://example.org/o/r/pull/1", Instant.EPOCH);
         String json = """
                 {"number":1,"url":"https://example.org/o/r/pull/1","updatedAt":"1970-01-01T00:00:00Z",

@@ -149,7 +149,7 @@ public class LinkedWorkItemContentSource {
                                     .map(ItemVersion::value)
                                     .orElse(null)))
                 return CaptureContribution.unavailable(selectedKinds, SourceAbsenceReason.REVIEW_VERSION_UNAVAILABLE);
-            var references = new IssueReferences(capture);
+            var references = new IssueReferences(capture.work());
             boolean authorLeftOut = (pullRequest != null && capture.leftOut(pullRequest.getAuthor()))
                     || (occasion != null && occasion.authorLeftOut());
             if (!authorLeftOut) {
@@ -161,12 +161,7 @@ public class LinkedWorkItemContentSource {
             // A review on an older commit attests none of the commits up to the occasion's head.
             if (prepared != null && (occasion == null || occasion.pairAttested())) {
                 // Resolve candidates here, but keep the occurrences only with the permitted commit record.
-                gitRepositoryManager.forEachCommitSignature(
-                        prepared.key(),
-                        prepared.base(),
-                        prepared.head(),
-                        commit -> references.collect(
-                                null, PullRequestContentSource.withoutTrailerAddresses(commit.message())));
+                collectMessages(references, prepared);
             }
 
             ArrayNode items = objectMapper.createArrayNode();
@@ -241,6 +236,24 @@ public class LinkedWorkItemContentSource {
         } catch (GitRepositoryManager.GitOperationException e) {
             throw new ItemCaptureException(ItemCaptureCode.CAPTURE_FAILED, "Linked-work-item collection failed", e);
         }
+    }
+
+    /** The issues that {@code work} names, and with {@code range} also those that only its commit messages name. */
+    public IssueMentions mentions(ScmCapturedWork work, ReviewRepositoryPreparer.@Nullable PreparedReview range) {
+        var references = new IssueReferences(work);
+        references.collect("title", work.title());
+        references.collect("body", work.body());
+        references.branch(work.sourceBranch());
+        if (range != null) collectMessages(references, range);
+        return references.mentions(range != null);
+    }
+
+    private void collectMessages(IssueReferences references, ReviewRepositoryPreparer.PreparedReview range) {
+        gitRepositoryManager.forEachCommitSignature(
+                range.key(),
+                range.base(),
+                range.head(),
+                commit -> references.collect(null, PullRequestContentSource.withoutTrailerAddresses(commit.message())));
     }
 
     /** The same context from the pull request's closing issues as it stores them now. */
