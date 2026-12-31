@@ -16,27 +16,27 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { InlineLink } from "@/components/ui/inline-link";
 
-export interface PlacePathPlace {
+export interface StructurePathEntry {
 	key: string;
 	name: string;
-	/** The link to this place without content, such as a `DetailStackLink` to its level. */
+	/** The link to it without content, such as a `DetailStackLink` to its level. */
 	link: ReactElement;
 }
 
-export interface PlacePathProps {
-	/** The places around the place, outermost first. */
-	places: PlacePathPlace[];
-	/** The place itself, as text at the end. Leave it out where a title beside the path names it. */
+export interface StructurePathProps {
+	/** What holds it, outermost first. */
+	parents: StructurePathEntry[];
+	/** The thing itself, as text at the end. Leave it out where a title beside the path names it. */
 	current?: string;
 	className?: string;
 }
 
 /**
- * Where a place sits in its tool: `atlas › platform › api`, on one line. The nearest place stays in
- * view. On a narrow line, the places before it share a menu.
+ * Where something sits in its tool: `atlas › platform › api`, on one line. The nearest parent stays
+ * in view. On a narrow line, the parents before it share a menu.
  */
-export function PlacePath({ places, current, className }: PlacePathProps) {
-	const earlier = places.slice(0, -1);
+export function StructurePath({ parents, current, className }: StructurePathProps) {
+	const earlier = parents.slice(0, -1);
 	return (
 		<div className="@container/path min-w-0">
 			<BreadcrumbList aria-label="Location" current="location" compact className={className}>
@@ -61,9 +61,9 @@ export function PlacePath({ places, current, className }: PlacePathProps) {
 						<BreadcrumbSeparator className="@sm/path:hidden" />
 					</>
 				)}
-				{places.map(({ key, name, link }, index) => {
+				{parents.map(({ key, name, link }, index) => {
 					const collapse = index < earlier.length ? "hidden @sm/path:inline-flex" : undefined;
-					const last = index === places.length - 1;
+					const last = index === parents.length - 1;
 					return (
 						<Fragment key={key}>
 							<BreadcrumbItem className={collapse}>

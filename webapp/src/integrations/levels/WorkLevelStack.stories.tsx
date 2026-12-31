@@ -12,14 +12,14 @@ import {
 	listLevel,
 	partLevel,
 	personLevel,
-	placeLevel,
+	structureLevel,
 	type WorkLevel,
 } from "./level-kinds";
 import { LevelBar } from "./LevelBar";
 import { type WorkLevelAt, WorkLevelStack } from "./WorkLevelStack";
 
 const REQUESTS = listLevel("lane=review&who=me");
-const TEAM = placeLevel("gh:tidewater-project@ingest");
+const TEAM = structureLevel("github.team.ingest");
 const MEMBER = personLevel("p3");
 const PULL_REQUEST = itemLevel("1131");
 const THREAD = itemLevel("1128");
@@ -60,7 +60,7 @@ const meta = preview.meta({
 		labelOf,
 		levels: {
 			list: plainLevel,
-			place: plainLevel,
+			structure: plainLevel,
 			person: plainLevel,
 			item: plainLevel,
 			part: plainLevel,

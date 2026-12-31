@@ -1,7 +1,7 @@
 import type { HistoryState } from "@tanstack/react-router";
 import { describe, expect, it } from "vitest";
 
-import { itemLevel, listLevel, partLevel, personLevel, placeLevel } from "./level-kinds";
+import { itemLevel, listLevel, partLevel, personLevel, structureLevel } from "./level-kinds";
 import { WORK_TRAIL_MAX, workLevelSteps } from "./work-trail";
 
 /** The state of the history entry that a step leaves. */
@@ -43,8 +43,11 @@ describe("workLevelSteps", () => {
 	});
 
 	it("names the person in front when a place replaces a person in a place", () => {
-		const [step] = workLevelSteps(["place:atlas", "person:maya"], [placeLevel("atlas/api")]);
-		expect(step?.detail).toStrictEqual(["place:atlas/api"]);
+		const [step] = workLevelSteps(
+			["github.team:atlas", "person:maya"],
+			[structureLevel("github.team.atlas/api")],
+		);
+		expect(step?.detail).toStrictEqual(["github.team:atlas/api"]);
 		expect(step?.state(entry()).workTrail).toStrictEqual(["person:maya"]);
 	});
 

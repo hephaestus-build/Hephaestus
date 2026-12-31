@@ -4,9 +4,14 @@ import type { LevelStep } from "@/components/patterns/details/drawer/DetailDrawe
 import type { LevelPath } from "@/components/patterns/details/drawer/DetailPath";
 import { LevelHeader } from "@/components/patterns/details/drawer/LevelHeader";
 
-import { type PlaceIdentity, placeFacts, placeMark, placeStanding } from "./place-header-parts";
+import {
+	type StructureIdentity,
+	structureFacts,
+	structureMark,
+	structureStanding,
+} from "./structure-header-parts";
 
-export interface PlaceLevelHeaderProps extends PlaceIdentity {
+export interface StructureLevelHeaderProps extends StructureIdentity {
 	/** True below the top level, where dismissing returns to the level behind. */
 	nested?: boolean;
 	/** Where the level sits, from `WorkLevelStack`. */
@@ -17,15 +22,15 @@ export interface PlaceLevelHeaderProps extends PlaceIdentity {
 	actions?: ReactNode;
 	/** A small picture beside the name. It wraps below on a narrow level. */
 	aside?: ReactElement;
-	/** The place is on the way. The header keeps its shape. */
+	/** The structure is on the way. The header keeps its shape. */
 	loading?: boolean;
 }
 
 /**
- * A place as a level: its picture and name first, then what it is in its tool's word and where it
+ * An organization, group, team or other structure as a level: its picture and name first, then what it is in its tool's word and where it
  * sits, then people, open work and the last activity.
  */
-export function PlaceLevelHeader({
+export function StructureLevelHeader({
 	nested,
 	path,
 	step,
@@ -33,16 +38,16 @@ export function PlaceLevelHeader({
 	aside,
 	loading = false,
 	...identity
-}: PlaceLevelHeaderProps) {
+}: StructureLevelHeaderProps) {
 	return (
 		<LevelHeader
 			nested={nested}
 			path={path}
 			current={identity.kind}
-			title={identity.place.name}
-			mark={placeMark(identity, loading)}
-			chips={loading ? undefined : placeStanding(identity)}
-			facts={loading ? [] : placeFacts(identity)}
+			title={identity.structure.name}
+			mark={structureMark(identity, loading)}
+			chips={loading ? undefined : structureStanding(identity)}
+			facts={loading ? [] : structureFacts(identity)}
 			step={step}
 			actions={actions}
 			aside={aside}

@@ -466,7 +466,7 @@ function emptyTeam() {
 }
 
 describe("a team in workspace activity", () => {
-	const address = "/w/acme/people?detail=place:github.team.42";
+	const address = "/w/acme/people?detail=github.team:42";
 
 	it("lets an admin hide the team where it is, and reads the teams again", async () => {
 		const user = userEvent.setup();
@@ -552,7 +552,7 @@ describe("a GitLab group", () => {
 			}),
 		);
 		renderRouteAtWithRouter(
-			"/w/acme/people?tool=GITLAB&group=subgroup-12&detail=place:gitlab.group.subgroup-12",
+			"/w/acme/people?tool=GITLAB&group=subgroup-12&detail=gitlab.group:subgroup-12",
 		);
 		const panel = within(await screen.findByRole("dialog", { name: "Compute" }, ROUTE_RENDER_WAIT));
 		await panel.findByRole("link", { name: /^Jane Doe/u });

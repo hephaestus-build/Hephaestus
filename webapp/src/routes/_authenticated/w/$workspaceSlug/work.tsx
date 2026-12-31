@@ -1,7 +1,7 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { createFileRoute, notFound, redirect } from "@tanstack/react-router";
 
-import { getWorkSourcesOptions, listWorkItemsOptions } from "@/api/@tanstack/react-query.gen";
+import { listWorkItemsOptions } from "@/api/@tanstack/react-query.gen";
 import type { ListWorkItemsData } from "@/api/types.gen";
 import { periodFromSearch, periodUtcDays } from "@/areas/work/activity/activity-period";
 import {
@@ -10,8 +10,6 @@ import {
 	type WorkSearch,
 	workSearchSchema,
 } from "@/areas/work/activity/activity-search";
-import { activityScope, pageActivitySelection } from "@/areas/work/activity/activity-source";
-import { toolKey } from "@/areas/work/work-address";
 import { TabView } from "@/components/patterns/page/TabView";
 import type { PageView } from "@/lib/commands/navigation-entry";
 import { resolvePageView } from "@/lib/commands/page-view";
@@ -28,13 +26,8 @@ import { WorkItemLinks } from "./-WorkItemLinks";
  * Whether the reader has work of their own: something they did in the period, or open work of
  * theirs now, which counts also with nothing done in the period.
  */
-async function hasOwnWork(
-	queryClient: QueryClient,
-	workspaceSlug: string,
-	search: WorkSearch,
-	provider: string | undefined,
-) {
-	const own = { person: ["me"], tool: provider === undefined ? undefined : [toolKey(provider)] };
+async function hasOwnWork(queryClient: QueryClient, workspaceSlug: string, search: WorkSearch) {
+	const own = { person: ["me"], tool: search.tool };
 	const days = periodUtcDays(periodFromSearch(search), new Date());
 	const questions: NonNullable<ListWorkItemsData["query"]>[] = [
 		...(days === undefined ? [] : [{ ...own, ...days, of: "activity" as const }]),
@@ -64,67 +57,28 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/work")({
 	staticData: { loadTab },
 	validateSearch: workSearchSchema,
 	search: {
-		// The team and the repositories are this workspace's; only the period carries over.
+		// The filters are this workspace's; only the period carries over.
 		middlewares: carriedSearchParams<WorkSearch>(PERIOD_SEARCH_KEYS, WORK_SEARCH_DEFAULTS),
 	},
 	beforeLoad: async ({ context, params, search, location }) => {
 		const listed = await context.queryClient.query(workspaceListGateOptions());
 		const workspaceItem = listed.find((item) => item.workspaceSlug === params.workspaceSlug);
-		if (
-			!workspaceItem ||
-			search.source === "" ||
-			search.repo?.some((key) => key.startsWith("source:")) === true
-		) {
+		if (!workspaceItem) {
 			throw notFound();
 		}
-		// A member can submit work without connecting an account. Neither list decides item access.
-		const scope = activityScope(search);
-		const grants = scope.combined
-			? await context.queryClient.query({
-					...getWorkSourcesOptions({ path: params }),
-					retry: false,
-				})
-			: [];
-		const selection = pageActivitySelection(workspaceItem.activitySources, search, [
-			...workspaceItem.workSources,
-			...grants,
-		]);
-		// The filter of one tool has no place under all tools, so an address of all tools loses it.
-		if (selection.ambiguous && (search.repo?.length ?? 0) > 0) {
-			throw redirect({
-				to: "/w/$workspaceSlug/work",
-				params,
-				search: { ...search, repo: undefined },
-				hash: location.hash,
-				replace: true,
-			});
+		if (search.view !== undefined) {
+			return;
 		}
-		if (selection.ambiguous || (search.source !== undefined && !selection.selected)) {
-			throw notFound();
-		}
-		// Only a scoped address needs to retain an implicit connection.
-		const source = scope.scoped ? selection.sourceKey : search.source;
-		if (search.view !== undefined && search.source === source) {
-			return { grants };
-		}
-		const view =
-			search.view ??
-			(await resolvePageView({
-				workspaceSlug: params.workspaceSlug,
-				entry: "activity",
-				detail: search.detail,
-				hasOwn: async () =>
-					hasOwnWork(
-						context.queryClient,
-						params.workspaceSlug,
-						search,
-						selection.selected?.provider,
-					),
-			}));
+		const view = await resolvePageView({
+			workspaceSlug: params.workspaceSlug,
+			entry: "activity",
+			detail: search.detail,
+			hasOwn: async () => hasOwnWork(context.queryClient, params.workspaceSlug, search),
+		});
 		throw redirect({
 			to: "/w/$workspaceSlug/work",
 			params,
-			search: { ...search, view, source },
+			search: { ...search, view },
 			hash: location.hash,
 			replace: true,
 		});
