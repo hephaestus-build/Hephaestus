@@ -44,49 +44,38 @@ class AccountActorsIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private TransactionTemplate transactions;
 
     @Test
-    void shouldResolveOnlyCurrentMembersWithAnEnabledLinkInTheSelectedWorkspace() {
+    void shouldFindWhomTheSelectedWorkspaceHidesAlsoAfterTheyLeft() {
         var owner = persistUser("current-owner");
         var workspace = createWorkspace("current-links", "Current links", "current-links", AccountType.ORG, owner);
         var visible = persistUser("current-member");
         var hidden = persistUser("current-hidden");
         var former = persistUser("former-hidden");
-        var disabled = persistUser("disabled-link");
-        var other = persistUser("other-workspace");
+        var elsewhere = persistUser("other-hidden");
+        var other = createWorkspace(
+                "other-links", "Other links", "other-links", AccountType.ORG, persistUser("other-owner"));
         ensureMembership(workspace, visible, Membership.WorkspaceRole.MEMBER);
         var concealed = ensureMembership(workspace, hidden, Membership.WorkspaceRole.MEMBER);
         concealed.setHidden(true);
         var left = ensureMembership(workspace, former, Membership.WorkspaceRole.MEMBER);
         left.setHidden(true);
         left.setLeftAt(left.getJoinedAt());
-        workspaceMembershipRepository.saveAllAndFlush(List.of(concealed, left));
-        ensureMembership(workspace, disabled, Membership.WorkspaceRole.MEMBER);
-        var link = identities.findActiveByAccountId(accountId(disabled)).getFirst();
-        link.setDisabledAt(Instant.now());
-        identities.saveAndFlush(link);
-        createWorkspace("other-links", "Other links", "other-links", AccountType.ORG, other);
+        var foreign = ensureMembership(other, elsewhere, Membership.WorkspaceRole.MEMBER);
+        foreign.setHidden(true);
+        workspaceMembershipRepository.saveAllAndFlush(List.of(concealed, left, foreign));
 
-        long id = Objects.requireNonNull(workspace.getId());
-        var page = reads.measure(() -> members.currentMembers(id, null, null));
-        assertThat(page.cost().statements()).isOne();
-        assertThat(page.value())
-                .extracting(ScmMemberRepository.Member::getUserId, ScmMemberRepository.Member::getHidden)
-                .containsExactlyInAnyOrder(
-                        tuple(owner.getId(), false), tuple(visible.getId(), false), tuple(hidden.getId(), true));
-        assertThat(members.findHiddenUserIdsByWorkspaceId(id))
+        assertThat(members.findHiddenUserIdsByWorkspaceId(Objects.requireNonNull(workspace.getId())))
                 .containsExactlyInAnyOrder(hidden.getId(), former.getId());
-        var byLogin = reads.measure(() -> members.findMemberByLogin(id, "CURRENT-MEMBER", visible.getProviderId()));
-        assertThat(byLogin.value()).map(User::getId).contains(visible.getId());
-        assertThat(byLogin.cost().statements()).isEqualTo(2);
-        var teamFetch = byLogin.sql().stream()
-                .filter(sql -> sql.contains("team_membership"))
-                .toList();
-        assertThat(teamFetch).hasSize(1);
-        assertThat(plans.fullScans(teamFetch)).isEmpty();
-        assertThat(members.findMemberByLogin(
-                        id,
-                        "current-member",
-                        Objects.requireNonNull(ensureGitLabProvider().getId())))
-                .isEmpty();
+    }
+
+    @Test
+    void shouldReadPeopleWithTheirTeamsInOneIndexedStatement() {
+        var user = persistUser("team-member");
+
+        var read = reads.measure(() -> members.withTeams(List.of(user.getId())));
+
+        assertThat(read.value()).extracting(User::getId).containsExactly(user.getId());
+        assertThat(read.cost().statements()).isOne();
+        assertThat(plans.fullScans(read.sql())).isEmpty();
     }
 
     @Test

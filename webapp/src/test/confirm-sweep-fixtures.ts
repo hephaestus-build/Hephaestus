@@ -984,9 +984,6 @@ export function workspaceHandlers() {
 				ending: { removes: [], keeps: ["The messages stay in Slack."] },
 			}),
 		),
-		http.get("*/workspaces/:workspaceSlug/connections/:connectionId/repositories", () =>
-			HttpResponse.json({ chosenInGitHub: true, repositories: [] }),
-		),
 		http.get("*/workspaces/:workspaceSlug/connections/:connectionId/collections", () =>
 			HttpResponse.json({ collections: outlineCollections }),
 		),
