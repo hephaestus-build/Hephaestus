@@ -338,6 +338,7 @@ export {
 } from "./react-query/downloadPracticeFiles.gen.js";
 export { editMyProductFeedbackDraftMutation } from "./react-query/editMyProductFeedbackDraft.gen.js";
 export { editPracticeCaseNoteMutation } from "./react-query/editPracticeCaseNote.gen.js";
+export { endConnectionChannelMutation } from "./react-query/endConnectionChannel.gen.js";
 export { endConnectionCollectionMutation } from "./react-query/endConnectionCollection.gen.js";
 export { endConnectionRepositoryMutation } from "./react-query/endConnectionRepository.gen.js";
 export { exchangeClientSignInMutation } from "./react-query/exchangeClientSignIn.gen.js";
@@ -407,6 +408,10 @@ export {
 	getClientSignInConfigurationQueryKey,
 } from "./react-query/getClientSignInConfiguration.gen.js";
 export {
+	getConnectionChannelOptions,
+	getConnectionChannelQueryKey,
+} from "./react-query/getConnectionChannel.gen.js";
+export {
 	getConnectionCollectionOptions,
 	getConnectionCollectionQueryKey,
 } from "./react-query/getConnectionCollection.gen.js";
@@ -414,6 +419,10 @@ export {
 	getConnectionMembersOptions,
 	getConnectionMembersQueryKey,
 } from "./react-query/getConnectionMembers.gen.js";
+export {
+	getConnectionReadersNoticeOptions,
+	getConnectionReadersNoticeQueryKey,
+} from "./react-query/getConnectionReadersNotice.gen.js";
 export {
 	getConnectionRepositoryOptions,
 	getConnectionRepositoryQueryKey,
@@ -763,10 +772,6 @@ export {
 	getUserSettingsOptions,
 	getUserSettingsQueryKey,
 } from "./react-query/getUserSettings.gen.js";
-export {
-	getUsersWithTeamsOptions,
-	getUsersWithTeamsQueryKey,
-} from "./react-query/getUsersWithTeams.gen.js";
 export { getWorkCountsOptions, getWorkCountsQueryKey } from "./react-query/getWorkCounts.gen.js";
 export {
 	getWorkDurationsOptions,
@@ -804,13 +809,13 @@ export {
 	getWorkspaceSyncProgressQueryKey,
 } from "./react-query/getWorkspaceSyncProgress.gen.js";
 export { grantSlackPersonalContextMutation } from "./react-query/grantSlackPersonalContext.gen.js";
+export { includeConnectionChannelsMutation } from "./react-query/includeConnectionChannels.gen.js";
 export { includeConnectionCollectionsMutation } from "./react-query/includeConnectionCollections.gen.js";
 export { includeConnectionRepositoriesMutation } from "./react-query/includeConnectionRepositories.gen.js";
 export { joinWorkspaceMutation } from "./react-query/joinWorkspace.gen.js";
 export { keepMyProductFeedbackPrivateMutation } from "./react-query/keepMyProductFeedbackPrivate.gen.js";
 export { leaveMentoringPlanContactMutation } from "./react-query/leaveMentoringPlanContact.gen.js";
 export { leaveWorkspaceMutation } from "./react-query/leaveWorkspace.gen.js";
-export { listOptions, listQueryKey } from "./react-query/list.gen.js";
 export {
 	listActionSettingsOptions,
 	listActionSettingsQueryKey,
@@ -819,6 +824,10 @@ export {
 	listAdoptablePracticesOptions,
 	listAdoptablePracticesQueryKey,
 } from "./react-query/listAdoptablePractices.gen.js";
+export {
+	listAvailableConnectionChannelsOptions,
+	listAvailableConnectionChannelsQueryKey,
+} from "./react-query/listAvailableConnectionChannels.gen.js";
 export {
 	listAvailableConnectionCollectionsOptions,
 	listAvailableConnectionCollectionsQueryKey,
@@ -832,9 +841,21 @@ export {
 	listCalibrationReportsQueryKey,
 } from "./react-query/listCalibrationReports.gen.js";
 export {
+	listConnectionChannelConsentEventsOptions,
+	listConnectionChannelConsentEventsQueryKey,
+} from "./react-query/listConnectionChannelConsentEvents.gen.js";
+export {
+	listConnectionChannelsOptions,
+	listConnectionChannelsQueryKey,
+} from "./react-query/listConnectionChannels.gen.js";
+export {
 	listConnectionCollectionsOptions,
 	listConnectionCollectionsQueryKey,
 } from "./react-query/listConnectionCollections.gen.js";
+export {
+	listConnectionOptOutsOptions,
+	listConnectionOptOutsQueryKey,
+} from "./react-query/listConnectionOptOuts.gen.js";
 export {
 	listConnectionProviderResourceCleanupsInfiniteOptions,
 	listConnectionProviderResourceCleanupsInfiniteQueryKey,
@@ -845,6 +866,10 @@ export {
 	listConnectionRepositoriesOptions,
 	listConnectionRepositoriesQueryKey,
 } from "./react-query/listConnectionRepositories.gen.js";
+export {
+	listConnectionsOptions,
+	listConnectionsQueryKey,
+} from "./react-query/listConnections.gen.js";
 export {
 	listConnectionSyncJobsInfiniteOptions,
 	listConnectionSyncJobsInfiniteQueryKey,
@@ -1213,6 +1238,7 @@ export { movePracticeMutation } from "./react-query/movePractice.gen.js";
 export { narrowResearchReservedDaysMutation } from "./react-query/narrowResearchReservedDays.gen.js";
 export { openConversationMutation } from "./react-query/openConversation.gen.js";
 export { planPracticeComparisonMutation } from "./react-query/planPracticeComparison.gen.js";
+export { postConnectionReadersNoticeMutation } from "./react-query/postConnectionReadersNotice.gen.js";
 export { postSlackReadersNoticeMutation } from "./react-query/postSlackReadersNotice.gen.js";
 export { previewCatalogPracticeUpdateMutation } from "./react-query/previewCatalogPracticeUpdate.gen.js";
 export {
@@ -1345,6 +1371,7 @@ export { updateActivityAutomationMutation } from "./react-query/updateActivityAu
 export { updateAiChoiceMutation } from "./react-query/updateAiChoice.gen.js";
 export { updateCatalogGroupMutation } from "./react-query/updateCatalogGroup.gen.js";
 export { updateCatalogPracticeMutation } from "./react-query/updateCatalogPractice.gen.js";
+export { updateConnectionChannelMutation } from "./react-query/updateConnectionChannel.gen.js";
 export { updateConnectionCollectionMutation } from "./react-query/updateConnectionCollection.gen.js";
 export { updateConnectionMembersMutation } from "./react-query/updateConnectionMembers.gen.js";
 export { updateConnectionRepositoryMutation } from "./react-query/updateConnectionRepository.gen.js";

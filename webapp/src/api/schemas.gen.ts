@@ -1723,6 +1723,40 @@ export const AutomationSchema = {
 	required: ["automated"],
 } as const;
 
+export const AvailableChannelSchema = {
+	type: "object",
+	description: "A channel that an admin can include",
+	properties: {
+		name: {
+			type: "string",
+		},
+		nativeId: {
+			type: "string",
+			description: "ID of the channel in Slack",
+		},
+		privateChannel: {
+			type: "boolean",
+			description:
+				"Whether the channel is private; one appears only if Hephaestus was invited to it",
+		},
+	},
+	required: ["name", "nativeId", "privateChannel"],
+} as const;
+
+export const AvailableChannelsSchema = {
+	type: "object",
+	description: "The channels that a Slack connection can read and does not include",
+	properties: {
+		channels: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/AvailableChannel",
+			},
+		},
+	},
+	required: ["channels"],
+} as const;
+
 export const AvailableCollectionSchema = {
 	type: "object",
 	description: "A collection that an admin can include",
@@ -2736,6 +2770,43 @@ export const ChangePracticeStateRequestSchema = {
 	required: ["state"],
 } as const;
 
+export const ChannelEndingSchema = {
+	type: "object",
+	description: "What the end of a channel removes and keeps",
+	properties: {
+		keeps: {
+			type: "array",
+			description: "What stays, in sentences",
+			items: {
+				type: "string",
+			},
+		},
+		removes: {
+			type: "array",
+			description: "Codes of the types of work that are removed from Hephaestus",
+			items: {
+				type: "string",
+			},
+		},
+	},
+	required: ["keeps", "removes"],
+} as const;
+
+export const ChannelToIncludeSchema = {
+	type: "object",
+	description: "One channel to include",
+	properties: {
+		nativeId: {
+			type: "string",
+			description: "ID of the channel in Slack",
+			maxLength: 32,
+			minLength: 0,
+			pattern: "^[CG][A-Z0-9]{8,}$",
+		},
+	},
+	required: ["nativeId"],
+} as const;
+
 export const CheckStateSchema = {
 	type: "string",
 	enum: ["SUCCESS", "FAILURE", "PENDING", "CANCELLED", "NONE", "NO_PIPELINE", "SKIPPED"],
@@ -3330,6 +3401,118 @@ export const ConnectSlackRequestSchema = {
 		},
 	},
 	required: ["kind"],
+} as const;
+
+export const ConnectionChannelSchema = {
+	type: "object",
+	description:
+		"A channel that a Slack connection includes, also one that is paused or waits for consent",
+	properties: {
+		archived: {
+			type: "boolean",
+			description: "Whether the channel is archived in Slack. A restored channel stays paused",
+		},
+		can: {
+			type: "array",
+			description: "What an admin can do with the channel now",
+			items: {
+				$ref: "#/components/schemas/SlackChannelAction",
+			},
+		},
+		channelId: {
+			type: "string",
+			description: "ID of the channel in Hephaestus",
+		},
+		consent: {
+			$ref: "#/components/schemas/SlackChannelConsent",
+			description: "How far the consent for the channel is",
+		},
+		name: {
+			type: "string",
+			description: "Name of the channel, or its ID if Slack did not give the name",
+		},
+		nativeId: {
+			type: "string",
+			description: "ID of the channel in Slack",
+		},
+		pauseReason: {
+			$ref: "#/components/schemas/SlackChannelPauseReason",
+			description:
+				"Why a paused channel is paused. Absent in another state, and for a pause from before reasons were recorded",
+		},
+		readersNotice: {
+			$ref: "#/components/schemas/SlackReadersNoticeState",
+			description:
+				"Whether the channel was told that everyone who can open it can read its threads",
+		},
+		readersNoticeAt: {
+			type: "string",
+			format: "date-time",
+			description:
+				"When that notice was posted. Before that, only people who wrote in a thread can read it",
+		},
+		reason: {
+			type: "string",
+			description: "One sentence about the state; absent if the state says enough",
+		},
+		state: {
+			$ref: "#/components/schemas/SlackChannelReading",
+		},
+		updatedAt: {
+			type: "string",
+			format: "date-time",
+			description: "The last time that its messages were read",
+		},
+		version: {
+			type: "string",
+			description:
+				"Send it back to end the channel. It changes when the consent is asked for again",
+		},
+	},
+	required: [
+		"archived",
+		"can",
+		"channelId",
+		"consent",
+		"name",
+		"nativeId",
+		"readersNotice",
+		"state",
+		"version",
+	],
+} as const;
+
+export const ConnectionChannelConsentTargetSchema = {
+	type: "string",
+	enum: ["active", "paused"],
+} as const;
+
+export const ConnectionChannelDetailSchema = {
+	type: "object",
+	description: "One channel of a Slack connection, and what its end does",
+	properties: {
+		channel: {
+			$ref: "#/components/schemas/ConnectionChannel",
+		},
+		ending: {
+			$ref: "#/components/schemas/ChannelEnding",
+		},
+	},
+	required: ["channel", "ending"],
+} as const;
+
+export const ConnectionChannelListSchema = {
+	type: "object",
+	description: "The channels that a Slack connection includes",
+	properties: {
+		channels: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/ConnectionChannel",
+			},
+		},
+	},
+	required: ["channels"],
 } as const;
 
 export const ConnectionCollectionSchema = {
@@ -9920,6 +10103,22 @@ export const InapplicabilityWarrantSchema = {
 	},
 } as const;
 
+export const IncludeChannelsRequestSchema = {
+	type: "object",
+	description: "The channels to include in what a Slack connection reads",
+	properties: {
+		channels: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/ChannelToInclude",
+			},
+			maxItems: 20,
+			minItems: 1,
+		},
+	},
+	required: ["channels"],
+} as const;
+
 export const IncludeCollectionsRequestSchema = {
 	type: "object",
 	description: "The collections to include in what an Outline connection reads",
@@ -9950,6 +10149,41 @@ export const IncludeRepositoriesRequestSchema = {
 		},
 	},
 	required: ["repositories"],
+} as const;
+
+export const IncludedChannelSchema = {
+	type: "object",
+	description: "One channel of the request, included or refused",
+	properties: {
+		channel: {
+			$ref: "#/components/schemas/ConnectionChannel",
+			description: "The included channel; absent if it was refused",
+		},
+		nativeId: {
+			type: "string",
+			description: "ID of the channel in Slack",
+		},
+		refusal: {
+			type: "string",
+			description: "Why it was refused, in one sentence; absent if it is included",
+		},
+	},
+	required: ["nativeId"],
+} as const;
+
+export const IncludedChannelsSchema = {
+	type: "object",
+	description:
+		"What happened to each channel of a request to include some, in the order of the request",
+	properties: {
+		results: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/IncludedChannel",
+			},
+		},
+	},
+	required: ["results"],
 } as const;
 
 export const IncludedCollectionSchema = {
@@ -10049,6 +10283,21 @@ export const IncludedRepositorySchema = {
 		},
 	},
 	required: ["nativeId"],
+} as const;
+
+export const IncompleteToolSchema = {
+	type: "object",
+	properties: {
+		name: {
+			type: "string",
+			description:
+				"The server of the connection. Absent if you read the tool on one server only: then its own name is enough",
+		},
+		tool: {
+			$ref: "#/components/schemas/IntegrationKind",
+		},
+	},
+	required: ["tool"],
 } as const;
 
 export const InstallationUsageSchema = {
@@ -14373,6 +14622,25 @@ export const PlanSilenceSchema = {
 		"UNREAD_MESSAGE",
 		"WROTE_TODAY",
 	],
+} as const;
+
+export const PostReadersNoticeRequestSchema = {
+	type: "object",
+	description: "The channels that get the notice about who can read them",
+	properties: {
+		nativeIds: {
+			type: "array",
+			description: "IDs of the channels in Slack",
+			items: {
+				type: "string",
+				maxLength: 32,
+				minLength: 1,
+			},
+			maxItems: 1000,
+			minItems: 1,
+		},
+	},
+	required: ["nativeIds"],
 } as const;
 
 export const PostSlackReadersNoticeRequestSchema = {
@@ -24209,6 +24477,11 @@ export const SilentModeSchema = {
 	required: ["engaged", "etag"],
 } as const;
 
+export const SlackChannelActionSchema = {
+	type: "string",
+	enum: ["post_readers_notice", "activate", "pause", "resume", "end"],
+} as const;
+
 export const SlackChannelCandidateSchema = {
 	type: "object",
 	description: "A Slack channel the app can offer in the workspace channel picker",
@@ -24239,6 +24512,11 @@ export const SlackChannelCandidateSchema = {
 		},
 	},
 	required: ["channelName", "slackChannelId"],
+} as const;
+
+export const SlackChannelConsentSchema = {
+	type: "string",
+	enum: ["pending", "activating", "active", "paused", "revoked", "failed"],
 } as const;
 
 export const SlackChannelConsentEventSchema = {
@@ -24299,6 +24577,16 @@ export const SlackChannelConsentEventSchema = {
 export const SlackChannelConsentTargetSchema = {
 	type: "string",
 	enum: ["ACTIVE", "PAUSED", "REVOKED"],
+} as const;
+
+export const SlackChannelPauseReasonSchema = {
+	type: "string",
+	enum: ["admin", "archived", "app_removed", "not_found"],
+} as const;
+
+export const SlackChannelReadingSchema = {
+	type: "string",
+	enum: ["waiting", "importing", "reading", "paused", "failed"],
 } as const;
 
 export const SlackMonitoredChannelSchema = {
@@ -24453,6 +24741,11 @@ export const SlackReadersNoticeSchema = {
 		},
 	},
 	required: ["paragraphs"],
+} as const;
+
+export const SlackReadersNoticeStateSchema = {
+	type: "string",
+	enum: ["not_posted", "posting", "posted", "failed"],
 } as const;
 
 export const SlackScopesSchema = {
@@ -25132,11 +25425,6 @@ export const SyncResourceStateTypeSchema = {
 	enum: ["REPOSITORY", "CHANNEL", "COLLECTION"],
 } as const;
 
-export const TeamPrivacySchema = {
-	type: "string",
-	enum: ["SECRET", "VISIBLE"],
-} as const;
-
 export const TeamRefSchema = {
 	type: "object",
 	description: "A team, by name",
@@ -25158,43 +25446,6 @@ export const TeamRefSchema = {
 		},
 	},
 	required: ["id", "reference"],
-} as const;
-
-export const TeamSummarySchema = {
-	type: "object",
-	description: "Lightweight summary of a team without member/repository details",
-	properties: {
-		description: {
-			type: "string",
-			description: "Description of the team",
-		},
-		hidden: {
-			type: "boolean",
-			description: "Whether the team is hidden from workspace activity",
-		},
-		id: {
-			type: "integer",
-			format: "int64",
-			description: "Unique identifier of the team",
-		},
-		organization: {
-			type: "string",
-			description: "Organization the team belongs to",
-		},
-		parentId: {
-			type: "integer",
-			format: "int64",
-			description: "ID of the parent team, if this is a sub-team",
-		},
-		privacy: {
-			$ref: "#/components/schemas/TeamPrivacy",
-			description: "Privacy level of the team (SECRET or VISIBLE)",
-		},
-		reference: {
-			$ref: "#/components/schemas/ProviderReference",
-		},
-	},
-	required: ["hidden", "id", "reference"],
 } as const;
 
 export const TestCaseSchema = {
@@ -25925,6 +26176,24 @@ export const UpdateAccountStatusRequestSchema = {
 export const UpdateAccountStatusRequestTargetStatusSchema = {
 	type: "string",
 	enum: ["ACTIVE", "BLOCKED"],
+} as const;
+
+export const UpdateConnectionChannelRequestSchema = {
+	type: "object",
+	description: "Activate, pause or resume a channel",
+	properties: {
+		consent: {
+			$ref: "#/components/schemas/ConnectionChannelConsentTarget",
+			description: "The consent that an admin asks for",
+		},
+		reason: {
+			type: "string",
+			description: "Optional text that is kept in the history of the consent",
+			maxLength: 2000,
+			minLength: 0,
+		},
+	},
+	required: ["consent"],
 } as const;
 
 export const UpdateConnectionCollectionRequestSchema = {
@@ -26817,36 +27086,6 @@ export const UserSettingsSchema = {
 	required: ["practiceFeedbackDeliveryEnabled", "timeZone"],
 } as const;
 
-export const UserTeamsSchema = {
-	type: "object",
-	properties: {
-		email: {
-			type: "string",
-		},
-		hidden: {
-			type: "boolean",
-		},
-		id: {
-			type: "integer",
-			format: "int64",
-		},
-		login: {
-			type: "string",
-		},
-		reference: {
-			$ref: "#/components/schemas/ProviderReference",
-		},
-		teams: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/TeamSummary",
-			},
-			uniqueItems: true,
-		},
-	},
-	required: ["id", "login", "reference", "teams"],
-} as const;
-
 export const ValueSchema = {
 	type: "object",
 	properties: {
@@ -27506,6 +27745,11 @@ export const WorkCountGroupSchema = {
 			description:
 				"When the oldest item of the group was opened; absent for activity and for a person",
 		},
+		person: {
+			$ref: "#/components/schemas/PersonRef",
+			description:
+				"The person of the group, with one of their accounts; absent without `person` in `by`",
+		},
 		query: {
 			type: "string",
 			description: "Pass unchanged to the list of work items to get the items of this group",
@@ -27556,10 +27800,9 @@ export const WorkCountsSchema = {
 		},
 		incomplete: {
 			type: "array",
-			description:
-				"Keys of the connections that did not answer in full, so work of them can be missing here",
+			description: "The tools that did not answer in full, so work of them can be missing here",
 			items: {
-				type: "string",
+				$ref: "#/components/schemas/IncompleteTool",
 			},
 		},
 		moreGroups: {

@@ -836,6 +836,28 @@ export type Automation = {
 };
 
 /**
+ * A channel that an admin can include
+ */
+export type AvailableChannel = {
+	name: string;
+	/**
+	 * ID of the channel in Slack
+	 */
+	nativeId: string;
+	/**
+	 * Whether the channel is private; one appears only if Hephaestus was invited to it
+	 */
+	privateChannel: boolean;
+};
+
+/**
+ * The channels that a Slack connection can read and does not include
+ */
+export type AvailableChannels = {
+	channels: Array<AvailableChannel>;
+};
+
+/**
  * A collection that an admin can include
  */
 export type AvailableCollection = {
@@ -1250,6 +1272,30 @@ export type ChangePracticeStateRequest = {
 	state: PracticeState;
 };
 
+/**
+ * What the end of a channel removes and keeps
+ */
+export type ChannelEnding = {
+	/**
+	 * What stays, in sentences
+	 */
+	keeps: Array<string>;
+	/**
+	 * Codes of the types of work that are removed from Hephaestus
+	 */
+	removes: Array<string>;
+};
+
+/**
+ * One channel to include
+ */
+export type ChannelToInclude = {
+	/**
+	 * ID of the channel in Slack
+	 */
+	nativeId: string;
+};
+
 export type CheckState =
 	| "SUCCESS"
 	| "FAILURE"
@@ -1539,6 +1585,78 @@ export type ConnectOutlineRequest = {
  */
 export type ConnectSlackRequest = {
 	kind: "SLACK";
+};
+
+/**
+ * A channel that a Slack connection includes, also one that is paused or waits for consent
+ */
+export type ConnectionChannel = {
+	/**
+	 * Whether the channel is archived in Slack. A restored channel stays paused
+	 */
+	archived: boolean;
+	/**
+	 * What an admin can do with the channel now
+	 */
+	can: Array<SlackChannelAction>;
+	/**
+	 * ID of the channel in Hephaestus
+	 */
+	channelId: string;
+	/**
+	 * How far the consent for the channel is
+	 */
+	consent: SlackChannelConsent;
+	/**
+	 * Name of the channel, or its ID if Slack did not give the name
+	 */
+	name: string;
+	/**
+	 * ID of the channel in Slack
+	 */
+	nativeId: string;
+	/**
+	 * Why a paused channel is paused. Absent in another state, and for a pause from before reasons were recorded
+	 */
+	pauseReason?: SlackChannelPauseReason;
+	/**
+	 * Whether the channel was told that everyone who can open it can read its threads
+	 */
+	readersNotice: SlackReadersNoticeState;
+	/**
+	 * When that notice was posted. Before that, only people who wrote in a thread can read it
+	 */
+	readersNoticeAt?: string;
+	/**
+	 * One sentence about the state; absent if the state says enough
+	 */
+	reason?: string;
+	state: SlackChannelReading;
+	/**
+	 * The last time that its messages were read
+	 */
+	updatedAt?: string;
+	/**
+	 * Send it back to end the channel. It changes when the consent is asked for again
+	 */
+	version: string;
+};
+
+export type ConnectionChannelConsentTarget = "active" | "paused";
+
+/**
+ * One channel of a Slack connection, and what its end does
+ */
+export type ConnectionChannelDetail = {
+	channel: ConnectionChannel;
+	ending: ChannelEnding;
+};
+
+/**
+ * The channels that a Slack connection includes
+ */
+export type ConnectionChannelList = {
+	channels: Array<ConnectionChannel>;
 };
 
 /**
@@ -5031,6 +5149,13 @@ export type InapplicabilityWarrant = {
 };
 
 /**
+ * The channels to include in what a Slack connection reads
+ */
+export type IncludeChannelsRequest = {
+	channels: Array<ChannelToInclude>;
+};
+
+/**
  * The collections to include in what an Outline connection reads
  */
 export type IncludeCollectionsRequest = {
@@ -5042,6 +5167,31 @@ export type IncludeCollectionsRequest = {
  */
 export type IncludeRepositoriesRequest = {
 	repositories: Array<RepositoryToInclude>;
+};
+
+/**
+ * One channel of the request, included or refused
+ */
+export type IncludedChannel = {
+	/**
+	 * The included channel; absent if it was refused
+	 */
+	channel?: ConnectionChannel;
+	/**
+	 * ID of the channel in Slack
+	 */
+	nativeId: string;
+	/**
+	 * Why it was refused, in one sentence; absent if it is included
+	 */
+	refusal?: string;
+};
+
+/**
+ * What happened to each channel of a request to include some, in the order of the request
+ */
+export type IncludedChannels = {
+	results: Array<IncludedChannel>;
 };
 
 /**
@@ -5111,6 +5261,14 @@ export type IncludedRepository = {
 	 * The included repository; absent if it was refused
 	 */
 	repository?: ConnectionRepository;
+};
+
+export type IncompleteTool = {
+	/**
+	 * The server of the connection. Absent if you read the tool on one server only: then its own name is enough
+	 */
+	name?: string;
+	tool: IntegrationKind;
 };
 
 /**
@@ -7443,6 +7601,16 @@ export type PlanSilence =
 	| "MISSED"
 	| "UNREAD_MESSAGE"
 	| "WROTE_TODAY";
+
+/**
+ * The channels that get the notice about who can read them
+ */
+export type PostReadersNoticeRequest = {
+	/**
+	 * IDs of the channels in Slack
+	 */
+	nativeIds: Array<string>;
+};
 
 /**
  * The channels that get the notice about who can read them
@@ -10999,6 +11167,8 @@ export type SilentMode = {
 	reason?: string;
 };
 
+export type SlackChannelAction = "post_readers_notice" | "activate" | "pause" | "resume" | "end";
+
 /**
  * A Slack channel the app can offer in the workspace channel picker
  */
@@ -11028,6 +11198,14 @@ export type SlackChannelCandidate = {
 	 */
 	slackChannelId: string;
 };
+
+export type SlackChannelConsent =
+	| "pending"
+	| "activating"
+	| "active"
+	| "paused"
+	| "revoked"
+	| "failed";
 
 /**
  * An immutable Slack channel consent-transition audit entry
@@ -11064,6 +11242,10 @@ export type SlackChannelConsentEvent = {
 };
 
 export type SlackChannelConsentTarget = "ACTIVE" | "PAUSED" | "REVOKED";
+
+export type SlackChannelPauseReason = "admin" | "archived" | "app_removed" | "not_found";
+
+export type SlackChannelReading = "waiting" | "importing" | "reading" | "paused" | "failed";
 
 /**
  * An allow-listed Slack channel with its consent state
@@ -11169,6 +11351,8 @@ export type SlackReadersNotice = {
 	 */
 	paragraphs: Array<string>;
 };
+
+export type SlackReadersNoticeState = "not_posted" | "posting" | "posted" | "failed";
 
 /**
  * The Slack scopes that Hephaestus requests and the workspace's Slack token does not hold
@@ -11550,8 +11734,6 @@ export type SyncResourceState = {
 
 export type SyncResourceStateType = "REPOSITORY" | "CHANNEL" | "COLLECTION";
 
-export type TeamPrivacy = "SECRET" | "VISIBLE";
-
 /**
  * A team, by name
  */
@@ -11563,37 +11745,6 @@ export type TeamRef = {
 	reference: ProviderReference;
 	requestedAt?: string;
 	requestedBy?: UserInfo;
-};
-
-/**
- * Lightweight summary of a team without member/repository details
- */
-export type TeamSummary = {
-	/**
-	 * Description of the team
-	 */
-	description?: string;
-	/**
-	 * Whether the team is hidden from workspace activity
-	 */
-	hidden: boolean;
-	/**
-	 * Unique identifier of the team
-	 */
-	id: number;
-	/**
-	 * Organization the team belongs to
-	 */
-	organization?: string;
-	/**
-	 * ID of the parent team, if this is a sub-team
-	 */
-	parentId?: number;
-	/**
-	 * Privacy level of the team (SECRET or VISIBLE)
-	 */
-	privacy?: TeamPrivacy;
-	reference: ProviderReference;
 };
 
 /**
@@ -11874,6 +12025,20 @@ export type UpdateAccountStatusRequest = {
 };
 
 export type UpdateAccountStatusRequestTargetStatus = "ACTIVE" | "BLOCKED";
+
+/**
+ * Activate, pause or resume a channel
+ */
+export type UpdateConnectionChannelRequest = {
+	/**
+	 * The consent that an admin asks for
+	 */
+	consent: ConnectionChannelConsentTarget;
+	/**
+	 * Optional text that is kept in the history of the consent
+	 */
+	reason?: string;
+};
 
 /**
  * Pause or resume a collection. Its documents stay
@@ -12455,15 +12620,6 @@ export type UserSettings = {
 	timeZone: string | null;
 };
 
-export type UserTeams = {
-	email?: string;
-	hidden?: boolean;
-	id: number;
-	login: string;
-	reference: ProviderReference;
-	teams: Array<TeamSummary>;
-};
-
 export type Value = {
 	label?: string;
 	value?: string;
@@ -12783,6 +12939,10 @@ export type WorkCountGroup = {
 	 */
 	oldest?: string;
 	/**
+	 * The person of the group, with one of their accounts; absent without `person` in `by`
+	 */
+	person?: PersonRef;
+	/**
 	 * Pass unchanged to the list of work items to get the items of this group
 	 */
 	query: string;
@@ -12817,9 +12977,9 @@ export type WorkCounts = {
 	 */
 	groupsLeftOut?: number;
 	/**
-	 * Keys of the connections that did not answer in full, so work of them can be missing here
+	 * The tools that did not answer in full, so work of them can be missing here
 	 */
-	incomplete: Array<string>;
+	incomplete: Array<IncompleteTool>;
 	/**
 	 * True if there are more groups than the 500 given: a missing group is then not zero
 	 */
@@ -24136,7 +24296,7 @@ export type CountWorkspaceConfigAuditEventsResponses = {
 export type CountWorkspaceConfigAuditEventsResponse =
 	CountWorkspaceConfigAuditEventsResponses[keyof CountWorkspaceConfigAuditEventsResponses];
 
-export type ListData = {
+export type ListConnectionsData = {
 	body?: never;
 	path: {
 		/**
@@ -24148,7 +24308,7 @@ export type ListData = {
 	url: "/workspaces/{workspaceSlug}/connections";
 };
 
-export type ListErrors = {
+export type ListConnectionsErrors = {
 	/**
 	 * The account is not an admin of this workspace
 	 */
@@ -24167,16 +24327,16 @@ export type ListErrors = {
 	"5XX": ProblemDetail;
 };
 
-export type ListError = ListErrors[keyof ListErrors];
+export type ListConnectionsError = ListConnectionsErrors[keyof ListConnectionsErrors];
 
-export type ListResponses = {
+export type ListConnectionsResponses = {
 	/**
 	 * Each connection of the workspace, with its state, progress and problem
 	 */
 	200: Array<ConnectionDetail>;
 };
 
-export type ListResponse = ListResponses[keyof ListResponses];
+export type ListConnectionsResponse = ListConnectionsResponses[keyof ListConnectionsResponses];
 
 export type CreateConnectionData = {
 	body: CreateConnectionRequest;
@@ -24423,6 +24583,471 @@ export type ContinueStartedSetupResponses = {
 
 export type ContinueStartedSetupResponse =
 	ContinueStartedSetupResponses[keyof ContinueStartedSetupResponses];
+
+export type ListConnectionChannelsData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		connectionId: number;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/connections/{connectionId}/channels";
+};
+
+export type ListConnectionChannelsErrors = {
+	/**
+	 * The account is not an admin of this workspace
+	 */
+	403: ProblemDetail;
+	/**
+	 * The workspace has no Slack connection with this ID, or it does not include this channel
+	 */
+	404: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListConnectionChannelsError =
+	ListConnectionChannelsErrors[keyof ListConnectionChannelsErrors];
+
+export type ListConnectionChannelsResponses = {
+	/**
+	 * Each included channel, also a paused one
+	 */
+	200: ConnectionChannelList;
+};
+
+export type ListConnectionChannelsResponse =
+	ListConnectionChannelsResponses[keyof ListConnectionChannelsResponses];
+
+export type IncludeConnectionChannelsData = {
+	body: IncludeChannelsRequest;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		connectionId: number;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/connections/{connectionId}/channels";
+};
+
+export type IncludeConnectionChannelsErrors = {
+	/**
+	 * The request names no channel, too many, or one without an ID
+	 */
+	400: ProblemDetail;
+	/**
+	 * The account is not an admin of this workspace
+	 */
+	403: ProblemDetail;
+	/**
+	 * The workspace has no Slack connection with this ID, or it does not include this channel
+	 */
+	404: ProblemDetail;
+	/**
+	 * The connection is not active
+	 */
+	409: ProblemDetail;
+	/**
+	 * Slack is not connected, or its token or a scope no longer works
+	 */
+	412: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type IncludeConnectionChannelsError =
+	IncludeConnectionChannelsErrors[keyof IncludeConnectionChannelsErrors];
+
+export type IncludeConnectionChannelsResponses = {
+	/**
+	 * Each channel of the request, included or refused
+	 */
+	200: IncludedChannels;
+};
+
+export type IncludeConnectionChannelsResponse =
+	IncludeConnectionChannelsResponses[keyof IncludeConnectionChannelsResponses];
+
+export type ListAvailableConnectionChannelsData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		connectionId: number;
+	};
+	query?: {
+		q?: string;
+	};
+	url: "/workspaces/{workspaceSlug}/connections/{connectionId}/channels/available";
+};
+
+export type ListAvailableConnectionChannelsErrors = {
+	/**
+	 * The search is too long
+	 */
+	400: ProblemDetail;
+	/**
+	 * The account is not an admin of this workspace
+	 */
+	403: ProblemDetail;
+	/**
+	 * The workspace has no Slack connection with this ID, or it does not include this channel
+	 */
+	404: ProblemDetail;
+	/**
+	 * The connection is not active
+	 */
+	409: ProblemDetail;
+	/**
+	 * Slack is not connected, or its token or a scope no longer works
+	 */
+	412: ProblemDetail;
+	/**
+	 * Slack gave no complete answer, or it limits requests
+	 */
+	502: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListAvailableConnectionChannelsError =
+	ListAvailableConnectionChannelsErrors[keyof ListAvailableConnectionChannelsErrors];
+
+export type ListAvailableConnectionChannelsResponses = {
+	/**
+	 * The channels. The answer is not cached
+	 */
+	200: AvailableChannels;
+};
+
+export type ListAvailableConnectionChannelsResponse =
+	ListAvailableConnectionChannelsResponses[keyof ListAvailableConnectionChannelsResponses];
+
+export type GetConnectionReadersNoticeData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		connectionId: number;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/connections/{connectionId}/channels/readers-notice";
+};
+
+export type GetConnectionReadersNoticeErrors = {
+	/**
+	 * The account is not an admin of this workspace
+	 */
+	403: ProblemDetail;
+	/**
+	 * The workspace has no Slack connection with this ID, or it does not include one of the named channels
+	 */
+	404: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetConnectionReadersNoticeError =
+	GetConnectionReadersNoticeErrors[keyof GetConnectionReadersNoticeErrors];
+
+export type GetConnectionReadersNoticeResponses = {
+	/**
+	 * The text of the notice
+	 */
+	200: SlackReadersNotice;
+};
+
+export type GetConnectionReadersNoticeResponse =
+	GetConnectionReadersNoticeResponses[keyof GetConnectionReadersNoticeResponses];
+
+export type PostConnectionReadersNoticeData = {
+	body: PostReadersNoticeRequest;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		connectionId: number;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/connections/{connectionId}/channels/readers-notice";
+};
+
+export type PostConnectionReadersNoticeErrors = {
+	/**
+	 * No channel is named, or too many
+	 */
+	400: ProblemDetail;
+	/**
+	 * The account is not an admin of this workspace
+	 */
+	403: ProblemDetail;
+	/**
+	 * The workspace has no Slack connection with this ID, or it does not include one of the named channels
+	 */
+	404: ProblemDetail;
+	/**
+	 * The connection is not active
+	 */
+	409: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type PostConnectionReadersNoticeError =
+	PostConnectionReadersNoticeErrors[keyof PostConnectionReadersNoticeErrors];
+
+export type PostConnectionReadersNoticeResponses = {
+	/**
+	 * Each named channel, with the state of its notice
+	 */
+	200: ConnectionChannelList;
+};
+
+export type PostConnectionReadersNoticeResponse =
+	PostConnectionReadersNoticeResponses[keyof PostConnectionReadersNoticeResponses];
+
+export type EndConnectionChannelData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		connectionId: number;
+		nativeId: string;
+	};
+	query: {
+		version: string;
+	};
+	url: "/workspaces/{workspaceSlug}/connections/{connectionId}/channels/{nativeId}";
+};
+
+export type EndConnectionChannelErrors = {
+	/**
+	 * The version is absent
+	 */
+	400: ProblemDetail;
+	/**
+	 * The account is not an admin of this workspace
+	 */
+	403: ProblemDetail;
+	/**
+	 * The workspace has no Slack connection with this ID, or it does not include this channel
+	 */
+	404: ProblemDetail;
+	/**
+	 * The connection is not active, or the channel changed since
+	 */
+	409: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type EndConnectionChannelError =
+	EndConnectionChannelErrors[keyof EndConnectionChannelErrors];
+
+export type EndConnectionChannelResponses = {
+	/**
+	 * The connection does not include the channel anymore
+	 */
+	204: void;
+};
+
+export type EndConnectionChannelResponse =
+	EndConnectionChannelResponses[keyof EndConnectionChannelResponses];
+
+export type GetConnectionChannelData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		connectionId: number;
+		nativeId: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/connections/{connectionId}/channels/{nativeId}";
+};
+
+export type GetConnectionChannelErrors = {
+	/**
+	 * The account is not an admin of this workspace
+	 */
+	403: ProblemDetail;
+	/**
+	 * The workspace has no Slack connection with this ID, or it does not include this channel
+	 */
+	404: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetConnectionChannelError =
+	GetConnectionChannelErrors[keyof GetConnectionChannelErrors];
+
+export type GetConnectionChannelResponses = {
+	/**
+	 * The channel
+	 */
+	200: ConnectionChannelDetail;
+};
+
+export type GetConnectionChannelResponse =
+	GetConnectionChannelResponses[keyof GetConnectionChannelResponses];
+
+export type UpdateConnectionChannelData = {
+	body: UpdateConnectionChannelRequest;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		connectionId: number;
+		nativeId: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/connections/{connectionId}/channels/{nativeId}";
+};
+
+export type UpdateConnectionChannelErrors = {
+	/**
+	 * The consent is absent or not one that an admin can choose
+	 */
+	400: ProblemDetail;
+	/**
+	 * The account is not an admin of this workspace
+	 */
+	403: ProblemDetail;
+	/**
+	 * The workspace has no Slack connection with this ID, or it does not include this channel
+	 */
+	404: ProblemDetail;
+	/**
+	 * The connection is not active, or the consent cannot change to this state now
+	 */
+	409: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type UpdateConnectionChannelError =
+	UpdateConnectionChannelErrors[keyof UpdateConnectionChannelErrors];
+
+export type UpdateConnectionChannelResponses = {
+	/**
+	 * The channel after the change
+	 */
+	200: ConnectionChannel;
+};
+
+export type UpdateConnectionChannelResponse =
+	UpdateConnectionChannelResponses[keyof UpdateConnectionChannelResponses];
+
+export type ListConnectionChannelConsentEventsData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		connectionId: number;
+		nativeId: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/connections/{connectionId}/channels/{nativeId}/consent-events";
+};
+
+export type ListConnectionChannelConsentEventsErrors = {
+	/**
+	 * The account is not an admin of this workspace
+	 */
+	403: ProblemDetail;
+	/**
+	 * The workspace has no Slack connection with this ID, or it does not include this channel
+	 */
+	404: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListConnectionChannelConsentEventsError =
+	ListConnectionChannelConsentEventsErrors[keyof ListConnectionChannelConsentEventsErrors];
+
+export type ListConnectionChannelConsentEventsResponses = {
+	/**
+	 * Each change of consent, oldest first
+	 */
+	200: Array<SlackChannelConsentEvent>;
+};
+
+export type ListConnectionChannelConsentEventsResponse =
+	ListConnectionChannelConsentEventsResponses[keyof ListConnectionChannelConsentEventsResponses];
 
 export type ListConnectionCollectionsData = {
 	body?: never;
@@ -24850,6 +25475,51 @@ export type UpdateConnectionMembersResponses = {
 
 export type UpdateConnectionMembersResponse =
 	UpdateConnectionMembersResponses[keyof UpdateConnectionMembersResponses];
+
+export type ListConnectionOptOutsData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		connectionId: number;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/connections/{connectionId}/opt-outs";
+};
+
+export type ListConnectionOptOutsErrors = {
+	/**
+	 * The account is not an admin of this workspace
+	 */
+	403: ProblemDetail;
+	/**
+	 * The workspace has no Slack connection with this ID
+	 */
+	404: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListConnectionOptOutsError =
+	ListConnectionOptOutsErrors[keyof ListConnectionOptOutsErrors];
+
+export type ListConnectionOptOutsResponses = {
+	/**
+	 * Excluded senders, most recent exclusion first
+	 */
+	200: Array<SlackOptOut>;
+};
+
+export type ListConnectionOptOutsResponse =
+	ListConnectionOptOutsResponses[keyof ListConnectionOptOutsResponses];
 
 export type ListConnectionProviderResourceCleanupsData = {
 	body?: never;
@@ -34611,6 +35281,14 @@ export type ListSlackChannelCandidatesErrors = {
 	 */
 	404: ProblemDetail;
 	/**
+	 * Slack is not connected, or its token or a scope no longer works
+	 */
+	412: ProblemDetail;
+	/**
+	 * Slack gave no complete answer, or it limits requests
+	 */
+	502: ProblemDetail;
+	/**
 	 * A problem. Its type names the kind.
 	 */
 	"4XX": ProblemDetail;
@@ -34625,7 +35303,7 @@ export type ListSlackChannelCandidatesError =
 
 export type ListSlackChannelCandidatesResponses = {
 	/**
-	 * Each channel that Slack returned. The list is empty if Slack is not connected or gives no answer.
+	 * Each channel that Slack returned
 	 */
 	200: Array<SlackChannelCandidate>;
 };
@@ -35319,41 +35997,6 @@ export type ListToolsResponses = {
 
 export type ListToolsResponse = ListToolsResponses[keyof ListToolsResponses];
 
-export type GetUsersWithTeamsData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/users";
-};
-
-export type GetUsersWithTeamsErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type GetUsersWithTeamsError = GetUsersWithTeamsErrors[keyof GetUsersWithTeamsErrors];
-
-export type GetUsersWithTeamsResponses = {
-	/**
-	 * OK
-	 */
-	200: Array<UserTeams>;
-};
-
-export type GetUsersWithTeamsResponse =
-	GetUsersWithTeamsResponses[keyof GetUsersWithTeamsResponses];
-
 export type GetSourceActivityData = {
 	body?: never;
 	path: {
@@ -35475,9 +36118,21 @@ export type GetWorkCountsData = {
 			"draft" | "changes" | "failed" | "review" | "merge" | "open" | "merged" | "closed"
 		>;
 		/**
+		 * Ids of GitHub repositories, as the list of repositories gives them. One that you cannot read has no work here, the same as one that does not exist
+		 */
+		repository?: Array<string>;
+		/**
+		 * Ids of GitLab projects, as the list of projects gives them. With `repository` too, the work of both
+		 */
+		project?: Array<string>;
+		/**
 		 * Keys of people, or `me`
 		 */
 		person?: Array<string>;
+		/**
+		 * Words in the title, in the name of the repository with the number, or in the name of a person of the work. Only pull requests, merge requests and issues can be searched
+		 */
+		q?: string;
 		/**
 		 * What the person is to the work. With `status=review`, `reviewer` is somebody whose review is still requested
 		 */
@@ -36067,9 +36722,21 @@ export type ListWorkItemsData = {
 			"draft" | "changes" | "failed" | "review" | "merge" | "open" | "merged" | "closed"
 		>;
 		/**
+		 * Ids of GitHub repositories, as the list of repositories gives them. One that you cannot read has no work here, the same as one that does not exist
+		 */
+		repository?: Array<string>;
+		/**
+		 * Ids of GitLab projects, as the list of projects gives them. With `repository` too, the work of both
+		 */
+		project?: Array<string>;
+		/**
 		 * Keys of people, or `me`
 		 */
 		person?: Array<string>;
+		/**
+		 * Words in the title, in the name of the repository with the number, or in the name of a person of the work. Only pull requests, merge requests and issues can be searched
+		 */
+		q?: string;
 		/**
 		 * What the person is to the work. With `status=review`, `reviewer` is somebody whose review is still requested
 		 */
