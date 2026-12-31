@@ -124,7 +124,8 @@ class WorkOverview {
                                                                                     type -> reads.offers(
                                                                                             workspaceId,
                                                                                             accountId,
-                                                                                            type, query))
+                                                                                            type,
+                                                                                            query))
                                                                             ? null
                                                                             : Missing.NO_ACCESS,
                                                     compared))
