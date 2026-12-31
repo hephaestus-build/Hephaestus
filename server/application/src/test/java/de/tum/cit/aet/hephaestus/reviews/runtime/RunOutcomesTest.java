@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.aimodels.runtime.RuntimePayments;
+import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackModeQuery;
 import de.tum.cit.aet.hephaestus.practices.contract.ReadNeed;
@@ -184,8 +185,15 @@ class RunOutcomesTest {
         body.put("kind", "partial");
         body.putArray("missing").addObject().put("reason", reason);
         var locked = selected();
-        outcomes.close(locked, body, evidence);
-        outcomes.close(locked, body, evidence);
+        try (var logged = new LogCapture(RunOutcomes.class)) {
+            outcomes.close(locked, body, evidence);
+            outcomes.close(locked, body, evidence);
+            assertThat(logged.events("practice_review.practice_without_result"))
+                    .singleElement()
+                    .satisfies(event -> assertThat(event)
+                            .containsEntry("practice.id", "5")
+                            .containsEntry("runtime.reason", reason));
+        }
         assertThat(target.getReason()).isEqualTo(reason);
         assertThat(reviewItem.getAttemptedAt())
                 .as("the practice ended without a result")
@@ -612,7 +620,12 @@ class RunOutcomesTest {
         when(targets.findByWorkspaceIdAndReviewIdOrderById(7, review.getId())).thenReturn(List.of(target));
         outcomes.fail(7, run.getRunId(), "WORKFLOW_FAILED");
         assertThat(run.getEndedAt()).isNull();
-        outcomes.fail(7, run.getRunId(), "WITHHELD");
+        try (var logged = new LogCapture(RunOutcomes.class)) {
+            outcomes.fail(7, run.getRunId(), "WITHHELD");
+            assertThat(logged.events("practice_review.practice_without_result"))
+                    .singleElement()
+                    .satisfies(event -> assertThat(event).containsEntry("runtime.reason", "WITHHELD"));
+        }
         assertThat(target.getReason()).isEqualTo("WITHHELD");
         assertThat(run.getEndedAt()).isNotNull();
         verify(controls).stop(review, run);

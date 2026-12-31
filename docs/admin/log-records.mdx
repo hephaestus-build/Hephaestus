@@ -215,6 +215,9 @@ Each record has an `event.name`.
 | `event.name` | Emitted when | Fields |
 | --- | --- | --- |
 | `practice_review.ended` | A review reaches its terminal status | `review.id`, `review.status`, `review.reason` |
+| `practice_review.practice_without_result` | A practice of a review ends without a result | `workspace.id`, `review.id`, `runtime.run`, `practice.id`, `runtime.reason` |
+| `runtime.start.refused` | A run ends before the engine starts it | `workspace.id`, `runtime.run`, `runtime.reason`, `runtime.step` (`access`, `evidence`, `start`, `engine`) |
+| `runtime.call.refused` | The server refuses a call of the engine | `runtime.operation`, `runtime.refusal` |
 | `feedback.package.not_sent` | A writer stops before it sends a package or confirms that it discarded the drafts | `integration.kind`, `workspace.id`, `item.id`, `feedback.reason` |
 | `feedback.copy.settled` | Feedback reaches a destination's final state | `feedback.id`, `review.id`, `feedback.destination`, `feedback.state`, `feedback.reason` |
 | `conversation.turn.ended` | An attempt of a conversation turn ends | `turn.id`, `turn.attempt`, `turn.outcome`, `turn.surface` (`app`, `slack`, `system`) |
