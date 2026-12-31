@@ -57,6 +57,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Named;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -790,6 +791,86 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
                         + count("SELECT count(*) FROM review_item WHERE review_id=?", other.getReviewId()))
                 .as("the review items go with their results")
                 .isZero();
+    }
+
+    /** A run records who wrote a quote, and nobody whom the quote names. */
+    @ParameterizedTest
+    @CsvSource({
+        "true, Ask merger-login., false",
+        "true, Ask somebody else., true",
+        "false, Ask Erika Muster., false",
+        "false, Ask @merger-login., false",
+        "false, Ask merger-login., true"
+    })
+    void shouldDeleteAResultWithoutARecordOnlyWhenAQuoteNamesThePerson(boolean tookPart, String quote, boolean kept) {
+        var recorded = anotherDevelopersResult();
+        var elsewhere =
+                data.result(data.scenario(DefinitionTestFixtures.definition()), ResultOutcome.NOT_MET, Instant.now());
+        for (var each : List.of(result, recorded, elsewhere))
+            asOwnerOfHistory(() -> assertThat(jdbc.update(
+                            "UPDATE evidence SET quote=? WHERE ordinal=0 AND result_id=?", quote, each.getId()))
+                    .isOne());
+        var person = sourcesOf(mirrored("merger-login", "Erika Muster"), tookPart);
+
+        assertThat(export(person).get("result"))
+                .hasSize(kept ? 0 : 1)
+                .allSatisfy(row -> assertThat(row.propertyNames()).containsExactlyInAnyOrder("id", "workspace_id"));
+        erase(person);
+
+        assertThat(resultIsKept()).isEqualTo(kept);
+        assertThat(count("SELECT count(*) FROM result WHERE id=?", recorded.getId()))
+                .as("the result whose complete record does not name the person")
+                .isOne();
+        assertThat(count("SELECT count(*) FROM result WHERE id=?", elsewhere.getId()))
+                .as("the result of a workspace where the person was not active")
+                .isOne();
+    }
+
+    @Test
+    void shouldDeleteFeedbackWithoutACompleteRecordOnlyWhenItNamesThePerson() {
+        UUID naming = feedback(result, result.getAboutAccountId(), "Ask Erika Muster before you merge.");
+        UUID other = feedback();
+
+        erase(sourcesOf(mirrored("merger-login", "Erika Muster"), false));
+
+        assertThat(resultIsKept()).isTrue();
+        assertThat(feedbackIsKept(naming)).isFalse();
+        assertThat(feedbackIsKept(other)).isTrue();
+    }
+
+    /** The report of a trial quotes the work and names no writer. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldClearTheReportOfATrialWithoutARecordOnlyWhenThePersonTookPartInItsWork(boolean tookPart) {
+        UUID trial = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO review SELECT (jsonb_populate_record(NULL::review, to_jsonb(r)
+                  || jsonb_build_object('id', ?::text, 'kind', 'TRIAL', 'origin', 'TRIAL', 'event_id', NULL, 'batch_id', NULL,
+                                        'request_key', NULL, 'request_digest', NULL, 'status', 'COMPLETE',
+                                        'stop_reason', NULL, 'report', '{"schemaVersion":1,"candidates":[]}'::jsonb))).*
+                  FROM review r WHERE r.id = ?
+                """, trial.toString(), result.getReviewId());
+        jdbc.update("""
+                INSERT INTO review_practice SELECT (jsonb_populate_record(NULL::review_practice, to_jsonb(p)
+                  || jsonb_build_object('review_id', ?::text))).* FROM review_practice p WHERE p.review_id = ?
+                """, trial.toString(), result.getReviewId());
+        jdbc.update("""
+                INSERT INTO review_item SELECT (jsonb_populate_record(NULL::review_item, to_jsonb(m)
+                  || jsonb_build_object('review_id', ?::text, 'state', 'TRIED', 'job_id', NULL, 'detail', NULL))).*
+                  FROM review_item m WHERE m.review_id = ?
+                """, trial.toString(), result.getReviewId());
+
+        erase(sourcesOf(person(), tookPart));
+
+        assertThat(count("SELECT count(*) FROM review WHERE report IS NULL AND id=?", trial))
+                .isEqualTo(tookPart ? 1 : 0);
+    }
+
+    /** The person took part in the work of {@link #result}, or in other work of its workspace. */
+    private PersonScope sourcesOf(PersonScope person, boolean tookPart) {
+        var work = tookPart ? scenario : data.onOtherWork(scenario);
+        return person.withSources(
+                List.of(), List.of(), List.of(Objects.requireNonNull(work.item().getSourceId())));
     }
 
     @Test
