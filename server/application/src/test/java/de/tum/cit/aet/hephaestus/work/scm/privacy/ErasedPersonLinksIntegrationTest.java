@@ -179,7 +179,6 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
         repository.setDefaultBranch("main");
         repository.setCreatedAt(CREATED);
         repository.setUpdatedAt(CREATED);
-        repository.setPushedAt(CREATED);
         repository.setOrganization(organization);
         repository.setProviderId(Objects.requireNonNull(gitHub.getId()));
         repository = repositories.save(repository);

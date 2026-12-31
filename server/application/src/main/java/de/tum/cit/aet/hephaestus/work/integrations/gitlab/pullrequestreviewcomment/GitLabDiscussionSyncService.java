@@ -381,7 +381,6 @@ public class GitLabDiscussionSyncService {
                 oldLine,
                 threadSide,
                 headSha,
-                baseSha,
                 outdated,
                 parseTimestamp((String) noteNodes.get(0).get("createdAt")),
                 parseTimestamp(resolvedAt == null ? null : resolvedAt.toString()));

@@ -86,26 +86,6 @@ public class Workspace {
     private String displayName;
 
     /**
-     * The three stored choices of the public activity page. The page is removed, so nothing reads or changes them, and
-     * no migration drops them.
-     */
-    @Column(name = "public_activity_enabled", nullable = false)
-    @Setter(AccessLevel.NONE)
-    @NotNull(message = "Public activity setting is required")
-    @ColumnDefault("false")
-    private Boolean publicActivityEnabled = false;
-
-    @Column(name = "public_activity_search_engines", nullable = false)
-    @Setter(AccessLevel.NONE)
-    @ColumnDefault("false")
-    private boolean publicActivitySearchEngines;
-
-    @Column(name = "public_activity_contributors_without_account", nullable = false)
-    @Setter(AccessLevel.NONE)
-    @ColumnDefault("false")
-    private boolean publicActivityContributorsWithoutAccount;
-
-    /**
      * Current lifecycle state of the workspace.
      *
      * @see WorkspaceStatus for valid states and transitions

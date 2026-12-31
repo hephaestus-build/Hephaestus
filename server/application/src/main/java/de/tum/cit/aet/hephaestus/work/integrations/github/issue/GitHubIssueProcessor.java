@@ -5,7 +5,6 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubMisfiledW
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.dto.GitHubIssueDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.dto.GitHubIssueTypeDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issuetype.GitHubIssueTypeSyncService;
-import de.tum.cit.aet.hephaestus.work.integrations.github.label.dto.GitHubLabelDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.github.user.GitHubUserProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.deleteditem.DeletedItemKind;
@@ -16,7 +15,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueWriter;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issuetype.IssueType;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
-import de.tum.cit.aet.hephaestus.work.scm.domain.label.Label;
 import de.tum.cit.aet.hephaestus.work.scm.domain.label.LabelRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.milestone.Milestone;
 import de.tum.cit.aet.hephaestus.work.scm.domain.milestone.MilestoneRepository;
@@ -361,10 +359,6 @@ public class GitHubIssueProcessor extends BaseGitHubProcessor {
             if (issueType != null) {
                 issue.setIssueType(issueType);
                 issue = issueRepository.save(issue);
-                eventPublisher.publishEvent(new ScmDomainEvent.IssueTyped(
-                        ScmEventPayload.IssueData.from(issue),
-                        ScmEventPayload.IssueTypeData.from(issueType),
-                        EventContext.from(context)));
                 log.debug("Updated issue type: issueId={}, issueTypeName={}", issue.getId(), issueType.getName());
             }
         }
@@ -383,10 +377,6 @@ public class GitHubIssueProcessor extends BaseGitHubProcessor {
         if (previousType != null) {
             issue.setIssueType(null);
             issue = issueRepository.save(issue);
-            eventPublisher.publishEvent(new ScmDomainEvent.IssueUntyped(
-                    ScmEventPayload.IssueData.from(issue),
-                    ScmEventPayload.IssueTypeData.from(previousType),
-                    EventContext.from(context)));
             log.debug("Removed issue type: issueId={}, previousTypeName={}", issue.getId(), previousType.getName());
         }
 
@@ -418,43 +408,6 @@ public class GitHubIssueProcessor extends BaseGitHubProcessor {
                 EventContext.from(context)
                         .withSourceKey(ScmEventIdentity.transition(issue.getId(), "reopened", issueDto.updatedAt()))));
         log.debug("Reopened issue: issueId={}", issue.getId());
-        return issue;
-    }
-
-    @Transactional
-    public @Nullable Issue processLabeled(GitHubIssueDTO issueDto, GitHubLabelDTO labelDto, ProcessingContext context) {
-        Processed processed = processInternal(issueDto, context, true, true);
-        if (processed == null) return null;
-        Issue issue = processed.issue();
-        if (processed.superseded()) return issue;
-        Label label = findOrCreateLabel(
-                labelDto, Objects.requireNonNull(context.repository(), "Issue event requires a repository"));
-        if (label != null) {
-            eventPublisher.publishEvent(new ScmDomainEvent.IssueLabeled(
-                    ScmEventPayload.IssueData.from(issue),
-                    ScmEventPayload.LabelData.from(label),
-                    EventContext.from(context)));
-            log.debug("Labeled issue: issueId={}, labelName={}", issue.getId(), label.getName());
-        }
-        return issue;
-    }
-
-    @Transactional
-    public @Nullable Issue processUnlabeled(
-            GitHubIssueDTO issueDto, GitHubLabelDTO labelDto, ProcessingContext context) {
-        Processed processed = processInternal(issueDto, context, true, true);
-        if (processed == null) return null;
-        Issue issue = processed.issue();
-        if (processed.superseded()) return issue;
-        Label label = findOrCreateLabel(
-                labelDto, Objects.requireNonNull(context.repository(), "Issue event requires a repository"));
-        if (label != null) {
-            eventPublisher.publishEvent(new ScmDomainEvent.IssueUnlabeled(
-                    ScmEventPayload.IssueData.from(issue),
-                    ScmEventPayload.LabelData.from(label),
-                    EventContext.from(context)));
-            log.debug("Unlabeled issue: issueId={}, labelName={}", issue.getId(), label.getName());
-        }
         return issue;
     }
 

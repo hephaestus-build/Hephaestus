@@ -20,8 +20,8 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.sync.backfill.GitHubBa
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
-import de.tum.cit.aet.hephaestus.work.spi.BackfillRestartProvider;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetTestBuilder;
+import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Objects;
@@ -83,7 +83,7 @@ class PullRequestBackfillCountIntegrationTest extends BaseIntegrationTest {
                         Duration.ZERO,
                         Duration.ofMinutes(5),
                         10),
-                mock(BackfillRestartProvider.class),
+                mock(SyncTargetProvider.class),
                 mock(ActivityLedgerRepair.class),
                 repositorySources,
                 mock(),

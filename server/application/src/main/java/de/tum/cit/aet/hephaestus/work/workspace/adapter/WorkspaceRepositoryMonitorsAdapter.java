@@ -4,7 +4,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks.Reposito
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorCommands;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorSources;
-import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadersProvider.PublicProofs;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryReaders.PublicProofs;
 import de.tum.cit.aet.hephaestus.work.spi.WorkspaceRepositoryMonitors;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;

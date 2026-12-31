@@ -27,7 +27,6 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest.GitLabHead
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest.GitLabMergeRequestReadiness;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest.GitLabMergeRequestReadinessReader;
 import de.tum.cit.aet.hephaestus.work.registry.IntegrationManifestRegistry;
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.AuthorAssociation;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue.UnstoredNotes;
@@ -1088,7 +1087,6 @@ class MergeReadinessContentSourceIntegrationTest extends AbstractWorkspaceIntegr
         repository.setDefaultBranch("main");
         repository.setCreatedAt(Instant.now());
         repository.setUpdatedAt(Instant.now());
-        repository.setPushedAt(Instant.now());
         return repositoryRepository.save(repository);
     }
 
@@ -1193,7 +1191,6 @@ class MergeReadinessContentSourceIntegrationTest extends AbstractWorkspaceIntegr
         comment.setAuthor(author);
         comment.setBody(body);
         comment.setHtmlUrl(mr.getHtmlUrl() + "#note_" + comment.getNativeId());
-        comment.setAuthorAssociation(AuthorAssociation.MEMBER);
         comment.setCreatedAt(at);
         return commentRepository.save(comment);
     }

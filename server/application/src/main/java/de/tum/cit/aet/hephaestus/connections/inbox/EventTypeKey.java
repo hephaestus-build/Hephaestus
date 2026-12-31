@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.connections.inbox;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import org.jspecify.annotations.NonNull;
-import org.springframework.modulith.NamedInterface;
 
 /**
  * Two-axis key for the unified {@code ProviderEventHandlerRegistry}.
@@ -11,7 +10,6 @@ import org.springframework.modulith.NamedInterface;
  * (e.g., {@code "repository.issues"}, {@code "organization.repositories"},
  * {@code "installation.created"} for GitHub). One key → at most one handler.
  */
-@NamedInterface(name = "inbox", propagate = false)
 public record EventTypeKey(
         @NonNull IntegrationKind kind, @NonNull String eventType) {
     /** Stable inbox key. Two providers can both handle the same event name. */

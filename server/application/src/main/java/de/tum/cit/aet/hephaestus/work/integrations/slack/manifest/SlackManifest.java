@@ -1,10 +1,8 @@
 package de.tum.cit.aet.hephaestus.work.integrations.slack.manifest;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.Capability;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.work.chat.item.ThreadEvents;
 import de.tum.cit.aet.hephaestus.work.spi.ActivityWord;
-import de.tum.cit.aet.hephaestus.work.spi.Capabilities;
 import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.PlaceKind;
@@ -18,7 +16,6 @@ import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
-/** Per-kind capability declaration for Slack. */
 @Component
 public class SlackManifest implements SourceOperationManifest {
     private final @Nullable ThreadDiscussion discussion;
@@ -61,19 +58,6 @@ public class SlackManifest implements SourceOperationManifest {
                         "REPLIED", ThreadEvents.THREAD, "replied", new ItemDescriptor.Words("reply", "replies")));
     }
 
-    @Override
-    public Capabilities capabilities() {
-        return new Capabilities(
-                Set.of(Capability.WEBHOOK_INGEST, Capability.MESSAGING),
-                Map.of(
-                        Capability.TOKEN_REFRESH,
-                        "The Slack app uses a token that does not expire.",
-                        Capability.FEEDBACK_DELIVERY,
-                        "Hephaestus posts no feedback in a thread that it reviewed.",
-                        Capability.INLINE_FEEDBACK,
-                        "A Slack message has no lines to comment on."));
-    }
-
     /**
      * Conversations do get reviewed, but the descriptor lives with the agent module that projects the
      * thread, and the review is triggered by a scheduler reading quiescence, not by any ingested Slack
@@ -81,6 +65,6 @@ public class SlackManifest implements SourceOperationManifest {
      */
     @Override
     public ReviewContribution reviewContribution() {
-        return new ReviewContribution(Set.of(ThreadEvents.THREAD), Map.of(), Map.of());
+        return new ReviewContribution(Set.of(ThreadEvents.THREAD), Set.of(), Map.of());
     }
 }

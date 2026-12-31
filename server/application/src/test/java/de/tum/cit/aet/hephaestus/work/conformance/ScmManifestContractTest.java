@@ -205,8 +205,8 @@ abstract class ScmManifestContractTest extends ItemReadContractTest implements E
         var contribution = manifest().reviewContribution();
         assertThat(contribution.observes()).contains(ScmItemEvents.PULL_REQUEST_REVIEW, ScmItemEvents.REPOSITORY);
         assertThat(contribution.raises())
-                .containsKey(ScmItemEvents.PULL_REQUEST_REVIEW_SUBMITTED)
-                .doesNotContainKey(ScmItemEvents.ISSUE_DELETED);
+                .contains(ScmItemEvents.PULL_REQUEST_REVIEW_SUBMITTED)
+                .doesNotContain(ScmItemEvents.ISSUE_DELETED);
         assertThat(contribution.delivers())
                 .containsEntry(
                         ScmItemEvents.PULL_REQUEST_REVIEW, Set.of(CopyCapability.SUMMARY, CopyCapability.LINE_NOTE));

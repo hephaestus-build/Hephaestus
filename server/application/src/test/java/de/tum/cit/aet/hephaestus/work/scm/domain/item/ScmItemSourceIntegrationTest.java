@@ -535,7 +535,6 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         other.setVisibility(Repository.Visibility.PUBLIC);
         other.setCreatedAt(Instant.now());
         other.setUpdatedAt(Instant.now());
-        other.setPushedAt(Instant.now());
         other = repositories.saveAndFlush(other);
         var otherItem = writer.importRoot(
                 new ItemRegistration(workspaceId, ScmItemEvents.REPOSITORY, other.getId(), null),
@@ -582,9 +581,9 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         issue = issues.saveAndFlush(issue);
         jdbc.update(
                 """
-                INSERT INTO issue_comment(native_id,provider_id,issue_id,body,html_url,author_association,created_at,author_id)
-                VALUES (?,?,?,'second','https://example.test/comment/second','MEMBER',?,?),
-                       (?,?,?,'first','https://example.test/comment/first','MEMBER',?,?)
+                INSERT INTO issue_comment(native_id,provider_id,issue_id,body,html_url,created_at,author_id)
+                VALUES (?,?,?,'second','https://example.test/comment/second',?,?),
+                       (?,?,?,'first','https://example.test/comment/first',?,?)
                 """,
                 ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE),
                 fixture.provider().getId(),
@@ -1070,7 +1069,6 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         if (type == IdentityProviderType.GITHUB) {
             parent.setSubIssuesTotal(2);
             parent.setSubIssuesCompleted(0);
-            parent.setSubIssuesPercentCompleted(0);
             issues.saveAndFlush(parent);
         }
         var holder = importRepository(
@@ -1721,8 +1719,8 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
     private void comment(Fixture fixture, ItemRef pullRef, User author, String body, String createdAt) {
         jdbc.update(
                 """
-                INSERT INTO issue_comment(native_id,provider_id,issue_id,body,html_url,author_association,created_at,author_id)
-                VALUES (?,?,?,?,?,'MEMBER',?,?)
+                INSERT INTO issue_comment(native_id,provider_id,issue_id,body,html_url,created_at,author_id)
+                VALUES (?,?,?,?,?,?,?)
                 """,
                 ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE),
                 fixture.provider().getId(),
@@ -2333,9 +2331,9 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
             label = labels.saveAndFlush(label);
             parent.getLabels().add(label);
             issues.saveAndFlush(parent);
-            publisher.publishEvent(new ScmDomainEvent.IssueLabeled(
+            publisher.publishEvent(new ScmDomainEvent.IssueUpdated(
                     ScmEventPayload.IssueData.from(parent),
-                    ScmEventPayload.LabelData.from(label),
+                    Set.of("relationships"),
                     progressContext(setup.fixture(), type)));
         });
         assertThat(sources.pin(item, null).version()).isNotEqualTo(before);
@@ -2747,8 +2745,8 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         pull = pulls.saveAndFlush(pull);
         jdbc.update(
                 """
-                INSERT INTO issue_comment(native_id,provider_id,issue_id,body,html_url,author_association,created_at,author_id)
-                VALUES (?,?,?,'A general remark','https://example.test/comment/general','MEMBER',?,?)
+                INSERT INTO issue_comment(native_id,provider_id,issue_id,body,html_url,created_at,author_id)
+                VALUES (?,?,?,'A general remark','https://example.test/comment/general',?,?)
                 """,
                 ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE),
                 fixture.provider().getId(),
@@ -2810,8 +2808,8 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
             // A remark arrives after the capture: the practice must not start on what it no longer shows.
             jdbc.update(
                     """
-                    INSERT INTO issue_comment(native_id,provider_id,issue_id,body,html_url,author_association,created_at,author_id)
-                    VALUES (?,?,?,'A later remark','https://example.test/comment/later','MEMBER',?,?)
+                    INSERT INTO issue_comment(native_id,provider_id,issue_id,body,html_url,created_at,author_id)
+                    VALUES (?,?,?,'A later remark','https://example.test/comment/later',?,?)
                     """,
                     ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE),
                     fixture.provider().getId(),
@@ -3295,7 +3293,6 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         repository.setHtmlUrl(url + "/" + slug + repositoryPath);
         repository.setDefaultBranch("main");
         repository.setVisibility(Repository.Visibility.PUBLIC);
-        repository.setPushedAt(Instant.now());
         repository.setCreatedAt(Instant.now());
         repository.setUpdatedAt(Instant.now());
         repository = repositories.saveAndFlush(repository);
