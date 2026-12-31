@@ -104,7 +104,7 @@ class ReviewOperations {
         var answer = authority.held(binding.workspace(), binding.run(), locked -> {
             require(binding.equals(locked.binding()), "denied");
             var pin = locked.review().getRuntimePin();
-            require(pin != null, "denied");
+            if (pin == null) throw new IllegalArgumentException("denied");
             return evidence.permits(locked.access(), locked.review().getId(), binding.run(), pin)
                     ? Optional.of(action.apply(locked))
                     : Optional.<T>empty();
