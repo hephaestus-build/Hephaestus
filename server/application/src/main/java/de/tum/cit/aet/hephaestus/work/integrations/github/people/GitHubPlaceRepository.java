@@ -14,6 +14,31 @@ import org.springframework.data.repository.Repository;
  * that the workspace connected, so an id from a request reaches nothing else.
  */
 interface GitHubPlaceRepository extends Repository<User, Long> {
+    interface Reader extends StoredAccount {
+        long getRepositoryId();
+
+        @Nullable
+        String getPermission();
+
+        @Nullable
+        Long getTeamId();
+    }
+
+    @Query(value = """
+        SELECT DISTINCT r.id AS repositoryId, NULLIF(c.permission,'UNKNOWN') AS permission,
+            (SELECT min(t.team_id) FROM github.team_repository t JOIN github.team_member member ON member.team_id=t.team_id
+                WHERE t.repository_id=r.id AND member.user_id=u.id AND t.team_id=ANY(CAST(:teams AS bigint[]))) AS teamId,
+        """ + StoredAccount.COLUMNS + """
+        FROM github.connected_repository m
+        JOIN github.repository r ON r.provider_id=m.provider_id AND r.native_id=m.native_id
+        JOIN github.repository_access a ON a.workspace_id=m.workspace_id AND a.connected_repository_id=m.id AND a.provider_id=m.provider_id
+        JOIN public."user" u ON u.provider_id=a.provider_id AND u.native_id=a.reader_native_id
+        LEFT JOIN github.repository_collaborator c ON c.repository_id=r.id AND c.user_id=u.id
+        WHERE m.workspace_id=:workspaceId AND r.id=ANY(CAST(:repositories AS bigint[]))
+          AND m.unavailable_since IS NULL AND u.type IN ('USER','BOT')
+        """, nativeQuery = true)
+    List<Reader> readers(long workspaceId, Long[] repositories, Long[] teams);
+
     interface Organization {
         long getId();
 

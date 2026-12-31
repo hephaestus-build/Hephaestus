@@ -4,11 +4,13 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
+import de.tum.cit.aet.hephaestus.work.integrations.github.people.GitHubPeopleAnswers.GitHubAccessDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.github.people.GitHubPeopleAnswers.GitHubAccountRoleDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.github.people.GitHubPeopleAnswers.GitHubMemberDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.github.people.GitHubPeopleAnswers.GitHubMembershipDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.github.people.GitHubPeopleAnswers.GitHubMembershipsDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.github.people.GitHubPeopleAnswers.GitHubOrganizationDTO;
+import de.tum.cit.aet.hephaestus.work.integrations.github.people.GitHubPeopleAnswers.GitHubPermissionDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.github.people.GitHubPeopleAnswers.GitHubRepositoryDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.github.people.GitHubPeopleAnswers.GitHubTeamDTO;
 import de.tum.cit.aet.hephaestus.work.people.ToolGroups;
@@ -91,6 +93,25 @@ class GitHubPeople {
                             coverage != null && coverage.complete());
                 })
                 .toList();
+    }
+
+    public CursorPageDTO<GitHubAccessDTO> access(long workspaceId, String id, MemberQuery query) {
+        var view = view(workspaceId).repository(REPOSITORY, id);
+        return groups.members(
+                view,
+                view.one("Repository", id, view.of(REPOSITORY), GitHubPeople::id),
+                query,
+                (person, memberships) -> new GitHubAccessDTO(
+                        person,
+                        memberships.stream()
+                                .map(member -> {
+                                    var team = member.grantedBy();
+                                    return new GitHubPermissionDTO(
+                                            member.person().key(),
+                                            groups.role(view, member),
+                                            team == null ? null : ToolGroups.storedId(team));
+                                })
+                                .toList()));
     }
 
     public CursorPageDTO<GitHubMemberDTO> organizationMembers(long workspaceId, String id, MemberQuery query) {

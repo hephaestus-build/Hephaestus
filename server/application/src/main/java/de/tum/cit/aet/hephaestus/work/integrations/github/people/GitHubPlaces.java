@@ -98,7 +98,28 @@ class GitHubPlaces implements ToolPlaces {
     public List<Membership> members(long workspaceId, Set<String> keys) {
         var organizations = ids(ORGANIZATION, keys);
         var teams = ids(TEAM, keys);
+        var repositories = ids("repository", keys);
+        if (repositories.length > 0) {
+            var readers = new ArrayList<Membership>();
+            for (var row : stored.readers(workspaceId, repositories, teams)) {
+                var team = row.getTeamId();
+                readers.add(new Membership(
+                        key("repository", row.getRepositoryId()),
+                        row,
+                        row.getPermission(),
+                        null,
+                        team == null ? null : key(TEAM, team),
+                        null));
+            }
+            if (organizations.length > 0 || teams.length > 0)
+                readers.addAll(groupMembers(workspaceId, organizations, teams));
+            return readers;
+        }
         if (organizations.length == 0 && teams.length == 0) return List.of();
+        return groupMembers(workspaceId, organizations, teams);
+    }
+
+    private List<Membership> groupMembers(long workspaceId, Long[] organizations, Long[] teams) {
         return stored.members(workspaceId, organizations, teams).stream()
                 .map(row -> new Membership(
                         key(row.getInTeam() ? TEAM : ORGANIZATION, row.getPlaceId()),
