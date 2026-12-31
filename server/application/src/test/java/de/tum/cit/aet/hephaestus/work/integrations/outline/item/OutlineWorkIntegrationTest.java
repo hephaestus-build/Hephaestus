@@ -521,7 +521,7 @@ class OutlineWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         // Without the collection, the reader does not find their own documents in it either.
         jdbc.update(
-                "UPDATE outline_collection SET state='DELETED',visibility_class='UNPROVEN',proof_state='PENDING',"
+                "UPDATE outline.collection SET state='DELETED',visibility_class='UNPROVEN',proof_state='PENDING',"
                         + "proof_reason='AWAITING_READERS' WHERE workspace_id=? AND id=?",
                 workspace.getId(),
                 place.getId());
