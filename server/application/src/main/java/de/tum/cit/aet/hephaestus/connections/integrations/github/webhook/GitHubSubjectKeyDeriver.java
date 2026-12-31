@@ -99,7 +99,7 @@ public class GitHubSubjectKeyDeriver {
         // rename or a transfer the payload carries the new name, which no workspace monitors yet. So this event and
         // the later ones of the repository would reach nobody. The owner stays the same in a rename.
         // A transfer to another owner reaches the workspaces of the new owner only. The next reconcile finds the
-        // repository of the old workspace by RepositoryToMonitor.nativeId.
+        // repository of the old workspace by the native ID of the connected repository.
         if (GitHubEventType.REPOSITORY.getValue().equals(eventSegment)) {
             if (owner.isEmpty()) owner = organization;
             name = "";

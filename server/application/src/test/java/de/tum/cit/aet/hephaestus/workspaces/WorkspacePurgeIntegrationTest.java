@@ -66,6 +66,8 @@ import de.tum.cit.aet.hephaestus.testconfig.WithMentorUser;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.group.Group;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.group.GroupRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectedProjectFixtures;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectedProjectRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.ActiveGitLabStops;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitors;
@@ -76,8 +78,6 @@ import de.tum.cit.aet.hephaestus.work.sync.SyncJobStatus;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobTrigger;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
 import de.tum.cit.aet.hephaestus.work.sync.activity.ConnectionActivityRepository;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspacePurgeBlockedException;
 import java.sql.Timestamp;
 import java.time.Duration;
@@ -169,7 +169,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private RepositoryMonitors repositoryMonitors;
 
     @Autowired
-    private RepositoryToMonitorRepository repositoryToMonitorRepository;
+    private ConnectedProjectRepository connectedProjects;
 
     @Autowired
     private WorkspaceSlugHistoryRepository workspaceSlugHistoryRepository;
@@ -245,13 +245,9 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         Workspace workspace =
                 createGitLabTokenWorkspace(slug, "Purge Test " + slug, slug + "-group", "glpat-purge-" + slug, owner);
 
-        // Add a monitored repository (saved directly — purge reloads workspace with EAGER fetch)
-        RepositoryToMonitor monitor = new RepositoryToMonitor();
-        monitor.setNativeId(1L);
-        monitor.setNameWithOwner(slug + "-group/my-repo");
-        monitor.setWorkspaceId(workspace.getId());
-        WorkspaceTestFixtures.bindMonitor(monitor, WorkspaceTestFixtures.sourceId(workspace.getId()));
-        repositoryToMonitorRepository.save(monitor);
+        // A connected project
+        connectedProjects.save(ConnectedProjectFixtures.connected(
+                workspace.getId(), WorkspaceTestFixtures.sourceId(workspace.getId()), slug + "-group/my-repo", 1L));
 
         // Add slug history entry
         WorkspaceSlugHistory slugHistory = new WorkspaceSlugHistory();
@@ -490,13 +486,12 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
     void shouldLeaveNoFollowedRepositoryWhenAPurgeAndASyncMeet() {
         Workspace syncedFirst = createGitLabWorkspaceWithData("sync-then-purge");
         var purgeWaits = meetings.meet(
-                Tx.stopping(() -> followAsASyncDoes(syncedFirst), "insert into repository_to_monitor"),
+                Tx.stopping(() -> followAsASyncDoes(syncedFirst), "insert into gitlab.connected_project"),
                 Tx.running(() -> workspaceLifecycleService.purgeWorkspace(syncedFirst.getWorkspaceSlug())));
 
         assertThat(purgeWaits.secondWaited()).isTrue();
         assertThat(purgeWaits.first()).isTrue();
-        assertThat(repositoryToMonitorRepository.findByWorkspaceId(syncedFirst.getId()))
-                .isEmpty();
+        assertThat(connectedProjects.findAllByWorkspaceId(syncedFirst.getId())).isEmpty();
 
         Workspace purgedFirst = createGitLabWorkspaceWithData("purge-then-sync");
         var syncWaits = meetings.meet(
@@ -508,8 +503,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         // A sync does not wait for a purge that holds the workspace. It gives up and follows nothing.
         assertThat(syncWaits.secondWaited()).isFalse();
         assertThat(syncWaits.second()).isFalse();
-        assertThat(repositoryToMonitorRepository.findByWorkspaceId(purgedFirst.getId()))
-                .isEmpty();
+        assertThat(connectedProjects.findAllByWorkspaceId(purgedFirst.getId())).isEmpty();
     }
 
     private boolean stopProject(Workspace workspace) {
@@ -771,14 +765,9 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
                     "cleanup-ws", "Cleanup Test", "cleanup-group", "glpat-cleanup-token", owner);
             Long workspaceId = workspace.getId();
 
-            // Add a monitored repository (saved directly — purge reloads workspace with EAGER
-            // fetch)
-            RepositoryToMonitor monitor = new RepositoryToMonitor();
-            monitor.setNativeId(1L);
-            monitor.setNameWithOwner("cleanup-group/repo");
-            monitor.setWorkspaceId(workspace.getId());
-            WorkspaceTestFixtures.bindMonitor(monitor, WorkspaceTestFixtures.sourceId(workspace.getId()));
-            repositoryToMonitorRepository.save(monitor);
+            // A connected project
+            connectedProjects.save(ConnectedProjectFixtures.connected(
+                    workspace.getId(), WorkspaceTestFixtures.sourceId(workspace.getId()), "cleanup-group/repo", 1L));
 
             // Add slug history
             WorkspaceSlugHistory slugHistory = new WorkspaceSlugHistory();
@@ -798,8 +787,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
                             workspaceId.toString()))
                     .containsExactly("WORKSPACE_PURGED");
 
-            assertThat(repositoryToMonitorRepository.findByWorkspaceId(workspaceId))
-                    .isEmpty();
+            assertThat(connectedProjects.findAllByWorkspaceId(workspaceId)).isEmpty();
             assertThat(workspaceSlugHistoryRepository.findByWorkspaceOrderByChangedAtDesc(purged))
                     .isEmpty();
             assertThat(workspaceMembershipRepository.findByWorkspace_Id(workspaceId))

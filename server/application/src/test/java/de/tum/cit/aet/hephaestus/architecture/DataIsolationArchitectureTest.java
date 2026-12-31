@@ -19,7 +19,7 @@ import com.tngtech.archunit.lang.SimpleConditionEvent;
 import de.tum.cit.aet.hephaestus.architecture.conditions.WorkspaceQueryParameters;
 import de.tum.cit.aet.hephaestus.connections.connection.audit.ConnectionAudit;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.ConnectedRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import jakarta.persistence.EmbeddedId;
 import jakarta.persistence.Entity;
@@ -59,7 +59,8 @@ class DataIsolationArchitectureTest extends HephaestusArchitectureTest {
      */
     private static final Set<String> WORKSPACE_SCOPED_ENTITIES = Set.of(
             // Direct workspace relationship
-            "RepositoryToMonitor", // has Workspace field
+            "ConnectedRepository", // has Workspace field
+            "ConnectedProject", // has Workspace field
             "StoppedRepository", // workspace_id inside the composite @EmbeddedId
             "Membership", // has Workspace field
             // Through repository -> Workspace.organizationId (JOIN)
@@ -586,8 +587,8 @@ class DataIsolationArchitectureTest extends HephaestusArchitectureTest {
         @Query("SELECT a FROM ConnectionAudit a WHERE a.workspaceId = :workspaceId")
         List<ConnectionAudit> readBoxed(@Param("workspaceId") Long wsId);
 
-        @Query("SELECT m FROM RepositoryToMonitor m WHERE m.workspace = :workspace")
-        List<RepositoryToMonitor> readObject(Workspace workspace);
+        @Query("SELECT m FROM ConnectedRepository m WHERE m.workspace = :workspace")
+        List<ConnectedRepository> readObject(Workspace workspace);
 
         default List<ConnectionAudit> readDefault(long workspaceId) {
             return findByWorkspaceIdAndConnectionId(workspaceId, 1L);
