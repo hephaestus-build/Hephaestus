@@ -206,6 +206,7 @@
   "work.reason.duplicate-problem-key": "Zwei Probleme haben dieselbe Kennung.",
   "work.reason.duty-quote-unverified": "Die zitierte Anforderung stimmt nicht mit den Kriterien der Praktik überein.",
   "work.reason.empty-after-sanitize": "Nach dem Entfernen unsicherer Inhalte blieb kein Text übrig.",
+  "work.reason.emergency-stop": "Ein Notstopp hat die Prüfung beendet.",
   "work.reason.engine-changed": "Hephaestus wurde aktualisiert, bevor die Prüfung fertig war.",
   "work.reason.evidence-not-read": "Das Review hat eine Quelle nicht gelesen, die diese Praktik braucht.",
   "work.reason.evidence-not-permitted": "Die Berechtigungen für die Quelle lassen dieses Feedback nicht zu.",

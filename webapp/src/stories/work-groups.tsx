@@ -93,7 +93,7 @@ export const statusGroups = groupsOfCounts(
 );
 export const weekGroups = groupsOfCounts({ groups: byWeek }, { by: "week", listLink });
 
-/** The reader first, then the others by their latest work. A group of several types has no number. */
+/** The reader first, then the others by their latest work. A person has no number. */
 export const personGroups = groupsOfCounts(
 	{
 		groups: [

@@ -8,7 +8,6 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.actions.action.ActionTestSupport.StoredKind;
 import de.tum.cit.aet.hephaestus.actions.declared.ActionDeclaration;
@@ -84,9 +83,6 @@ class RestoreReconcileTest extends BaseIntegrationTest {
 
     @Autowired
     private AgentActionRepository repository;
-
-    @Autowired
-    private AccountRepository accounts;
 
     @Autowired
     private AgentActions actions;
