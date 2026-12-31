@@ -1,6 +1,6 @@
 import { addDays, addHours, differenceInCalendarDays } from "date-fns";
 
-import type { GetActivityBySourceData } from "@/api/types.gen";
+import type { GetOwnActivityBySourceData } from "@/api/types.gen";
 import type { FilterOption } from "@/components/patterns/results/FilterToggle";
 import {
 	dayAfterInstant,
@@ -77,7 +77,7 @@ export function periodSearch(period: ActivityPeriod): {
 		: { range: undefined, from: toDayParam(period.from), to: toDayParam(period.to) };
 }
 
-type PeriodQuery = Pick<NonNullable<GetActivityBySourceData["query"]>, "range" | "from" | "to">;
+type PeriodQuery = Pick<NonNullable<GetOwnActivityBySourceData["query"]>, "range" | "from" | "to">;
 
 /**
  * The period as the server reads it. A preset is the server's, so it ends whenever the server reads
