@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.work.integrations.gitlab;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.discussion.Note;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.discussion.NoteRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssue;
@@ -46,7 +45,6 @@ class GitLabStoredWork implements ToolStoredWork, ToolStoredRepositories {
     private final NoteRepository notes;
     private final ProjectRepository projects;
     private final ConnectedProjectRepository connected;
-    private final IdentityProviderLookup providers;
 
     @Override
     public Optional<StoredRevision> revision(long id) {
