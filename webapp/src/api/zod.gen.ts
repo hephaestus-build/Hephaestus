@@ -392,6 +392,21 @@ export const zAvailableCollections = z.object({
 });
 
 /**
+ * A repository that an admin can include
+ */
+export const zAvailableRepository = z.object({
+	name: z.string(),
+	nativeId: z.string(),
+});
+
+/**
+ * The repository with the full name of the search, if the connection can read it and does not include it
+ */
+export const zAvailableRepositories = z.object({
+	repositories: z.array(zAvailableRepository),
+});
+
+/**
  * Connection-level backfill rollup
  */
 export const zBackfillSummary = z.object({
@@ -1816,6 +1831,40 @@ export const zGitHubRepository = z.object({
 	url: z.string().optional(),
 });
 
+export const zGitHubRepositoryAction = z.enum(["act", "end"]);
+
+export const zGitHubRepositoryReading = z.enum([
+	"importing",
+	"reading",
+	"archived",
+	"failed",
+	"not_found",
+]);
+
+/**
+ * A repository that a GitHub connection includes
+ */
+export const zConnectionRepository = z.object({
+	acting: z.boolean(),
+	alsoReadBy: z.array(z.int()),
+	can: z.array(zGitHubRepositoryAction),
+	name: z.string(),
+	nativeId: z.string(),
+	reason: z.string().optional(),
+	repositoryId: z.string().optional(),
+	state: zGitHubRepositoryReading,
+	updatedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	version: z.string(),
+});
+
+/**
+ * The repositories that a GitHub connection includes
+ */
+export const zConnectionRepositoryList = z.object({
+	chosenInGitHub: z.boolean(),
+	repositories: z.array(zConnectionRepository),
+});
+
 export const zGitHubTeam = z.object({
 	hidden: z.boolean().optional(),
 	id: z.string(),
@@ -2213,6 +2262,22 @@ export const zConnectionProgress = z.object({
 	activeJob: zActiveSync.optional(),
 	included: zIncludedProgress,
 	lastSuccessfulSyncAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+});
+
+/**
+ * One repository of the request, included or refused
+ */
+export const zIncludedRepository = z.object({
+	nativeId: z.string(),
+	refusal: z.string().optional(),
+	repository: zConnectionRepository.optional(),
+});
+
+/**
+ * What happened to each repository of a request to include some, in the order of the request
+ */
+export const zIncludedRepositories = z.object({
+	results: z.array(zIncludedRepository),
 });
 
 export const zInstalledClientKind = z.enum(["BROWSER_EXTENSION", "MCP_CLIENT", "FIGMA_PLUGIN"]);
@@ -3963,8 +4028,6 @@ export const zProblemBaselineState = z.enum(["NEW", "UNCHANGED", "UPDATED", "ABS
  */
 export const zProblemType = z.string();
 
-export const zProcessingStatus = z.enum(["NONE", "PENDING", "DONE", "FAILED"]);
-
 export const zProductFeedbackCleanupManualStep = z.enum(["EDIT_HISTORY", "UNFINISHED"]);
 
 /**
@@ -4610,6 +4673,22 @@ export const zReport = z.object({
 	run: z.uuid(),
 });
 
+/**
+ * What the end of a repository removes and keeps
+ */
+export const zRepositoryEnding = z.object({
+	keeps: z.array(z.string()),
+	removes: z.array(z.string()),
+});
+
+/**
+ * One repository of a GitHub connection, and what its end does
+ */
+export const zConnectionRepositoryDetail = z.object({
+	ending: zRepositoryEnding,
+	repository: zConnectionRepository,
+});
+
 export const zRepositorySelection = z.enum(["ALL", "SELECTED"]);
 
 /**
@@ -4658,6 +4737,21 @@ export const zCreateConnectionRequest = z.discriminatedUnion("kind", [
 	zConnectSlackRequest.extend({ kind: z.literal("SLACK") }),
 	zConnectOutlineRequest.extend({ kind: z.literal("OUTLINE") }),
 ]);
+
+/**
+ * One repository to include. It is refused if its name now names another repository
+ */
+export const zRepositoryToInclude = z.object({
+	name: z.string().min(0).max(200),
+	nativeId: z.string().min(0).max(20),
+});
+
+/**
+ * The repositories to include in what a GitHub connection reads
+ */
+export const zIncludeRepositoriesRequest = z.object({
+	repositories: z.array(zRepositoryToInclude).min(1).max(20),
+});
 
 export const zResearchConsent = z.object({
 	granted: z.boolean(),
@@ -5101,21 +5195,6 @@ export const zReviewJobStatus = z.enum([
 	"CANCELLED",
 ]);
 
-export const zReviewJob = z.object({
-	attempt: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
-	availableAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	completedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
-	errorMessage: z.string().nullable(),
-	id: z.uuid(),
-	processingStatus: zProcessingStatus,
-	startedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
-	status: zReviewJobStatus,
-	traceId: z.string(),
-});
-
 /**
  * Extensible enum: a client accepts a value that the examples do not name.
  */
@@ -5355,11 +5434,6 @@ export const zReviewPractice = z.object({
 	reason: z.string().nullable(),
 	results: zReviewResultCounts.nullable(),
 	status: zReviewPracticeStage,
-});
-
-export const zReviewRuntime = z.object({
-	firstStartedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
-	jobs: z.array(zReviewJob),
 });
 
 export const zReviewScheduleInput = z.object({
@@ -6763,20 +6837,23 @@ export const zTrendSupport = z.object({
 });
 
 /**
- * Where a trial's candidate cites the work, and the quoted text: text from the reviewed work.
+ * Where a trial's candidate cites the work, and the quoted text: text from the reviewed work. A quote has no lines
+ * when the file does not hold it on the side that the quote names, such as a removed line.
  */
 export const zTrialCitation = z.object({
 	endLine: z
 		.int()
 		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
+		.optional(),
 	path: z.string(),
 	quote: z.string(),
 	source: z.string(),
 	startLine: z
 		.int()
 		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
+		.optional(),
 });
 
 export const zTrialProblem = z.object({
@@ -6913,6 +6990,13 @@ export const zUpdateConnectionCollectionRequest = z.object({
  */
 export const zUpdateConnectionMembersRequest = z.object({
 	enabled: z.boolean(),
+});
+
+/**
+ * Makes this connection the one that reviews and writes in the repository
+ */
+export const zUpdateConnectionRepositoryRequest = z.object({
+	acting: z.boolean(),
 });
 
 /**
@@ -8451,6 +8535,7 @@ export const zReviewDetail = z.object({
 	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	feedback: zReviewFeedbackCounts,
 	feedbackAfterReview: zFeedbackAfterReview.nullable(),
+	firstStartedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
 	id: z.uuid(),
 	item: zItemRef,
 	itemVersion: z.string().nullable(),
@@ -8459,7 +8544,6 @@ export const zReviewDetail = z.object({
 		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
 		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
 	kind: zReviewKind,
-	linkedIssueNotes: z.array(z.string()),
 	live: zReviewLive,
 	model: z.string().nullable(),
 	orderedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
@@ -8470,7 +8554,6 @@ export const zReviewDetail = z.object({
 	requestedBy: zAccountRef.nullable(),
 	results: zReviewResultCounts.nullable(),
 	runs: z.array(zRunSummary),
-	runtime: zReviewRuntime.nullable(),
 	sealedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
 	startedBy: zItemEvent.nullable(),
 	status: zReviewStatus,
@@ -8892,7 +8975,6 @@ export const zReviewTraceContent = z.object({
 	origin: zReviewOrigin,
 	practices: z.array(zReviewPractice),
 	results: zReviewTraceResults,
-	runtime: zReviewRuntime.nullable(),
 	startedBy: zItemEvent.nullable(),
 	stopReason: zReviewStopReason.nullable(),
 	usage: zReviewUsage.nullable(),

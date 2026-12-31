@@ -124,8 +124,8 @@ class ActivityLedgerReconcilerIntegrationTest extends BaseIntegrationTest {
                 .saveAndFlush(new IdentityProvider(type, "https://" + unique + ".example.com"))
                 .getId());
         repositoryId = Objects.requireNonNull(jdbc.queryForObject("""
-            INSERT INTO repository(native_id,provider_id,name,name_with_owner,is_private,is_archived,is_disabled,html_url,pushed_at,visibility)
-            VALUES (1,?,'repo',?,false,false,false,'https://example.com/repo',now(),'PUBLIC') RETURNING id
+            INSERT INTO repository(native_id,provider_id,name,name_with_owner,is_private,is_archived,is_disabled,html_url,visibility)
+            VALUES (1,?,'repo',?,false,false,false,'https://example.com/repo','PUBLIC') RETURNING id
             """, Long.class, providerId, "repair/" + unique));
         monitorId = Objects.requireNonNull(jdbc.queryForObject(
                 """
@@ -716,8 +716,8 @@ class ActivityLedgerReconcilerIntegrationTest extends BaseIntegrationTest {
                 """, Long.class, providerId, last, authorId, Timestamp.from(at)));
         long otherRepository = Objects.requireNonNull(
                 jdbc.queryForObject("""
-            INSERT INTO repository(native_id,provider_id,name,name_with_owner,is_private,is_archived,is_disabled,html_url,pushed_at,visibility)
-            VALUES (2,?,'other',?,false,false,false,'https://example.com/other',now(),'PUBLIC') RETURNING id
+            INSERT INTO repository(native_id,provider_id,name,name_with_owner,is_private,is_archived,is_disabled,html_url,visibility)
+            VALUES (2,?,'other',?,false,false,false,'https://example.com/other','PUBLIC') RETURNING id
             """, Long.class, providerId, "repair/other-" + UUID.randomUUID()));
         long elsewhere = Objects.requireNonNull(jdbc.queryForObject(
                 "UPDATE issue SET repository_id=? WHERE repository_id=? AND number=? RETURNING id",

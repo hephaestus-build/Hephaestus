@@ -5,6 +5,7 @@ import { activityNouns } from "./vocabulary";
 
 export const adapter = {
 	...tool,
+	workPage: "documents",
 	item: async (path, signal) => {
 		const { readDocument } = await import("./items/document/read-document");
 		return readDocument(path, signal);

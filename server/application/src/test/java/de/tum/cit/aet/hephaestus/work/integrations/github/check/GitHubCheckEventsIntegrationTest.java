@@ -128,7 +128,6 @@ class GitHubCheckEventsIntegrationTest extends BaseIntegrationTest {
         repository.setDefaultBranch("main");
         repository.setCreatedAt(Instant.now());
         repository.setUpdatedAt(Instant.now());
-        repository.setPushedAt(Instant.now());
         repository.setOrganization(org);
         repository.setProviderId(Objects.requireNonNull(gitProvider.getId()));
         repository = repositoryRepository.save(repository);
@@ -276,7 +275,6 @@ class GitHubCheckEventsIntegrationTest extends BaseIntegrationTest {
         sameName.setDefaultBranch("main");
         sameName.setCreatedAt(Instant.now());
         sameName.setUpdatedAt(Instant.now());
-        sameName.setPushedAt(Instant.now());
         sameName.setProviderId(Objects.requireNonNull(enterprise.getId()));
         repositoryRepository.save(sameName);
         PullRequest onHead = persistPullRequest(9, CHECKED_SHA);

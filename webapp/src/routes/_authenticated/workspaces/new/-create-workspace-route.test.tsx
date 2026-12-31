@@ -61,6 +61,7 @@ function serveNewWorkspace() {
 		http.get("*/workspaces/design-studio/connections/catalog", () =>
 			HttpResponse.json([offer("GITHUB", "GitHub"), offer("SLACK", "Slack")]),
 		),
+		http.get("*/workspaces/design-studio/connections", () => HttpResponse.json([])),
 		http.get("*/workspaces/design-studio/members/join-link", () => HttpResponse.json({})),
 	);
 	return { created };

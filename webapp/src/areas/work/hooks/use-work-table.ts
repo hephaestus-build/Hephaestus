@@ -43,9 +43,7 @@ export function useWorkTable({
 		groups: groupsOfCounts(counts, { by, listLink }),
 		current: question.period === undefined,
 		cut: counts.moreGroups,
-		incomplete: counts.incomplete.map(
-			(key) => connections.find(({ sourceKey }) => sourceKey === key)?.name ?? key,
-		),
+		incomplete: counts.incomplete,
 		refreshFailure: keepsLastRead(read) ? { error: read.error, ...readRetry(read) } : undefined,
 	}));
 }

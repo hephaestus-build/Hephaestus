@@ -171,7 +171,7 @@ class IntegrationStructuralRulesTest extends HephaestusArchitectureTest {
                         .anyMatch(dependency -> dependency.getTargetClass().isEquivalentTo(TokenCheck.Question.class)))
                 .map(ConnectionFoldersArchTest::providerFolder)
                 .toList();
-        assertThat(DeclaredCapabilitiesTest.shipped(TokenCheck.class).stream()
+        assertThat(ToolImplementationsTest.shipped(TokenCheck.class).stream()
                         .map(check -> check.kind().path()))
                 .as("one check for each tool that connects with a token")
                 .containsExactlyInAnyOrderElementsOf(acceptsTokens);

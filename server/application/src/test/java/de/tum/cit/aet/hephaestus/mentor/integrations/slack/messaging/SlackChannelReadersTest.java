@@ -39,12 +39,14 @@ import de.tum.cit.aet.hephaestus.mentor.integrations.slack.messaging.SlackMessag
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.messaging.SlackMessageService.MemberPage;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.messaging.SlackMessageService.Standing;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -69,6 +71,8 @@ class SlackChannelReadersTest extends BaseUnitTest {
     private final AccountMembershipQuery memberships = mock(AccountMembershipQuery.class);
     private final SlackParticipantConsentGate consent = mock(SlackParticipantConsentGate.class);
     private final SlackMessageService slack = mock(SlackMessageService.class);
+    private final AtomicLong now = new AtomicLong();
+
     private final SlackChannelReaders readers = new SlackChannelReaders(
             teams,
             requests,
@@ -80,7 +84,8 @@ class SlackChannelReadersTest extends BaseUnitTest {
             consent,
             slack,
             TransactionOperations.withoutTransaction(),
-            new SimpleAsyncTaskExecutor());
+            new SimpleAsyncTaskExecutor(),
+            () -> now.get());
 
     private final SettledCandidateRow first = mock(SettledCandidateRow.class);
 
@@ -211,6 +216,23 @@ class SlackChannelReadersTest extends BaseUnitTest {
         channel.setConsentAnnouncementId(EPOCH);
         channel.setIngestAfter(Instant.EPOCH);
         return channel;
+    }
+
+    @Test
+    void shouldAskAgainInARequestThatWaitedLongerThanAnAnswerIsKept() {
+        when(slack.channelAccess(GRANT, "C1")).thenReturn(ChannelAccess.PUBLIC);
+        try {
+            RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(new MockHttpServletRequest()));
+            assertThat(readers.check(7, 9, 8)).isPresent();
+            // Slack closes the channel to the person while the request waits for other work.
+            when(slack.channelAccess(GRANT, "C1")).thenReturn(ChannelAccess.CLOSED);
+            now.addAndGet(Duration.ofSeconds(5).toNanos());
+            assertThat(readers.check(7, 9, 8)).isPresent();
+            now.incrementAndGet();
+            assertThat(readers.check(7, 9, 8)).isEmpty();
+        } finally {
+            RequestContextHolder.resetRequestAttributes();
+        }
     }
 
     @Test

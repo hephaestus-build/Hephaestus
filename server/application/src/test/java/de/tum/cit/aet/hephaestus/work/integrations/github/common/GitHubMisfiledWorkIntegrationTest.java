@@ -167,7 +167,6 @@ class GitHubMisfiledWorkIntegrationTest extends BaseIntegrationTest {
                 "https://github.com/" + current.getNameWithOwner() + "/issues/44#issuecomment-1",
                 "A comment",
                 null,
-                "OWNER",
                 Instant.parse("2026-10-02T09:00:00Z"),
                 Instant.parse("2026-10-02T09:00:00Z"));
 
@@ -197,7 +196,6 @@ class GitHubMisfiledWorkIntegrationTest extends BaseIntegrationTest {
                 null,
                 null,
                 null,
-                "OWNER",
                 1,
                 1,
                 null,
@@ -265,7 +263,6 @@ class GitHubMisfiledWorkIntegrationTest extends BaseIntegrationTest {
         repository.setHtmlUrl("https://github.com/" + nameWithOwner);
         repository.setDefaultBranch("main");
         repository.setVisibility(Repository.Visibility.PUBLIC);
-        repository.setPushedAt(Instant.now());
         repository.setCreatedAt(Instant.now());
         repository.setUpdatedAt(Instant.now());
         repository = repositories.saveAndFlush(repository);

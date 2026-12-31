@@ -83,7 +83,7 @@ describe("parseWorkLevels", () => {
 		["a second item", ["list:stage=review", "item:231", "item:412"], 2],
 		["a place over a person", ["person:maya", "place:atlas"], 1],
 		["a place over a place", ["place:atlas", "place:atlas/api"], 1],
-		["a third context", ["place:atlas", "person:maya", "activity:reviews"], 2],
+		["a third context", ["place:atlas", "person:maya", "list:type=github.issue"], 2],
 		["a context over an item", ["item:231", "person:maya"], 1],
 	])("stops at %s", (_name, raw, kept) => {
 		expect(parseWorkLevels(raw, WORK_LEVEL_KINDS)).toHaveLength(kept);

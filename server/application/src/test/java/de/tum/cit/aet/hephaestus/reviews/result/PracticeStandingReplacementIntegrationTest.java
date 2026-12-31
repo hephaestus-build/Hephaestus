@@ -19,7 +19,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.PracticeStanding;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.StandingBasis;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.AuthorAssociation;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueComment;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueCommentRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
@@ -187,7 +186,6 @@ class PracticeStandingReplacementIntegrationTest extends AbstractResultAdmission
         comment.setProviderId(Objects.requireNonNull(provider.getId()));
         comment.setBody("An owned contribution.");
         comment.setHtmlUrl(pull.getHtmlUrl() + "#issuecomment-1");
-        comment.setAuthorAssociation(AuthorAssociation.MEMBER);
         comment.setAuthor(nativeUser);
         comment.setIssue(pull);
         comment.setCreatedAt(Instant.now());

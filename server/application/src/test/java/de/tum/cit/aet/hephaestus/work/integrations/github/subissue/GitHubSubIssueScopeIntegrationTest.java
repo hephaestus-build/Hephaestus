@@ -37,9 +37,9 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.work.spi.FoundBy;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
-import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.work.spi.WorkspaceSyncStates;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
+import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
@@ -384,7 +384,7 @@ class GitHubSubIssueScopeIntegrationTest extends BaseIntegrationTest {
                 "stateReason":null,"url":"https://github.com/%s/issues/7","locked":false,
                 "createdAt":"2026-10-01T00:00:00Z","updatedAt":"2026-10-01T00:00:00Z",
                 "closedAt":null,"parent":null,
-                "subIssuesSummary":{"total":%d,"completed":0,"percentCompleted":0}}]}}}}
+                "subIssuesSummary":{"total":%d,"completed":0}}]}}}}
                 """.formatted(repositoryId, nativeId, nativeId, path, total);
     }
 }

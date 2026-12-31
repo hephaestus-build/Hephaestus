@@ -29,7 +29,6 @@ import type {
 } from "@/api/types.gen";
 import { eventLabel } from "@/areas/practices/admin/practice-editor/review-events";
 import { FeedbackLevel } from "@/areas/reviews/admin/practice-reviews/FeedbackLevel";
-import { REVIEWABLE_ON_DEMAND } from "@/areas/reviews/admin/practice-reviews/job-utils";
 import {
 	PracticeLevel,
 	type PracticeLevelProps,
@@ -42,6 +41,7 @@ import {
 	PRACTICE_REVIEW_LEVEL_LABELS,
 	type PracticeReviewLevel,
 } from "@/areas/reviews/admin/practice-reviews/review-levels";
+import { REVIEWABLE_ON_DEMAND } from "@/areas/reviews/admin/practice-reviews/review-runs";
 import { ACTIVE_REVIEW_POLL_MS } from "@/areas/reviews/admin/practice-reviews/review-search";
 import type { TraceNode } from "@/areas/reviews/admin/practice-reviews/review-trace";
 import { ReviewLevel } from "@/areas/reviews/admin/practice-reviews/ReviewLevel";

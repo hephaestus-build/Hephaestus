@@ -25,13 +25,13 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-class SharedRepositories {
+public class SharedRepositories {
     /**
      * @param actingConnectionId the connection that Hephaestus uses for reviews and for what it writes
      * @param chosen whether an admin chose that connection; otherwise it is the one that was connected first
      * @param connectionIds the active connections that reach the repository, oldest first
      */
-    record SharedRepository(
+    public record SharedRepository(
             long repositoryId,
             String nameWithOwner,
             long actingConnectionId,

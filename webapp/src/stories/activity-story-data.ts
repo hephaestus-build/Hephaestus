@@ -281,11 +281,6 @@ export const mergedPullRequest = pullRequest(
 /** A title as long as a real one gets when someone pastes a stack trace into it. */
 export const LONG_TITLE = `Reconcile GitLab approvals with reviews after a force push rewrites the merge request's history, keep the earliest approval when the same reviewer approves twice, ${"and keep counting every comment on code that survives the rewrite ".repeat(3).trim()}, without double counting the ones the provider re-sends on the next sync`;
 
-export const longTitlePullRequest = pullRequest(112, 2325, LONG_TITLE, {
-	author: bob,
-	reviewers: [reviewer(ada, "REQUESTED")],
-});
-
 /**
  * Ada's teams as the server names them: each team's own name, as its provider shows it, with no
  * parent team or organization before it.
@@ -348,42 +343,6 @@ export const OPEN_WORK: OpenWork = {
 		draftPullRequest,
 	]),
 	issues: list([assignedIssue, secondAssignedIssue]),
-};
-
-export const NOTHING_OPEN: OpenWork = {
-	viewerId: ada.id,
-	reviewRequests: list([]),
-	teamReviewRequests: list([]),
-	pullRequests: list([]),
-	issues: list([]),
-};
-
-/** Nothing asks anything of Ada: her pull requests wait on reviewers, the one request is covered. */
-export const ONLY_WAITING: OpenWork = {
-	viewerId: ada.id,
-	reviewRequests: list([coveredByApproval]),
-	teamReviewRequests: list([]),
-	pullRequests: list([waitingPullRequest, draftPullRequest]),
-	issues: list([]),
-};
-
-/** More review requests than the server lists at once. */
-export const MANY_REVIEW_REQUESTS: OpenWork = {
-	...NOTHING_OPEN,
-	reviewRequests: list(
-		Array.from({ length: 8 }, (_, index) =>
-			pullRequest(
-				200 + index,
-				2400 + index,
-				`Follow-up ${index + 1}: tidy the activity read model`,
-				{
-					author: bob,
-					reviewers: [reviewer(ada, "REQUESTED")],
-				},
-			),
-		),
-		true,
-	),
 };
 
 // -- GitLab ----------------------------------------------------------------------------------------
@@ -457,14 +416,6 @@ export const gitLabMergeRequest = onGitLab(
 		reviewers: [reviewer(ada, "REQUESTED"), reviewer(chen, "APPROVED")],
 	}),
 );
-
-export const GITLAB_OPEN_WORK: OpenWork = {
-	viewerId: ada.id,
-	reviewRequests: list(OPEN_WORK.reviewRequests.content.map(onGitLab)),
-	teamReviewRequests: list([]),
-	pullRequests: list(OPEN_WORK.pullRequests.content.map(onGitLab)),
-	issues: list(OPEN_WORK.issues.content.map(onGitLab)),
-};
 
 // -- Repositories and teams ----------------------------------------------------------------------
 
@@ -725,13 +676,6 @@ export const SPARSE_OVERVIEW: ActivityOverview = (() => {
 })();
 
 export const OVERVIEW = overviewOf(TALLY, DEFAULT_ACTIVITY_PRESET);
-export const GITLAB_OVERVIEW = {
-	...OVERVIEW,
-	repositories: repositoriesOf(TALLY, [
-		{ id: pipelinesProject.id, key: "aet/pipelines", reference: pipelinesProject.reference },
-	]),
-};
-
 /** The same activity over a month, for a component story that counts weeks one by one. */
 export const MONTH_OVERVIEW = overviewOf(TALLY, "30d");
 
@@ -1111,46 +1055,6 @@ export const WORK_LOG: ActivityWork[] = [
 		[event("ISSUE_OPENED", ada, onDay(4, 40)), event("COMMENTED", ada, onDay(4, 60))],
 	),
 	work(undefined, [event("PULL_REQUEST_CLOSED", ada, onDay(5))], "5f0c"),
-];
-
-/** Merge credit goes to the author. The event does not say who pressed Merge. */
-export const WORKSPACE_WORK_LOG: ActivityWork[] = [
-	work(changesRequestedPullRequest, [
-		...codeComments(chen, onDay(2, 600), 3),
-		event("REVIEW_APPROVED", chen, onDay(2, 610)),
-		...codeComments(bob, minutesBefore(50), 6),
-		event("REVIEW_CHANGES_REQUESTED", bob, RETRY_MOVED),
-	]),
-	work(reviewRequest, [
-		event("PULL_REQUEST_OPENED", bob, daysBefore(3)),
-		event("COMMENTED", bob, onDay(1, 600)),
-		event("COMMENTED", bob, hoursBefore(3)),
-		event("COMMENTED", bob, minutesBefore(70)),
-	]),
-	work(mergedPullRequest, [event("PULL_REQUEST_MERGED", ada, REVIEW_DECISION_MOVED)]),
-	work(assignedIssue, [
-		event("COMMENTED", dana, onDay(5, 840)),
-		event("COMMENTED", chen, RESTORE_DRILL_MOVED),
-	]),
-	work(chensPullRequest, [
-		...codeComments(ada, onDay(5, 600), 10),
-		...codeComments(bob, onDay(5, 660), 10),
-		...codeComments(chen, onDay(5, 720), 4),
-		...codeComments(dana, onDay(5, 780), 10),
-		...codeComments(eli, onDay(4, 600), 3),
-		...codeComments(fay, onDay(4, 660), 3),
-		event("REVIEW_APPROVED", bob, onDay(2, 800)),
-		event("REVIEW_APPROVED", ada, onDay(2, 840)),
-		event("PULL_REQUEST_MERGED", chen, onDay(2, 980)),
-	]),
-];
-
-export const LONG_WORK_LOG: ActivityWork[] = [
-	work(longTitlePullRequest, [
-		...codeComments(ada, hoursBefore(26), 1000),
-		event("REVIEW_COMMENTED", ada, earlierToday(10)),
-	]),
-	...WORK_LOG.slice(1, 3),
 ];
 
 export const GITLAB_WORK_LOG: ActivityWork[] = WORK_LOG.map((item) => ({
