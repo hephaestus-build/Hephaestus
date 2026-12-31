@@ -990,12 +990,16 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         pool.getHikariPoolMXBean().softEvictConnections();
         try {
             for (var read : List.of(
-                    "/items/" + item,
-                    "/items?type=github.pull_request",
-                    "/items?type=github.pull_request&of=activity&from=2026-12-01&to=2026-12-31",
-                    "/counts?type=github.pull_request&by=status",
-                    "/overview?from=2026-12-01&to=2026-12-31"))
-                get(workspace, read)
+                    "/work/items/" + item,
+                    "/work/items?type=github.pull_request",
+                    "/work/items?type=github.pull_request&of=activity&from=2026-12-01&to=2026-12-31",
+                    "/work/counts?type=github.pull_request&by=status",
+                    "/work/overview?from=2026-12-01&to=2026-12-31",
+                    "/tools"))
+                http.get()
+                        .uri("/workspaces/{workspaceSlug}" + read, workspace.getWorkspaceSlug())
+                        .headers(TestAuthUtils.withCurrentUser())
+                        .exchange()
                         .expectStatus()
                         .value(status -> assertThat(status).as(read).isEqualTo(200))
                         .expectBody(Void.class);
