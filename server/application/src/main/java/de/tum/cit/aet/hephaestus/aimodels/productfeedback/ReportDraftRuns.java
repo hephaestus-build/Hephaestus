@@ -151,7 +151,7 @@ public class ReportDraftRuns implements ProductFeedbackDrafts.Queue, TextCallbac
     }
 
     @Override
-    public void ended(String run, String asked, @Nullable String answer, @Nullable String reason) {
+    public void ended(String run, @Nullable String answer, @Nullable String reason) {
         var subject = Subject.fromKey(run);
         String outcome = switch (reason) {
             case null -> "completed";

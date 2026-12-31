@@ -13,6 +13,9 @@ public interface BoardReviewRequesters {
     /** Empty for a review of no board and with no question, and for one that the workspace does not hold. */
     Optional<Requester> requesterOf(long workspaceId, UUID reviewId);
 
+    /** The reviews of a board, the newest first. Empty for an item that is no board. */
+    List<UUID> ofBoard(long workspaceId, long itemId);
+
     /** The board reviews that the account asked for, in every workspace, also one that it left. */
     List<UUID> reviewsOf(long accountId);
 

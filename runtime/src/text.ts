@@ -3,12 +3,11 @@ import { WorkflowError, code } from "./channel.ts";
 import type { Java } from "./contract/boundary.ts";
 import { model } from "./models.ts";
 import type { TextStart } from "./schema.ts";
-import { sha, type Host } from "./transport.ts";
+import type { Host } from "./transport.ts";
 
 type End = Extract<Java["record"]["request"], { kind: "text" }>;
 
 async function ask(host: Host, { run, system, prompt }: TextStart): Promise<End> {
-	const asked = await sha(`${system}\n${prompt}`);
 	try {
 		const reply = await model(host, ["text"], "text", [
 			{ role: "system", content: system },
@@ -17,9 +16,9 @@ async function ask(host: Host, { run, system, prompt }: TextStart): Promise<End>
 		if ("partial" in reply) {
 			throw new WorkflowError("ANSWER_TOO_LONG");
 		}
-		return { run, position: 1, kind: "text", asked, state: "finished", text: reply.answer };
+		return { run, position: 1, kind: "text", state: "finished", text: reply.answer };
 	} catch (error) {
-		return { run, position: 1, kind: "text", asked, state: "failed", reason: code(error) };
+		return { run, position: 1, kind: "text", state: "failed", reason: code(error) };
 	}
 }
 

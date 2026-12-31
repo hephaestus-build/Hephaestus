@@ -943,19 +943,21 @@ An instance that had no review at the upgrade stores no time, and its reviews re
 ### Board review at review end [#board-review-at-seal]
 
 The board rule belongs to the workspace, not to its members.
-When the workspace permits board reviews and the board still exists, the Mentor writes the board feedback after the review ends.
+When the workspace permits board reviews and the board still exists, the work session of the board decides about the feedback after the review ends.
 Otherwise the review keeps its observations, and the board's [feedback record](#one-record-for-each-audience) ends as `SILENT` with the reason.
 
-`BoardFeedbackRuns` writes it with a [text run](./product-feedback.mdx) of the runtime: one model call without tools.
-The end of the review opens the feedback record and starts the run `board-text:<review>:1`.
-The model reads only the observations of this review and of the previous one of the board.
+The end of the review opens the feedback record and gives the news to the work session, in one transaction.
+The results of a board name no person. Thus, the plan of the board has no entry of them.
+The session gets the packet from `BoardFeedbackDoor`: the observations of this review and of the previous one of the board.
 Each practice must still let Hephaestus show its feedback on the work unasked.
-Before each call, and before the text is stored, the person who asked for the review must still permit it.
+The session works for the person who asked for the review, with the AI choice of that person.
+That person must still permit it at each call, and when the text is stored.
 
-The server stores the text only if the board still gives the exact text that the model read, and if the answer passes `BoardFeedbackReply`.
-If not, or if the run fails, a second run starts once. A reached budget or a missing model starts no second run.
+The session writes one text, or decides that nothing is said.
+The server stores the text only if the board still gives the exact packet that the session read, and if the text passes `BoardFeedbackReply`.
+If the packet changed, the session reads it again and decides again.
+A decision to say nothing ends the record as `SILENT` with `LEFT`.
 A record that is still open after one hour ends as `SILENT` with `TIMED_OUT`.
-Each end erases the run from the runtime, and so does the erasure of the review.
 
 ### Feedback of earlier releases
 
