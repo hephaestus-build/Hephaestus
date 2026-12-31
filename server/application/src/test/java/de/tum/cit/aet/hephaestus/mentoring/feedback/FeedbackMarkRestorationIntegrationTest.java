@@ -1381,24 +1381,23 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
         UUID about = card(supportingResult);
         var tx = new TransactionTemplate(transactionManager);
         var event = EventContext.forSync(first, new RepositoryRef(place.id(), place.path(), "main"), type, AT);
-        long parent = github ? 4123L : local;
         var marks = context.getBean(DeletedComments.class);
         tx.executeWithoutResult(status -> {
             if (!github) {
-                marks.mark(place.id(), type, parent + 1, false, List.of(noteRef));
-                marks.mark(place.id(), type, parent, false, List.of(noteRef + "0"));
+                marks.mark(local + 1, List.of(noteRef));
+                marks.mark(local, List.of(noteRef + "0"));
                 return;
             }
-            context.publishEvent(new ScmDomainEvent.ReviewCommentDeleted(23L, parent + 1, ref, event));
-            context.publishEvent(new ScmDomainEvent.ReviewCommentDeleted(23L, parent, ref + "0", event));
-            context.publishEvent(new ScmDomainEvent.ReviewCommentDeleted(23L, parent, null, event));
+            context.publishEvent(new ScmDomainEvent.ReviewCommentDeleted(23L, local + 1, ref, event));
+            context.publishEvent(new ScmDomainEvent.ReviewCommentDeleted(23L, local, ref + "0", event));
+            context.publishEvent(new ScmDomainEvent.ReviewCommentDeleted(23L, local, null, event));
         });
         assertThat(children()).extracting(FeedbackCopy::getSeen).containsOnly("PRESENT");
 
-        var deleted = new ScmDomainEvent.ReviewCommentDeleted(23L, parent, ref, event);
+        var deleted = new ScmDomainEvent.ReviewCommentDeleted(23L, local, ref, event);
         tx.executeWithoutResult(status -> {
             if (github) context.publishEvent(deleted);
-            else marks.mark(place.id(), type, parent, false, List.of(noteRef));
+            else marks.mark(local, List.of(noteRef));
         });
         assertThat(children()).extracting(FeedbackCopy::getSeen).containsExactly("PRESENT", "GONE");
         assertThat(children().getLast().getExternalUrl()).isNull();
@@ -1412,7 +1411,7 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
 
         tx.executeWithoutResult(status -> {
             if (!github) {
-                marks.mark(place.id(), type, parent, false, List.of(summaryRef, noteRef));
+                marks.mark(local, List.of(summaryRef, noteRef));
                 return;
             }
             context.publishEvent(new ScmDomainEvent.CommentDeleted(24L, local, overview, event));

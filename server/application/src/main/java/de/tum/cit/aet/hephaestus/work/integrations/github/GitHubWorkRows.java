@@ -6,13 +6,18 @@ import static java.util.stream.Collectors.groupingBy;
 import static java.util.stream.Collectors.mapping;
 import static java.util.stream.Collectors.toList;
 
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.reviews.result.Standing;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubWork;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequestRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.Reviewer;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ToolWorkHistory;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ToolWorkRows;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.sql.ResultSet;
@@ -32,7 +37,7 @@ import org.springframework.stereotype.Component;
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-class GitHubWorkRows implements ToolWorkRows {
+class GitHubWorkRows implements ToolWorkRows, ToolWorkHistory {
     /** The person {@code a} is not erased. */
     private static final String KNOWN =
             " NOT public.person_identity_erased(a.provider_id,CAST(a.native_id AS text),'') ";
@@ -56,6 +61,11 @@ class GitHubWorkRows implements ToolWorkRows {
     @Override
     public IntegrationKind tool() {
         return IntegrationKind.GITHUB;
+    }
+
+    @Override
+    public ToolWorkHistory happened() {
+        return this;
     }
 
     @Override

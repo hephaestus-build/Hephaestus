@@ -16,19 +16,16 @@ import org.springframework.transaction.annotation.Transactional;
 class GitHubCommentErasure {
     private final CommentErasure copies;
 
-    /** This event names the pull request by the number of GitHub too. */
     @EventListener
     @Transactional(propagation = Propagation.MANDATORY)
     public void deleted(ScmDomainEvent.ReviewCommentDeleted event) {
-        if (event.context().isGitHub())
-            copies.erase(event.context(), event.pullRequestId(), true, event.commentId(), true);
+        if (event.context().isGitHub()) copies.erase(event.pullRequestId(), event.commentId(), true);
     }
 
     @EventListener
     @Transactional(propagation = Propagation.MANDATORY)
     public void deleted(ScmDomainEvent.CommentDeleted event) {
         var parent = event.issueId();
-        if (event.context().isGitHub() && parent != null)
-            copies.erase(event.context(), parent, false, event.commentId(), false);
+        if (event.context().isGitHub() && parent != null) copies.erase(parent, event.commentId(), false);
     }
 }

@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemQueryRepository.Node;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemQueryRepository.Reader;
@@ -14,7 +13,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -27,7 +25,6 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class ScmItemRows {
     private final ScmItemQueryRepository items;
-    private final ScmItemSourceQuery sources;
     private final StoredWorkReader stored;
     private final IdentityProviderLookup providers;
     private final ActiveConnections connections;
@@ -69,14 +66,9 @@ public class ScmItemRows {
         return sourceIds.isEmpty() ? List.of() : items.ofWork(workspaceId, sourceIds.toArray(Long[]::new));
     }
 
-    /**
-     * The items of an issue or a change in each workspace, for something that happened to a comment on it.
-     *
-     * @param nativeWork whether {@code work} is the id that the tool gives a pull request, not the id of its row
-     */
-    public List<Node> commented(long repositoryId, IdentityProviderType provider, long work, boolean nativeWork) {
-        var id = nativeWork ? sources.pullRequest(repositoryId, provider.name(), work) : Optional.of(work);
-        return id.map(items::inEachWorkspace).orElse(List.of());
+    /** The items of an issue or a change in each workspace, for something that happened to a comment on it. */
+    public List<Node> commented(long workId) {
+        return items.inEachWorkspace(workId);
     }
 
     /** Whether the connection of the item is active and reads the server of the item. */

@@ -15,6 +15,11 @@ import org.springframework.data.repository.query.Param;
 public interface PullRequestReviewCommentRepository extends JpaRepository<PullRequestReviewComment, Long> {
     Optional<PullRequestReviewComment> findByNativeIdAndProviderId(Long nativeId, Long providerId);
 
+    @WorkspaceAgnostic("A provider's delete names the shared mirror row by provider and native id")
+    @Query(
+            "SELECT c.pullRequest.id FROM PullRequestReviewComment c WHERE c.nativeId = :nativeId AND c.providerId = :providerId")
+    Optional<Long> findPullRequestId(@Param("nativeId") long nativeId, @Param("providerId") long providerId);
+
     /** Deletes one shared mirror row. The foreign keys clear its optional links from the thread and surviving replies. */
     @WorkspaceAgnostic("A provider's delete removes the shared mirror row that it names by provider and native id")
     @Modifying

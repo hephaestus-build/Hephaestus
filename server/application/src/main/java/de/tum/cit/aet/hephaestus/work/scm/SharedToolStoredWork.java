@@ -32,6 +32,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
 /** The stored work of the tools that share their tables. */
@@ -118,6 +119,11 @@ public class SharedToolStoredWork implements ToolStoredWork, ToolStoredRepositor
     @Override
     public boolean claimForIndex(long repositoryId) {
         return repositories.acquireIndexClaim(repositoryId).isPresent();
+    }
+
+    @Override
+    public List<Reader> claimReaders(StoredRepository repository, @Nullable Long workspaceId) {
+        return List.of();
     }
 
     @Override

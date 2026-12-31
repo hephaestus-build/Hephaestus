@@ -32,8 +32,8 @@ class GitHubCommentErasureTest extends BaseUnitTest {
     private final GitHubCommentErasure listener = new GitHubCommentErasure(new CommentErasure(items, events::add));
 
     @Test
-    void withdrawsEachCopyOfADeletedLineCommentThroughTheNumberOfItsPullRequest() {
-        when(items.commented(2, IdentityProviderType.GITHUB, 4, true)).thenReturn(List.of(held(1, 8), held(3, 9)));
+    void withdrawsEachCopyOfADeletedLineComment() {
+        when(items.commented(4)).thenReturn(List.of(held(1, 8), held(3, 9)));
 
         listener.deleted(new ScmDomainEvent.ReviewCommentDeleted(5L, 4L, "node", from(IdentityProviderType.GITHUB)));
 
@@ -44,8 +44,8 @@ class GitHubCommentErasureTest extends BaseUnitTest {
     }
 
     @Test
-    void withdrawsADeletedCommentThroughOurRowOfItsPullRequest() {
-        when(items.commented(2, IdentityProviderType.GITHUB, 4, false)).thenReturn(List.of(held(1, 8)));
+    void withdrawsTheCopyOfADeletedGeneralComment() {
+        when(items.commented(4)).thenReturn(List.of(held(1, 8)));
 
         listener.deleted(new ScmDomainEvent.CommentDeleted(5L, 4L, "node", from(IdentityProviderType.GITHUB)));
 

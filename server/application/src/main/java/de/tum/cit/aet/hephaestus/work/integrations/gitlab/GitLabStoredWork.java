@@ -108,6 +108,11 @@ class GitLabStoredWork implements ToolStoredWork, ToolStoredRepositories {
     }
 
     @Override
+    public List<Reader> claimReaders(StoredRepository repository, @Nullable Long workspaceId) {
+        return sources.claimReaders(repository.providerId(), repository.nativeId(), repository.path(), workspaceId);
+    }
+
+    @Override
     public boolean monitors(long workspaceId, long connectionId, long repositoryId, boolean available) {
         return available
                 ? connected.existsAvailable(workspaceId, connectionId, repositoryId)

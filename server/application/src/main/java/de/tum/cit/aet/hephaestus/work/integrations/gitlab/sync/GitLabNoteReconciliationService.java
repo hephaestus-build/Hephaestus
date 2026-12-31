@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.work.integrations.gitlab.sync;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabWork;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.discussion.DiscussionRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.discussion.GitLabNoteRemoval;
@@ -197,8 +196,7 @@ public class GitLabNoteReconciliationService {
                     // A project check binds this transaction to one workspace. The same note can have receipts in
                     // several.
                     if (admission.held(read.connection())) {
-                        deletedComments.mark(
-                                repository.getId(), IdentityProviderType.GITLAB, parent.getId(), false, refs);
+                        deletedComments.mark(parent.getId(), refs);
                     }
                 });
             }

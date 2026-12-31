@@ -10,6 +10,7 @@ import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.stereotype.Component;
 
@@ -74,6 +75,11 @@ public class StoredWorkReader {
         if (repositories.stream().noneMatch(tool -> tool.claimForIndex(repositoryId))) {
             throw new ObjectOptimisticLockingFailureException(StoredRepository.class, repositoryId);
         }
+    }
+
+    /** As {@link ToolStoredRepositories#claimReaders}. */
+    public List<ToolStoredRepositories.Reader> claimReaders(StoredRepository repository, @Nullable Long workspaceId) {
+        return all(repositories, tool -> tool.claimReaders(repository, workspaceId));
     }
 
     /** As {@link ToolStoredRepositories#monitors}. */

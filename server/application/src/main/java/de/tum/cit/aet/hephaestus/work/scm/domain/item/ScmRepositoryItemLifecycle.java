@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.work.contract.ScmMirrorErasedEvent;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.events.RepositoryDeletedInToolEvent;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWorkReader;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.ToolStoredRepositories;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
@@ -31,7 +32,6 @@ public class ScmRepositoryItemLifecycle {
     private final StoredWorkReader stored;
     private final ScmRepositoryAccess access;
     private final ScmWorkItemIndex work;
-    private final ScmItemSourceQuery queries;
     private final Clock clock;
 
     /** Removing the repository item alone would leave the work under it, with the words it retained. */
@@ -54,12 +54,10 @@ public class ScmRepositoryItemLifecycle {
         // row.
         var items = new HashSet<>(writer.idsOfNativeSource(
                 event.workspaceId(), ScmItemEvents.REPOSITORY.value(), event.providerId(), event.nativeId()));
-        repositories
-                .findByNativeIdAndProviderId(event.nativeId(), event.providerId())
-                .ifPresent(repository -> items.addAll(writer.idsOfSources(
+        stored.repositoryId(event.providerId(), event.nativeId())
+                .ifPresent(repositoryId -> items.addAll(writer.idsOfSources(
                                 event.workspaceId(),
-                                List.of(new ItemIndexService.Source(
-                                        ScmItemEvents.REPOSITORY.value(), repository.getId())))
+                                List.of(new ItemIndexService.Source(ScmItemEvents.REPOSITORY.value(), repositoryId)))
                         .keySet()));
         items.forEach(itemId -> removeWithWork(event.workspaceId(), itemId, event.connectionId()));
     }
@@ -87,10 +85,9 @@ public class ScmRepositoryItemLifecycle {
     private void stop(long workspaceId, long itemId, long repositoryId, @Nullable Long connectionId) {
         if (connectionId == null) writer.remove(workspaceId, itemId, clock.instant());
         else if (!writer.disconnect(workspaceId, itemId, connectionId, clock.instant())) return;
-        repositories
-                .findById(repositoryId)
+        stored.repository(repositoryId)
                 .ifPresent(repository ->
-                        writer.keepNativeId(workspaceId, itemId, repository.getProviderId(), repository.getNativeId()));
+                        writer.keepNativeId(workspaceId, itemId, repository.providerId(), repository.nativeId()));
     }
 
     /** A disconnected source no longer passes the active monitor lookup. A peer can still use the same mirror. */
@@ -130,9 +127,8 @@ public class ScmRepositoryItemLifecycle {
             stored.claimForIndex(repositoryId);
             var repository = access.require(repositoryId);
             // Empty when a removal committed since the check above. It has already unindexed the repository.
-            if (!queries.claimMonitoringWorkspaces(
-                            repository.providerId(), repository.nativeId(), repository.path(), workspaceId)
-                    .contains(new ScmItemSourceQuery.Import(workspaceId, connectionId))) continue;
+            if (!stored.claimReaders(repository, workspaceId)
+                    .contains(new ToolStoredRepositories.Reader(workspaceId, connectionId))) continue;
             monitored.add(repository);
         }
         var providers = access.providersFor(monitored);
