@@ -28,7 +28,12 @@ BEGIN
                    'type', 'GITLAB', 'serverUrl', 'https://gitlab.com', 'gitlabGroupId', id, 'enabledStreams', '[]'::jsonb)
         FROM generate_series(972801, 972803) AS id;
     END IF;
-    IF to_regclass('public.stopped_repository') IS NOT NULL THEN
+    IF to_regclass('gitlab.stopped_project') IS NOT NULL THEN
+        INSERT INTO gitlab.stopped_project (workspace_id, provider_id, native_id)
+        SELECT stop.workspace_id, p.id, stop.native_id
+        FROM (VALUES (972801, 701), (972801, 702), (972802, 701)) AS stop(workspace_id, native_id)
+        JOIN identity_provider p ON p.type = 'GITLAB' AND p.server_url = 'https://gitlab.com';
+    ELSIF to_regclass('public.stopped_repository') IS NOT NULL THEN
         -- A release that already has the table writes the rows itself.
         INSERT INTO stopped_repository (workspace_id, provider_id, native_id, receipt)
         SELECT stop.workspace_id, p.id, stop.native_id,

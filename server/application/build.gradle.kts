@@ -1104,10 +1104,11 @@ for ((taskName, command) in
                 // item. item_stale holds rows only inside a transaction. Only the database
                 // functions of
                 // the item read them.
+                // tool_row_id_seq gives the ids of new rows of a tool. No entity names it.
                 // GitHub writes pull_request_commit and workspace_team with SQL alone, so they
                 // have no entity. Only an upgrade writes stopped_repository, and native queries
                 // read it.
-                "--exclude-objects=view:workspace_source_provider,view:repository_proof,view:project_proof,view:workspace_standing,view:member_view,view:person_view,view:account_view,view:identity_provider_view,view:standing_link_view,view:thread_actor_receipt,table:shedlock,table:git_repository,table:restore_barrier,table:review_history,table:review_person,table:artifact,table:artifact_dependency,index:uk_review_target_subject,index:uk_review_target_result,table:account_public_activity_hidden_by_default,table:event_publication,table:card_command,table:auth_rate_limit_bucket,table:auth_event_default,table:auth_event_p\\d+,foreignkey:sfk_.*,index:uq_issued_jwt_live_successor,index:uk_mentor_request_review,index:uk_mentor_attempt_team_version,view:item_reader,view:item_actor,view:item_source,view:item_roots,view:item_facts,view:item_people,table:item_connection,table:item_stale,table:channel_member,table:pull_request_commit,table:workspace_team,table:stopped_repository",
+                "--exclude-objects=view:workspace_source_provider,view:repository_proof,view:project_proof,view:workspace_standing,view:member_view,view:person_view,view:account_view,view:identity_provider_view,view:standing_link_view,view:thread_actor_receipt,table:shedlock,table:git_repository,table:restore_barrier,table:review_history,table:review_person,table:artifact,table:artifact_dependency,index:uk_review_target_subject,index:uk_review_target_result,table:account_public_activity_hidden_by_default,table:event_publication,table:card_command,table:auth_rate_limit_bucket,table:auth_event_default,table:auth_event_p\\d+,foreignkey:sfk_.*,index:uq_issued_jwt_live_successor,index:uk_mentor_request_review,index:uk_mentor_attempt_team_version,view:item_reader,view:item_actor,view:item_source,view:item_roots,view:item_facts,view:item_people,table:item_connection,table:item_stale,sequence:tool_row_id_seq,table:channel_member,table:pull_request_commit,table:workspace_team,table:stopped_repository",
             )
         }
     }

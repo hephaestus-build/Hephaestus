@@ -8,7 +8,7 @@ BEGIN
                    (972802, 'https://gitlab.com', 701, NULL, NULL, false)),
         actual AS (
             SELECT s.workspace_id, p.server_url::text, s.native_id, s.receipt, s.connection_id, s.included
-            FROM stopped_repository s JOIN identity_provider p ON p.id = s.provider_id
+            FROM gitlab.stopped_project s JOIN identity_provider p ON p.id = s.provider_id
             WHERE s.workspace_id BETWEEN 972801 AND 972803)
         (SELECT * FROM actual EXCEPT ALL SELECT * FROM expected)
         UNION ALL
