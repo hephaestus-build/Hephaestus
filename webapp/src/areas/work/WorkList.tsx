@@ -164,7 +164,6 @@ function ListRows({
 								<WorkRow
 									item={item}
 									itemLink={link}
-									hideTime
 									reason={item.reason}
 									aside={
 										item.requestedTeams &&

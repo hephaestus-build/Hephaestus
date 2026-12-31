@@ -44,7 +44,6 @@ function rowState({ item, reference }: NativeWorkProps) {
 export function WorkSummary(props: NativeWorkProps) {
 	const { item, reference, link, reason, aside, size } = props;
 
-	const updatedAt = props.hideTime === true ? undefined : item.lastEventAt;
 	const { status, Icon, noun } = rowState(props);
 	const number = reference.nativeLabel;
 	const title = firstNonBlank(reference.title, number) ?? noun;
@@ -88,7 +87,7 @@ export function WorkSummary(props: NativeWorkProps) {
 	);
 	return (
 		<div className={cn(css.base, "@container/work-row")}>
-			<div className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-2 gap-y-1 px-2 py-2.5 @2xl/work-row:grid-cols-[auto_minmax(0,1fr)_auto]">
+			<div className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-2 gap-y-1 px-2 py-2.5">
 				{mark("mt-0.5")}
 				<div className={css.stack}>
 					<div className={css.row}>
@@ -114,13 +113,6 @@ export function WorkSummary(props: NativeWorkProps) {
 					</div>
 					{aside != null && <div className={css.subtle}>{aside}</div>}
 				</div>
-				{updatedAt && (
-					<div className={cn(css.row, css.subtle, "col-start-2 @2xl/work-row:col-start-3")}>
-						<span>
-							updated <Age at={updatedAt} />
-						</span>
-					</div>
-				)}
 			</div>
 		</div>
 	);

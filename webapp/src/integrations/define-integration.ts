@@ -170,8 +170,6 @@ export interface NativeWorkProps extends Pick<ItemLinks, "personLink" | "placeLi
 	size: "reference" | "row";
 	link?: ReactElement;
 	hidePlace?: boolean;
-	/** The list has a separate time column. */
-	hideTime?: boolean;
 	/** The tool draws it as its own state, beside the number. */
 	reason?: WorkReason;
 	aside?: ReactNode;
