@@ -3,7 +3,6 @@
 # item kind ("scm.*") or a provider (GITHUB, GITLAB, SLACK, OUTLINE, FIGMA) in a literal or an identifier.
 # Format: <file under src/main/java> <name> | <reason for a new name>.
 # Use the item kind's descriptor for its traits (ADR 0095). Remove a line with its last use.
-de/tum/cit/aet/hephaestus/reviews/adapter/SuppressedPeople.java OUTLINE | Renamed from EvidenceReceipts. A copied identity names its Outline user by the provider.
 de/tum/cit/aet/hephaestus/accounts/auth/config/AuthSecurityConfig.java GITHUB
 de/tum/cit/aet/hephaestus/accounts/auth/config/AuthSecurityConfig.java OUTLINE
 de/tum/cit/aet/hephaestus/accounts/auth/provider/LoginProvider.java FIGMA | Read the new login type and keep registration disabled until linking is supported.
@@ -85,3 +84,4 @@ de/tum/cit/aet/hephaestus/work/itemevent/ItemEventLedgerProperties.java scm.pull
 de/tum/cit/aet/hephaestus/work/spi/ItemKind.java scm.repository | The kind says which item holds the others, so that no caller compares the name.
 de/tum/cit/aet/hephaestus/workspaces/dto/WorkspaceDTO.java GITHUB
 de/tum/cit/aet/hephaestus/workspaces/dto/WorkspaceDTO.java GITLAB
+de/tum/cit/aet/hephaestus/reviews/adapter/SuppressedPeople.java OUTLINE | Renamed from EvidenceReceipts. A copied identity names its Outline user by the provider.
