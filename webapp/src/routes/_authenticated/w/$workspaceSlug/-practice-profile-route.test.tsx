@@ -1499,7 +1499,6 @@ describe("Get started", () => {
 							connectionId: 8,
 							displayName: "Slack",
 							linked: false,
-							providerType: "SLACK",
 							reference: exampleReference({
 								provider: "SLACK",
 								kind: "tool",

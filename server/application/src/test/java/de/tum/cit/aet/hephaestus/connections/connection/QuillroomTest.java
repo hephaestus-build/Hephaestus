@@ -18,12 +18,11 @@ import de.tum.cit.aet.hephaestus.connections.integrations.TokenCheck;
 import de.tum.cit.aet.hephaestus.connections.integrations.quillroom.QuillroomConnection;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.api.AdmittedWorkService;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.integrations.quillroom.QuillroomWork;
-import de.tum.cit.aet.hephaestus.work.registry.IntegrationFrameworkBootstrap;
 import de.tum.cit.aet.hephaestus.work.registry.IntegrationManifestRegistry;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
-import de.tum.cit.aet.hephaestus.work.registry.ReviewContractValidator;
 import de.tum.cit.aet.hephaestus.work.spi.IntegrationManifest;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSource;
 import java.util.List;
@@ -48,14 +47,14 @@ class QuillroomTest extends BaseUnitTest {
     static class TestAdapters {}
 
     private final ApplicationContextRunner server = new ApplicationContextRunner()
+            .withBean(SyncConnections.class, () -> mock(SyncConnections.class))
+            .withBean(AdmittedWorkService.class, () -> mock(AdmittedWorkService.class))
             .withUserConfiguration(
                     IntegrationCatalog.class,
                     ConnectionStrategies.class,
                     ConnectionRequestConfiguration.class,
                     ConnectionStrategyCheck.class,
-                    IntegrationFrameworkBootstrap.class,
                     IntegrationManifestRegistry.class,
-                    ReviewContractValidator.class,
                     ItemDescriptorRegistry.class,
                     DocumentItemDescriptor.class);
 
@@ -159,16 +158,6 @@ class QuillroomTest extends BaseUnitTest {
     void shouldRejectAnIncompleteAdapter() {
         assertThatThrownBy(() -> new IntegrationCatalog(List.of(QuillroomConnection.quillroomTool()), List.of()))
                 .hasMessageContaining("QUILLROOM has no ConnectionSettingsType");
-        var connections = server.withUserConfiguration(QuillroomConnection.class);
-        connections.run(context -> assertThat(context.getStartupFailure())
-                .hasStackTraceContaining("QUILLROOM has no IntegrationManifest"));
-        server.withUserConfiguration(QuillroomWork.class)
-                .run(context -> assertThat(context.getStartupFailure())
-                        .hasStackTraceContaining("QUILLROOM has no ConnectableTool"));
-        connections
-                .withBean(IntegrationManifest.class, QuillroomWork::quillroomManifest)
-                .run(context ->
-                        assertThat(context.getStartupFailure()).hasStackTraceContaining("Missing event handler"));
     }
 
     @Test

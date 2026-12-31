@@ -80,7 +80,6 @@ public class IssueWriter {
                 null,
                 null,
                 null,
-                null,
                 sameItemOnly,
                 issue.nativeState());
 

@@ -10,8 +10,11 @@ import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
+import java.time.Instant;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -22,11 +25,45 @@ public class QuillroomStore implements ConnectionDataErasure {
     private final Set<ItemRef> selected = new HashSet<>();
     private final Map<ItemRef, PersonIdentity> verified = new HashMap<>();
     private final Map<ItemRef, Document> documents = new HashMap<>();
+    private final Map<ItemRef, Shelved> shelved = new HashMap<>();
 
     public record Document(String title, String body) {
         ItemVersion version() {
             return DocumentEvents.version(title, body, false, null);
         }
+    }
+
+    /**
+     * Where a document stands and who may open it. The tool has no accounts that a person can link.
+     *
+     * @param readers the Hephaestus accounts that the tool lets read it
+     */
+    public record Shelved(String shelf, Instant inked, Set<Long> readers) {
+        public Shelved {
+            readers = Set.copyOf(readers);
+        }
+    }
+
+    record Entry(ItemRef item, Document document, Shelved shelved) {}
+
+    public void shelve(ItemRef item, Document document, Shelved shelf) {
+        select(item);
+        store(item, document);
+        shelved.put(item, shelf);
+    }
+
+    /** What the account may read, newest first. */
+    List<Entry> readable(long workspaceId, long accountId) {
+        return shelved.entrySet().stream()
+                .filter(entry -> entry.getKey().workspaceId() == workspaceId
+                        && selected(entry.getKey())
+                        && entry.getValue().readers().contains(accountId))
+                .map(entry -> new Entry(
+                        entry.getKey(), Objects.requireNonNull(documents.get(entry.getKey())), entry.getValue()))
+                .sorted(Comparator.comparing((Entry entry) -> entry.shelved().inked())
+                        .thenComparingLong(entry -> entry.item().itemId())
+                        .reversed())
+                .toList();
     }
 
     static boolean owns(ItemRef item) {
@@ -100,6 +137,7 @@ public class QuillroomStore implements ConnectionDataErasure {
         selected.removeIf(item -> belongsTo(item, ref));
         verified.keySet().removeIf(item -> belongsTo(item, ref));
         documents.keySet().removeIf(item -> belongsTo(item, ref));
+        shelved.keySet().removeIf(item -> belongsTo(item, ref));
         return ErasureProgress.DONE;
     }
 

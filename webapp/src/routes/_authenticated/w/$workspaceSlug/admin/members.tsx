@@ -5,7 +5,7 @@ import { z } from "zod";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
 import { queryLoadState } from "@/lib/panel-state";
 
-import { getWorkspaceOptions, getAllTeamsOptions } from "@/api/@tanstack/react-query.gen";
+import { getWorkspaceOptions, listGitHubTeamsOptions } from "@/api/@tanstack/react-query.gen";
 import { workspaceMemberRows } from "@/areas/workspaces/admin/members/workspace-members";
 import { WorkspaceMembersPage } from "@/areas/workspaces/admin/members/WorkspaceMembersPage";
 import type { WorkspaceMembersTableView } from "@/areas/workspaces/admin/members/WorkspaceMembersTable";
@@ -53,7 +53,7 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/mem
 		prefetchPageRead(context.queryClient, membersRead(params.workspaceSlug, view));
 		prefetchPageRead(
 			context.queryClient,
-			getAllTeamsOptions({ path: { workspaceSlug: params.workspaceSlug } }),
+			listGitHubTeamsOptions({ path: { workspaceSlug: params.workspaceSlug } }),
 		);
 	},
 	component: AdminMembersContainer,
@@ -115,7 +115,7 @@ function AdminMembersContainer() {
 	});
 	useQueryReadRefusal(membersQueryOptions.queryKey, membersQuery.isError, membersQuery.error);
 	const members = workspaceMemberRows(membersQuery.data?.content ?? []);
-	const teamsQueryOptions = getAllTeamsOptions({
+	const teamsQueryOptions = listGitHubTeamsOptions({
 		path: { workspaceSlug: workspaceSlug ?? "" },
 	});
 	const teamsQuery = useQuery({

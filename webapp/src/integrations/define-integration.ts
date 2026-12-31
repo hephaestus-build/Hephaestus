@@ -2,7 +2,9 @@ import { lazy, type ComponentType, type ReactElement, type ReactNode } from "rea
 import type {
 	GetWorkItemResponse,
 	SourceActivity,
+	SourceOccurrence,
 	WorkItem,
+	WorkItemPage,
 	WorkNoun,
 	VisibleReference,
 	WorkDiscussions,
@@ -97,7 +99,39 @@ export interface Tool {
 	generalSettings?: readonly string[];
 }
 
+/** How a tool draws the content of one item, and what that content says about it. */
+export interface NativeDetail {
+	renderItem?: (parts: ItemParts) => ReactElement;
+	renderPart?: (anchor: string, parts: ItemParts) => ReactElement | undefined;
+	historyDetails?: ReactElement;
+	discussions?: WorkDiscussions;
+	shownCommit?: string;
+	work?: WorkItem;
+}
+
+/** An item as its tool's own read answers it: the part that all tools share, and the tool's content. */
+export interface OwnItem extends WorkItemPage {
+	history: SourceOccurrence[];
+	omitted?: number;
+	detail: (level: 2 | 3) => NativeDetail;
+	partLabel?: (anchor: string) => string | null;
+}
+
+/**
+ * A tool's own read of an item, at the tool's address. The answer holds everything the page shows. The extension loads
+ * this module without the web client, so a tool imports its read only when the page asks.
+ */
+export type OwnItemRead = (
+	path: { workspaceSlug: string; itemId: string },
+	signal: AbortSignal,
+) => Promise<OwnItem>;
+
+/** What the page of one tool under Work lists. A tool without one has the list that all tools share. */
+export type WorkPage = "documents";
+
 export interface LibraryAdapter extends Tool {
+	workPage?: WorkPage;
+	item?: OwnItemRead;
 	partLabel?: (anchor: string, response: GetWorkItemResponse) => string | null;
 	activityMeasures?: readonly ActivityMeasure[];
 	people?: PeopleAdapter;
@@ -122,7 +156,8 @@ export interface NativeActivity {
 export interface ItemLinks {
 	partLink?: (anchor: string) => ReactElement;
 	resultLink?: (id: string) => ReactElement;
-	itemLink?: (id: string) => ReactElement;
+	/** A piece of work by its id, with its type as the tools name it where the row knows it. */
+	itemLink?: (id: string, type?: string) => ReactElement;
 	personLink?: (key: string) => ReactElement;
 	placeLink?: (key: string) => ReactElement;
 }
@@ -165,19 +200,7 @@ export interface NativeSourceProps extends Omit<NativeWorkProps, "item"> {
 export interface Artwork {
 	sourceSummary?: ComponentType<NativeSourceProps>;
 	workSummary?: ComponentType<NativeWorkProps>;
-	workDetail?: (
-		response: GetWorkItemResponse,
-		level: 2 | 3,
-	) =>
-		| {
-				renderItem?: (parts: ItemParts) => ReactElement;
-				renderPart?: (anchor: string, parts: ItemParts) => ReactElement | undefined;
-				historyDetails?: ReactElement;
-				discussions?: WorkDiscussions;
-				shownCommit?: string;
-				work?: WorkItem;
-		  }
-		| undefined;
+	workDetail?: (response: GetWorkItemResponse, level: 2 | 3) => NativeDetail | undefined;
 	discussion?: ComponentType<{
 		discussion: NonNullable<GetWorkItemResponse["discussion"]>;
 		actors?: readonly VisibleReference[];

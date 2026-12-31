@@ -14,10 +14,10 @@ import de.tum.cit.aet.hephaestus.connections.integrations.github.client.GitHubCa
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.credential.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadersProvider;
-import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadersProvider.ReadersRead;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryReaders.ReadersRead;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
+import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -58,7 +58,7 @@ public abstract class AbstractGitHubLiveSyncIntegrationTest extends BaseGitHubLi
     protected RepositoryToMonitorRepository repositoryToMonitorRepository;
 
     @Autowired
-    private RepositoryReadersProvider repositoryReaders;
+    private SyncTargetProvider syncTargetProvider;
 
     @Autowired
     protected IdentityProviderRepository gitProviderRepository;
@@ -201,7 +201,7 @@ public abstract class AbstractGitHubLiveSyncIntegrationTest extends BaseGitHubLi
     }
 
     protected ReadersRead beginRepositoryRead(GitHubTestFixtureService.CreatedRepository repository) {
-        return repositoryReaders
+        return syncTargetProvider
                 .beginRepositoryReads(
                         workspace.getId(), githubProviderId, WorkspaceTestFixtures.sourceId(workspace.getId()))
                 .forRepository(Objects.requireNonNull(repository.databaseId()));

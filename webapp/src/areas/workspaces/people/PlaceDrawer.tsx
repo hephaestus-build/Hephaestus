@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import type { LevelPath } from "@/components/patterns/details/drawer/DetailPath";
 import { LevelHeader } from "@/components/patterns/details/drawer/LevelHeader";
 import { DrawerBody } from "@/components/ui/drawer";
+import { InlineLink } from "@/components/ui/inline-link";
 import { placeLevel } from "@/integrations/levels/level-kinds";
 import { LevelActions } from "@/integrations/levels/LevelActions";
 import { LevelNotAvailable } from "@/integrations/levels/LevelStates";
@@ -13,20 +14,43 @@ import { MembersNotVisible } from "./membership-details";
 
 export function PlaceContents({ place, roster }: { place: PeoplePlace; roster?: ReactNode }) {
 	const definition = place.tool.people?.places.get(place.kind);
-	if (place.membersVisible && roster == null && place.children.length === 0) {
+	const Held = definition?.holds?.icon;
+	if (
+		place.membersVisible &&
+		roster == null &&
+		place.children.length === 0 &&
+		place.holds.length === 0
+	) {
 		return null;
 	}
 	return (
 		<div className="space-y-6">
 			{place.children.length > 0 && (
 				<section className="space-y-2">
-					<h3 className="font-semibold">
-						{definition?.contents?.(place.children) ?? definition?.children ?? place.tool.name}
-					</h3>
+					<h3 className="font-semibold">{definition?.children ?? place.tool.name}</h3>
 					<ul className="grid gap-x-4 gap-y-1 @md/drawer-body:grid-cols-2">
 						{place.children.map((child) => (
 							<li key={child.key} className="min-w-0">
 								<PlaceRow place={child} link={<WorkLevelLink level={placeLevel(child.key)} />} />
+							</li>
+						))}
+					</ul>
+				</section>
+			)}
+			{place.holds.length > 0 && (
+				<section className="space-y-2">
+					<h3 className="font-semibold">{definition?.holds?.title ?? place.tool.name}</h3>
+					<ul className="grid gap-x-4 gap-y-1 @md/drawer-body:grid-cols-2">
+						{place.holds.map((held) => (
+							<li key={held.key} className="flex min-w-0 items-center gap-2">
+								{Held && <Held aria-hidden size={16} className="shrink-0 text-muted-foreground" />}
+								{held.href === undefined ? (
+									<bdi className="min-w-0 wrap-anywhere">{held.name}</bdi>
+								) : (
+									<InlineLink external href={held.href} className="min-w-0 wrap-anywhere">
+										<bdi>{held.name}</bdi>
+									</InlineLink>
+								)}
 							</li>
 						))}
 					</ul>
@@ -46,7 +70,7 @@ export function PlaceContents({ place, roster }: { place: PeoplePlace; roster?: 
 	);
 }
 
-/** Shows the teams, subgroups or channels inside a membership and the people who belong to it. */
+/** Shows the teams or subgroups inside a membership, what it holds, and the people who belong to it. */
 export function PlaceDrawer({
 	setup,
 	place,
@@ -69,7 +93,7 @@ export function PlaceDrawer({
 			<div className="contents" data-agent-hidden>
 				<LevelHeader path={path} nested={nested} current="Membership" />
 				<DrawerBody>
-					<LevelNotAvailable what="place" />
+					<LevelNotAvailable what="membership" />
 				</DrawerBody>
 			</div>
 		);

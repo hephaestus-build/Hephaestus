@@ -1,0 +1,62 @@
+package de.tum.cit.aet.hephaestus.work.workspace;
+
+import de.tum.cit.aet.hephaestus.work.spi.CopyCapability;
+import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor.Words;
+import de.tum.cit.aet.hephaestus.work.spi.ItemVersionScheme;
+import de.tum.cit.aet.hephaestus.work.spi.WorkType;
+import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
+import io.swagger.v3.oas.annotations.media.Schema;
+import java.util.List;
+import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
+
+@Schema(name = "WorkType", description = "One type of work as its tool has it")
+public record WorkTypeDTO(
+        @NonNull
+        @Schema(
+                description = "The type in addresses and filters, with its tool in front",
+                example = "gitlab.merge_request")
+        String key,
+
+        @NonNull @Schema(description = "The stored kind of the item, which tools can share")
+        String kind,
+
+        @NonNull WorkNounDTO name,
+
+        @NonNull
+        @Schema(description = "In the tool's order. An item is in at most one; empty if the type has only activity")
+        List<WorkStatusDTO> statuses,
+
+        @NonNull String group,
+        @NonNull WorkNounDTO part,
+        @NonNull List<WorkEventDTO> events,
+        @NonNull List<AboutRole> roles,
+        @NonNull List<String> peopleRoles,
+        @NonNull List<CopyCapability> onWork) {
+
+    @Schema(name = "WorkStatus")
+    public record WorkStatusDTO(
+            @NonNull String code,
+            @NonNull String label,
+
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "Whether such work is not finished")
+            boolean open,
+
+            @Schema(description = "Which people of the item have the next step; absent if it waits for nobody")
+            WorkType.@Nullable WaitsFor waitsFor) {
+        static WorkStatusDTO from(WorkType.Status status) {
+            return new WorkStatusDTO(status.code(), status.label(), status.open(), status.waitsFor());
+        }
+    }
+
+    public record WorkNounDTO(@NonNull String one, @NonNull String many) {
+        static WorkNounDTO from(Words words) {
+            return new WorkNounDTO(words.one(), words.many());
+        }
+    }
+
+    public record WorkEventDTO(
+            @NonNull String key,
+            @NonNull String label,
+            @NonNull ItemVersionScheme versionScheme) {}
+}

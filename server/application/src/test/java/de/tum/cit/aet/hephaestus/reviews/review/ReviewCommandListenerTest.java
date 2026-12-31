@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewEnded.NotStarted;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequestStatus;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.spi.ActingItems;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
@@ -48,8 +49,21 @@ class ReviewCommandListenerTest extends BaseUnitTest {
     private final ReviewRequestService requests = mock(ReviewRequestService.class);
     private final ReviewEnded ended = mock(ReviewEnded.class);
     private final ReviewRepository reviews = mock(ReviewRepository.class);
+    private final ActingItems acting = mock(ActingItems.class);
     private final ReviewCommandListener listener = new ReviewCommandListener(
-            requests, ended, reviews, new TransactionTemplate(mock(PlatformTransactionManager.class)));
+            requests, ended, reviews, new TransactionTemplate(mock(PlatformTransactionManager.class)), acting);
+
+    /** Two connections deliver one comment. The answer has one key, so both must name one place. */
+    @Test
+    void shouldAnswerOnTheItemOfTheConnectionThatReviews() {
+        when(acting.of(11L, 22L)).thenReturn(Optional.of(23L));
+        when(requests.requestByComment(eq(11L), eq(23L), any(), any(), any()))
+                .thenThrow(new AccessForbiddenException("no"));
+
+        listener.on(EVENT);
+
+        verify(ended).notStarted(eq(11L), eq(23L), any(), eq(NotStarted.NOT_ALLOWED));
+    }
 
     @ParameterizedTest
     @CsvSource({

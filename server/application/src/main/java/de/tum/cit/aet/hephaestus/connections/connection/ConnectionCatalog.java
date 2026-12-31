@@ -5,9 +5,11 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.SummaryRow;
 import de.tum.cit.aet.hephaestus.connections.contract.ConnectedRepositories;
+import de.tum.cit.aet.hephaestus.connections.contract.ConnectionProgress;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
+import de.tum.cit.aet.hephaestus.workspaces.spi.MemberConnections;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -32,53 +34,48 @@ public class ConnectionCatalog {
     private final ConnectionErasures erasures;
     private final ConnectedRepositories repositories;
     private final EndingTokens endingTokens;
+    private final ConnectionProgress progress;
+    private final MemberConnections memberConnections;
 
+    /**
+     * What a workspace can connect. The rows still repeat the connection of each tool, for the pages that do not read
+     * {@link #listForWorkspace} yet.
+     */
     @Transactional(readOnly = true)
     public List<IntegrationCatalogEntryDTO> catalog(long workspaceId) {
         var rows = connectionRepository.findSummaryRows(workspaceId, tools.readableKinds());
         var entries = new ArrayList<IntegrationCatalogEntryDTO>();
         for (var kind : tools.connectableKinds().stream().sorted().toList()) {
             var same = rows.stream().filter(row -> row.kind().equals(kind)).toList();
-            var active = same.stream()
-                    .filter(row -> row.state() != ConnectionState.DISCONNECTED)
-                    .toList();
-            boolean erasing = isErasing(kind.family(), rows);
-            if (kind.family() == IntegrationFamily.SCM) {
-                for (var row : same) entries.add(catalogEntry(workspaceId, kind, row, erasing));
-                if (same.isEmpty() || (connectable.all().contains(kind) && !erasing)) {
-                    entries.add(catalogEntry(workspaceId, kind, null, erasing));
-                }
+            var active = same.stream().filter(ConnectionCatalog::live).toList();
+            if (tools.severalConnections(kind)) {
+                for (var row : same) entries.add(catalogEntry(workspaceId, kind, row, rows));
+                if (same.isEmpty() || connectable.all().contains(kind))
+                    entries.add(catalogEntry(workspaceId, kind, null, rows));
             } else if (!active.isEmpty()) {
-                for (var row : active) entries.add(catalogEntry(workspaceId, kind, row, erasing));
+                for (var row : active) entries.add(catalogEntry(workspaceId, kind, row, rows));
             } else {
-                entries.add(catalogEntry(
-                        workspaceId, kind, same.stream().max(RECONNECT).orElse(null), erasing));
+                // The erasure of one account holds up no other account if each row names its connection.
+                var offered = same.stream()
+                        .filter(row -> !tools.storesDataByConnection(kind) || !erasures.isDue(row.eraseAfter()))
+                        .max(RECONNECT);
+                entries.add(catalogEntry(workspaceId, kind, offered.orElse(null), rows));
             }
         }
         return List.copyOf(entries);
     }
 
-    /**
-     * Whether an ended connection of the family still waits for an erasure that is due. The owners erase by family, so
-     * until then no tool of the family can be connected.
-     */
-    private boolean isErasing(IntegrationFamily family, List<SummaryRow> rows) {
-        var ofFamily =
-                rows.stream().filter(row -> row.kind().family() == family).toList();
-        return ofFamily.stream().noneMatch(row -> row.state() == ConnectionState.ACTIVE)
-                && ofFamily.stream().anyMatch(row -> erasures.isDue(row.eraseAfter()));
-    }
-
     private IntegrationCatalogEntryDTO catalogEntry(
-            long workspaceId, IntegrationKind kind, @Nullable SummaryRow row, boolean erasing) {
+            long workspaceId, IntegrationKind kind, @Nullable SummaryRow row, List<SummaryRow> rows) {
         boolean managed = row != null && row.managedAtProvider();
         boolean tokenEnds = row != null && tokenEnds(row);
-        var noAction = erasing ? IntegrationNoActionReason.ERASING : noActionReason(kind, row);
+        var noAction = noActionReason(kind, row, rows);
         return new IntegrationCatalogEntryDTO(
                 kind,
                 kind.displayName(),
                 tools.scope(kind),
-                noAction == null ? nextAction(kind, row) : IntegrationNextAction.NONE,
+                tools.severalConnections(kind),
+                nextAction(kind, row, noAction),
                 noAction,
                 row == null ? null : row.id(),
                 row == null ? null : row.state(),
@@ -87,14 +84,19 @@ public class ConnectionCatalog {
                 row == null ? null : problem(workspaceId, row.id(), kind, row.problem()),
                 row == null ? null : disconnectEffects(row, tokenEnds),
                 row == null ? null : row.eraseAfter(),
-                row == null
-                        ? null
-                        : EntityTagPrecondition.format(
-                                EndingTokens.disconnectTag(row.lifecycleGeneration(), tokenEnds)),
+                row == null ? null : etag(row, tokenEnds),
                 row == null
                         ? ProviderReference.Origin.of("offer:" + kind.name(), kind, null)
                                 .tool(null, false)
                         : ConnectionSummaryDTO.reference(row.id(), row.config(), row.displayName(), row.state()));
+    }
+
+    private static boolean live(SummaryRow row) {
+        return row.state() != ConnectionState.DISCONNECTED;
+    }
+
+    private static String etag(SummaryRow row, boolean tokenEnds) {
+        return EntityTagPrecondition.format(EndingTokens.disconnectTag(row.lifecycleGeneration(), tokenEnds));
     }
 
     /** Also for a connection that its provider ended: an admin can erase its data before the date. */
@@ -110,7 +112,19 @@ public class ConnectionCatalog {
         return row.state() == ConnectionState.ACTIVE && endingTokens.endsWith(row.id(), row.kind(), row.config());
     }
 
-    private @Nullable IntegrationNoActionReason noActionReason(IntegrationKind kind, @Nullable SummaryRow row) {
+    /** @param rows every connection of the workspace */
+    private @Nullable IntegrationNoActionReason noActionReason(
+            IntegrationKind kind, @Nullable SummaryRow row, List<SummaryRow> rows) {
+        if (row != null && !live(row)) {
+            var same = rows.stream().filter(other -> other.kind().equals(kind)).toList();
+            if (!tools.severalConnections(kind) && same.stream().anyMatch(ConnectionCatalog::live))
+                return IntegrationNoActionReason.OTHER_CONNECTED;
+            // Data that names only the workspace is erased for every account, so its erasure holds up each of them.
+            if (tools.storesDataByConnection(kind)
+                    ? erasures.isDue(row.eraseAfter())
+                    : same.stream().anyMatch(other -> erasures.isDue(other.eraseAfter())))
+                return IntegrationNoActionReason.ERASING;
+        }
         if (row != null && row.state() == ConnectionState.ACTIVE) {
             // Source control still syncs its connection when an admin cannot connect it here any more.
             if (disabled(kind)) return IntegrationNoActionReason.NOT_ENABLED;
@@ -125,30 +139,59 @@ public class ConnectionCatalog {
         return null;
     }
 
-    private static IntegrationNextAction nextAction(IntegrationKind kind, @Nullable SummaryRow row) {
+    private IntegrationNextAction nextAction(
+            IntegrationKind kind, @Nullable SummaryRow row, @Nullable IntegrationNoActionReason noAction) {
+        if (noAction != null) return IntegrationNextAction.NONE;
         if (row != null && row.state() == ConnectionState.ACTIVE) return IntegrationNextAction.SYNC;
-        return row != null && kind.family() == IntegrationFamily.SCM
+        return row != null && tools.severalConnections(kind)
                 ? IntegrationNextAction.RECONNECT
                 : IntegrationNextAction.CONNECT;
     }
 
+    /** Every connection, also an ended one. */
     @Transactional(readOnly = true)
-    public List<ConnectionSummaryDTO> listForWorkspace(long workspaceId) {
-        return connectionRepository.findSummaryRows(workspaceId, tools.readableKinds()).stream()
-                .map(row -> ConnectionSummaryDTO.from(
-                        row, tokenEnds(row), problem(workspaceId, row.id(), row.kind(), row.problem())))
-                .toList();
+    public List<ConnectionDetailDTO> listForWorkspace(long workspaceId) {
+        var rows = connectionRepository.findSummaryRows(workspaceId, tools.readableKinds());
+        return details(workspaceId, rows, rows);
     }
 
     @Transactional(readOnly = true)
     public ConnectionDetailDTO read(long workspaceId, long id) {
-        Connection connection = connectionRepository
-                .findByIdAndWorkspaceId(id, workspaceId)
+        var rows = connectionRepository.findSummaryRows(workspaceId, tools.readableKinds());
+        return details(workspaceId, rows.stream().filter(row -> row.id() == id).toList(), rows).stream()
+                .findFirst()
                 .orElseThrow(() -> new EntityNotFoundException("Connection", id));
-        boolean tokenEnds = connection.getState() == ConnectionState.ACTIVE
-                && endingTokens.endsWith(id, connection.getKind(), connection.getConfig());
-        return ConnectionDetailDTO.from(
-                connection, tokenEnds, problem(workspaceId, id, connection.getKind(), connection.problem()));
+    }
+
+    private List<ConnectionDetailDTO> details(long workspaceId, List<SummaryRow> wanted, List<SummaryRow> rows) {
+        var progressed = progress.of(
+                workspaceId,
+                wanted.stream()
+                        .filter(row -> row.state() == ConnectionState.ACTIVE)
+                        .map(row -> new ConnectionProgress.Source(
+                                row.id(), row.kind().name(), row.config().providerAccountId()))
+                        .toList());
+        var memberConnectionIds = memberConnections.of(workspaceId);
+        return wanted.stream()
+                .map(row -> {
+                    var noAction = noActionReason(row.kind(), row, rows);
+                    boolean tokenEnds = tokenEnds(row);
+                    boolean managed = row.managedAtProvider();
+                    var read = progressed.get(row.id());
+                    return ConnectionDetailDTO.from(
+                            row,
+                            nextAction(row.kind(), row, noAction),
+                            noAction,
+                            !managed && row.credentialPresent(),
+                            problem(workspaceId, row.id(), row.kind(), row.problem()),
+                            disconnectEffects(row, tokenEnds),
+                            etag(row, tokenEnds),
+                            read == null ? null : ConnectionProgressDTO.from(read),
+                            (row.state() == ConnectionState.ACTIVE && row.kind().family() == IntegrationFamily.SCM)
+                                    ? (Boolean) memberConnectionIds.contains(row.id())
+                                    : null);
+                })
+                .toList();
     }
 
     private boolean disabled(IntegrationKind kind) {

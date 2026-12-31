@@ -368,6 +368,7 @@
   "review.refused.cannot-try": "Hephaestus cannot try this practice on this work now.",
   "review.refused.own-ai-choice": "No AI review can start now, because your AI choice does not allow a model that reviews this work. You can change it in your settings, under AI.",
   "review.refused.out-of-review-scope": "This work or this person is outside the workspace’s review scope.",
+  "review.refused.other-connection": "Another connection reviews this repository, and it has not read this work yet. Try again after its next update.",
   "review.refused.bot-work": "Hephaestus does not review work by bots.",
   "review.refused.case-repository-unconfirmed": "Hephaestus could not confirm your access to each repository in this case.",
   "review.refused.case-source-missing": "This version needs a source that is missing from this case. Save a new case and test both versions on it.",

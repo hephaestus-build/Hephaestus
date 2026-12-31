@@ -240,10 +240,11 @@ export const GitLabWork = meta.story({
 			<WorkOptionsContext
 				value={[
 					{
+						key: "gitlab.merge_request",
+						statuses: [],
 						provider: "GITLAB",
 						kind: "scm.pull_request",
 						group: "Code changes",
-						sources: [],
 						events: [],
 						roles: [],
 						peopleRoles: [],

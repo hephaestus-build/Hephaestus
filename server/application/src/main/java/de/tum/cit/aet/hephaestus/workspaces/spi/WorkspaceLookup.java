@@ -22,6 +22,6 @@ public interface WorkspaceLookup {
 
     Optional<SyncedWorkspace> findBySlug(String slug);
 
-    /** The organization workspace that takes membership from this connection. */
-    Optional<Long> findRosterWorkspaceId(long connectionId);
+    /** The workspace that people from this connection can join. */
+    Optional<Long> findMemberWorkspaceId(long connectionId);
 }

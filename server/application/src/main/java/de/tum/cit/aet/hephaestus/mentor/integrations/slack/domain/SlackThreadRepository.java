@@ -5,6 +5,7 @@ import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -365,6 +366,22 @@ public interface SlackThreadRepository extends JpaRepository<SlackThread, Long> 
             value = "SELECT EXISTS(SELECT 1 FROM slack_thread WHERE :accountId=ANY(participant_account_ids))",
             nativeQuery = true)
     boolean containsAccount(@Param("accountId") long accountId);
+
+    @WorkspaceAgnostic("Erasure of a person finds the workspaces of the threads that the person wrote in")
+    @Query(value = """
+        SELECT DISTINCT t.workspace_id FROM slack_thread t WHERE t.id = ANY(CAST(:ids AS bigint[]))
+        """, nativeQuery = true)
+    Set<Long> findWorkspacesOf(@Param("ids") Long[] ids);
+
+    /** The threads that still hold as many messages as were ever stored in them. */
+    @Query(value = """
+        SELECT t.id FROM slack_thread t
+        WHERE t.workspace_id = :workspaceId AND t.id = ANY(CAST(:ids AS bigint[])) AND t.message_count <= (
+            SELECT count(*) FROM slack_message m
+            WHERE m.workspace_id = t.workspace_id AND m.slack_channel_id = t.slack_channel_id
+              AND COALESCE(m.slack_thread_ts, m.slack_ts) = t.slack_thread_ts AND m.deleted_at IS NULL)
+        """, nativeQuery = true)
+    Set<Long> findComplete(@Param("workspaceId") long workspaceId, @Param("ids") Long[] ids);
 
     /** Whether a backfill may have left messages of the thread that started at {@code threadTs} unread. */
     @Query("SELECT COUNT(c) > 0 FROM SlackMonitoredChannel c WHERE c.workspaceId = :workspaceId "

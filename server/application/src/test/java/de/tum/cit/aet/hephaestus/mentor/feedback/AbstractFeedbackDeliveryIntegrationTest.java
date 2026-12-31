@@ -15,7 +15,6 @@ import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.Capability;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
@@ -726,12 +725,6 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
         final Map<UUID, String> references = new HashMap<>();
         final Map<UUID, String> physical = new HashMap<>();
         final Map<UUID, String> markers = new HashMap<>();
-
-        /** One class stands in for both writers here, so it names one of their two actions. */
-        @Override
-        public Capability capability() {
-            return Capability.FEEDBACK_DELIVERY;
-        }
 
         @Override
         public IntegrationKind kind() {

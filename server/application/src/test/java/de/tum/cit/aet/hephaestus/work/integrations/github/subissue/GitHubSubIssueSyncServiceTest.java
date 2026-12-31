@@ -25,7 +25,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
-import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
+import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
 import java.math.BigInteger;
 import java.util.List;
@@ -123,7 +123,6 @@ class GitHubSubIssueSyncServiceTest extends BaseUnitTest {
         GHSubIssuesSummary summary = new GHSubIssuesSummary();
         summary.setTotal(1);
         summary.setCompleted(0);
-        summary.setPercentCompleted(0);
         parentNode.setSubIssuesSummary(summary);
         List<GHIssue> page = List.of(childNode, parentNode);
 
@@ -146,7 +145,6 @@ class GitHubSubIssueSyncServiceTest extends BaseUnitTest {
         GHSubIssuesSummary summary = new GHSubIssuesSummary();
         summary.setTotal(0);
         summary.setCompleted(0);
-        summary.setPercentCompleted(0);
         node.setSubIssuesSummary(summary);
         List<GHIssue> page = List.of(node);
 

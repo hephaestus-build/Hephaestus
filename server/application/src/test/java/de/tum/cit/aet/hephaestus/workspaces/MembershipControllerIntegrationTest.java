@@ -786,7 +786,8 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
     }
 
     private void listByATeam(Workspace workspace, long accountId) {
-        workspaceMembershipRepository.insertIfAbsent(workspace.getId(), accountId, WorkspaceRole.MEMBER.name(), false);
+        workspaceMembershipRepository.insertIfAbsent(
+                workspace.getId(), accountId, WorkspaceRole.MEMBER.name(), false, true);
     }
 
     private static Map<PersonIdentity, String> identityOf(User user) {
@@ -839,7 +840,7 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"missingField", "publicActivitySeen", "onboardingSeenRevision", "workspace.id"})
+    @ValueSource(strings = {"missingField", "onboardingSeenRevision", "workspace.id"})
     @WithAdminUser
     void shouldRejectASortFieldThatTheListDoesNotShow(String field) {
         var owner = persistUser("invalid-sort-owner");
@@ -1371,6 +1372,7 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
 
         User owner = persistUser("sync-owner");
         Workspace workspace = createWorkspace("sync-space", "Sync Space", "syncorg", AccountType.ORG, owner);
+        ProviderSyncs.designate(workspace);
 
         User hiddenUser = persistUser("hidden-user");
         workspaceMembershipService.createMembership(workspace, accountId(hiddenUser), WorkspaceRole.MEMBER);

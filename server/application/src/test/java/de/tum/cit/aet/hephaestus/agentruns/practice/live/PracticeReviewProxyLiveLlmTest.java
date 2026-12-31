@@ -628,7 +628,6 @@ class PracticeReviewProxyLiveLlmTest extends AbstractWorkspaceIntegrationTest {
                     null,
                     null,
                     null,
-                    null,
                     /* sameItemOnly= */ false,
                     "OPEN");
             var issue =

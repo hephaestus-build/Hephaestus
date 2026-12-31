@@ -2,10 +2,7 @@ package de.tum.cit.aet.hephaestus.testconfig;
 
 import static org.mockito.Mockito.RETURNS_DEFAULTS;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.Capability;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelCalls;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelCapabilitiesDTO;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelCapabilityProbe;
@@ -128,15 +125,7 @@ public class SharedTestDoubles {
     @Bean
     @Primary
     SlackMessageService slackMessageService() {
-        var slack = mock(SlackMessageService.class);
-        declareSlackMessaging(slack);
-        return slack;
-    }
-
-    public static void declareSlackMessaging(SlackMessageService slack) {
-        // The server's start matches the bean to Slack's declaration.
-        when(slack.kind()).thenReturn(IntegrationKind.SLACK);
-        when(slack.capability()).thenReturn(Capability.MESSAGING);
+        return mock(SlackMessageService.class);
     }
 
     @Bean

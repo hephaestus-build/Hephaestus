@@ -130,10 +130,10 @@ class ConnectionAnswersIntegrationTest extends BaseIntegrationTest {
         assertThat(teams.findUse(other.getId()).allowed().map(MessageTeam::ref))
                 .contains(new WorkspaceConnectionRef(
                         IntegrationKind.SLACK, other.getId(), "foreign-" + suffix, foreignId));
-        assertThat(activeConnections.findActiveId(mine.getId(), IntegrationKind.SLACK))
-                .contains(active.getId());
-        assertThat(activeConnections.findActiveId(mine.getId(), IntegrationKind.OUTLINE))
-                .isEmpty();
+        assertThat(activeConnections.hasActive(mine.getId(), IntegrationKind.SLACK))
+                .isTrue();
+        assertThat(activeConnections.hasActive(mine.getId(), IntegrationKind.OUTLINE))
+                .isFalse();
         assertThat(session.getStatistics().getEntityCount()).isZero();
 
         mine.suspend();
@@ -157,8 +157,26 @@ class ConnectionAnswersIntegrationTest extends BaseIntegrationTest {
         Objects.requireNonNull(entityManager).clear();
 
         assertThat(stored.findActive(held)).isEmpty();
-        assertThat(activeConnections.findActiveId(workspaceId, IntegrationKind.SLACK))
-                .contains(replacement.getId());
+        assertThat(stored.findActive(replacement.toRef())).isPresent();
+    }
+
+    @Test
+    void shouldSayThatAToolIsConnectedAlsoWhenTheWorkspaceHasTwoOfIt() {
+        String suffix = UUID.randomUUID().toString();
+        long workspaceId = workspaces
+                .saveAndFlush(WorkspaceTestFixtures.activeWorkspace("two-" + suffix))
+                .getId();
+        for (String team : List.of("first-", "second-")) {
+            var connection = new Connection(
+                    workspaceId,
+                    IntegrationKind.OUTLINE,
+                    new OutlineConfig("https://docs.example.test", team + suffix));
+            ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
+            connections.saveAndFlush(connection);
+        }
+
+        assertThat(activeConnections.hasActive(workspaceId, IntegrationKind.OUTLINE))
+                .isTrue();
     }
 
     /** An ended connection stays as history, so an older version can have written its settings. */

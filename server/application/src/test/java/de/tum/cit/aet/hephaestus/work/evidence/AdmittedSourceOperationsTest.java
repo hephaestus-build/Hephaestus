@@ -1,11 +1,11 @@
 package de.tum.cit.aet.hephaestus.work.evidence;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -233,21 +233,17 @@ class AdmittedSourceOperationsTest {
     }
 
     @Test
-    void shouldBindMentorReadsToTheAskingMemberAndRefuseAReviewGrant() {
+    void shouldBindAReadToItsMemberAndTheKindOfItsOwner() {
         var operations = documents();
-        var review = operations.capture(REVIEW, "9", null).orElseThrow();
-        var mentor = new Access(1, 7, "mentor", "conversation", 1, "PERSONAL");
-        when(source.permits(ITEM, SourceUsePurpose.CONVERSATIONAL_MENTORING)).thenReturn(true);
-        when(reader.read(mentor, pinned(31))).thenReturn(List.of(TEXT));
-        var answer = operations.capture(mentor, "9", null).orElseThrow();
-        verify(members, times(2))
-                .mayServe(new Members.Work(1, new Members.People(Set.of(7L)), ServingUse.PERSONAL_QUESTION, NOW));
-        assertThat(operations.permits(mentor, "9", "v2", review.dependencies())).isFalse();
-        assertThat(operations.permits(mentor, "9", "v2", answer.dependencies())).isTrue();
-        var peer = new Access(1, 8, "mentor", "conversation", 1, "PERSONAL");
-        assertThat(operations.permits(peer, "9", "v2", answer.dependencies())).isFalse();
-        var system = new Access(1, 0, "mentor", "conversation", 1, "PERSONAL");
-        assertThat(operations.capture(system, "9", null)).isEmpty();
+        var dependencies = operations.capture(REVIEW, "9", null).orElseThrow().dependencies();
+        var peer = new Access(1, 8, "review", "review-id", 1, "PERSONAL");
+        assertThat(operations.permits(peer, "9", "v2", dependencies)).isFalse();
+        assertThat(operations.permits(
+                        new Access(1, 7, "calibration", "review-id", 1, "PERSONAL"), "9", "v2", dependencies))
+                .isFalse();
+        assertThat(operations.permits(REVIEW, "9", "v2", dependencies)).isTrue();
+        assertThatThrownBy(() -> new Access(1, 7, "mentor", "conversation", 1, "PERSONAL"))
+                .isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
@@ -359,7 +355,7 @@ class AdmittedSourceOperationsTest {
                 .thenReturn(Map.of(
                         tool.path(), new Connections.Tool(true, tool.family().name(), tool.displayName())));
         when(manifest.kind()).thenReturn(tool);
-        when(manifest.reviewContribution()).thenReturn(new ReviewContribution(Set.of(item.kind()), Map.of(), Map.of()));
+        when(manifest.reviewContribution()).thenReturn(new ReviewContribution(Set.of(item.kind()), Set.of(), Map.of()));
         when(manifest.reader(item.kind())).thenReturn(Optional.of(reader));
         when(source.kinds()).thenReturn(Set.of(item.kind()));
         when(source.permits(item, SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW)).thenReturn(true);

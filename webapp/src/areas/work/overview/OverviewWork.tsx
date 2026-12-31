@@ -1,5 +1,6 @@
 import { ItemReference } from "@/integrations/items/ItemReference";
 import { WorkReference } from "@/integrations/items/WorkRow";
+import { typeOfReference } from "@/integrations/registry";
 import { isVisibleReference } from "@/lib/item-reference";
 
 import type { OverviewItem, OverviewLinks } from "./work-overview";
@@ -16,6 +17,7 @@ export function OverviewWork({ item, at, itemLink }: OverviewWorkProps) {
 	if (drawn === undefined) {
 		return <ItemReference to={item.reference} interactive={false} />;
 	}
-	const link = itemLink?.(item.id, at);
+	const type = isVisibleReference(item.reference) ? typeOfReference(item.reference) : undefined;
+	const link = itemLink?.(item.id, at, type);
 	return <WorkReference item={drawn} itemLink={link === undefined ? undefined : () => link} />;
 }

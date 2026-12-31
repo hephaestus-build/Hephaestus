@@ -17,8 +17,8 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryR
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmReadTarget;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
-import de.tum.cit.aet.hephaestus.work.spi.BackfillRestartProvider;
-import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncTarget;
+import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider;
+import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider.SyncTarget;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
@@ -37,7 +37,7 @@ public class GitHubBackfillRepair {
     private final IssueRepository issues;
     private final GitHubGraphQlClientProvider clients;
     private final GitHubSyncProperties properties;
-    private final BackfillRestartProvider backfillState;
+    private final SyncTargetProvider backfillState;
     private final ActivityLedgerRepair ledger;
     private final RepositorySources repositorySources;
     private final SourceWrites sourceWrites;
@@ -84,7 +84,7 @@ public class GitHubBackfillRepair {
             long stored = count(repo);
             boolean unfinishedDiscussions = manual && pullRequests.existsUnfinishedDiscussionRead(repo.getId());
             boolean unknownIssueCounts = manual && issues.existsUnknownCommentCount(target.scopeId(), repo.getId());
-            if (!BackfillRestartProvider.hasMaterialGap(stored, total) && !unfinishedDiscussions && !unknownIssueCounts)
+            if (!SyncTargetProvider.hasMaterialGap(stored, total) && !unfinishedDiscussions && !unknownIssueCounts)
                 return target;
             var restarted = backfillState.restartCompletedBackfill(
                     target.scopeId(), target.id(), total, stored, unfinishedDiscussions || unknownIssueCounts);
@@ -133,7 +133,7 @@ public class GitHubBackfillRepair {
 
     private boolean isSuspicious(SyncTarget target, Repository repo) {
         var highWaterMark = target.pullRequestBackfillHighWaterMark();
-        return highWaterMark != null && BackfillRestartProvider.hasMaterialGap(count(repo), highWaterMark);
+        return highWaterMark != null && SyncTargetProvider.hasMaterialGap(count(repo), highWaterMark);
     }
 
     private long count(Repository repo) {

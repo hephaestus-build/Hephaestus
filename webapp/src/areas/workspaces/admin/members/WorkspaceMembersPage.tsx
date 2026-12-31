@@ -3,13 +3,13 @@ import type { PaginationLinks } from "@/components/ui/pagination";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
 import type { LoadState } from "@/lib/panel-state";
 
-import type { TeamInfo } from "@/api/types.gen";
 import type { WorkspaceMemberRow } from "@/areas/workspaces/admin/members/workspace-members";
 import {
 	WorkspaceInvitation,
 	type WorkspaceInvitationState,
 } from "@/areas/workspaces/admin/members/WorkspaceInvitation";
 import {
+	type MemberTeam,
 	WorkspaceMembersTable,
 	type WorkspaceMembersTableView,
 } from "@/areas/workspaces/admin/members/WorkspaceMembersTable";
@@ -24,7 +24,7 @@ interface WorkspaceMembersPageProps {
 	workspaceSlug: string;
 	members: WorkspaceMemberRow[];
 	rowCount: number;
-	teams: TeamInfo[];
+	teams: MemberTeam[];
 	state: LoadState;
 	teamsState: LoadState;
 	/** The rows shown are the previous search's while this one loads. */

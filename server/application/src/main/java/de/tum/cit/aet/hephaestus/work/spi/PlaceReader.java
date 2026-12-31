@@ -26,6 +26,11 @@ public interface PlaceReader {
         return List.of();
     }
 
+    /** The memberships of one member's own accounts in these places, also while an admin hides them from {@link #members}. */
+    default List<Member> ownMemberships(long workspaceId, Collection<Place> places, long accountId) {
+        return List.of();
+    }
+
     /** The accounts that act in the work that the account may open. */
     default List<Person> people(long workspaceId, long accountId) {
         return List.of();
@@ -111,7 +116,8 @@ public interface PlaceReader {
     /**
      * @param role a code of the place's {@link PlaceKind#roles()}; null if it is not known
      * @param origin how the person came to be in the place; null if the tool did not say
-     * @param grantedBy the key of the place that gives the membership; null if it is not known
+     * @param grantedBy the key of the place that gives the membership; null if it is not known. The reader may not be
+     *     allowed to see that place, so whoever answers a request takes such a key out
      */
     record Member(
             String placeKey,
@@ -119,5 +125,9 @@ public interface PlaceReader {
             @Nullable String role,
             @Nullable MembershipOrigin origin,
             @Nullable String grantedBy,
-            @Nullable Instant expiresAt) {}
+            @Nullable Instant expiresAt) {
+        public Member withoutSource() {
+            return new Member(placeKey, person, role, origin, null, expiresAt);
+        }
+    }
 }

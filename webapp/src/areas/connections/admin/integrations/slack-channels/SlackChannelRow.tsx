@@ -1,5 +1,7 @@
+import { cn } from "cn";
 import {
 	HistoryIcon,
+	MegaphoneIcon,
 	MoreHorizontalIcon,
 	PauseIcon,
 	PlayIcon,
@@ -23,6 +25,15 @@ import {
 import { TableCell, TableRow } from "@/components/ui/table";
 
 import { ConsentStateBadge } from "./consent-terms";
+import { needsReadersNotice } from "./ReadersNoticeDialog";
+
+/** Who can read the threads of a channel in Hephaestus, by the state of its notice. */
+const READERS = {
+	NOT_POSTED: "Thread authors can read",
+	POSTING: "Posting the readers notice…",
+	POSTED: "Everyone in the channel can read",
+	FAILED: "Readers notice not posted",
+} satisfies Record<SlackMonitoredChannel["readersNotice"], string>;
 
 export interface SlackChannelRowProps {
 	channel: SlackMonitoredChannel;
@@ -36,6 +47,8 @@ export interface SlackChannelRowProps {
 	onRemove: (channel: SlackMonitoredChannel) => void;
 	/** Set up a revoked channel for a new consent cycle. */
 	onSetUpAgain: (channel: SlackMonitoredChannel) => void;
+	/** Open the notice about who can read the channel, for a channel that can get it now. */
+	onPostReadersNotice: (channel: SlackMonitoredChannel) => void;
 	/** Open the consent-history sheet. */
 	onViewHistory: (channel: SlackMonitoredChannel) => void;
 }
@@ -51,6 +64,7 @@ export function SlackChannelRow({
 	onResume,
 	onRemove,
 	onSetUpAgain,
+	onPostReadersNotice,
 	onViewHistory,
 }: SlackChannelRowProps) {
 	const label = refText(channel.reference);
@@ -69,6 +83,16 @@ export function SlackChannelRow({
 
 			<TableCell>
 				<ConsentStateBadge state={channel.consentState} />
+				{channel.consentState === "ACTIVE" && (
+					<div
+						className={cn(
+							"mt-1 text-xs",
+							channel.readersNotice === "FAILED" ? "text-destructive" : "text-muted-foreground",
+						)}
+					>
+						{READERS[channel.readersNotice]}
+					</div>
+				)}
 			</TableCell>
 
 			<TableCell className="text-sm text-muted-foreground">
@@ -101,6 +125,12 @@ export function SlackChannelRow({
 							<DropdownMenuItem onSelect={() => onPause(channel)}>
 								<PauseIcon className="size-4" />
 								Pause
+							</DropdownMenuItem>
+						)}
+						{needsReadersNotice(channel) && (
+							<DropdownMenuItem onSelect={() => onPostReadersNotice(channel)}>
+								<MegaphoneIcon className="size-4" />
+								Post the readers notice…
 							</DropdownMenuItem>
 						)}
 						{channel.consentState === "PAUSED" && (

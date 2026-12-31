@@ -14,7 +14,6 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubRepositor
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.listing.GitHubReads;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.listing.GitHubReads.ListQuery;
-import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHCommentAuthorAssociation;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHPullRequestReviewComment;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHPullRequestReviewCommentConnection;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHPullRequestReviewCommentState;
@@ -354,9 +353,6 @@ public class GitHubPullRequestReviewCommentSyncService {
         // Convert author - use fromActor to handle all GHActor types (User, Bot, Mannequin, Organization)
         GitHubUserDTO author = GitHubUserDTO.fromActor(graphQlComment.getAuthor());
 
-        // Convert author association
-        String authorAssociation = convertAuthorAssociation(graphQlComment.getAuthorAssociation());
-
         Long reviewId = null;
         if (graphQlComment.getPullRequestReview() != null) {
             BigInteger reviewFullDbId = graphQlComment.getPullRequestReview().getFullDatabaseId();
@@ -392,7 +388,6 @@ public class GitHubPullRequestReviewCommentSyncService {
                 graphQlComment.getOriginalCommit() != null
                         ? graphQlComment.getOriginalCommit().getOid()
                         : null, // originalCommitId
-                authorAssociation, // authorAssociation
                 graphQlComment.getLine(), // line
                 graphQlComment.getOriginalLine(), // originalLine
                 graphQlComment.getStartLine(), // startLine
@@ -402,19 +397,6 @@ public class GitHubPullRequestReviewCommentSyncService {
                 inReplyToId, // inReplyToId
                 graphQlComment.getOutdated() // outdated
                 );
-    }
-
-    /**
-     * Converts a GraphQL GHCommentAuthorAssociation to its string representation.
-     *
-     * @param association the GraphQL author association
-     * @return the string representation
-     */
-    private String convertAuthorAssociation(GHCommentAuthorAssociation association) {
-        if (association == null) {
-            return "NONE";
-        }
-        return association.name();
     }
 
     /** A review thread as GitHub listed it, with how the read of its remaining comments ended. */

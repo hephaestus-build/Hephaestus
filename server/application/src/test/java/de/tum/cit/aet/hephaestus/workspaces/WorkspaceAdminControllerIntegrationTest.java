@@ -2,9 +2,7 @@ package de.tum.cit.aet.hephaestus.workspaces;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.assertj.core.api.Assertions.tuple;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -110,12 +108,7 @@ class WorkspaceAdminControllerIntegrationTest extends AbstractWorkspaceIntegrati
         var more = statements.measure(workspaces::listAll);
 
         assertThat(more.sql()).as("one read of each kind for all workspaces").hasSize(reads);
-        assertThat(more.value())
-                .filteredOn(
-                        view -> view.id().equals(gitLab.getId()) || view.id().equals(unconnected.getId()))
-                .extracting(AdminWorkspaceViewDTO::id, AdminWorkspaceViewDTO::providerType)
-                .containsExactlyInAnyOrder(
-                        tuple(gitLab.getId(), IdentityProviderType.GITLAB), tuple(unconnected.getId(), null));
+        assertThat(more.value()).extracting(AdminWorkspaceViewDTO::id).contains(gitLab.getId(), unconnected.getId());
     }
 
     @ParameterizedTest

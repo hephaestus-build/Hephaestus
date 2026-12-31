@@ -27,14 +27,6 @@ public class WorkspaceTeamSettingsService {
     }
 
     @Transactional(readOnly = true)
-    public boolean isTeamHidden(Long workspaceId, Long teamId) {
-        return teamSettingsRepository
-                .findById(new WorkspaceTeamSettings.Id(workspaceId, teamId))
-                .map(WorkspaceTeamSettings::isHidden)
-                .orElse(false);
-    }
-
-    @Transactional(readOnly = true)
     public Set<Long> getHiddenTeamIds(Long workspaceId) {
         return teamSettingsRepository.findHiddenTeamIdsByWorkspace(workspaceId);
     }

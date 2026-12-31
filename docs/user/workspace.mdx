@@ -57,8 +57,8 @@ To connect one more organization or group, use the same button again.
 
 Hephaestus uses the token to read the group and to register its webhook, which needs the **Owner** role.
 Before the token expires, Hephaestus rotates it, which needs the **api** or **self_rotate** scope.
-A rotation revokes the old token at once, so use the token only for this workspace.
-If another workspace already uses the token, Hephaestus refuses it.
+A rotation revokes the old token at once, so use the token only for this connection.
+If another connection already uses the token, also one of the same workspace, Hephaestus refuses it.
 
 The connection belongs to that GitLab group.
 With **All projects**, the workspace monitors every project of the group and its subgroups, including projects added later.
@@ -154,7 +154,7 @@ An answer about the repository that a member already has [stays in that member's
 
 Workspace admins and owners can see the list of members under **People**, on the **Members** tab.
 
-When a Git provider does not control membership, select **Create invitation link**, then **Copy link**.
+To invite people, select **Create invitation link**, then **Copy link**.
 Share the link only with the people you want to invite.
 Anyone who signs in with it can see the workspace name and choose **Join workspace**.
 New members get the **Member** role. Existing members keep their roles.
@@ -168,15 +168,23 @@ If you remove someone, the link stops working for everyone.
 Select **Create invitation link** to invite more people.
 To change an active link, select **Replace link**.
 
-A workspace can import members and teams from one connection.
-Adding another GitHub installation or GitLab group does not change that choice.
+People can also join from a connection to GitHub or GitLab.
+A workspace admin chooses this for each connection. It is off for every connection that you add later.
+Before you turn it on, Hephaestus shows how many people would join.
+Only one connection also gives roles. The people from every other connection join as **Member**.
+
+A person stays a member while one of these connections lists them, or if they joined with an invitation link.
+Owners always stay.
+If you turn a connection off or disconnect it, only the people who were members through it alone lose access. Their history stays recorded.
+If Hephaestus cannot read a member list completely, nobody loses access.
 
 - For GitHub, Hephaestus imports the members and teams of the organization.
 - For GitLab, Hephaestus imports the members and groups of the selected group. With **Selected projects**, members come from the chosen projects and the subgroups that contain them.
 
 If a member or team is wrong, correct it in GitHub or GitLab and wait for the next sync.
-To configure teams, open **People**, then the **Team setup** tab.
-There, a workspace admin can hide a team from workspace activity and show it again.
+To hide a GitHub team or a GitLab group from workspace activity, open **People** and select the team or group.
+Then select its name above the list.
+In the panel that opens, a workspace admin selects **Hide**, and **Show** to show it again.
 
 A member has one role: **Owner**, **Admin**, or **Member**.
 To change a role:
@@ -195,7 +203,7 @@ A workspace always keeps at least one owner.
 
 A member who leaves loses access, and their history stays recorded.
 Members can [leave a workspace](./user-settings#workspaces) in their own settings, under **Account**.
-Members also leave when GitHub or GitLab no longer lists them, and they return when it lists them again.
+Members also leave when no connection that lets them join lists them and they did not join with an invitation link. They return when such a connection lists them again.
 
 If the workspace uses a GitHub token of someone who is not in the organization, GitHub does not list all members.
 Then nobody leaves the workspace through a sync, admins included.
@@ -287,7 +295,7 @@ Hephaestus checks the new token with GitHub or GitLab first.
 If the token is refused, or cannot reach your group or repositories, the page says why and the stored token stays.
 A GitLab token must read at least one private project that your workspace monitors, or all of them if none is private.
 If a project was deleted in GitLab and stands in the way, [stop monitoring it](#stop-monitoring-a-repository) first.
-The same happens if another workspace already uses the GitLab token.
+The same happens if another connection already uses the GitLab token.
 
 Your repositories and synced work stay.
 If the old token no longer worked, Hephaestus starts a sync by itself.

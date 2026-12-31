@@ -165,7 +165,7 @@
       "sourceType": "de.tum.cit.aet.hephaestus.operations.settings.PublicUsagePolicyService"
     },
     {
-      "name": "hephaestus.public-activity.repository-visibility-max-age",
+      "name": "hephaestus.sync.repository-confirmation-max-age",
       "type": "java.time.Duration",
       "description": "How recently a sync, or on GitLab a system hook, must have confirmed that a repository is public for it to count as public. A confirmation of who can read a private repository has the same limit. Must be positive. Accepts 48h, 2d, PT48H.",
       "sourceType": "de.tum.cit.aet.hephaestus.work.spi.PublicRepositoryVisibility"

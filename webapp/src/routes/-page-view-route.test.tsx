@@ -225,9 +225,9 @@ describe("switching views", () => {
 		expect(screen.queryByRole("navigation", { name: "People" })).toBeNull();
 	});
 
-	it("keeps the directory and team setup reachable from Members for admins", async () => {
+	it("keeps the directory reachable from Members for admins", async () => {
 		openAs("ADMIN", "/w/acme/admin/members");
 		const links = await tabsOf("People");
-		expect(textOf(links)).toStrictEqual(["Directory", "Members", "Team and group setup"]);
+		expect(textOf(links)).toStrictEqual(["Directory", "Members"]);
 	});
 });

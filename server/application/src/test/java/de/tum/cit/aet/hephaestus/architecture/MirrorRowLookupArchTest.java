@@ -55,10 +55,10 @@ class MirrorRowLookupArchTest extends HephaestusArchitectureTest {
     private static final String BASE = ArchitectureTestConstants.BASE_PACKAGE + ".";
     /**
      * The folders below {@code integrations.<tool>}. The classes of that package itself answer readers of other code, and
-     * {@code gitlab.monitoring} answers requests of a workspace, so the rule covers both.
+     * {@code people} and {@code gitlab.monitoring} answer requests of a workspace, so the rule covers them.
      */
     private static final Pattern ADAPTERS = Pattern.compile(
-            Pattern.quote(BASE) + "work\\.integrations\\.git(?:hub|lab)\\.(?!monitoring\\.)[a-z]+\\..+");
+            Pattern.quote(BASE) + "work\\.integrations\\.git(?:hub|lab)\\.(?!(?:monitoring|people)\\.)[a-z]+\\..+");
 
     private static final Set<String> ENTITY_WRITES = Set.of(
             "save", "saveAll", "saveAndFlush", "saveAllAndFlush", "delete", "deleteAll", "deleteAllInBatch", "flush");

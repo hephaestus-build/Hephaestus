@@ -11,7 +11,7 @@ public record WorkCountDTO(
         @NonNull
         @Schema(
                 description =
-                        "Pass unchanged to the list of work items. Its keys are sorted, so one question has one text")
+                        "Pass unchanged to the list that belongs to these numbers: the list of work items, or the tool's own list for the numbers of one tool. Its keys are sorted, so one question has one text")
         String query,
 
         @Nullable

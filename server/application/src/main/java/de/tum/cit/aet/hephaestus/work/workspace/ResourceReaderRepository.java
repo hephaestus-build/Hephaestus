@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.workspace;
 
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
-import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadersProvider.ReadersRead;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryReaders.ReadersRead;
 import java.util.Collection;
 import java.util.List;
 import org.springframework.data.jpa.repository.JpaRepository;

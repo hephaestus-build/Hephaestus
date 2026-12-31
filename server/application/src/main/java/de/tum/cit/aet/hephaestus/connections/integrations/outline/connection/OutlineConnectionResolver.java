@@ -43,14 +43,6 @@ public class OutlineConnectionResolver implements OutlineKeys {
                 .orElseThrow(() -> new EntityNotFoundException("Outline connection", Long.toString(connectionId)));
     }
 
-    /** For an address that names no connection. Several connections answer as none. */
-    public Access requireOnly(long workspaceId) {
-        return connections
-                .findActive(workspaceId, IntegrationKind.OUTLINE)
-                .map(connection -> require(workspaceId, connection.id()))
-                .orElseThrow(() -> new EntityNotFoundException("Outline connection", Long.toString(workspaceId)));
-    }
-
     public Optional<Access> findActive(long workspaceId, long connectionId) {
         return connections
                 .findActive(new WorkspaceConnectionRef(IntegrationKind.OUTLINE, workspaceId, null, connectionId))

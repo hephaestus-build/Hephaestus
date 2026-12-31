@@ -17,9 +17,11 @@ import de.tum.cit.aet.hephaestus.work.spi.SyncResourceCount;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResourceState;
 import de.tum.cit.aet.hephaestus.work.sync.CronSchedules;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.stream.Collectors;
+import org.jspecify.annotations.Nullable;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
@@ -53,6 +55,11 @@ public class SlackConnectionSyncStateProvider implements ConnectionSyncStateProv
     }
 
     @Override
+    public @Nullable Duration syncInterval() {
+        return CronSchedules.interval(properties.cron(), clock);
+    }
+
+    @Override
     public ConnectionSyncDetails describe(WorkspaceConnectionRef ref, long connectionId) {
         // webhookRegistered is null — "not tracked" — and not a derived TRUE. Every other integration
         // reports an observation: GitHub the App installation (null for a PAT, which has no webhook of
@@ -72,7 +79,7 @@ public class SlackConnectionSyncStateProvider implements ConnectionSyncStateProv
         return new ConnectionSyncDetails(
                 webhookRegistered,
                 CronSchedules.nextRun(properties.cron(), clock),
-                CronSchedules.interval(properties.cron(), clock),
+                syncInterval(),
                 rateLimit,
                 null,
                 false);

@@ -28,7 +28,6 @@ import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.webhook.GitLabW
 import de.tum.cit.aet.hephaestus.connections.webhook.WebhookMetricNames;
 import de.tum.cit.aet.hephaestus.testconfig.ApiWebTestClient;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
-import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.listing.GitHubRepositoryPagesFixture;
 import de.tum.cit.aet.hephaestus.work.integrations.github.milestone.GitHubMilestoneProcessor;
@@ -47,8 +46,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.milestone.Milestone;
 import de.tum.cit.aet.hephaestus.work.scm.domain.milestone.MilestoneRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
-import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
-import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventPayload;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -57,12 +54,10 @@ import io.micrometer.core.instrument.MeterRegistry;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
-import java.time.Instant;
 import java.util.Comparator;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.Objects;
 import java.util.function.Supplier;
 import javax.crypto.Mac;
@@ -109,9 +104,6 @@ class ScmAdapterReplayIntegrationTest extends BaseIntegrationTest {
     private MilestoneRepository milestones;
 
     @Autowired
-    private SharedEventRecorder events;
-
-    @Autowired
     private WebTestClient http;
 
     @Autowired
@@ -140,13 +132,9 @@ class ScmAdapterReplayIntegrationTest extends BaseIntegrationTest {
 
     private record Admission(int http, int queued) {}
 
-    private record Item(int number, String title, String state) {
-        static Item from(ScmEventPayload.MilestoneData data) {
-            return new Item(data.number(), data.title(), data.state().name());
-        }
-    }
+    private record Item(int number, String title, String state) {}
 
-    private record Observation(Object result, List<?> events, List<Item> stored) {}
+    private record Observation(Object result, List<Item> stored) {}
 
     private final class Scenario {
         private final IntegrationKind kind;
@@ -390,17 +378,7 @@ class ScmAdapterReplayIntegrationTest extends BaseIntegrationTest {
         }
 
         private void observe(String step, Object result) {
-            var changes = events.inRepository(ScmDomainEvent.MilestoneEvent.class, repositoryId).stream()
-                    .map(event -> switch (event) {
-                        case ScmDomainEvent.MilestoneCreated created ->
-                            Map.of("created", Item.from(created.milestone()));
-                        case ScmDomainEvent.MilestoneUpdated updated ->
-                            Map.of("updated", Item.from(updated.milestone()));
-                        case ScmDomainEvent.MilestoneDeleted deleted -> Map.of("deleted", deleted.title());
-                    })
-                    .toList();
-            replay.observe(step, new Observation(result, changes, stored()));
-            events.clear();
+            replay.observe(step, new Observation(result, stored()));
         }
     }
 }

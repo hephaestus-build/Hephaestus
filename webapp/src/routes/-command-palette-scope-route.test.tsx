@@ -2,21 +2,9 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeAll, beforeEach, describe, expect, it, onTestFinished } from "vitest";
-import { getActivityFacetsQueryKey } from "@/api/@tanstack/react-query.gen";
-import { exampleReference } from "@/stories/integrations/test-data";
 import { openConversationPanel } from "@/test/open-conversation-panel";
-import { toWire } from "@/test/to-wire";
 
-import type {
-	ConnectionDetail,
-	ConnectionSyncStatus,
-	GitLabRepositorySelection,
-	IntegrationCatalogEntry,
-	SyncResourceState,
-	Workspace,
-	WorkspaceOnboarding,
-} from "@/api/types.gen";
-import type { Wire } from "@/lib/dates";
+import type { WorkspaceOnboarding } from "@/api/types.gen";
 import { currentUser } from "@/mocks/fixtures/auth";
 import { workspaceOnboarding } from "@/mocks/fixtures/onboarding";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
@@ -27,12 +15,7 @@ import { ConversationFake } from "@/test/conversation-server";
 import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAtWithRouter } from "@/test/router-harness";
 
 beforeAll(async () => {
-	await loadRouteCode(
-		"/product-feedback",
-		"/w/acme/people",
-		"/w/acme/conversation",
-		"/w/acme/admin/integrations",
-	);
+	await loadRouteCode("/product-feedback", "/w/acme/people", "/w/acme/conversation");
 	await import("@/routes/-CommandPaletteContainer");
 }, ROUTE_RENDER_WAIT.timeout);
 
@@ -60,12 +43,10 @@ function mockWorkspace({
 	role = "MEMBER",
 	onboarding = ANSWERS,
 	practicesEnabled = false,
-	provider = "GITHUB",
 }: {
 	role?: "MEMBER" | "ADMIN";
 	onboarding?: WorkspaceOnboarding;
 	practicesEnabled?: boolean;
-	provider?: "GITHUB" | "GITLAB";
 } = {}) {
 	const conversation = new ConversationFake("acme");
 	server.use(
@@ -74,15 +55,6 @@ function mockWorkspace({
 				workspaceListItem("acme", {
 					displayName: "Acme",
 					practicesEnabled,
-					sites: [
-						exampleReference({
-							provider,
-							kind: "site",
-							id: "7",
-							sourceKey: "site-seven",
-							host: provider === "GITHUB" ? "github.com" : "gitlab.com",
-						}),
-					],
 				}),
 			]),
 		),
@@ -93,10 +65,6 @@ function mockWorkspace({
 			HttpResponse.json(workspaceListItem(String(params.workspaceSlug))),
 		),
 		http.get("*/workspaces/:workspaceSlug/onboarding/me", () => HttpResponse.json(onboarding)),
-		http.get("*/workspaces/:workspaceSlug/connections/catalog", () => HttpResponse.json([])),
-		http.get("*/workspaces/:workspaceSlug/activity/facets", () =>
-			HttpResponse.json({ teams: [], repositories: [] }),
-		),
 		http.get("*/workspaces/:workspaceSlug/practices/standings", () =>
 			HttpResponse.json([focusedChanges]),
 		),
@@ -167,304 +135,6 @@ describe("practices by name", () => {
 		await waitFor(() => expect(router.state.location.pathname).toBe("/w/acme/admin/members"));
 		expect(router.state.location.search).toMatchObject({ q: "ada" });
 	});
-});
-
-function serveRepositoryLedger(kind: "GITHUB" | "GITLAB", label: string, mixed = false) {
-	const listed = workspaceListItem("acme", { displayName: "Acme" });
-	const workspace: Workspace = {
-		...listed,
-		kind,
-		updatedAt: listed.createdAt,
-		hasRoster: true,
-		hasScmIdentity: true,
-		ownActivitySources: [],
-		practiceReviewEventEnabled: false,
-		practiceReviewRequestEnabled: false,
-		boardReviewsEnabled: false,
-	};
-	const entry: IntegrationCatalogEntry = {
-		kind,
-		displayName: label,
-		reference: exampleReference({
-			provider: kind,
-			kind: "tool",
-			id: "7",
-			sourceKey: "site-seven",
-			title: label,
-		}),
-		nextAction: "SYNC",
-		managedAtProvider: false,
-		credentialsStored: true,
-		connectionId: 7,
-		connectionState: "ACTIVE",
-	};
-	const resources = ["acme/api", "acme/web"].map((name, index): SyncResourceState => ({
-		id: index + 1,
-		reference: exampleReference({
-			provider: kind,
-			kind: "scm.repository",
-			sourceKey: "site-seven",
-			path: name,
-			id: String(index + 1),
-			title: name,
-		}),
-		externalId: name,
-		type: "REPOSITORY",
-		state: "SYNCED",
-		freshness: "NEVER",
-		counts: [],
-	}));
-	const repositories = resources.map(({ id, externalId, reference }) => ({
-		id,
-		key: externalId,
-		reference,
-	}));
-	const catalog = [entry];
-	if (mixed) {
-		const otherSite = (sourceKey: string, connectionId: number): IntegrationCatalogEntry => ({
-			...entry,
-			connectionId,
-			reference: exampleReference({
-				provider: kind,
-				sourceKey,
-				kind: "tool",
-				id: String(connectionId),
-			}),
-		});
-		catalog.unshift(
-			otherSite("site-nine", 9),
-			otherSite("ambiguous", 10),
-			otherSite("ambiguous", 11),
-			{ ...otherSite("hidden", 12), reference: { availability: "UNAVAILABLE" } },
-			{ ...otherSite("ended", 13), connectionState: "DISCONNECTED" },
-		);
-		for (const [sourceKey, key] of [
-			["site-nine", "acme/api"],
-			["missing", "acme/missing"],
-			["ambiguous", "acme/ambiguous"],
-			["hidden", "acme/hidden"],
-			["ended", "acme/ended"],
-		] as const) {
-			const id = repositories.length + 1;
-			repositories.push({
-				id,
-				key,
-				reference: exampleReference({
-					provider: kind,
-					sourceKey,
-					host: "other.acme.test",
-					id: String(id),
-					kind: "scm.repository",
-					path: key,
-				}),
-			});
-		}
-		repositories.push({ id: 8, key: "acme/private", reference: { availability: "UNAVAILABLE" } });
-	}
-	server.use(
-		http.get("*/workspaces/acme", () => HttpResponse.json(workspace)),
-		http.get("*/workspaces/acme/activity/facets", () =>
-			HttpResponse.json({ teams: [], repositories }),
-		),
-		http.get("*/workspaces/acme/practices", () => HttpResponse.json([])),
-		http.get("*/workspaces/acme/repositories", () =>
-			HttpResponse.json(resources.map(({ externalId }) => externalId)),
-		),
-		http.get("*/workspaces/acme/connections/catalog", () => HttpResponse.json(catalog)),
-		http.get("*/workspaces/acme/connections/7", () =>
-			HttpResponse.json({
-				id: 7,
-				kind,
-				family: "SCM",
-				reference: toWire(entry.reference),
-				state: "ACTIVE",
-				createdAt: listed.createdAt.toISOString(),
-				updatedAt: listed.createdAt.toISOString(),
-				etag: '"1"',
-			} satisfies Wire<ConnectionDetail>),
-		),
-		// The list of connections reads the sync state of each one.
-		http.get("*/workspaces/acme/connections/:connectionId/sync", ({ params }) =>
-			params.connectionId === "7" ? undefined : HttpResponse.json({ status: 404 }, { status: 404 }),
-		),
-		http.get("*/workspaces/acme/connections/7/sync", () =>
-			HttpResponse.json({
-				kind,
-				connectionId: 7,
-				connectionState: "ACTIVE",
-				health: "HEALTHY",
-				reference: entry.reference,
-				resourceCounts: { total: 2, errored: 0, pending: 0, stale: 0 },
-				backfillSupported: true,
-				freshness: "NEVER",
-			} satisfies ConnectionSyncStatus),
-		),
-		http.get("*/workspaces/acme/connections/7/sync/resources", () => HttpResponse.json(resources)),
-		http.get("*/workspaces/acme/connections/7/sync/jobs", () =>
-			HttpResponse.json({ content: [], totalPages: 0 }),
-		),
-		http.get("*/workspaces/acme/repositories/selection", () =>
-			HttpResponse.json({ repositorySelection: "ALL" } satisfies GitLabRepositorySelection),
-		),
-		http.get("*/workspaces/acme/repositories/stopped", () => HttpResponse.json([])),
-	);
-}
-
-describe("repositories by name", () => {
-	it.each([
-		["MEMBER", []],
-		["ADMIN", ["catalog", "facets"]],
-	] as const)(
-		"matches repositories with active connections only for an open admin palette (%s)",
-		async (role, expected) => {
-			mockWorkspace({ role });
-			const reads: string[] = [];
-			server.use(
-				http.get("*/workspaces/acme/practices", () => HttpResponse.json([])),
-				http.get("*/workspaces/acme/activity/facets", () => {
-					reads.push("facets");
-					return HttpResponse.json({ teams: [], repositories: [] });
-				}),
-				http.get("*/workspaces/acme/connections/catalog", () => {
-					reads.push("catalog");
-					return HttpResponse.json([]);
-				}),
-				http.get("*/workspaces/acme/repositories", () => {
-					reads.push("paths");
-					return HttpResponse.json([]);
-				}),
-			);
-			renderRouteAtWithRouter("/product-feedback");
-			await screen.findByRole("button", { name: /Acme/u }, ROUTE_RENDER_WAIT);
-			expect(reads).toStrictEqual([]);
-			await userEvent.setup().type(await openPalette(), "acme/");
-			await screen.findByRole("option", { name: /Ask Hephaestus.*acme\//u });
-			expect([...reads].sort()).toStrictEqual(expected);
-		},
-	);
-
-	it("withdraws a previously readable path when Activity refuses a refresh", async () => {
-		mockWorkspace({ role: "ADMIN" });
-		serveRepositoryLedger("GITHUB", "GitHub");
-		const { queryClient } = renderRouteAtWithRouter("/product-feedback");
-		await screen.findByRole("button", { name: /Acme/u }, ROUTE_RENDER_WAIT);
-		await userEvent.setup().type(await openPalette(), "acme/api");
-		await screen.findByRole("option", { name: "acme/api" });
-		server.use(
-			http.get("*/workspaces/acme/activity/facets", () =>
-				HttpResponse.json({ status: 403 }, { status: 403 }),
-			),
-		);
-		const queryKey = getActivityFacetsQueryKey({ path: { workspaceSlug: "acme" } });
-		await act(async () => {
-			await queryClient.invalidateQueries({ queryKey });
-		});
-		await waitFor(() => expect(screen.queryByRole("option", { name: "acme/api" })).toBeNull());
-		expect(queryClient.getQueryData(queryKey)).toBeUndefined();
-	});
-
-	it("keeps the selected connection for identical paths on two sites and omits missing, hidden, ended or ambiguous connections", async () => {
-		mockWorkspace({ role: "ADMIN", provider: "GITLAB" });
-		serveRepositoryLedger("GITLAB", "GitLab", true);
-		server.use(
-			http.get("*/workspaces", () =>
-				HttpResponse.json([
-					workspaceListItem("acme", {
-						displayName: "Acme",
-						sites: ["site-seven", "site-nine", "missing", "ambiguous", "hidden", "ended"].map(
-							(sourceKey) =>
-								exampleReference({ provider: "GITLAB", kind: "site", sourceKey, id: sourceKey }),
-						),
-					}),
-				]),
-			),
-		);
-		const user = userEvent.setup();
-		const { router } = renderRouteAtWithRouter("/product-feedback");
-		await screen.findByRole("button", { name: /Acme/u }, ROUTE_RENDER_WAIT);
-		await user.type(await openPalette(), "acme/");
-		const group = await screen.findByRole("group", { name: "GitLab projects" });
-		expect(screen.getAllByRole("option", { name: "acme/api" })).toHaveLength(2);
-		expect(optionNames().filter((name) => name.startsWith("acme/"))).toStrictEqual([
-			"acme/api",
-			"acme/web",
-			"acme/api",
-		]);
-		await user.click(within(group).getByRole("option", { name: "acme/api" }));
-		await waitFor(() =>
-			expect(router.state.location.search).toMatchObject({
-				detail: "connection:7",
-				repository: "acme/api",
-			}),
-		);
-		await screen.findByRole("dialog", undefined, ROUTE_RENDER_WAIT);
-	});
-
-	it.each([
-		["GitHub", "GITHUB", "Search repositories"],
-		["GitLab", "GITLAB", "Search projects"],
-	] as const)(
-		"opens each %s repository with Enter and restores the filter on Back",
-		async (label, kind, searchLabel) => {
-			mockWorkspace({ role: "ADMIN", provider: kind });
-			serveRepositoryLedger(kind, label);
-			const user = userEvent.setup();
-			const { router } = renderRouteAtWithRouter("/product-feedback");
-			await screen.findByRole("button", { name: /Acme/u }, ROUTE_RENDER_WAIT);
-
-			for (const [repository, other] of [
-				["acme/api", "acme/web"],
-				["acme/web", "acme/api"],
-			] as const) {
-				await user.type(await openPalette(), repository);
-				await waitFor(() => expect(highlightedName()).toBe(repository));
-				await user.keyboard("{Enter}");
-
-				await waitFor(() =>
-					expect(router.state.location.pathname).toBe("/w/acme/admin/integrations"),
-				);
-				expect(router.state.location.search.detail).toBe("connection:7");
-				expect(new URLSearchParams(router.state.location.searchStr).get("repository")).toBe(
-					repository,
-				);
-				await screen.findByRole("dialog", undefined, ROUTE_RENDER_WAIT);
-				const search = await screen.findByRole(
-					"searchbox",
-					{ name: searchLabel },
-					ROUTE_RENDER_WAIT,
-				);
-				expect(search).toHaveProperty("value", repository);
-				expect(
-					screen.getByRole("cell", { name: (name: string) => name.includes(repository) }),
-				).not.toBeNull();
-				expect(
-					screen.queryByRole("cell", { name: (name: string) => name.includes(other) }),
-				).toBeNull();
-			}
-
-			await act(async () => router.history.back());
-			await waitFor(() =>
-				expect(router.state.location.search).toMatchObject({
-					repository: "acme/api",
-					detail: "connection:7",
-				}),
-			);
-			const search = screen.getByRole("searchbox", {
-				name: searchLabel,
-			});
-			expect(search).toHaveProperty("value", "acme/api");
-			expect(screen.getByRole("cell", { name: /acme\/api/u })).not.toBeNull();
-			expect(screen.queryByRole("cell", { name: /acme\/web/u })).toBeNull();
-
-			await user.clear(search);
-			await waitFor(() =>
-				expect(router.state.location.search).toStrictEqual({ detail: "connection:7" }),
-			);
-			expect(search).toHaveProperty("value", "");
-			expect(screen.getByRole("cell", { name: /acme\/api/u })).not.toBeNull();
-			expect(screen.getByRole("cell", { name: /acme\/web/u })).not.toBeNull();
-		},
-	);
 });
 
 describe("recent pages", () => {

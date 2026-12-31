@@ -368,6 +368,7 @@
   "review.refused.cannot-try": "Hephaestus kann diese Praktik an dieser Arbeit gerade nicht ausprobieren.",
   "review.refused.own-ai-choice": "Gerade kann keine KI-Prüfung starten, weil deine KI-Auswahl kein Modell erlaubt, das diese Arbeit prüft. Du kannst sie unter „Deine KI-Auswahl“ in deinen Einstellungen ändern.",
   "review.refused.out-of-review-scope": "Diese Arbeit oder diese Person liegt außerhalb des Prüfumfangs des Workspace.",
+  "review.refused.other-connection": "Eine andere Verbindung prüft dieses Repository und hat diese Arbeit noch nicht gelesen. Versuche es nach ihrer nächsten Aktualisierung noch einmal.",
   "review.refused.bot-work": "Hephaestus prüft keine Arbeit von Bots.",
   "review.refused.case-repository-unconfirmed": "Hephaestus konnte deinen Zugriff auf alle Repositorys in diesem Fall nicht bestätigen.",
   "review.refused.case-source-missing": "Diese Version braucht eine Quelle, die in diesem Fall fehlt. Speichere einen neuen Fall und teste beide Versionen damit.",

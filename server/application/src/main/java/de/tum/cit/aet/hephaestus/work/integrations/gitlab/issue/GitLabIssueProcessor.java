@@ -6,7 +6,6 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabItemWrite
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabSyncConstants;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabUserLookup;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.SyncLabelData;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.dto.GitLabWebhookLabel;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.dto.GitLabIssueEventDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.milestone.GitLabMilestoneProcessor;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.milestone.dto.GitLabMilestoneDTO;
@@ -21,7 +20,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.issue.ListedItems;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.WorkActors;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issuetype.IssueType;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issuetype.IssueTypeRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.label.Label;
 import de.tum.cit.aet.hephaestus.work.scm.domain.label.LabelRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.milestone.Milestone;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
@@ -252,18 +250,15 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
     }
 
     /**
-     * Handles an {@code action=update} issue event. Persists the issue, publishes one
+     * Handles an {@code action=update} issue event. Persists the issue and publishes one
      * {@link ScmDomainEvent.IssueUpdated} carrying what the webhook's {@code changes} diff says moved and
-     * which stored dates it refined, then one {@link ScmDomainEvent.IssueLabeled} per newly-added label — GitLab has no native
-     * "labeled" action, so this is how the activity feed reaches parity with GitHub. An update that
-     * moved only attributes the shared domain has no field name for (due date, weight, time tracking)
-     * publishes nothing: the mirror is refreshed either way, and an event with an empty diff would tell
-     * every consumer that something changed while naming nothing.
+     * which stored dates it refined. An update that moved only attributes the shared domain has no field name for
+     * (due date, weight, time tracking) publishes nothing: the mirror is refreshed either way, and an event with an
+     * empty diff would tell every consumer that something changed while naming nothing.
      */
     @Transactional
     @Nullable
     public Issue processUpdated(GitLabIssueEventDTO event, ProcessingContext context) {
-        List<GitLabWebhookLabel> addedLabels = event.addedLabels();
         Set<String> changedFields = new HashSet<>(event.changedFields());
         Processed processed = processInternal(event, context);
         if (processed == null) return null;
@@ -277,15 +272,6 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
         if (!changedFields.isEmpty()) {
             eventPublisher.publishEvent(new ScmDomainEvent.IssueUpdated(
                     ScmEventPayload.IssueData.from(issue), changedFields, actorContext(event, context)));
-        }
-        for (GitLabWebhookLabel labelDto : addedLabels) {
-            Label label = findOrCreateLabel(labelDto, Objects.requireNonNull(context.repository()));
-            if (label != null) {
-                eventPublisher.publishEvent(new ScmDomainEvent.IssueLabeled(
-                        ScmEventPayload.IssueData.from(issue),
-                        ScmEventPayload.LabelData.from(label),
-                        EventContext.from(context)));
-            }
         }
         return issue;
     }

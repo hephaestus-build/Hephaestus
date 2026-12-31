@@ -38,7 +38,6 @@ import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewPracticeRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
-import de.tum.cit.aet.hephaestus.testconfig.SharedTestDoubles;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.testconfig.WithMentorUser;
@@ -137,7 +136,6 @@ class SlackChannelAdminControllerIntegrationTest extends AbstractWorkspaceIntegr
     @AfterEach
     void resetSlackMessageService() {
         reset(slackMessageService);
-        SharedTestDoubles.declareSlackMessaging(slackMessageService);
     }
 
     @BeforeEach
@@ -210,6 +208,9 @@ class SlackChannelAdminControllerIntegrationTest extends AbstractWorkspaceIntegr
                             SlackMonitoredChannelDTO.ReadersNotice.POSTING,
                             SlackMonitoredChannelDTO.ReadersNotice.NOT_POSTED);
         postReadersNotice(List.of("C2", "C-UNKNOWN")).expectStatus().isNotFound();
+        seedChannel(workspace.getId(), "C4", ConsentState.ACTIVE, Instant.now());
+        jdbc.update("UPDATE slack_monitored_channel SET connection_id=NULL WHERE slack_channel_id='C4'");
+        postReadersNotice(List.of("C2", "C4")).expectStatus().isNotFound();
         postReadersNotice(List.of()).expectStatus().isBadRequest();
 
         assertThat(jdbc.queryForList(

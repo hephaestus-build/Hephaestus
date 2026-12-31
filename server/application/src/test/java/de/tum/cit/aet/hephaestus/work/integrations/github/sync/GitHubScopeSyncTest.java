@@ -36,11 +36,12 @@ import de.tum.cit.aet.hephaestus.work.spi.SyncContextProvider;
 import de.tum.cit.aet.hephaestus.work.spi.SyncContextProvider.SyncContext;
 import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
 import de.tum.cit.aet.hephaestus.work.spi.SyncProgress;
-import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
-import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncSession;
-import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncTarget;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetTestBuilder;
+import de.tum.cit.aet.hephaestus.work.spi.WorkspaceSyncStates;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
+import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider;
+import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider.SyncSession;
+import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider.SyncTarget;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalInt;
@@ -399,10 +400,13 @@ class GitHubScopeSyncTest extends BaseUnitTest {
                     .thenReturn(OptionalInt.empty(), OptionalInt.of(0));
 
             scopeSync.syncWorkspaceNow(WORKSPACE_ID, handle, SyncJobType.RECONCILIATION);
-            verify(syncTargetProvider, never()).updateTeamsSyncTimestamp(anyLong(), any(), any());
+            verify(syncTargetProvider, never())
+                    .updateScopeSyncTimestamp(anyLong(), any(), eq(WorkspaceSyncStates.Part.TEAMS), any());
 
             scopeSync.syncWorkspaceNow(WORKSPACE_ID, handle, SyncJobType.RECONCILIATION);
-            verify(syncTargetProvider).updateTeamsSyncTimestamp(eq(WORKSPACE_ID), eq(connection), any());
+            verify(syncTargetProvider)
+                    .updateScopeSyncTimestamp(
+                            eq(WORKSPACE_ID), eq(connection), eq(WorkspaceSyncStates.Part.TEAMS), any());
         }
 
         @Test

@@ -71,6 +71,58 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
          FROM repository_to_monitor m JOIN workspace_source_provider s USING (workspace_id, connection_id, provider_id))
         """;
 
+    interface ActingRow {
+        boolean getItself();
+
+        @Nullable
+        Long getActingItemId();
+    }
+
+    /** The connection that acts comes first: the chosen one, or else the one that was made first. */
+    @NativeQuery("""
+        SELECT acting.connection_id=work.connection_id AS itself, peer.id AS acting_item_id
+        FROM item work
+        LEFT JOIN item parent ON parent.workspace_id=work.workspace_id AND parent.id=work.parent_id
+        JOIN item root ON root.workspace_id=work.workspace_id AND root.kind=:repositoryKind
+            AND root.id IN (work.id, parent.id, parent.parent_id)
+        JOIN repository r ON r.id=root.source_id
+        CROSS JOIN LATERAL (
+            SELECT m.connection_id FROM repository_to_monitor m
+            JOIN workspace_source_provider s USING (workspace_id,connection_id,provider_id)
+            WHERE m.workspace_id=work.workspace_id AND m.provider_id=r.provider_id AND m.native_id=r.native_id
+            ORDER BY m.chosen_to_act DESC, m.connection_id LIMIT 1
+        ) acting
+        LEFT JOIN item peer ON peer.workspace_id=work.workspace_id AND peer.connection_id=acting.connection_id
+            AND peer.kind=work.kind AND peer.source_id=work.source_id AND peer.removed_at IS NULL
+        WHERE work.workspace_id=:workspaceId AND work.id=:itemId AND work.connection_id IS NOT NULL
+        """)
+    Optional<ActingRow> acting(long workspaceId, long itemId, String repositoryKind);
+
+    interface ReplacedRow {
+        long getItemId();
+
+        long getActingItemId();
+    }
+
+    @NativeQuery("""
+        SELECT own.id AS item_id, acting.id AS acting_item_id FROM (
+            SELECT m.workspace_id, m.connection_id, r.id AS repository_id,
+                first_value(m.connection_id) OVER (PARTITION BY r.id ORDER BY m.chosen_to_act DESC, m.connection_id)
+                    AS acting_connection_id
+            FROM repository_to_monitor m
+            JOIN workspace_source_provider s USING (workspace_id,connection_id,provider_id)
+            JOIN repository r ON r.provider_id=m.provider_id AND r.native_id=m.native_id
+            WHERE m.workspace_id=:workspaceId
+        ) reached
+        JOIN item own ON own.workspace_id=reached.workspace_id AND own.connection_id=reached.connection_id
+            AND own.kind=:repositoryKind AND own.source_id=reached.repository_id AND own.removed_at IS NULL
+        JOIN item acting ON acting.workspace_id=reached.workspace_id
+            AND acting.connection_id=reached.acting_connection_id
+            AND acting.kind=:repositoryKind AND acting.source_id=reached.repository_id AND acting.removed_at IS NULL
+        WHERE reached.connection_id<>reached.acting_connection_id
+        """)
+    List<ReplacedRow> replacedRepositories(long workspaceId, String repositoryKind);
+
     @Query(value = """
         SELECT i.id, i.source_id AS sourceId, i.parent_id AS parentId
         FROM item i

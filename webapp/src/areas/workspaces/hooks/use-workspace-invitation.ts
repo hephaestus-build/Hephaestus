@@ -10,7 +10,7 @@ import { copyToClipboard } from "@/lib/clipboard";
 import { problemDetailOf, problemStatusOf } from "@/lib/problem-detail";
 import { toast } from "@/lib/toast";
 
-/** The invitation link of a workspace. Undefined when the workspace has none to offer. */
+/** The invitation link of a workspace. Undefined while it is not enabled. */
 export function useWorkspaceInvitation(
 	workspaceSlug: string,
 	enabled = true,
@@ -40,7 +40,7 @@ export function useWorkspaceInvitation(
 			}
 		},
 	});
-	if (!enabled || invitation.data?.available === false) {
+	if (!enabled) {
 		return undefined;
 	}
 	if (invitation.isError) {

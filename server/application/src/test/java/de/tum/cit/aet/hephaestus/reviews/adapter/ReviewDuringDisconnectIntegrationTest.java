@@ -233,7 +233,8 @@ class ReviewDuringDisconnectIntegrationTest extends AbstractResultAdmissionInteg
         lifecycle.replace(
                 connection(),
                 new Cause(
-                        "REPLACED_BY_INSTALL", "SYSTEM", null, UUID.randomUUID().toString(), null));
+                        "REPLACED_BY_INSTALL", "SYSTEM", null, UUID.randomUUID().toString(), null),
+                connection().getId());
 
         assertThat(connection().getState()).isEqualTo(ConnectionState.DISCONNECTED);
         assertGoesOn(review);

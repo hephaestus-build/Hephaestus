@@ -48,7 +48,6 @@ class GitHubWorkDetailReader implements WorkDetailReader {
                                 merge(read.merge()),
                                 read.milestone()),
                         null,
-                        null,
                         null));
     }
 

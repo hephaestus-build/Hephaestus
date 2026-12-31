@@ -268,13 +268,6 @@ public class Issue extends BaseGitServiceEntity {
     private @Nullable Integer subIssuesCompleted;
 
     /**
-     * Percentage of sub-issues completed (from GitHub's
-     * sub_issues_summary.percent_completed).
-     * Value between 0 and 100. Null if no sub-issues exist.
-     */
-    private @Nullable Integer subIssuesPercentCompleted;
-
-    /**
      * The issue type (category) for this issue.
      * Managed at the organization level in GitHub.
      * Maps to GitHub's Issue.issueType GraphQL field.

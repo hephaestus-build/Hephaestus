@@ -123,6 +123,8 @@ public class GitHubIssueEventHandler extends WorkEventHandling<GitHubIssueEventD
                     GitHubEventAction.Issue.DEMILESTONED,
                     GitHubEventAction.Issue.PINNED,
                     GitHubEventAction.Issue.UNPINNED,
+                    GitHubEventAction.Issue.LABELED,
+                    GitHubEventAction.Issue.UNLABELED,
                     GitHubEventAction.Issue.LOCKED,
                     GitHubEventAction.Issue.UNLOCKED -> issueProcessor.process(issueDto, context);
             // A transfer moves the issue OUT of this repository. Upserting it here would recreate
@@ -143,20 +145,6 @@ public class GitHubIssueEventHandler extends WorkEventHandling<GitHubIssueEventD
             case GitHubEventAction.Issue.REOPENED ->
                 invalidateParentCompletion(issueProcessor.processReopened(issueDto, context));
             case GitHubEventAction.Issue.DELETED -> issueProcessor.processDeleted(issueDto, context);
-            case GitHubEventAction.Issue.LABELED -> {
-                if (event.label() != null) {
-                    issueProcessor.processLabeled(issueDto, event.label(), context);
-                } else {
-                    issueProcessor.process(issueDto, context);
-                }
-            }
-            case GitHubEventAction.Issue.UNLABELED -> {
-                if (event.label() != null) {
-                    issueProcessor.processUnlabeled(issueDto, event.label(), context);
-                } else {
-                    issueProcessor.process(issueDto, context);
-                }
-            }
             case GitHubEventAction.Issue.TYPED -> issueProcessor.processTyped(issueDto, event.issueType(), context);
             case GitHubEventAction.Issue.UNTYPED -> issueProcessor.processUntyped(issueDto, context);
             // Unknown/unmapped actions SKIP rather than upsert. Falling through to process() would

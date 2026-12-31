@@ -1,5 +1,5 @@
 import { cn } from "cn";
-import type { OutlineDetail } from "@/api/types.gen";
+import type { OutlineDocument } from "@/api/types.gen";
 import { useNow } from "@/hooks/use-now";
 import type { ItemParts } from "@/integrations/define-integration";
 import { describeRef, emptyScope } from "@/integrations/items/ladder";
@@ -18,7 +18,7 @@ import layout from "@/integrations/items/item-page.module.css";
 import styles from "@/integrations/outline/foundations/Colors.module.css";
 
 export interface WorkPageProps extends ItemParts {
-	detail: OutlineDetail;
+	detail: OutlineDocument;
 }
 
 /** An Outline document with its collection, publication details, sections, and comments. */
@@ -104,7 +104,8 @@ export function WorkPage({
 				</div>
 				<aside aria-label="Document details" className="grid min-w-0 gap-6">
 					<DocumentFacts
-						detail={{ ...detail, revision: revision ?? detail.revision }}
+						detail={detail}
+						revision={revision}
 						origin={origin}
 						place={place}
 						partLink={partLink}

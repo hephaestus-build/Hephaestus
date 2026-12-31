@@ -69,7 +69,7 @@ public class GitHubMilestoneSyncService {
         int removed = 0;
         for (var existing : milestoneRepository.findAllByRepository_Id(repositoryId)) {
             if (syncedNumbers.contains(existing.getNumber())) continue;
-            milestoneProcessor.delete(repositoryId, existing.getNumber(), context);
+            milestoneProcessor.delete(repositoryId, existing.getNumber());
             removed++;
         }
         if (removed > 0) {

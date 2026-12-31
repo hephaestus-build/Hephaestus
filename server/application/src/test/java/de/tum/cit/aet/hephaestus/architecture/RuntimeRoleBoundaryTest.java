@@ -240,10 +240,10 @@ class RuntimeRoleBoundaryTest extends HephaestusArchitectureTest {
                     "de.tum.cit.aet.hephaestus.connections.integrations.outline.connection.OutlineConnectionStrategy",
                     RuntimeRole.SERVER_PROPERTY),
             Map.entry(
-                    "de.tum.cit.aet.hephaestus.connections.integrations.outline.connection.OutlineConnectionAdminController",
+                    "de.tum.cit.aet.hephaestus.connections.integrations.outline.connection.OutlineStoredTokenCheck",
                     RuntimeRole.SERVER_PROPERTY),
             Map.entry(
-                    "de.tum.cit.aet.hephaestus.work.integrations.outline.collection.OutlineCollectionAdminController",
+                    "de.tum.cit.aet.hephaestus.work.integrations.outline.collection.ConnectionCollectionController",
                     RuntimeRole.SERVER_PROPERTY));
 
     /**

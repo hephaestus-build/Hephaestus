@@ -136,6 +136,14 @@ Hephaestus may use a thread in an answer to you if [you can read the thread in H
 In the actions menu of a channel, **Pause** stops reading and **Resume** starts again.
 Messages from the pause stay unread.
 
+Under its status, a monitored channel shows who can read its threads in Hephaestus.
+**Thread authors can read** means that only the people who wrote in a thread can read it.
+
+To let everyone who can open the channel read its threads, post the notice.
+Select **Post notice…** above the list, or **Post the readers notice…** in the actions menu of the channel.
+The dialog shows the exact words of the notice. Select the channels, then select the **Post** button.
+If a channel shows **Readers notice not posted**, post the notice again.
+
 **Remove and erase…** removes the channel and erases the messages that Hephaestus stored from it.
 It also erases the answers from Hephaestus that could have used those messages.
 Hephaestus does not record which channel an answer used.
@@ -166,14 +174,15 @@ Ask your instance operator to update the Slack app, then select **Reconnect Slac
 4. Enter the key in **API key**.
 5. Select **Connect Outline**.
    If Hephaestus asks you to confirm access, sign in again and repeat steps 4 and 5.
-6. Select **Add collection**.
-7. Select the collections to mirror, then select the **Add** button.
+6. Select **Add collections**.
+7. Select the collections that Hephaestus reads, then select the **Add** button.
+   If Hephaestus cannot add a collection, the collection stays selected and the page says why.
 
 The documents of each collection appear after its first sync.
-In the actions menu of a collection, **Pause** and **Resume** stop and start its sync.
-**Remove and erase…** removes the collection. It erases its mirrored documents, the feedback on them and each answer that used them.
+**Pause** and **Resume** stop and start the sync of a collection.
+**Remove…** shows what Hephaestus erases and what stays. Then select **Remove**.
 A result about other work that quotes a document stays.
-A collection that someone deletes in Outline stays in the list as **Deleted in Outline**, without its documents, until you remove it.
+A collection that Outline no longer shows to the API key stays in the list as **Not found**, until you remove it.
 
 A workspace holds one Outline connection at a time.
 To use another Outline server or team, disconnect the current one first.
@@ -253,7 +262,8 @@ Everyone in the workspace can lose answers from after the first channel was acti
 This stays:
 
 - Repositories, messages, and documents at the provider, with the feedback that Hephaestus already posted there
-- The workspace, its members, its practices, and all other messages in conversations with Hephaestus
+- The workspace, its practices, and all other messages in conversations with Hephaestus
+- The members, except those who were members only through this connection. They [join again](./workspace#manage-members-and-roles) if you reconnect it
 - The practice results and feedback about work from other connections
 - The record that a review ran, and the history of the connection
 - For GitHub, GitLab and Outline, a receipt for each unfinished event, without its content, until the receipt expires

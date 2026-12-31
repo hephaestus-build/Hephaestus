@@ -140,3 +140,9 @@ These packages have no provider connection.
 Rule 6 required a credential provider for every kind. No shared code asked one for a credential: each adapter reads its own.
 The interface is removed. Boot requires the beans of each declared capability.
 So the exception for Figma in [ADR 0185](0185-hephaestus-reads-a-figma-version-with-the-members-own-grant-at-the-members-request.md) decision 3 is not needed.
+
+## Update — 2026-12-30: a tool does not declare what it can do
+
+Rule 6 required a declaration of each capability. Only the check at the start read the declared capabilities, and it compared them with the classes beside them.
+A tool can now do what its adapter has a class for. A tool that people can connect still needs a manifest, and each manifest needs a contract test.
+Enforced by: `ToolImplementationsTest#shouldHaveOneClassForEachThingThatAToolCanDo` and `#shouldAnswerInTheUserGuideWhatTheClassesOfEachToolCanDo`, `RegisteredRolesIntegrationTest#shouldCoverEachRegisteredRole`.

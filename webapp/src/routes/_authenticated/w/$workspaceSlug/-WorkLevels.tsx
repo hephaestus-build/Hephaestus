@@ -1,8 +1,6 @@
-import { useQueries } from "@tanstack/react-query";
 import { Link, useSearch } from "@tanstack/react-router";
 import { type ReactElement, type ReactNode, Suspense, useState } from "react";
 
-import { getWorkItemOptions } from "@/api/@tanstack/react-query.gen";
 import type { UserInfo } from "@/api/types.gen";
 import type { ActivityOverviewState } from "@/areas/work/activity/activity-buckets";
 import { categoryChartStateOf } from "@/areas/work/activity/activity-category-chart";
@@ -11,7 +9,7 @@ import { activityCategory } from "@/areas/work/activity/activity-kind-defs";
 import { activityPersonName } from "@/areas/work/activity/activity-people-rows";
 import type { ActivityPeriod } from "@/areas/work/activity/activity-period";
 import { arrivalOf, openCategory, type WorkStackKind } from "@/areas/work/activity/activity-search";
-import { timelineItemIds } from "@/areas/work/activity/activity-timeline";
+import { timelineItems } from "@/areas/work/activity/activity-timeline";
 import { ActivityCategoryLevel } from "@/areas/work/activity/ActivityCategoryLevel";
 import type { ActivityAbsence } from "@/areas/work/activity/ActivityEmpty";
 import type { ActivityWorkLogState } from "@/areas/work/activity/ActivityWorkLog";
@@ -22,7 +20,12 @@ import { useNow } from "@/hooks/use-now";
 import type { Arrival } from "@/integrations/items/ArrivalTarget";
 import { partLabel } from "@/integrations/items/item-part";
 import { refText } from "@/integrations/items/ladder";
-import { itemLevel, partLevel, type WorkLevel } from "@/integrations/levels/level-kinds";
+import {
+	itemLevel,
+	itemOfLevel,
+	partLevel,
+	type WorkLevel,
+} from "@/integrations/levels/level-kinds";
 import { LevelActions } from "@/integrations/levels/LevelActions";
 import { LevelBar } from "@/integrations/levels/LevelBar";
 import { LevelLoading } from "@/integrations/levels/LevelStates";
@@ -31,7 +34,8 @@ import { WorkLevelLink } from "@/integrations/levels/WorkLevelLink";
 import { type WorkLevelAt, WorkLevelStack } from "@/integrations/levels/WorkLevelStack";
 import { isVisibleReference } from "@/lib/item-reference";
 
-import { listItemIds, listTitle, useListLevel, WorkListLevel } from "./-WorkListLevel";
+import { useOpenedItems } from "./-opened-item";
+import { listItems, listTitle, useListLevel, WorkListLevel } from "./-WorkListLevel";
 import { WorkItem } from "./-workspace-details";
 
 /** One person's reads for the levels: the period's overview, the timeline, and one category's. */
@@ -85,16 +89,9 @@ export function WorkLevels({
 	const arrival = arrivalOf(useSearch({ strict: false, select: (search) => search.at }));
 	const { trail, backTo } = useWorkTrail(kinds);
 	const list = useListLevel(workspaceSlug, stack, period);
-	const itemIds = stack.flatMap(({ kind, id }) => (kind === "item" ? [id] : []));
-	// Reads nothing itself: it names an item from the answer that the item's own level fetched.
-	const items = useQueries({
-		queries: itemIds.map((itemId) => ({
-			...getWorkItemOptions({ path: { workspaceSlug, itemId } }),
-			enabled: false,
-			gcTime: 0,
-		})),
-	});
-	const itemOf = (itemId: string) => items[itemIds.indexOf(itemId)]?.data;
+	const items = stack.flatMap(({ kind, id }) => (kind === "item" ? [itemOfLevel(id)] : []));
+	const itemIds = items.map(({ id }) => id);
+	const itemOf = useOpenedItems(workspaceSlug, items);
 	// The trail names an item after its level closed, when its answer has left the cache.
 	const [itemNames, setItemNames] = useState<Record<string, string>>({});
 	const named = itemIds.flatMap((itemId) => {
@@ -117,20 +114,20 @@ export function WorkLevels({
 				return category === undefined ? level.id : activityCategory(category, grammar).label;
 			}
 			case "item": {
-				return itemNames[level.id] ?? ITEM_NAME;
+				return itemNames[itemOfLevel(level.id).id] ?? ITEM_NAME;
 			}
 			case "part": {
 				const item = index === undefined ? undefined : stack[index - 1];
-				const response = item?.kind === "item" ? itemOf(item.id) : undefined;
+				const response = item?.kind === "item" ? itemOf(itemOfLevel(item.id).id) : undefined;
 				// Only the tool can name a part. Until it does, the crumb names the item.
 				return (response && partLabel(level.id, response)) ?? (item ? labelOf(item) : ITEM_NAME);
 			}
 		}
 	};
 	// The rows that opened the item: the list or the timeline of the level behind it, or the page's.
-	const rowsAt = (context: WorkLevelAt["context"]): readonly string[] => {
+	const rowsAt = (context: WorkLevelAt["context"]): readonly WorkLevel<"item">[] => {
 		if (context.list !== undefined) {
-			return listItemIds(list);
+			return listItems(list);
 		}
 		let log = pageWorkLog ?? owner.workLog;
 		if (context.activity !== undefined) {
@@ -139,29 +136,34 @@ export function WorkLevels({
 			log = owner.workLog;
 		}
 		return log.status === "ready" && log.period !== undefined
-			? timelineItemIds(log.items, log.period, today, log.sourceItems)
+			? timelineItems(log.items, log.period, today, log.sourceItems)
 			: [];
 	};
 	const stepAt = (itemId: string, { context }: WorkLevelAt): LevelStep | undefined => {
-		const ids = rowsAt(context);
-		const index = ids.indexOf(itemId);
-		if (index === -1 || ids.length < 2) {
+		const rows = rowsAt(context);
+		const index = rows.findIndex(({ id }) => itemOfLevel(id).id === itemId);
+		if (index === -1 || rows.length < 2) {
 			return undefined;
 		}
-		return { noun: "work", previous: stepLink(ids[index - 1]), next: stepLink(ids[index + 1]) };
+		return { noun: "work", previous: stepLink(rows[index - 1]), next: stepLink(rows[index + 1]) };
 	};
-	const itemAt = (itemId: string, at: WorkLevelAt, part?: string): ReactNode => (
-		<ItemLevel
-			workspaceSlug={workspaceSlug}
-			itemId={itemId}
-			part={part}
-			at={at}
-			step={part === undefined ? stepAt(itemId, at) : undefined}
-			arrival={part === undefined && at.depth === stack.length - 1 ? arrival : undefined}
-			name={labelOf(itemLevel(itemId))}
-			current={part === undefined ? undefined : labelOf(partLevel(part), at.depth)}
-		/>
-	);
+	/** The item of a level by the id of the level, which names the work and may name its type. */
+	const itemAt = (levelId: string, at: WorkLevelAt, part?: string): ReactNode => {
+		const { id, type } = itemOfLevel(levelId);
+		return (
+			<ItemLevel
+				workspaceSlug={workspaceSlug}
+				itemId={id}
+				type={type}
+				part={part}
+				at={at}
+				step={part === undefined ? stepAt(id, at) : undefined}
+				arrival={part === undefined && at.depth === stack.length - 1 ? arrival : undefined}
+				name={labelOf(itemLevel(id, type))}
+				current={part === undefined ? undefined : labelOf(partLevel(part), at.depth)}
+			/>
+		);
+	};
 
 	return (
 		<WorkLevelStack
@@ -228,15 +230,16 @@ export function WorkLevels({
 	);
 }
 
-function stepLink(itemId: string | undefined) {
-	return itemId === undefined ? undefined : (
-		<WorkLevelLink level={itemLevel(itemId)} levelSearch={{ at: undefined }} inPlace />
+function stepLink(level: WorkLevel<"item"> | undefined) {
+	return level === undefined ? undefined : (
+		<WorkLevelLink level={level} levelSearch={{ at: undefined }} inPlace />
 	);
 }
 
 function ItemLevel({
 	workspaceSlug,
 	itemId,
+	type,
 	part,
 	at,
 	step,
@@ -246,6 +249,8 @@ function ItemLevel({
 }: {
 	workspaceSlug: string;
 	itemId: string;
+	/** The type of the item as the tools name it, where the address has it. */
+	type?: string;
 	part?: string;
 	at: WorkLevelAt;
 	step?: LevelStep;
@@ -269,6 +274,7 @@ function ItemLevel({
 							<Link
 								to="/w/$workspaceSlug/work/items/$itemId"
 								params={{ workspaceSlug, itemId }}
+								search={{ type }}
 								hash={part === undefined ? undefined : encodeURI(part).replaceAll("#", "%23")}
 							/>
 						}
@@ -280,6 +286,7 @@ function ItemLevel({
 					<WorkItem
 						workspaceSlug={workspaceSlug}
 						itemId={itemId}
+						type={type}
 						panel
 						part={part}
 						at={arrival}

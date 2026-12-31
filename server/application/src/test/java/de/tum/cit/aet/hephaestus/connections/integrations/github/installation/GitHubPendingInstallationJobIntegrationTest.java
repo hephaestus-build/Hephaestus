@@ -40,6 +40,7 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AccountWorkspaces;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceMemberships;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -104,6 +105,9 @@ class GitHubPendingInstallationJobIntegrationTest extends AbstractWorkspaceInteg
 
     @Autowired
     private AccountWorkspaces accountWorkspaces;
+
+    @Autowired
+    private WorkspaceSummaryQuery summaries;
 
     @Autowired
     private AccountIdentityQuery accountIdentities;
@@ -343,7 +347,7 @@ class GitHubPendingInstallationJobIntegrationTest extends AbstractWorkspaceInteg
         identities.saveAndFlush(link);
 
         assertThat(setupPage()
-                        .claim(installationId, "code-1", Objects.requireNonNull(installer.getId()))
+                        .claim(installationId, "code-1", null, Objects.requireNonNull(installer.getId()))
                         .outcome())
                 .isEqualTo(GitHubInstallationClaimDTO.Outcome.SETTING_UP);
     }
@@ -373,6 +377,7 @@ class GitHubPendingInstallationJobIntegrationTest extends AbstractWorkspaceInteg
                 workspaceSummaries,
                 memberships,
                 accountWorkspaces,
+                new GitHubInstallationConnect(summaries, workspaceSummaries, callbacks, configuredApp),
                 transactionManager);
     }
 

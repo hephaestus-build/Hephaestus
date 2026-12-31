@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
+import de.tum.cit.aet.hephaestus.testconfig.SqlRequestTrace;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -62,12 +63,18 @@ import org.springframework.test.web.reactive.server.WebTestClient;
 @Tag("integration")
 class PeopleControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private static final String LOGIN = "acme";
+    private static final String TEAMS = "/work/github/teams";
+    private static final String ORGANIZATIONS = "/work/github/organizations";
+    private static final String REPOSITORIES = "/work/github/repositories";
 
     @Autowired
     private WebTestClient webTestClient;
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    private SqlRequestTrace requests;
 
     @Autowired
     private OrganizationRepository organizations;
@@ -140,20 +147,39 @@ class PeopleControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Test
     @WithAdminUser
-    void shouldLeaveOutEveryPlaceThatTheReaderMayNotOpen() {
-        String mine = read("/places", as(reader));
-
-        assertThat(keys(mine, "$[*].key")).containsExactlyInAnyOrder(root(), key(readable));
-        assertThat(mine).doesNotContain("vault", "platform", "secret");
-        assertThat(keys(mine, "$[?(@.key=='" + key(readable) + "')].parentKey")).containsExactly(root());
+    void shouldLeaveOutEverythingThatTheReaderMayNotOpen() {
+        String repositories = read(REPOSITORIES, as(reader));
+        assertThat(ids(repositories)).containsExactly(id(readable));
+        assertThat(keys(repositories, "$[*].organizationId")).containsExactly(id(organization));
+        assertThat(repositories).doesNotContain("vault");
+        assertThat(ids(read(ORGANIZATIONS, as(reader)))).containsExactly(id(organization));
+        assertThat(ids(read(TEAMS, as(reader)))).isEmpty();
 
         teamMemberships.save(new TeamMembership(team, reader, TeamMembership.Role.MEMBER));
-        assertThat(keys(read("/places", as(reader)), "$[*].key"))
-                .containsExactlyInAnyOrder(root(), key(team), key(readable));
+        String teamsOfReader = read(TEAMS, as(reader));
+        assertThat(ids(teamsOfReader)).containsExactly(id(team));
+        assertThat(keys(teamsOfReader, "$[*].organizationId")).containsExactly(id(organization));
+        assertThat(keys(teamsOfReader, "$[*].server")).containsExactly("github.com");
+        assertThat(teamsOfReader).as("only an admin is told").doesNotContain("hidden");
 
-        assertThat(keys(read("/places", TestAuthUtils.withCurrentUser()), "$[*].key"))
-                .contains(root(), key(team))
-                .doesNotContain(key(secret));
+        assertThat(ids(read(TEAMS, TestAuthUtils.withCurrentUser())))
+                .contains(id(team))
+                .doesNotContain(id(secret));
+        assertThat(ids(read("/work/gitlab/groups", as(reader)))).isEmpty();
+        assertThat(ids(read("/work/gitlab/projects", as(reader)))).isEmpty();
+    }
+
+    @Test
+    @WithAdminUser
+    void shouldNameTheTeamsOfARepositoryOnlyIfTheReaderSeesThem() {
+        teamMemberships.save(new TeamMembership(team, reader, TeamMembership.Role.MEMBER));
+        for (var holder : List.of(team, secret))
+            jdbc.update(
+                    "INSERT INTO team_repository_permission (team_id, repository_id, permission) VALUES (?, ?, 'WRITE')",
+                    holder.getId(),
+                    readable.getId());
+
+        assertThat(keys(read(REPOSITORIES, as(reader)), "$[*].teamIds[*]")).containsExactly(id(team));
     }
 
     @Test
@@ -165,7 +191,7 @@ class PeopleControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .orElseThrow();
         var colleague = member("colleague");
         teamMemberships.save(new TeamMembership(secret, colleague, TeamMembership.Role.MEMBER));
-        assertThat(keys(read("/places", as(colleague)), "$[*].key")).contains(key(secret));
+        assertThat(ids(read(TEAMS, as(colleague)))).contains(id(secret));
 
         for (var role : List.of("MEMBER", "ADMIN")) {
             organizationMemberships.upsertMembership(
@@ -174,16 +200,16 @@ class PeopleControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
                     OrganizationMemberRole.valueOf(role),
                     new OrganizationMembershipRepository.Grant(role, null, null, null));
             boolean owner = role.equals("ADMIN");
-            var listed = keys(read("/places", TestAuthUtils.withCurrentUser()), "$[*].key");
-            var colleagues = places(read(person(colleague), TestAuthUtils.withCurrentUser()));
-            assertThat(listed.contains(key(secret))).as(role).isEqualTo(owner);
-            assertThat(colleagues.contains(key(secret))).as(role).isEqualTo(owner);
+            var listed = ids(read(TEAMS, TestAuthUtils.withCurrentUser()));
+            var colleagues = teamsOf(colleague, TestAuthUtils.withCurrentUser());
+            assertThat(listed.contains(id(secret))).as(role).isEqualTo(owner);
+            assertThat(colleagues.contains(id(secret))).as(role).isEqualTo(owner);
         }
 
         jdbc.update("UPDATE organization_membership SET native_role = NULL WHERE user_id = ?", admin.getId());
-        assertThat(keys(read("/places", TestAuthUtils.withCurrentUser()), "$[*].key"))
+        assertThat(ids(read(TEAMS, TestAuthUtils.withCurrentUser())))
                 .as("a role that the tool did not say opens nothing")
-                .doesNotContain(key(secret));
+                .doesNotContain(id(secret));
     }
 
     @Test
@@ -345,7 +371,7 @@ class PeopleControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Test
     @WithAdminUser
-    void shouldGiveAnInstanceAdminOutsideTheWorkspaceItsMembersWithoutPlacesOrWork() {
+    void shouldGiveAnInstanceAdminOutsideTheWorkspaceItsMembersWithoutTeamsOrWork() {
         var visitor = persistUser("visitor");
         openIssue(readable, visitor, 1);
         teamMemberships.save(new TeamMembership(team, reader, TeamMembership.Role.MEMBER));
@@ -358,14 +384,18 @@ class PeopleControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .contains(memberKey(reader))
                 .allSatisfy(key -> assertThat(key).startsWith("member."));
         assertThat(keys(people, role(memberKey(reader)))).containsExactly("MEMBER");
-        assertThat(keys(people, "$.content[*].accounts[*].places[*]")).isEmpty();
-        refused("/people?place=" + key(team), outside, 404);
 
         change(HttpMethod.PUT, person(reader) + "/membership", "{\"role\":\"ADMIN\"}", outside, 204);
         assertThat(membership(reader)).containsEntry("role", "ADMIN");
 
-        refused("/places", outside, 404);
-        refused("/places/" + key(team), outside, 404);
+        for (String path : List.of(
+                TEAMS,
+                ORGANIZATIONS,
+                REPOSITORIES,
+                members(team),
+                "/work/github/memberships?person=" + memberKey(reader),
+                "/work/gitlab/groups",
+                "/work/gitlab/projects")) refused(path, outside, 404);
     }
 
     @Test
@@ -381,7 +411,7 @@ class PeopleControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(keys(tools, "$[*].key")).containsSubsequence("GITHUB", "GITLAB");
         assertThat(keys(tools, "$[?(@.key=='GITHUB')].placeKinds[*].code")).contains("TEAM", "REPOSITORY");
         assertThat(keys(tools, "$[*].connected")).isEmpty();
-        assertThat(keys(tools, "$[*].workKinds[*]")).isEmpty();
+        assertThat(keys(tools, "$[?(@.key=='GITHUB')].types[*].key")).contains("github.pull_request");
         assertThat(elevations(instanceAdmin)).isOne();
 
         jdbc.update("UPDATE workspace SET admin_passkey_required = TRUE WHERE id = ?", workspace.getId());
@@ -466,6 +496,7 @@ class PeopleControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Test
     @WithAdminUser
     void shouldGiveAHiddenMemberTheirOwnPageWithoutTellingThem() {
+        teamMemberships.save(new TeamMembership(team, reader, TeamMembership.Role.MEMBER));
         change(HttpMethod.PATCH, person(reader), "{\"hidden\":true}", TestAuthUtils.withCurrentUser(), 204);
 
         String mine = read("/people/me", as(reader));
@@ -473,43 +504,35 @@ class PeopleControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(keys(mine, "$.accounts[*].key")).containsExactly("github.account." + reader.getId());
         assertThat(links(mine)).containsExactly("GITHUB github.com null linked null");
         assertThat(mine).doesNotContain("hidden", "membership");
+        for (String self : List.of("me", memberKey(reader)))
+            assertThat(keys(read("/work/github/memberships?person=" + self, as(reader)), "$[*].teams[*].id"))
+                    .as(self)
+                    .containsExactly(id(team));
+        assertThat(keys(
+                        read("/work/github/memberships?person=me", TestAuthUtils.withCurrentUser()),
+                        "$[*].teams[*].id"))
+                .as("me is whoever asks")
+                .isEmpty();
     }
 
     @Test
     @WithAdminUser
-    void shouldNarrowPlacesAndRefuseAnUnseenPlaceLikeAnUnknownOne() {
-        assertThat(keys(read("/places?kind=REPOSITORY", as(reader)), "$[*].key"))
-                .containsExactly(key(readable));
-        assertThat(keys(read("/places?parent=" + root() + "&q=SIT", as(reader)), "$[*].key"))
-                .containsExactly(key(readable));
-        assertThat(keys(read("/places?tool=github", as(reader)), "$[*].tool")).containsExactly("GITHUB", "GITHUB");
-        assertThat(keys(read("/places?tool=gitlab", as(reader)), "$[*].key")).isEmpty();
-        assertThat(keys("[" + read("/places/" + key(readable), as(reader)) + "]", "$[*].parentKey"))
-                .containsExactly(root());
-
-        refused("/places/" + key(restricted), as(reader), 404);
-        refused("/places/github.repository.0", as(reader), 404);
-        refused("/places?parent=" + key(secret), as(reader), 404);
+    void shouldRefuseAnUnseenTeamLikeAnUnknownOneAndAnUnknownToolAtOnce() {
+        for (String unseen : List.of(id(secret), id(team), "0", "team", id(organization)))
+            refused("/work/github/teams/" + unseen + "/members", as(reader), 404);
+        refused("/work/github/organizations/" + id(team) + "/members", as(reader), 404);
+        refused("/work/gitlab/groups/" + id(organization) + "/members", as(reader), 404);
         refused("/people?tool=jira", as(reader), 400);
+        refused("/work/github/memberships?person=" + "a,".repeat(50) + "a", as(reader), 400);
     }
 
     @Test
     @WithAdminUser
     void shouldWidenByARepeatedFilterAndNarrowByAnotherOne() {
-        var second = team("design", Team.Privacy.VISIBLE);
-        var designer = member("designer");
-        teamMemberships.save(new TeamMembership(team, reader, TeamMembership.Role.MEMBER));
-        teamMemberships.save(new TeamMembership(second, reader, TeamMembership.Role.MEMBER));
-        teamMemberships.save(new TeamMembership(second, designer, TeamMembership.Role.MEMBER));
-
-        String both = "/people?place=" + key(team) + "&place=" + key(second);
-        assertThat(keys(read(both, as(reader)), "$.content[*].key"))
-                .containsExactlyInAnyOrder(memberKey(reader), memberKey(designer));
-        assertThat(keys(read(both + "&tool=gitlab&tool=github", as(reader)), "$.content[*].key"))
-                .containsExactlyInAnyOrder(memberKey(reader), memberKey(designer));
-        assertThat(keys(read(both + "&tool=gitlab", as(reader)), "$.content[*].key"))
+        assertThat(keys(read("/people?tool=gitlab&tool=github", as(reader)), "$.content[*].key"))
+                .contains(memberKey(reader));
+        assertThat(keys(read("/people?tool=gitlab&member=true", as(reader)), "$.content[*].key"))
                 .isEmpty();
-        refused(both + "&place=" + key(secret), as(reader), 404);
     }
 
     @Test
@@ -520,7 +543,19 @@ class PeopleControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(keys(tools, "$[?(@.connected==true)].key")).containsExactly("GITHUB");
         assertThat(keys(tools, "$[?(@.key=='GITHUB')].name")).containsExactly("GitHub");
         assertThat(keys(tools, "$[?(@.key=='GITHUB')].placeKinds[*].code")).contains("TEAM", "REPOSITORY");
-        assertThat(keys(tools, "$[?(@.key=='GITHUB')].workKinds[*].kind")).isNotEmpty();
+        assertThat(keys(tools, "$[?(@.key=='GITHUB')].types[*].key")).contains("github.pull_request", "github.issue");
+        assertThat(keys(tools, "$[?(@.key=='GITHUB')].types[?(@.key=='github.issue')].statuses[?(@.open==true)].code"))
+                .containsExactly("no_reply", "open");
+    }
+
+    @Test
+    @WithAdminUser
+    void shouldGiveTheToolOfAPlaceAlsoToAReaderWhoCanOpenNoWork() {
+        jdbc.update("DELETE FROM repository_collaborator WHERE repository_id = ?", readable.getId());
+        teamMemberships.save(new TeamMembership(team, reader, TeamMembership.Role.MEMBER));
+
+        assertThat(keys(read("/tools", as(reader)), "$[?(@.connected==true)].key"))
+                .containsExactly("GITHUB");
     }
 
     @Test
@@ -548,32 +583,119 @@ class PeopleControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Test
     @WithAdminUser
-    void shouldShowARosterOnlyToWhoeverIsInThePlaceAndToAdmins() {
+    void shouldShowWhoIsInATeamOnlyToWhoeverIsInItAndToAdmins() {
         var colleague = member("colleague");
         teamMemberships.save(new TeamMembership(team, colleague, TeamMembership.Role.MAINTAINER));
-
-        assertThat(places(read(person(colleague), as(reader)))).isEmpty();
-        refused("/people?place=" + key(team), as(reader), 404);
+        refused(members(team), as(reader), 404);
+        refused("/work/github/organizations/" + id(organization) + "/members", as(reader), 403);
+        assertThat(keys(read(ORGANIZATIONS, as(reader)), "$[?(@.membersVisible==false)].id"))
+                .as("it is said that the members are not visible")
+                .containsExactly(id(organization));
+        assertThat(teamsOf(colleague, as(reader))).isEmpty();
 
         teamMemberships.save(new TeamMembership(team, reader, TeamMembership.Role.MEMBER));
-        assertThat(places(read(person(colleague), as(reader)))).containsExactly(key(team));
-        assertThat(keys(read("/people?place=" + key(team), as(reader)), "$.content[*].key"))
+        assertThat(teamsOf(colleague, as(reader))).containsExactly(id(team));
+        assertThat(keys(read(members(team), as(reader)), "$.content[*].person.key"))
                 .containsExactlyInAnyOrder(memberKey(colleague), memberKey(reader));
+        assertThat(keys(read(members(team) + "?q=COLL", as(reader)), "$.content[*].memberships[*].accountKey"))
+                .containsExactly("github.account." + colleague.getId());
+        String first = read(members(team) + "?size=1", as(reader));
+        String second =
+                read(members(team) + "?size=1&cursor=" + JsonPath.<String>read(first, "$.nextCursor"), as(reader));
+        assertThat(keys(first, "$.content[*].person.key")).containsExactly(memberKey(colleague));
+        assertThat(keys(second, "$.content[*].person.key")).containsExactly(memberKey(reader));
 
         jdbc.update(
                 "UPDATE team_membership SET expires_at = now() - interval '1 day' WHERE team_id = ? AND user_id = ?",
                 team.getId(),
                 reader.getId());
-        assertThat(places(read(person(colleague), as(reader))))
+        assertThat(teamsOf(colleague, as(reader)))
                 .as("an ended membership opens nothing before the next sync removes it")
                 .isEmpty();
-        assertThat(places(read(person(colleague), TestAuthUtils.withCurrentUser())))
-                .containsExactly(key(team));
+        assertThat(teamsOf(colleague, TestAuthUtils.withCurrentUser())).containsExactly(id(team));
     }
 
     @Test
     @WithAdminUser
-    void shouldGiveTheRoleOfTheToolAndTheDateThatTheMembershipEnds() {
+    void shouldLeaveOutHiddenAndRemovedPeopleOfATeam() {
+        var hidden = member("hidden");
+        var removed = member("removed");
+        for (var user : List.of(reader, hidden, removed))
+            teamMemberships.save(new TeamMembership(team, user, TeamMembership.Role.MEMBER));
+        var admin = TestAuthUtils.withCurrentUser();
+        change(HttpMethod.PATCH, person(hidden), "{\"hidden\":true}", admin, 204);
+        String removedKey = memberKey(removed);
+        jdbc.update("UPDATE account SET status = 'DELETING' WHERE id = ?", accountId(removed));
+
+        assertThat(keys(read(members(team), as(reader)), "$.content[*].person.key"))
+                .containsExactly(memberKey(reader));
+        String both = "/work/github/memberships?person=" + memberKey(hidden) + "&person=" + removedKey;
+        assertThat(keys(read(both, as(reader)), "$[*].personKey")).isEmpty();
+    }
+
+    @Test
+    @WithAdminUser
+    void shouldLetAdminsHideATeamAndShowItAgain() {
+        teamMemberships.save(new TeamMembership(team, reader, TeamMembership.Role.MEMBER));
+        var admin = TestAuthUtils.withCurrentUser();
+        String path = "/work/github/teams/" + id(team);
+
+        change(HttpMethod.PATCH, path, "{\"hidden\":true}", as(reader), 403);
+        change(HttpMethod.PATCH, path, "{}", admin, 400);
+        change(HttpMethod.PATCH, "/work/github/teams/" + id(secret), "{\"hidden\":true}", admin, 404);
+        for (int repeat = 0; repeat < 2; repeat++) change(HttpMethod.PATCH, path, "{\"hidden\":true}", admin, 204);
+        assertThat(ids(read(TEAMS, as(reader)))).isEmpty();
+        refused(members(team), as(reader), 404);
+        assertThat(keys(read(TEAMS, admin), "$[?(@.hidden==true)].id")).containsExactly(id(team));
+
+        for (int repeat = 0; repeat < 2; repeat++) change(HttpMethod.PATCH, path, "{\"hidden\":false}", admin, 204);
+        assertThat(ids(read(TEAMS, as(reader)))).containsExactly(id(team));
+        assertThat(keys(read(TEAMS, admin), "$[?(@.hidden==true)].id")).isEmpty();
+    }
+
+    @Test
+    @WithAdminUser
+    void shouldHideWhatIsInsideAHiddenTeam() {
+        var inner = team("platform-ui", Team.Privacy.VISIBLE);
+        inner.setParentId(team.getId());
+        teams.save(inner);
+        teamMemberships.save(new TeamMembership(inner, reader, TeamMembership.Role.MEMBER));
+        var admin = TestAuthUtils.withCurrentUser();
+        assertThat(ids(read(TEAMS, as(reader)))).contains(id(inner));
+
+        change(HttpMethod.PATCH, "/work/github/teams/" + id(team), "{\"hidden\":true}", admin, 204);
+
+        assertThat(ids(read(TEAMS, as(reader)))).isEmpty();
+        assertThat(ids(read(TEAMS, admin))).contains(id(team), id(inner));
+    }
+
+    @Test
+    @WithAdminUser
+    void shouldReadMoreTeamsWithTheSameNumberOfStatements() {
+        var admin = TestAuthUtils.withCurrentUser();
+        List<String> paths = List.of(TEAMS, REPOSITORIES, members(team));
+        teamMemberships.save(new TeamMembership(team, reader, TeamMembership.Role.MEMBER));
+        var one = paths.stream().map(path -> statements(path, admin)).toList();
+
+        for (String name : List.of("web", "data", "infra")) {
+            var more = team(name, Team.Privacy.VISIBLE);
+            var person = member("in-" + name);
+            teamMemberships.save(new TeamMembership(more, person, TeamMembership.Role.MEMBER));
+            teamMemberships.save(new TeamMembership(team, person, TeamMembership.Role.MEMBER));
+            jdbc.update(
+                    "INSERT INTO team_repository_permission (team_id, repository_id, permission) VALUES (?, ?, 'WRITE')",
+                    more.getId(),
+                    repository(name).getId());
+        }
+
+        assertThat(paths.stream().map(path -> statements(path, admin)).toList())
+                .as("%s", paths)
+                .isEqualTo(one);
+    }
+
+    @Test
+    @WithAdminUser
+    void shouldGiveTheRoleInTheWordsOfTheTool() {
         organizationMemberships.upsertMembership(
                 organization.getId(),
                 reader.getId(),
@@ -581,12 +703,13 @@ class PeopleControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 new OrganizationMembershipRepository.Grant(
                         "ADMIN", null, null, Instant.now().plus(Duration.ofDays(30))));
 
-        String mine = read(person(reader), as(reader));
+        String mine = read("/work/github/memberships?person=" + memberKey(reader), as(reader));
 
-        assertThat(keys(mine, "$.accounts[*].places[*].role")).containsExactly("ADMIN");
-        assertThat(keys(mine, "$.accounts[*].places[?(@.expiresAt)].placeKey")).containsExactly(root());
-        assertThat(keys(mine, "$.accounts[*].places[?(@.origin)]"))
-                .as("an unknown origin is not guessed")
+        assertThat(keys(mine, "$[*].organizations[*].id")).containsExactly(id(organization));
+        assertThat(keys(mine, "$[*].organizations[*].role.name")).containsExactly("Owner");
+        assertThat(keys(mine, "$[*].accountKey")).containsExactly("github.account." + reader.getId());
+        assertThat(keys(read("/work/gitlab/memberships?person=" + memberKey(reader), as(reader)), "$[*].personKey"))
+                .as("no account there")
                 .isEmpty();
     }
 
@@ -683,9 +806,17 @@ class PeopleControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
         }
     }
 
+    private long statements(String path, Consumer<HttpHeaders> who) {
+        return requests.measure(webTestClient, client -> read(client, path, who))
+                .statements();
+    }
+
     private String read(String path, Consumer<HttpHeaders> who) {
-        return Objects.requireNonNull(webTestClient
-                .get()
+        return read(webTestClient, path, who);
+    }
+
+    private String read(WebTestClient client, String path, Consumer<HttpHeaders> who) {
+        return Objects.requireNonNull(client.get()
                 .uri("/workspaces/" + workspace.getWorkspaceSlug() + path)
                 .headers(who)
                 .exchange()
@@ -796,8 +927,16 @@ class PeopleControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
         return "$.content[?(@.key=='" + person + "')].membership.role";
     }
 
-    private static List<String> places(String person) {
-        return keys(person, "$.accounts[*].places[*].placeKey");
+    private static List<String> ids(String list) {
+        return keys(list, "$[*].id");
+    }
+
+    private List<String> teamsOf(User user, Consumer<HttpHeaders> who) {
+        return keys(read("/work/github/memberships?person=" + memberKey(user), who), "$[*].teams[*].id");
+    }
+
+    private static String members(Team shown) {
+        return "/work/github/teams/" + id(shown) + "/members";
     }
 
     private Consumer<HttpHeaders> as(User user) {
@@ -813,16 +952,16 @@ class PeopleControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
         return "member." + accountId(user);
     }
 
-    private String root() {
-        return "github.root." + organization.getId();
+    private static String id(Organization shown) {
+        return Objects.requireNonNull(shown.getId()).toString();
     }
 
-    private static String key(Team shown) {
-        return "github.team." + shown.getId();
+    private static String id(Team shown) {
+        return Objects.requireNonNull(shown.getId()).toString();
     }
 
-    private static String key(Repository shown) {
-        return "github.repository." + shown.getId();
+    private static String id(Repository shown) {
+        return Objects.requireNonNull(shown.getId()).toString();
     }
 
     private User member(String login) {

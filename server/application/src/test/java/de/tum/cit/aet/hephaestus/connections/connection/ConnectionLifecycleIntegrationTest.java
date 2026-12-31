@@ -120,7 +120,7 @@ class ConnectionLifecycleIntegrationTest extends BaseIntegrationTest {
     void shouldRejectAnUnverifiedRevivalWithoutChangingTheConnectionItsAuditOrItsSync(String event) {
         var original = connection();
         var sync = beginSync(original);
-        connectionLifecycle.replace(original, cause("UNINSTALL", "first", "Disconnected"));
+        connectionLifecycle.replace(original, cause("UNINSTALL", "first", "Disconnected"), original.getId());
         var stopped = current(original);
         long generation = stopped.getLifecycleGeneration();
         long credentialGeneration = stopped.getCredentialsGeneration();
@@ -240,9 +240,9 @@ class ConnectionLifecycleIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldKeepTheReasonGenerationAndAuditWhenTheSameStateIsRequestedAgain() {
         var original = connection();
-        connectionLifecycle.replace(original, cause("UNINSTALL", "first", "Disconnected"));
+        connectionLifecycle.replace(original, cause("UNINSTALL", "first", "Disconnected"), original.getId());
         var stopped = current(original);
-        assertThat(connectionLifecycle.replace(stopped, cause("UNINSTALL", "different", "Ignored")))
+        assertThat(connectionLifecycle.replace(stopped, cause("UNINSTALL", "different", "Ignored"), stopped.getId()))
                 .isFalse();
         var current = current(original);
         assertThat(current.getLifecycleGeneration()).isEqualTo(stopped.getLifecycleGeneration());

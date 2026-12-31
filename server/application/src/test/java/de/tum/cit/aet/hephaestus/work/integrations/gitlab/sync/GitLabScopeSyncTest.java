@@ -56,21 +56,22 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitFetchFailures;
 import de.tum.cit.aet.hephaestus.work.spi.RecentSyncResult;
-import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadersProvider.ReaderListing;
-import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadersProvider.ReadersRead;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryReaders.ReaderListing;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryReaders.ReadersRead;
 import de.tum.cit.aet.hephaestus.work.spi.SyncContextProvider;
 import de.tum.cit.aet.hephaestus.work.spi.SyncCursorKind;
 import de.tum.cit.aet.hephaestus.work.spi.SyncPhase;
 import de.tum.cit.aet.hephaestus.work.spi.SyncProgress;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
-import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
-import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.RecentWindow;
-import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncPass;
-import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncSession;
-import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncType;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetTestBuilder;
+import de.tum.cit.aet.hephaestus.work.spi.WorkspaceSyncStates;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobHandle;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
+import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider;
+import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider.RecentWindow;
+import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider.SyncPass;
+import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider.SyncSession;
+import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider.SyncType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ProofReason;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLookup;
@@ -1064,10 +1065,12 @@ class GitLabScopeSyncTest extends BaseUnitTest {
                 .thenReturn(new GitLabTeamSyncService.Result(2, false), new GitLabTeamSyncService.Result(0, true));
 
         scopeSync().syncWorkspaceNow(WORKSPACE_ID, syncJobHandle, SyncJobType.INITIAL);
-        verify(syncTargetProvider, never()).updateTeamsSyncTimestamp(anyLong(), any(), any());
+        verify(syncTargetProvider, never())
+                .updateScopeSyncTimestamp(anyLong(), any(), eq(WorkspaceSyncStates.Part.TEAMS), any());
 
         scopeSync().syncWorkspaceNow(WORKSPACE_ID, syncJobHandle, SyncJobType.INITIAL);
-        verify(syncTargetProvider).updateTeamsSyncTimestamp(eq(WORKSPACE_ID), eq(source), any());
+        verify(syncTargetProvider)
+                .updateScopeSyncTimestamp(eq(WORKSPACE_ID), eq(source), eq(WorkspaceSyncStates.Part.TEAMS), any());
     }
 
     @Test

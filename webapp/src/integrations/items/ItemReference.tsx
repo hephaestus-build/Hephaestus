@@ -10,6 +10,7 @@ import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/h
 import { InlineLink } from "@/components/ui/inline-link";
 import { PopoverTitle } from "@/components/ui/popover";
 import { useMediaQuery } from "@/hooks/use-media-query";
+import { typeOfReference } from "@/integrations/registry";
 import { getInitials } from "@/lib/avatar";
 import { address } from "@/lib/external-address";
 import {
@@ -341,6 +342,7 @@ function PreviewTrigger({
 	const workspaceSlug = use(WorkWorkspace);
 	const itemId = isAvailableReference(to) ? (explicitId ?? to.itemId) : undefined;
 	const internal = workspaceSlug !== undefined && hasText(itemId);
+	const type = isAvailableReference(to) ? typeOfReference(to) : undefined;
 	const touch = useMediaQuery("(hover: none), (pointer: coarse)");
 	const preview = <Preview description={description} facts={facts} interactive onOpen={onOpen} />;
 	const layout = cn(
@@ -362,7 +364,11 @@ function PreviewTrigger({
 					render={
 						<InlineLink
 							{...(internal
-								? { render: <WorkLink workspaceSlug={workspaceSlug} itemId={itemId} /> }
+								? {
+										render: (
+											<WorkLink workspaceSlug={workspaceSlug} itemId={itemId} itemType={type} />
+										),
+									}
 								: { href, external: true, revealArrowOnIntent: true })}
 							tone={expanded || quiet ? "default" : "prose"}
 							className={layout}

@@ -72,7 +72,6 @@ export const MergeRequest = meta.story({
 			"href",
 			"#person-member.7",
 		);
-		await expect(canvas.getByText("0")).toBeVisible();
 		await expect(canvas.getByText("35 minutes ago")).toBeVisible();
 	},
 });
@@ -91,12 +90,11 @@ export const Unavailable = meta.story({
 		<>
 			<WorkCell {...args} />
 			<WorkCell {...args} column={fields.reviewer} />
-			<WorkCell {...args} column={fields.comments} />
 		</>
 	),
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("link")).toBeNull();
-		await expect(canvas.queryByText(/atlas|Keep the route|Sam|^0$/u)).toBeNull();
+		await expect(canvas.queryByText(/atlas|Keep the route|Sam/u)).toBeNull();
 	},
 });
 

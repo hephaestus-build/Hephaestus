@@ -6,12 +6,14 @@ import type {
 	PracticeSettings,
 	ReviewBatch,
 	ReviewSchedule,
-	WorkOption,
 } from "@/api/types.gen";
 import { ITEM_KIND } from "@/lib/item-kinds";
+import type { WorkOption } from "@/lib/work-options";
 import { exampleReference } from "@/stories/integrations/test-data";
 
 export const documentOption = {
+	key: "outline.document",
+	statuses: [],
 	provider: "OUTLINE",
 	kind: ITEM_KIND.document,
 	group: "Documents",
@@ -21,10 +23,11 @@ export const documentOption = {
 	events: [{ key: "docs.document.published", label: "Published", versionScheme: "CONTENT_DIGEST" }],
 	peopleRoles: [],
 	onWork: [],
-	sources: [],
 } satisfies WorkOption;
 
 export const boardOption = {
+	key: "figma.board",
+	statuses: [],
 	provider: "FIGMA",
 	kind: ITEM_KIND.board,
 	group: "Boards",
@@ -34,7 +37,6 @@ export const boardOption = {
 	events: [],
 	peopleRoles: [],
 	onWork: [],
-	sources: [],
 } satisfies WorkOption;
 
 export function repository(id: string, path: string, provider: string, host?: string) {

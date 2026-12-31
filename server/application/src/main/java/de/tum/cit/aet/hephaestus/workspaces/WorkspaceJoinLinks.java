@@ -8,7 +8,6 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspaceBoundPurge;
 import de.tum.cit.aet.hephaestus.workspaces.exception.InsufficientWorkspacePermissionsException;
-import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.persistence.EntityManager;
 import java.security.SecureRandom;
 import java.time.Instant;
@@ -37,11 +36,7 @@ public class WorkspaceJoinLinks implements WorkspaceBoundPurge {
     private final Removals removals;
 
     public record WorkspaceJoinLinkDTO(
-            @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
-            boolean available,
-
-            @Nullable String token,
-            @Nullable Instant expiresAt) {
+            @Nullable String token, @Nullable Instant expiresAt) {
         @Override
         public String toString() {
             return "WorkspaceJoinLinkDTO[redacted]";
@@ -54,17 +49,15 @@ public class WorkspaceJoinLinks implements WorkspaceBoundPurge {
     record Invitation(Instant expiresAt) implements ConfigAuditSnapshot {}
 
     public WorkspaceJoinLinkDTO read(long workspaceId) {
-        var workspace = lockForAdmin(workspaceId);
-        if (memberships.membersFollowProviderRoster(workspace)) return new WorkspaceJoinLinkDTO(false, null, null);
+        lockForAdmin(workspaceId);
         owners.ofWorkspaceJob(workspaceId);
         return links.current(workspaceId)
-                .map(link -> new WorkspaceJoinLinkDTO(true, link.getToken(), link.getExpiresAt()))
-                .orElseGet(() -> new WorkspaceJoinLinkDTO(true, null, null));
+                .map(link -> new WorkspaceJoinLinkDTO(link.getToken(), link.getExpiresAt()))
+                .orElseGet(() -> new WorkspaceJoinLinkDTO(null, null));
     }
 
     public WorkspaceJoinLinkDTO replace(long workspaceId) {
-        var workspace = lockForAdmin(workspaceId);
-        if (memberships.membersFollowProviderRoster(workspace)) throw refused();
+        lockForAdmin(workspaceId);
         owners.ofWorkspaceJob(workspaceId);
         byte[] bytes = new byte[32];
         RANDOM.nextBytes(bytes);
@@ -73,7 +66,7 @@ public class WorkspaceJoinLinks implements WorkspaceBoundPurge {
         var link = links.current(workspaceId).orElseThrow();
         audit.record(ConfigAuditEntry.created(
                 ConfigAuditEntityType.WORKSPACE_TOKEN, workspaceId, workspaceId, new Invitation(link.getExpiresAt())));
-        return new WorkspaceJoinLinkDTO(true, token, link.getExpiresAt());
+        return new WorkspaceJoinLinkDTO(token, link.getExpiresAt());
     }
 
     public void revoke(long workspaceId) {
@@ -107,7 +100,6 @@ public class WorkspaceJoinLinks implements WorkspaceBoundPurge {
         if (!links.admits(id, token)) throw refused();
         var workspace = lock(id);
         if (!slug.equals(workspace.getWorkspaceSlug())
-                || memberships.membersFollowProviderRoster(workspace)
                 || !removals.holdForAccount(accountId, Removals.AccountWrite.RECORD)
                 || !links.admits(id, token)) throw refused();
         if (join) memberships.join(id, accountId);

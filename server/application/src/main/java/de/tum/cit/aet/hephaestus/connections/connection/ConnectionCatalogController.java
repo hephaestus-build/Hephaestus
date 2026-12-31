@@ -35,13 +35,16 @@ public class ConnectionCatalogController {
 
     private final ConnectionCatalog catalog;
 
+    @RateLimitExempt(reason = "asks no provider, and reads only whether this instance has the settings of one")
     @GetMapping
-    @ApiResponse(responseCode = "200", description = "Each connection of the workspace")
+    @ApiResponse(
+            responseCode = "200",
+            description = "Each connection of the workspace, with its state, progress and problem")
     @ApiResponse(
             responseCode = "404",
             description = "The workspace does not exist, or the account cannot open it",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
-    public ResponseEntity<List<ConnectionSummaryDTO>> list(WorkspaceContext workspace) {
+    public ResponseEntity<List<ConnectionDetailDTO>> list(WorkspaceContext workspace) {
         return ResponseEntity.ok(catalog.listForWorkspace(workspace.id()));
     }
 
@@ -57,6 +60,7 @@ public class ConnectionCatalogController {
         return ResponseEntity.ok(catalog.catalog(workspace.id()));
     }
 
+    @RateLimitExempt(reason = "asks no provider, and reads only whether this instance has the settings of one")
     @GetMapping("/{id}")
     @ApiResponse(responseCode = "200", description = "The connection")
     @ApiResponse(

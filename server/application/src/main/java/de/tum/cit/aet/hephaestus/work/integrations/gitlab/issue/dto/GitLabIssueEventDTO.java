@@ -8,9 +8,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.dto.GitLabWebho
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.dto.GitLabWebhookUser;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Objects;
 import java.util.Set;
-import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -103,30 +101,6 @@ public record GitLabIssueEventDTO(
             fields.add("relationships");
         }
         return Set.copyOf(fields);
-    }
-
-    /**
-     * Labels newly added in this update (current minus previous, keyed by id). Empty when the update
-     * carried no label change — so an ordinary title/description edit never spuriously triggers
-     * label-based detection.
-     */
-    public List<GitLabWebhookLabel> addedLabels() {
-        if (changes == null || changes.labels() == null || changes.labels().current() == null) {
-            return List.of();
-        }
-        List<GitLabWebhookLabel> previous = changes.labels().previous();
-        Set<Long> previousIds = previous == null
-                ? Set.of()
-                : previous.stream()
-                        .map(GitLabWebhookLabel::id)
-                        .filter(Objects::nonNull)
-                        .collect(Collectors.toSet());
-        return changes.labels().current().stream()
-                // A current label with a null id is treated as added: GitLab's changes.labels diff reliably carries
-                // ids, so this branch is defensive only and deliberately favours an extra label event over
-                // silently losing a real add on a malformed payload.
-                .filter(label -> label.id() == null || !previousIds.contains(label.id()))
-                .toList();
     }
 
     /**

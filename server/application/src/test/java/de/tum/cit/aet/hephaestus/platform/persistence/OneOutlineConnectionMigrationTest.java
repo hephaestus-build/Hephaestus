@@ -78,6 +78,40 @@ class OneOutlineConnectionMigrationTest {
                 .hasMessageContaining(INDEX);
     }
 
+    @Test
+    void shouldHoldSeveralWorkspacesOfOutlineUntilARollback() throws Exception {
+        var database = PracticeMigrationFixture.migratedDatabase("prod");
+        workspace(database, 979404, "several");
+        current(database, 979431, "team-a");
+        current(database, 979432, "team-b");
+        assertThatThrownBy(() -> current(database, 979433, "team-b"))
+                .hasMessageContaining("uq_connection_workspace_provider_team");
+
+        assertThatThrownBy(() -> liquibase(database, OneOutlineConnectionMigrationTest::rollBackSeveral))
+                .as("a rollback chooses no connection")
+                .hasStackTraceContaining(INDEX);
+        PracticeMigrationFixture.execute(database, "UPDATE connection SET state = 'DISCONNECTED' WHERE id = 979432");
+        liquibase(database, OneOutlineConnectionMigrationTest::rollBackSeveral);
+
+        assertThatThrownBy(() -> PracticeMigrationFixture.execute(
+                        database, "UPDATE connection SET state = 'ACTIVE' WHERE id = 979432"))
+                .hasMessageContaining(INDEX);
+    }
+
+    private static void rollBackSeveral(Liquibase liquibase) throws Exception {
+        for (var change : liquibase.getDatabaseChangeLog().getChangeSets())
+            if (change.getId().equals("1798560698824-38")) change.rollback(liquibase.getDatabase());
+    }
+
+    private static void current(TestDatabase database, long id, String team) {
+        PracticeMigrationFixture.execute(database, """
+                INSERT INTO connection(id,workspace_id,kind,credentials_associated_data,state,config,server_url,origin,
+                                       provider_team_id)
+                VALUES(%d,979404,'OUTLINE',gen_random_uuid()::text,'ACTIVE','{"mode":"OUTLINE"}',
+                       'https://wiki.example.test','https://wiki.example.test','%s')
+                """.formatted(id, team));
+    }
+
     private static void migrate(TestDatabase database) throws Exception {
         liquibase(database, liquibase -> PracticeMigrationFixture.upgradeOnly(liquibase, "prod", CHANGELOG));
     }

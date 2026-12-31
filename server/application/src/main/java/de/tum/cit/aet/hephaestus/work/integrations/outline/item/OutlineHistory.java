@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.work.integrations.outline.item;
 
 import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.work.integrations.outline.item.OutlineComparisonController.OutlineComparisonDTO;
+import de.tum.cit.aet.hephaestus.work.integrations.outline.item.OutlineDocumentController.OutlineComparisonDTO;
 import de.tum.cit.aet.hephaestus.work.spi.EvidenceReader;
 import java.util.Optional;
 import java.util.UUID;
@@ -16,7 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
 @ConditionalOnServerRole
 @ConditionalOnProperty(name = "hephaestus.integration.outline.enabled", havingValue = "true")
 @RequiredArgsConstructor
-class OutlineHistory implements OutlineComparisonController.History {
+class OutlineHistory implements OutlineDocumentController.History {
     private final OutlineWorkReader documents;
     private final OutlineContent content;
 

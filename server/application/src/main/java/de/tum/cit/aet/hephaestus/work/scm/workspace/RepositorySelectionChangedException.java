@@ -9,9 +9,14 @@ public final class RepositorySelectionChangedException extends ResponseStatusExc
     @Serial
     private static final long serialVersionUID = 1L;
 
+    private static final String REASON =
+            "The connection, project selection or monitored projects changed while we checked them. Try again.";
+
     public RepositorySelectionChangedException() {
-        super(
-                HttpStatus.CONFLICT,
-                "The connection, project selection or monitored projects changed while we checked them. Try again.");
+        super(HttpStatus.CONFLICT, REASON);
+    }
+
+    public RepositorySelectionChangedException(Throwable cause) {
+        super(HttpStatus.CONFLICT, REASON, cause);
     }
 }

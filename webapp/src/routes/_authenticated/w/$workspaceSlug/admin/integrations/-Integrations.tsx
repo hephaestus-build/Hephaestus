@@ -1,17 +1,18 @@
-import { useQueries, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { type ComponentType, lazy, Suspense, useState } from "react";
 
-import {
-	getConnectionSyncStatusOptions,
-	getIntegrationCatalogOptions,
-} from "@/api/@tanstack/react-query.gen";
+import { getIntegrationCatalogOptions, listOptions } from "@/api/@tanstack/react-query.gen";
 import type { IntegrationCatalogEntry } from "@/api/types.gen";
 import {
 	WorkspaceConnectionList,
 	type WorkspaceConnectionTool,
 } from "@/areas/connections/admin/integrations/WorkspaceConnectionList";
-import { liveConnectionId } from "@/areas/connections/lib/live-connection";
-import { scmOffer, scmSettings, setupSource } from "@/areas/connections/lib/settings";
+import {
+	connectionScope,
+	scmOffer,
+	scmSettings,
+	setupSource,
+} from "@/areas/connections/lib/settings";
 import { syncPollInterval } from "@/areas/connections/lib/sync-poll";
 import { parseDetailStack } from "@/components/patterns/details/drawer/detail-stack";
 import { DetailDrawerStack } from "@/components/patterns/details/drawer/DetailDrawerStack";
@@ -26,7 +27,6 @@ import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
 import { LevelLoading } from "@/integrations/levels/LevelStates";
 import { setupByProvider } from "@/integrations/setup";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
-import { queryLoadState } from "@/lib/panel-state";
 import { useSearchState } from "@/lib/search-params";
 import { retainedRead, retainedReadFailure } from "@/runtime/tanstack-query/retained-read";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
@@ -104,32 +104,34 @@ export interface IntegrationsProps {
 /** The connections of the workspace and the level of the one that is open. */
 export function Integrations({ workspaceSlug, search, draft, headingId }: IntegrationsProps) {
 	const path = { workspaceSlug };
-	const catalogOptions = getIntegrationCatalogOptions({ path });
-	const catalogQuery = useQuery({
-		...catalogOptions,
-		// The provider's answer says only that one came. The catalog says what is connected.
+	// Each connection is a row of this read, with its problem, its next step and how far its sync is.
+	const connectionsOptions = listOptions({ path });
+	const connectionsQuery = useQuery({
+		...connectionsOptions,
+		// The provider's answer says only that one came. This read says what is connected.
 		refetchOnMount: search.status === "success" ? "always" : true,
+		refetchInterval: ({ state: read }) =>
+			syncPollInterval(read.data?.some((row) => row.progress?.activeJob !== undefined) ?? false),
 	});
+	useQueryReadRefusal(
+		connectionsOptions.queryKey,
+		connectionsQuery.isError,
+		connectionsQuery.error,
+	);
+	// The catalog says which tools the instance offers and whether one more can be connected.
+	const catalogOptions = getIntegrationCatalogOptions({ path });
+	const catalogQuery = useQuery(catalogOptions);
 	useQueryReadRefusal(catalogOptions.queryKey, catalogQuery.isError, catalogQuery.error);
 	// An outage keeps the list and the open level. A refusal withdraws both.
-	const { state, data } = retainedRead(catalogQuery);
-	const failure = retainedReadFailure(state);
+	const connectionsRead = retainedRead(connectionsQuery);
+	const catalogRead = retainedRead(catalogQuery);
+	const state =
+		connectionsRead.state.status === "ready" ? catalogRead.state : connectionsRead.state;
+	const failure =
+		retainedReadFailure(connectionsRead.state) ?? retainedReadFailure(catalogRead.state);
 	const retryRef = useFocusOnLeave(headingId);
-	const catalog = data ?? [];
-	const connected = catalog.filter((entry) => entry.connectionId !== undefined);
-	const statuses = useQueries({
-		queries: connected.map((entry) => {
-			const connectionId = liveConnectionId(entry);
-			return {
-				...getConnectionSyncStatusOptions({
-					path: { workspaceSlug, connectionId: connectionId ?? -1 },
-				}),
-				enabled: connectionId !== undefined,
-				refetchInterval: ({ state: read }: { state: { data?: { activeJob?: unknown } } }) =>
-					syncPollInterval(read.data?.activeJob != null),
-			};
-		}),
-	});
+	const connections = connectionsRead.data ?? [];
+	const catalog = catalogRead.data ?? [];
 
 	const address = parseDetailStack(search.detail, INTEGRATION_LEVELS);
 	const install = address.find(installedAtProvider);
@@ -145,7 +147,7 @@ export function Integrations({ workspaceSlug, search, draft, headingId }: Integr
 	// A refused read withdraws the catalog. The open level still knows its tool, so it stays and
 	// says what failed, with its own Retry.
 	const topId = top?.kind === "connection" ? connectionIdOf(top.id) : undefined;
-	const topKind = catalog.find((row) => row.connectionId === topId)?.kind;
+	const topKind = connections.find((row) => row.id === topId)?.kind;
 	const [opened, setOpened] = useState<{ key: string; kind: string }>();
 	if (topKey !== undefined && topKind !== undefined && opened?.key !== topKey) {
 		setOpened({ key: topKey, kind: topKind });
@@ -156,43 +158,32 @@ export function Integrations({ workspaceSlug, search, draft, headingId }: Integr
 	useConnectResult(
 		answered ?? "the tool",
 		search,
-		catalogQuery.isFetchedAfterMount
-			? catalog.some((entry) => entry.kind === search.tool && entry.connectionState === "ACTIVE")
+		connectionsQuery.isFetchedAfterMount
+			? connections.some((row) => row.kind === search.tool && row.state === "ACTIVE")
 			: undefined,
 	);
 
-	const kinds = [...new Set(catalog.map((entry) => entry.kind))].sort(
+	const kinds = [...new Set([...catalog, ...connections].map((row) => row.kind))].sort(
 		(a, b) => toolOrder(a) - toolOrder(b),
 	);
 	const tools = kinds.flatMap((kind): WorkspaceConnectionTool[] => {
 		const entries = catalog.filter((entry) => entry.kind === kind);
 		const words = setupByProvider.get(kind)?.add;
 		const { name, mark } = setupSource(kind);
-		const connections = levelOf(kind)
-			? entries.flatMap((entry) => {
-					const index = connected.indexOf(entry);
-					const status = statuses[index];
-					return entry.connectionId === undefined || status === undefined
-						? []
-						: [
-								{
-									entry,
-									status: status.data,
-									statusState: queryLoadState(status),
-									link: (
-										<DetailStackLink
-											entry={{ kind: "connection", id: String(entry.connectionId) }}
-										/>
-									),
-								},
-							];
-				})
+		const rows = levelOf(kind)
+			? connections
+					.filter((connection) => connection.kind === kind)
+					.map((connection) => ({
+						connection,
+						link: <DetailStackLink entry={{ kind: "connection", id: String(connection.id) }} />,
+					}))
 			: [];
 		const add =
 			words !== undefined && levelOf(kind) && offersConnect(entries)
 				? { ...words, link: <DetailStackLink entry={{ kind: "add", id: kind }} /> }
 				: undefined;
-		return connections.length > 0 || add ? [{ kind, name, mark, add, connections }] : [];
+		const scope = connectionScope({ kind, scope: entries[0]?.scope });
+		return rows.length > 0 || add ? [{ kind, name, mark, scope, add, connections: rows }] : [];
 	});
 
 	const nameOf = (entry: (typeof stack)[number]) => {
@@ -200,7 +191,7 @@ export function Integrations({ workspaceSlug, search, draft, headingId }: Integr
 			return setupByProvider.get(entry.id)?.add?.label ?? "Connect";
 		}
 		const id = connectionIdOf(entry.id);
-		return catalog.find((row) => row.connectionId === id)?.displayName ?? "Connection";
+		return connections.find((row) => row.id === id)?.displayName ?? "Connection";
 	};
 	const pathAt = levelPathAt(stack, { pageLabel: PAGE_LABELS.integrations, labelOf: nameOf });
 
@@ -241,7 +232,7 @@ export function Integrations({ workspaceSlug, search, draft, headingId }: Integr
 					const kind =
 						entry.kind === "add"
 							? entry.id
-							: (catalog.find((row) => row.connectionId === connectionId)?.kind ??
+							: (connections.find((row) => row.id === connectionId)?.kind ??
 								(opened?.key === key ? opened.kind : undefined));
 					if (kind === undefined && state.status !== "ready") {
 						return (

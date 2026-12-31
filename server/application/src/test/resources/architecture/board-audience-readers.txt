@@ -23,7 +23,6 @@ ConversationEntryRepository#lockTreesOfSourceReaders ALL_ROWS AGGREGATE_NO_TEXT 
 ConversationEntryRepository#redactWithCopies ALL_ROWS AGGREGATE_NO_TEXT the sources of a conversation identify reads and redaction targets without review content
 ConversationToolResultCopyPersonDataStore#documentWorkspaces ALL_ROWS AGGREGATE_NO_TEXT the sources of a conversation identify reads and redaction targets without review content
 ConversationToolResultCopyPersonDataStore#feedbackWithoutWords ALL_ROWS NEVER_SERVED erasure finds the recorded feedback that is gone or was in an erased answer; ids only
-ConversationToolResultCopyPersonDataStore#incompleteThreads ALL_ROWS AGGREGATE_NO_TEXT the sources of a conversation identify reads and redaction targets without review content
 ConversationToolResultCopyPersonDataStore#select ALL_ROWS AGGREGATE_NO_TEXT the sources of a conversation identify reads and redaction targets without review content
 DeliveredWorkFeedbackRepository#basis CHECKED_IN_JAVA DeliveredWorkFeedbackService passes pieces that delivered returned, whose SQL applies FeedbackAudience.SHOWN; result and version ids only
 DeliveredWorkFeedbackRepository#copies CHECKED_IN_JAVA DeliveredWorkFeedbackService passes pieces that delivered returned, whose SQL applies FeedbackAudience.SHOWN

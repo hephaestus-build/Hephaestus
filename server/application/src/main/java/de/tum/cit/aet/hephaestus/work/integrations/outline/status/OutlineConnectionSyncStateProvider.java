@@ -15,9 +15,11 @@ import de.tum.cit.aet.hephaestus.work.spi.SyncResourceCount;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResourceState;
 import de.tum.cit.aet.hephaestus.work.sync.CronSchedules;
 import java.time.Clock;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
+import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
@@ -57,6 +59,11 @@ public class OutlineConnectionSyncStateProvider implements ConnectionSyncStatePr
     }
 
     @Override
+    public @Nullable Duration syncInterval() {
+        return CronSchedules.interval(syncCron, clock);
+    }
+
+    @Override
     public ConnectionSyncDetails describe(WorkspaceConnectionRef ref, long connectionId) {
         var source = sources.recorded(ref.workspaceId(), connectionId);
         Boolean webhookRegistered = source.map(ignored -> hooks.hasWebhook(ref.workspaceId(), connectionId))
@@ -65,12 +72,7 @@ public class OutlineConnectionSyncStateProvider implements ConnectionSyncStatePr
         RateLimitSnapshot rateLimit = source.map(Outline.Server::limit).orElse(null);
 
         return new ConnectionSyncDetails(
-                webhookRegistered,
-                CronSchedules.nextRun(syncCron, clock),
-                CronSchedules.interval(syncCron, clock),
-                rateLimit,
-                null,
-                false);
+                webhookRegistered, CronSchedules.nextRun(syncCron, clock), syncInterval(), rateLimit, null, false);
     }
 
     @Override

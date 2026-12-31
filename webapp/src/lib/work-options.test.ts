@@ -1,13 +1,14 @@
 import { describe, expect, it } from "vitest";
-import type { WorkOption } from "@/api/types.gen";
 import { itemKindLabel, itemKindNoun, workKindFilter, workKindChoices } from "./item-kinds";
+import type { WorkOption } from "./work-options";
 
 const options = [
 	{
 		kind: "tracker.ticket",
+		key: "gitlab.ticket",
+		statuses: [],
 		provider: "GITLAB",
 		group: "Tickets",
-		sources: [],
 		name: { one: "ticket", many: "tickets" },
 		part: { one: "entry", many: "entries" },
 		events: [],

@@ -16,10 +16,11 @@ import de.tum.cit.aet.hephaestus.work.spi.SyncContextProvider;
 import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
 import de.tum.cit.aet.hephaestus.work.spi.SyncPhase;
 import de.tum.cit.aet.hephaestus.work.spi.SyncProgress;
-import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
-import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncSession;
-import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncTarget;
+import de.tum.cit.aet.hephaestus.work.spi.WorkspaceSyncStates;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
+import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider;
+import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider.SyncSession;
+import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider.SyncTarget;
 import java.time.Instant;
 import java.util.OptionalInt;
 import java.util.function.Supplier;
@@ -325,7 +326,8 @@ public class GitHubScopeSync {
             OptionalInt teams =
                     again(session, () -> teamSyncService.syncTeamsForOrganization(session.scopeId(), accountLogin));
             if (teams.isPresent() && !Thread.currentThread().isInterrupted())
-                syncTargetProvider.updateTeamsSyncTimestamp(session.scopeId(), source, Instant.now());
+                syncTargetProvider.updateScopeSyncTimestamp(
+                        session.scopeId(), source, WorkspaceSyncStates.Part.TEAMS, Instant.now());
             log.debug("Completed team sync: scopeId={}, teams={}", session.scopeId(), teams);
         } catch (Exception e) {
             rethrowIfStopped(e);

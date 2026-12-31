@@ -70,9 +70,10 @@ public final class SlackConsentBlocks {
             "AI writes those observations and those answers, and can make mistakes. Check them against your work.";
 
     private static String optOutParagraph(String how) {
-        return "To opt out of all monitored channels in this workspace, " + how + " or open App Home. Hephaestus hides "
-                + "threads you posted in and deletes your collected channel messages and any review results and feedback "
-                + "about you based on them. Your Slack messages and DMs stay unchanged.";
+        return "To opt out, " + how + " or open App Home. Hephaestus deletes the messages it collected from you across "
+                + "all monitored channels in this workspace. It also deletes review results and feedback about you based "
+                + "on those messages. People with access to the thread can still read other people’s replies in "
+                + "Hephaestus, including any quotes from your messages. Nothing changes in Slack.";
     }
 
     private static final String WITH_BUTTON = "use the button below";

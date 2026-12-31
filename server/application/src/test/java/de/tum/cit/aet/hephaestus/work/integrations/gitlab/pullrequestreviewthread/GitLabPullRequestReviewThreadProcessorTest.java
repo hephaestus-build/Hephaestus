@@ -113,7 +113,6 @@ class GitLabPullRequestReviewThreadProcessorTest extends BaseUnitTest {
                     null,
                     PullRequestReviewComment.Side.RIGHT,
                     "head-sha",
-                    "base-sha",
                     null,
                     CREATED_AT,
                     null);
@@ -127,7 +126,6 @@ class GitLabPullRequestReviewThreadProcessorTest extends BaseUnitTest {
             // start_side mirrors side for single-line discussions (GraphQL has no line_range)
             assertThat(saved.getStartSide()).isEqualTo(PullRequestReviewComment.Side.RIGHT);
             assertThat(saved.getCommitSha()).isEqualTo("head-sha");
-            assertThat(saved.getOriginalCommitSha()).isEqualTo("base-sha");
             assertThat(saved.getState()).isEqualTo(PullRequestReviewThread.State.UNRESOLVED);
         }
 
@@ -177,7 +175,7 @@ class GitLabPullRequestReviewThreadProcessorTest extends BaseUnitTest {
             when(threadRepository.findByNodeIdAndProviderId(DISCUSSION_GID, PROVIDER_ID))
                     .thenReturn(Optional.of(created));
             var reopened = new GitLabPullRequestReviewThreadProcessor.ThreadData(
-                    DISCUSSION_GID, false, null, "src/Foo.ts", 42, null, null, null, null, null, CREATED_AT, null);
+                    DISCUSSION_GID, false, null, "src/Foo.ts", 42, null, null, null, null, CREATED_AT, null);
 
             processor.applyDiscussionRead(
                     Objects.requireNonNull(pr.getRepository()),
@@ -213,7 +211,7 @@ class GitLabPullRequestReviewThreadProcessorTest extends BaseUnitTest {
 
         private GitLabPullRequestReviewThreadProcessor.ThreadData resolved(Instant resolvedAt) {
             return new GitLabPullRequestReviewThreadProcessor.ThreadData(
-                    DISCUSSION_GID, true, null, "src/Foo.ts", 42, null, null, null, null, null, CREATED_AT, resolvedAt);
+                    DISCUSSION_GID, true, null, "src/Foo.ts", 42, null, null, null, null, CREATED_AT, resolvedAt);
         }
 
         @Test
@@ -232,7 +230,6 @@ class GitLabPullRequestReviewThreadProcessorTest extends BaseUnitTest {
                     17,
                     PullRequestReviewComment.Side.LEFT,
                     "head-sha",
-                    "base-sha",
                     null,
                     CREATED_AT,
                     null);
@@ -252,7 +249,7 @@ class GitLabPullRequestReviewThreadProcessorTest extends BaseUnitTest {
                     .thenAnswer(inv -> inv.getArgument(0, PullRequestReviewThread.class));
 
             var data = new GitLabPullRequestReviewThreadProcessor.ThreadData(
-                    DISCUSSION_GID, false, null, null, null, null, null, null, null, null, CREATED_AT, null);
+                    DISCUSSION_GID, false, null, null, null, null, null, null, null, CREATED_AT, null);
 
             PullRequestReviewThread saved =
                     Objects.requireNonNull(processor.findOrCreateThread(data, pr, PROVIDER_ID, SCOPE_ID));
@@ -261,7 +258,6 @@ class GitLabPullRequestReviewThreadProcessorTest extends BaseUnitTest {
             assertThat(saved.getLine()).isNull();
             assertThat(saved.getSide()).isNull();
             assertThat(saved.getCommitSha()).isNull();
-            assertThat(saved.getOriginalCommitSha()).isNull();
             assertThat(saved.getOutdated()).isNull();
         }
 
@@ -281,7 +277,6 @@ class GitLabPullRequestReviewThreadProcessorTest extends BaseUnitTest {
                     null,
                     PullRequestReviewComment.Side.RIGHT,
                     "head-sha",
-                    "base-sha",
                     true,
                     CREATED_AT,
                     null);
@@ -308,7 +303,6 @@ class GitLabPullRequestReviewThreadProcessorTest extends BaseUnitTest {
                     null,
                     PullRequestReviewComment.Side.RIGHT,
                     "head-sha",
-                    "base-sha",
                     false,
                     CREATED_AT,
                     null);
@@ -346,7 +340,6 @@ class GitLabPullRequestReviewThreadProcessorTest extends BaseUnitTest {
                     null,
                     PullRequestReviewComment.Side.RIGHT,
                     "head-sha",
-                    "base-sha",
                     null,
                     CREATED_AT,
                     null);
@@ -359,7 +352,6 @@ class GitLabPullRequestReviewThreadProcessorTest extends BaseUnitTest {
             assertThat(result.getSide()).isEqualTo(PullRequestReviewComment.Side.RIGHT);
             assertThat(result.getStartSide()).isEqualTo(PullRequestReviewComment.Side.RIGHT);
             assertThat(result.getCommitSha()).isEqualTo("head-sha");
-            assertThat(result.getOriginalCommitSha()).isEqualTo("base-sha");
         }
 
         @Test
@@ -375,7 +367,6 @@ class GitLabPullRequestReviewThreadProcessorTest extends BaseUnitTest {
             existing.setSide(PullRequestReviewComment.Side.LEFT);
             existing.setStartSide(PullRequestReviewComment.Side.LEFT);
             existing.setCommitSha("existing-head");
-            existing.setOriginalCommitSha("existing-base");
 
             when(threadRepository.findByNodeIdAndProviderId(DISCUSSION_GID, PROVIDER_ID))
                     .thenReturn(Optional.of(existing));
@@ -389,7 +380,6 @@ class GitLabPullRequestReviewThreadProcessorTest extends BaseUnitTest {
                     null,
                     PullRequestReviewComment.Side.RIGHT,
                     "incoming-head",
-                    "incoming-base",
                     null,
                     CREATED_AT,
                     null);
@@ -402,7 +392,6 @@ class GitLabPullRequestReviewThreadProcessorTest extends BaseUnitTest {
             assertThat(result.getSide()).isEqualTo(PullRequestReviewComment.Side.LEFT);
             assertThat(result.getStartSide()).isEqualTo(PullRequestReviewComment.Side.LEFT);
             assertThat(result.getCommitSha()).isEqualTo("existing-head");
-            assertThat(result.getOriginalCommitSha()).isEqualTo("existing-base");
             // Nothing changed, so no save should happen
             verify(threadRepository, never()).save(any());
         }
@@ -433,7 +422,6 @@ class GitLabPullRequestReviewThreadProcessorTest extends BaseUnitTest {
                     null,
                     PullRequestReviewComment.Side.RIGHT,
                     "head-sha",
-                    "base-sha",
                     true,
                     CREATED_AT,
                     null);
@@ -457,7 +445,6 @@ class GitLabPullRequestReviewThreadProcessorTest extends BaseUnitTest {
             existing.setSide(PullRequestReviewComment.Side.RIGHT);
             existing.setStartSide(PullRequestReviewComment.Side.RIGHT);
             existing.setCommitSha("head-sha");
-            existing.setOriginalCommitSha("base-sha");
             existing.setOutdated(false);
 
             when(threadRepository.findByNodeIdAndProviderId(DISCUSSION_GID, PROVIDER_ID))
@@ -472,7 +459,6 @@ class GitLabPullRequestReviewThreadProcessorTest extends BaseUnitTest {
                     null,
                     PullRequestReviewComment.Side.RIGHT,
                     "head-sha",
-                    "base-sha",
                     true,
                     CREATED_AT,
                     null);
@@ -500,7 +486,7 @@ class GitLabPullRequestReviewThreadProcessorTest extends BaseUnitTest {
                     .thenReturn(Optional.of(pr));
             Instant resolvedAgain = Instant.parse("2024-01-17T08:00:00Z");
             var data = new GitLabPullRequestReviewThreadProcessor.ThreadData(
-                    DISCUSSION_GID, true, null, null, null, null, null, null, null, null, CREATED_AT, resolvedAgain);
+                    DISCUSSION_GID, true, null, null, null, null, null, null, null, CREATED_AT, resolvedAgain);
 
             processor.applyDiscussionRead(
                     Objects.requireNonNull(pr.getRepository()), 7, 789L, Instant.now(), () -> List.of(data), SCOPE_ID);
@@ -520,7 +506,7 @@ class GitLabPullRequestReviewThreadProcessorTest extends BaseUnitTest {
             when(pullRequestRepository.findForUpdateByRepositoryIdAndNumber(anyLong(), anyInt()))
                     .thenReturn(Optional.of(pr));
             var data = new GitLabPullRequestReviewThreadProcessor.ThreadData(
-                    DISCUSSION_GID, true, null, null, null, null, null, null, null, null, CREATED_AT, resolvedAt);
+                    DISCUSSION_GID, true, null, null, null, null, null, null, null, CREATED_AT, resolvedAt);
 
             processor.applyDiscussionRead(
                     Objects.requireNonNull(pr.getRepository()), 7, 789L, Instant.now(), () -> List.of(data), SCOPE_ID);
@@ -561,7 +547,7 @@ class GitLabPullRequestReviewThreadProcessorTest extends BaseUnitTest {
             resolver.setLogin("resolver");
 
             var data = new GitLabPullRequestReviewThreadProcessor.ThreadData(
-                    DISCUSSION_GID, true, resolver, null, null, null, null, null, null, null, CREATED_AT, null);
+                    DISCUSSION_GID, true, resolver, null, null, null, null, null, null, CREATED_AT, null);
             when(pullRequestRepository.findForUpdateByRepositoryIdAndNumber(anyLong(), anyInt()))
                     .thenReturn(Optional.of(pr));
 

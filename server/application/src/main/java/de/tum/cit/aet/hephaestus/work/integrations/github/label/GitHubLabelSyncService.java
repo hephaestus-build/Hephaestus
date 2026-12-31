@@ -72,20 +72,19 @@ public class GitHubLabelSyncService {
             }
         }
         boolean complete = synced == labels.items().size();
-        int removed = complete ? removeStaleLabels(grant, repositoryId, syncedNames, context) : 0;
+        int removed = complete ? removeStaleLabels(grant, repositoryId, syncedNames) : 0;
         log.info(
                 "Synced labels: repoId={}, count={}, removed={}, complete={}", repositoryId, synced, removed, complete);
         return complete ? SyncResult.completed(synced) : SyncResult.completedWithWarnings(synced);
     }
 
     /** Delete through the processor so that it clears both sides of each issue association. */
-    private int removeStaleLabels(
-            SourceGrant grant, Long repositoryId, Set<String> syncedNames, ProcessingContext context) {
+    private int removeStaleLabels(SourceGrant grant, Long repositoryId, Set<String> syncedNames) {
         int removedCount = 0;
         for (var label : labelRepository.findAllByRepository_Id(repositoryId)) {
             if (syncedNames.contains(label.getName())) continue;
             sourceWrites.writeWithRetry(grant, () -> {
-                labelProcessor.delete(label.getId(), context);
+                labelProcessor.delete(label.getId());
                 return null;
             });
             removedCount++;

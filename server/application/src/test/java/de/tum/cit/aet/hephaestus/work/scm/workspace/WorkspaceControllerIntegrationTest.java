@@ -36,9 +36,9 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserTeamsDTO;
-import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
+import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
@@ -384,7 +384,6 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
         WorkspaceDTO workspace = Objects.requireNonNull(created, "Workspace creation response was null");
         assertThat(workspace.workspaceSlug()).isEqualTo("controller-space");
         assertThat(workspace.status()).isEqualTo(Workspace.WorkspaceStatus.ACTIVE);
-        assertThat(workspace.providerType()).isEqualTo(IdentityProviderType.GITHUB);
         assertThat(workspace.serverUrl()).isEqualTo("https://github.com");
 
         Workspace persistedWorkspace =
@@ -1015,7 +1014,6 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
                         "status",
                         "accountLogin",
                         "kind",
-                        "providerType",
                         "serverUrl",
                         "createdAt",
                         "updatedAt",

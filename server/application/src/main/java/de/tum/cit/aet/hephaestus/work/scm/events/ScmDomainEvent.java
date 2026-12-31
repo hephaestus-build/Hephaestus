@@ -12,32 +12,22 @@ public final class ScmDomainEvent {
             permits IssueEvent,
                     PullRequestEvent,
                     PullRequestDeleted,
-                    LabelEvent,
-                    MilestoneEvent,
                     CommentEvent,
                     CommentAuthorCorrected,
                     ReviewEvent,
                     ReviewDeleted,
-                    ReviewCommentEvent,
+                    ReviewCommentCreated,
+                    ReviewCommentDeleted,
                     ReviewCommentAuthorCorrected,
                     ReviewThreadEvent,
-                    TeamEvent,
-                    CommitEvent {}
+                    CommitCreated {}
 
     public interface ContextualEvent {
         EventContext context();
     }
 
     public sealed interface IssueEvent extends Event, ContextualEvent
-            permits IssueCreated,
-                    IssueUpdated,
-                    IssueClosed,
-                    IssueReopened,
-                    IssueDeleted,
-                    IssueLabeled,
-                    IssueUnlabeled,
-                    IssueTyped,
-                    IssueUntyped {
+            permits IssueCreated, IssueUpdated, IssueClosed, IssueReopened, IssueDeleted {
         ScmEventPayload.@Nullable IssueData issue();
     }
 
@@ -70,20 +60,6 @@ public final class ScmDomainEvent {
             return null;
         }
     }
-
-    public record IssueLabeled(ScmEventPayload.IssueData issue, ScmEventPayload.LabelData label, EventContext context)
-            implements IssueEvent {}
-
-    public record IssueUnlabeled(ScmEventPayload.IssueData issue, ScmEventPayload.LabelData label, EventContext context)
-            implements IssueEvent {}
-
-    public record IssueTyped(
-            ScmEventPayload.IssueData issue, ScmEventPayload.IssueTypeData issueType, EventContext context)
-            implements IssueEvent {}
-
-    public record IssueUntyped(
-            ScmEventPayload.IssueData issue, ScmEventPayload.@Nullable IssueTypeData previousType, EventContext context)
-            implements IssueEvent {}
 
     public sealed interface PullRequestEvent extends Event, ContextualEvent
             permits PullRequestCreated,
@@ -147,26 +123,6 @@ public final class ScmDomainEvent {
             @Nullable Instant finishedAt,
             EventContext context) implements PullRequestEvent {}
 
-    public sealed interface LabelEvent extends Event, ContextualEvent
-            permits LabelCreated, LabelUpdated, LabelDeleted {}
-
-    public record LabelCreated(ScmEventPayload.LabelData label, EventContext context) implements LabelEvent {}
-
-    public record LabelUpdated(ScmEventPayload.LabelData label, EventContext context) implements LabelEvent {}
-
-    public record LabelDeleted(Long labelId, String labelName, EventContext context) implements LabelEvent {}
-
-    public sealed interface MilestoneEvent extends Event, ContextualEvent
-            permits MilestoneCreated, MilestoneUpdated, MilestoneDeleted {}
-
-    public record MilestoneCreated(ScmEventPayload.MilestoneData milestone, EventContext context)
-            implements MilestoneEvent {}
-
-    public record MilestoneUpdated(ScmEventPayload.MilestoneData milestone, EventContext context)
-            implements MilestoneEvent {}
-
-    public record MilestoneDeleted(Long milestoneId, String title, EventContext context) implements MilestoneEvent {}
-
     public sealed interface CommentEvent extends Event, ContextualEvent
             permits CommentCreated, CommentUpdated, CommentDeleted {
         Long issueId();
@@ -218,26 +174,14 @@ public final class ScmDomainEvent {
     public record ReviewDeleted(Long reviewId, Long pullRequestId, EventContext context)
             implements Event, ContextualEvent {}
 
-    public sealed interface ReviewCommentEvent extends Event, ContextualEvent
-            permits ReviewCommentCreated, ReviewCommentEdited, ReviewCommentDeleted {
-        Long pullRequestId();
-    }
-
     public record ReviewCommentCreated(
             ScmEventPayload.ReviewCommentData comment, Long pullRequestId, EventContext context)
-            implements ReviewCommentEvent {}
-
-    public record ReviewCommentEdited(
-            ScmEventPayload.ReviewCommentData comment,
-            Long pullRequestId,
-            Set<String> changedFields,
-            EventContext context)
-            implements ReviewCommentEvent {}
+            implements Event, ContextualEvent {}
 
     /** providerCommentId is GitHub's node_id or GitLab's decimal note ID, or null if the event did not record it. */
     public record ReviewCommentDeleted(
             Long commentId, Long pullRequestId, @Nullable String providerCommentId, EventContext context)
-            implements ReviewCommentEvent {}
+            implements Event, ContextualEvent {}
 
     /** {@link CommentAuthorCorrected} for a review comment. */
     public record ReviewCommentAuthorCorrected(
@@ -254,35 +198,6 @@ public final class ScmDomainEvent {
     public record ReviewThreadUnresolved(ScmEventPayload.ReviewThreadData thread, EventContext context)
             implements ReviewThreadEvent {}
 
-    public sealed interface TeamEvent extends Event, ContextualEvent permits TeamCreated, TeamUpdated, TeamDeleted {
-        Long teamId();
-    }
-
-    public record TeamCreated(ScmEventPayload.TeamData team, EventContext context) implements TeamEvent {
-        @Override
-        public Long teamId() {
-            return team.id();
-        }
-    }
-
-    public record TeamUpdated(ScmEventPayload.TeamData team, Set<String> changedFields, EventContext context)
-            implements TeamEvent {
-        @Override
-        public Long teamId() {
-            return team.id();
-        }
-    }
-
-    public record TeamDeleted(Long teamId, String teamName, EventContext context) implements TeamEvent {
-        @Override
-        public Long teamId() {
-            return teamId;
-        }
-    }
-
-    public sealed interface CommitEvent extends Event, ContextualEvent permits CommitCreated {
-        ScmEventPayload.@Nullable CommitData commit();
-    }
-
-    public record CommitCreated(ScmEventPayload.CommitData commit, EventContext context) implements CommitEvent {}
+    public record CommitCreated(ScmEventPayload.CommitData commit, EventContext context)
+            implements Event, ContextualEvent {}
 }

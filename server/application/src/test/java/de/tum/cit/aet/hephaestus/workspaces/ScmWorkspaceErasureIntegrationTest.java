@@ -746,7 +746,6 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
         repo.setHtmlUrl("https://github.com/" + nameWithOwner);
         repo.setVisibility(Repository.Visibility.PRIVATE);
         repo.setDefaultBranch("main");
-        repo.setPushedAt(Instant.now());
         repo.setCreatedAt(Instant.now());
         repo.setUpdatedAt(Instant.now());
         repo.setProviderId(Objects.requireNonNull(gitProvider.getId()));

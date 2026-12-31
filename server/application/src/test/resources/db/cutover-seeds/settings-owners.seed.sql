@@ -3,10 +3,8 @@
 -- column for it, and its upgrade sets the start itself when the database has a review.
 DO $$
 BEGIN
-    IF to_regclass('public.public_activity_policy') IS NOT NULL THEN
-        -- A release that already has the tables writes the rows itself.
-        INSERT INTO public_activity_policy (id, allowed, version) VALUES (1, FALSE, 7)
-        ON CONFLICT (id) DO UPDATE SET allowed = EXCLUDED.allowed, version = EXCLUDED.version;
+    IF to_regclass('public.review_history') IS NOT NULL THEN
+        -- A release that already has the table writes the row itself.
         INSERT INTO review_history (id, since) VALUES (1, '2026-12-21 08:15:30.123456+00')
         ON CONFLICT (id) DO UPDATE SET since = EXCLUDED.since;
         RETURN;

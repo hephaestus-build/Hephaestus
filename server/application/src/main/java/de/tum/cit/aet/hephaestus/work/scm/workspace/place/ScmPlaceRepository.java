@@ -148,4 +148,20 @@ interface ScmPlaceRepository extends Repository<User, Long> {
         WHERE m.account_id = ANY(CAST(:accountIds AS bigint[]))
         """, nativeQuery = true)
     Set<Long> linked(long workspaceId, Long[] accountIds);
+
+    interface TeamRepositoryId {
+        long getTeamId();
+
+        long getRepositoryId();
+    }
+
+    @Query(value = """
+        SELECT p.team_id AS teamId, p.repository_id AS repositoryId FROM team_repository_permission p
+        WHERE p.team_id = ANY(CAST(:teams AS bigint[])) AND EXISTS (
+            SELECT 1 FROM repository r JOIN repository_to_monitor m
+              ON m.provider_id = r.provider_id AND m.native_id = r.native_id
+            WHERE r.id = p.repository_id AND m.workspace_id = :workspaceId)
+        ORDER BY p.team_id
+        """, nativeQuery = true)
+    List<TeamRepositoryId> repositoriesOf(long workspaceId, Long[] teams);
 }

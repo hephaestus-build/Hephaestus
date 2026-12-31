@@ -22,6 +22,9 @@ public record IntegrationCatalogEntryDTO(
 
         @Nullable ScopeWordsDTO scope,
 
+        @NonNull @Schema(description = "Whether the workspace can have more than one connection of this integration")
+        Boolean severalConnections,
+
         @NonNull @Schema(description = "What an admin of the workspace can do next with this integration")
         IntegrationNextAction nextAction,
 

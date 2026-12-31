@@ -1,30 +1,24 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useRef, useState } from "react";
+import { useRef } from "react";
 import { syncPollInterval } from "@/areas/connections/lib/sync-poll";
-import { isVisibleReference } from "@/lib/item-reference";
-import { panelState, queryLoadState, readRetry } from "@/lib/panel-state";
+import { queryLoadState, readRetry } from "@/lib/panel-state";
 import { toast } from "@/lib/toast";
 import { retainedRead } from "@/runtime/tanstack-query/retained-read";
 
 import {
 	createConnectionMutation,
-	deleteOutlineCollectionMutation,
 	disconnectConnectionMutation,
 	getIntegrationCatalogOptions,
-	getOutlineApiKeyStatusOptions,
+	getConnectionTokenStateOptions,
+	listConnectionCollectionsQueryKey,
 	listOptions,
-	listOutlineCollectionCandidatesOptions,
-	listOutlineCollectionsOptions,
-	registerOutlineCollectionMutation,
 	replaceConnectionTokenMutation,
-	updateOutlineCollectionStateMutation,
 } from "@/api/@tanstack/react-query.gen";
-import type { UpdateOutlineCollectionStateRequest } from "@/api/types.gen";
 import type { OutlineConnectInput } from "@/areas/connections/admin/integrations/outline/OutlineConnectCard";
+import { useConnectionCollections } from "@/areas/connections/hooks/use-connection-collections";
 import { useConnectionSync } from "@/areas/connections/hooks/use-connection-sync";
 import type { DisconnectTarget } from "@/areas/connections/lib/disconnect-target";
 import { selectedConnection, liveConnectionId } from "@/areas/connections/lib/live-connection";
-import { refText } from "@/integrations/items/sentence";
 import { problemDetailOf, stepUpChallengeOf } from "@/lib/problem-detail";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
@@ -76,8 +70,9 @@ export function useOutlineIntegration(
 	// A catalog that never answered leaves the page with nothing to offer. An older answer still stands.
 	const failedRead = catalogQuery.isError && !catalog ? catalogQuery : connectionsQuery;
 
-	const collectionsQueryOptions = listOutlineCollectionsOptions({ path: { workspaceSlug } });
-	const apiKeyStatusQueryOptions = getOutlineApiKeyStatusOptions({ path: { workspaceSlug } });
+	const apiKeyStatusQueryOptions = getConnectionTokenStateOptions({
+		path: { workspaceSlug, connectionId: connectionId ?? -1 },
+	});
 
 	const sync = useConnectionSync({
 		workspaceSlug,
@@ -89,31 +84,22 @@ export function useOutlineIntegration(
 		expectedClassKeys: ["documents"],
 		// A run mirrors collections and is where a rejected token shows up, so both refresh with it.
 		invalidateAlso: () => {
-			void queryClient.invalidateQueries({ queryKey: collectionsQueryOptions.queryKey });
+			void queryClient.invalidateQueries({
+				queryKey: listConnectionCollectionsQueryKey({
+					path: { workspaceSlug, connectionId: connectionId ?? -1 },
+				}),
+			});
 			void queryClient.invalidateQueries({ queryKey: apiKeyStatusQueryOptions.queryKey });
 		},
 	});
 
-	const collectionsQuery = useQuery({
-		...collectionsQueryOptions,
-		enabled: isConnectionActive,
-		// A new collection waits as PENDING before the status read knows its sync. If a sync stops early,
-		// its collections stay PENDING, and this reads quickly until the next one handles them.
-		refetchInterval: ({ state }) =>
-			syncPollInterval(
-				sync.hasActiveJob ||
-					(state.data?.some(
-						(collection) => collection.state === "ENABLED" && collection.syncStatus === "PENDING",
-					) ??
-						false),
-			),
+	const collections = useConnectionCollections({
+		workspaceSlug,
+		connectionId,
+		active: isConnectionActive,
+		syncing: sync.hasActiveJob,
+		onChanged: sync.invalidateSyncActivity,
 	});
-	useQueryReadRefusal(
-		collectionsQueryOptions.queryKey,
-		collectionsQuery.isError,
-		collectionsQuery.error,
-	);
-	const collections = retainedRead(collectionsQuery);
 
 	const tokenQuery = useQuery({
 		...apiKeyStatusQueryOptions,
@@ -183,43 +169,6 @@ export function useOutlineIntegration(
 		},
 	});
 
-	const registerCollection = useMutation({
-		...registerOutlineCollectionMutation(),
-		onSuccess: (collection) => {
-			toast.success(
-				isVisibleReference(collection.reference)
-					? `Collection “${refText(collection.reference)}” added`
-					: "Collection added",
-			);
-			sync.invalidateSyncActivity();
-		},
-		onError: (e) => {
-			toast.error("Couldn’t add the collection", { description: problemDetailOf(e) });
-		},
-	});
-
-	const updateCollectionState = useMutation({
-		...updateOutlineCollectionStateMutation(),
-		onSuccess: (collection) => {
-			toast.success(collection.state === "PAUSED" ? "Collection paused" : "Collection resumed");
-			sync.invalidateSyncActivity();
-		},
-		onError: (e) => {
-			toast.error("Couldn’t update the collection", { description: problemDetailOf(e) });
-		},
-	});
-
-	const removeCollection = useMutation({
-		...deleteOutlineCollectionMutation(),
-		onSuccess: () => {
-			toast.success("Collection removed and its mirrored documents erased");
-			sync.invalidateSyncActivity();
-		},
-		onError: (e) => {
-			toast.error("Couldn’t remove the collection", { description: problemDetailOf(e) });
-		},
-	});
-
 	const connectErrorMessage =
 		connect.isError && connect.variables.path.workspaceSlug === workspaceSlug
 			? problemDetailOf(connect.error)
@@ -235,32 +184,6 @@ export function useOutlineIntegration(
 	const handleDisconnect = ({ connectionId: id, etag }: DisconnectTarget) => {
 		disconnect.mutate({ path: { workspaceSlug, id }, headers: { "If-Match": etag } });
 	};
-
-	const handleRegisterCollection = async ({ collectionId }: { collectionId: string }) => {
-		await registerCollection.mutateAsync({
-			path: { workspaceSlug },
-			body: { collectionId },
-		});
-	};
-
-	const handleUpdateCollectionState = async ({
-		collectionId,
-		state,
-	}: {
-		collectionId: string;
-		state: UpdateOutlineCollectionStateRequest["state"];
-	}) => {
-		await updateCollectionState.mutateAsync({
-			path: { workspaceSlug, collectionId },
-			body: { state },
-		});
-	};
-
-	const handleRemoveCollection = async ({ collectionId }: { collectionId: string }) => {
-		await removeCollection.mutateAsync({ path: { workspaceSlug, collectionId } });
-	};
-
-	const candidates = useCollectionCandidates(workspaceSlug, isConnectionActive);
 
 	return {
 		// Exposed also while the connection is not active: reading job history is safe, and an admin then
@@ -337,38 +260,6 @@ export function useOutlineIntegration(
 				}
 			},
 		},
-		collectionsProps: isConnectionActive
-			? {
-					collections: collections.data ?? [],
-					state: collections.state,
-					onRegisterCollection: handleRegisterCollection,
-					onUpdateCollectionState: handleUpdateCollectionState,
-					onRemoveCollection: handleRemoveCollection,
-					...candidates,
-				}
-			: undefined,
-	};
-}
-
-/**
- * The Add collections dialog and the collections Outline lists for it. Each open reads the list
- * again, so a collection shared with the bot a moment ago appears. The dialog belongs to an active
- * connection: when the connection stops, it closes, and a later reconnect does not reopen it.
- */
-function useCollectionCandidates(workspaceSlug: string, connectionActive: boolean) {
-	const [addOpen, setAddOpen] = useState(false);
-	if (addOpen && !connectionActive) {
-		setAddOpen(false);
-	}
-	const query = useQuery({
-		...listOutlineCollectionCandidatesOptions({ path: { workspaceSlug } }),
-		enabled: addOpen && connectionActive,
-		staleTime: 0,
-		retry: false,
-	});
-	return {
-		addOpen,
-		onAddOpenChange: setAddOpen,
-		collectionCandidates: panelState(query, (items) => ({ status: "ready" as const, items })),
+		collections: isConnectionActive ? collections : undefined,
 	};
 }

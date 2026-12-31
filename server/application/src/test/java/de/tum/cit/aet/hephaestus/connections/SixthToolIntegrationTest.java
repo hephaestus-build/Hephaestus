@@ -2,12 +2,15 @@ package de.tum.cit.aet.hephaestus.connections;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.Capability;
+import com.jayway.jsonpath.DocumentContext;
+import com.jayway.jsonpath.JsonPath;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionDataErasure;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionDataErasure.Rows;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionDataSweeper;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionDetailDTO;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemAction;
@@ -44,18 +47,31 @@ import de.tum.cit.aet.hephaestus.connections.integrations.VerifiedEvent;
 import de.tum.cit.aet.hephaestus.connections.integrations.VerifiedEvent.Team;
 import de.tum.cit.aet.hephaestus.connections.integrations.WebhookSignatureVerifier;
 import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.connections.integrations.quillroom.QuillroomConnection;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.testconfig.ApiWebTestClient;
 import de.tum.cit.aet.hephaestus.testconfig.PublicAddressRows;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
+import de.tum.cit.aet.hephaestus.testconfig.WithUser;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.spi.Capabilities;
-import de.tum.cit.aet.hephaestus.work.spi.CapabilitiesFixture;
+import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
+import de.tum.cit.aet.hephaestus.work.integrations.quillroom.QuillroomController;
+import de.tum.cit.aet.hephaestus.work.integrations.quillroom.QuillroomPages;
+import de.tum.cit.aet.hephaestus.work.integrations.quillroom.QuillroomStore;
+import de.tum.cit.aet.hephaestus.work.integrations.quillroom.QuillroomStore.Document;
+import de.tum.cit.aet.hephaestus.work.integrations.quillroom.QuillroomStore.Shelved;
+import de.tum.cit.aet.hephaestus.work.integrations.quillroom.QuillroomWork;
 import de.tum.cit.aet.hephaestus.work.spi.IntegrationManifest;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
+import de.tum.cit.aet.hephaestus.workspaces.AccountType;
+import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
@@ -90,13 +106,23 @@ import org.springframework.test.web.reactive.server.WebTestClient;
  * namespace and the database checks that name each tool are the edits that a new tool still needs outside its folder, and
  * {@link TestTool} borrows them.
  * {@link WithdrawnToolIntegrationTest} runs without the adapter.
+ * A second tool, with documents, shows its words, shelves, documents and numbers through its own beans alone.
  */
-@Import({TestTool.Stored.class, SixthToolIntegrationTest.Adapter.class})
+@Import({
+    TestTool.Stored.class,
+    SixthToolIntegrationTest.Adapter.class,
+    QuillroomConnection.class,
+    QuillroomWork.class,
+    QuillroomPages.class,
+    QuillroomController.class
+})
 @WithAdminUser
 class SixthToolIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private static final IntegrationKind TOOL = TestTool.KIND;
 
     private static final String TOKEN_PREFIX = "token-of-";
+
+    private static final Instant INKED = Instant.parse("2026-03-04T10:00:00Z");
 
     @Autowired
     private ApplicationContext context;
@@ -131,6 +157,12 @@ class SixthToolIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Autowired
     private JdbcTemplate jdbc;
 
+    @Autowired
+    private ItemIndexService items;
+
+    @Autowired
+    private QuillroomStore store;
+
     @BeforeEach
     void forgetWhatTheToolReceived() {
         received.events().clear();
@@ -147,7 +179,7 @@ class SixthToolIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Test
     void shouldStoreAndHandleOneEventOfTheNewToolForItsWorkspaceOnly() {
-        var connected = connection(connect(workspace("sixth-a"), "team-a"));
+        var connected = connection(connect(workspace("sixth-a"), "team-a").id());
         connect(workspace("sixth-b"), "team-b");
 
         deliver("signed", HttpStatus.ACCEPTED);
@@ -238,7 +270,7 @@ class SixthToolIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Test
     void shouldEraseTheDataOfTheNewToolAndStoreNoFurtherEventAfterADisconnect() {
-        var connected = connection(connect(workspace("sixth-a"), "team-a"));
+        var connected = connection(connect(workspace("sixth-a"), "team-a").id());
 
         lifecycle.disconnect(
                 connected,
@@ -288,6 +320,124 @@ class SixthToolIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .isEqualTo(ConnectionState.ACTIVE);
     }
 
+    @Test
+    @WithUser
+    void shouldShowTheWordsShelvesDocumentsAndNumbersOnlyToWhomTheToolLetsRead() {
+        var library = library();
+        var plan = shelve(library, 1L, "Plan", "Drafts", Set.of(library.reader()));
+        var notes = shelve(library, 2L, "Notes", "Drafts", Set.of(library.reader()));
+        shelve(library, 3L, "Letter", "Letters", Set.of(library.reader()));
+        var sealed = shelve(library, 4L, "Sealed", "Sealed", Set.of());
+
+        assertThat(show("/tools", true).<List<Object>>read("$[?(@.key=='QUILLROOM')].types[*]"))
+                .hasSize(1);
+        assertThat(show("/work/quillroom/shelves", true).<List<String>>read("$[*].name"))
+                .containsExactly("Drafts", "Letters");
+        String drafts = show("/work/quillroom/shelves", true).read("$[0].id");
+
+        String cursor = show("/work/quillroom/documents?size=2", true).read("$.nextCursor");
+        assertThat(show("/work/quillroom/documents?size=2&cursor=" + cursor, true)
+                        .<List<String>>read("$.content[*].id"))
+                .containsExactly(plan);
+        assertThat(show("/work/quillroom/documents?shelf=" + drafts, true).<List<String>>read("$.content[*].id"))
+                .containsExactly(notes, plan);
+        assertThat(show("/work/quillroom/insights", true).<Integer>read("$.documents.count"))
+                .isEqualTo(3);
+        List<String> queries = show("/work/quillroom/insights", true).read("$.shelves[*].documents.query");
+        List<Integer> counts = show("/work/quillroom/insights", true).read("$.shelves[*].documents.count");
+        assertThat(queries).hasSize(2);
+        for (int at = 0; at < queries.size(); at++)
+            assertThat(show("/work/quillroom/documents?" + queries.get(at), true)
+                            .<List<String>>read("$.content[*].id"))
+                    .hasSize(counts.get(at));
+        assertThat(show("/work/quillroom/documents/" + plan, true).<String>read("$.text"))
+                .isEqualTo("Text of Plan");
+        assertThat(show("/work/items/" + plan, true).<String>read("$.item.reference.title"))
+                .isEqualTo("Plan");
+
+        for (var path : List.of(
+                "/work/quillroom/documents/" + sealed,
+                "/work/quillroom/documents?shelf=" + drafts.replace("Drafts", "Sealed"))) refuse(path, true, 404);
+        for (var malformed : List.of("documents?size=51", "documents?collection=1", "insights?collection=1"))
+            refuse("/work/quillroom/" + malformed, true, 400);
+        refuse("/work/quillroom/documents/" + plan, false, 404);
+        assertThat(show("/tools", false).<List<Object>>read("$[*]")).isEmpty();
+        assertThat(show("/work/quillroom/shelves", false).<List<Object>>read("$[*]"))
+                .isEmpty();
+        assertThat(show("/work/quillroom/documents", false).<List<Object>>read("$.content[*]"))
+                .isEmpty();
+        assertThat(show("/work/quillroom/insights", false).<Integer>read("$.documents.count"))
+                .isZero();
+    }
+
+    @Test
+    @WithUser
+    void shouldShowNoDocumentAfterTheConnectionOfItsToolEnded() {
+        var library = library();
+        var plan = shelve(library, 1L, "Plan", "Drafts", Set.of(library.reader()));
+        assertThat(show("/tools", true).<List<Object>>read("$[*]")).hasSize(1);
+
+        ConnectionFixtures.reachState(library.connection(), ConnectionState.DISCONNECTED);
+        connections.saveAndFlush(library.connection());
+
+        assertThat(show("/tools", true).<List<Object>>read("$[*]")).isEmpty();
+        assertThat(show("/work/quillroom/shelves", true).<List<Object>>read("$[*]"))
+                .isEmpty();
+        assertThat(show("/work/quillroom/documents", true).<List<Object>>read("$.content[*]"))
+                .isEmpty();
+        refuse("/work/quillroom/documents/" + plan, true, 404);
+    }
+
+    private record Library(Workspace workspace, Connection connection, long reader) {}
+
+    /** A workspace with a tool of documents that has no accounts to link. The mentor may read none of them. */
+    private Library library() {
+        var user = persistUser("testuser");
+        var workspace = createWorkspace("sample", "Sample", "sample", AccountType.ORG, user);
+        ensureMembership(workspace, persistUser("mentor"), Membership.WorkspaceRole.MEMBER);
+        var connection = new Connection(
+                Objects.requireNonNull(workspace.getId()),
+                QuillroomConnection.KIND,
+                new QuillroomConnection.Settings(QuillroomConnection.SERVER, "team"));
+        ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
+        return new Library(workspace, connections.saveAndFlush(connection), accountId(user));
+    }
+
+    private String shelve(Library library, long source, String title, String shelf, Set<Long> readers) {
+        ItemRef item = items.importRoot(
+                new ItemRegistration(
+                        Objects.requireNonNull(library.workspace().getId()),
+                        DocumentEvents.DOCUMENT,
+                        source,
+                        null,
+                        null),
+                Objects.requireNonNull(library.connection().getId()));
+        store.shelve(
+                item, new Document(title, "Text of " + title), new Shelved(shelf, INKED.plusSeconds(source), readers));
+        return Long.toString(item.itemId());
+    }
+
+    private DocumentContext show(String path, boolean listed) {
+        var body = request(path, listed)
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .returnResult()
+                .getResponseBody();
+        return JsonPath.parse(new String(Objects.requireNonNull(body), StandardCharsets.UTF_8));
+    }
+
+    private void refuse(String path, boolean listed, int status) {
+        request(path, listed).expectStatus().isEqualTo(status);
+    }
+
+    private WebTestClient.ResponseSpec request(String path, boolean listed) {
+        var request = webTestClient.get().uri("/workspaces/sample" + path);
+        if (listed) request.headers(TestAuthUtils.withCurrentUser());
+        else request.headers(headers -> headers.setBearerAuth("mock-jwt-token-for-mentor-user"));
+        return request.exchange();
+    }
+
     private void makeTheEventDue() {
         assertThat(jdbc.update("UPDATE provider_event SET available_at = clock_timestamp() WHERE state = 'QUEUED'"))
                 .isOne();
@@ -333,7 +483,7 @@ class SixthToolIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     /** The one connection of the workspace, as an admin reads it. */
-    private ConnectionSummaryDTO read(Workspace workspace) {
+    private ConnectionDetailDTO read(Workspace workspace) {
         var answer = webTestClient
                 .get()
                 .uri("/workspaces/{slug}/connections", workspace.getWorkspaceSlug())
@@ -341,15 +491,15 @@ class SixthToolIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .exchange()
                 .expectStatus()
                 .isOk()
-                .expectBodyList(ConnectionSummaryDTO.class)
+                .expectBodyList(ConnectionDetailDTO.class)
                 .hasSize(1)
                 .returnResult()
                 .getResponseBody();
         return Objects.requireNonNull(answer).getFirst();
     }
 
-    private Connection connection(ConnectionSummaryDTO connected) {
-        return connections.findById(connected.id()).orElseThrow();
+    private Connection connection(long id) {
+        return connections.findById(id).orElseThrow();
     }
 
     /** What the adapter was asked to do, and what the tool says to its next requests if it does not do them. */
@@ -390,11 +540,6 @@ class SixthToolIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 @Override
                 public IntegrationKind kind() {
                     return TOOL;
-                }
-
-                @Override
-                public Capabilities capabilities() {
-                    return CapabilitiesFixture.declaring(Set.of(Capability.WEBHOOK_INGEST));
                 }
 
                 @Override

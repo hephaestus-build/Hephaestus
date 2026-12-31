@@ -3,12 +3,13 @@ import { HttpResponse, http } from "msw";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { exampleWireReference } from "@/stories/integrations/test-data";
 
-import { getIntegrationCatalogOptions } from "@/api/@tanstack/react-query.gen";
+import { listOptions } from "@/api/@tanstack/react-query.gen";
 import type { ConnectionSyncStatus, IntegrationCatalogEntry, Workspace } from "@/api/types.gen";
 import type { Wire } from "@/lib/dates";
 import { toast } from "@/lib/toast";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
+import { connectionsOf } from "@/test/connections";
 import {
 	loadRouteCode,
 	ROUTE_RENDER_WAIT,
@@ -46,6 +47,7 @@ const SLACK: Wire<IntegrationCatalogEntry> = {
 	kind: "SLACK",
 	reference: exampleWireReference({ provider: "SLACK", kind: "tool", id: "7", title: "Slack" }),
 	displayName: "Slack",
+	severalConnections: false,
 	nextAction: "CONNECT",
 	managedAtProvider: false,
 	credentialsStored: false,
@@ -89,6 +91,11 @@ function mockIntegrationPage(entry = SLACK) {
 			HttpResponse.json(ownMembership("ADMIN")),
 		),
 		http.get("*/workspaces/:workspaceSlug/connections/catalog", () => HttpResponse.json([entry])),
+		http.get("*/workspaces/:workspaceSlug/connections", () =>
+			HttpResponse.json(
+				connectionsOf([entry], { included: { total: 0, errored: 0, pending: 0, stale: 0 } }),
+			),
+		),
 		http.get("*/workspaces/:workspaceSlug/repositories", () => HttpResponse.json([])),
 		http.get("*/workspaces/:workspaceSlug/slack/channels", () => HttpResponse.json([])),
 		http.get("*/workspaces/:workspaceSlug/slack/channels/opt-outs", () => HttpResponse.json([])),
@@ -163,9 +170,7 @@ describe("integration connection outcome", () => {
 	it("announces the connection when the menu has read the connections before the page opens", async () => {
 		mockIntegrationPage(CONNECTED_SLACK);
 		const queryClient = testQueryClient({ staleTime: 60_000 });
-		await queryClient.query(
-			getIntegrationCatalogOptions({ path: { workspaceSlug: "intro-course" } }),
-		);
+		await queryClient.query(listOptions({ path: { workspaceSlug: "intro-course" } }));
 
 		const { router } = renderRouteAtWithRouter(
 			"/integrations?status=success&kind=SLACK&workspaceSlug=intro-course",

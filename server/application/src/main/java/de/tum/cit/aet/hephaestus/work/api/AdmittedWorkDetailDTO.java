@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.work.api;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.MergeRequestDetailDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.PullRequestDetailDTO;
 import de.tum.cit.aet.hephaestus.work.spi.ActivityOutcomes.ActivityOutcomeDTO;
-import de.tum.cit.aet.hephaestus.work.spi.DocumentDetailDTO;
 import de.tum.cit.aet.hephaestus.work.spi.FigJamDetailDTO;
 import de.tum.cit.aet.hephaestus.work.spi.SourceOccurrenceDTO;
 import de.tum.cit.aet.hephaestus.work.spi.WorkResultDTO;
@@ -22,7 +21,6 @@ public record AdmittedWorkDetailDTO(
         @Nullable WorkDiscussionDTO discussion,
         @Nullable PullRequestDetailDTO github,
         @Nullable MergeRequestDetailDTO gitlab,
-        @Nullable DocumentDetailDTO outline,
         @Nullable FigJamDetailDTO figma,
         @NonNull List<SourceOccurrenceDTO> history,
         @Nullable Integer omitted,

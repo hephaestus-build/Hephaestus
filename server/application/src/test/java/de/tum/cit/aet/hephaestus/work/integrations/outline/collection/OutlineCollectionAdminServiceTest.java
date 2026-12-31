@@ -9,12 +9,12 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.NativeId;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectedWorkspaces;
@@ -35,12 +35,12 @@ import de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.RecordingPrivacyJournal;
 import de.tum.cit.aet.hephaestus.work.contract.AgentContextChangedEvent;
+import de.tum.cit.aet.hephaestus.work.integrations.outline.collection.AvailableCollectionsDTO.AvailableCollectionDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineCollection;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineCollection.MirrorState;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineCollection.SyncStatus;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineCollectionRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumentErasure;
-import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRuns;
 import java.util.List;
 import java.util.Map;
@@ -55,12 +55,13 @@ import org.mockito.Mock;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.transaction.support.TransactionCallback;
 import org.springframework.transaction.support.TransactionOperations;
+import org.springframework.web.server.ResponseStatusException;
 
 /**
  * Deterministic unit tests for {@link OutlineCollectionAdminService} (all collaborators mocked; the
  * async kick runs synchronously through a same-thread executor). Each test pins one contract of the
  * admin control plane: live verification on register, idempotency on the natural key, the
- * resume-resets-PENDING rule, the delete-erases-documents rule, and the candidates' mirrored flag.
+ * resume-resets-PENDING rule, the delete-erases-documents rule, and what the picker offers.
  */
 class OutlineCollectionAdminServiceTest extends BaseUnitTest {
 
@@ -81,9 +82,6 @@ class OutlineCollectionAdminServiceTest extends BaseUnitTest {
 
     @Mock
     private OutlineCollectionRepository collectionRepository;
-
-    @Mock
-    private OutlineDocumentRepository documentRepository;
 
     @Mock
     private OutlineDocumentErasure documentErasure;
@@ -134,7 +132,6 @@ class OutlineCollectionAdminServiceTest extends BaseUnitTest {
                 locks,
                 transactions,
                 collectionRepository,
-                documentRepository,
                 documentErasure,
                 OutlineClientFixture.content(access, outlineApiClient),
                 syncRuns,
@@ -152,6 +149,14 @@ class OutlineCollectionAdminServiceTest extends BaseUnitTest {
         row.setState(state);
         row.setSyncStatus(syncStatus);
         return row;
+    }
+
+    @SuppressWarnings("unchecked")
+    private OutlineCollection savedRow() {
+        ArgumentCaptor<Iterable<OutlineCollection>> saved = ArgumentCaptor.forClass(Iterable.class);
+        verify(collectionRepository).saveAll(saved.capture());
+        assertThat(saved.getValue()).hasSize(1);
+        return saved.getValue().iterator().next();
     }
 
     private void stubLiveCollections(OutlineCollectionModel... collections) {
@@ -172,25 +177,21 @@ class OutlineCollectionAdminServiceTest extends BaseUnitTest {
         stubLiveCollections(
                 OutlineClientModels.collection(COLLECTION_ID, "Design", "col1", "#F00", "ruler", "Design team docs"));
 
-        OutlineCollectionAdminService.RegistrationOutcome outcome = service.register(WS, CONNECTION_ID, COLLECTION_ID);
+        // The unknown one beside it costs no second read of the catalog and does not stop the known one.
+        service.register(WS, CONNECTION_ID, List.of(COLLECTION_ID, "unknown", COLLECTION_ID));
 
-        assertThat(outcome.created()).isTrue();
-        assertThat(outcome.collection().collectionId()).isEqualTo(COLLECTION_ID);
-        assertThat(((ProviderReference.Visible) outcome.collection().reference()).title())
-                .isEqualTo("Design");
-        assertThat(outcome.collection().urlId()).isEqualTo("col1");
-        assertThat(outcome.collection().state()).isEqualTo(MirrorState.ENABLED);
-        assertThat(outcome.collection().syncStatus()).isEqualTo(SyncStatus.PENDING);
-        assertThat(outcome.collection().documentCount()).isZero();
-        assertThat(outcome.collection().description()).isEqualTo("Design team docs");
-
-        ArgumentCaptor<OutlineCollection> saved = ArgumentCaptor.forClass(OutlineCollection.class);
-        verify(collectionRepository).save(saved.capture());
-        assertThat(saved.getValue().getWorkspaceId()).isEqualTo(WS);
-        assertThat(saved.getValue().getConnectionId()).isEqualTo(CONNECTION_ID);
-        assertThat(saved.getValue().getColor()).isEqualTo("#F00");
-        assertThat(saved.getValue().getIcon()).isEqualTo("ruler");
-        assertThat(saved.getValue().getDescription()).isEqualTo("Design team docs");
+        verify(outlineApiClient, times(1)).listCollections(SERVER_URL, TOKEN, Person.REGISTRATION);
+        OutlineCollection saved = savedRow();
+        assertThat(saved.getWorkspaceId()).isEqualTo(WS);
+        assertThat(saved.getConnectionId()).isEqualTo(CONNECTION_ID);
+        assertThat(saved.getCollectionId()).isEqualTo(COLLECTION_ID);
+        assertThat(saved.getName()).isEqualTo("Design");
+        assertThat(saved.getUrlId()).isEqualTo("col1");
+        assertThat(saved.getState()).isEqualTo(MirrorState.ENABLED);
+        assertThat(saved.getSyncStatus()).isEqualTo(SyncStatus.PENDING);
+        assertThat(saved.getColor()).isEqualTo("#F00");
+        assertThat(saved.getIcon()).isEqualTo("ruler");
+        assertThat(saved.getDescription()).isEqualTo("Design team docs");
 
         verify(syncRuns).sourceAdded(SOURCE);
     }
@@ -206,9 +207,9 @@ class OutlineCollectionAdminServiceTest extends BaseUnitTest {
                             COLLECTION_ID, "Design", "col1", "#F00", "ruler", "Design team docs"));
                 });
 
-        assertThatThrownBy(() -> service.register(WS, CONNECTION_ID, COLLECTION_ID))
+        assertThatThrownBy(() -> service.register(WS, CONNECTION_ID, List.of(COLLECTION_ID)))
                 .isInstanceOf(ConnectionEndedException.class);
-        verify(collectionRepository, never()).save(any());
+        verify(collectionRepository, never()).saveAll(any());
         verifyNoInteractions(syncRuns);
     }
 
@@ -217,30 +218,25 @@ class OutlineCollectionAdminServiceTest extends BaseUnitTest {
         OutlineCollectionAdminService service = service();
         when(collectionRepository.findByWorkspaceIdAndConnectionIdAndCollectionId(WS, CONNECTION_ID, COLLECTION_ID))
                 .thenReturn(Optional.of(registeredRow(MirrorState.ENABLED, SyncStatus.COMPLETE)));
-        when(documentRepository.countByWorkspaceIdAndConnectionIdAndCollectionIdAndDeletedAtIsNull(
-                        WS, CONNECTION_ID, COLLECTION_ID))
-                .thenReturn(5L);
 
-        OutlineCollectionAdminService.RegistrationOutcome outcome = service.register(WS, CONNECTION_ID, COLLECTION_ID);
+        service.register(WS, CONNECTION_ID, List.of(COLLECTION_ID));
 
-        assertThat(outcome.created()).isFalse();
-        assertThat(outcome.collection().documentCount()).isEqualTo(5L);
         assertThat(workspaces.tokenReads()).isZero();
         verify(outlineApiClient, never()).listCollections(anyString(), anyString(), eq(Person.REGISTRATION));
-        verify(collectionRepository, never()).save(any());
+        verify(collectionRepository, never()).saveAll(any());
         verifyNoInteractions(syncRuns);
     }
 
     @Test
-    void register_unknownCollectionId_throws422Shape_andCreatesNothing() {
+    void register_unknownCollectionId_createsNothing() {
         OutlineCollectionAdminService service = service();
         when(collectionRepository.findByWorkspaceIdAndConnectionIdAndCollectionId(WS, CONNECTION_ID, COLLECTION_ID))
                 .thenReturn(Optional.empty());
         stubLiveCollections(OutlineClientModels.collection("other-id", "Other", null, null, null, null));
 
-        assertThatThrownBy(() -> service.register(WS, CONNECTION_ID, COLLECTION_ID))
-                .isInstanceOf(UnknownOutlineCollectionException.class);
-        verify(collectionRepository, never()).save(any());
+        service.register(WS, CONNECTION_ID, List.of(COLLECTION_ID));
+
+        verify(collectionRepository, never()).saveAll(any());
         verifyNoInteractions(syncRuns);
     }
 
@@ -255,12 +251,9 @@ class OutlineCollectionAdminServiceTest extends BaseUnitTest {
         stubLiveCollections(
                 OutlineClientModels.collection(COLLECTION_ID, "Design", "col1", null, null, overLongDescription));
 
-        service.register(WS, CONNECTION_ID, COLLECTION_ID);
+        service.register(WS, CONNECTION_ID, List.of(COLLECTION_ID));
 
-        ArgumentCaptor<OutlineCollection> saved = ArgumentCaptor.forClass(OutlineCollection.class);
-        verify(collectionRepository).save(saved.capture());
-        assertThat(saved.getValue().getDescription()).hasSize(2048);
-        assertThat(saved.getValue().getDescription()).isEqualTo(overLongDescription.substring(0, 2048));
+        assertThat(savedRow().getDescription()).isEqualTo(overLongDescription.substring(0, 2048));
     }
 
     @Test
@@ -268,21 +261,22 @@ class OutlineCollectionAdminServiceTest extends BaseUnitTest {
         OutlineCollectionAdminService service = service();
         workspaces.disconnect(WS);
 
-        assertThatThrownBy(() -> service.register(WS, CONNECTION_ID, COLLECTION_ID))
+        assertThatThrownBy(() -> service.register(WS, CONNECTION_ID, List.of(COLLECTION_ID)))
                 .isInstanceOf(EntityNotFoundException.class);
     }
 
     @Test
     void pause_freezesWithoutKick_andKeepsSyncStatus() {
         OutlineCollectionAdminService service = service();
+        OutlineCollection row = registeredRow(MirrorState.ENABLED, SyncStatus.COMPLETE);
         when(collectionRepository.findLockedByWorkspaceIdAndConnectionIdAndCollectionId(
                         WS, CONNECTION_ID, COLLECTION_ID))
-                .thenReturn(Optional.of(registeredRow(MirrorState.ENABLED, SyncStatus.COMPLETE)));
+                .thenReturn(Optional.of(row));
 
-        OutlineCollectionDTO dto = service.updateState(WS, CONNECTION_ID, COLLECTION_ID, MirrorState.PAUSED);
+        service.updateState(WS, CONNECTION_ID, COLLECTION_ID, MirrorState.PAUSED);
 
-        assertThat(dto.state()).isEqualTo(MirrorState.PAUSED);
-        assertThat(dto.syncStatus()).isEqualTo(SyncStatus.COMPLETE);
+        assertThat(row.getState()).isEqualTo(MirrorState.PAUSED);
+        assertThat(row.getSyncStatus()).isEqualTo(SyncStatus.COMPLETE);
         verifyNoInteractions(syncRuns);
     }
 
@@ -290,9 +284,10 @@ class OutlineCollectionAdminServiceTest extends BaseUnitTest {
     @Test
     void shouldAskForASyncOnlyAfterTheResumeIsCommitted() {
         OutlineCollectionAdminService service = service();
+        OutlineCollection row = registeredRow(MirrorState.PAUSED, SyncStatus.COMPLETE);
         when(collectionRepository.findLockedByWorkspaceIdAndConnectionIdAndCollectionId(
                         WS, CONNECTION_ID, COLLECTION_ID))
-                .thenReturn(Optional.of(registeredRow(MirrorState.PAUSED, SyncStatus.COMPLETE)));
+                .thenReturn(Optional.of(row));
         doAnswer(call -> {
                     assertThat(inTransaction).isFalse();
                     return null;
@@ -300,23 +295,24 @@ class OutlineCollectionAdminServiceTest extends BaseUnitTest {
                 .when(syncRuns)
                 .sourceAdded(SOURCE);
 
-        OutlineCollectionDTO dto = service.updateState(WS, CONNECTION_ID, COLLECTION_ID, MirrorState.ENABLED);
+        service.updateState(WS, CONNECTION_ID, COLLECTION_ID, MirrorState.ENABLED);
 
-        assertThat(dto.state()).isEqualTo(MirrorState.ENABLED);
-        assertThat(dto.syncStatus()).isEqualTo(SyncStatus.PENDING);
+        assertThat(row.getState()).isEqualTo(MirrorState.ENABLED);
+        assertThat(row.getSyncStatus()).isEqualTo(SyncStatus.PENDING);
         verify(syncRuns).sourceAdded(SOURCE);
     }
 
     @Test
     void updateState_sameState_isIdempotentNoSaveNoKick() {
         OutlineCollectionAdminService service = service();
+        OutlineCollection row = registeredRow(MirrorState.PAUSED, SyncStatus.COMPLETE);
         when(collectionRepository.findLockedByWorkspaceIdAndConnectionIdAndCollectionId(
                         WS, CONNECTION_ID, COLLECTION_ID))
-                .thenReturn(Optional.of(registeredRow(MirrorState.PAUSED, SyncStatus.COMPLETE)));
+                .thenReturn(Optional.of(row));
 
-        OutlineCollectionDTO dto = service.updateState(WS, CONNECTION_ID, COLLECTION_ID, MirrorState.PAUSED);
+        service.updateState(WS, CONNECTION_ID, COLLECTION_ID, MirrorState.PAUSED);
 
-        assertThat(dto.state()).isEqualTo(MirrorState.PAUSED);
+        assertThat(row.getState()).isEqualTo(MirrorState.PAUSED);
         verify(collectionRepository, never()).save(any());
         verifyNoInteractions(syncRuns);
         verify(eventPublisher, never()).publishEvent(any(Object.class));
@@ -359,7 +355,12 @@ class OutlineCollectionAdminServiceTest extends BaseUnitTest {
                 .thenReturn(Optional.of(7L));
         when(collectionRepository.findById(7L)).thenReturn(Optional.of(row));
 
-        service.delete(WS, CONNECTION_ID, COLLECTION_ID);
+        // The admin saw an earlier registration, so the one that was made since stays.
+        assertThatThrownBy(() -> service.delete(WS, CONNECTION_ID, COLLECTION_ID, "40"))
+                .isInstanceOf(ResponseStatusException.class);
+        verifyNoInteractions(documentErasure);
+
+        service.delete(WS, CONNECTION_ID, COLLECTION_ID, "41");
 
         verify(documentErasure).eraseCollection(WS, CONNECTION_ID, COLLECTION_ID);
         verify(collectionRepository).delete(row);
@@ -377,37 +378,20 @@ class OutlineCollectionAdminServiceTest extends BaseUnitTest {
                                 new NativeId(COLLECTION_ID))));
     }
 
+    /** The picker asks under the bounded interactive page budget, not under the cap of a sync. */
     @Test
-    void candidates_flagAlreadyMirroredRows() {
+    void shouldOfferByNameWhatTheConnectionDoesNotIncludeWithinTheInteractiveBudget() {
         OutlineCollectionAdminService service = service();
-        when(collectionRepository.findByWorkspaceIdOrderByCreatedAtAsc(WS))
+        when(collectionRepository.findByWorkspaceIdAndConnectionId(WS, CONNECTION_ID))
                 .thenReturn(List.of(registeredRow(MirrorState.ENABLED, SyncStatus.COMPLETE)));
         stubCandidateCollections(
                 OutlineClientModels.collection(COLLECTION_ID, "Design", "col1", null, null, null),
+                OutlineClientModels.collection("col-3", "research", "col3", null, null, null),
                 OutlineClientModels.collection("col-2", "Archive", "col2", null, null, null));
 
-        List<OutlineCollectionCandidateDTO> candidates = service.listCandidates(WS, CONNECTION_ID);
-
-        assertThat(candidates).hasSize(2);
-        // Sorted by name: Archive before Design.
-        assertThat(candidates.get(0).collectionId()).isEqualTo("col-2");
-        assertThat(candidates.get(0).alreadyMirrored()).isFalse();
-        assertThat(candidates.get(1).collectionId()).isEqualTo(COLLECTION_ID);
-        assertThat(candidates.get(1).alreadyMirrored()).isTrue();
-    }
-
-    @Test
-    void candidates_useTheBoundedInteractivePageBudget_notTheSyncCap() {
-        OutlineCollectionAdminService service = service();
-        when(collectionRepository.findByWorkspaceIdOrderByCreatedAtAsc(WS)).thenReturn(List.of());
-        stubCandidateCollections(OutlineClientModels.collection(COLLECTION_ID, "Design", null, null, null, null));
-
-        List<OutlineCollectionCandidateDTO> candidates = service.listCandidates(WS, CONNECTION_ID);
-
-        assertThat(candidates).hasSize(1);
-        // The interactive proxy must request exactly the 5-page budget (500 collections), never the
-        // sync path's unbounded-ish safety cap.
-        verify(outlineApiClient).listCollections(SERVER_URL, TOKEN, Person.PICKER);
+        assertThat(service.listAvailable(WS, CONNECTION_ID))
+                .extracting(AvailableCollectionDTO::nativeId)
+                .containsExactly("col-2", "col-3");
         verify(outlineApiClient, never()).listCollections(anyString(), anyString(), eq(Person.REGISTRATION));
     }
 }

@@ -1,27 +1,22 @@
 package de.tum.cit.aet.hephaestus.work.conformance;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatCode;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.Capability;
-import de.tum.cit.aet.hephaestus.connections.contract.Connections;
-import de.tum.cit.aet.hephaestus.connections.contract.EventHandler;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.registry.IntegrationFrameworkBootstrap;
-import de.tum.cit.aet.hephaestus.work.registry.IntegrationManifestRegistry;
-import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
-import de.tum.cit.aet.hephaestus.work.registry.ReviewContractValidator;
+import de.tum.cit.aet.hephaestus.work.spi.ActivityWord;
 import de.tum.cit.aet.hephaestus.work.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.work.spi.IntegrationManifest;
 import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
+import de.tum.cit.aet.hephaestus.work.spi.ItemEventDefinition;
+import de.tum.cit.aet.hephaestus.work.spi.PlaceKind;
+import de.tum.cit.aet.hephaestus.work.spi.WorkType;
+import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
-import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
-/** Subclasses supply manifests and descriptors; inherited assertions exercise {@link ReviewContractValidator} rather than duplicating its rules. */
+/** What holds for the manifest of each tool. {@code RegisteredRolesIntegrationTest} asks for one subclass for each. */
 abstract class IntegrationManifestContractTest extends BaseUnitTest {
 
     /** The manifest under test, constructed as production constructs it. */
@@ -31,74 +26,80 @@ abstract class IntegrationManifestContractTest extends BaseUnitTest {
     protected abstract List<ItemDescriptor> descriptors();
 
     @Test
-    void identifiesItself() {
-        IntegrationManifest manifest = manifest();
-        assertThat(manifest.kind())
-                .as("every manifest names the integration it describes")
-                .isNotNull();
-        assertThat(manifest.reviewContribution())
-                .as("a contribution of none() is a declaration; null is an omission")
-                .isNotNull();
+    void shouldRaiseOnlyTheProviderEventsOfTheKindsThatItObserves() {
+        var contribution = manifest().reviewContribution();
+        assertThat(descriptors()).extracting(ItemDescriptor::kind).containsAll(contribution.observes());
+
+        assertThat(descriptors().stream()
+                        .filter(descriptor -> contribution.observes().contains(descriptor.kind()))
+                        .flatMap(descriptor -> descriptor.events().stream())
+                        .filter(event -> event.trigger() == ItemEventDefinition.Trigger.PROVIDER)
+                        .map(ItemEventDefinition::name))
+                .containsAll(contribution.raises());
     }
 
     @Test
-    void satisfiesTheReviewContractTheBootstrapEnforces() {
-        List<String> violations = validator().validateContribution(manifest());
+    void shouldDeliverOnlyTheCopiesThatAnObservedKindTakes() {
+        var contribution = manifest().reviewContribution();
+        assertThat(contribution.observes()).containsAll(contribution.delivers().keySet());
 
-        assertThat(violations)
-                .as("this manifest would fail boot validation on an instance that enables it")
-                .isEmpty();
+        contribution
+                .delivers()
+                .forEach((kind, copies) -> assertThat(descriptors().stream()
+                                .filter(descriptor -> descriptor.kind().equals(kind))
+                                .flatMap(descriptor -> descriptor.copyCapabilities().stream()))
+                        .as("copies on %s", kind)
+                        .containsAll(copies));
+        assertThat(contribution.delivers().values())
+                .as("Hephaestus shows the practice page itself")
+                .noneMatch(copies -> copies.contains(CopyCapability.PRACTICE_PAGE));
     }
 
     @Test
-    void declaresDescriptorsThatSatisfyTheirOwnContract() {
-        List<String> violations = validator().validateDescriptors();
-
-        assertThat(violations)
-                .as("the descriptors this manifest observes are themselves well-formed")
-                .isEmpty();
-    }
-
-    @Test
-    void spendsEveryDeliveryCapabilityItDeclares() {
-        IntegrationManifest manifest = manifest();
-        Set<CopyCapability> lanes = manifest.reviewContribution().delivers().values().stream()
-                .flatMap(Set::stream)
-                .collect(Collectors.toUnmodifiableSet());
-
-        if (manifest.capabilities().declared().contains(Capability.FEEDBACK_DELIVERY)) {
-            assertThat(lanes)
-                    .as("%s declares FEEDBACK_DELIVERY but names no item it would deliver" + " to", manifest.kind())
-                    .containsAnyOf(CopyCapability.SUMMARY, CopyCapability.CONVERSATION);
-        }
-        if (manifest.capabilities().declared().contains(Capability.INLINE_FEEDBACK)) {
-            assertThat(lanes)
-                    .as("%s declares INLINE_FEEDBACK but names no item it would anchor them" + " to", manifest.kind())
-                    .contains(CopyCapability.LINE_NOTE);
+    void shouldObserveKindsWithTheirOwnEventsAndARecordSchema() {
+        for (var descriptor : descriptors()) {
+            assertThat(descriptor.evidence().recordSchemaResource()).isNotBlank();
+            assertThat(descriptor.events())
+                    .extracting(ItemEventDefinition::name)
+                    .doesNotHaveDuplicates();
+            assertThat(descriptor.events())
+                    .allMatch(event ->
+                            event.name().value().startsWith(descriptor.kind().value() + "."));
         }
     }
 
+    /** A kind can stand within itself or an earlier kind, so no tool can declare a cycle. */
     @Test
-    void shouldDeclarePlacesAndActivitiesThatTheServerStartsWith() {
-        var kind = manifest().kind();
-        var off = Map.of(kind.path(), new Connections.Tool(false, kind.family().name(), kind.displayName()));
-
-        assertThatCode(
-                        new IntegrationFrameworkBootstrap(
-                                        new IntegrationManifestRegistry(List.of(manifest())),
-                                        () -> off,
-                                        List.of(),
-                                        validator())::validate)
-                .doesNotThrowAnyException();
+    void shouldPutEachPlaceWithinAPlaceThatComesBeforeIt() {
+        var places = new HashSet<String>();
+        for (var place : manifest().placeKinds()) {
+            assertThat(places.add(place.code()))
+                    .as("one place %s", place.code())
+                    .isTrue();
+            assertThat(places).containsAll(place.within());
+            assertThat(place.roles()).extracting(PlaceKind.Role::code).doesNotHaveDuplicates();
+        }
     }
 
-    final ReviewContractValidator validator() {
+    @Test
+    void shouldNameOneTypeForEachKindOfWorkThatTheToolHas() {
         var manifest = manifest();
-        List<EventHandler> handlers = manifest.reviewContribution().raises().values().stream()
-                .flatMap(Set::stream)
-                .distinct()
-                .map(name -> FixtureIntegration.handler(new EventTypeKey(manifest.kind(), name)))
-                .toList();
-        return new ReviewContractValidator(new ItemDescriptorRegistry(descriptors()), handlers);
+        assertThat(manifest.workTypes())
+                .extracting(WorkType::kind)
+                .containsExactlyInAnyOrderElementsOf(Stream.concat(
+                                manifest.reviewContribution().observes().stream(), manifest.submittedKinds().stream())
+                        .collect(Collectors.toSet()));
+        assertThat(manifest.workTypes()).extracting(WorkType::code).doesNotHaveDuplicates();
+    }
+
+    @Test
+    void shouldNameEachActivityOnceAndOnWorkThatTheToolHas() {
+        var manifest = manifest();
+        var work = new HashSet<>(manifest.reviewContribution().observes());
+        work.addAll(manifest.submittedKinds());
+
+        assertThat(manifest.activityWords()).extracting(ActivityWord::code).doesNotHaveDuplicates();
+        assertThat(manifest.activityWords())
+                .allSatisfy(activity -> assertThat(activity.on()).isNotEmpty().isSubsetOf(work));
     }
 }

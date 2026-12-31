@@ -5,7 +5,6 @@ import de.tum.cit.aet.hephaestus.work.integrations.outline.documentation.Outline
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.NativeQuery;
 import org.springframework.data.repository.Repository;
@@ -37,19 +36,20 @@ public interface OutlineWorkRepository extends Repository<OutlineDocument, Long>
           AND e.value->>'createdAt' IS NOT NULL AND e.value->>'author' IS NOT NULL
         """;
 
+    String CURRENT_COMMENT = """
+          AND d.outline_comments->>'registration'=d.reader_registration::text
+          AND d.outline_comments->>'generation'=d.reader_generation::text
+          AND d.outline_comments->>'revision'=d.outline_revision::text
+          AND btrim(e.value->>'author')<>'' AND e.value->>'body' IS NOT NULL
+          AND CAST(e.value->>'createdAt' AS timestamptz)<=CAST(e.value->>'updatedAt' AS timestamptz)
+          AND CAST(e.value->>'updatedAt' AS timestamptz)<=:#{#reader.now()}
+        """;
+
     /** Ask for the writers once. The second read refuses any new subject until it too has permission. */
     @NativeQuery("SELECT DISTINCT w.subject " + IMPORTED + " CROSS JOIN LATERAL ( " + WRITERS
             + " UNION ALL SELECT d.connection_id, e.value->>'author' " + REVISIONS + ") w " + SELECTED
             + " AND btrim(w.subject)<>''")
     List<String> subjects(
-            @Param("workspaceId") long workspaceId,
-            @Param("source") Server source,
-            @Param("reader") Reader reader,
-            @Param("item") long item);
-
-    /** The registrations of the collections in which this reader may list a document. */
-    @NativeQuery("SELECT DISTINCT d.reader_registration " + IMPORTED + SELECTED)
-    Set<Long> registrations(
             @Param("workspaceId") long workspaceId,
             @Param("source") Server source,
             @Param("reader") Reader reader,
@@ -130,6 +130,36 @@ public interface OutlineWorkRepository extends Repository<OutlineDocument, Long>
             @Param("allowed") String[] allowed,
             @Param("window") Window window);
 
+    /** What a list of documents needs beside their occurrences. {@code updated} counts every edit, also an unnamed one. */
+    record Listed(
+            long itemId,
+            String nativeId,
+            @Nullable String parent,
+            @Nullable String title,
+            long registration,
+            @Nullable Instant updated) {}
+
+    @NativeQuery("SELECT i.id,d.document_id,d.parent_document_id,d.title,d.reader_registration,d.outline_updated_at "
+            + IMPORTED + SELECTED)
+    List<Listed> listed(
+            @Param("workspaceId") long workspaceId,
+            @Param("source") Server source,
+            @Param("reader") Reader reader,
+            @Param("item") long item);
+
+    record OpenComment(long itemId, String author, Instant created) {}
+
+    /** The comments that start a discussion which nobody resolved, on the revision that is shown. */
+    @NativeQuery("SELECT i.id,e.value->>'author',CAST(e.value->>'createdAt' AS timestamptz) " + IMPORTED + """
+        CROSS JOIN LATERAL jsonb_each(d.outline_comments->'entries') e
+        """
+            + SELECTED + CURRENT_COMMENT + " AND e.value->>'parent' IS NULL AND e.value->>'resolvedAt' IS NULL")
+    List<OpenComment> openComments(
+            @Param("workspaceId") long workspaceId,
+            @Param("source") Server source,
+            @Param("reader") Reader reader,
+            @Param("item") long item);
+
     record Content(
             long id,
             @Nullable String body,
@@ -171,12 +201,7 @@ public interface OutlineWorkRepository extends Repository<OutlineDocument, Long>
         CROSS JOIN LATERAL jsonb_each(d.outline_comments->'entries') e
         """ + SELECTED + """
           AND d.id=:#{#snapshot.documentId()} AND d.version=:#{#snapshot.version()}
-          AND d.outline_comments->>'registration'=d.reader_registration::text
-          AND d.outline_comments->>'generation'=d.reader_generation::text
-          AND d.outline_comments->>'revision'=d.outline_revision::text
-          AND btrim(e.value->>'author')<>'' AND e.value->>'body' IS NOT NULL
-          AND CAST(e.value->>'createdAt' AS timestamptz)<=CAST(e.value->>'updatedAt' AS timestamptz)
-          AND CAST(e.value->>'updatedAt' AS timestamptz)<=:#{#reader.now()}
+        """ + CURRENT_COMMENT + """
           AND (e.value->>'resolvedAt' IS NULL OR (btrim(e.value->>'resolver')<>''
                AND CAST(e.value->>'resolvedAt' AS timestamptz)<=:#{#reader.now()}))
         ORDER BY CAST(e.value->>'createdAt' AS timestamptz),e.key

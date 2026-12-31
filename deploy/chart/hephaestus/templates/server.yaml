@@ -165,8 +165,6 @@ spec:
               value: {{ $config.researchMinPeople | quote }}
             - name: HEPHAESTUS_WORKSPACE_CREATIONPOLICY
               value: {{ $config.workspaceCreationPolicy | quote }}
-            - name: HEPHAESTUS_PUBLIC_ACTIVITY_REPOSITORY_VISIBILITY_MAX_AGE
-              value: {{ $config.publicActivity.repositoryVisibilityMaxAge | quote }}
             - name: HEPHAESTUS_PUBLIC_USAGE_ENABLED
               value: {{ $config.publicUsage.enabled | quote }}
             - name: HEPHAESTUS_LLM_DISPLAY_CURRENCY
@@ -179,6 +177,8 @@ spec:
               value: {{ $config.sync.syncCron | quote }}
             - name: SYNC_COOLDOWN_MINUTES
               value: {{ $config.sync.cooldownMinutes | int | quote }}
+            - name: HEPHAESTUS_SYNC_REPOSITORY_CONFIRMATION_MAX_AGE
+              value: {{ $config.sync.repositoryConfirmationMaxAge | quote }}
             - name: SYNC_BACKFILL_ENABLED
               value: {{ $config.sync.backfill.enabled | quote }}
             - name: SYNC_BACKFILL_BATCH_SIZE

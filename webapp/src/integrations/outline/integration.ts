@@ -1,18 +1,14 @@
 import type { LibraryAdapter } from "@/integrations/define-integration";
 import { columns } from "@/integrations/items/work-columns";
-import { contents } from "./components/passages";
-import { people } from "./people";
 import { tool } from "./tool";
 import { activityNouns } from "./vocabulary";
 
 export const adapter = {
 	...tool,
-	people,
-	partLabel(anchor, { outline }) {
-		return (
-			contents(outline?.text ?? "").find(({ words }) => anchor === `passage:${words}`)?.words ??
-			null
-		);
+	workPage: "documents",
+	item: async (path, signal) => {
+		const { readDocument } = await import("./items/document/read-document");
+		return readDocument(path, signal);
 	},
 	activityMeasures: [
 		{

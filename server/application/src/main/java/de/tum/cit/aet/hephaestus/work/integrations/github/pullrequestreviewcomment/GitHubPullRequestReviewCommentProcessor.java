@@ -18,7 +18,6 @@ import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
-import java.util.Set;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -195,8 +194,6 @@ public class GitHubPullRequestReviewCommentProcessor {
                     comment.setBody(dto.body());
                     comment.setUpdatedAt(dto.updatedAt());
                     PullRequestReviewComment saved = commentRepository.save(comment);
-                    eventPublisher.publishEvent(new ScmDomainEvent.ReviewCommentEdited(
-                            GitHubPayloads.reviewCommentData(saved), prId, Set.of("body"), context.event()));
                     log.debug("Updated review comment: commentId={}", dto.id());
                     return saved;
                 })

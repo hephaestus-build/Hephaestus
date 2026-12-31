@@ -9,12 +9,11 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 @JsonIgnoreProperties(ignoreUnknown = true)
 public record SubIssuesSummaryDTO(
         @JsonProperty("total") Integer total,
-        @JsonProperty("completed") Integer completed,
-        @JsonProperty("percent_completed") Integer percentCompleted) {
+        @JsonProperty("completed") Integer completed) {
     /**
      * Creates an empty summary with zero values.
      */
     public static SubIssuesSummaryDTO empty() {
-        return new SubIssuesSummaryDTO(0, 0, 0);
+        return new SubIssuesSummaryDTO(0, 0);
     }
 }

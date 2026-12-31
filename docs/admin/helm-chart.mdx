@@ -198,7 +198,6 @@ These values set server settings ([Configuration reference](./configuration-refe
 | `config.researchOrganization` | `HEPHAESTUS_RESEARCH_ORGANIZATION` | Empty |
 | `config.researchMinPeople` | `HEPHAESTUS_RESEARCH_MIN_PEOPLE` | `20`. The chart refuses a value below 20. |
 | `config.workspaceCreationPolicy` | `HEPHAESTUS_WORKSPACE_CREATIONPOLICY`: `ADMIN_ONLY` or `SELF_SERVICE` ([GitHub integration](./github-integration#who-creates-the-workspace-of-an-installation)) | `ADMIN_ONLY` |
-| `config.publicActivity.repositoryVisibilityMaxAge` | `HEPHAESTUS_PUBLIC_ACTIVITY_REPOSITORY_VISIBILITY_MAX_AGE`: how long a confirmed repository visibility or [reader list](./connect-gitlab#who-reads-a-private-project) counts | `48h` |
 | `config.publicUsage.enabled` | `HEPHAESTUS_PUBLIC_USAGE_ENABLED` ([Statistics page](./public-usage)) | `false` |
 | `config.mentorReviewEnabled` | `HEPHAESTUS_MENTOR_REVIEW_ENABLED` ([Feedback for boards](./practice-review-operations#feedback-for-boards)) | `false` |
 | `config.llmDisplayCurrency` | `HEPHAESTUS_LLM_DISPLAY_CURRENCY`: empty or `EUR` | Empty |
@@ -211,6 +210,7 @@ These values set server settings ([Configuration reference](./configuration-refe
 | `config.sync.timeframeDays` | `SYNC_TIMEFRAME_DAYS` | `7` |
 | `config.sync.syncCron` | `SYNC_CRON`, a Spring cron expression with six fields | `0 0 * * * *` |
 | `config.sync.cooldownMinutes` | `SYNC_COOLDOWN_MINUTES` | `60` |
+| `config.sync.repositoryConfirmationMaxAge` | `HEPHAESTUS_SYNC_REPOSITORY_CONFIRMATION_MAX_AGE`: how long a confirmed repository visibility or [reader list](./connect-gitlab#who-reads-a-private-project) counts | `48h` |
 | `server.securityContact` | `SECURITY_CONTACT` of the server. With a value, `/.well-known/security.txt` names it. | Empty: no file |
 
 `config.auth.bootstrapAdmins`, `config.auth.browserExtensionIds`, `config.auth.passkeys.allowedOrigins`, and `config.outline.allowedOrigins` take arrays of strings.

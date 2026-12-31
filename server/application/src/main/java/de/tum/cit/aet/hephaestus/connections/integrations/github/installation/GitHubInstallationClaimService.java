@@ -3,8 +3,10 @@ package de.tum.cit.aet.hephaestus.connections.integrations.github.installation;
 import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectAttempt;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubAppUserAuthorizationClient;
+import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubAppUserAuthorizationClient.UserInstallation;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubUserAuthorizationException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspaceFacts;
@@ -13,6 +15,7 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.AccountWorkspaces;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceMemberships;
 import java.util.Objects;
 import java.util.Optional;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
@@ -24,7 +27,8 @@ import org.springframework.web.server.ResponseStatusException;
 /**
  * The person who set up an installation on GitHub returns with GitHub's one-time code. The code proves that their
  * GitHub account can access the installation, and that account must be the one linked to the signed-in Hephaestus
- * account. The claim never creates or reopens a workspace. It records an installation that needs an approval for an
+ * account. An admin can name their workspace, which then gets the connection. Without a name, the claim never creates or
+ * reopens a workspace. It records an installation that needs an approval for an
  * instance admin, who adopts it through the instance-admin API with its sign-in assurance.
  */
 @Service
@@ -43,6 +47,7 @@ public class GitHubInstallationClaimService {
     private final Workspaces workspaces;
     private final WorkspaceMemberships memberships;
     private final AccountWorkspaces accountWorkspaces;
+    private final GitHubInstallationConnect existing;
     private final TransactionTemplate transactions;
 
     GitHubInstallationClaimService(
@@ -56,6 +61,7 @@ public class GitHubInstallationClaimService {
             Workspaces workspaces,
             WorkspaceMemberships memberships,
             AccountWorkspaces accountWorkspaces,
+            GitHubInstallationConnect existing,
             PlatformTransactionManager transactionManager) {
         this.userAuthorization = userAuthorization;
         this.identities = identities;
@@ -67,23 +73,33 @@ public class GitHubInstallationClaimService {
         this.workspaces = workspaces;
         this.memberships = memberships;
         this.accountWorkspaces = accountWorkspaces;
+        this.existing = existing;
         this.transactions = new TransactionTemplate(transactionManager);
     }
 
-    public GitHubInstallationClaimDTO claim(long installationId, String code, long callerAccountId) {
+    public GitHubInstallationClaimDTO claim(
+            long installationId, String code, @Nullable String workspaceSlug, long callerAccountId) {
         if (!userAuthorization.isConfigured()) {
             throw new ResponseStatusException(
                     HttpStatus.SERVICE_UNAVAILABLE,
                     "GitHub sign-in for the app is not set up on this instance. Ask your instance operator to set it up.");
         }
+        // Before the code is used, so that a refusal leaves it for another try.
+        ConnectAttempt attempt = workspaceSlug == null ? null : existing.begin(workspaceSlug, callerAccountId);
+        UserInstallation.Account owned = null;
         long githubUserId;
         try {
             String userToken = userAuthorization.exchangeCode(code);
-            if (userAuthorization
+            UserInstallation accessible = userAuthorization
                     .findAccessibleInstallation(userToken, installationId)
-                    .isEmpty()) {
-                throw new ResponseStatusException(
-                        HttpStatus.FORBIDDEN, "Your GitHub account cannot access this installation of the app.");
+                    .orElseThrow(() -> new ResponseStatusException(
+                            HttpStatus.FORBIDDEN, "Your GitHub account cannot access this installation of the app."));
+            if (attempt != null) {
+                if (!accessible.ownedBy(userToken, userAuthorization)) {
+                    throw new ResponseStatusException(
+                            HttpStatus.FORBIDDEN, "Only an owner of the GitHub account can connect its installation.");
+                }
+                owned = accessible.account();
             }
             githubUserId = userAuthorization.userId(userToken);
         } catch (GitHubUserAuthorizationException e) {
@@ -107,6 +123,15 @@ public class GitHubInstallationClaimService {
         }
 
         GitHubInstallationReader.Installation live = github.read(installationId);
+        if (attempt != null) {
+            if (owned == null || owned.id() != live.accountId()) {
+                throw new ResponseStatusException(
+                        HttpStatus.FORBIDDEN,
+                        "GitHub could not confirm your access to this installation. Install the app again.");
+            }
+            existing.connect(attempt, live);
+            return new GitHubInstallationClaimDTO(GitHubInstallationClaimDTO.Outcome.READY, workspaceSlug);
+        }
         return Objects.requireNonNull(transactions.execute(status -> {
             gate.hold(installationId, live.accountId(), live.kind());
             Optional<WorkspaceFacts> workspace = connections

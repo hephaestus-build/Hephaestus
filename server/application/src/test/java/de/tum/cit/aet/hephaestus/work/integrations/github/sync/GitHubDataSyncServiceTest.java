@@ -63,19 +63,20 @@ import de.tum.cit.aet.hephaestus.work.scm.workspace.adapter.WorkspaceOrganizatio
 import de.tum.cit.aet.hephaestus.work.scm.workspace.adapter.WorkspaceOrganizationMembershipAdapter.OrganizationSyncedEvent;
 import de.tum.cit.aet.hephaestus.work.spi.RecentRepositoryReads;
 import de.tum.cit.aet.hephaestus.work.spi.RecentSyncResult;
-import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadersProvider.ReaderListing;
-import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadersProvider.ReadersRead;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryReaders.ReaderListing;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryReaders.ReadersRead;
 import de.tum.cit.aet.hephaestus.work.spi.SyncCursorKind;
 import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
 import de.tum.cit.aet.hephaestus.work.spi.SyncPhase;
 import de.tum.cit.aet.hephaestus.work.spi.SyncProgress;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
-import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
-import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncMetadata;
-import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncTarget;
-import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncType;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetTestBuilder;
+import de.tum.cit.aet.hephaestus.work.spi.WorkspaceSyncStates;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRunLostException;
+import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider;
+import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider.SyncMetadata;
+import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider.SyncTarget;
+import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider.SyncType;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties.BackfillProperties;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties.FilterProperties;
@@ -886,10 +887,12 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
                 .thenReturn(OptionalInt.empty(), OptionalInt.of(0));
 
         service.syncAllRepositories(SCOPE_ID, mock(SyncExecutionHandle.class));
-        verify(syncTargetProvider, never()).updateTeamsSyncTimestamp(any(), any(), any());
+        verify(syncTargetProvider, never())
+                .updateScopeSyncTimestamp(any(), any(), eq(WorkspaceSyncStates.Part.TEAMS), any());
 
         service.syncAllRepositories(SCOPE_ID, mock(SyncExecutionHandle.class));
-        verify(syncTargetProvider).updateTeamsSyncTimestamp(eq(SCOPE_ID), eq(connection), any());
+        verify(syncTargetProvider)
+                .updateScopeSyncTimestamp(eq(SCOPE_ID), eq(connection), eq(WorkspaceSyncStates.Part.TEAMS), any());
     }
 
     @Test

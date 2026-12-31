@@ -137,7 +137,6 @@ public class ReviewLookupData {
         repository.setVisibility(Repository.Visibility.PUBLIC);
         repository.setCreatedAt(Instant.now());
         repository.setUpdatedAt(Instant.now());
-        repository.setPushedAt(Instant.now());
         repository = repositories.saveAndFlush(repository);
         var monitor = monitors.saveAndFlush(monitor(workspace, connectionId, repository));
         Issue work;

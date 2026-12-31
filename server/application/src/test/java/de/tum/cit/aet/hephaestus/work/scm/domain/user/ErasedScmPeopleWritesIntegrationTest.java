@@ -335,8 +335,8 @@ class ErasedScmPeopleWritesIntegrationTest extends BaseIntegrationTest {
         String name = "erased-writes-" + UUID.randomUUID();
         return Objects.requireNonNull(jdbc.queryForObject("""
                 INSERT INTO repository(native_id,provider_id,name,name_with_owner,is_private,is_archived,is_disabled,
-                  html_url,pushed_at,visibility)
-                VALUES (?,?,'repo',?,false,false,false,'https://example.com/repo',now(),'PUBLIC') RETURNING id
+                  html_url,visibility)
+                VALUES (?,?,'repo',?,false,false,false,'https://example.com/repo','PUBLIC') RETURNING id
                 """, Long.class, nativeId(), provider, "erased/" + name));
     }
 

@@ -4,6 +4,7 @@ import { WorkLink } from "@/components/patterns/details/WorkLink";
 import { InlineLink } from "@/components/ui/inline-link";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { refText } from "@/integrations/items/ladder";
+import { typeOfReference } from "@/integrations/registry";
 import { isVisibleReference } from "@/lib/item-reference";
 import { hasText } from "@/lib/text";
 
@@ -27,7 +28,7 @@ export function LinkedWorkAction({ item }: LinkedWorkActionProps) {
 				render={
 					<InlineLink
 						data-agent-hidden
-						render={<WorkLink itemId={itemId} />}
+						render={<WorkLink itemId={itemId} itemType={typeOfReference(work.reference)} />}
 						className="inline-grid size-8 place-items-center"
 						aria-label={`Linked work for ${refText(work.reference, "placed")}`}
 					/>

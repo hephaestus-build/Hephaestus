@@ -10,6 +10,7 @@ import type { Wire } from "@/lib/dates";
 import { toast } from "@/lib/toast";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
+import { connectionsOf } from "@/test/connections";
 import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAt } from "@/test/router-harness";
 
 const PAGE = "/w/acme/admin/integrations?detail=connection%3A7";
@@ -20,6 +21,7 @@ const removed: Wire<IntegrationCatalogEntry> = {
 	kind: "SLACK",
 	reference: exampleWireReference({ provider: "SLACK", kind: "tool", id: "7", title: "Slack" }),
 	displayName: "Slack",
+	severalConnections: false,
 	nextAction: "CONNECT",
 	managedAtProvider: false,
 	credentialsStored: false,
@@ -50,6 +52,9 @@ function mockSlackPage(readEntry: () => Wire<IntegrationCatalogEntry>) {
 		),
 		http.get("*/workspaces/:workspaceSlug/connections/catalog", () =>
 			HttpResponse.json([readEntry()]),
+		),
+		http.get("*/workspaces/:workspaceSlug/connections", () =>
+			HttpResponse.json(connectionsOf([readEntry()])),
 		),
 		http.get("*/workspaces/:workspaceSlug/connections/7/provider-resource-cleanup", () =>
 			HttpResponse.json([]),

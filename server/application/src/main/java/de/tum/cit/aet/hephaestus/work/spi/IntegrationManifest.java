@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.work.spi;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.Capability;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import java.util.List;
 import java.util.Map;
@@ -8,18 +7,9 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 
-/**
- * What one provider's adapter can do. The build and the server's start refuse a declared {@link Capability} without an
- * implementation, and an implementation without its declaration.
- *
- * <p>Capabilities say nothing about what the integration contributes to a practice review. That is the separate
- * {@link #reviewContribution()}.
- */
+/** The words, the places and the work of one tool. What the tool can do is not declared: its adapter has a class for it. */
 public interface IntegrationManifest {
     IntegrationKind kind();
-
-    /** A tool declares the same capabilities even when this instance turns it off. */
-    Capabilities capabilities();
 
     /** Every integration declares its review contribution, including {@link ReviewContribution#none()}. */
     ReviewContribution reviewContribution();
@@ -34,14 +24,14 @@ public interface IntegrationManifest {
         return List.of();
     }
 
-    /** Every kind of activity that the tool's reads send, in the tool's words. */
-    default List<ActivityWord> activityWords() {
+    /** Each kind of work that {@link #reviewContribution()} observes or a member submits, as this tool has it. */
+    default List<WorkType> workTypes() {
         return List.of();
     }
 
-    /** The key of a type of work: the tool and its own name of the kind. It stands in addresses and never changes. */
-    default String workType(ItemKind kind) {
-        return kind().path() + kind.value().substring(kind.value().indexOf('.'));
+    /** Every kind of activity that the tool's reads send, in the tool's words. */
+    default List<ActivityWord> activityWords() {
+        return List.of();
     }
 
     default ItemDescriptor.Words nameFor(ItemDescriptor descriptor) {
@@ -54,29 +44,23 @@ public interface IntegrationManifest {
      * express, this states what one vendor delivers of it — so the gap reads as a dormant binding
      * rather than a practice that quietly never fires for that vendor's workspaces.
      *
-     * @param raises each event of an observed kind and the names of this tool's handlers that raise it
-     * @param delivers each lane is held to the {@link Capability} that carries it
+     * @param raises the events of the observed kinds that this tool's handlers raise
+     * @param delivers the lanes of each kind that the tool has a writer for
      */
     record ReviewContribution(
-            Set<ItemKind> observes,
-            Map<ItemEventName, Set<String>> raises,
-            Map<ItemKind, Set<CopyCapability>> delivers) {
-        private static final ReviewContribution NONE = new ReviewContribution(Set.of(), Map.of(), Map.of());
+            Set<ItemKind> observes, Set<ItemEventName> raises, Map<ItemKind, Set<CopyCapability>> delivers) {
+        private static final ReviewContribution NONE = new ReviewContribution(Set.of(), Set.of(), Map.of());
 
         public ReviewContribution {
             observes = Set.copyOf(Objects.requireNonNullElse(observes, Set.of()));
-            raises = deepCopy(Objects.requireNonNullElse(raises, Map.of()));
-            delivers = deepCopy(Objects.requireNonNullElse(delivers, Map.of()));
+            raises = Set.copyOf(Objects.requireNonNullElse(raises, Set.of()));
+            delivers = Objects.requireNonNullElse(delivers, Map.<ItemKind, Set<CopyCapability>>of()).entrySet().stream()
+                    .collect(Collectors.toUnmodifiableMap(Map.Entry::getKey, entry -> Set.copyOf(entry.getValue())));
         }
 
         /** An integration with no review contribution. */
         public static ReviewContribution none() {
             return NONE;
-        }
-
-        private static <K, V> Map<K, Set<V>> deepCopy(Map<K, Set<V>> source) {
-            return source.entrySet().stream()
-                    .collect(Collectors.toUnmodifiableMap(Map.Entry::getKey, entry -> Set.copyOf(entry.getValue())));
         }
     }
 }

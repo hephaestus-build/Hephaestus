@@ -285,7 +285,6 @@ class GitLabDiscussionSyncServiceTest extends BaseUnitTest {
                 null,
                 null,
                 null,
-                null,
                 false,
                 null,
                 null);

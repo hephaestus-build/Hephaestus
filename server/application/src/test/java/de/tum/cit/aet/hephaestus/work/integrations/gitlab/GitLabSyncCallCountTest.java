@@ -82,7 +82,7 @@ class GitLabSyncCallCountTest extends BaseUnitTest {
         server.start();
         project.setNativeId(4242L);
         GitLabAdmissionTestFixtures.permit(admission, WORKSPACE, project, 7L);
-        lenient().when(labels.process(any(), any(), any(), any())).thenReturn(new Label());
+        lenient().when(labels.process(any(), any(), any())).thenReturn(new Label());
         lenient().when(issueRepository.findAllIssuesByRepositoryId(5L)).thenReturn(issues());
         lenient().when(issueRepository.findByIdWithBlockedBy(anyLong())).thenReturn(Optional.empty());
     }

@@ -39,6 +39,7 @@ import {
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { StatefulPatch } from "@/stories/stateful";
 import { daysBefore, hoursBefore } from "@/stories/story-clock";
+import { tableExample } from "@/stories/work-groups";
 import { overviewWorld, worldOverview } from "@/stories/world-overview";
 
 import { ActivityProvider } from "@/areas/work/activity/activity-grammar";
@@ -111,17 +112,7 @@ const meta = preview.meta({
 	args: {
 		headingId: "workspace-activity-heading",
 		view: "overview",
-		groupings: [
-			{
-				key: "person",
-				label: "Person",
-				link: <DetailStackLink entry={{ kind: "list", id: "person" }} />,
-			},
-		],
-		rowPersonLink: (row) => (
-			<DetailStackLink entry={{ kind: "person", id: row.account.person.login }} />
-		),
-		rowItemLink: (id) => <DetailStackLink entry={{ kind: "item", id }} />,
+		table: tableExample,
 		period: { kind: "preset", preset: "90d" },
 		onPeriodChange: fn(),
 		team: undefined,
@@ -134,7 +125,7 @@ const meta = preview.meta({
 		overview: overviewOf({
 			people: NORMAL_PEOPLE,
 			summary: CHAT_SUMMARY,
-			year: CHAT_YEAR,
+			years: CHAT_YEAR,
 		}),
 		listLink: (query) => <DetailStackLink entry={{ kind: "list", id: query }} />,
 		personLink: (key) => <DetailStackLink entry={{ kind: "person", id: key }} />,
@@ -157,8 +148,7 @@ const meta = preview.meta({
 		toolFilter: { control: false },
 		overview: { control: false },
 		listLink: { control: false },
-		rowPersonLink: { control: false },
-		rowItemLink: { control: false },
+		table: { control: false },
 		personLink: { control: false },
 		placeLink: { control: false },
 		itemLink: { control: false },
@@ -238,8 +228,8 @@ const FIVE_TOOLS = {
 
 /**
  * The page from top to bottom in a workspace with all five tools: the filters and the period, one
- * card per tool in the order of the registry, then one table of the people with their latest
- * work. Automation is a count under the table. The other charts stay closed.
+ * card per tool in the order of the registry, then its work in groups. The other charts stay
+ * closed.
  */
 export const Default = meta.story({
 	args: FIVE_TOOLS,
@@ -252,13 +242,10 @@ export const Default = meta.story({
 		const cards = toolCardNames(canvasElement);
 		await expect(cards.length).toBeGreaterThan(3);
 		await expect(cards).toEqual(TOOL_NAMES.filter((name) => cards.includes(name)));
-		const people = canvas.getByRole("table", { name: "Work" });
-		await expect(within(people).getByText("Bob Brenner")).toBeVisible();
-		await expect(within(people).queryByText("dependabot[bot]")).toBeNull();
-		await expect(canvas.getByText("Automation · 2")).toBeVisible();
-		// The people stand under the overview, and the trends open with the other charts.
+		const table = canvas.getByRole("table", { name: "Work" });
+		// The table stands under the overview, and the trends open with the other charts.
 		await expect(
-			canvas.getByRole("heading", { name: "Overview" }).compareDocumentPosition(people),
+			canvas.getByRole("heading", { name: "Overview" }).compareDocumentPosition(table),
 		).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
 		await expect(canvas.queryByRole("heading", { name: "Trends" })).toBeNull();
 		await expect(canvas.getByRole("button", { name: "Show all charts" })).toBeVisible();
@@ -423,7 +410,7 @@ export const Failed = meta.story({
 	},
 	play: async ({ canvas, userEvent }) => {
 		const alert = canvas.getByRole("alert");
-		await expect(alert).toHaveTextContent("We could not load work");
+		await expect(alert).toHaveTextContent("We could not load trends");
 		await userEvent.click(within(alert).getByRole("button", { name: "Retry" }));
 		await expect(retry).toHaveBeenCalledOnce();
 		await expect(canvas.queryByRole("heading", { name: "Trends" })).toBeNull();
@@ -496,7 +483,7 @@ export const WithoutCode = meta.story({
 	args: {
 		itemsOnly: true,
 		people: { status: "loading" },
-		overview: overviewOf({ summary: NO_CODE_SUMMARY, year: NO_CODE_YEAR }),
+		overview: overviewOf({ summary: NO_CODE_SUMMARY, years: NO_CODE_YEAR }),
 		facets: { teams: TEAMS, repositories: [] },
 		toolFilter: <ActivityToolFilter choices={noCodeSources} onChange={fn()} />,
 	},

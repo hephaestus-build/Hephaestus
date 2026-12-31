@@ -119,6 +119,7 @@ class ConfigAuditProducerIntegrationTest extends AbstractWorkspaceIntegrationTes
     @Transactional
     void anIncompleteMemberListAddsAndRestoresWithARecordAndLeavesOutWhoLeftThemselves() {
         Workspace workspace = workspace("audit-producer-partial");
+        ProviderSyncs.designate(workspace);
         User added = persistUser("audit-producer-partial-new");
         User returned = persistUser("audit-producer-partial-returned");
         User removed = persistUser("audit-producer-partial-removed");

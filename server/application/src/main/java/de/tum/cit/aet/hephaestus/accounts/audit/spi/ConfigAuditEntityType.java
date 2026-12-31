@@ -32,6 +32,10 @@ public enum ConfigAuditEntityType {
     TEAM_PROJECT_WORK_END,
     /** Whether a GitLab workspace follows every project of its group or only the ones it monitors. */
     PROJECT_SELECTION,
+    /** Whether people from a connection can join the workspace. Its entity is the connection. */
+    MEMBER_CONNECTION,
+    /** Which connection reviews and writes in a repository that several reach. Its entity is the repository. */
+    REPOSITORY_CONNECTION,
     /**
      * The removal of the work that a workspace kept from a stopped GitLab project. Its entity is the GitLab project ID:
      * a path can hold a person's login, and these rows outlive the workspace.

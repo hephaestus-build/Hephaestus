@@ -7,7 +7,6 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
-import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -38,7 +37,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueWriter;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.WorkActors;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issuetype.IssueType;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issuetype.IssueTypeRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.label.Label;
 import de.tum.cit.aet.hephaestus.work.scm.domain.label.LabelRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.milestone.Milestone;
 import de.tum.cit.aet.hephaestus.work.scm.domain.milestone.MilestoneRepository;
@@ -121,8 +119,7 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
                         labelRepository,
                         identityProviders,
                         milestoneRepository,
-                        issueRepository,
-                        eventPublisher),
+                        issueRepository),
                 issueTypeRepository,
                 userRepository,
                 labelRepository,
@@ -165,7 +162,6 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
                         any(),
                         any(),
                         any(),
-                        any(),
                         anyBoolean(),
                         any()))
                 .thenReturn(1);
@@ -202,7 +198,6 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
                             any(),
                             any(),
                             anyLong(),
-                            any(),
                             any(),
                             any(),
                             any(),
@@ -328,7 +323,6 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
                             any(),
                             any(),
                             any(),
-                            any(),
                             anyBoolean(),
                             any());
         }
@@ -365,7 +359,6 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
                             any(),
                             any(),
                             eq(REPO_ID),
-                            any(),
                             any(),
                             any(),
                             any(),
@@ -408,7 +401,6 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
                             any(),
                             any(),
                             any(),
-                            any(),
                             anyBoolean(),
                             any());
         }
@@ -441,7 +433,6 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
                             any(),
                             any(),
                             eq(REPO_ID),
-                            any(),
                             any(),
                             any(),
                             any(),
@@ -595,7 +586,6 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
                             any(),
                             any(),
                             any(),
-                            any(),
                             anyBoolean(),
                             any());
         }
@@ -626,43 +616,6 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
 
     @Nested
     class ProcessUpdated {
-
-        @Test
-        void publishesIssueLabeledForEachAddedLabel() {
-            Issue issue = createIssueEntity();
-            when(issueRepository.findByRepositoryIdAndNumber(REPO_ID, ISSUE_IID))
-                    .thenReturn(Optional.of(issue))
-                    .thenReturn(Optional.of(issue));
-            when(gitLabUserService.findOrCreateUser(any(GitLabWebhookUser.class), eq(PROVIDER_ID)))
-                    .thenReturn(createUserEntity());
-            when(issueRepository.save(any(Issue.class))).thenReturn(issue);
-            Label bug = new Label();
-            bug.setName("bug");
-            when(labelRepository.findByRepositoryIdAndName(REPO_ID, "bug")).thenReturn(Optional.of(bug));
-
-            processor.processUpdated(
-                    createUpdateEventWithAddedLabel(new GitLabWebhookLabel(99L, "bug", "#ff0000")), createContext());
-
-            ArgumentCaptor<Object> captor = ArgumentCaptor.forClass(Object.class);
-            verify(eventPublisher, atLeastOnce()).publishEvent(captor.capture());
-            assertThat(captor.getAllValues()).anyMatch(e -> e instanceof ScmDomainEvent.IssueLabeled);
-        }
-
-        @Test
-        void noLabelChangePublishesNoIssueLabeled() {
-            Issue issue = createIssueEntity();
-            when(issueRepository.findByRepositoryIdAndNumber(REPO_ID, ISSUE_IID))
-                    .thenReturn(Optional.of(issue))
-                    .thenReturn(Optional.of(issue));
-            when(gitLabUserService.findOrCreateUser(any(GitLabWebhookUser.class), eq(PROVIDER_ID)))
-                    .thenReturn(createUserEntity());
-
-            // An ordinary title/description edit (no changes.labels) must not trigger label-based
-            // detection.
-            processor.processUpdated(createUpdateEventWithChanges(titleChanged()), createContext());
-
-            verify(eventPublisher, never()).publishEvent(any(ScmDomainEvent.IssueLabeled.class));
-        }
 
         @Test
         void publishesIssueUpdatedNamingWhatTheChangesDiffSaysMoved() {
@@ -819,8 +772,7 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
             verify(issueRepository, times(2))
                     .upsertCore(
                             anyLong(), anyLong(), anyInt(), any(), any(), any(), any(), any(), any(), any(), any(),
-                            any(), any(), any(), any(), anyLong(), any(), any(), any(), any(), any(), any(), eq(true),
-                            any());
+                            any(), any(), any(), any(), anyLong(), any(), any(), any(), any(), any(), eq(true), any());
         }
 
         @Test
@@ -840,8 +792,7 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
         private void whenTheGuardedWriteIsRefused() {
             when(issueRepository.upsertCore(
                             anyLong(), anyLong(), anyInt(), any(), any(), any(), any(), any(), any(), any(), any(),
-                            any(), any(), any(), any(), anyLong(), any(), any(), any(), any(), any(), any(), eq(true),
-                            any()))
+                            any(), any(), any(), any(), anyLong(), any(), any(), any(), any(), any(), eq(true), any()))
                     .thenReturn(0);
         }
 
@@ -864,7 +815,6 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
                             any(),
                             any(),
                             anyLong(),
-                            any(),
                             any(),
                             any(),
                             any(),
@@ -963,7 +913,6 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
                             any(),
                             any(),
                             eq(REPO_ID),
-                            any(),
                             any(),
                             any(),
                             any(),
@@ -1102,7 +1051,6 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
                             any(),
                             any(),
                             any(),
-                            any(),
                             anyBoolean(),
                             any());
         }
@@ -1168,7 +1116,6 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
                             any(),
                             any(),
                             any(),
-                            any(),
                             anyBoolean(),
                             any());
             verify(milestoneRepository)
@@ -1181,8 +1128,6 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
                             eq("OPEN"),
                             any(),
                             any(),
-                            anyInt(),
-                            anyInt(),
                             eq(REPO_ID),
                             any(),
                             any(),
@@ -1362,7 +1307,6 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
                             any(),
                             any(),
                             any(),
-                            any(),
                             anyBoolean(),
                             any());
         }
@@ -1413,7 +1357,6 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
                             any(),
                             any(),
                             eq(REPO_ID),
-                            any(),
                             any(),
                             any(),
                             any(),
@@ -1485,7 +1428,6 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
                             any(),
                             any(),
                             any(),
-                            any(),
                             anyBoolean(),
                             any());
         }
@@ -1528,7 +1470,6 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
                             eq(REPO_ID),
                             any(),
                             eq(7L),
-                            any(),
                             any(),
                             any(),
                             any(),
@@ -1579,7 +1520,6 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
                             any(),
                             any(),
                             any(),
-                            any(),
                             anyBoolean(),
                             any());
         }
@@ -1611,7 +1551,6 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
                             eq(REPO_ID),
                             any(),
                             eq((Long) null),
-                            any(),
                             any(),
                             any(),
                             any(),
@@ -1651,8 +1590,7 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
     }
 
     private static GitLabMilestoneDTO milestoneOfItem(int iid) {
-        return new GitLabMilestoneDTO(
-                7000L + iid, iid, "Sprint", null, "active", null, null, null, false, null, null, null, null);
+        return new GitLabMilestoneDTO(7000L + iid, iid, "Sprint", null, "active", null, null, null, false, null, null);
     }
 
     private Issue createIssueEntity() {
@@ -1706,23 +1644,6 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
     }
 
     private GitLabIssueEventDTO createUpdateEventWithChanges(GitLabIssueEventDTO.Changes changes) {
-        return withChanges(null, changes);
-    }
-
-    private GitLabIssueEventDTO createUpdateEventWithAddedLabel(GitLabWebhookLabel addedLabel) {
-        return withChanges(
-                addedLabel,
-                new GitLabIssueEventDTO.Changes(
-                        new GitLabIssueEventDTO.LabelsChange(List.of(), List.of(addedLabel)),
-                        null,
-                        null,
-                        null,
-                        null,
-                        null));
-    }
-
-    private GitLabIssueEventDTO withChanges(
-            @Nullable GitLabWebhookLabel addedLabel, GitLabIssueEventDTO.Changes changes) {
         var attrs = new GitLabIssueEventDTO.ObjectAttributes(
                 RAW_ISSUE_ID,
                 ISSUE_IID,
@@ -1741,14 +1662,7 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
                 null,
                 "https://gitlab.lrz.de/hephaestustest/demo-repository/-/issues/5");
         return new GitLabIssueEventDTO(
-                "issue",
-                "issue",
-                createUser(),
-                createProject(),
-                attrs,
-                addedLabel == null ? List.of() : List.of(addedLabel),
-                null,
-                changes);
+                "issue", "issue", createUser(), createProject(), attrs, List.of(), null, changes);
     }
 
     private GitLabWebhookUser createUser() {
@@ -1766,63 +1680,5 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
                 "demo-repository",
                 "https://gitlab.lrz.de/hephaestustest/demo-repository",
                 "hephaestustest/demo-repository");
-    }
-
-    /**
-     * DTO-level coverage for {@code GitLabIssueEventDTO.addedLabels()} — the current-minus-previous
-     * delta. Independent of processor mocking so the filter logic is pinned directly.
-     */
-    @Nested
-    class AddedLabelsDelta {
-
-        private GitLabIssueEventDTO eventWithLabelChange(
-                @Nullable List<GitLabWebhookLabel> previous, List<GitLabWebhookLabel> current) {
-            var changes = new GitLabIssueEventDTO.Changes(
-                    new GitLabIssueEventDTO.LabelsChange(previous, current), null, null, null, null, null);
-            return new GitLabIssueEventDTO("issue", "issue", null, null, null, List.of(), null, changes);
-        }
-
-        @Test
-        void onlyEmitsLabelsAbsentFromPrevious() {
-            // current = {1,2}, previous = {1}: only id=2 is newly added; the re-sent id=1 must NOT
-            // re-emit.
-            var label1 = new GitLabWebhookLabel(1L, "bug", "#ff0000");
-            var label2 = new GitLabWebhookLabel(2L, "feature", "#00ff00");
-
-            var added = eventWithLabelChange(List.of(label1), List.of(label1, label2))
-                    .addedLabels();
-
-            assertThat(added).extracting(GitLabWebhookLabel::id).containsExactly(2L);
-        }
-
-        @Test
-        void emitsNothingWhenLabelAlreadyPresent() {
-            // An unrelated edit that re-sends an existing label (previous == current) must not
-            // trigger
-            // IssueLabeled.
-            var label1 = new GitLabWebhookLabel(1L, "bug", "#ff0000");
-
-            var added = eventWithLabelChange(List.of(label1), List.of(label1)).addedLabels();
-
-            assertThat(added).isEmpty();
-        }
-
-        @Test
-        void treatsNullPreviousAsAllAdded() {
-            var label1 = new GitLabWebhookLabel(1L, "bug", "#ff0000");
-
-            var added = eventWithLabelChange(null, List.of(label1)).addedLabels();
-
-            assertThat(added).extracting(GitLabWebhookLabel::id).containsExactly(1L);
-        }
-
-        @Test
-        void emptyWhenNoLabelChangeSection() {
-            // No changes diff at all → an ordinary title/description edit never spuriously adds
-            // labels.
-            var event = new GitLabIssueEventDTO("issue", "issue", null, null, null, List.of(), null, null);
-
-            assertThat(event.addedLabels()).isEmpty();
-        }
     }
 }

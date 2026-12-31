@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.SyncedWorkspaces.SyncedWorkspace
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import org.jspecify.annotations.Nullable;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Component;
@@ -52,11 +53,15 @@ public class ManualMonitorGrants {
      * another workspace stored on the same origin is shared data, never this workspace's authority to read it.
      */
     public RepositoryIdentity confirmWithOwnCredential(
-            ConnectionFencingToken grant, SyncedWorkspace workspace, String nameWithOwner) {
+            ConnectionFencingToken grant,
+            SyncedWorkspace workspace,
+            String nameWithOwner,
+            @Nullable Long expectedNativeId) {
         RepositoryIdentityLookup lookup = repositoryIdentityLookups.get(grant.kind());
         if (lookup == null) throw new RepositoryProviderNotConnectedException(workspace.slug());
         return lookup.resolve(workspace.id(), grant, nameWithOwner)
                 .filter(reported -> nameWithOwner.equalsIgnoreCase(reported.fullPath()))
+                .filter(reported -> expectedNativeId == null || expectedNativeId == reported.nativeId())
                 .orElseThrow(() -> new EntityNotFoundException("Repository", nameWithOwner));
     }
 

@@ -302,7 +302,6 @@ export const FilteredByTeam = meta.story({
 		await expect(canvas.queryByText("Charlie Brown")).not.toBeInTheDocument();
 		const filter = canvas.getByRole("combobox", { name: "Filter members by team" });
 		await expect(within(filter).getByText("DevOps Team")).toBeVisible();
-		await expect(within(filter).getByRole("img", { name: "Team" })).toBeVisible();
 	},
 });
 

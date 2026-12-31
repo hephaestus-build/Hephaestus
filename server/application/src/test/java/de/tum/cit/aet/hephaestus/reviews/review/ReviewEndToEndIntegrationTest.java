@@ -120,6 +120,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventPayload;
+import de.tum.cit.aet.hephaestus.work.spi.ActingItems;
 import de.tum.cit.aet.hephaestus.work.spi.DiscussionEntries;
 import de.tum.cit.aet.hephaestus.work.spi.DiscussionEntries.Entry;
 import de.tum.cit.aet.hephaestus.work.spi.DiscussionEntries.Kind;
@@ -128,10 +129,10 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSource;
-import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadersProvider.ReaderListing;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryReaders.ReaderListing;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
-import de.tum.cit.aet.hephaestus.work.workspace.adapter.RepositorySyncTargets;
+import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
@@ -1393,7 +1394,8 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         // Only a person who has signed in can ask by a comment.
         jdbc.update("UPDATE account SET status = 'ACTIVE' WHERE id = ?", accountId(work.developer()));
         var ended = mock(ReviewEnded.class);
-        var commands = new ReviewCommandListener(requests, ended, mock(ReviewRepository.class), transactions);
+        var commands = new ReviewCommandListener(
+                requests, ended, mock(ReviewRepository.class), transactions, mock(ActingItems.class));
 
         commands.on(new BotCommandReceivedEvent(
                 IntegrationKind.GITHUB,
@@ -2349,7 +2351,7 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Test
     void shouldCompareSavedWorkOnlyWhileThePrivateRepositoryListsTheReader(
-            @Autowired RepositorySyncTargets targets,
+            @Autowired SyncTargetProvider targets,
             @Autowired SavedCases cases,
             @Autowired TrialComparisons comparisons,
             @Autowired SavedTrialInputs inputs) {
@@ -3318,8 +3320,8 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         long nativeId = ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE);
         jdbc.update(
                 """
-                INSERT INTO issue_comment(native_id,provider_id,issue_id,body,html_url,author_association,created_at,author_id)
-                VALUES (?,?,?,?,?,'MEMBER',?,?)
+                INSERT INTO issue_comment(native_id,provider_id,issue_id,body,html_url,created_at,author_id)
+                VALUES (?,?,?,?,?,?,?)
                 """,
                 nativeId,
                 pull.getProviderId(),

@@ -16,20 +16,17 @@ import {
 	TableRow,
 	TableCell,
 } from "@/components/ui/table";
-import { WorkReference } from "@/integrations/items/WorkRow";
-import { PersonRow } from "@/integrations/levels/PersonRow";
 import { useWorkGlyph } from "@/integrations/registry";
 import { formatNumber } from "@/lib/numbers";
+import type { WorkGroup } from "./activity/activity-search";
 import type { GroupCount, WorkTableGroup, WorkTableState } from "./work-table";
 import { WorkList, type WorkListProps } from "./WorkList";
 
-type GroupKey = "person" | "type" | "place";
-type Links = Pick<WorkListProps, "itemLink" | "personLink" | "placeLink">;
+type Links = Pick<WorkListProps, "itemLink">;
 export interface WorkTableProps extends Links {
-	groupBy: GroupKey;
-	options: readonly { key: GroupKey; label: string; link: ReactElement }[];
+	groupBy: WorkGroup;
+	options: readonly { key: WorkGroup; label: string; link: ReactElement }[];
 	state: WorkTableState;
-	filtered?: WorkListProps;
 }
 
 function Count({ count }: { count: GroupCount }) {
@@ -66,99 +63,51 @@ function GroupBy({ groupBy, options }: Pick<WorkTableProps, "groupBy" | "options
 	);
 }
 
+interface Columns {
+	counts: boolean;
+	weeks: boolean;
+	latest: boolean;
+}
+
 function GroupRow({
 	group,
-	hasCounts,
-	weeks,
-	working,
-	last,
-	links,
-}: {
-	group: WorkTableGroup;
-	hasCounts: boolean;
-	weeks: boolean;
-	working: boolean;
-	last: boolean;
-	links: Links;
-}) {
-	const { person, rows } = group;
-	const name =
-		!person && group.detail !== undefined ? `${group.detail} / ${group.name}` : group.name;
-	const items = rows.status === "ready" ? rows.page.content.slice(0, 3) : [];
-	const first = items[0];
-	const latest = group.latest ?? first?.lastEventAt;
-	const counts = group.counts?.filter((count) => count.count > 0) ?? [];
-
-	const ids = items.map((item) => item.id).filter(Boolean);
-	const { itemLink } = links;
-	const expandable = rows.status !== "ready" || items.length > 0 || group.showAllLink !== undefined;
+	columns,
+	countLabel,
+	itemLink,
+}: { group: WorkTableGroup; columns: Columns; countLabel: string } & Links) {
+	const { name, items, latest, weeks, count } = group;
 	return (
 		<Collapsible render={<TableBody />}>
-			<TableRow variant={person?.isYou === true ? "highlighted" : "static"}>
+			<TableRow variant="static">
 				<TableCell className="whitespace-normal">
 					<div className="flex min-w-0 items-center gap-2">
-						{expandable ? (
-							<CollapsibleTrigger
-								render={<Button variant="ghost" size="icon-sm" />}
-								aria-label={name}
-								className="group/disclosure"
-							>
-								<ChevronRightIcon className="group-data-open/disclosure:rotate-90" />
-							</CollapsibleTrigger>
-						) : (
-							<span className="w-8 shrink-0" />
-						)}
-						{person ? (
-							<PersonRow
-								person={{ ...person, name }}
-								link={group.link}
-								detail={group.detail}
-								isYou={person.isYou}
-							/>
-						) : (
-							<InlineLink render={group.link} lines={1}>
-								{group.mark} {name}
-							</InlineLink>
-						)}
+						<CollapsibleTrigger
+							render={<Button variant="ghost" size="icon-sm" />}
+							aria-label={name}
+							className="group/disclosure"
+						>
+							<ChevronRightIcon className="group-data-open/disclosure:rotate-90" />
+						</CollapsibleTrigger>
+						{name}
 					</div>
 				</TableCell>
-				{working && (
-					<TableCell label="Working on" className="min-w-0 @max-2xl/table:empty:hidden">
-						{first && (
-							<div className="grid min-w-0 grid-cols-[minmax(0,1fr)]">
-								<div className="relative -m-1 truncate p-1">
-									<WorkReference
-										item={first}
-										itemLink={itemLink ? (id) => itemLink(id, ids) : undefined}
-									/>
-								</div>
-							</div>
-						)}
+				{columns.counts && (
+					<TableCell label={countLabel} className="@max-2xl/table:empty:hidden">
+						{count && <Count count={count} />}
 					</TableCell>
 				)}
-				{hasCounts && (
-					<TableCell label="In the period" className="@max-2xl/table:empty:hidden">
-						{counts.length > 0 && (
-							<div className="flex flex-wrap gap-2">
-								{counts.map((count) => (
-									<Count key={JSON.stringify([count.tool, count.kind])} count={count} />
-								))}
-							</div>
-						)}
-					</TableCell>
-				)}
-				{weeks && (
+				{columns.weeks && (
 					<TableCell label="Activity" className="@max-2xl/table:empty:hidden">
-						{group.weeks && group.weeks.length > 0 && (
+						{weeks && weeks.length > 0 && (
 							<Spark
 								className="max-w-24"
-								values={group.weeks}
-								label={`Activity by week, oldest first, ${group.weeks.join(", ")}`}
+								values={weeks}
+								label={`Activity by week, oldest first, ${weeks.join(", ")}`}
 							/>
 						)}
 					</TableCell>
 				)}
-				{last && (
+				{columns.latest && (
 					<TableCell
 						label="Last activity"
 						className="whitespace-normal @max-2xl/table:empty:hidden"
@@ -169,98 +118,82 @@ function GroupRow({
 			</TableRow>
 			<CollapsibleContent render={<TableRow variant="static" />}>
 				<TableCell
-					colSpan={1 + Number(hasCounts) + Number(weeks) + Number(working) + Number(last)}
+					colSpan={1 + Number(columns.counts) + Number(columns.weeks) + Number(columns.latest)}
 					className="space-y-2 bg-muted/50 whitespace-normal"
 				>
-					<WorkList
-						{...links}
-						state={rows.status === "ready" ? { status: "ready", page: { content: items } } : rows}
-					/>
-					{group.showAllLink && (
-						<InlineLink render={group.showAllLink}>
-							Show all<span className="sr-only"> {name}</span>
-						</InlineLink>
+					{items.length > 0 && (
+						<WorkList
+							itemLink={itemLink}
+							state={{ status: "ready", page: { content: [...items] } }}
+						/>
 					)}
+					<InlineLink render={group.showAllLink}>
+						Show all<span className="sr-only"> {name}</span>
+					</InlineLink>
 				</TableCell>
 			</CollapsibleContent>
 		</Collapsible>
 	);
 }
 
-/** Expand a person, type or place to read its latest work. A filter for one type shows that tool’s own columns. */
-export function WorkTable({ groupBy, options, state, filtered, ...links }: WorkTableProps) {
-	if (filtered) {
-		return <WorkList {...links} {...filtered} />;
-	}
+/** The work of the page in groups, in the order of the server. Expand a group to read its latest work. */
+export function WorkTable({ groupBy, options, state, itemLink }: WorkTableProps) {
 	if (state.status !== "ready") {
 		return <WorkList state={state} />;
 	}
-	const groups = state.pinned ? [state.pinned, ...state.groups] : state.groups;
-	const hasCounts = groups.some((group) => (group.counts ?? []).some((count) => count.count > 0));
-	const weeks = groups.some((group) => (group.weeks?.length ?? 0) > 0);
-	// Under a type the first row of a group is only one of its rows, not what a person works on.
-	const working =
-		groupBy !== "type" &&
-		groups.some((group) => group.rows.status === "ready" && group.rows.page.content.length > 0);
-	const last = groups.some(
-		(group) =>
-			group.latest !== undefined ||
-			(group.rows.status === "ready" && group.rows.page.content[0]?.lastEventAt !== undefined),
-	);
+	const { groups, current = false, cut = false, incomplete = [], refreshFailure } = state;
+	const columns = {
+		counts: groups.some(({ count }) => count !== undefined),
+		weeks: groups.some(({ weeks }) => (weeks?.length ?? 0) > 0),
+		latest: groups.some(({ latest }) => latest !== undefined),
+	};
+	const countLabel = current ? "Now" : "In the period";
 	const label = options.find((option) => option.key === groupBy)?.label ?? "Work";
 	return (
 		<div data-agent-hidden className="min-w-0 space-y-3">
 			<GroupBy options={options} groupBy={groupBy} />
-			{state.refreshFailure && (
-				<QueryErrorAlert title="We could not refresh work" {...state.refreshFailure} />
-			)}
+			{refreshFailure && <QueryErrorAlert title="We could not refresh work" {...refreshFailure} />}
 			{groups.length > 0 ? (
 				<Table
 					bordered
 					stacked
 					aria-label="Work"
-					aria-busy={state.stale}
 					rowHeight="two-lines"
 					columns={[
-						"32%",
-						...(working ? [null] : []),
-						...(hasCounts ? ["16%"] : []),
-						...(weeks ? ["8rem"] : []),
-						...(last ? ["16%"] : []),
+						null,
+						...(columns.counts ? ["16%"] : []),
+						...(columns.weeks ? ["8rem"] : []),
+						...(columns.latest ? ["16%"] : []),
 					]}
 				>
 					<TableHeader>
 						<TableRow variant="static">
 							<TableHead>{label}</TableHead>
-							{working && <TableHead>Working on</TableHead>}
-							{hasCounts && <TableHead>In the period</TableHead>}
-							{weeks && <TableHead>Activity</TableHead>}
-							{last && <TableHead>Last activity</TableHead>}
+							{columns.counts && <TableHead>{countLabel}</TableHead>}
+							{columns.weeks && <TableHead>Activity</TableHead>}
+							{columns.latest && <TableHead>Last activity</TableHead>}
 						</TableRow>
 					</TableHeader>
 					{groups.map((group) => (
 						<GroupRow
 							key={group.key}
 							group={group}
-							hasCounts={hasCounts}
-							weeks={weeks}
-							working={working}
-							last={last}
-							links={links}
+							columns={columns}
+							countLabel={countLabel}
+							itemLink={itemLink}
 						/>
 					))}
 				</Table>
 			) : (
-				<EmptyState variant="plain" title="No activity in this period" />
+				<EmptyState
+					variant="plain"
+					title={current ? "No work here" : "No activity in this period"}
+				/>
 			)}
-			{state.quiet !== undefined && state.quiet > 0 && (
+			{cut && <p className="text-sm text-muted-foreground">Only the first groups are shown.</p>}
+			{incomplete.length > 0 && (
 				<p className="text-sm text-muted-foreground">
-					No activity for 30 days · {formatNumber(state.quiet)}
-				</p>
-			)}
-			{state.automation !== undefined && state.automation > 0 && (
-				<p className="text-sm text-muted-foreground">
-					Automation · {formatNumber(state.automation)}
+					{`${incomplete.join(", ")} did not answer in full, so some work can be missing.`}
 				</p>
 			)}
 		</div>

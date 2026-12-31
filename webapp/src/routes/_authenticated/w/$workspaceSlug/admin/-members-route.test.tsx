@@ -130,25 +130,11 @@ function mockMembersRoute(members: Wire<WorkspaceMembership>[] = [ADA, SAM]) {
 		http.get("*/workspaces/:workspaceSlug/members", () =>
 			HttpResponse.json(membershipPage(members)),
 		),
-		http.get("*/workspaces/:workspaceSlug/teams", () => HttpResponse.json([])),
+		http.get("*/workspaces/:workspaceSlug/work/github/teams", () => HttpResponse.json([])),
 	);
 }
 
-const REVIEWERS = {
-	id: 3,
-	reference: exampleWireReference({
-		provider: "GITHUB",
-		kind: "team",
-		id: "3",
-		title: "Reviewers",
-	}),
-	slug: "reviewers",
-	hidden: false,
-	membershipCount: 1,
-	repoPermissionCount: 0,
-	repositories: [],
-	members: [],
-};
+const REVIEWERS = { id: "3", name: "Reviewers", server: "github.com", membersVisible: true };
 
 /**
  * The members read: Ada and Sam at once, until a read names `param`. That read waits for `held`,
@@ -353,7 +339,9 @@ describe("workspace members route", () => {
 			const requests: Record<string, string>[] = [];
 			mockMembersRoute();
 			server.use(
-				http.get("*/workspaces/:workspaceSlug/teams", () => HttpResponse.json([REVIEWERS])),
+				http.get("*/workspaces/:workspaceSlug/work/github/teams", () =>
+					HttpResponse.json([REVIEWERS]),
+				),
 				http.get("*/workspaces/:workspaceSlug/members", ({ request }) => {
 					const params = new URL(request.url).searchParams;
 					requests.push(Object.fromEntries(params));
@@ -460,7 +448,9 @@ describe("workspace members route", () => {
 			const requests: Record<string, string>[] = [];
 			mockMembersRoute();
 			server.use(
-				http.get("*/workspaces/:workspaceSlug/teams", () => HttpResponse.json([REVIEWERS])),
+				http.get("*/workspaces/:workspaceSlug/work/github/teams", () =>
+					HttpResponse.json([REVIEWERS]),
+				),
 				holdMembersReadNaming("q", searched.promise, requests),
 			);
 			// A failed assertion must still answer the held search, or cleanup waits on it.
@@ -497,7 +487,9 @@ describe("workspace members route", () => {
 		const reviewers = deferred();
 		mockMembersRoute();
 		server.use(
-			http.get("*/workspaces/:workspaceSlug/teams", () => HttpResponse.json([REVIEWERS])),
+			http.get("*/workspaces/:workspaceSlug/work/github/teams", () =>
+				HttpResponse.json([REVIEWERS]),
+			),
 			holdMembersReadNaming("team", reviewers.promise),
 		);
 		try {
@@ -936,9 +928,7 @@ it("refreshes an already revoked invitation without a failure message", async ()
 	mockOwnerRoute();
 	let token: string | undefined = "invitation";
 	server.use(
-		http.get("*/workspaces/:workspaceSlug/members/join-link", () =>
-			HttpResponse.json({ available: true, token }),
-		),
+		http.get("*/workspaces/:workspaceSlug/members/join-link", () => HttpResponse.json({ token })),
 		http.delete("*/workspaces/:workspaceSlug/members/join-link", () => {
 			token = undefined;
 			return HttpResponse.json({ status: 404 }, { status: 404 });
@@ -959,9 +949,7 @@ describe("removing a member", () => {
 		let members = [ADA, SAM];
 		mockOwnerRoute();
 		server.use(
-			http.get("*/workspaces/:workspaceSlug/members/join-link", () =>
-				HttpResponse.json({ available: true, token }),
-			),
+			http.get("*/workspaces/:workspaceSlug/members/join-link", () => HttpResponse.json({ token })),
 			http.get("*/workspaces", () => {
 				removedAtWorkspacesRead.push(removed.length);
 				return HttpResponse.json([WORKSPACE]);

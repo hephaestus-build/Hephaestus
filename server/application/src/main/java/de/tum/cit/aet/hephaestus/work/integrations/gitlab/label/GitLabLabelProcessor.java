@@ -3,13 +3,9 @@ package de.tum.cit.aet.hephaestus.work.integrations.gitlab.label;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.label.dto.GitLabLabelDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.LabelIdUtils;
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.label.Label;
 import de.tum.cit.aet.hephaestus.work.scm.domain.label.LabelRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
-import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
-import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventPayload;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeParseException;
@@ -17,7 +13,6 @@ import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -38,31 +33,23 @@ public class GitLabLabelProcessor {
     private static final Logger log = LoggerFactory.getLogger(GitLabLabelProcessor.class);
 
     private final LabelRepository labelRepository;
-    private final ApplicationEventPublisher eventPublisher;
     private final GitLabProjectAdmission admission;
 
-    public GitLabLabelProcessor(
-            LabelRepository labelRepository,
-            ApplicationEventPublisher eventPublisher,
-            GitLabProjectAdmission admission) {
+    public GitLabLabelProcessor(LabelRepository labelRepository, GitLabProjectAdmission admission) {
         this.labelRepository = labelRepository;
-        this.eventPublisher = eventPublisher;
         this.admission = admission;
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public @Nullable Label process(
-            @Nullable GitLabLabelDTO dto,
-            Repository repository,
-            ProcessingContext context,
-            GitLabProjectAdmission.ProjectRead read) {
-        return admission.hold(read) ? persistLabel(dto, repository, context) : null;
+            @Nullable GitLabLabelDTO dto, Repository repository, GitLabProjectAdmission.ProjectRead read) {
+        return admission.hold(read) ? persistLabel(dto, repository) : null;
     }
 
     @Transactional
-    public boolean delete(@Nullable Long labelId, ProcessingContext context, GitLabProjectAdmission.ProjectRead read) {
+    public boolean delete(@Nullable Long labelId, GitLabProjectAdmission.ProjectRead read) {
         if (!admission.hold(read)) return false;
-        deleteLabel(labelId, context);
+        deleteLabel(labelId);
         return true;
     }
 
@@ -74,17 +61,15 @@ public class GitLabLabelProcessor {
      *
      * @param dto        the GitLab label DTO
      * @param repository the repository this label belongs to
-     * @param context    processing context with scope information
      * @return the persisted Label entity, or null if the DTO is invalid
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     @Nullable
-    public Label process(@Nullable GitLabLabelDTO dto, Repository repository, ProcessingContext context) {
-        return persistLabel(dto, repository, context);
+    public Label process(@Nullable GitLabLabelDTO dto, Repository repository) {
+        return persistLabel(dto, repository);
     }
 
-    private @Nullable Label persistLabel(
-            @Nullable GitLabLabelDTO dto, Repository repository, ProcessingContext context) {
+    private @Nullable Label persistLabel(@Nullable GitLabLabelDTO dto, Repository repository) {
         if (dto == null || dto.title() == null || dto.title().isBlank()) {
             log.warn(
                     "Skipped label processing: reason=nullOrMissingTitle, repoId={}",
@@ -120,13 +105,9 @@ public class GitLabLabelProcessor {
 
         Label saved = labelRepository.save(label);
 
-        ScmEventPayload.LabelData labelData = ScmEventPayload.LabelData.from(saved);
-        EventContext eventContext = EventContext.from(context);
         if (isNew) {
-            eventPublisher.publishEvent(new ScmDomainEvent.LabelCreated(labelData, eventContext));
             log.debug("Created label: labelId={}, labelName={}", saved.getId(), saved.getName());
         } else {
-            eventPublisher.publishEvent(new ScmDomainEvent.LabelUpdated(labelData, eventContext));
             log.debug("Updated label: labelId={}, labelName={}", saved.getId(), saved.getName());
         }
 
@@ -137,14 +118,13 @@ public class GitLabLabelProcessor {
      * Deletes a label by its ID, cleaning up bidirectional relationships first.
      *
      * @param labelId the label database ID
-     * @param context processing context with scope information
      */
     @Transactional
-    public void delete(@Nullable Long labelId, ProcessingContext context) {
-        deleteLabel(labelId, context);
+    public void delete(@Nullable Long labelId) {
+        deleteLabel(labelId);
     }
 
-    private void deleteLabel(@Nullable Long labelId, ProcessingContext context) {
+    private void deleteLabel(@Nullable Long labelId) {
         if (labelId == null) {
             return;
         }
@@ -152,8 +132,6 @@ public class GitLabLabelProcessor {
         labelRepository.findById(labelId).ifPresent(label -> {
             label.removeAllIssues();
             labelRepository.delete(label);
-            eventPublisher.publishEvent(
-                    new ScmDomainEvent.LabelDeleted(labelId, label.getName(), EventContext.from(context)));
             log.info("Deleted label: labelId={}, labelName={}", labelId, label.getName());
         });
     }

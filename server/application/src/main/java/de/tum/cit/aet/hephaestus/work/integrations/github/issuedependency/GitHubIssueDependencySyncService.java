@@ -28,8 +28,9 @@ import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.work.spi.ListRead.Stop;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
-import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
-import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncMetadata;
+import de.tum.cit.aet.hephaestus.work.spi.WorkspaceSyncStates;
+import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider;
+import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider.SyncMetadata;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -223,7 +224,7 @@ public class GitHubIssueDependencySyncService {
 
         if (completeRepos == targets.size() && !Thread.currentThread().isInterrupted()) {
             syncTargetProvider.updateScopeSyncTimestamp(
-                    scopeId, grant.connection(), SyncTargetProvider.SyncType.ISSUE_DEPENDENCIES, Instant.now());
+                    scopeId, grant.connection(), WorkspaceSyncStates.Part.ISSUE_DEPENDENCIES, Instant.now());
         }
 
         log.info(

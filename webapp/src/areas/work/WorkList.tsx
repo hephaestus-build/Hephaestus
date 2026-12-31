@@ -26,11 +26,13 @@ import type { PanelState } from "@/lib/panel-state";
 import type { WorkItem, WorkCount, WorkItemPage } from "./work-reads";
 
 export interface WorkListProps extends Pick<ItemLinks, "personLink" | "placeLink"> {
-	itemLink?: (id: string, loadedIds: readonly string[]) => ReactElement;
+	itemLink?: (id: string, type: string | undefined, loadedIds: readonly string[]) => ReactElement;
 	state: PanelState<{ page: WorkItemPage; total?: WorkCount }>;
 	hidePlace?: boolean;
 	/** The list is not in the order of time: a row has only the time that its tool gives it. */
 	hideTime?: boolean;
+	/** The list has the work as it is now, not the work of a period. */
+	current?: boolean;
 	typeFilter?: { tool: string; kind: string };
 	section?: { showAllLink: ReactElement; limit?: number; waiting?: ReactNode };
 	onMore?: (cursor: string) => void;
@@ -80,6 +82,7 @@ function ListRows({
 	loadingMore = false,
 	itemLink,
 	hideTime = false,
+	current = false,
 	...links
 }: Omit<WorkListProps, "section">) {
 	const mobile = useIsMobile();
@@ -101,11 +104,13 @@ function ListRows({
 		total,
 	} = state;
 	const loadedIds = content.map((item) => item.id).filter(Boolean);
-	const link = itemLink ? (id: string) => itemLink(id, loadedIds) : undefined;
+	const link = itemLink ? (id: string, type?: string) => itemLink(id, type, loadedIds) : undefined;
 	const columns = typeFilter && !mobile ? workColumns(typeFilter.tool, typeFilter.kind) : undefined;
 	const more = nextCursor !== undefined && onMore !== undefined;
 	if (content.length === 0 && !more) {
-		return <EmptyState variant="plain" title="No work in this period" />;
+		return (
+			<EmptyState variant="plain" title={current ? "No work here" : "No work in this period"} />
+		);
 	}
 	return (
 		<div data-agent-hidden className="min-w-0 space-y-2">
@@ -120,7 +125,7 @@ function ListRows({
 						<TableHeader>
 							<TableRow variant="static">
 								{columns.map((column) => (
-									<TableHead key={column.key} scope="col" numeric={column.key === "comments"}>
+									<TableHead key={column.key} scope="col">
 										{column.label}
 									</TableHead>
 								))}
@@ -132,7 +137,6 @@ function ListRows({
 									{columns.map((column, index) => (
 										<TableCell
 											key={column.key}
-											numeric={column.key === "comments"}
 											className={index === 0 ? "w-full min-w-56 whitespace-normal" : undefined}
 										>
 											<WorkCell column={column} item={item} itemLink={link} {...links} />

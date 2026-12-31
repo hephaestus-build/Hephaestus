@@ -54,6 +54,12 @@ tags:
   name: Feedback Response
 - description: What a workspace sets for the sending of its feedback
   name: Feedback Settings
+- description: "Organizations, teams and repositories of GitHub"
+  name: GitHub
+- description: The repositories that a GitHub connection reads
+  name: GitHub repositories
+- description: Groups and projects of GitLab
+  name: GitLab
 - description: "An editor host's calls, with its session token (ADR 0175). The routes\
     \ of one team are under its workspace. They accept no account session."
   name: Host
@@ -75,15 +81,13 @@ tags:
 - name: Notification preferences
 - description: Who runs this server
   name: Operator
-- description: Per-workspace Outline collection mirroring control plane
+- description: The collections that an Outline connection reads
   name: Outline collections
 - name: Passkeys
 - description: Members of a workspace and the accounts in its connected tools
   name: People
 - description: Instance-administrator access and erasure requests
   name: Person Data
-- description: Connected tools of a workspace and their places
-  name: Places
 - description: Review catalog changes before they affect a workspace
   name: Practice Catalog
 - description: Adopt instance catalog practices into a workspace
@@ -125,12 +129,10 @@ tags:
   name: Slack connection
 - description: Integration sync observability and manual controls
   name: Sync
-- description: Team management within workspace
-  name: Teams
+- description: The tools of a workspace in their own words
+  name: Tools
 - description: Page load and interaction timings from the browser
   name: Web vitals
-- description: Kinds of work available to this member
-  name: Work Options
 - description: "Workspace-scoped \"bring your own\" AI provider connections, models\
     \ and settings"
   name: Workspace LLM
@@ -172,7 +174,7 @@ tags:
      on both success and failure; only <code>Accept: application/json</code> requests get
      4xx JSON.
   name: o-auth-callback
-- name: outline-comparison
+- name: outline-document
 - name: practice-catalog
 - description: "Draft practices and versions to try: workspace admins only (ADR 0118\
     \ decisions 7 and 10)."
@@ -4888,14 +4890,16 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-          description: GitHub does not confirm that this person can access the installation
+          description: "GitHub does not confirm that this person can access the installation,\
+            \ or for a named workspace that they own its account, or the caller is\
+            \ not an admin of that workspace"
         "409":
           content:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-          description: The installation cannot become a workspace. The answer says
-            why.
+          description: "The installation cannot become a workspace, or another workspace\
+            \ than the named one has it. The answer says why."
         "4XX":
           content:
             application/problem+json:
@@ -10299,8 +10303,9 @@ paths:
               schema:
                 type: array
                 items:
-                  $ref: "#/components/schemas/ConnectionSummary"
-          description: Each connection of the workspace
+                  $ref: "#/components/schemas/ConnectionDetail"
+          description: "Each connection of the workspace, with its state, progress\
+            \ and problem"
         "403":
           content:
             application/problem+json:
@@ -10489,13 +10494,10 @@ paths:
         \ existing connections"
       tags:
       - Connections
-  /workspaces/{workspaceSlug}/connections/outline/api-key:
+  /workspaces/{workspaceSlug}/connections/setups:
     get:
-      description: "Probes Outline directly. Reports whether the key is still accepted\
-        \ and, when the key may list itself, its name, expiry and last use. Outline\
-        \ cannot rotate a key from a key, so an expiring key is renewed in Outline\
-        \ and re-entered here."
-      operationId: getOutlineApiKeyStatus
+      description: "Has at most one entry for each integration, the newest."
+      operationId: listStartedSetups
       parameters:
       - description: Workspace slug
         in: path
@@ -10511,8 +10513,10 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/OutlineApiKeyStatus"
-          description: API key state returned
+                type: array
+                items:
+                  $ref: "#/components/schemas/StartedSetup"
+          description: The started setups
         "403":
           content:
             application/problem+json:
@@ -10524,7 +10528,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-          description: The workspace has no ACTIVE Outline connection
+          description: "The workspace does not exist, or the account cannot open it"
         "4XX":
           content:
             application/problem+json:
@@ -10537,7 +10541,683 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
-      summary: Live state of the API key behind this workspace's Outline connection
+      summary: List the connections that an admin started and nobody finished
+      tags:
+      - Connections
+  /workspaces/{workspaceSlug}/connections/setups/{setupId}:
+    delete:
+      operationId: discardStartedSetup
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: setupId
+        required: true
+        schema:
+          type: string
+      responses:
+        "204":
+          description: "The setup is gone, and its page at the provider connects nothing"
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The account is not an admin of this workspace
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The setup was finished, continued or discarded, or it expired"
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Discard a started setup
+      tags:
+      - Connections
+  /workspaces/{workspaceSlug}/connections/setups/{setupId}/continue:
+    post:
+      description: Answers with a new page of the provider. Every admin of the workspace
+        can continue the setup. The page that the provider showed before no longer
+        connects anything.
+      operationId: continueStartedSetup
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: setupId
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreateConnectionResult"
+          description: The answer has `nextAction`
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The account is not an admin of this workspace
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The setup was finished, continued or discarded, or it expired"
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The integration is turned off on this instance
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Continue a started setup
+      tags:
+      - Connections
+  /workspaces/{workspaceSlug}/connections/{connectionId}/collections:
+    get:
+      operationId: listConnectionCollections
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: connectionId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConnectionCollectionList"
+          description: "Each included collection, also a paused one"
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The account is not an admin of this workspace
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The workspace has no Outline connection with this ID, or it\
+            \ does not include this collection"
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: List the collections of an Outline connection
+      tags:
+      - Outline collections
+    post:
+      operationId: includeConnectionCollections
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: connectionId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/IncludeCollectionsRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IncludedCollections"
+          description: "Each collection of the request, included or refused"
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The request names no collection, too many, or one without\
+            \ an ID"
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The account is not an admin of this workspace
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The workspace has no Outline connection with this ID, or it\
+            \ does not include this collection"
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The connection is not active
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "502":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: Outline gave no usable answer
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: Outline limits requests. Retry-After says how many seconds
+            to wait
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Include collections in what an Outline connection reads
+      tags:
+      - Outline collections
+  /workspaces/{workspaceSlug}/connections/{connectionId}/collections/available:
+    get:
+      operationId: listAvailableConnectionCollections
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: connectionId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - in: query
+        name: q
+        required: false
+        schema:
+          type: string
+          maxLength: 200
+          minLength: 0
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AvailableCollections"
+          description: The collections. The answer is not cached
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The search is too long
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The account is not an admin of this workspace
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The workspace has no Outline connection with this ID, or it\
+            \ does not include this collection"
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The connection is not active
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "502":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: Outline gave no usable answer
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: Outline limits requests. Retry-After says how many seconds
+            to wait
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Ask Outline which collections the connection can read and does not
+        include
+      tags:
+      - Outline collections
+  /workspaces/{workspaceSlug}/connections/{connectionId}/collections/{nativeId}:
+    delete:
+      operationId: endConnectionCollection
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: connectionId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - in: path
+        name: nativeId
+        required: true
+        schema:
+          type: string
+      - in: query
+        name: version
+        required: true
+        schema:
+          type: string
+          maxLength: 64
+          minLength: 0
+      responses:
+        "204":
+          description: The connection does not include the collection anymore
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The version is absent
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The account is not an admin of this workspace
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The workspace has no Outline connection with this ID, or it\
+            \ does not include this collection"
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The connection is not active, or the collection was included\
+            \ again since"
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: End a collection and erase its documents in Hephaestus
+      tags:
+      - Outline collections
+    get:
+      operationId: getConnectionCollection
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: connectionId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - in: path
+        name: nativeId
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConnectionCollectionDetail"
+          description: The collection
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The account is not an admin of this workspace
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The workspace has no Outline connection with this ID, or it\
+            \ does not include this collection"
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: "Read one collection of an Outline connection, and what its end removes"
+      tags:
+      - Outline collections
+    patch:
+      operationId: updateConnectionCollection
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: connectionId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - in: path
+        name: nativeId
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateConnectionCollectionRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConnectionCollection"
+          description: The collection after the change
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The choice is absent
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The account is not an admin of this workspace
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The workspace has no Outline connection with this ID, or it\
+            \ does not include this collection"
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The connection is not active
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The collection was deleted in Outline
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Pause or resume a collection. Its documents stay
+      tags:
+      - Outline collections
+  /workspaces/{workspaceSlug}/connections/{connectionId}/members:
+    get:
+      operationId: getConnectionMembers
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: connectionId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConnectionMembers"
+          description: The choice and its effect now
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The account is not an admin of this workspace
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The workspace has no such connection to a code host
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: "Read whether people from a connection can join, and how many would"
+      tags:
+      - Connections
+    patch:
+      description: "Turning it on starts a sync, which lets the people join. Turning\
+        \ it off ends the memberships that only this connection gives."
+      operationId: updateConnectionMembers
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: connectionId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateConnectionMembersRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConnectionMembers"
+          description: The stored choice and its effect
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The body has no choice
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The account is not an admin of this workspace
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The workspace has no such connection to a code host
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The connection is not active, or another request changes one\
+            \ of the members. Nothing changed"
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Choose whether people from a connection can join
       tags:
       - Connections
   /workspaces/{workspaceSlug}/connections/{connectionId}/provider-resource-cleanup:
@@ -10678,6 +11358,421 @@ paths:
           description: A problem. Its type names the kind.
       tags:
       - provider-resource-cleanup
+  /workspaces/{workspaceSlug}/connections/{connectionId}/repositories:
+    get:
+      operationId: listConnectionRepositories
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: connectionId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConnectionRepositoryList"
+          description: "Each included repository, also one that GitHub does not show\
+            \ anymore"
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The account is not an admin of this workspace
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The workspace has no GitHub connection with this ID, or it\
+            \ does not include this repository"
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: List the repositories of a GitHub connection
+      tags:
+      - GitHub repositories
+    post:
+      operationId: includeConnectionRepositories
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: connectionId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/IncludeRepositoriesRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IncludedRepositories"
+          description: "Each repository of the request, included or refused"
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The request names no repository, too many, or one without\
+            \ an ID or a name"
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The account is not an admin of this workspace
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The workspace has no GitHub connection with this ID, or it\
+            \ does not include this repository"
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The connection is not active, or its repositories are chosen\
+            \ in GitHub"
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Include repositories in what a GitHub connection reads
+      tags:
+      - GitHub repositories
+  /workspaces/{workspaceSlug}/connections/{connectionId}/repositories/available:
+    get:
+      operationId: listAvailableConnectionRepositories
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: connectionId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - in: query
+        name: q
+        required: true
+        schema:
+          type: string
+          maxLength: 200
+          minLength: 0
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AvailableRepositories"
+          description: "The repository, or none. The answer is not cached"
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The full name is absent or too long
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The account is not an admin of this workspace
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The workspace has no GitHub connection with this ID, or it\
+            \ does not include this repository"
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The connection is not active, or its repositories are chosen\
+            \ in GitHub"
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: "Ask GitHub for the repository with this full name, if the connection\
+        \ can read it and does not include it"
+      tags:
+      - GitHub repositories
+  /workspaces/{workspaceSlug}/connections/{connectionId}/repositories/{nativeId}:
+    delete:
+      operationId: endConnectionRepository
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: connectionId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - in: path
+        name: nativeId
+        required: true
+        schema:
+          type: string
+      - in: query
+        name: version
+        required: true
+        schema:
+          type: string
+          maxLength: 64
+          minLength: 0
+      responses:
+        "204":
+          description: The connection does not include the repository anymore
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The version is absent
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The account is not an admin of this workspace
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The workspace has no GitHub connection with this ID, or it\
+            \ does not include this repository"
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The connection is not active, its repositories are chosen\
+            \ in GitHub, or the repository was included again since"
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: End a repository and remove its work from Hephaestus
+      tags:
+      - GitHub repositories
+    get:
+      operationId: getConnectionRepository
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: connectionId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - in: path
+        name: nativeId
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConnectionRepositoryDetail"
+          description: The repository
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The account is not an admin of this workspace
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The workspace has no GitHub connection with this ID, or it\
+            \ does not include this repository"
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: "Read one repository of a GitHub connection, and what its end removes"
+      tags:
+      - GitHub repositories
+    patch:
+      description: A review that started keeps its connection.
+      operationId: updateConnectionRepository
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: connectionId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - in: path
+        name: nativeId
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateConnectionRepositoryRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConnectionRepository"
+          description: The repository after the change
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The request does not say that the connection acts
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The account is not an admin of this workspace
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The workspace has no GitHub connection with this ID, or it\
+            \ does not include this repository"
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The connection is not active, or it does not reach the repository\
+            \ now"
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Choose this connection to review and write in a repository that several
+        connections read
+      tags:
+      - GitHub repositories
   /workspaces/{workspaceSlug}/connections/{connectionId}/sync:
     get:
       operationId: getConnectionSyncStatus
@@ -11018,6 +12113,81 @@ paths:
       tags:
       - Sync
   /workspaces/{workspaceSlug}/connections/{connectionId}/token:
+    get:
+      description: "Hephaestus asks the provider now. The answer says whether the\
+        \ provider still accepts the stored token and, if the token can read its own\
+        \ description, its name, expiry and last use."
+      operationId: getConnectionTokenState
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: connectionId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConnectionTokenState"
+          description: The state of the stored token
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The account is not an admin of this workspace
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The workspace has no active connection with this ID, or the\
+            \ connection has no token"
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: Hephaestus cannot read the state of a token of this integration
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "502":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The provider gave no answer about the token
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The provider limits requests; Retry-After says when to try
+            again
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Read the live state of the token of a connection
+      tags:
+      - Connections
     put:
       description: "Hephaestus asks the provider about the new token first. If the\
         \ provider does not confirm it, the stored token stays. The connection and\
@@ -14590,337 +15760,6 @@ paths:
       summary: List workspace account links available for onboarding requirements
       tags:
       - workspace-onboarding
-  /workspaces/{workspaceSlug}/outline/collections:
-    get:
-      operationId: listOutlineCollections
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: "#/components/schemas/OutlineCollection"
-          description: Mirrored collections returned
-        "403":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: The account is not an admin of this workspace
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: The workspace has no ACTIVE Outline connection
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: List the workspace's mirrored Outline collections with their sync state
-      tags:
-      - Outline collections
-    post:
-      operationId: registerOutlineCollection
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/RegisterOutlineCollectionRequest"
-        required: true
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/OutlineCollection"
-          description: Collection was already registered (idempotent repeat)
-        "201":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/OutlineCollection"
-          description: Collection registered; the Location header points at the collection
-            resource
-        "400":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: The collection ID is absent or not valid
-        "403":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: The account is not an admin of this workspace
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: The workspace has no ACTIVE Outline connection
-        "409":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A concurrent registration of the same collection won the race
-        "422":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: Outline does not know the requested collection id
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "502":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: The Outline server could not be reached or answered with an
-            error
-        "503":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: Outline limited the request rate. The Retry-After header carries
-            the seconds to wait before retrying.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Register an Outline collection for mirroring (lands ENABLED + PENDING;
-        idempotent on the id)
-      tags:
-      - Outline collections
-  /workspaces/{workspaceSlug}/outline/collections/candidates:
-    get:
-      description: "Proxies Outline's collections.list with the stored API key under\
-        \ a bounded interactive page budget. Served with Cache-Control: no-store —\
-        \ the live upstream view must not be cached."
-      operationId: listOutlineCollectionCandidates
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: "#/components/schemas/OutlineCollectionCandidate"
-          description: "Candidate collections returned (Cache-Control: no-store)"
-        "403":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: The account is not an admin of this workspace
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: The workspace has no ACTIVE Outline connection
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "502":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: The Outline server could not be reached or answered with an
-            error
-        "503":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: Outline limited the request rate. The Retry-After header carries
-            the seconds to wait before retrying.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: List the Outline collections available to mirror (live proxy; doubles
-        as connectivity probe)
-      tags:
-      - Outline collections
-  /workspaces/{workspaceSlug}/outline/collections/{collectionId}:
-    delete:
-      operationId: deleteOutlineCollection
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: collectionId
-        required: true
-        schema:
-          type: string
-      responses:
-        "204":
-          description: Collection removed and its mirrored documents erased
-        "403":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: The account is not an admin of this workspace
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "The collection is not registered for this workspace, or the\
-            \ workspace has no ACTIVE Outline connection"
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Remove a collection from the mirror and erase its mirrored documents
-        (terminal)
-      tags:
-      - Outline collections
-    patch:
-      description: Resuming (PAUSED → ENABLED) resets the sync status to PENDING and
-        kicks a targeted sync; requesting the current state is an idempotent no-op.
-      operationId: updateOutlineCollectionState
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: collectionId
-        required: true
-        schema:
-          type: string
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/UpdateOutlineCollectionStateRequest"
-        required: true
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/OutlineCollection"
-          description: Collection state after the transition returned
-        "400":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: The target state is absent or not valid
-        "403":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: The account is not an admin of this workspace
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "The collection is not registered for this workspace, or the\
-            \ workspace has no ACTIVE Outline connection"
-        "422":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: The collection was deleted in Outline
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Transition a mirrored collection to a target mirror state (pause /
-        resume)
-      tags:
-      - Outline collections
   /workspaces/{workspaceSlug}/passkey-policy:
     get:
       operationId: getWorkspacePasskeyPolicy
@@ -15000,10 +15839,10 @@ paths:
     get:
       description: "Workspace admins also get hidden people, and people who left if\
         \ they ask for them. An instance admin who is not a member of the workspace\
-        \ gets its members, with no places. Repeat place, tool or unlinked to get\
-        \ the people of any of them. unlinked takes a tool and gives the members who\
-        \ have not linked an account on each of its connected servers; only for workspace\
-        \ admins who are members."
+        \ gets its members and the people whom an admin hid, with only the accounts\
+        \ that they linked. Repeat tool or unlinked to get the people of any of them.\
+        \ unlinked takes a tool and gives the members who have not linked an account\
+        \ on each of its connected servers; only for workspace admins who are members."
       operationId: listPeople
       parameters:
       - description: Workspace slug
@@ -15015,13 +15854,6 @@ paths:
           maxLength: 51
           minLength: 3
           pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: query
-        name: place
-        required: false
-        schema:
-          type: array
-          items:
-            type: string
       - in: query
         name: tool
         required: false
@@ -15092,8 +15924,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
-      summary: "List members and accounts that no member linked, by name, with the\
-        \ memberships that you can see"
+      summary: "List members and accounts that no member linked, by name"
       tags:
       - People
   /workspaces/{workspaceSlug}/people/me:
@@ -15169,7 +16000,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
-      summary: Read one person and the memberships that you can see
+      summary: Read one person and their accounts
       tags:
       - People
     patch:
@@ -15404,108 +16235,6 @@ paths:
       summary: Let the connected tool decide a member's role again
       tags:
       - People
-  /workspaces/{workspaceSlug}/places:
-    get:
-      operationId: listPlaces
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: query
-        name: tool
-        required: false
-        schema:
-          type: string
-      - in: query
-        name: kind
-        required: false
-        schema:
-          type: string
-      - in: query
-        name: parent
-        required: false
-        schema:
-          type: string
-      - in: query
-        name: q
-        required: false
-        schema:
-          type: string
-      - in: query
-        name: followed
-        required: false
-        schema:
-          type: string
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: "#/components/schemas/WorkPlace"
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: List the places that you can see
-      tags:
-      - Places
-  /workspaces/{workspaceSlug}/places/{placeKey}:
-    get:
-      operationId: getPlace
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: placeKey
-        required: true
-        schema:
-          type: string
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/WorkPlace"
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Read one place that you can see
-      tags:
-      - Places
   /workspaces/{workspaceSlug}/practice-catalog/adoption:
     get:
       operationId: listAdoptablePractices
@@ -23386,91 +24115,6 @@ paths:
       summary: Whether a sync is running in this workspace
       tags:
       - Sync
-  /workspaces/{workspaceSlug}/teams:
-    get:
-      description: Workspace admins can list all teams. The team list for members
-        omits hidden teams and their subteams. Members see a secret team only when
-        they are in it. A private group is not a secret team. Members see a repository
-        when Hephaestus confirms that every current member can read it on the provider.
-      operationId: getAllTeams
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: "#/components/schemas/TeamInfo"
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: List teams
-      tags:
-      - Teams
-  /workspaces/{workspaceSlug}/teams/{id}/visibility:
-    patch:
-      description: Show or hide a team in workspace activity
-      operationId: updateTeamVisibility
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: id
-        required: true
-        schema:
-          type: integer
-          format: int64
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/VisibilityUpdate"
-        required: true
-      responses:
-        "200":
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Update team visibility
-      tags:
-      - Teams
   /workspaces/{workspaceSlug}/tools:
     get:
       description: "An instance admin who is not a member of the workspace gets every\
@@ -23507,10 +24151,10 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
-      summary: "List the tools that you can see, with each tool's words for places,\
+      summary: "List the tools that you can see, with each tool's words for its structure,\
         \ roles and activities"
       tags:
-      - Places
+      - Tools
   /workspaces/{workspaceSlug}/users:
     get:
       operationId: getUsersWithTeams
@@ -23548,42 +24192,6 @@ paths:
       summary: List workspace users and the teams they belong to
       tags:
       - workspace
-  /workspaces/{workspaceSlug}/work-options:
-    get:
-      operationId: getWorkOptions
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/WorkOptions"
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: "List work kinds, their terms and the events and copies each source\
-        \ supports"
-      tags:
-      - Work Options
   /workspaces/{workspaceSlug}/work/activity:
     get:
       operationId: getSourceActivity
@@ -24014,6 +24622,559 @@ paths:
         \ selects, never for one person"
       tags:
       - work-item
+  /workspaces/{workspaceSlug}/work/github/memberships:
+    get:
+      description: "Takes 1 to 50 keys of people, and me for yourself. Somebody whom\
+        \ you cannot see, or who has no account on GitHub, has no entry."
+      operationId: listGitHubMemberships
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: query
+        name: person
+        required: true
+        schema:
+          type: array
+          items:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/GitHubMemberships"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: "List where people are on GitHub, one entry for each of their accounts"
+      tags:
+      - GitHub
+  /workspaces/{workspaceSlug}/work/github/organizations:
+    get:
+      operationId: listGitHubOrganizations
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/GitHubOrganization"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: List the organizations that you can see
+      tags:
+      - GitHub
+  /workspaces/{workspaceSlug}/work/github/organizations/{id}/members:
+    get:
+      description: Refused with 403 if you see the organization but not who is in
+        it.
+      operationId: listGitHubOrganizationMembers
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
+      - in: query
+        name: q
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: automated
+        required: false
+        schema:
+          type: boolean
+      - in: query
+        name: cursor
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: size
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 50
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CursorPageDTOGitHubMember"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: "List the people in an organization, by name"
+      tags:
+      - GitHub
+  /workspaces/{workspaceSlug}/work/github/repositories:
+    get:
+      operationId: listGitHubRepositories
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/GitHubRepository"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: List the repositories that you can open
+      tags:
+      - GitHub
+  /workspaces/{workspaceSlug}/work/github/teams:
+    get:
+      operationId: listGitHubTeams
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/GitHubTeam"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: List the teams that you can see
+      tags:
+      - GitHub
+  /workspaces/{workspaceSlug}/work/github/teams/{id}:
+    patch:
+      description: "It is hidden here only, not on the tool. Admins still see it."
+      operationId: updateGitHubTeam
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Visibility"
+        required: true
+      responses:
+        "204":
+          description: No Content
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: "Hide a team from the members, or show it again"
+      tags:
+      - GitHub
+  /workspaces/{workspaceSlug}/work/github/teams/{id}/members:
+    get:
+      description: Refused with 403 if you see the team but not who is in it.
+      operationId: listGitHubTeamMembers
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
+      - in: query
+        name: q
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: automated
+        required: false
+        schema:
+          type: boolean
+      - in: query
+        name: cursor
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: size
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 50
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CursorPageDTOGitHubMember"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: "List the people in a team, by name"
+      tags:
+      - GitHub
+  /workspaces/{workspaceSlug}/work/gitlab/groups:
+    get:
+      operationId: listWorkspaceGitLabGroups
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/WorkspaceGitLabGroup"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: List the groups and subgroups that you can see
+      tags:
+      - GitLab
+  /workspaces/{workspaceSlug}/work/gitlab/groups/{id}:
+    patch:
+      description: "It is hidden here only, not on the tool. Admins still see it."
+      operationId: updateGitLabGroup
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Visibility"
+        required: true
+      responses:
+        "204":
+          description: No Content
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: "Hide a group from the members, or show it again"
+      tags:
+      - GitLab
+  /workspaces/{workspaceSlug}/work/gitlab/groups/{id}/members:
+    get:
+      description: Refused with 403 if you see the group but not who is in it.
+      operationId: listGitLabGroupMembers
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
+      - in: query
+        name: q
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: automated
+        required: false
+        schema:
+          type: boolean
+      - in: query
+        name: cursor
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: size
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 50
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CursorPageDTOGitLabMember"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: "List the people in a group, by name"
+      tags:
+      - GitLab
+  /workspaces/{workspaceSlug}/work/gitlab/memberships:
+    get:
+      description: "Takes 1 to 50 keys of people, and me for yourself. Somebody whom\
+        \ you cannot see, or who has no account on GitLab, has no entry."
+      operationId: listGitLabMemberships
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: query
+        name: person
+        required: true
+        schema:
+          type: array
+          items:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/GitLabMemberships"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: "List where people are on GitLab, one entry for each of their accounts"
+      tags:
+      - GitLab
+  /workspaces/{workspaceSlug}/work/gitlab/projects:
+    get:
+      operationId: listWorkspaceGitLabProjects
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/WorkspaceGitLabProject"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: List the projects that you can open
+      tags:
+      - GitLab
   /workspaces/{workspaceSlug}/work/items:
     get:
       description: "It needs a tool, a type, a status or a person. Work that two connections\
@@ -24223,7 +25384,186 @@ paths:
       summary: Read one item and its related work
       tags:
       - admitted-work
-  /workspaces/{workspaceSlug}/work/outline/{itemId}/comparison:
+  /workspaces/{workspaceSlug}/work/outline/collections:
+    get:
+      operationId: listOutlineReadableCollections
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/OutlineCollectionRow"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: "List the Outline collections with a document that you may open, by\
+        \ name"
+      tags:
+      - outline-document
+  /workspaces/{workspaceSlug}/work/outline/documents:
+    get:
+      operationId: listOutlineDocuments
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - description: ids of collections
+        in: query
+        name: collection
+        required: false
+        schema:
+          type: array
+          items:
+            type: string
+      - description: "who published it or saved a revision in the range: keys of people,\
+          \ or <code>me</code>"
+        in: query
+        name: person
+        required: false
+        schema:
+          type: array
+          items:
+            type: string
+      - description: the first UTC day with a publication or a saved revision that
+          the reader may see
+        in: query
+        name: from
+        required: false
+        schema:
+          type: string
+          format: date
+      - description: the UTC day after the last one
+        in: query
+        name: to
+        required: false
+        schema:
+          type: string
+          format: date
+      - description: documents without an edit since the start of this UTC day
+        in: query
+        name: quietSince
+        required: false
+        schema:
+          type: string
+          format: date
+      - description: whether it has an unresolved comment
+        in: query
+        name: unresolved
+        required: false
+        schema:
+          type: boolean
+      - description: words in the title
+        in: query
+        name: q
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: cursor
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: size
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 50
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CursorPageDTOOutlineDocumentRow"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: "List the Outline documents that you may open, last edited first"
+      tags:
+      - outline-document
+  /workspaces/{workspaceSlug}/work/outline/documents/{itemId}:
+    get:
+      operationId: getOutlineDocument
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: itemId
+        required: true
+        schema:
+          type: string
+          maxLength: 19
+          pattern: "^[1-9][0-9]*$"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OutlineDocumentPage"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: "Read one Outline document with its comments, revisions and related\
+        \ work"
+      tags:
+      - outline-document
+  /workspaces/{workspaceSlug}/work/outline/documents/{itemId}/comparison:
     get:
       operationId: getOutlineComparison
       parameters:
@@ -24276,7 +25616,94 @@ paths:
           description: A problem. Its type names the kind.
       summary: Compare two readable revisions of the same Outline document
       tags:
-      - outline-comparison
+      - outline-document
+  /workspaces/{workspaceSlug}/work/outline/insights:
+    get:
+      operationId: getOutlineInsights
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - description: ids of collections
+        in: query
+        name: collection
+        required: false
+        schema:
+          type: array
+          items:
+            type: string
+      - description: "who published it or saved a revision in the range: keys of people,\
+          \ or <code>me</code>"
+        in: query
+        name: person
+        required: false
+        schema:
+          type: array
+          items:
+            type: string
+      - description: the first UTC day with a publication or a saved revision that
+          the reader may see
+        in: query
+        name: from
+        required: false
+        schema:
+          type: string
+          format: date
+      - description: the UTC day after the last one
+        in: query
+        name: to
+        required: false
+        schema:
+          type: string
+          format: date
+      - description: documents without an edit since the start of this UTC day
+        in: query
+        name: quietSince
+        required: false
+        schema:
+          type: string
+          format: date
+      - description: whether it has an unresolved comment
+        in: query
+        name: unresolved
+        required: false
+        schema:
+          type: boolean
+      - description: words in the title
+        in: query
+        name: q
+        required: false
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OutlineInsights"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: "Count the Outline documents that you may open by collection and day,\
+        \ with the same filter as the list"
+      tags:
+      - outline-document
   /workspaces/{workspaceSlug}/work/sources:
     get:
       operationId: getWorkSources
@@ -24437,6 +25864,45 @@ components:
       - SLACK_NOTICE
       - SLACK_JOIN
       - SLACK_CONSENT
+    ActiveSync:
+      type: object
+      description: The sync of a connection that waits or runs
+      properties:
+        currentStep:
+          type: string
+          description: One sentence that says what the job does
+        id:
+          type: integer
+          format: int64
+          description: Job ID
+        itemsProcessed:
+          type: integer
+          format: int32
+        itemsTotal:
+          type: integer
+          format: int32
+          description: Absent while the total is not known
+        startedAt:
+          type: string
+          format: date-time
+          description: When the job first started
+        status:
+          $ref: "#/components/schemas/ActiveSyncStatus"
+          description: PENDING while the job waits for a server
+        type:
+          $ref: "#/components/schemas/ConnectionProgressWork"
+          description: What the job reads
+      required:
+      - id
+      - status
+      - type
+    ActiveSyncStatus:
+      type: string
+      description: "Extensible enum: a client accepts a value that the examples do\
+        \ not name."
+      examples:
+      - PENDING
+      - RUNNING
     ActivityAction:
       type: object
       description: How often one kind of activity happened
@@ -25160,8 +26626,6 @@ components:
           description: Members the workspace's member list shows
         ownerLogin:
           type: string
-        providerType:
-          $ref: "#/components/schemas/IdentityProviderType"
         status:
           $ref: "#/components/schemas/WorkspaceStatus"
         workspaceSlug:
@@ -25205,8 +26669,6 @@ components:
           format: int32
         outcome:
           $ref: "#/components/schemas/ActivityOutcome"
-        outline:
-          $ref: "#/components/schemas/OutlineDetail"
         relations:
           type: array
           items:
@@ -25580,6 +27042,29 @@ components:
           type: boolean
       required:
       - automated
+    AvailableCollection:
+      type: object
+      description: A collection that an admin can include
+      properties:
+        name:
+          type: string
+        nativeId:
+          type: string
+          description: ID of the collection in Outline
+      required:
+      - name
+      - nativeId
+    AvailableCollections:
+      type: object
+      description: The collections that an Outline connection can read and does not
+        include
+      properties:
+        collections:
+          type: array
+          items:
+            $ref: "#/components/schemas/AvailableCollection"
+      required:
+      - collections
     AvailableLlmModel:
       type: object
       description: A model available for this workspace to bind a Task to
@@ -25633,6 +27118,30 @@ components:
       - id
       - pricingMode
       - scope
+    AvailableRepositories:
+      type: object
+      description: "The repository with the full name of the search, if the connection\
+        \ can read it and does not include it"
+      properties:
+        repositories:
+          type: array
+          items:
+            $ref: "#/components/schemas/AvailableRepository"
+      required:
+      - repositories
+    AvailableRepository:
+      type: object
+      description: A repository that an admin can include
+      properties:
+        name:
+          type: string
+          description: "Full name, with the owner"
+        nativeId:
+          type: string
+          description: ID of the repository in GitHub
+      required:
+      - name
+      - nativeId
     AvailableWorkspaceProvider:
       type: object
       description: A provider that a new workspace can start with
@@ -26429,6 +27938,34 @@ components:
           $ref: "#/components/schemas/ResearchDisclosureClosure"
       required:
       - closure
+    CollectionEnding:
+      type: object
+      description: What the end of a collection removes and keeps
+      properties:
+        keeps:
+          type: array
+          description: "What stays, in sentences"
+          items:
+            type: string
+        removes:
+          type: array
+          description: Codes of the types of work that are removed from Hephaestus
+          items:
+            type: string
+      required:
+      - keeps
+      - removes
+    CollectionToInclude:
+      type: object
+      description: One collection to include
+      properties:
+        nativeId:
+          type: string
+          description: ID of the collection in Outline
+          maxLength: 64
+          minLength: 0
+      required:
+      - nativeId
     Comparison:
       type: string
       enum:
@@ -26599,6 +28136,8 @@ components:
       - TEAM_WORK_RETENTION
       - TEAM_PROJECT_WORK_END
       - PROJECT_SELECTION
+      - MEMBER_CONNECTION
+      - REPOSITORY_CONNECTION
       - STOPPED_PROJECT_WORK
       - WORKSPACE_STATUS
       - WORKSPACE_TOKEN
@@ -26792,16 +28331,90 @@ components:
           - SLACK
       required:
       - kind
+    ConnectionCollection:
+      type: object
+      description: "A collection that an Outline connection includes, also one that\
+        \ is paused"
+      properties:
+        can:
+          type: array
+          description: What an admin can do with the collection now
+          items:
+            $ref: "#/components/schemas/OutlineCollectionAction"
+        collectionId:
+          type: string
+          description: ID of the collection in Hephaestus
+        name:
+          type: string
+        nativeId:
+          type: string
+          description: ID of the collection in Outline
+        reason:
+          type: string
+          description: One sentence about the state; absent if the state says enough
+        state:
+          $ref: "#/components/schemas/OutlineCollectionReading"
+        updatedAt:
+          type: string
+          format: date-time
+          description: The last time that its documents were read
+        version:
+          type: string
+          description: Send it back to end the collection. It changes when the collection
+            is included again
+      required:
+      - can
+      - collectionId
+      - name
+      - nativeId
+      - state
+      - version
+    ConnectionCollectionDetail:
+      type: object
+      description: "One collection of an Outline connection, and what its end does"
+      properties:
+        collection:
+          $ref: "#/components/schemas/ConnectionCollection"
+        ending:
+          $ref: "#/components/schemas/CollectionEnding"
+      required:
+      - collection
+      - ending
+    ConnectionCollectionList:
+      type: object
+      description: The collections that an Outline connection includes
+      properties:
+        collections:
+          type: array
+          items:
+            $ref: "#/components/schemas/ConnectionCollection"
+      required:
+      - collections
     ConnectionDetail:
       type: object
-      description: "A connection, with what is known about its token and what is wrong\
-        \ with it"
+      description: "A connection, how far Hephaestus has read it, what is wrong with\
+        \ it and what an admin can do"
       properties:
         createdAt:
           type: string
           format: date-time
+        credentialsStored:
+          type: boolean
+          description: Whether a credential is stored for this connection. A connection
+            that the provider manages has none
+        disconnectEffects:
+          $ref: "#/components/schemas/DisconnectEffects"
+          description: "What a disconnect does to the data of this connection, or\
+            \ what an erasure before eraseAfter does; absent when no data is stored,\
+            \ or this instance cannot disconnect it"
         displayName:
           type: string
+        eraseAfter:
+          type: string
+          format: date-time
+          description: When Hephaestus erases the stored data of a connection that
+            ended. In the past while an erasure must be tried again. Absent for a
+            live connection and after the erasure
         etag:
           type: string
           description: Names the state of the connection. Send it in `If-Match` to
@@ -26813,10 +28426,28 @@ components:
           format: int64
         kind:
           $ref: "#/components/schemas/IntegrationKind"
+        managedAtProvider:
+          type: boolean
+          description: "Whether the provider manages the access of this connection,\
+            \ so an admin changes it there"
+        membersJoin:
+          type: boolean
+          description: Whether people from this connection can join the workspace;
+            absent unless it is an active connection to a code host
+        nextAction:
+          $ref: "#/components/schemas/IntegrationNextAction"
+          description: What an admin of the workspace can do next with this connection
+        noActionReason:
+          $ref: "#/components/schemas/IntegrationNoActionReason"
+          description: Why nextAction is NONE; absent with every other action
         problem:
           $ref: "#/components/schemas/ConnectionProblem"
           description: The problem that an admin acts on first; absent when nothing
             is wrong
+        progress:
+          $ref: "#/components/schemas/ConnectionProgress"
+          description: How far Hephaestus has read this connection; absent unless
+            the connection is active
         reference:
           $ref: "#/components/schemas/ProviderReference"
         state:
@@ -26832,10 +28463,13 @@ components:
           format: date-time
       required:
       - createdAt
+      - credentialsStored
       - etag
       - family
       - id
       - kind
+      - managedAtProvider
+      - nextAction
       - reference
       - state
       - updatedAt
@@ -26846,6 +28480,37 @@ components:
       - DEGRADED
       - FAILED
       - DISCONNECTED
+    ConnectionMembers:
+      type: object
+      description: "Whether people from a connection can join the workspace, and what\
+        \ that does"
+      properties:
+        enabled:
+          type: boolean
+          description: Whether people from this connection can join the workspace
+        joining:
+          type: integer
+          format: int64
+          description: How many of the listed people are not a member and would join;
+            absent when Hephaestus does not know it
+        listed:
+          type: integer
+          format: int64
+          description: How many people the connection lists; absent when Hephaestus
+            does not know it
+        onlyThroughThis:
+          type: integer
+          format: int64
+          description: How many current members leave when people from this connection
+            can no longer join or the connection ends
+        setsRoles:
+          type: boolean
+          description: Whether an admin at the provider becomes an admin of the workspace.
+            Every other connection makes only members
+      required:
+      - enabled
+      - onlyThroughThis
+      - setsRoles
     ConnectionNextAction:
       type: object
       description: What an admin must do before the integration is connected
@@ -26924,6 +28589,109 @@ components:
       - WEBHOOK_AT_OTHER_ADDRESS
       - WEBHOOK_CONNECTION_ERROR
       - WEBHOOK_HTTP_ERROR
+    ConnectionProgress:
+      type: object
+      description: How far Hephaestus has read the places of a connection
+      properties:
+        activeJob:
+          $ref: "#/components/schemas/ActiveSync"
+          description: The sync that waits or runs now
+        included:
+          $ref: "#/components/schemas/IncludedProgress"
+        lastSuccessfulSyncAt:
+          type: string
+          format: date-time
+          description: When the last successful sync finished; absent before the first
+            one
+      required:
+      - included
+    ConnectionProgressWork:
+      type: string
+      description: "Extensible enum: a client accepts a value that the examples do\
+        \ not name."
+      examples:
+      - INITIAL
+      - RECONCILIATION
+      - BACKFILL
+    ConnectionRepository:
+      type: object
+      description: A repository that a GitHub connection includes
+      properties:
+        acting:
+          type: boolean
+          description: "Whether Hephaestus reviews work and writes in the repository\
+            \ through this connection. Of the connections that read it, exactly one\
+            \ does"
+        alsoReadBy:
+          type: array
+          description: IDs of the other active connections of this workspace that
+            read the repository
+          items:
+            type: integer
+            format: int64
+        can:
+          type: array
+          description: What an admin can do with the repository now
+          items:
+            $ref: "#/components/schemas/GitHubRepositoryAction"
+        name:
+          type: string
+          description: "Full name, with the owner"
+        nativeId:
+          type: string
+          description: ID of the repository in GitHub
+        reason:
+          type: string
+          description: One sentence about the state; absent if the state says enough
+        repositoryId:
+          type: string
+          description: ID of the repository in Hephaestus; absent until its first
+            import
+        state:
+          $ref: "#/components/schemas/GitHubRepositoryReading"
+        updatedAt:
+          type: string
+          format: date-time
+          description: Its issues and pull requests are read up to this time; absent
+            until both are read once
+        version:
+          type: string
+          description: Send it back to end the repository. It changes when the repository
+            is included again
+      required:
+      - acting
+      - alsoReadBy
+      - can
+      - name
+      - nativeId
+      - state
+      - version
+    ConnectionRepositoryDetail:
+      type: object
+      description: "One repository of a GitHub connection, and what its end does"
+      properties:
+        ending:
+          $ref: "#/components/schemas/RepositoryEnding"
+        repository:
+          $ref: "#/components/schemas/ConnectionRepository"
+      required:
+      - ending
+      - repository
+    ConnectionRepositoryList:
+      type: object
+      description: The repositories that a GitHub connection includes
+      properties:
+        chosenInGitHub:
+          type: boolean
+          description: "Whether the repositories are chosen in GitHub, because the\
+            \ connection uses the GitHub App. Then none can be included or ended here"
+        repositories:
+          type: array
+          items:
+            $ref: "#/components/schemas/ConnectionRepository"
+      required:
+      - chosenInGitHub
+      - repositories
     ConnectionState:
       type: string
       description: "Extensible enum: a client accepts a value that the examples do\
@@ -26933,7 +28701,7 @@ components:
       - DISCONNECTED
     ConnectionSummary:
       type: object
-      description: A connection between a workspace and an integration
+      description: A connection that just became active
       properties:
         createdAt:
           type: string
@@ -27046,6 +28814,32 @@ components:
       - kind
       - reference
       - resourceCounts
+    ConnectionTokenState:
+      type: object
+      description: Live state of the stored token of a connection
+      properties:
+        accepted:
+          type: boolean
+          description: "Whether the provider still accepts the stored token. False\
+            \ means revoked, expired or rejected."
+        expiresAt:
+          type: string
+          format: date-time
+          description: When the token expires. Absent for a token without an expiry.
+        last4:
+          type: string
+          description: "Last four characters of the token, as the provider reports\
+            \ them"
+        lastActiveAt:
+          type: string
+          format: date-time
+          description: When the provider last saw the token used
+        name:
+          type: string
+          description: The token's name at the provider. Absent if the token cannot
+            read its own description.
+      required:
+      - accepted
     ConsentStatus:
       type: object
       properties:
@@ -27726,25 +29520,6 @@ components:
           type: string
       required:
       - notes
-    Coverage:
-      type: object
-      properties:
-        complete:
-          type: boolean
-          description: Whether everything the tool has here was read once
-        gapFrom:
-          type: string
-          format: date-time
-          description: Work up to this time can be missing
-        lastReadAt:
-          type: string
-          format: date-time
-        since:
-          type: string
-          format: date-time
-          description: Start of what was read; absent if it is not known
-      required:
-      - complete
     CreateConnectionRequest:
       discriminator:
         mapping:
@@ -28373,6 +30148,19 @@ components:
           description: Pass as cursor to read the next page; absent on the last page
       required:
       - content
+    CursorPageDTOGitHubMember:
+      type: object
+      description: One page of a list that a client reads forward with a cursor
+      properties:
+        content:
+          type: array
+          items:
+            $ref: "#/components/schemas/GitHubMember"
+        nextCursor:
+          type: string
+          description: Pass as cursor to read the next page; absent on the last page
+      required:
+      - content
     CursorPageDTOGitLabGroup:
       type: object
       description: One page of a list that a client reads forward with a cursor
@@ -28381,6 +30169,19 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/GitLabGroup"
+        nextCursor:
+          type: string
+          description: Pass as cursor to read the next page; absent on the last page
+      required:
+      - content
+    CursorPageDTOGitLabMember:
+      type: object
+      description: One page of a list that a client reads forward with a cursor
+      properties:
+        content:
+          type: array
+          items:
+            $ref: "#/components/schemas/GitLabMember"
         nextCursor:
           type: string
           description: Pass as cursor to read the next page; absent on the last page
@@ -28407,6 +30208,19 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/MyReview"
+        nextCursor:
+          type: string
+          description: Pass as cursor to read the next page; absent on the last page
+      required:
+      - content
+    CursorPageDTOOutlineDocumentRow:
+      type: object
+      description: One page of a list that a client reads forward with a cursor
+      properties:
+        content:
+          type: array
+          items:
+            $ref: "#/components/schemas/OutlineDocumentRow"
         nextCursor:
           type: string
           description: Pass as cursor to read the next page; absent on the last page
@@ -30547,6 +32361,16 @@ components:
           type: boolean
       required:
       - hidden
+    GitHubAccountRole:
+      type: object
+      properties:
+        accountKey:
+          type: string
+        role:
+          $ref: "#/components/schemas/ToolRole"
+          description: Absent if it is not known
+      required:
+      - accountKey
     GitHubAccountType:
       type: string
       enum:
@@ -30678,6 +32502,13 @@ components:
             once and never stored
           maxLength: 255
           minLength: 0
+        workspaceSlug:
+          type: string
+          description: The workspace that gets the connection. The caller must be
+            an admin of it and an owner of the GitHub account. Absent to let the installation
+            have its own workspace
+          maxLength: 64
+          minLength: 0
       required:
       - code
     GitHubInstallationStatus:
@@ -30692,6 +32523,53 @@ components:
       - APPROVAL
       - CONNECTION
       - DELETION
+    GitHubMember:
+      type: object
+      properties:
+        memberships:
+          type: array
+          description: One for each account of the person in this organization or
+            team
+          items:
+            $ref: "#/components/schemas/GitHubAccountRole"
+        person:
+          $ref: "#/components/schemas/Person"
+      required:
+      - memberships
+      - person
+    GitHubMembership:
+      type: object
+      properties:
+        id:
+          type: string
+          description: The organization or the team
+        role:
+          $ref: "#/components/schemas/ToolRole"
+          description: Absent if it is not known
+      required:
+      - id
+    GitHubMemberships:
+      type: object
+      description: "Where one account of a person is on GitHub, as far as you can\
+        \ see"
+      properties:
+        accountKey:
+          type: string
+        organizations:
+          type: array
+          items:
+            $ref: "#/components/schemas/GitHubMembership"
+        personKey:
+          type: string
+        teams:
+          type: array
+          items:
+            $ref: "#/components/schemas/GitHubMembership"
+      required:
+      - accountKey
+      - organizations
+      - personKey
+      - teams
     GitHubMerge:
       type: object
       description: What GitHub says about merging a pull request. Each null value
@@ -30712,6 +32590,131 @@ components:
           format: date-time
         mergedBy:
           $ref: "#/components/schemas/UserInfo"
+    GitHubOrganization:
+      type: object
+      properties:
+        avatarUrl:
+          type: string
+        id:
+          type: string
+        login:
+          type: string
+          description: The name in GitHub addresses
+        membersVisible:
+          type: boolean
+          description: Whether you can see who is in it
+        name:
+          type: string
+        server:
+          type: string
+          description: "The host of the GitHub server, such as github.com"
+        url:
+          type: string
+      required:
+      - id
+      - login
+      - membersVisible
+      - name
+      - server
+    GitHubRepository:
+      type: object
+      properties:
+        complete:
+          type: boolean
+          description: Whether Hephaestus read all work of it once
+        id:
+          type: string
+        name:
+          type: string
+        organizationId:
+          type: string
+          description: Absent if you cannot see the organization
+        server:
+          type: string
+          description: "The host of the GitHub server, such as github.com"
+        teamIds:
+          type: array
+          description: "The teams that have this repository, only those that you can\
+            \ see"
+          items:
+            type: string
+        updatedAt:
+          type: string
+          format: date-time
+          description: When Hephaestus last read its work; absent if it did not yet
+        url:
+          type: string
+      required:
+      - complete
+      - id
+      - name
+      - server
+      - teamIds
+    GitHubRepositoryAction:
+      type: string
+      enum:
+      - act
+      - end
+    GitHubRepositoryReading:
+      type: string
+      enum:
+      - importing
+      - reading
+      - archived
+      - failed
+      - not_found
+    GitHubTeam:
+      type: object
+      properties:
+        hidden:
+          type: boolean
+          description: Whether an admin hid the team from the members. Only workspace
+            admins get it
+        id:
+          type: string
+        membersVisible:
+          type: boolean
+          description: Whether you can see who is in it
+        name:
+          type: string
+        organizationId:
+          type: string
+          description: Absent if you cannot see the organization
+        parentTeamId:
+          type: string
+          description: "The team that contains this one, if you can see it"
+        server:
+          type: string
+          description: "The host of the GitHub server, such as github.com"
+        url:
+          type: string
+      required:
+      - id
+      - membersVisible
+      - name
+      - server
+    GitLabAccountRole:
+      type: object
+      properties:
+        accountKey:
+          type: string
+        expiresAt:
+          type: string
+          format: date-time
+          description: When GitLab ends the membership
+        fromGroupId:
+          type: string
+          description: The group that gives the membership; absent if you cannot see
+            it
+        origin:
+          $ref: "#/components/schemas/PlaceReaderMembershipOrigin"
+          description: How the account came to be in the group; absent if GitLab did
+            not say it
+        role:
+          $ref: "#/components/schemas/ToolRole"
+          description: Absent if it is not known
+      required:
+      - accountKey
     GitLabDetail:
       type: object
       properties:
@@ -30803,6 +32806,60 @@ components:
       - fullPath
       - id
       - name
+    GitLabMember:
+      type: object
+      properties:
+        memberships:
+          type: array
+          description: One for each account of the person in this group
+          items:
+            $ref: "#/components/schemas/GitLabAccountRole"
+        person:
+          $ref: "#/components/schemas/Person"
+      required:
+      - memberships
+      - person
+    GitLabMembership:
+      type: object
+      properties:
+        expiresAt:
+          type: string
+          format: date-time
+          description: When GitLab ends the membership
+        fromGroupId:
+          type: string
+          description: The group that gives the membership; absent if you cannot see
+            it
+        id:
+          type: string
+          description: The group
+        origin:
+          $ref: "#/components/schemas/PlaceReaderMembershipOrigin"
+          description: How the account came to be in the group; absent if GitLab did
+            not say it
+        role:
+          $ref: "#/components/schemas/ToolRole"
+          description: Absent if it is not known
+      required:
+      - id
+    GitLabMemberships:
+      type: object
+      description: "Where one account of a person is on GitLab, as far as you can\
+        \ see. A group that the account is in only because it is in a group above\
+        \ is left out"
+      properties:
+        accountKey:
+          type: string
+        groups:
+          type: array
+          items:
+            $ref: "#/components/schemas/GitLabMembership"
+        personKey:
+          type: string
+      required:
+      - accountKey
+      - groups
+      - personKey
     GitLabMerge:
       type: object
       description: What GitLab says about the merge of a merge request. Each null
@@ -31518,17 +33575,6 @@ components:
       required:
       - providerId
       - subject
-    IdentityProviderType:
-      type: string
-      description: "Extensible enum: a client accepts a value that the examples do\
-        \ not name."
-      examples:
-      - GITHUB
-      - GITLAB
-      - SLACK
-      - OUTLINE
-      - FIGMA
-      - OIDC
     IdentityProviderUse:
       type: string
       description: "Extensible enum: a client accepts a value that the examples do\
@@ -31613,6 +33659,108 @@ components:
           type: string
         ruledOutBy:
           type: string
+    IncludeCollectionsRequest:
+      type: object
+      description: The collections to include in what an Outline connection reads
+      properties:
+        collections:
+          type: array
+          items:
+            $ref: "#/components/schemas/CollectionToInclude"
+          maxItems: 20
+          minItems: 1
+      required:
+      - collections
+    IncludeRepositoriesRequest:
+      type: object
+      description: The repositories to include in what a GitHub connection reads
+      properties:
+        repositories:
+          type: array
+          items:
+            $ref: "#/components/schemas/RepositoryToInclude"
+          maxItems: 20
+          minItems: 1
+      required:
+      - repositories
+    IncludedCollection:
+      type: object
+      description: "One collection of the request, included or refused"
+      properties:
+        collection:
+          $ref: "#/components/schemas/ConnectionCollection"
+          description: The included collection; absent if it was refused
+        nativeId:
+          type: string
+          description: ID of the collection in Outline
+        refusal:
+          type: string
+          description: "Why it was refused, in one sentence; absent if it is included"
+      required:
+      - nativeId
+    IncludedCollections:
+      type: object
+      description: "What happened to each collection of a request to include some,\
+        \ in the order of the request"
+      properties:
+        results:
+          type: array
+          items:
+            $ref: "#/components/schemas/IncludedCollection"
+      required:
+      - results
+    IncludedProgress:
+      type: object
+      description: "What this connection reads: repositories, channels or collections.\
+        \ One of them can count in several numbers, so they do not add up to the total"
+      properties:
+        errored:
+          type: integer
+          format: int64
+          description: Those whose last sync reported an error
+        pending:
+          type: integer
+          format: int64
+          description: Those that no sync has completed yet
+        stale:
+          type: integer
+          format: int64
+          description: Those whose last sync is older than twice the scheduled interval;
+            0 without a regular schedule
+        total:
+          type: integer
+          format: int64
+      required:
+      - errored
+      - pending
+      - stale
+      - total
+    IncludedRepositories:
+      type: object
+      description: "What happened to each repository of a request to include some,\
+        \ in the order of the request"
+      properties:
+        results:
+          type: array
+          items:
+            $ref: "#/components/schemas/IncludedRepository"
+      required:
+      - results
+    IncludedRepository:
+      type: object
+      description: "One repository of the request, included or refused"
+      properties:
+        nativeId:
+          type: string
+          description: ID of the repository in GitHub
+        refusal:
+          type: string
+          description: "Why it was refused, in one sentence; absent if it is included"
+        repository:
+          $ref: "#/components/schemas/ConnectionRepository"
+          description: The included repository; absent if it was refused
+      required:
+      - nativeId
     InstallationUsage:
       type: object
       description: The current choice and the selected month's spend on instance model
@@ -31724,6 +33872,10 @@ components:
           $ref: "#/components/schemas/ProviderReference"
         scope:
           $ref: "#/components/schemas/ScopeWords"
+        severalConnections:
+          type: boolean
+          description: Whether the workspace can have more than one connection of
+            this integration
       required:
       - credentialsStored
       - displayName
@@ -31731,6 +33883,7 @@ components:
       - managedAtProvider
       - nextAction
       - reference
+      - severalConnections
     IntegrationFamily:
       type: string
       description: "Extensible enum: a client accepts a value that the examples do\
@@ -31752,15 +33905,20 @@ components:
       - FIGMA
     IntegrationNextAction:
       type: string
-      enum:
+      description: "Extensible enum: a client accepts a value that the examples do\
+        \ not name."
+      examples:
       - CONNECT
       - RECONNECT
       - SYNC
       - NONE
     IntegrationNoActionReason:
       type: string
-      enum:
+      description: "Extensible enum: a client accepts a value that the examples do\
+        \ not name."
+      examples:
       - ERASING
+      - OTHER_CONNECTED
       - NOT_ENABLED
       - PROBLEM
     IntroducedBasis:
@@ -34065,165 +36223,70 @@ components:
       - doesNotApply
       - met
       - notMet
-    OutlineApiKeyStatus:
+    OutlineCollectionAction:
+      type: string
+      enum:
+      - pause
+      - resume
+      - end
+    OutlineCollectionReading:
+      type: string
+      enum:
+      - importing
+      - reading
+      - paused
+      - failed
+      - not_found
+    OutlineCollectionRow:
       type: object
-      description: Live state of the API key behind the workspace's Outline connection
       properties:
-        accepted:
+        complete:
           type: boolean
-          description: "Whether Outline still accepts the stored key. False means\
-            \ revoked, expired or rejected."
-        expiresAt:
-          type: string
-          format: date-time
-          description: When the key lapses. Absent for a key created without an expiry.
-        last4:
-          type: string
-          description: "Last four characters of the key, as Outline reports them"
-        lastActiveAt:
-          type: string
-          format: date-time
-          description: When Outline last saw the key used
-        name:
-          type: string
-          description: "The key's name in Outline. Absent when the key cannot list\
-            \ itself (a scoped key, or one owned by a user who cannot see it) — sync\
-            \ is unaffected."
-      required:
-      - accepted
-    OutlineCollection:
-      type: object
-      description: A mirrored Outline collection with its sync state and live document
-        count
-      properties:
-        collectionId:
-          type: string
-          description: Outline collection id (UUID; the natural key)
-        color:
-          type:
-          - string
-          - "null"
-          description: Collection color as configured in Outline
-        createdAt:
-          type: string
-          format: date-time
-          description: When the collection was registered for mirroring
-        description:
-          type:
-          - string
-          - "null"
-          description: Collection description as shown in Outline
-        documentCount:
-          type: integer
-          format: int64
-          description: Live (non-tombstoned) mirrored document count
-        documentsUpstream:
-          type:
-          - "null"
-          - integer
-          format: int32
-          description: Documents upstream reported for this collection at the last
-            enumeration (coverage denominator)
-        exportsSkippedForBudget:
-          type:
-          - "null"
-          - integer
-          format: int32
-          description: Exports the last pass skipped because the shared budget ran
-            out (0 on a clean pass)
-        icon:
-          type:
-          - string
-          - "null"
-          description: Collection icon as configured in Outline
+          description: Whether all documents in it were read at least once
         id:
           type: string
-          description: Internal registry row id
-          pattern: "^[1-9][0-9]*$"
-        lastSyncError:
-          type:
-          - string
-          - "null"
-          description: "Last sync failure for this collection, cleared on the next\
-            \ clean pass"
-        lastSyncedAt:
-          type:
-          - string
-          - "null"
-          format: date-time
-          description: "When this collection last completed a full reconcile pass,\
-            \ if any"
-        reference:
-          $ref: "#/components/schemas/ProviderReference"
-        state:
-          $ref: "#/components/schemas/OutlineCollectionMirrorState"
-          description: "Mirror lifecycle state (PAUSED freezes sync but keeps documents;\
-            \ DELETED: deleted in Outline, and its documents are cleared)"
-        syncStatus:
-          $ref: "#/components/schemas/OutlineCollectionSyncStatus"
-          description: Whether a clean full pass has completed since registration
-            or the last resume
-        urlId:
-          type:
-          - string
-          - "null"
-          description: Outline url id (the short slug in collection URLs)
-      required:
-      - collectionId
-      - color
-      - createdAt
-      - description
-      - documentCount
-      - documentsUpstream
-      - exportsSkippedForBudget
-      - icon
-      - id
-      - lastSyncError
-      - lastSyncedAt
-      - reference
-      - state
-      - syncStatus
-      - urlId
-    OutlineCollectionCandidate:
-      type: object
-      description: "An Outline collection the API key can see, offered in the add-collection\
-        \ picker"
-      properties:
-        alreadyMirrored:
-          type: boolean
-          description: Whether this collection is already registered for mirroring
-        collectionId:
-          type: string
-          description: Outline collection id (UUID)
-        color:
-          type: string
-          description: Collection color as configured in Outline
-        description:
-          type: string
-          description: Collection description as shown in Outline
-        icon:
-          type: string
-          description: Collection icon as configured in Outline
         name:
           type: string
-          description: Collection name as shown in Outline
-        urlId:
+          description: Absent if Outline gave no name
+        state:
+          $ref: "#/components/schemas/OutlineCollectionState"
+        updatedAt:
           type: string
-          description: Outline url id (the short slug in collection URLs)
+          format: date-time
+          description: When all documents in it were last read; absent if that did
+            not happen yet
       required:
-      - alreadyMirrored
+      - complete
+      - id
+      - state
+    OutlineCollectionState:
+      type: string
+      enum:
+      - ACTIVE
+      - ARCHIVED
+    OutlineCollectionSummary:
+      type: object
+      properties:
+        collectionId:
+          type: string
+        documents:
+          $ref: "#/components/schemas/WorkCount"
+        lastEditedAt:
+          type: string
+          format: date-time
+        quiet:
+          $ref: "#/components/schemas/WorkCount"
+        reference:
+          $ref: "#/components/schemas/VisibleReference"
+        unresolved:
+          $ref: "#/components/schemas/WorkCount"
+          description: Absent as in the total
+      required:
       - collectionId
-    OutlineCollectionMirrorState:
-      type: string
-      enum:
-      - ENABLED
-      - PAUSED
-      - DELETED
-    OutlineCollectionSyncStatus:
-      type: string
-      enum:
-      - PENDING
-      - COMPLETE
+      - documents
+      - lastEditedAt
+      - quiet
+      - reference
     OutlineComment:
       type: object
       properties:
@@ -34264,7 +36327,19 @@ components:
       required:
       - after
       - before
-    OutlineDetail:
+    OutlineDay:
+      type: object
+      properties:
+        day:
+          type: string
+          format: date
+        documents:
+          $ref: "#/components/schemas/WorkCount"
+          description: Documents with a publication or a saved revision on this day
+      required:
+      - day
+      - documents
+    OutlineDocument:
       type: object
       properties:
         author:
@@ -34277,11 +36352,13 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/OutlineComment"
+        history:
+          type: array
+          items:
+            $ref: "#/components/schemas/SourceOccurrence"
         publishedAt:
           type: string
           format: date-time
-        revision:
-          type: string
         revisions:
           type: array
           items:
@@ -34290,7 +36367,101 @@ components:
           type: string
       required:
       - comments
+      - history
       - revisions
+    OutlineDocumentPage:
+      type: object
+      properties:
+        document:
+          $ref: "#/components/schemas/OutlineDocument"
+        work:
+          $ref: "#/components/schemas/WorkItemPage"
+      required:
+      - document
+      - work
+    OutlineDocumentRow:
+      type: object
+      properties:
+        author:
+          $ref: "#/components/schemas/VisibleReference"
+        collectionId:
+          type: string
+        id:
+          type: string
+        lastEditedAt:
+          type: string
+          format: date-time
+          description: "The last edit, also if its author is not shown"
+        lastEditedBy:
+          $ref: "#/components/schemas/VisibleReference"
+          description: Absent if the last edit has no author that you may see
+        parentDocumentId:
+          type: string
+          description: "The document that contains it; absent at the top, and if you\
+            \ may not open that one"
+        publishedAt:
+          type: string
+          format: date-time
+        reference:
+          $ref: "#/components/schemas/VisibleReference"
+        revisions:
+          type: integer
+          format: int32
+          description: Revisions that match the filter and whose author you may see
+        unresolvedComments:
+          type: integer
+          format: int32
+        unresolvedSince:
+          type: string
+          format: date-time
+          description: When the oldest unresolved comment was written
+      required:
+      - collectionId
+      - id
+      - lastEditedAt
+      - publishedAt
+      - reference
+      - revisions
+      - unresolvedComments
+    OutlineInsights:
+      type: object
+      description: What happened to the documents that you may open and that match
+        the filter. Each number has the query that lists exactly its documents
+      properties:
+        asOf:
+          type: string
+          format: date-time
+        collections:
+          type: array
+          description: "The collections with a matching document, by name"
+          items:
+            $ref: "#/components/schemas/OutlineCollectionSummary"
+        days:
+          type: array
+          description: "Days in UTC with a publication or a saved revision that you\
+            \ may see, oldest first. An edit without a saved revision shows only in\
+            \ lastEditedAt"
+          items:
+            $ref: "#/components/schemas/OutlineDay"
+        documents:
+          $ref: "#/components/schemas/WorkCount"
+        quiet:
+          $ref: "#/components/schemas/WorkCount"
+          description: Documents whose last edit was before quietSince
+        quietSince:
+          type: string
+          format: date
+        unresolved:
+          $ref: "#/components/schemas/WorkCount"
+          description: Documents with an unresolved comment; absent if the filter
+            asks for documents without one
+      required:
+      - asOf
+      - collections
+      - days
+      - documents
+      - quiet
+      - quietSince
     OutlineRevision:
       type: object
       properties:
@@ -34644,18 +36815,11 @@ components:
             get it. An admin can take back only ADMIN
         key:
           type: string
-        places:
-          type: array
-          description: Memberships that you can see. An empty list does not say that
-            there are none
-          items:
-            $ref: "#/components/schemas/PersonPlace"
         reference:
           $ref: "#/components/schemas/VisibleReference"
       required:
       - automated
       - key
-      - places
       - reference
     PersonAutomatedBy:
       type: string
@@ -34838,25 +37002,6 @@ components:
       - joinedAt
       - role
       - roleSource
-    PersonPlace:
-      type: object
-      properties:
-        expiresAt:
-          type: string
-          format: date-time
-        grantedBy:
-          type: string
-          description: Key of the place that gives the membership; absent if it is
-            not known
-        origin:
-          $ref: "#/components/schemas/PlaceReaderMembershipOrigin"
-        placeKey:
-          type: string
-        role:
-          type: string
-          description: A role code of the place's kind; absent if it is not known
-      required:
-      - placeKey
     PersonRef:
       type: object
       description: A pointer to a person of this workspace
@@ -38116,17 +40261,6 @@ components:
       - answer
       - at
       - reason
-    RegisterOutlineCollectionRequest:
-      type: object
-      description: Register an Outline collection for mirroring (lands ENABLED + PENDING)
-      properties:
-        collectionId:
-          type: string
-          description: Outline collection id (UUID)
-          maxLength: 64
-          minLength: 0
-      required:
-      - collectionId
     RegisterPasskeyRequest:
       type: object
       properties:
@@ -38382,6 +40516,23 @@ components:
           minLength: 1
       required:
       - token
+    RepositoryEnding:
+      type: object
+      description: What the end of a repository removes and keeps
+      properties:
+        keeps:
+          type: array
+          description: "What stays, in sentences"
+          items:
+            type: string
+        removes:
+          type: array
+          description: Codes of the types of work that are removed from Hephaestus
+          items:
+            type: string
+      required:
+      - keeps
+      - removes
     RepositoryInfo:
       type: object
       description: Information about a git repository
@@ -38414,6 +40565,24 @@ components:
       enum:
       - ALL
       - SELECTED
+    RepositoryToInclude:
+      type: object
+      description: One repository to include. It is refused if its name now names
+        another repository
+      properties:
+        name:
+          type: string
+          description: "Full name, with the owner"
+          maxLength: 200
+          minLength: 0
+        nativeId:
+          type: string
+          description: ID of the repository in GitHub
+          maxLength: 20
+          minLength: 0
+      required:
+      - name
+      - nativeId
     ResearchConsent:
       type: object
       properties:
@@ -43947,6 +46116,33 @@ components:
           pattern: "^[1-9][0-9]*$"
       required:
       - practiceSlug
+    StartedSetup:
+      type: object
+      description: A connection that an admin started at the provider and nobody finished
+      properties:
+        expiresAt:
+          type: string
+          format: date-time
+          description: When Hephaestus forgets this setup
+        id:
+          type: string
+          description: Names this setup to continue or discard it. It gives no access
+            at the provider
+        startedAt:
+          type: string
+          format: date-time
+        startedByMe:
+          type: boolean
+          description: "Whether the caller started it, and not another admin"
+        tool:
+          type: string
+          description: "The tool, as in the list of tools"
+      required:
+      - expiresAt
+      - id
+      - startedAt
+      - startedByMe
+      - tool
     StateBasis:
       allOf:
       - $ref: "#/components/schemas/ClaimBasis"
@@ -44240,96 +46436,6 @@ components:
       - REPOSITORY
       - CHANNEL
       - COLLECTION
-    TeamInfo:
-      type: object
-      description: Detailed information about a team including members and repositories
-      properties:
-        connectionId:
-          type: integer
-          format: int64
-        description:
-          type: string
-          description: Description of the team
-        hidden:
-          type: boolean
-          description: Whether the team is hidden from workspace activity
-        host:
-          type: string
-        id:
-          type: integer
-          format: int64
-          description: Unique identifier of the team
-        kind:
-          type: string
-        lastSyncAt:
-          type: string
-          format: date-time
-        members:
-          type: array
-          description: Members of the team (excluding bots)
-          items:
-            $ref: "#/components/schemas/UserInfo"
-        membershipCount:
-          type: integer
-          format: int32
-          description: "Members listed in `members`. Hidden members and bots are neither\
-            \ listed nor counted, so the count gives no unnamed person back by subtraction"
-        membershipUrl:
-          type: string
-        nativeId:
-          type: integer
-          format: int64
-        organization:
-          type: string
-          description: Organization the team belongs to
-        parentId:
-          type: integer
-          format: int64
-          description: "ID of the parent team, if this is a sub-team"
-        path:
-          type: string
-        privacy:
-          $ref: "#/components/schemas/TeamPrivacy"
-          description: Privacy level of the team (SECRET or VISIBLE)
-        providerId:
-          type: integer
-          format: int64
-        reference:
-          $ref: "#/components/schemas/ProviderReference"
-        repoPermissionCount:
-          type: integer
-          format: int32
-          description: Count of repository permissions
-        repositories:
-          type: array
-          description: Repositories the team has access to
-          items:
-            $ref: "#/components/schemas/RepositoryInfo"
-        roster:
-          type: array
-          items:
-            $ref: "#/components/schemas/TeamRosterMember"
-        slug:
-          type: string
-          description: Stable team key for URL filters
-        webUrl:
-          type: string
-      required:
-      - connectionId
-      - hidden
-      - host
-      - id
-      - kind
-      - members
-      - membershipCount
-      - nativeId
-      - path
-      - providerId
-      - reference
-      - repoPermissionCount
-      - repositories
-      - roster
-      - slug
     TeamPrivacy:
       type: string
       enum:
@@ -44353,21 +46459,6 @@ components:
       required:
       - id
       - reference
-    TeamRosterMember:
-      type: object
-      properties:
-        nativeId:
-          type: integer
-          format: int64
-        nativeRole:
-          type: string
-        origin:
-          type: string
-        user:
-          $ref: "#/components/schemas/UserInfo"
-      required:
-      - nativeId
-      - user
     TeamSummary:
       type: object
       description: Lightweight summary of a team without member/repository details
@@ -44415,8 +46506,10 @@ components:
             $ref: "#/components/schemas/ActivityWord"
         connected:
           type: boolean
-          description: Whether you can see a place of this tool in the workspace;
-            absent for an instance admin who is not a member
+          description: "Whether your access covers a connection of this tool, or you\
+            \ see a place of it. You may still see no work there. False if the tool\
+            \ only takes work that members submit; absent for an instance admin who\
+            \ is not a member"
         key:
           $ref: "#/components/schemas/IntegrationKind"
         name:
@@ -44425,17 +46518,16 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/PlaceKind"
-        workKinds:
+        types:
           type: array
-          description: The kinds of work that you can see of this tool
           items:
-            $ref: "#/components/schemas/WorkOption"
+            $ref: "#/components/schemas/WorkType"
       required:
       - activities
       - key
       - name
       - placeKinds
-      - workKinds
+      - types
     ToolCall:
       type: object
       properties:
@@ -44459,6 +46551,18 @@ components:
       - TIMEOUT
       - PROVIDER_ERROR
       - NO_CALL
+    ToolRole:
+      type: object
+      description: A role that a person has in a tool. It is never a role in the workspace
+      properties:
+        code:
+          type: string
+        name:
+          type: string
+          description: What the tool calls the role
+      required:
+      - code
+      - name
     TotalCount:
       type: object
       description: How many rows match
@@ -44730,6 +46834,32 @@ components:
       enum:
       - ACTIVE
       - BLOCKED
+    UpdateConnectionCollectionRequest:
+      type: object
+      description: Pause or resume a collection. Its documents stay
+      properties:
+        paused:
+          type: boolean
+      required:
+      - paused
+    UpdateConnectionMembersRequest:
+      type: object
+      description: Choose whether people from a connection can join the workspace
+      properties:
+        enabled:
+          type: boolean
+      required:
+      - enabled
+    UpdateConnectionRepositoryRequest:
+      type: object
+      description: Makes this connection the one that reviews and writes in the repository
+      properties:
+        acting:
+          type: boolean
+          description: "Always true. To take it back, send it to another connection\
+            \ that reads the repository"
+      required:
+      - acting
     UpdateFeedbackSettingsRequest:
       type: object
       description: Update what a workspace sets for the sending of its feedback. Null
@@ -44967,21 +47097,6 @@ components:
       - name
       - statementUrl
       - supportResources
-    UpdateOutlineCollectionStateRequest:
-      type: object
-      description: Transition a mirrored Outline collection to a target mirror state
-        (pause / resume)
-      properties:
-        state:
-          $ref: "#/components/schemas/UpdateOutlineCollectionStateRequestTarget"
-          description: Target mirror state
-      required:
-      - state
-    UpdateOutlineCollectionStateRequestTarget:
-      type: string
-      enum:
-      - ENABLED
-      - PAUSED
     UpdatePersonalAiSettingsRequest:
       type: object
       description: "Replaces the settings for personal conversations as a whole: null\
@@ -45537,15 +47652,8 @@ components:
       - kind
     Visibility:
       type: object
-      description: Whether the members of the workspace see a person or a place.
-      properties:
-        hidden:
-          type: boolean
-      required:
-      - hidden
-    VisibilityUpdate:
-      type: object
-      description: Whether a team is hidden from workspace activity.
+      description: "Whether the members of the workspace see something, such as a\
+        \ person or a team."
       properties:
         hidden:
           type: boolean
@@ -46008,8 +48116,9 @@ components:
           format: int32
         query:
           type: string
-          description: "Pass unchanged to the list of work items. Its keys are sorted,\
-            \ so one question has one text"
+          description: "Pass unchanged to the list that belongs to these numbers:\
+            \ the list of work items, or the tool's own list for the numbers of one\
+            \ tool. Its keys are sorted, so one question has one text"
       required:
       - count
       - query
@@ -46380,6 +48489,38 @@ components:
       required:
       - content
       - hasMore
+    WorkItemPage:
+      type: object
+      description: "What every tool's item has in common, for one reader"
+      properties:
+        actions:
+          type: array
+          description: What the reader can ask Hephaestus to do with this work; absent
+            if not known
+          items:
+            $ref: "#/components/schemas/WorkAction"
+        asOf:
+          type: string
+          format: date-time
+        item:
+          $ref: "#/components/schemas/AdmittedWorkItem"
+        outcome:
+          $ref: "#/components/schemas/ActivityOutcome"
+        relations:
+          type: array
+          items:
+            $ref: "#/components/schemas/WorkRelation"
+        results:
+          type: array
+          items:
+            $ref: "#/components/schemas/WorkResult"
+        revision:
+          type: string
+          description: The revision that the content of the same answer shows
+      required:
+      - asOf
+      - item
+      - relations
     WorkItemRow:
       type: object
       description: One item of work with the facts its tool shows in a list
@@ -46528,59 +48669,6 @@ components:
       required:
       - many
       - one
-    WorkOption:
-      type: object
-      properties:
-        events:
-          type: array
-          items:
-            $ref: "#/components/schemas/WorkEvent"
-        group:
-          type: string
-        kind:
-          type: string
-        name:
-          $ref: "#/components/schemas/WorkNoun"
-        onWork:
-          type: array
-          items:
-            $ref: "#/components/schemas/CopyCapability"
-        part:
-          $ref: "#/components/schemas/WorkNoun"
-        peopleRoles:
-          type: array
-          items:
-            type: string
-        provider:
-          $ref: "#/components/schemas/IntegrationKind"
-        roles:
-          type: array
-          items:
-            $ref: "#/components/schemas/AboutRole"
-        sources:
-          type: array
-          items:
-            $ref: "#/components/schemas/ProviderReference"
-      required:
-      - events
-      - group
-      - kind
-      - name
-      - onWork
-      - part
-      - peopleRoles
-      - provider
-      - roles
-      - sources
-    WorkOptions:
-      type: object
-      properties:
-        kinds:
-          type: array
-          items:
-            $ref: "#/components/schemas/WorkOption"
-      required:
-      - kinds
     WorkPerson:
       type: object
       properties:
@@ -46595,40 +48683,6 @@ components:
       required:
       - person
       - role
-    WorkPlace:
-      type: object
-      description: A place of a connected tool that you can see
-      properties:
-        connections:
-          type: array
-          items:
-            $ref: "#/components/schemas/ProviderOrigin"
-        coverage:
-          $ref: "#/components/schemas/Coverage"
-          description: How far work was read; absent if this kind of place holds none
-        key:
-          type: string
-          description: "Stable for one place, however many connections reach it"
-        kind:
-          type: string
-          description: A code of the tool's place kinds; absent if the connection
-            is the place
-        membersVisible:
-          type: boolean
-          description: Whether you can see who is in this place
-        parentKey:
-          type: string
-          description: "The place that contains this one, if you can see it"
-        reference:
-          $ref: "#/components/schemas/VisibleReference"
-        tool:
-          $ref: "#/components/schemas/IntegrationKind"
-      required:
-      - connections
-      - key
-      - membersVisible
-      - reference
-      - tool
     WorkQuartiles:
       type: object
       description: The lower and upper quartile in seconds
@@ -46736,6 +48790,24 @@ components:
       - reference
       - selected
       - usable
+    WorkStatus:
+      type: object
+      properties:
+        code:
+          type: string
+        label:
+          type: string
+        open:
+          type: boolean
+          description: Whether such work is not finished
+        waitsFor:
+          $ref: "#/components/schemas/WorkTypeWaitsFor"
+          description: Which people of the item have the next step; absent if it waits
+            for nobody
+      required:
+      - code
+      - label
+      - open
     WorkTestReport:
       type: object
       properties:
@@ -46798,6 +48870,62 @@ components:
       - passed
       - skipped
       - total
+    WorkType:
+      type: object
+      description: One type of work as its tool has it
+      properties:
+        events:
+          type: array
+          items:
+            $ref: "#/components/schemas/WorkEvent"
+        group:
+          type: string
+        key:
+          type: string
+          description: "The type in addresses and filters, with its tool in front"
+          example: gitlab.merge_request
+        kind:
+          type: string
+          description: "The stored kind of the item, which tools can share"
+        name:
+          $ref: "#/components/schemas/WorkNoun"
+        onWork:
+          type: array
+          items:
+            $ref: "#/components/schemas/CopyCapability"
+        part:
+          $ref: "#/components/schemas/WorkNoun"
+        peopleRoles:
+          type: array
+          items:
+            type: string
+        roles:
+          type: array
+          items:
+            $ref: "#/components/schemas/AboutRole"
+        statuses:
+          type: array
+          description: In the tool's order. An item is in at most one; empty if the
+            type has only activity
+          items:
+            $ref: "#/components/schemas/WorkStatus"
+      required:
+      - events
+      - group
+      - key
+      - kind
+      - name
+      - onWork
+      - part
+      - peopleRoles
+      - roles
+      - statuses
+    WorkTypeWaitsFor:
+      type: string
+      enum:
+      - AUTHOR
+      - REVIEWER
+      - ASSIGNEE
     Workflow:
       type: object
       properties:
@@ -46982,10 +49110,6 @@ components:
         practicesEnabled:
           type: boolean
           description: Whether practice reviews are on
-        providerType:
-          $ref: "#/components/schemas/IdentityProviderType"
-          description: High-level git provider type for the workspace's SCM connection
-            (null if none bound)
         serverUrl:
           type: string
           description: Server URL of the workspace's SCM connection (null if none
@@ -47053,6 +49177,70 @@ components:
       - conversationReady
       - models
       - practiceReviewsReady
+    WorkspaceGitLabGroup:
+      type: object
+      properties:
+        avatarUrl:
+          type: string
+        hidden:
+          type: boolean
+          description: Whether an admin hid the group from the members. Only workspace
+            admins get it
+        id:
+          type: string
+        membersVisible:
+          type: boolean
+          description: Whether you can see who is in it
+        name:
+          type: string
+        parentGroupId:
+          type: string
+          description: "The group that contains this subgroup, if you can see it"
+        path:
+          type: string
+          description: The full path on the server
+        server:
+          type: string
+          description: "The host of the GitLab server, such as gitlab.com"
+        url:
+          type: string
+      required:
+      - id
+      - membersVisible
+      - name
+      - path
+      - server
+    WorkspaceGitLabProject:
+      type: object
+      properties:
+        complete:
+          type: boolean
+          description: Whether Hephaestus read all work of it once
+        groupId:
+          type: string
+          description: Absent if you cannot see the group
+        id:
+          type: string
+        name:
+          type: string
+        path:
+          type: string
+          description: The full path on the server
+        server:
+          type: string
+          description: "The host of the GitLab server, such as gitlab.com"
+        updatedAt:
+          type: string
+          format: date-time
+          description: When Hephaestus last read its work; absent if it did not yet
+        url:
+          type: string
+      required:
+      - complete
+      - id
+      - name
+      - path
+      - server
     WorkspaceGroupSplit:
       type: object
       description: "One practice group: how the developers with a standing split across\
@@ -47113,15 +49301,11 @@ components:
     WorkspaceJoinLink:
       type: object
       properties:
-        available:
-          type: boolean
         expiresAt:
           type: string
           format: date-time
         token:
           type: string
-      required:
-      - available
     WorkspaceJoinPreview:
       type: object
       properties:
@@ -47669,8 +49853,6 @@ components:
           type: string
         linked:
           type: boolean
-        providerType:
-          type: string
         reference:
           $ref: "#/components/schemas/ProviderReference"
         registrationId:
@@ -47684,7 +49866,6 @@ components:
       - connectionId
       - displayName
       - linked
-      - providerType
       - reference
       - required
     WorkspaceOnboardingSettings:

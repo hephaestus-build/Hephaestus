@@ -37,6 +37,7 @@ import de.tum.cit.aet.hephaestus.platform.errors.TransientFailures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.workspaces.spi.MemberConnections;
 import jakarta.persistence.EntityManager;
 import java.time.Clock;
 import java.time.Instant;
@@ -120,7 +121,8 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
                 adoption,
                 resourceRegistrations,
                 erasures,
-                tools);
+                tools,
+                mock(MemberConnections.class));
         // This build cannot connect Figma. A stored connection of it can still end.
         lenient()
                 .when(tools.connectableKinds())
@@ -260,7 +262,7 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
         assertThat(connection.getCredentialsEncrypted()).isNotNull();
         assertThat(connection.getCredentialsAlg()).isEqualTo(CredentialBundleConverter.ALGORITHM_TAG);
 
-        assertThat(connectionLifecycle.replace(connection, cause("corr-9"))).isTrue();
+        assertThat(connectionLifecycle.replace(connection, cause("corr-9"), 2L)).isTrue();
 
         assertThat(connection.getState()).isEqualTo(ConnectionState.DISCONNECTED);
         assertThat(connection.getCredentialsEncrypted()).isNull();
@@ -582,7 +584,7 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
 
     private boolean endWith(Ending ending, Connection connection, Cause cause, ConnectionFencingToken refused) {
         return switch (ending) {
-            case REPLACEMENT -> connectionLifecycle.replace(connection, cause);
+            case REPLACEMENT -> connectionLifecycle.replace(connection, cause, 2L);
             case REFUSED_CREDENTIAL -> connectionLifecycle.recordRefusedCredential(7L, refused, REPORT, ERASE_AFTER);
             case PROVIDER_RESOURCE_CLEANUP -> {
                 lenient()
@@ -651,7 +653,7 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
     @Test
     void shouldTellTheAdaptersThatAConnectionEnded() {
         var connection = connectionInState(ConnectionState.ACTIVE);
-        connectionLifecycle.replace(connection, cause("corr-2"));
+        connectionLifecycle.replace(connection, cause("corr-2"), 2L);
 
         verify(eventPublisher)
                 .publishEvent(new ConnectionLifecycleEvent.Deactivated(

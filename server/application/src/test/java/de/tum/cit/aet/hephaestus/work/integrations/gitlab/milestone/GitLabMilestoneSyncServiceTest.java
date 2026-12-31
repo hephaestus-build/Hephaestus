@@ -114,7 +114,7 @@ class GitLabMilestoneSyncServiceTest extends BaseUnitTest {
         var result = service.syncMilestonesForRepository(WORKSPACE_ID, repository);
 
         assertThat(result.isCompleted()).isFalse();
-        verify(processor, never()).delete(anyLong(), any());
+        verify(processor, never()).delete(anyLong());
     }
 
     @Test
@@ -126,7 +126,7 @@ class GitLabMilestoneSyncServiceTest extends BaseUnitTest {
         var result = service.syncMilestonesForRepository(WORKSPACE_ID, repository);
 
         assertThat(result.isCompleted()).isFalse();
-        verify(processor, never()).delete(anyLong(), any());
+        verify(processor, never()).delete(anyLong());
     }
 
     @Test
@@ -137,7 +137,7 @@ class GitLabMilestoneSyncServiceTest extends BaseUnitTest {
         var result = service.syncMilestonesForRepository(WORKSPACE_ID, repository);
 
         assertThat(result.isCompleted()).isTrue();
-        verify(processor).delete(eq(STORED_ID), any());
+        verify(processor).delete(STORED_ID);
     }
 
     @ParameterizedTest
@@ -153,7 +153,7 @@ class GitLabMilestoneSyncServiceTest extends BaseUnitTest {
 
         assertThat(result.isCompleted()).isEqualTo(stored);
         verify(processor, times(stored ? 1 : 0)).process(any(), any(), any());
-        verify(processor, never()).delete(anyLong(), any());
+        verify(processor, never()).delete(anyLong());
     }
 
     @Test

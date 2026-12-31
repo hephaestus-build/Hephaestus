@@ -140,7 +140,6 @@ class GitLabPushEventHandlerIntegrationTest extends BaseIntegrationTest {
         repository.setDefaultBranch("main");
         repository.setCreatedAt(Instant.now());
         repository.setUpdatedAt(Instant.now());
-        repository.setPushedAt(Instant.now());
         repository.setOrganization(organization);
         repository.setProviderId(Objects.requireNonNull(provider.getId()));
         Repository saved = repositories.save(repository);

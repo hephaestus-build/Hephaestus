@@ -293,12 +293,6 @@ public class GitLabPullRequestReviewCommentProcessor {
             eventPublisher.publishEvent(new ScmDomainEvent.ReviewCommentAuthorCorrected(
                     saved.getId(), Objects.requireNonNull(author).getId(), eventContext));
         }
-
-        eventPublisher.publishEvent(new ScmDomainEvent.ReviewCommentEdited(
-                ScmEventPayload.ReviewCommentData.from(saved),
-                pr.getId(),
-                changedFields,
-                createSyncContext(pr, scopeId)));
         return saved;
     }
 
@@ -336,9 +330,6 @@ public class GitLabPullRequestReviewCommentProcessor {
         comment.setCommitId(data.headSha() != null ? data.headSha() : "");
         String originalSha = data.baseSha() != null ? data.baseSha() : data.startSha();
         comment.setOriginalCommitId(originalSha != null ? originalSha : "");
-
-        // GitLab doesn't expose an author association.
-        comment.setAuthorAssociation(null);
 
         // Reconstruct a minimal unified-diff header stub from position data so downstream
         // consumers that expect a diff_hunk have a parseable `@@ -a,b +c,d @@` anchor.

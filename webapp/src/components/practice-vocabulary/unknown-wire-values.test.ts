@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 
-import type { WorkOption } from "@/api/types.gen";
 import {
 	itemKindLabel,
 	itemKindNoun,
@@ -10,6 +9,7 @@ import {
 
 import { isKnownValue, UNKNOWN_STATUS_DEF } from "@/components/patterns/status/status-def";
 
+import type { WorkOption } from "@/lib/work-options";
 import { claimCurrentnessNote, currentnessCopy, UNKNOWN_CURRENTNESS } from "./claim-currentness";
 import { evidenceSourceDef } from "./evidence-source-defs";
 import { copyKindsPhrase } from "./feedback-copy-defs";
@@ -42,9 +42,10 @@ describe("the words for a kind of work", () => {
 	it("uses the document tool on the row even when two tools share a filter", () => {
 		const document = {
 			kind: "docs.document",
+			key: "outline.document",
+			statuses: [],
 			provider: "OUTLINE",
 			group: "Documents",
-			sources: [],
 			name: { one: "document", many: "documents" },
 			part: { one: "section", many: "sections" },
 			events: [],
@@ -73,8 +74,9 @@ describe("the words for a kind of work", () => {
 		const change = {
 			kind: "scm.pull_request",
 			group: "Code changes",
+			key: "gitlab.merge_request",
+			statuses: [],
 			provider: "GITLAB",
-			sources: [],
 			events: [],
 			roles: [],
 			peopleRoles: [],

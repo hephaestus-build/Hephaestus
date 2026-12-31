@@ -4,7 +4,7 @@ import { ItemContent } from "@/components/ui/item";
 import { placeName, refText } from "@/integrations/items/ladder";
 import { count } from "@/integrations/items/phrasing";
 import { WorkRow } from "@/integrations/items/WorkRow";
-import { useArtwork, useWorkGlyph } from "@/integrations/registry";
+import { typeOfReference, useArtwork, useWorkGlyph } from "@/integrations/registry";
 import { ActivityItemFacts } from "./ActivityItemFacts";
 import { ActivityTimelineFrame, type ActivityTimelineFrameProps } from "./ActivityTimeline";
 import { hasActivityName, withReview, type TimelineEvent } from "./timeline-events";
@@ -47,6 +47,7 @@ export function SourceActivityRow({ item, inPlace, ...frame }: SourceActivityRow
 			{...frame}
 			name={refText(reference, "named")}
 			detailsId={item.hasLinkedWork ? undefined : item.itemId}
+			detailsType={typeOfReference(reference)}
 			lastOccurredAt={lastOccurredAt}
 			events={withReview(events, item.outcome)}
 			omitted={omitted}

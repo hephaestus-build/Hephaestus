@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.mentor.integrations.slack.messaging;
 
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
+import com.github.benmanes.caffeine.cache.Ticker;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery.IdentityView;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipQuery;
@@ -36,17 +37,21 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.Callable;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.core.task.AsyncTaskExecutor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionOperations;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.web.context.request.RequestAttributes;
+import org.springframework.web.context.request.RequestContextHolder;
 
 @Component
 @ConditionalOnServerRole
@@ -54,9 +59,13 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 class SlackChannelReaders implements ChannelReaders {
     private static final int PAGE_SIZE = 200;
     private static final int MAX_PAGES = 10;
+    private static final String KNOWN = SlackChannelReaders.class.getName() + ".known";
 
     /** A page waits for the answer about every channel together. */
     private static final Duration DEADLINE = Duration.ofSeconds(2);
+
+    /** A request can wait for other work much longer than it reads, so it does not keep an answer until it ends. */
+    private static final Duration KEPT = Duration.ofSeconds(5);
 
     private final MessageTeams teams;
     private final MessageRequests requests;
@@ -70,6 +79,7 @@ class SlackChannelReaders implements ChannelReaders {
     private final TransactionOperations transactions;
 
     private final AsyncTaskExecutor providerQuestionExecutor;
+    private final Ticker clock;
 
     // A cached yes would outlive a departure. Remember only refusals, never a page of members.
     private final Cache<Reader, Boolean> refusals = Caffeine.newBuilder()
@@ -77,6 +87,7 @@ class SlackChannelReaders implements ChannelReaders {
             .expireAfterWrite(Duration.ofMinutes(2))
             .build();
 
+    @Autowired
     SlackChannelReaders(
             MessageTeams teams,
             MessageRequests requests,
@@ -89,6 +100,35 @@ class SlackChannelReaders implements ChannelReaders {
             SlackMessageService slack,
             TransactionOperations transactions,
             @Qualifier("providerQuestionExecutor") AsyncTaskExecutor providerQuestionExecutor) {
+        this(
+                teams,
+                requests,
+                threads,
+                channels,
+                providers,
+                identities,
+                memberships,
+                consent,
+                slack,
+                transactions,
+                providerQuestionExecutor,
+                Ticker.systemTicker());
+    }
+
+    SlackChannelReaders(
+            MessageTeams teams,
+            MessageRequests requests,
+            SlackThreadRepository threads,
+            SlackMonitoredChannelRepository channels,
+            GitProviderRegistry providers,
+            AccountIdentityQuery identities,
+            AccountMembershipQuery memberships,
+            SlackParticipantConsentGate consent,
+            SlackMessageService slack,
+            TransactionOperations transactions,
+            AsyncTaskExecutor providerQuestionExecutor,
+            Ticker clock) {
+        this.clock = clock;
         this.teams = teams;
         this.requests = requests;
         this.threads = threads;
@@ -208,21 +248,64 @@ class SlackChannelReaders implements ChannelReaders {
         UNKNOWN
     }
 
+    /** @param at when Slack was asked, on the clock of this class */
+    private record Kept(Answer answer, long at) {}
+
+    private record KnownAnswers(Map<Reader, Kept> answers) {}
+
     /** @param unanswered the connections with a channel whose answer is {@link Answer#UNKNOWN} */
     private record Answers(Set<Reader> open, Set<Long> unanswered) {
         static final Answers NONE = new Answers(Set.of(), Set.of());
     }
 
-    /** The channels that Slack opens for the reader now. An answer that is late, missing or a failure opens none. */
+    /**
+     * The channels that Slack opens for the reader now. An answer that is late, missing or a failure opens none. One
+     * HTTP request keeps an answer for {@link #KEPT} at most, counted from the moment before Slack is asked, and then
+     * asks again. If Slack does not answer that question, the channel is unknown and opens nothing. Work outside a
+     * request keeps no answer.
+     */
     private Answers ask(long workspaceId, Set<Reader> asked) {
+        var kept = kept();
+        long now = clock.read();
+        kept.values().removeIf(answer -> now - answer.at() > KEPT.toNanos());
+        askSlack(
+                        workspaceId,
+                        asked.stream()
+                                .filter(reader -> !kept.containsKey(reader) && refusals.getIfPresent(reader) == null)
+                                .collect(Collectors.toSet()))
+                .forEach((reader, answer) -> kept.put(reader, new Kept(answer, now)));
+        var known = new HashMap<Reader, Answer>();
+        for (var reader : asked) {
+            var answer = kept.get(reader);
+            if (answer != null) known.put(reader, answer.answer());
+        }
+        return new Answers(
+                asked.stream()
+                        .filter(reader -> known.get(reader) == Answer.YES)
+                        .collect(Collectors.toUnmodifiableSet()),
+                asked.stream()
+                        .filter(reader -> known.get(reader) == Answer.UNKNOWN)
+                        .map(reader -> reader.team().connection().connectionId())
+                        .collect(Collectors.toUnmodifiableSet()));
+    }
+
+    /** What Slack answered so far. {@link Reader} names the person, the connection's state and the channel's consent. */
+    private static Map<Reader, Kept> kept() {
+        var request = RequestContextHolder.getRequestAttributes();
+        if (request == null) return new HashMap<>();
+        if (request.getAttribute(KNOWN, RequestAttributes.SCOPE_REQUEST) instanceof KnownAnswers known)
+            return known.answers();
+        var known = new KnownAnswers(new ConcurrentHashMap<>());
+        request.setAttribute(KNOWN, known, RequestAttributes.SCOPE_REQUEST);
+        return known.answers();
+    }
+
+    private Map<Reader, Answer> askSlack(long workspaceId, Set<Reader> asked) {
         long end = System.nanoTime() + DEADLINE.toNanos();
-        var people = asked.stream()
-                .filter(reader -> refusals.getIfPresent(reader) == null)
-                .collect(Collectors.groupingBy(reader -> new Person(reader.team(), reader.identity())));
-        var open = new HashSet<Reader>();
-        var unanswered = new HashSet<Long>();
+        var people =
+                asked.stream().collect(Collectors.groupingBy(reader -> new Person(reader.team(), reader.identity())));
+        var found = new HashMap<Reader, Answer>();
         people.forEach((person, readers) -> {
-            long connection = person.team().connection().connectionId();
             var grant = grant(workspaceId, person.team());
             var standing = grant == null
                     ? Standing.UNAVAILABLE
@@ -233,7 +316,7 @@ class SlackChannelReaders implements ChannelReaders {
                             .getFirst()
                             .orElse(Standing.UNAVAILABLE);
             if (grant == null || standing == Standing.UNAVAILABLE) {
-                unanswered.add(connection);
+                readers.forEach(reader -> found.put(reader, Answer.UNKNOWN));
                 return;
             }
             var answers = answers(
@@ -242,13 +325,9 @@ class SlackChannelReaders implements ChannelReaders {
                             .toList(),
                     end);
             for (int i = 0; i < readers.size(); i++)
-                switch (answers.get(i).orElse(Answer.UNKNOWN)) {
-                    case YES -> open.add(readers.get(i));
-                    case UNKNOWN -> unanswered.add(connection);
-                    case NO -> {}
-                }
+                found.put(readers.get(i), answers.get(i).orElse(Answer.UNKNOWN));
         });
-        return new Answers(Set.copyOf(open), Set.copyOf(unanswered));
+        return found;
     }
 
     /** The answers in the order of the questions, each empty if it failed or did not come in time. */

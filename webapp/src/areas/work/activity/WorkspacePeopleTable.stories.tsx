@@ -202,11 +202,10 @@ export const LinkedAccounts = meta.story({
 					key: "member.17",
 					name: "Sam",
 					accounts: [
-						{ key: "one", automated: false, places: [], reference: sam },
+						{ key: "one", automated: false, reference: sam },
 						{
 							key: "two",
 							automated: false,
-							places: [],
 							reference: { ...sam, origin: pull.origin, nativeLabel: "sam-dev" },
 						},
 					],

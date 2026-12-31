@@ -49,6 +49,48 @@ public interface RepositoryToMonitorRepository extends JpaRepository<RepositoryT
             @Param("monitorId") long monitorId,
             @Param("renewBefore") Instant renewBefore);
 
+    /** One connection to a repository that at least two active connections of the workspace reach. */
+    interface SharedRow {
+        long getRepositoryId();
+
+        String getNameWithOwner();
+
+        long getConnectionId();
+
+        boolean getChosen();
+    }
+
+    /** The first row of each repository is the connection that reviews and writes there. */
+    @NativeQuery("""
+            SELECT * FROM (
+                SELECT r.id AS repository_id, r.name_with_owner, m.connection_id, m.chosen_to_act AS chosen,
+                    count(*) OVER (PARTITION BY r.id) AS connections
+                FROM repository_to_monitor m
+                JOIN workspace_source_provider s USING (workspace_id,connection_id,provider_id)
+                JOIN repository r ON r.provider_id=m.provider_id AND r.native_id=m.native_id
+                WHERE m.workspace_id=:workspaceId
+            ) reached WHERE connections > 1
+            ORDER BY name_with_owner, repository_id, chosen DESC, connection_id
+            """)
+    List<SharedRow> findShared(long workspaceId);
+
+    /** Also clears the choice of a connection that ended. */
+    @Modifying
+    @NativeQuery("""
+            UPDATE repository_to_monitor m SET chosen_to_act=false FROM repository r
+            WHERE m.workspace_id=:workspaceId AND r.id=:repositoryId
+                AND m.provider_id=r.provider_id AND m.native_id=r.native_id AND m.chosen_to_act
+            """)
+    int clearChosenToAct(long workspaceId, long repositoryId);
+
+    @Modifying
+    @NativeQuery("""
+            UPDATE repository_to_monitor m SET chosen_to_act=true FROM repository r
+            WHERE m.workspace_id=:workspaceId AND m.connection_id=:connectionId AND r.id=:repositoryId
+                AND m.provider_id=r.provider_id AND m.native_id=r.native_id
+            """)
+    int chooseToAct(long workspaceId, long repositoryId, long connectionId);
+
     boolean existsByWorkspaceIdAndConnectionIdAndNameWithOwnerIgnoreCase(
             Long workspaceId, Long connectionId, String nameWithOwner);
 

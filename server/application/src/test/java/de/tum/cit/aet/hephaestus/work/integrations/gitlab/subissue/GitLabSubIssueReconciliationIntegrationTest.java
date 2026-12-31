@@ -603,7 +603,6 @@ class GitLabSubIssueReconciliationIntegrationTest extends BaseIntegrationTest {
         created.setName(path.substring(path.lastIndexOf('/') + 1));
         created.setNameWithOwner(path);
         created.setHtmlUrl(provider.getServerUrl() + "/" + path);
-        created.setPushedAt(Instant.now());
         created.setVisibility(Repository.Visibility.PRIVATE);
         return repositories.save(created);
     }

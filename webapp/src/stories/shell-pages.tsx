@@ -384,7 +384,6 @@ function ExampleWork({ entry }: { entry: NavigationEntry }) {
 				view={view}
 				onViewChange={setView}
 				charts={overviewOf({})}
-				groupings={[]}
 				account={{ status: "ready" }}
 				period={{ kind: "preset", preset: "90d" }}
 				onPeriodChange={fn()}

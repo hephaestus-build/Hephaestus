@@ -2,13 +2,16 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
+import de.tum.cit.aet.hephaestus.work.spi.ActingItems;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.MonitoredRepositoryQuery;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorCommands;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorQuery;
 import de.tum.cit.aet.hephaestus.workspaces.spi.MembershipReviewSelection;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries.ReviewWorkspace;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -34,10 +37,20 @@ public class PracticeReviewCoverageService {
     private final MonitoredRepositoryQuery monitored;
     private final MembershipReviewSelection selections;
     private final ProductItemQuery productItems;
+    private final ActingItems acting;
 
     private Map<Long, Long> indexedByMonitor(long workspaceId) {
         return monitored.repositories(workspaceId).values().stream()
                 .collect(Collectors.toMap(ref -> ref.monitorId(), ref -> ref.repositoryItemId()));
+    }
+
+    /** A choice for a repository counts for the connection that reviews there, whichever import an admin selected. */
+    private Map<Long, Long> reviewedByMonitor(long workspaceId) {
+        var replaced = acting.replacedRepositories(workspaceId);
+        return monitored.repositories(workspaceId).values().stream()
+                .collect(Collectors.toMap(
+                        ref -> ref.monitorId(),
+                        ref -> replaced.getOrDefault(ref.repositoryItemId(), ref.repositoryItemId())));
     }
 
     public Map<String, List<String>> generatedPaths(ReviewWorkspace workspace) {
@@ -80,7 +93,7 @@ public class PracticeReviewCoverageService {
     }
 
     public WorkspaceReviewScope scope(ReviewWorkspace workspace) {
-        var repositories = targets.indexedTargets(workspace.id(), indexedByMonitor(workspace.id()));
+        var repositories = targets.indexedTargets(workspace.id(), reviewedByMonitor(workspace.id()));
         List<Long> selected = selections.selectedAccountIds(workspace.id());
         var s = settings.modes(workspace.id()).orElseThrow();
         return new WorkspaceReviewScope(s.repositories(), s.people(), repositories, selected);
@@ -102,14 +115,28 @@ public class PracticeReviewCoverageService {
 
     public WorkspaceReviewScope fromWire(long workspaceId, WorkspaceReviewScopeDTO dto) {
         var indexed = monitored.repositories(workspaceId);
-        var repositories = dto.selectedRepositories().stream()
-                .map(t -> {
-                    long itemId = positiveId(t.repositoryItemId());
-                    if (!indexed.containsKey(itemId))
-                        throw new InvalidReviewScopeException("Select a repository this workspace monitors.");
-                    return new ReviewRepositoryTarget(itemId, t.baseBranches());
-                })
-                .toList();
+        var replaced = acting.replacedRepositories(workspaceId);
+        var selected = new LinkedHashMap<Long, List<String>>();
+        var repositories = new ArrayList<ReviewRepositoryTarget>();
+        for (var target : dto.selectedRepositories()) {
+            long itemId = positiveId(target.repositoryItemId());
+            if (!indexed.containsKey(itemId))
+                throw new InvalidReviewScopeException("Select a repository this workspace monitors.");
+            var reviewed = replaced.get(itemId);
+            // The scope itself refuses a repository that is selected twice.
+            if (reviewed == null) repositories.add(new ReviewRepositoryTarget(itemId, target.baseBranches()));
+            else selected.merge(reviewed, target.baseBranches(), ReviewRepositorySelection::both);
+        }
+        selected.forEach((itemId, branches) -> {
+            var own = repositories.stream()
+                    .filter(target -> target.repositoryItemId() == itemId)
+                    .findFirst();
+            own.ifPresent(repositories::remove);
+            repositories.add(new ReviewRepositoryTarget(
+                    itemId,
+                    own.map(target -> ReviewRepositorySelection.both(target.baseBranches(), branches))
+                            .orElse(branches)));
+        });
         return new WorkspaceReviewScope(
                 dto.repositories(),
                 dto.people(),
@@ -121,7 +148,9 @@ public class PracticeReviewCoverageService {
 
     public boolean admitsRepositoryItem(ReviewWorkspace workspace, long itemId) {
         var repository = monitored.repositories(workspace.id()).get(itemId);
-        return repository != null && scope(workspace).admitsRepository(itemId, null, false);
+        return repository != null
+                && !acting.replacedRepositories(workspace.id()).containsKey(itemId)
+                && scope(workspace).admitsRepository(itemId, null, false);
     }
 
     public PracticeReviewScopeSummaryDTO summary(ReviewWorkspace workspace, int volume) {

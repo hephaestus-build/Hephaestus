@@ -4,7 +4,6 @@ import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
-import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -18,25 +17,6 @@ import org.springframework.transaction.annotation.Transactional;
 @WorkspaceAgnostic("SCM mirror rows are shared across workspaces; callers validate the provider or monitored scope")
 public interface OrganizationMembershipRepository
         extends JpaRepository<OrganizationMembership, OrganizationMembershipId> {
-    record Member(
-            Long id,
-            Long nativeId,
-            String login,
-            @Nullable String name,
-            @Nullable String avatarUrl,
-            @Nullable String htmlUrl,
-            @Nullable String nativeRole,
-            @Nullable String origin) {}
-
-    @Query("""
-        SELECT new de.tum.cit.aet.hephaestus.work.integrations.github.organization.OrganizationMembershipRepository$Member(
-            u.id, u.nativeId, u.login, u.name, u.avatarUrl, u.htmlUrl, m.nativeRole, m.membershipOrigin)
-        FROM OrganizationMembership m JOIN User u ON u.id = m.userId
-        WHERE m.organizationId = :orgId AND u.providerId = :providerId AND u.type = 'USER'
-        ORDER BY u.login, u.id
-        """)
-    List<Member> roster(long orgId, long providerId);
-
     @Query("SELECT m.userId FROM OrganizationMembership m WHERE m.organizationId = :orgId")
     List<Long> findUserIdsByOrganizationId(@Param("orgId") Long organizationId);
 

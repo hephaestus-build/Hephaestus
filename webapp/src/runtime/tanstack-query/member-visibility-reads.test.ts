@@ -4,16 +4,16 @@ import { describe, expect, it } from "vitest";
 import {
 	getActivityPeopleQueryKey,
 	getSourceActivityInfiniteQueryKey,
-	getAllTeamsQueryKey,
+	listGitHubTeamMembersQueryKey,
 } from "@/api/@tanstack/react-query.gen";
 
 import { resetWorkspaceReads } from "./invalidate-workspace-reads";
 import { MEMBER_VISIBILITY_READS } from "./member-visibility-reads";
 
 describe("member visibility reads", () => {
-	it("drops the team rosters and activity people of the submitted workspace and no other", async () => {
+	it("drops the members of a team and the activity people of the submitted workspace and no other", async () => {
 		const queryClient = new QueryClient();
-		const acmeTeams = getAllTeamsQueryKey({ path: { workspaceSlug: "acme" } });
+		const acmeTeams = listGitHubTeamMembersQueryKey({ path: { workspaceSlug: "acme", id: "7" } });
 		const acmePeople = getActivityPeopleQueryKey({
 			path: { workspaceSlug: "acme" },
 			query: { team: "core" },
@@ -22,7 +22,7 @@ describe("member visibility reads", () => {
 			path: { workspaceSlug: "acme" },
 			query: { range: "90d", own: false },
 		});
-		const betaTeams = getAllTeamsQueryKey({ path: { workspaceSlug: "beta" } });
+		const betaTeams = listGitHubTeamMembersQueryKey({ path: { workspaceSlug: "beta", id: "7" } });
 		for (const key of [acmeTeams, acmePeople, acmeWork, betaTeams]) {
 			queryClient.setQueryData(key, ["Bob"]);
 		}

@@ -213,7 +213,8 @@ Elevation does not make them a member either.
 Declare member-only features, such as Hephaestus, with `@PreAuthorize("@workspaceSecure.isMemberWithoutElevation()")`.
 
 The list of people admits an elevated instance admin, so that they can administer the members of the workspace.
-`WorkPlaces.seen` gives that admin no place, no roster and no work. The list of places stays member-only.
+`WorkPlaces.seen` gives that admin no team, no roster and no work.
+The addresses of each tool below `/work`, such as `/work/github/teams`, stay member-only.
 The list of tools gives that admin the words of every tool, and does not say which of them the workspace uses.
 
 Declare staff reads of review records about a person's work with `@RequireWorkspaceAdminMembership`.
@@ -347,7 +348,23 @@ The send of feedback, the claim of a server run and the recheck of a run use thi
 
 ## Where membership rows come from
 
-Workspace administration or a complete provider access grant creates account membership.
+Workspace administration, an invitation link or the member list of a connection creates account membership.
+`workspace.member_connection_ids` names the connections whose people can join.
+`workspace.membership_connection_id` names the one that also sets roles. The people from every other connection join as members.
+
+A membership stores what holds it.
+`membership.listed_by_connection_ids` names the connections that list the person.
+`membership.joined_directly` is set for a founder and for a person who used an invitation link.
+It is also set for a person whom an admin added while no connection set roles.
+
+`ProviderMembershipService.drop` removes one connection from that list.
+The membership ends when nothing else holds it. An owner stays.
+
+An admin turns a connection off through `MemberConnections.change`, and the end of a connection calls `MemberConnections.release`.
+Both take the workspace row first, and then each account that would leave.
+If an account is busy, the change is refused and nothing is stored.
+A disconnect keeps the ID in `member_connection_ids`, so the same people can join after a reconnect.
+
 Activity and profile paths read membership without granting access.
 Provider adapters retain exact instance, native identity and team keys.
 A complete roster can provision an UNCLAIMED human account before sign-in.
@@ -511,7 +528,7 @@ void canListTeams() {
     addMembership(ws, user, WorkspaceRole.ADMIN);
 
     webTestClient.get()
-        .uri("/workspaces/{slug}/teams", ws.getWorkspaceSlug())
+        .uri("/workspaces/{slug}/work/github/teams", ws.getWorkspaceSlug())
         .headers(TestAuthUtils.withCurrentUser())
         .exchange()
         .expectStatus().isOk();

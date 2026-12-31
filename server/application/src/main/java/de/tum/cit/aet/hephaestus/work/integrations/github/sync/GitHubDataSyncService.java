@@ -43,19 +43,20 @@ import de.tum.cit.aet.hephaestus.work.scm.workspace.adapter.WorkspaceOrganizatio
 import de.tum.cit.aet.hephaestus.work.scm.workspace.adapter.WorkspaceOrganizationMembershipAdapter.OrganizationSyncedEvent;
 import de.tum.cit.aet.hephaestus.work.spi.RecentRepositoryReads;
 import de.tum.cit.aet.hephaestus.work.spi.RecentSyncResult;
-import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadersProvider.ReaderListing;
-import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadersProvider.ReadersRead;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryReaders.ReaderListing;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryReaders.ReadersRead;
 import de.tum.cit.aet.hephaestus.work.spi.SyncCursorKind;
 import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
 import de.tum.cit.aet.hephaestus.work.spi.SyncPhase;
 import de.tum.cit.aet.hephaestus.work.spi.SyncProgress;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
-import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
-import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncMetadata;
-import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncTarget;
-import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncType;
+import de.tum.cit.aet.hephaestus.work.spi.WorkspaceSyncStates;
 import de.tum.cit.aet.hephaestus.work.sync.RecentWindows;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRunLostException;
+import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider;
+import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider.SyncMetadata;
+import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider.SyncTarget;
+import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider.SyncType;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ProofReason;
 import java.time.Duration;
@@ -830,7 +831,8 @@ public class GitHubDataSyncService {
                     again(scopeId, () -> teamSyncService.syncTeamsForOrganization(scopeId, organizationLogin));
             log.debug("Synced teams: scopeId={}, teams={}", scopeId, teams);
             if (teams.isPresent() && !Thread.currentThread().isInterrupted())
-                syncTargetProvider.updateTeamsSyncTimestamp(scopeId, source, Instant.now());
+                syncTargetProvider.updateScopeSyncTimestamp(
+                        scopeId, source, WorkspaceSyncStates.Part.TEAMS, Instant.now());
         } catch (Exception e) {
             rethrowIfStopped(e);
             ClassificationResult classification = exceptionClassifier.recordFailure(e);

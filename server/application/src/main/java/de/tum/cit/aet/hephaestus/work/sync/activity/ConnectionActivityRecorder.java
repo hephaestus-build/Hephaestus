@@ -54,8 +54,7 @@ public class ConnectionActivityRecorder {
         Long connectionId = event.connectionId();
         if (connectionId == null) return;
         try {
-            transactionTemplate.executeWithoutResult(
-                    status -> doRecord(event.workspaceId(), connectionId, event.name()));
+            transactionTemplate.executeWithoutResult(status -> doRecord(event.workspaceId(), connectionId));
         } catch (Exception e) {
             log.warn(
                     "Failed to record connection activity: workspaceId={}, kind={}, eventType={}, error.type={}",
@@ -66,7 +65,7 @@ public class ConnectionActivityRecorder {
         }
     }
 
-    private void doRecord(long workspaceId, long connectionId, String eventType) {
+    private void doRecord(long workspaceId, long connectionId) {
         Instant now = clock.instant();
         if (!claimWriteSlot(connectionId, now)) {
             return;
@@ -77,7 +76,7 @@ public class ConnectionActivityRecorder {
                 releaseWriteSlot(connectionId, now);
                 return;
             }
-            activityRepository.upsertActivity(connectionId, workspaceId, now, eventType);
+            activityRepository.upsertActivity(connectionId, workspaceId, now);
         } catch (RuntimeException e) {
             // Release the slot we just claimed so a failed write doesn't throttle the retry for the full
             // window — otherwise a transient DB blip would blank liveness until the next event 15s later.

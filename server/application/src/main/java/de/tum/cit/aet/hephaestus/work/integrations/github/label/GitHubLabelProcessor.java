@@ -1,19 +1,14 @@
 package de.tum.cit.aet.hephaestus.work.integrations.github.label;
 
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.ProcessingContext;
-import de.tum.cit.aet.hephaestus.work.integrations.github.events.GitHubPayloads;
 import de.tum.cit.aet.hephaestus.work.integrations.github.label.dto.GitHubLabelDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
-import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
-import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventPayload;
 import java.time.Instant;
 import java.util.Objects;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -43,11 +38,9 @@ public class GitHubLabelProcessor {
     private static final Logger log = LoggerFactory.getLogger(GitHubLabelProcessor.class);
 
     private final LabelRepository labelRepository;
-    private final ApplicationEventPublisher eventPublisher;
 
-    public GitHubLabelProcessor(LabelRepository labelRepository, ApplicationEventPublisher eventPublisher) {
+    public GitHubLabelProcessor(LabelRepository labelRepository) {
         this.labelRepository = labelRepository;
-        this.eventPublisher = eventPublisher;
     }
 
     /**
@@ -119,14 +112,9 @@ public class GitHubLabelProcessor {
 
         Label saved = labelRepository.save(label);
 
-        // Publish domain event with DTO payload (safe for async handling)
-        ScmEventPayload.LabelData labelData = GitHubPayloads.labelData(saved);
-        EventContext eventContext = context.event();
         if (isNew) {
-            eventPublisher.publishEvent(new ScmDomainEvent.LabelCreated(labelData, eventContext));
             log.debug("Created label: labelId={}, labelName={}", saved.getId(), saved.getName());
         } else {
-            eventPublisher.publishEvent(new ScmDomainEvent.LabelUpdated(labelData, eventContext));
             log.debug("Updated label: labelId={}, labelName={}", saved.getId(), saved.getName());
         }
 
@@ -134,22 +122,15 @@ public class GitHubLabelProcessor {
     }
 
     /**
-     * Delete a label by its database ID.
-     * <p>
-     * IMPORTANT: For bidirectional @ManyToMany relationships,
-     * we must sync both sides of the relationship before deleting to avoid
-     * constraint violations or stale references in the persistence context.
-     *
-     * @param labelId the label database ID (synthetic PK)
-     * @param context processing context with scope information
+     * Deletes the label with this row ID and takes it off the work that has it.
      */
     @Transactional
-    public void delete(@Nullable Long labelId, ProcessingContext context) {
+    public void delete(@Nullable Long labelId) {
         if (labelId == null) {
             return;
         }
 
-        labelRepository.findById(labelId).ifPresent(label -> deleteLabel(label, context));
+        labelRepository.findById(labelId).ifPresent(label -> deleteLabel(label));
     }
 
     /**
@@ -165,13 +146,12 @@ public class GitHubLabelProcessor {
             byName =
                     labelRepository.findByNativeIdAndProviderId(dto.id(), Objects.requireNonNull(context.providerId()));
         }
-        byName.ifPresent(label -> deleteLabel(label, context));
+        byName.ifPresent(label -> deleteLabel(label));
     }
 
-    private void deleteLabel(Label label, ProcessingContext context) {
+    private void deleteLabel(Label label) {
         labelRepository.takeOffWork(label.getId());
         labelRepository.deleteById(label.getId());
-        eventPublisher.publishEvent(new ScmDomainEvent.LabelDeleted(label.getId(), label.getName(), context.event()));
         log.info("Deleted label: labelId={}, labelName={}", label.getId(), label.getName());
     }
 }

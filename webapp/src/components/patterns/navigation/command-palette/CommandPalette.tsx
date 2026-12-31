@@ -15,7 +15,6 @@ import {
 	MessageSquarePlus,
 	Monitor,
 	Moon,
-	Network,
 	PanelLeft,
 	PersonStanding,
 	Plus,
@@ -68,7 +67,6 @@ const ICONS: Record<string, LucideIcon | Glyph> = {
 	"practice-setup": ListChecks,
 	"create-practice": Plus,
 	members: BookUser,
-	"team-setup": Network,
 	"all-reviews": ReviewIcon,
 	"review-observations": ReviewIcon,
 	"review-problems": ReviewIcon,
@@ -109,9 +107,6 @@ const DATA_PAGE_ICONS: Partial<Record<DataPageGroup, LucideIcon>> = {
 
 function CommandIcon({ command }: { command: Command | DataPage }) {
 	if (command.kind === "data-page") {
-		if (command.mark != null) {
-			return command.mark;
-		}
 		const Icon = DATA_PAGE_ICONS[command.group];
 		return Icon ? <Icon aria-hidden /> : null;
 	}
@@ -222,7 +217,7 @@ type Runs = Map<string, () => void>;
 /** Recent results appear without their original group headings. */
 function recentScope(entry: Command | DataPage) {
 	if (entry.kind === "data-page") {
-		return entry.heading ?? entry.group;
+		return entry.group;
 	}
 	if (entry.group === "Admin") {
 		return "Workspace";
@@ -339,7 +334,7 @@ function PaletteSearch({
 			sections.push({ heading: group, items });
 		}
 	}
-	// Names from data list only for a search: unsearched, every practice and repository would bury the
+	// Names from data list only for a search: unsearched, every practice would bury the
 	// pages and actions.
 	//
 	// A row for the typed words searches by those words, so it matches every search. It mounts again
@@ -348,21 +343,13 @@ function PaletteSearch({
 	if (typed !== "") {
 		const typedPages = searchPages?.(query) ?? [];
 		for (const group of DATA_PAGE_GROUPS) {
-			const groups = new Map<string, ReactNode[]>();
-			for (const page of dataPages) {
-				if (page.group !== group) {
-					continue;
-				}
-				const heading = page.heading ?? group;
-				const entries = groups.get(heading) ?? [];
-				entries.push(<PageItem key={page.id} value={runsAs(page.id, page)} entry={page} />);
-				groups.set(heading, entries);
-			}
+			const items: ReactNode[] = dataPages
+				.filter((page) => page.group === group)
+				.map((page) => <PageItem key={page.id} value={runsAs(page.id, page)} entry={page} />);
 			for (const page of typedPages) {
 				if (page.group !== group) {
 					continue;
 				}
-				const items = groups.get(group) ?? [];
 				items.push(
 					<PageItem
 						key={`${page.id}:${query}`}
@@ -373,10 +360,9 @@ function PaletteSearch({
 						<span className="min-w-0 flex-1 truncate">{page.label}</span>
 					</PageItem>,
 				);
-				groups.set(group, items);
 			}
-			for (const [heading, items] of groups) {
-				sections.push({ heading, items });
+			if (items.length > 0) {
+				sections.push({ heading: group, items });
 			}
 		}
 		if (onAsk) {

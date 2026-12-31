@@ -446,7 +446,6 @@ class ReviewResultErasureIntegrationTest extends BaseIntegrationTest {
         repository.setHtmlUrl("https://github.com/" + repository.getNameWithOwner());
         repository.setDefaultBranch("main");
         repository.setVisibility(Repository.Visibility.PUBLIC);
-        repository.setPushedAt(now);
         repository.setCreatedAt(now);
         repository.setUpdatedAt(now);
         repository = repositories.saveAndFlush(repository);

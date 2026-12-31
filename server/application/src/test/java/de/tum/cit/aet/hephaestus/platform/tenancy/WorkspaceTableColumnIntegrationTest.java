@@ -28,8 +28,6 @@ class WorkspaceTableColumnIntegrationTest extends BaseIntegrationTest {
      */
     private static final Set<String> GLOBAL_WITHOUT_ENTITY = Set.of(
             "account_public_activity_hidden_by_default",
-            // The stored switch of the removed public activity pages: one row for the instance.
-            "public_activity_policy",
             "auth_rate_limit_bucket",
             "shedlock",
             // The instance's one restore barrier row: a restore holds the sends of every workspace.

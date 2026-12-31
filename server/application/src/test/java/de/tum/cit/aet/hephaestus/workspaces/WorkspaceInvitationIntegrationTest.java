@@ -66,7 +66,7 @@ class WorkspaceInvitationIntegrationTest extends AbstractWorkspaceIntegrationTes
                 .expectBody()
                 .jsonPath("$.accountLogin")
                 .doesNotExist()
-                .jsonPath("$.providerType")
+                .jsonPath("$.kind")
                 .doesNotExist();
         var course = workspaces.findByWorkspaceSlug(slug).orElseThrow();
         workspaceId = Objects.requireNonNull(course.getId());
@@ -189,43 +189,25 @@ class WorkspaceInvitationIntegrationTest extends AbstractWorkspaceIntegrationTes
     }
 
     @Test
-    void shouldStopInvitationsWhenTheOrganizationConnectsItsRoster() {
+    void shouldKeepInvitationsOpenBesideAConnectionWhosePeopleJoin() {
         var organization = workspaces.save(Workspace.create("org-" + slug, "Course", slug, AccountType.ORG));
         workspaceMembershipService.createMembership(organization, owner, WorkspaceRole.OWNER);
         String target = organization.getWorkspaceSlug();
         String token = replace(target);
-        open(target, token, student, true).expectStatus().isOk();
         open(slug, token, student, false).expectStatus().isNotFound();
         connectActivitySource(organization, ensureGitHubProvider());
+        assertThat(queries.createdWorkspace(organization.getId()).hasRoster()).isFalse();
         var connected = workspaces.findById(organization.getId()).orElseThrow();
         long roster = WorkspaceTestFixtures.sourceId(organization.getId());
-        assertThat(queries.createdWorkspace(organization.getId()).hasRoster()).isFalse();
-        open(target, token, student, false).expectStatus().isOk();
-        assertThat(workspaceMembershipService
-                        .getMembership(organization.getId(), student)
-                        .getRole())
-                .isEqualTo(WorkspaceRole.MEMBER);
-        token = replace(target);
         connected.setMembershipConnectionId(roster);
+        connected.letMembersJoinFrom(roster, true);
         workspaces.saveAndFlush(connected);
-        connectActivitySource(organization, ensureGitLabProvider());
         assertThat(queries.createdWorkspace(organization.getId()).hasRoster()).isTrue();
-        client.get()
-                .uri(LINK, target)
-                .headers(h -> h.setBearerAuth(auth(owner)))
-                .exchange()
-                .expectStatus()
-                .isOk()
-                .expectBody()
-                .jsonPath("$.available")
-                .isEqualTo(false);
-        client.post()
-                .uri(LINK, target)
-                .headers(h -> h.setBearerAuth(auth(owner)))
-                .exchange()
-                .expectStatus()
-                .isNotFound();
-        open(target, token, student, false).expectStatus().isNotFound();
+
+        open(target, token, student, false).expectStatus().isOk();
+        open(target, replace(target), student, true).expectStatus().isOk();
+
+        assertThat(memberships.findStandingRole(organization.getId(), student)).contains(WorkspaceRole.MEMBER);
     }
 
     private String replace() {

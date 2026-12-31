@@ -27,6 +27,7 @@ function offer(kind: string, displayName: string): Wire<IntegrationCatalogEntry>
 		kind,
 		displayName,
 		reference: exampleWireReference({ provider: kind, kind: "tool", id: kind, title: displayName }),
+		severalConnections: kind === "GITHUB" || kind === "GITLAB",
 		nextAction: "CONNECT",
 		managedAtProvider: false,
 		credentialsStored: false,
@@ -60,9 +61,8 @@ function serveNewWorkspace() {
 		http.get("*/workspaces/design-studio/connections/catalog", () =>
 			HttpResponse.json([offer("GITHUB", "GitHub"), offer("SLACK", "Slack")]),
 		),
-		http.get("*/workspaces/design-studio/members/join-link", () =>
-			HttpResponse.json({ available: true }),
-		),
+		http.get("*/workspaces/design-studio/connections", () => HttpResponse.json([])),
+		http.get("*/workspaces/design-studio/members/join-link", () => HttpResponse.json({})),
 	);
 	return { created };
 }

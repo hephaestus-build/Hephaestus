@@ -20,18 +20,21 @@ public final class ProviderSync {
     private final Set<PersonIdentity> people;
     private final PeopleRegistry.HeldAccounts accounts;
     private final LongPredicate tryHoldUnerased;
+    private final LongPredicate listsMembers;
 
     ProviderSync(
             Workspace workspace,
             @Nullable Long organizationId,
             Set<PersonIdentity> people,
             PeopleRegistry.HeldAccounts accounts,
-            LongPredicate tryHoldUnerased) {
+            LongPredicate tryHoldUnerased,
+            LongPredicate listsMembers) {
         this.workspace = workspace;
         this.organizationId = organizationId;
         this.people = people;
         this.accounts = accounts;
         this.tryHoldUnerased = tryHoldUnerased;
+        this.listsMembers = listsMembers;
     }
 
     public long workspaceId() {
@@ -42,13 +45,21 @@ public final class ProviderSync {
         return organizationId;
     }
 
-    /** Check after the sync has refreshed and locked the workspace. */
-    public boolean follows(long connectionId) {
-        return Objects.equals(workspace.getMembershipConnectionId(), connectionId);
+    /** Whether people from this connection can join. Check after the sync has refreshed and locked the workspace. */
+    public boolean admits(long connectionId) {
+        return workspace.membersJoinFrom(connectionId);
     }
 
-    public boolean hasSyncedMembers() {
-        return workspace.getMembersSyncedAt() != null;
+    /** Whether this connection also decides who is an ADMIN. Every other one makes only a MEMBER. */
+    public boolean setsRoles(long connectionId) {
+        return admits(connectionId) && Objects.equals(workspace.getMembershipConnectionId(), connectionId);
+    }
+
+    /** Whether an earlier sync of this connection read its member list, so what is stored of it is a whole list. */
+    public boolean hasReadMembersOf(long connectionId) {
+        return setsRoles(connectionId)
+                ? organizationId != null && workspace.getMembersSyncedAt() != null
+                : listsMembers.test(connectionId);
     }
 
     /** The workspace, locked. */

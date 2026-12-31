@@ -49,7 +49,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.adapter.WorkspaceOrganizationMembershipAdapter;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.adapter.WorkspaceOrganizationMembershipAdapter.MembershipChangedEvent;
-import de.tum.cit.aet.hephaestus.work.spi.RepositorySyncScope;
+import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
@@ -79,7 +79,7 @@ class GitHubOrganizationEventHandlerIntegrationTest extends BaseIntegrationTest 
 
     // The handler reads GitHub's current membership; a plain mock answers for GitHub.
     private final GitHubAccessReader accessReader = mock(GitHubAccessReader.class);
-    private final RepositorySyncScope readers = mock(RepositorySyncScope.class);
+    private final SyncTargetProvider readers = mock(SyncTargetProvider.class);
     private final GitHubMemberHold memberHold = mock(GitHubMemberHold.class);
 
     @Autowired

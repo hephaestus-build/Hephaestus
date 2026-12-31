@@ -875,7 +875,11 @@ Each document obeys these rules:
   Examples are review comments on a pull request and comments on an issue.
 - Slack messages come only from threads that the developer took part in, in monitored channels whose consent is active (`ThreadProjection`).
   Slack must confirm that the developer can open the channel now (`ChannelReaders`). If it does not, the thread is left out.
-  A thread with a message of a person who opted out is left out as a whole.
+  If a person opts out, Hephaestus deletes the messages it collected from that person.
+  This applies to all monitored channels of the workspace.
+  It also deletes the review results and feedback about that person based on those messages.
+  Other messages in the thread remain available to authorized readers. These messages can include quotes from the deleted messages.
+  Hephaestus does not delete messages in Slack.
   Other members' messages in the threads are included and marked as untrusted content.
 - It reads only repositories that the workspace monitors on its connected instance.
 - It reads the work of other people only from a confirmed repository, with one exception below.

@@ -9,6 +9,9 @@ import de.tum.cit.aet.hephaestus.work.spi.IntegrationManifest;
 import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor.Words;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.PlaceKind;
+import de.tum.cit.aet.hephaestus.work.spi.WorkType;
+import de.tum.cit.aet.hephaestus.work.spi.WorkType.Status;
+import de.tum.cit.aet.hephaestus.work.spi.WorkType.WaitsFor;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -31,6 +34,29 @@ public interface ScmManifest extends IntegrationManifest {
 
     default Words teamName() {
         return new Words("team", "teams");
+    }
+
+    /** The codes mean the same in both tools. Only the word for failed checks is the tool's own. */
+    static List<Status> changeStatuses(String failed) {
+        return List.of(
+                Status.open("draft", "Draft", null),
+                Status.open("changes", "Changes requested", WaitsFor.AUTHOR),
+                Status.open("failed", failed, WaitsFor.AUTHOR),
+                Status.open("review", "Review requested", WaitsFor.REVIEWER),
+                Status.open("merge", "Ready to merge", WaitsFor.AUTHOR),
+                Status.open("open", "Open", null),
+                Status.finished("merged", "Merged"),
+                Status.finished("closed", "Closed"));
+    }
+
+    static WorkType issues() {
+        return new WorkType(
+                "issue",
+                ScmItemEvents.ISSUE,
+                List.of(
+                        Status.open("no_reply", "No reply yet", WaitsFor.ASSIGNEE),
+                        Status.open("open", "Open", null),
+                        Status.finished("closed", "Closed")));
     }
 
     /** The codes are those of {@code ActivityKind}. Only the word for the reviewed work differs between the tools. */
@@ -61,13 +87,12 @@ public interface ScmManifest extends IntegrationManifest {
         return new Words(outcome + " " + work.one(), outcome + " " + work.many());
     }
 
-    record TeamPage(String kind, String path, String address, String members) {}
+    record TeamPage(String path, String address) {}
 
-    record RootPage(String kind, String referenceKind, Words noun, String members) {}
+    /** The kind of a reference to the connected organization or group. */
+    String rootReferenceKind();
 
-    RootPage rootPage(String path);
-
-    TeamPage teamPage(String root, String slug, boolean sameNativeId, boolean child);
+    TeamPage teamPage(String root, String slug);
 
     /** The code of the {@link PlaceKind} of the connected organization or group. */
     String rootPlace(String path);

@@ -66,7 +66,6 @@ const SIGNED_IN: Surface[] = [
 	{ name: "Ask Hephaestus", path: "/w/e2e/conversation" },
 	{ name: "Onboarding", path: "/w/e2e/onboarding" },
 	{ name: "Members", path: "/w/e2e/admin/members" },
-	{ name: "Team setup", path: "/w/e2e/admin/teams" },
 	{ name: "Practice setup", path: "/w/e2e/admin/practices" },
 	{ name: "Catalog updates", path: "/w/e2e/admin/practices/releases" },
 	{ name: "Review settings", path: "/w/e2e/admin/practices/review" },

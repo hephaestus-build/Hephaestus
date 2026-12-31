@@ -74,10 +74,10 @@ class WorkspaceOnboardingServiceTest extends BaseUnitTest {
     private final Map<Long, Account> savedChoices = new HashMap<>();
     private static final WorkspaceOnboardingDTO.WorkspaceOnboardingLinkDTO OPEN_SLACK =
             new WorkspaceOnboardingDTO.WorkspaceOnboardingLinkDTO(
-                    9L, "Slack", "SLACK", "slack", "Team", true, true, false, ProviderReference.UNAVAILABLE);
+                    9L, "Slack", "slack", "Team", true, true, false, ProviderReference.UNAVAILABLE);
     private static final WorkspaceOnboardingDTO.WorkspaceOnboardingLinkDTO UNAVAILABLE_SLACK =
             new WorkspaceOnboardingDTO.WorkspaceOnboardingLinkDTO(
-                    9L, "Slack", "SLACK", null, null, true, false, false, ProviderReference.UNAVAILABLE);
+                    9L, "Slack", null, null, true, false, false, ProviderReference.UNAVAILABLE);
     private final WorkspaceContext context =
             new WorkspaceContext(1L, "engineering", "Engineering", null, null, Set.of());
     private WorkspaceOnboardingService service;

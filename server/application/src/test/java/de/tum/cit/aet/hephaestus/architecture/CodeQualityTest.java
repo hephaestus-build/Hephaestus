@@ -56,13 +56,8 @@ import org.springframework.web.bind.annotation.RestController;
  *
  */
 class CodeQualityTest extends HephaestusArchitectureTest {
-    private static final Map<String, Integer> CONTRACT_INTERFACE_METHODS = Map.of(
-            "de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor",
-            9,
-            // Main's sync contract moved across the Workspaces/Work boundary one to one; cycle cut B8b. The debt is
-            // SyncTargetProvider, a composite of about 30 methods that this port serves.
-            "de.tum.cit.aet.hephaestus.work.spi.RepositorySyncScope",
-            31);
+    private static final Map<String, Integer> CONTRACT_INTERFACE_METHODS =
+            Map.of("de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor", 9);
 
     // Exact counts with the default methods, for published interfaces that are wide only because of them.
     private static final Map<String, Integer> PORT_METHODS = Map.of(
@@ -90,6 +85,9 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     // It collects the separate facts of one ordered refusal chain, MaySpeak. Grouping the currentness
                     // reads into a bean of their own would still leave it over.
                     "FeedbackGate",
+                    // It writes the state of a sync target under the write check, the locks and the erasure fence, and
+                    // reads its connection and its workspace.
+                    "SyncTargetProvider",
                     // The GitLab twin of GitHubDataSyncService: each repository sync step needs its own service.
                     "GitLabRepositorySync");
 
@@ -137,9 +135,8 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     // declared gateway that consults the write guard, so a read split out of it would need a second
                     // gateway that guards reads.
                     "SlackMessageService",
-                    // Its public methods are RepositorySyncScope, main's sync contract that RepositorySyncTargets
-                    // reads across the Workspaces/Work boundary, and the RepositoryScopeProvider SPI.
-                    "WorkspaceSyncTargetProvider");
+                    // The one owner of what a sync stores on a monitored repository.
+                    "SyncTargetProvider");
 
             ArchRule rule = classes()
                     .that()
@@ -462,6 +459,8 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     // no provider call occurs when its proxy gateway is absent.
                     "ProviderMembershipService", // Sync callers exist on every role; PeopleRegistryService is
                     // server-only.
+                    "MemberConnectionsService", // Every role reads the choices; PeopleRegistryService and MemberLocks
+                    // are server-only.
                     "MembershipDecisions", // Reads exist on every role; the recent sign-in check is server-only.
                     "RequestRoutes", // Servlet filters are built before the handler mapping.
                     "ProviderSyncLocks", // A provider sync's callers exist on every role; PeopleRegistryService is

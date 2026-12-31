@@ -60,6 +60,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class ProviderSyncLocks {
 
     private final WorkspaceRepository workspaces;
+    private final MembershipRepository memberships;
     private final WorkspaceRoots.Organizations links;
     private final EntityManager entityManager;
     private final GitProviderRegistry providers;
@@ -96,7 +97,8 @@ public class ProviderSyncLocks {
                     held.isEmpty()
                             ? new PeopleRegistry.HeldAccounts(Set.of(), Set.of())
                             : people.getObject().holdAccounts(held),
-                    accountId -> people.getObject().tryHoldUnerased(accountId));
+                    accountId -> people.getObject().tryHoldUnerased(accountId),
+                    connectionId -> memberships.existsListedBy(workspaceId, connectionId));
         });
     }
 }

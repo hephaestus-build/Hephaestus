@@ -3,8 +3,6 @@ package de.tum.cit.aet.hephaestus.workspaces;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntityType;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntry;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
-import de.tum.cit.aet.hephaestus.workspaces.spi.ConnectedProvider;
-import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -15,21 +13,9 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class MembershipByLink {
     private final MembershipRepository memberships;
-    private final ConnectedProvider provider;
     private final MembershipAudit audit;
 
-    boolean membersFollowProviderRoster(Workspace workspace) {
-        return membersFollowProviderRoster(workspace, provider.activeSources(workspace.getId()));
-    }
-
-    static boolean membersFollowProviderRoster(Workspace workspace, List<ConnectedProvider.Provider> sources) {
-        Long roster = workspace.getMembershipConnectionId();
-        return workspace.getAccountType() == AccountType.ORG
-                && roster != null
-                && sources.stream().anyMatch(source -> source.connectionId() == roster);
-    }
-
-    /** The caller holds the workspace for update. Existing members keep their roles. */
+    /** The caller holds the workspace for update. Existing members keep their roles and gain a second hold. */
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean join(long workspaceId, long accountId) {
         var place = memberships
@@ -50,6 +36,7 @@ public class MembershipByLink {
                                         after.role().name(),
                                         after.source().name())
                                 == 1);
+        if (!joined) memberships.holdByLink(workspaceId, accountId);
         if (memberships.lockStandingMembership(workspaceId, accountId).isEmpty()) {
             throw new IllegalStateException("A membership made under the workspace lock is not current");
         }

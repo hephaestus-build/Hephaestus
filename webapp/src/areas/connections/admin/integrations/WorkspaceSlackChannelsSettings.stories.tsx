@@ -25,6 +25,13 @@ const meta = preview.meta({
 		onRegisterChannel: fn(),
 		onUpdateConsent: fn(),
 		onRemoveChannel: fn(),
+		readersNotice: {
+			selection: null,
+			text: { status: "ready", paragraphs: ["Everyone who can open this channel can read it."] },
+			onOpen: fn(),
+			onOpenChange: fn(),
+			onPost: fn(),
+		},
 		consentHistory: { status: "ready", events: [] },
 		onHistoryOpenChange: fn(),
 	},
@@ -143,6 +150,27 @@ const failed: SlackMonitoredChannel = {
 	readersNoticeAt: null,
 	createdAt: daysBefore(1),
 };
+
+/** Active channels without the notice are counted above the list, and one step opens its dialog. */
+export const ReadersNoticeMissing = meta.story({
+	args: {
+		channels: [active, { ...active, id: "7", slackChannelId: "C07ACTIVE007" }, paused],
+	},
+	play: async ({ args, canvas }) => {
+		canvas.getByText("2 channels have no notice about who can read them");
+		await userEvent.click(canvas.getByRole("button", { name: "Post notice…" }));
+		await expect(args.readersNotice.onOpen).toHaveBeenCalledWith(["C02ACTIVE002", "C07ACTIVE007"]);
+	},
+});
+
+/** With the notice in every active channel, nothing asks for it. */
+export const ReadersNoticeEverywhere = meta.story({
+	args: { channels: [{ ...active, readersNotice: "POSTED", readersNoticeAt: daysBefore(1) }] },
+	play: async ({ canvas }) => {
+		canvas.getByText("Everyone in the channel can read");
+		await expect(canvas.queryByRole("button", { name: "Post notice…" })).not.toBeInTheDocument();
+	},
+});
 
 /** Mixed list — one of each active lifecycle state. */
 export const Default = meta.story({

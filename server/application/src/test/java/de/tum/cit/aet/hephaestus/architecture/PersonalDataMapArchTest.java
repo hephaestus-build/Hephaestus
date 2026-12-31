@@ -87,8 +87,6 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             "database_restore",
             // The instance's one restore barrier row: its times and the count of each outcome, no account.
             "restore_barrier",
-            // The stored switch of the removed public activity pages: the choice and its version, no account.
-            "public_activity_policy",
             // The time of an upgrade, from which a review is context for later reviews.
             "review_history",
             // A workspace's read of a provider work item for one barrier: the target key and times.
@@ -137,6 +135,8 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             // One time: how far the next redelivery run reads back in the GitHub App's delivery list.
             "github_webhook_redelivery_position",
             "identity_provider",
+            // Paths of the repositories of organizations and groups. The path of a personal repository is never stored.
+            "repository_path",
             "issue_blocking",
             "issue_label",
             "privacy_journal_backup_horizon", // Only dates from the instance backup job.
@@ -278,6 +278,9 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
     private static final Map<String, String> NOT_A_PERSON = Map.ofEntries(
             Map.entry("git_commit.authored_by_committer", "Whether the author also committed the commit: a flag"),
             Map.entry("git_commit.signature_was_signed_by_github", "Whether GitHub signed the commit: a flag"),
+            Map.entry(
+                    "membership.listed_by_connection_ids",
+                    "The connections that list the member. The column names no person, and goes with the membership"),
             Map.entry("item_event.found_by", "How the event was found: a fixed code"),
             Map.entry("organization.login", "The login of a provider organization"),
             Map.entry(
@@ -286,9 +289,6 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             Map.entry("llm_model.operated_by", "Who operates the model: the own organisation or the provider"),
             Map.entry(
                     "workspace_llm_model.operated_by", "Who operates the model: the own organisation or the provider"),
-            Map.entry(
-                    "workspace.public_activity_contributors_without_account",
-                    "Whether the public activity page names contributors without an account: a workspace setting"),
             Map.entry("sync_job.held_by", "The random value of the claim of the server that runs the job"),
             Map.entry(
                     "organization_membership.granted_by_group_id",

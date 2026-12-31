@@ -97,7 +97,7 @@ public class ScmItemEventRecorder {
                         ? null
                         : ScmItemEvents.ISSUE_UPDATED;
             case ScmDomainEvent.IssueReopened ignored -> ScmItemEvents.ISSUE_UPDATED;
-            default -> null;
+            case ScmDomainEvent.IssueDeleted ignored -> null;
         };
         boolean linkedChange = event instanceof ScmDomainEvent.IssueUpdated update
                 && !Collections.disjoint(update.changedFields(), ScmItemEvents.LINKED_ISSUE_MATERIAL_FIELDS);

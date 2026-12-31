@@ -1,39 +1,47 @@
 import { Link } from "@tanstack/react-router";
 import { Section } from "@/components/patterns/page/Section";
+import { LoadMore } from "@/components/patterns/results/LoadMore";
 import { LoadingRegion } from "@/components/ui/loading-region";
-import { teamSetupLabel } from "@/integrations/items/team-noun";
 import { isAvailableReference } from "@/lib/item-reference";
 
-import type { UserInfo } from "@/api/types.gen";
+import type { Person } from "@/api/types.gen";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { ItemReference, ItemScope } from "@/integrations/items/ItemReference";
 import { describeText, referenceScope } from "@/integrations/items/ladder";
+import { byProvider } from "@/integrations/registry";
 
 import { Button } from "@/components/ui/button";
 import { InlineLink } from "@/components/ui/inline-link";
-import { ItemGroup, Item, ItemActions, ItemContent, ItemTitle } from "@/components/ui/item";
+import {
+	ItemGroup,
+	Item,
+	ItemActions,
+	ItemContent,
+	ItemDescription,
+	ItemTitle,
+} from "@/components/ui/item";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { PanelState } from "@/lib/panel-state";
-import type { RefreshFailure } from "@/runtime/tanstack-query/infinite-list";
+import type { MorePages } from "@/runtime/tanstack-query/infinite-list";
 
-export type WorkspaceHiddenPeopleState = PanelState<{
-	people: readonly Pick<UserInfo, "id" | "reference">[];
-	/** Set when the latest read failed, so `people` are the last known ones. */
-	refreshFailure?: RefreshFailure;
-}>;
+/** `refreshFailure` is set when the latest read failed, so `people` are the last known ones. */
+export type WorkspaceHiddenPeopleState = PanelState<
+	{ people: readonly Pick<Person, "key" | "accounts">[] } & MorePages
+>;
 
 export interface WorkspaceHiddenPeopleSettingsProps {
 	workspaceSlug: string;
 	state: WorkspaceHiddenPeopleState;
 	/** The person being shown again, if any. */
-	restoring: number | undefined;
-	onShowAgain: (userId: number) => void;
+	restoring: string | undefined;
+	onShowAgain: (personKey: string) => void;
 }
 
 /**
  * The one place to show again a person without a membership whom an admin hid: they have no account
  * here to show themselves with, and no row under Members. Members and teams are shown again on the
- * page that hides them, so this names those pages instead of copying their controls.
+ * page that hides them, so this names those pages instead of copying their controls. Somebody with
+ * accounts in several tools has a row for each, so each row names its tool.
  */
 export function WorkspaceHiddenPeopleSettings({
 	workspaceSlug,
@@ -41,7 +49,13 @@ export function WorkspaceHiddenPeopleSettings({
 	restoring,
 	onShowAgain,
 }: WorkspaceHiddenPeopleSettingsProps) {
-	const references = state.status === "ready" ? state.people.map(({ reference }) => reference) : [];
+	const rows =
+		state.status === "ready"
+			? state.people.flatMap(({ key, accounts }) =>
+					accounts.slice(0, 1).map(({ reference }) => ({ key, reference })),
+				)
+			: [];
+	const references = rows.map(({ reference }) => reference);
 	const scope = referenceScope(references);
 	return (
 		<Section
@@ -55,11 +69,9 @@ export function WorkspaceHiddenPeopleSettings({
 					>
 						Members
 					</InlineLink>{" "}
-					and teams, groups, repositories and projects in{" "}
-					<InlineLink
-						render={<Link to="/w/$workspaceSlug/admin/teams" params={{ workspaceSlug }} />}
-					>
-						{teamSetupLabel}
+					and teams and groups in{" "}
+					<InlineLink render={<Link to="/w/$workspaceSlug/people" params={{ workspaceSlug }} />}>
+						People
 					</InlineLink>
 					.
 				</>
@@ -92,29 +104,32 @@ export function WorkspaceHiddenPeopleSettings({
 			{state.status === "ready" && state.refreshFailure !== undefined && (
 				<QueryErrorAlert title="Hidden people may be out of date" {...state.refreshFailure} />
 			)}
-			{state.status === "ready" && state.people.length === 0 && (
+			{state.status === "ready" && rows.length === 0 && !state.hasMore && (
 				<p className="text-sm text-muted-foreground">No hidden nonmembers.</p>
 			)}
-			{state.status === "ready" && state.people.length > 0 && (
+			{rows.length > 0 && (
 				<ItemScope items={references}>
 					<ItemGroup variant="outline" render={<ul />}>
-						{state.people.map((person) => (
-							<Item key={person.id} render={<li />} variant="row">
+						{rows.map(({ key, reference }) => (
+							<Item key={key} render={<li />} variant="row">
 								<ItemContent>
 									<ItemTitle>
-										<ItemReference to={person.reference} level="placed" />
+										<ItemReference to={reference} level="placed" />
 									</ItemTitle>
+									<ItemDescription>
+										{byProvider.get(reference.origin.provider)?.name}
+									</ItemDescription>
 								</ItemContent>
-								{isAvailableReference(person.reference) && (
+								{isAvailableReference(reference) && (
 									<ItemActions>
 										<Button
-											aria-label={`Show again ${describeText(person.reference, "placed", undefined, scope)}`}
-											pending={restoring === person.id}
+											aria-label={`Show again ${describeText(reference, "placed", undefined, scope)}`}
+											pending={restoring === key}
 											variant="outline"
 											size="sm"
 											disabled={restoring !== undefined}
 											focusableWhenDisabled
-											onClick={() => onShowAgain(person.id)}
+											onClick={() => onShowAgain(key)}
 										>
 											Show again
 										</Button>
@@ -125,6 +140,7 @@ export function WorkspaceHiddenPeopleSettings({
 					</ItemGroup>
 				</ItemScope>
 			)}
+			{state.status === "ready" && <LoadMore {...state} items="more hidden people" loadOnPress />}
 		</Section>
 	);
 }

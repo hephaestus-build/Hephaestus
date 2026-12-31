@@ -19,16 +19,16 @@ import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.spi.RecentRepositoryReads;
-import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadersProvider.ReaderListing;
-import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadersProvider.ReadersRead;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryReaders.ReaderListing;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryReaders.ReadersRead;
 import de.tum.cit.aet.hephaestus.work.spi.SyncCursorKind;
-import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
-import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.RecentWindow;
-import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncPass;
-import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncType;
 import de.tum.cit.aet.hephaestus.work.spi.WorkspaceSyncStates;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
+import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider;
+import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider.RecentWindow;
+import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider.SyncPass;
+import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider.SyncType;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
@@ -121,9 +121,11 @@ class RepositorySyncRunFenceIntegrationTest extends AbstractWorkspaceIntegration
                 transactions,
                 jdbc,
                 () -> first.run(writes::checkWithConnection),
-                () -> first.run(() -> targets.updateTeamsSyncTimestamp(id, first.source(), at)));
+                () -> first.run(() ->
+                        targets.updateScopeSyncTimestamp(id, first.source(), WorkspaceSyncStates.Part.TEAMS, at)));
         var other = CompletableFuture.runAsync(
-                () -> first.run(() -> targets.updateScopeSyncTimestamp(id, first.source(), SyncType.ISSUE_TYPES, at)),
+                () -> first.run(() ->
+                        targets.updateScopeSyncTimestamp(id, first.source(), WorkspaceSyncStates.Part.ISSUE_TYPES, at)),
                 Thread::startVirtualThread);
         page.commitAfter(other, () -> assertThat(other).isCompleted());
         other.get(20, TimeUnit.SECONDS);
@@ -140,11 +142,11 @@ class RepositorySyncRunFenceIntegrationTest extends AbstractWorkspaceIntegration
         var connection = new Connection(id, IntegrationKind.GITHUB, new GitHubPatConfig(null));
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         var source = connections.saveAndFlush(connection).fencingToken();
-        targets.updateScopeSyncTimestamp(id, source, SyncType.ISSUE_TYPES, Instant.now());
+        targets.updateScopeSyncTimestamp(id, source, WorkspaceSyncStates.Part.ISSUE_TYPES, Instant.now());
         assertThat(states.times(id, source).issueTypes()).isNotNull();
         assertThat(lifecycle.purgeAgain(id)).isTrue();
 
-        targets.updateScopeSyncTimestamp(id, source, SyncType.ISSUE_TYPES, Instant.now());
+        targets.updateScopeSyncTimestamp(id, source, WorkspaceSyncStates.Part.ISSUE_TYPES, Instant.now());
 
         assertThat(PostgreSQLTestContainer.ownerJdbc()
                         .queryForList("SELECT id FROM workspace_sync_state WHERE workspace_id = ?", Long.class, id))
@@ -191,9 +193,9 @@ class RepositorySyncRunFenceIntegrationTest extends AbstractWorkspaceIntegration
             assertThat(session.syncTargets())
                     .extracting(SyncTargetProvider.SyncTarget::id)
                     .containsExactly(firstMonitor);
-            targets.updateTeamsSyncTimestamp(id, first.source(), at);
-            targets.updateIssueBackfillState(firstMonitor, 45, 28, at);
-            ended(() -> targets.updateIssueBackfillState(secondMonitor, 100, 40, at));
+            targets.updateScopeSyncTimestamp(id, first.source(), WorkspaceSyncStates.Part.TEAMS, at);
+            targets.updateBackfillState(firstMonitor, SyncCursorKind.ISSUE, 45, 28, at);
+            ended(() -> targets.updateBackfillState(secondMonitor, SyncCursorKind.ISSUE, 100, 40, at));
             ended(() -> targets.updateSyncError(secondMonitor, SyncPass.HISTORICAL_BACKFILL, "wrong"));
             ended(() -> targets.removeSyncTarget(secondMonitor));
         });
@@ -201,7 +203,7 @@ class RepositorySyncRunFenceIntegrationTest extends AbstractWorkspaceIntegration
             assertThat(targets.getSyncTargetsForScope(id, IntegrationKind.GITLAB))
                     .extracting(SyncTargetProvider.SyncTarget::id)
                     .containsExactly(secondMonitor);
-            targets.updateScopeSyncTimestamp(id, second.source(), SyncType.ISSUE_TYPES, at);
+            targets.updateScopeSyncTimestamp(id, second.source(), WorkspaceSyncStates.Part.ISSUE_TYPES, at);
         });
         assertThat(clock(id, first.source()).get("issue_types_synced_at")).isNull();
         assertThat(clock(id, second.source()).get("teams_synced_at")).isNull();
@@ -224,7 +226,7 @@ class RepositorySyncRunFenceIntegrationTest extends AbstractWorkspaceIntegration
         var old = start(original);
         long oldTarget = monitor(id, old.source());
         WorkspaceTestFixtures.selectRepositories(workspace, RepositorySelection.SELECTED);
-        old.run(() -> targets.updateTeamsSyncTimestamp(id, old.source(), at));
+        old.run(() -> targets.updateScopeSyncTimestamp(id, old.source(), WorkspaceSyncStates.Part.TEAMS, at));
         var before = clock(id, old.source());
 
         // Leave the job RUNNING to test the source guard independently of cancellation.
@@ -240,19 +242,23 @@ class RepositorySyncRunFenceIntegrationTest extends AbstractWorkspaceIntegration
             assertThat(targets.findSyncTargetById(oldTarget)).isEmpty();
             ended(() -> targets.updateRecentWindow(oldTarget, SyncCursorKind.ISSUE, new RecentWindow("wrong", at)));
             ended(() -> targets.updateSyncTimestamp(otherTarget, SyncType.ISSUES, at));
-            ended(() -> targets.updateTeamsSyncTimestamp(otherId, other.source(), at));
-            targets.updateScopeSyncTimestamp(id, peer.source(), SyncType.ISSUE_TYPES, at);
+            ended(() -> targets.updateScopeSyncTimestamp(otherId, other.source(), WorkspaceSyncStates.Part.TEAMS, at));
+            targets.updateScopeSyncTimestamp(id, peer.source(), WorkspaceSyncStates.Part.ISSUE_TYPES, at);
             targets.updateSyncCursor(peerTarget, SyncCursorKind.ISSUE, "peer");
         });
-        other.run(() -> targets.updateScopeSyncTimestamp(otherId, other.source(), SyncType.SUB_ISSUES, at));
+        other.run(() ->
+                targets.updateScopeSyncTimestamp(otherId, other.source(), WorkspaceSyncStates.Part.SUB_ISSUES, at));
         var peerBefore = clock(id, peer.source());
         var otherBefore = clock(otherId, other.source());
         old.run(() -> {
             ended(() -> targets.getSyncMetadata(id, old.source()));
             ended(() -> targets.beginListing(id, IntegrationKind.GITHUB));
-            ended(() -> targets.updateTeamsSyncTimestamp(id, old.source(), at.plusSeconds(5)));
-            ended(() -> targets.updateTeamsSyncTimestamp(id, peer.source(), at.plusSeconds(5)));
-            ended(() -> targets.updateScopeSyncTimestamp(otherId, other.source(), SyncType.ISSUE_TYPES, at));
+            ended(() -> targets.updateScopeSyncTimestamp(
+                    id, old.source(), WorkspaceSyncStates.Part.TEAMS, at.plusSeconds(5)));
+            ended(() -> targets.updateScopeSyncTimestamp(
+                    id, peer.source(), WorkspaceSyncStates.Part.TEAMS, at.plusSeconds(5)));
+            ended(() -> targets.updateScopeSyncTimestamp(
+                    otherId, other.source(), WorkspaceSyncStates.Part.ISSUE_TYPES, at));
             ended(() -> targets.updateSyncCursor(peerTarget, SyncCursorKind.ISSUE, "stale"));
         });
         assertThat(clock(id, old.source())).isEqualTo(before);
@@ -290,11 +296,11 @@ class RepositorySyncRunFenceIntegrationTest extends AbstractWorkspaceIntegration
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         var current = connections.saveAndFlush(connection).fencingToken();
         assertThat(current.lifecycleGeneration()).isGreaterThan(run.source().lifecycleGeneration());
-        ended(() -> targets.updateTeamsSyncTimestamp(id, run.source(), at));
+        ended(() -> targets.updateScopeSyncTimestamp(id, run.source(), WorkspaceSyncStates.Part.TEAMS, at));
         run.run(() -> {
             ended(() -> writes.begin(id, kind));
             ended(() -> targets.getSyncMetadata(id, current));
-            ended(() -> targets.updateTeamsSyncTimestamp(id, current, at));
+            ended(() -> targets.updateScopeSyncTimestamp(id, current, WorkspaceSyncStates.Part.TEAMS, at));
             ended(() -> targets.updateSyncTimestamp(target, SyncType.ISSUES, at));
             ended(() -> targets.updateSyncCursor(target, SyncCursorKind.ISSUE, "stale"));
         });
@@ -364,10 +370,10 @@ class RepositorySyncRunFenceIntegrationTest extends AbstractWorkspaceIntegration
         refused(() -> targets.updateSyncError(targetId, SyncPass.RECENT, "stale"));
         refused(() -> targets.updateSyncCursor(targetId, SyncCursorKind.ISSUE, "stale"));
         refused(() -> targets.updateRecentWindow(targetId, SyncCursorKind.ISSUE, new RecentWindow("stale", now)));
-        refused(() -> targets.updateTeamsSyncTimestamp(workspaceId, source, now));
-        refused(() -> targets.updateScopeSyncTimestamp(workspaceId, source, SyncType.ISSUE_TYPES, now));
-        refused(() -> targets.updateIssueBackfillState(targetId, 4, 3, now));
-        refused(() -> targets.updatePullRequestBackfillState(targetId, 4, 3, now));
+        refused(() -> targets.updateScopeSyncTimestamp(workspaceId, source, WorkspaceSyncStates.Part.TEAMS, now));
+        refused(() -> targets.updateScopeSyncTimestamp(workspaceId, source, WorkspaceSyncStates.Part.ISSUE_TYPES, now));
+        refused(() -> targets.updateBackfillState(targetId, SyncCursorKind.ISSUE, 4, 3, now));
+        refused(() -> targets.updateBackfillState(targetId, SyncCursorKind.PULL_REQUEST, 4, 3, now));
         refused(() -> targets.restartCompletedBackfill(workspaceId, targetId, 3, 1L, true));
         refused(() -> targets.reconcileSyncTargetIdentity(targetId, 901L, "sync-org/new"));
         refused(() -> targets.reconcileSyncTargetsForRepository(1L, 901L, "sync-org/new"));

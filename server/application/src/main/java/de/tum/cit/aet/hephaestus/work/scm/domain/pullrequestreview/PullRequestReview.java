@@ -90,8 +90,6 @@ public class PullRequestReview extends BaseGitServiceEntity {
 
     private @Nullable String commitId;
 
-    private @Nullable Boolean authorCanPushToRepository;
-
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "author_id")
     @ToString.Exclude

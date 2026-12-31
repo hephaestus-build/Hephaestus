@@ -1,7 +1,6 @@
 import { expect } from "storybook/test";
 import preview from "#.storybook/preview";
-import type { WorkOption } from "@/api/types.gen";
-import { WorkOptionsContext } from "@/lib/work-options";
+import { type WorkOption, WorkOptionsContext } from "@/lib/work-options";
 import { kinds } from "@/stories/integrations/examples";
 
 import { ITEM_KIND_VALUES } from "@/lib/item-kinds";
@@ -41,6 +40,8 @@ export const NativeAndSharedLabels = meta.story({
 });
 
 const proposal = {
+	key: "writing.proposal",
+	statuses: [],
 	provider: "WRITING",
 	kind: "docs.proposal",
 	name: { one: "proposal", many: "proposals" },
@@ -48,7 +49,6 @@ const proposal = {
 	part: { one: "section", many: "sections" },
 	roles: [],
 	events: [],
-	sources: [],
 	peopleRoles: [],
 	onWork: [],
 } satisfies WorkOption;

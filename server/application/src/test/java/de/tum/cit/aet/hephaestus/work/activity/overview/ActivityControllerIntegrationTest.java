@@ -64,7 +64,6 @@ import de.tum.cit.aet.hephaestus.work.activity.overview.dto.SourceActivityDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.WorkItemDTO;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.AuthorAssociation;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueComment;
@@ -4489,7 +4488,6 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         comment.setProviderId(Objects.requireNonNull(ensureGitHubProvider().getId()));
         comment.setBody("A comment");
         comment.setHtmlUrl(on.getHtmlUrl() + "#issuecomment-" + comment.getNativeId());
-        comment.setAuthorAssociation(AuthorAssociation.MEMBER);
         comment.setAuthor(author);
         comment.setIssue(on);
         return issueCommentRepository.save(comment);

@@ -75,6 +75,7 @@ function place(
 		icon: info?.icon ?? adapter.mark,
 		children,
 		members: [],
+		holds: [],
 		href: `https://${adapter.provider.toLowerCase()}.example.org/${key}`,
 	};
 }
@@ -106,18 +107,14 @@ function membership(root: PeoplePlace, index: number, person: string): PlaceMemb
 		];
 		member.origin = ["DIRECT", "INHERITED", "INVITED"][index % 3];
 		member.from = [undefined, "University", "Visiting scholars"][index % 3];
-		if (root.key === "21/1" && index % 5 === 1) {
+		if (root.key === "gitlab.group.21-1" && index % 5 === 1) {
 			member.expiresAt = "30 June 2027";
 		}
-	}
-	if (root.tool === slack || root.tool === outline) {
-		return { person };
 	}
 	return member;
 }
 
-function join(root: PeoplePlace, index: number, person: DirectoryEntry) {
-	const adapter = root.tool;
+function accountOf(adapter: LibraryAdapter, index: number, person: DirectoryEntry) {
 	const key = `${adapter.provider}-${index}`;
 	let account = person.accounts.find((item) => item.key === key);
 	if (!account) {
@@ -137,6 +134,12 @@ function join(root: PeoplePlace, index: number, person: DirectoryEntry) {
 		};
 		person.accounts.push(account);
 	}
+	return account;
+}
+
+function join(root: PeoplePlace, index: number, person: DirectoryEntry) {
+	const adapter = root.tool;
+	const account = accountOf(adapter, index, person);
 	const member = membership(root, index, person.id);
 	root.members.push(member);
 	account.places.push(root.key);
@@ -164,56 +167,50 @@ function join(root: PeoplePlace, index: number, person: DirectoryEntry) {
 }
 
 function included(i: number, index: number) {
-	return (
-		[
-			true,
-			index % 5 !== 4,
-			index % 5 !== 3,
-			index % 4 !== 3,
-			index % 3 === 0,
-			index % 5 !== 2,
-			index % 4 === 0,
-			true,
-		][i] === true
-	);
+	return [true, index % 5 !== 4, index % 5 !== 3, index % 4 !== 3, index % 3 === 0][i] === true;
+}
+
+function held(adapter: LibraryAdapter, noun: string, ...titles: string[]) {
+	return titles.map((name) => ({
+		key: `${noun}/${name}`,
+		name,
+		href: `https://${adapter.provider.toLowerCase()}.example.org/${name}`,
+	}));
 }
 
 export function researchGroup(): DirectoryData {
 	const places = [
-		place(github, "11/org-1", "Atlas Lab", "ORGANIZATION", [
-			place(github, "11/2", "Platform", "TEAM", [place(github, "11/3", "API", "TEAM")]),
-			place(github, "11/4", "Research software", "TEAM"),
-			place(github, "11/5", "Lab operations", "TEAM"),
+		place(github, "github.organization.11", "Atlas Lab", "ORGANIZATION", [
+			place(github, "github.team.11-2", "Platform", "TEAM", [
+				place(github, "github.team.11-3", "API", "TEAM"),
+			]),
+			place(github, "github.team.11-4", "Research software", "TEAM"),
+			place(github, "github.team.11-5", "Lab operations", "TEAM"),
 		]),
-		place(github, "12/org-1", "Open Robotics", "ORGANIZATION", [
-			place(github, "12/2", "Navigation", "TEAM"),
-			place(github, "12/3", "Simulation", "TEAM"),
+		place(github, "github.organization.12", "Open Robotics", "ORGANIZATION", [
+			place(github, "github.team.12-2", "Navigation", "TEAM"),
+			place(github, "github.team.12-3", "Simulation", "TEAM"),
 		]),
-		place(github, "13/org-1", "Field Studies", "ORGANIZATION", [
-			place(github, "13/2", "Sensors", "TEAM"),
-			place(github, "13/3", "Data collection", "TEAM"),
+		place(github, "github.organization.13", "Field Studies", "ORGANIZATION", [
+			place(github, "github.team.13-2", "Sensors", "TEAM"),
+			place(github, "github.team.13-3", "Data collection", "TEAM"),
 		]),
-		place(gitlab, "21/1", "Research Cloud", "GROUP", [
-			place(gitlab, "21/2", "Experiments", "SUBGROUP"),
-			place(gitlab, "21/3", "Compute", "SUBGROUP"),
+		place(gitlab, "gitlab.group.21-1", "Research Cloud", "GROUP", [
+			place(gitlab, "gitlab.group.21-2", "Experiments", "SUBGROUP"),
+			place(gitlab, "gitlab.group.21-3", "Compute", "SUBGROUP"),
 		]),
-		place(gitlab, "22/1", "Data Commons", "GROUP", [
-			place(gitlab, "22/2", "Archives", "SUBGROUP"),
-			place(gitlab, "22/3", "Publication", "SUBGROUP"),
-		]),
-		place(slack, "31/1", "Atlas Research", "WORKSPACE", [
-			place(slack, "31/2", "#research", "CHANNEL"),
-			place(slack, "31/3", "#field-notes", "CHANNEL"),
-		]),
-		place(outline, "41/1", "Lab handbook", "WORKSPACE", [
-			place(outline, "41/2", "Getting started", "COLLECTION"),
-			place(outline, "41/3", "Experiment guides", "COLLECTION"),
+		place(gitlab, "gitlab.group.22-1", "Data Commons", "GROUP", [
+			place(gitlab, "gitlab.group.22-2", "Archives", "SUBGROUP"),
+			place(gitlab, "gitlab.group.22-3", "Publication", "SUBGROUP"),
 		]),
 	];
 	for (const [index, root] of places.entries()) {
 		root.mark = root.tool.mark;
 		root.avatarUrl = picture(index);
 	}
+	places[0]?.holds.push(...held(github, "repository", "atlas", "atlas-docs", "field-kit"));
+	places[0]?.children[0]?.holds.push(...held(github, "repository", "atlas", "atlas-docs"));
+	places[3]?.holds.push(...held(gitlab, "project", "cluster", "notebooks"));
 	const people: DirectoryEntry[] = [];
 	for (const [index, name] of names.entries()) {
 		const entry: DirectoryEntry = {
@@ -234,6 +231,13 @@ export function researchGroup(): DirectoryData {
 			if (index === 5 ? i === 0 : included(i, index)) {
 				join(root, index, root.tool === gitlab && index % 9 === 1 ? separate : entry);
 			}
+		}
+		// Slack and Outline give accounts and no structure of their own here.
+		if (index % 5 !== 2) {
+			accountOf(slack, index, entry);
+		}
+		if (index % 4 === 0) {
+			accountOf(outline, index, entry);
 		}
 		if (separate.accounts.length > 0) {
 			people.push(separate);

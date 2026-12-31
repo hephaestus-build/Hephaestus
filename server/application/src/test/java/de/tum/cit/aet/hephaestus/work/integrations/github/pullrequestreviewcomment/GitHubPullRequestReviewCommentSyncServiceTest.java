@@ -168,6 +168,6 @@ class GitHubPullRequestReviewCommentSyncServiceTest extends BaseUnitTest {
         var comments = new GHPullRequestReviewCommentConnection();
         comments.setNodes(List.of(comment));
         return new GitHubReviewThreadDTO(
-                nodeId, "README.md", 1, null, "RIGHT", null, resolved, false, false, resolvedBy, comments);
+                nodeId, "README.md", 1, null, "RIGHT", null, resolved, false, resolvedBy, comments);
     }
 }

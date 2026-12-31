@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.contract.AgentContextChangedEvent;
 import java.time.Instant;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 import java.util.TreeSet;
@@ -298,14 +299,19 @@ public class SlackChannelConsentService {
      * is. A channel that was told, whose post is on its way, or that is not active does not change, so a repeated
      * request posts nothing twice.
      *
-     * @throws EntityNotFoundException if one of the channels is not on the list; then no channel gets a post
+     * @throws EntityNotFoundException if one of the channels is not on the list or belongs to an earlier connection; then no
+     *     channel gets a post
      */
     public List<SlackMonitoredChannelDTO> postReadersNotice(long workspaceId, Collection<String> slackChannelIds) {
         var ids = new TreeSet<>(slackChannelIds);
         var known = monitoredChannelRepository.findByWorkspaceIdOrderByCreatedAtDesc(workspaceId).stream()
                 .collect(Collectors.toMap(SlackMonitoredChannel::getSlackChannelId, Function.identity()));
         for (String id : ids) if (!known.containsKey(id)) throw new EntityNotFoundException("Slack channel", id);
-        return ids.stream()
+        // One transaction for all channels: a refusal of the last one takes back the request of the first one.
+        // Retention and erasure lock the channels of a workspace in the order of their row ids, so this does too.
+        return inTx(() -> ids.stream()
+                .sorted(Comparator.comparing(
+                        id -> Objects.requireNonNull(known.get(id)).getId()))
                 .map(id -> {
                     var channel = Objects.requireNonNull(known.get(id));
                     return connected(
@@ -314,7 +320,7 @@ public class SlackChannelConsentService {
                             channel.getConnectionId(),
                             () -> askReadersNoticeInTx(workspaceId, id));
                 })
-                .toList();
+                .toList());
     }
 
     private SlackMonitoredChannelDTO askReadersNoticeInTx(long workspaceId, String channelId) {

@@ -374,8 +374,8 @@ class StoredTransitionQualificationTest {
                     """
                     INSERT INTO identity_provider(id,type,server_url) VALUES(997126,'GITHUB','https://github-997126.test');
                     INSERT INTO repository(id,native_id,provider_id,name,name_with_owner,is_private,is_archived,is_disabled,
-                            html_url,pushed_at,visibility)
-                        VALUES(997126,997126,997126,'repo','repo/w997126',false,false,false,'h',now(),'PUBLIC');
+                            html_url,visibility)
+                        VALUES(997126,997126,997126,'repo','repo/w997126',false,false,false,'h','PUBLIC');
                     INSERT INTO issue(id,issue_type,native_id,provider_id,repository_id,number,created_at,state,
                             comments_count,is_locked,is_merged,title,is_draft,additions,deletions,changed_files,commits)
                         VALUES(997126,'PULL_REQUEST',997126,997126,997126,1,now(),'OPEN',0,false,false,'Work',false,0,0,0,0);

@@ -3,9 +3,12 @@ import { activitySources } from "@/areas/work/activity/activity-source";
 import { type OverviewReads, overviewFromReads } from "@/areas/work/overview/overview-reads";
 import { adapters, byProvider, workType } from "@/integrations/registry";
 
+import { capitalise } from "@/lib/text";
+
 import { spanOf } from "./activity-story-data";
 import { daysBefore } from "./story-clock";
 import { TOOLS } from "./world/world-types";
+import { yearOfWork } from "./year-of-work";
 
 /** The reads behind the charts of the Work page, for the stories of both of its scopes. */
 
@@ -35,21 +38,6 @@ export const CHAT_SUMMARY: SourceActivitySummary = {
 			{ origin: CHAT, kind: "REPLIED", day: utcDay(120), count: 31 },
 		],
 	},
-};
-
-/** The same tool over the last year, for its calendar. */
-export const CHAT_YEAR: SourceActivitySummary = {
-	current: {
-		from: daysBefore(365),
-		to: SPAN.to,
-		counts: Array.from({ length: 40 }, (_, index) => ({
-			origin: CHAT,
-			kind: "REPLIED",
-			day: utcDay(3 + index * 9),
-			count: 1 + (index % 5),
-		})),
-	},
-	previous: { from: daysBefore(730), to: daysBefore(365), counts: [] },
 };
 
 export const DOCS = { provider: "OUTLINE", sourceKey: "outline:1", name: "Outline" };
@@ -82,21 +70,34 @@ export const NO_CODE_SUMMARY: SourceActivitySummary = {
 		],
 	},
 };
-export const NO_CODE_YEAR: SourceActivitySummary = {
-	...CHAT_YEAR,
-	current: {
-		...CHAT_YEAR.current,
-		counts: [
-			...CHAT_YEAR.current.counts,
-			...Array.from({ length: 25 }, (_, index) => ({
-				origin: DOCS,
-				kind: "UPDATED",
-				day: utcDay(6 + index * 14),
-				count: 1 + (index % 4),
+/** A year of one type: one to `most` pieces of work on every `step`th day. */
+const yearOfDays = (
+	provider: string,
+	key: string,
+	noun: { one: string; many: string },
+	[step, most]: readonly [number, number],
+) =>
+	yearOfWork(
+		{ key, provider, noun, label: capitalise(noun.many) },
+		{ from: utcDay(364), to: utcDay(-1) },
+		Array.from({ length: Math.floor(360 / step) }, (_, index) =>
+			Array.from({ length: 1 + (index % most) }, (__, item) => ({
+				itemId: `${index}-${item}`,
+				at: utcDay(3 + index * step),
 			})),
-		],
-	},
-};
+		).flat(),
+	);
+/** The calendar of the chat tool. */
+export const CHAT_YEAR = yearOfDays(
+	CHAT.provider,
+	"slack.thread",
+	{ one: "thread", many: "threads" },
+	[9, 5],
+);
+export const NO_CODE_YEAR = [
+	...CHAT_YEAR,
+	...yearOfDays(DOCS.provider, "outline.document", { one: "document", many: "documents" }, [14, 4]),
+];
 export const noCodeSources = activitySources(
 	[
 		{ origin: CHAT, url: "https://acme.slack.com" },
@@ -113,7 +114,7 @@ export const noCodeSources = activitySources(
 export function overviewOf(reads: {
 	people?: ActivityPeople;
 	summary?: SourceActivitySummary;
-	year?: SourceActivitySummary;
+	years?: OverviewReads["years"];
 	sources?: OverviewReads["sources"];
 }) {
 	return overviewFromReads({

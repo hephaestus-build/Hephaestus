@@ -32,10 +32,8 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservatio
 import de.tum.cit.aet.hephaestus.work.scm.privacy.ScmPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.work.spi.PublicRepositoryVisibility;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorCommands;
-import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadersProvider.ReaderListing;
-import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadersProvider.ReadersRead;
-import de.tum.cit.aet.hephaestus.work.spi.RepositorySyncScope;
-import de.tum.cit.aet.hephaestus.work.workspace.adapter.RepositorySyncTargets;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryReaders.ReaderListing;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryReaders.ReadersRead;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -94,10 +92,7 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
     private ResourceReaderRepository resourceReaders;
 
     @Autowired
-    private RepositorySyncTargets provider;
-
-    @Autowired
-    private RepositorySyncScope syncScope;
+    private SyncTargetProvider provider;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -134,8 +129,8 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
         repositoryId = Objects.requireNonNull(
                 jdbc.queryForObject("""
                 INSERT INTO repository(native_id,provider_id,name,name_with_owner,is_private,is_archived,is_disabled,
-                    html_url,pushed_at,visibility)
-                VALUES (?,?,'repo',?,true,false,false,'https://example.com/repo',now(),'PRIVATE') RETURNING id
+                    html_url,visibility)
+                VALUES (?,?,'repo',?,true,false,false,'https://example.com/repo','PRIVATE') RETURNING id
                 """, Long.class, repositoryNativeId, gitHub, "course/" + repositoryNativeId));
     }
 
@@ -213,7 +208,7 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
             listed(target, reader);
             assertThat(jdbc.queryForObject("SELECT public.current_owner_workspace()", Long.class))
                     .isEqualTo(workspace);
-            syncScope.recordReaderRemoved(gitHub, reader, List.of(repositoryNativeId));
+            provider.recordReaderRemoved(gitHub, reader, List.of(repositoryNativeId));
             assertThat(jdbc.queryForObject("SELECT public.current_owner_workspace()", Long.class))
                     .isEqualTo(workspace);
             provider.recordRepositoryLoss(read(target));
@@ -605,7 +600,7 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
         long stays = readerNativeId();
         ReadersRead slow = read(monitor);
 
-        syncScope.recordReaderRemoved(gitHub, removed, List.of(repositoryNativeId));
+        provider.recordReaderRemoved(gitHub, removed, List.of(repositoryNativeId));
         provider.recordRepositoryReaders(slow, new ReaderListing.Listed(Set.of(removed, stays)));
 
         assertThat(readers(monitor)).isEmpty();
@@ -630,7 +625,7 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
         try {
             int holder = holderPid.get(30, TimeUnit.SECONDS);
             removal = CompletableFuture.runAsync(
-                    () -> syncScope.recordReaderRemoved(gitHub, removed, List.of(repositoryNativeId)));
+                    () -> provider.recordReaderRemoved(gitHub, removed, List.of(repositoryNativeId)));
             awaitBlockedBy(holder, "the removal waits for the listing's monitor lock");
         } finally {
             release.countDown();
@@ -684,8 +679,8 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
         long project = Objects.requireNonNull(
                 jdbc.queryForObject("""
                 INSERT INTO repository(native_id,provider_id,name,name_with_owner,is_private,is_archived,is_disabled,
-                    html_url,pushed_at,visibility)
-                VALUES (?,?,'project',?,true,false,false,'https://example.com/project',now(),'PRIVATE') RETURNING id
+                    html_url,visibility)
+                VALUES (?,?,'project',?,true,false,false,'https://example.com/project','PRIVATE') RETURNING id
                 """, Long.class, repositoryNativeId, gitLab, "lab/" + repositoryNativeId));
         long namesake = Objects.requireNonNull(
                 jdbc.queryForObject("""
@@ -1099,7 +1094,7 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
                     lower.getId());
             holderPid.complete(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class));
             awaitLatch(release);
-            syncScope.recordReaderRemoved(gitHub, reader, List.of(repositoryNativeId, lowerNative));
+            provider.recordReaderRemoved(gitHub, reader, List.of(repositoryNativeId, lowerNative));
         }));
         CompletableFuture<Void> suspension;
         try {
@@ -1397,8 +1392,8 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
         CompletableFuture<Void> removal;
         try {
             int holder = holderPid.get(30, TimeUnit.SECONDS);
-            removal = CompletableFuture.runAsync(
-                    () -> syncScope.recordRepositoryReadersStale(gitHub, repositoryNativeId));
+            removal =
+                    CompletableFuture.runAsync(() -> provider.recordRepositoryReadersStale(gitHub, repositoryNativeId));
             awaitBlockedBy(holder, "the team removal waits for the listing's monitor lock");
         } finally {
             release.countDown();

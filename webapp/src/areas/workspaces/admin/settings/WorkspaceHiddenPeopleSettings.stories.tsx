@@ -7,26 +7,31 @@ import { expectNoPageOverflow } from "@/stories/reflow";
 
 import { WorkspaceHiddenPeopleSettings } from "./WorkspaceHiddenPeopleSettings";
 
-const ADA = {
-	id: 11,
-	reference: exampleReference({
-		kind: "person",
-		provider: "GITHUB",
-		id: "11",
-		nativeLabel: "ada",
-		title: "Ada Lovelace",
-	}),
-};
-const BOB = {
-	id: 12,
-	reference: exampleReference({
-		kind: "person",
-		provider: "GITHUB",
-		id: "12",
-		nativeLabel: "bob",
-		title: "Bob Brenner",
-	}),
-};
+const person = (id: string, login: string, title: string, provider = "GITHUB") => ({
+	key: `${provider.toLowerCase()}.account.${id}`,
+	accounts: [
+		{
+			key: `${provider.toLowerCase()}.account.${id}`,
+			automated: false,
+			reference: exampleReference({
+				kind: "person",
+				provider,
+				id,
+				nativeLabel: login,
+				title,
+			}),
+		},
+	],
+});
+const ADA = person("11", "ada", "Ada Lovelace");
+const BOB = person("12", "bob", "Bob Brenner");
+
+const NO_MORE = { hasMore: false, isLoadingMore: false, isRefreshing: false, onLoadMore: fn() };
+const ready = (people: ReturnType<typeof person>[]) => ({
+	status: "ready" as const,
+	people,
+	...NO_MORE,
+});
 
 const meta = preview.meta({
 	component: WorkspaceHiddenPeopleSettings,
@@ -34,7 +39,7 @@ const meta = preview.meta({
 	decorators: [withStandardPage],
 	args: {
 		workspaceSlug: "ase",
-		state: { status: "ready", people: [ADA, BOB] },
+		state: ready([ADA, BOB]),
 		restoring: undefined,
 		onShowAgain: fn(),
 	},
@@ -52,19 +57,19 @@ export const Default = meta.story({
 			"href",
 			"/w/ase/admin/members",
 		);
-		await expect(section.getByRole("link", { name: "Team and group setup" })).toHaveAttribute(
+		await expect(section.getByRole("link", { name: "People" })).toHaveAttribute(
 			"href",
-			"/w/ase/admin/teams",
+			"/w/ase/people",
 		);
 		const [ada] = section.getAllByRole("button", { name: /^Show again/u });
 		await userEvent.click(ada ?? section.getByRole("list"));
-		await expect(args.onShowAgain).toHaveBeenCalledWith(11);
+		await expect(args.onShowAgain).toHaveBeenCalledWith("github.account.11");
 	},
 });
 
 /** The section stays where the hide dialog sends an admin, and says that nobody is in it. */
 export const NobodyHidden = meta.story({
-	args: { state: { status: "ready", people: [] } },
+	args: { state: ready([]) },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("heading", { name: "Hidden people" })).toBeVisible();
 		await expect(canvas.getByText("No hidden nonmembers.")).toBeVisible();
@@ -73,7 +78,7 @@ export const NobodyHidden = meta.story({
 });
 
 export const ShowingAgain = meta.story({
-	args: { state: { status: "ready", people: [ADA] }, restoring: 11 },
+	args: { state: ready([ADA]), restoring: ADA.key },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: /^Show again/u })).toHaveAttribute(
 			"aria-disabled",
@@ -119,8 +124,7 @@ export const Refused = meta.story({
 export const RefreshFailed = meta.story({
 	args: {
 		state: {
-			status: "ready",
-			people: [ADA],
+			...ready([ADA]),
 			refreshFailure: { error: { status: 503 }, onRetry: fn(), pending: false },
 		},
 	},
@@ -134,8 +138,7 @@ export const RefreshFailed = meta.story({
 export const Retrying = meta.story({
 	args: {
 		state: {
-			status: "ready",
-			people: [ADA],
+			...ready([ADA]),
 			refreshFailure: { error: { status: 503 }, onRetry: fn(), pending: true },
 		},
 	},
@@ -158,10 +161,38 @@ export const Reflow = meta.story({
 
 export const UnavailablePerson = meta.story({
 	args: {
-		state: { status: "ready", people: [{ id: 11, reference: { availability: "UNAVAILABLE" } }] },
+		state: {
+			...ready([]),
+			people: [
+				{
+					key: ADA.key,
+					accounts: ADA.accounts.map((account) => ({
+						...account,
+						reference: { ...account.reference, availability: "UNAVAILABLE" },
+					})),
+				},
+			],
+		},
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("button", { name: /^Show again/u })).toBeNull();
 		await expect(canvas.queryByText("Ada Lovelace")).toBeNull();
+	},
+});
+
+/** One person with accounts in two tools has a row for each, and each row names its tool. */
+export const TwoAccountsOfOnePerson = meta.story({
+	args: { state: ready([ADA, person("11", "ada", "Ada Lovelace", "GITLAB")]) },
+	play: async ({ canvas }) => {
+		const [onGitHub, onGitLab] = canvas.getAllByRole("listitem");
+		await expect(onGitHub).toHaveTextContent("GitHub");
+		await expect(onGitLab).toHaveTextContent("GitLab");
+	},
+});
+
+export const MoreToLoad = meta.story({
+	args: { state: { ...ready([ADA]), hasMore: true } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("button", { name: /more hidden people/u })).toBeVisible();
 	},
 });

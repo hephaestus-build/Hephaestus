@@ -2178,8 +2178,8 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                         fixture.feedbackId());
         long repository = Objects.requireNonNull(jdbc.queryForObject("""
                 INSERT INTO repository(native_id,provider_id,name,name_with_owner,is_private,is_archived,is_disabled,
-                  html_url,pushed_at,visibility)
-                VALUES (6793,?,'repo','team/admitted-as-stopped',false,false,false,'https://example.com/repo',now(),
+                  html_url,visibility)
+                VALUES (6793,?,'repo','team/admitted-as-stopped',false,false,false,'https://example.com/repo',
                   'PUBLIC') RETURNING id
                 """, Long.class, fixture.providerId()));
         UUID request = personData

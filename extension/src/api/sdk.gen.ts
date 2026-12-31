@@ -287,6 +287,9 @@ import type {
 	ConfirmProductFeedbackCleanupData,
 	ConfirmProductFeedbackCleanupErrors,
 	ConfirmProductFeedbackCleanupResponses,
+	ContinueStartedSetupData,
+	ContinueStartedSetupErrors,
+	ContinueStartedSetupResponses,
 	CountReviewFeedbackByLocationData,
 	CountReviewFeedbackByLocationErrors,
 	CountReviewFeedbackByLocationResponses,
@@ -356,9 +359,6 @@ import type {
 	DeleteMentoringPlanData,
 	DeleteMentoringPlanErrors,
 	DeleteMentoringPlanResponses,
-	DeleteOutlineCollectionData,
-	DeleteOutlineCollectionErrors,
-	DeleteOutlineCollectionResponses,
 	DeletePracticeCaseData,
 	DeletePracticeCaseErrors,
 	DeletePracticeCaseResponses,
@@ -374,6 +374,9 @@ import type {
 	DeleteReviewScheduleData,
 	DeleteReviewScheduleErrors,
 	DeleteReviewScheduleResponses,
+	DiscardStartedSetupData,
+	DiscardStartedSetupErrors,
+	DiscardStartedSetupResponses,
 	DisconnectConnectionData,
 	DisconnectConnectionErrors,
 	DisconnectConnectionResponses,
@@ -401,6 +404,12 @@ import type {
 	EditPracticeCaseNoteData,
 	EditPracticeCaseNoteErrors,
 	EditPracticeCaseNoteResponses,
+	EndConnectionCollectionData,
+	EndConnectionCollectionErrors,
+	EndConnectionCollectionResponses,
+	EndConnectionRepositoryData,
+	EndConnectionRepositoryErrors,
+	EndConnectionRepositoryResponses,
 	ExchangeClientSignInData,
 	ExchangeClientSignInErrors,
 	ExchangeClientSignInResponses,
@@ -449,9 +458,6 @@ import type {
 	GetActivityWorkListErrors,
 	GetActivityWorkListResponses,
 	GetActivityWorkResponses,
-	GetAllTeamsData,
-	GetAllTeamsErrors,
-	GetAllTeamsResponses,
 	GetBoardEvidenceData,
 	GetBoardEvidenceErrors,
 	GetBoardEvidenceResponses,
@@ -467,9 +473,21 @@ import type {
 	GetClientSignInConfigurationData,
 	GetClientSignInConfigurationErrors,
 	GetClientSignInConfigurationResponses,
+	GetConnectionCollectionData,
+	GetConnectionCollectionErrors,
+	GetConnectionCollectionResponses,
+	GetConnectionMembersData,
+	GetConnectionMembersErrors,
+	GetConnectionMembersResponses,
+	GetConnectionRepositoryData,
+	GetConnectionRepositoryErrors,
+	GetConnectionRepositoryResponses,
 	GetConnectionSyncStatusData,
 	GetConnectionSyncStatusErrors,
 	GetConnectionSyncStatusResponses,
+	GetConnectionTokenStateData,
+	GetConnectionTokenStateErrors,
+	GetConnectionTokenStateResponses,
 	GetConsentStatusData,
 	GetConsentStatusErrors,
 	GetConsentStatusResponses,
@@ -566,12 +584,15 @@ import type {
 	GetOperatorStatementData,
 	GetOperatorStatementErrors,
 	GetOperatorStatementResponses,
-	GetOutlineApiKeyStatusData,
-	GetOutlineApiKeyStatusErrors,
-	GetOutlineApiKeyStatusResponses,
 	GetOutlineComparisonData,
 	GetOutlineComparisonErrors,
 	GetOutlineComparisonResponses,
+	GetOutlineDocumentData,
+	GetOutlineDocumentErrors,
+	GetOutlineDocumentResponses,
+	GetOutlineInsightsData,
+	GetOutlineInsightsErrors,
+	GetOutlineInsightsResponses,
 	GetOwnActivityBySourceData,
 	GetOwnActivityBySourceErrors,
 	GetOwnActivityBySourceResponses,
@@ -641,9 +662,6 @@ import type {
 	GetPersonData,
 	GetPersonErrors,
 	GetPersonResponses,
-	GetPlaceData,
-	GetPlaceErrors,
-	GetPlaceResponses,
 	GetPracticeComparisonData,
 	GetPracticeComparisonErrors,
 	GetPracticeComparisonResponses,
@@ -779,9 +797,6 @@ import type {
 	GetWorkItemData,
 	GetWorkItemErrors,
 	GetWorkItemResponses,
-	GetWorkOptionsData,
-	GetWorkOptionsErrors,
-	GetWorkOptionsResponses,
 	GetWorkSourcesData,
 	GetWorkSourcesErrors,
 	GetWorkSourcesResponses,
@@ -809,6 +824,12 @@ import type {
 	GrantSlackPersonalContextData,
 	GrantSlackPersonalContextErrors,
 	GrantSlackPersonalContextResponses,
+	IncludeConnectionCollectionsData,
+	IncludeConnectionCollectionsErrors,
+	IncludeConnectionCollectionsResponses,
+	IncludeConnectionRepositoriesData,
+	IncludeConnectionRepositoriesErrors,
+	IncludeConnectionRepositoriesResponses,
 	JoinWorkspaceData,
 	JoinWorkspaceErrors,
 	JoinWorkspaceResponses,
@@ -824,9 +845,21 @@ import type {
 	ListAdoptablePracticesData,
 	ListAdoptablePracticesErrors,
 	ListAdoptablePracticesResponses,
+	ListAvailableConnectionCollectionsData,
+	ListAvailableConnectionCollectionsErrors,
+	ListAvailableConnectionCollectionsResponses,
+	ListAvailableConnectionRepositoriesData,
+	ListAvailableConnectionRepositoriesErrors,
+	ListAvailableConnectionRepositoriesResponses,
+	ListConnectionCollectionsData,
+	ListConnectionCollectionsErrors,
+	ListConnectionCollectionsResponses,
 	ListConnectionProviderResourceCleanupsData,
 	ListConnectionProviderResourceCleanupsErrors,
 	ListConnectionProviderResourceCleanupsResponses,
+	ListConnectionRepositoriesData,
+	ListConnectionRepositoriesErrors,
+	ListConnectionRepositoriesResponses,
 	ListConnectionSyncJobsData,
 	ListConnectionSyncJobsErrors,
 	ListConnectionSyncJobsResponses,
@@ -847,9 +880,33 @@ import type {
 	ListGitHubInstallationsData,
 	ListGitHubInstallationsErrors,
 	ListGitHubInstallationsResponses,
+	ListGitHubMembershipsData,
+	ListGitHubMembershipsErrors,
+	ListGitHubMembershipsResponses,
+	ListGitHubOrganizationMembersData,
+	ListGitHubOrganizationMembersErrors,
+	ListGitHubOrganizationMembersResponses,
+	ListGitHubOrganizationsData,
+	ListGitHubOrganizationsErrors,
+	ListGitHubOrganizationsResponses,
+	ListGitHubRepositoriesData,
+	ListGitHubRepositoriesErrors,
+	ListGitHubRepositoriesResponses,
+	ListGitHubTeamMembersData,
+	ListGitHubTeamMembersErrors,
+	ListGitHubTeamMembersResponses,
+	ListGitHubTeamsData,
+	ListGitHubTeamsErrors,
+	ListGitHubTeamsResponses,
+	ListGitLabGroupMembersData,
+	ListGitLabGroupMembersErrors,
+	ListGitLabGroupMembersResponses,
 	ListGitLabGroupsData,
 	ListGitLabGroupsErrors,
 	ListGitLabGroupsResponses,
+	ListGitLabMembershipsData,
+	ListGitLabMembershipsErrors,
+	ListGitLabMembershipsResponses,
 	ListGitLabProjectsData,
 	ListGitLabProjectsErrors,
 	ListGitLabProjectsResponses,
@@ -904,12 +961,12 @@ import type {
 	ListMyReviewsData,
 	ListMyReviewsErrors,
 	ListMyReviewsResponses,
-	ListOutlineCollectionCandidatesData,
-	ListOutlineCollectionCandidatesErrors,
-	ListOutlineCollectionCandidatesResponses,
-	ListOutlineCollectionsData,
-	ListOutlineCollectionsErrors,
-	ListOutlineCollectionsResponses,
+	ListOutlineDocumentsData,
+	ListOutlineDocumentsErrors,
+	ListOutlineDocumentsResponses,
+	ListOutlineReadableCollectionsData,
+	ListOutlineReadableCollectionsErrors,
+	ListOutlineReadableCollectionsResponses,
 	ListOwnGroupReviewsData,
 	ListOwnGroupReviewsErrors,
 	ListOwnGroupReviewsResponses,
@@ -931,9 +988,6 @@ import type {
 	ListPersonDataDeliveriesData,
 	ListPersonDataDeliveriesErrors,
 	ListPersonDataDeliveriesResponses,
-	ListPlacesData,
-	ListPlacesErrors,
-	ListPlacesResponses,
 	ListPracticeCasesData,
 	ListPracticeCasesErrors,
 	ListPracticeCasesResponses,
@@ -1013,6 +1067,9 @@ import type {
 	ListSlackOptOutsData,
 	ListSlackOptOutsErrors,
 	ListSlackOptOutsResponses,
+	ListStartedSetupsData,
+	ListStartedSetupsErrors,
+	ListStartedSetupsResponses,
 	ListToolsData,
 	ListToolsErrors,
 	ListToolsResponses,
@@ -1022,6 +1079,12 @@ import type {
 	ListWorkspaceConfigAuditEventsData,
 	ListWorkspaceConfigAuditEventsErrors,
 	ListWorkspaceConfigAuditEventsResponses,
+	ListWorkspaceGitLabGroupsData,
+	ListWorkspaceGitLabGroupsErrors,
+	ListWorkspaceGitLabGroupsResponses,
+	ListWorkspaceGitLabProjectsData,
+	ListWorkspaceGitLabProjectsErrors,
+	ListWorkspaceGitLabProjectsResponses,
 	ListWorkspaceNoticesData,
 	ListWorkspaceNoticesErrors,
 	ListWorkspaceNoticesResponses,
@@ -1121,9 +1184,6 @@ import type {
 	RefuseMcpConsentRequestData,
 	RefuseMcpConsentRequestErrors,
 	RefuseMcpConsentRequestResponses,
-	RegisterOutlineCollectionData,
-	RegisterOutlineCollectionErrors,
-	RegisterOutlineCollectionResponses,
 	RegisterPasskeyData,
 	RegisterPasskeyErrors,
 	RegisterPasskeyResponses,
@@ -1352,6 +1412,15 @@ import type {
 	UpdateCatalogPracticeData,
 	UpdateCatalogPracticeErrors,
 	UpdateCatalogPracticeResponses,
+	UpdateConnectionCollectionData,
+	UpdateConnectionCollectionErrors,
+	UpdateConnectionCollectionResponses,
+	UpdateConnectionMembersData,
+	UpdateConnectionMembersErrors,
+	UpdateConnectionMembersResponses,
+	UpdateConnectionRepositoryData,
+	UpdateConnectionRepositoryErrors,
+	UpdateConnectionRepositoryResponses,
 	UpdateConnectionSyncJobData,
 	UpdateConnectionSyncJobErrors,
 	UpdateConnectionSyncJobResponses,
@@ -1367,6 +1436,12 @@ import type {
 	UpdateGetStartedData,
 	UpdateGetStartedErrors,
 	UpdateGetStartedResponses,
+	UpdateGitHubTeamData,
+	UpdateGitHubTeamErrors,
+	UpdateGitHubTeamResponses,
+	UpdateGitLabGroupData,
+	UpdateGitLabGroupErrors,
+	UpdateGitLabGroupResponses,
 	UpdateGitLabRepositorySelectionData,
 	UpdateGitLabRepositorySelectionErrors,
 	UpdateGitLabRepositorySelectionResponses,
@@ -1376,9 +1451,6 @@ import type {
 	UpdateNotificationPreferencesData,
 	UpdateNotificationPreferencesErrors,
 	UpdateNotificationPreferencesResponses,
-	UpdateOutlineCollectionStateData,
-	UpdateOutlineCollectionStateErrors,
-	UpdateOutlineCollectionStateResponses,
 	UpdatePasskeyProtectionData,
 	UpdatePasskeyProtectionErrors,
 	UpdatePasskeyProtectionResponses,
@@ -1430,9 +1502,6 @@ import type {
 	UpdateStatusData,
 	UpdateStatusErrors,
 	UpdateStatusResponses,
-	UpdateTeamVisibilityData,
-	UpdateTeamVisibilityErrors,
-	UpdateTeamVisibilityResponses,
 	UpdateUserSettingsData,
 	UpdateUserSettingsErrors,
 	UpdateUserSettingsResponses,
@@ -7116,16 +7185,36 @@ export const getIntegrationCatalog = <ThrowOnError extends boolean = false>(
 	});
 
 /**
- * Live state of the API key behind this workspace's Outline connection
+ * List the connections that an admin started and nobody finished
  *
- * Probes Outline directly. Reports whether the key is still accepted and, when the key may list itself, its name, expiry and last use. Outline cannot rotate a key from a key, so an expiring key is renewed in Outline and re-entered here.
+ * Has at most one entry for each integration, the newest.
  */
-export const getOutlineApiKeyStatus = <ThrowOnError extends boolean = false>(
-	options: Options<GetOutlineApiKeyStatusData, ThrowOnError>,
-): RequestResult<GetOutlineApiKeyStatusResponses, GetOutlineApiKeyStatusErrors, ThrowOnError> =>
-	(options.client ?? client).get<
-		GetOutlineApiKeyStatusResponses,
-		GetOutlineApiKeyStatusErrors,
+export const listStartedSetups = <ThrowOnError extends boolean = false>(
+	options: Options<ListStartedSetupsData, ThrowOnError>,
+): RequestResult<ListStartedSetupsResponses, ListStartedSetupsErrors, ThrowOnError> =>
+	(options.client ?? client).get<ListStartedSetupsResponses, ListStartedSetupsErrors, ThrowOnError>(
+		{
+			security: [
+				{
+					key: "bearerAuth",
+					scheme: "bearer",
+					type: "http",
+				},
+			],
+			url: "/workspaces/{workspaceSlug}/connections/setups",
+			...options,
+		},
+	);
+
+/**
+ * Discard a started setup
+ */
+export const discardStartedSetup = <ThrowOnError extends boolean = false>(
+	options: Options<DiscardStartedSetupData, ThrowOnError>,
+): RequestResult<DiscardStartedSetupResponses, DiscardStartedSetupErrors, ThrowOnError> =>
+	(options.client ?? client).delete<
+		DiscardStartedSetupResponses,
+		DiscardStartedSetupErrors,
 		ThrowOnError
 	>({
 		security: [
@@ -7135,8 +7224,238 @@ export const getOutlineApiKeyStatus = <ThrowOnError extends boolean = false>(
 				type: "http",
 			},
 		],
-		url: "/workspaces/{workspaceSlug}/connections/outline/api-key",
+		url: "/workspaces/{workspaceSlug}/connections/setups/{setupId}",
 		...options,
+	});
+
+/**
+ * Continue a started setup
+ *
+ * Answers with a new page of the provider. Every admin of the workspace can continue the setup. The page that the provider showed before no longer connects anything.
+ */
+export const continueStartedSetup = <ThrowOnError extends boolean = false>(
+	options: Options<ContinueStartedSetupData, ThrowOnError>,
+): RequestResult<ContinueStartedSetupResponses, ContinueStartedSetupErrors, ThrowOnError> =>
+	(options.client ?? client).post<
+		ContinueStartedSetupResponses,
+		ContinueStartedSetupErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/connections/setups/{setupId}/continue",
+		...options,
+	});
+
+/**
+ * List the collections of an Outline connection
+ */
+export const listConnectionCollections = <ThrowOnError extends boolean = false>(
+	options: Options<ListConnectionCollectionsData, ThrowOnError>,
+): RequestResult<
+	ListConnectionCollectionsResponses,
+	ListConnectionCollectionsErrors,
+	ThrowOnError
+> =>
+	(options.client ?? client).get<
+		ListConnectionCollectionsResponses,
+		ListConnectionCollectionsErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/connections/{connectionId}/collections",
+		...options,
+	});
+
+/**
+ * Include collections in what an Outline connection reads
+ */
+export const includeConnectionCollections = <ThrowOnError extends boolean = false>(
+	options: Options<IncludeConnectionCollectionsData, ThrowOnError>,
+): RequestResult<
+	IncludeConnectionCollectionsResponses,
+	IncludeConnectionCollectionsErrors,
+	ThrowOnError
+> =>
+	(options.client ?? client).post<
+		IncludeConnectionCollectionsResponses,
+		IncludeConnectionCollectionsErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/connections/{connectionId}/collections",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
+ * Ask Outline which collections the connection can read and does not include
+ */
+export const listAvailableConnectionCollections = <ThrowOnError extends boolean = false>(
+	options: Options<ListAvailableConnectionCollectionsData, ThrowOnError>,
+): RequestResult<
+	ListAvailableConnectionCollectionsResponses,
+	ListAvailableConnectionCollectionsErrors,
+	ThrowOnError
+> =>
+	(options.client ?? client).get<
+		ListAvailableConnectionCollectionsResponses,
+		ListAvailableConnectionCollectionsErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/connections/{connectionId}/collections/available",
+		...options,
+	});
+
+/**
+ * End a collection and erase its documents in Hephaestus
+ */
+export const endConnectionCollection = <ThrowOnError extends boolean = false>(
+	options: Options<EndConnectionCollectionData, ThrowOnError>,
+): RequestResult<EndConnectionCollectionResponses, EndConnectionCollectionErrors, ThrowOnError> =>
+	(options.client ?? client).delete<
+		EndConnectionCollectionResponses,
+		EndConnectionCollectionErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/connections/{connectionId}/collections/{nativeId}",
+		...options,
+	});
+
+/**
+ * Read one collection of an Outline connection, and what its end removes
+ */
+export const getConnectionCollection = <ThrowOnError extends boolean = false>(
+	options: Options<GetConnectionCollectionData, ThrowOnError>,
+): RequestResult<GetConnectionCollectionResponses, GetConnectionCollectionErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		GetConnectionCollectionResponses,
+		GetConnectionCollectionErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/connections/{connectionId}/collections/{nativeId}",
+		...options,
+	});
+
+/**
+ * Pause or resume a collection. Its documents stay
+ */
+export const updateConnectionCollection = <ThrowOnError extends boolean = false>(
+	options: Options<UpdateConnectionCollectionData, ThrowOnError>,
+): RequestResult<
+	UpdateConnectionCollectionResponses,
+	UpdateConnectionCollectionErrors,
+	ThrowOnError
+> =>
+	(options.client ?? client).patch<
+		UpdateConnectionCollectionResponses,
+		UpdateConnectionCollectionErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/connections/{connectionId}/collections/{nativeId}",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
+ * Read whether people from a connection can join, and how many would
+ */
+export const getConnectionMembers = <ThrowOnError extends boolean = false>(
+	options: Options<GetConnectionMembersData, ThrowOnError>,
+): RequestResult<GetConnectionMembersResponses, GetConnectionMembersErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		GetConnectionMembersResponses,
+		GetConnectionMembersErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/connections/{connectionId}/members",
+		...options,
+	});
+
+/**
+ * Choose whether people from a connection can join
+ *
+ * Turning it on starts a sync, which lets the people join. Turning it off ends the memberships that only this connection gives.
+ */
+export const updateConnectionMembers = <ThrowOnError extends boolean = false>(
+	options: Options<UpdateConnectionMembersData, ThrowOnError>,
+): RequestResult<UpdateConnectionMembersResponses, UpdateConnectionMembersErrors, ThrowOnError> =>
+	(options.client ?? client).patch<
+		UpdateConnectionMembersResponses,
+		UpdateConnectionMembersErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/connections/{connectionId}/members",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
 	});
 
 export const listConnectionProviderResourceCleanups = <ThrowOnError extends boolean = false>(
@@ -7182,6 +7501,164 @@ export const releaseConnectionProviderResourceCleanup = <ThrowOnError extends bo
 			},
 		],
 		url: "/workspaces/{workspaceSlug}/connections/{connectionId}/provider-resource-cleanup/{cleanupId}/release",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
+ * List the repositories of a GitHub connection
+ */
+export const listConnectionRepositories = <ThrowOnError extends boolean = false>(
+	options: Options<ListConnectionRepositoriesData, ThrowOnError>,
+): RequestResult<
+	ListConnectionRepositoriesResponses,
+	ListConnectionRepositoriesErrors,
+	ThrowOnError
+> =>
+	(options.client ?? client).get<
+		ListConnectionRepositoriesResponses,
+		ListConnectionRepositoriesErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/connections/{connectionId}/repositories",
+		...options,
+	});
+
+/**
+ * Include repositories in what a GitHub connection reads
+ */
+export const includeConnectionRepositories = <ThrowOnError extends boolean = false>(
+	options: Options<IncludeConnectionRepositoriesData, ThrowOnError>,
+): RequestResult<
+	IncludeConnectionRepositoriesResponses,
+	IncludeConnectionRepositoriesErrors,
+	ThrowOnError
+> =>
+	(options.client ?? client).post<
+		IncludeConnectionRepositoriesResponses,
+		IncludeConnectionRepositoriesErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/connections/{connectionId}/repositories",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
+ * Ask GitHub for the repository with this full name, if the connection can read it and does not include it
+ */
+export const listAvailableConnectionRepositories = <ThrowOnError extends boolean = false>(
+	options: Options<ListAvailableConnectionRepositoriesData, ThrowOnError>,
+): RequestResult<
+	ListAvailableConnectionRepositoriesResponses,
+	ListAvailableConnectionRepositoriesErrors,
+	ThrowOnError
+> =>
+	(options.client ?? client).get<
+		ListAvailableConnectionRepositoriesResponses,
+		ListAvailableConnectionRepositoriesErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/connections/{connectionId}/repositories/available",
+		...options,
+	});
+
+/**
+ * End a repository and remove its work from Hephaestus
+ */
+export const endConnectionRepository = <ThrowOnError extends boolean = false>(
+	options: Options<EndConnectionRepositoryData, ThrowOnError>,
+): RequestResult<EndConnectionRepositoryResponses, EndConnectionRepositoryErrors, ThrowOnError> =>
+	(options.client ?? client).delete<
+		EndConnectionRepositoryResponses,
+		EndConnectionRepositoryErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/connections/{connectionId}/repositories/{nativeId}",
+		...options,
+	});
+
+/**
+ * Read one repository of a GitHub connection, and what its end removes
+ */
+export const getConnectionRepository = <ThrowOnError extends boolean = false>(
+	options: Options<GetConnectionRepositoryData, ThrowOnError>,
+): RequestResult<GetConnectionRepositoryResponses, GetConnectionRepositoryErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		GetConnectionRepositoryResponses,
+		GetConnectionRepositoryErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/connections/{connectionId}/repositories/{nativeId}",
+		...options,
+	});
+
+/**
+ * Choose this connection to review and write in a repository that several connections read
+ *
+ * A review that started keeps its connection.
+ */
+export const updateConnectionRepository = <ThrowOnError extends boolean = false>(
+	options: Options<UpdateConnectionRepositoryData, ThrowOnError>,
+): RequestResult<
+	UpdateConnectionRepositoryResponses,
+	UpdateConnectionRepositoryErrors,
+	ThrowOnError
+> =>
+	(options.client ?? client).patch<
+		UpdateConnectionRepositoryResponses,
+		UpdateConnectionRepositoryErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/connections/{connectionId}/repositories/{nativeId}",
 		...options,
 		headers: {
 			"Content-Type": "application/json",
@@ -7307,6 +7784,30 @@ export const listConnectionSyncResources = <ThrowOnError extends boolean = false
 			},
 		],
 		url: "/workspaces/{workspaceSlug}/connections/{connectionId}/sync/resources",
+		...options,
+	});
+
+/**
+ * Read the live state of the token of a connection
+ *
+ * Hephaestus asks the provider now. The answer says whether the provider still accepts the stored token and, if the token can read its own description, its name, expiry and last use.
+ */
+export const getConnectionTokenState = <ThrowOnError extends boolean = false>(
+	options: Options<GetConnectionTokenStateData, ThrowOnError>,
+): RequestResult<GetConnectionTokenStateResponses, GetConnectionTokenStateErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		GetConnectionTokenStateResponses,
+		GetConnectionTokenStateErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/connections/{connectionId}/token",
 		...options,
 	});
 
@@ -8969,140 +9470,6 @@ export const getMemberOnboardingLinkOptions = <ThrowOnError extends boolean = fa
 	});
 
 /**
- * List the workspace's mirrored Outline collections with their sync state
- */
-export const listOutlineCollections = <ThrowOnError extends boolean = false>(
-	options: Options<ListOutlineCollectionsData, ThrowOnError>,
-): RequestResult<ListOutlineCollectionsResponses, ListOutlineCollectionsErrors, ThrowOnError> =>
-	(options.client ?? client).get<
-		ListOutlineCollectionsResponses,
-		ListOutlineCollectionsErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/outline/collections",
-		...options,
-	});
-
-/**
- * Register an Outline collection for mirroring (lands ENABLED + PENDING; idempotent on the id)
- */
-export const registerOutlineCollection = <ThrowOnError extends boolean = false>(
-	options: Options<RegisterOutlineCollectionData, ThrowOnError>,
-): RequestResult<
-	RegisterOutlineCollectionResponses,
-	RegisterOutlineCollectionErrors,
-	ThrowOnError
-> =>
-	(options.client ?? client).post<
-		RegisterOutlineCollectionResponses,
-		RegisterOutlineCollectionErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/outline/collections",
-		...options,
-		headers: {
-			"Content-Type": "application/json",
-			...options.headers,
-		},
-	});
-
-/**
- * List the Outline collections available to mirror (live proxy; doubles as connectivity probe)
- *
- * Proxies Outline's collections.list with the stored API key under a bounded interactive page budget. Served with Cache-Control: no-store — the live upstream view must not be cached.
- */
-export const listOutlineCollectionCandidates = <ThrowOnError extends boolean = false>(
-	options: Options<ListOutlineCollectionCandidatesData, ThrowOnError>,
-): RequestResult<
-	ListOutlineCollectionCandidatesResponses,
-	ListOutlineCollectionCandidatesErrors,
-	ThrowOnError
-> =>
-	(options.client ?? client).get<
-		ListOutlineCollectionCandidatesResponses,
-		ListOutlineCollectionCandidatesErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/outline/collections/candidates",
-		...options,
-	});
-
-/**
- * Remove a collection from the mirror and erase its mirrored documents (terminal)
- */
-export const deleteOutlineCollection = <ThrowOnError extends boolean = false>(
-	options: Options<DeleteOutlineCollectionData, ThrowOnError>,
-): RequestResult<DeleteOutlineCollectionResponses, DeleteOutlineCollectionErrors, ThrowOnError> =>
-	(options.client ?? client).delete<
-		DeleteOutlineCollectionResponses,
-		DeleteOutlineCollectionErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/outline/collections/{collectionId}",
-		...options,
-	});
-
-/**
- * Transition a mirrored collection to a target mirror state (pause / resume)
- *
- * Resuming (PAUSED → ENABLED) resets the sync status to PENDING and kicks a targeted sync; requesting the current state is an idempotent no-op.
- */
-export const updateOutlineCollectionState = <ThrowOnError extends boolean = false>(
-	options: Options<UpdateOutlineCollectionStateData, ThrowOnError>,
-): RequestResult<
-	UpdateOutlineCollectionStateResponses,
-	UpdateOutlineCollectionStateErrors,
-	ThrowOnError
-> =>
-	(options.client ?? client).patch<
-		UpdateOutlineCollectionStateResponses,
-		UpdateOutlineCollectionStateErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/outline/collections/{collectionId}",
-		...options,
-		headers: {
-			"Content-Type": "application/json",
-			...options.headers,
-		},
-	});
-
-/**
  * Get workspace admin passkey policy
  */
 export const getWorkspacePasskeyPolicy = <ThrowOnError extends boolean = false>(
@@ -9159,9 +9526,9 @@ export const updateWorkspacePasskeyPolicy = <ThrowOnError extends boolean = fals
 	});
 
 /**
- * List members and accounts that no member linked, by name, with the memberships that you can see
+ * List members and accounts that no member linked, by name
  *
- * Workspace admins also get hidden people, and people who left if they ask for them. An instance admin who is not a member of the workspace gets its members, with no places. Repeat place, tool or unlinked to get the people of any of them. unlinked takes a tool and gives the members who have not linked an account on each of its connected servers; only for workspace admins who are members.
+ * Workspace admins also get hidden people, and people who left if they ask for them. An instance admin who is not a member of the workspace gets its members and the people whom an admin hid, with only the accounts that they linked. Repeat tool or unlinked to get the people of any of them. unlinked takes a tool and gives the members who have not linked an account on each of its connected servers; only for workspace admins who are members.
  */
 export const listPeople = <ThrowOnError extends boolean = false>(
 	options: Options<ListPeopleData, ThrowOnError>,
@@ -9197,7 +9564,7 @@ export const getMyPerson = <ThrowOnError extends boolean = false>(
 	});
 
 /**
- * Read one person and the memberships that you can see
+ * Read one person and their accounts
  */
 export const getPerson = <ThrowOnError extends boolean = false>(
 	options: Options<GetPersonData, ThrowOnError>,
@@ -9335,42 +9702,6 @@ export const resetPersonRole = <ThrowOnError extends boolean = false>(
 			},
 		],
 		url: "/workspaces/{workspaceSlug}/people/{personKey}/membership/role",
-		...options,
-	});
-
-/**
- * List the places that you can see
- */
-export const listPlaces = <ThrowOnError extends boolean = false>(
-	options: Options<ListPlacesData, ThrowOnError>,
-): RequestResult<ListPlacesResponses, ListPlacesErrors, ThrowOnError> =>
-	(options.client ?? client).get<ListPlacesResponses, ListPlacesErrors, ThrowOnError>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/places",
-		...options,
-	});
-
-/**
- * Read one place that you can see
- */
-export const getPlace = <ThrowOnError extends boolean = false>(
-	options: Options<GetPlaceData, ThrowOnError>,
-): RequestResult<GetPlaceResponses, GetPlaceErrors, ThrowOnError> =>
-	(options.client ?? client).get<GetPlaceResponses, GetPlaceErrors, ThrowOnError>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/places/{placeKey}",
 		...options,
 	});
 
@@ -12677,55 +13008,7 @@ export const getWorkspaceSyncProgress = <ThrowOnError extends boolean = false>(
 	});
 
 /**
- * List teams
- *
- * Workspace admins can list all teams. The team list for members omits hidden teams and their subteams. Members see a secret team only when they are in it. A private group is not a secret team. Members see a repository when Hephaestus confirms that every current member can read it on the provider.
- */
-export const getAllTeams = <ThrowOnError extends boolean = false>(
-	options: Options<GetAllTeamsData, ThrowOnError>,
-): RequestResult<GetAllTeamsResponses, GetAllTeamsErrors, ThrowOnError> =>
-	(options.client ?? client).get<GetAllTeamsResponses, GetAllTeamsErrors, ThrowOnError>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/teams",
-		...options,
-	});
-
-/**
- * Update team visibility
- *
- * Show or hide a team in workspace activity
- */
-export const updateTeamVisibility = <ThrowOnError extends boolean = false>(
-	options: Options<UpdateTeamVisibilityData, ThrowOnError>,
-): RequestResult<UpdateTeamVisibilityResponses, UpdateTeamVisibilityErrors, ThrowOnError> =>
-	(options.client ?? client).patch<
-		UpdateTeamVisibilityResponses,
-		UpdateTeamVisibilityErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/teams/{id}/visibility",
-		...options,
-		headers: {
-			"Content-Type": "application/json",
-			...options.headers,
-		},
-	});
-
-/**
- * List the tools that you can see, with each tool's words for places, roles and activities
+ * List the tools that you can see, with each tool's words for its structure, roles and activities
  *
  * An instance admin who is not a member of the workspace gets every tool that Hephaestus knows, and not which of them the workspace uses.
  */
@@ -12763,24 +13046,6 @@ export const getUsersWithTeams = <ThrowOnError extends boolean = false>(
 			...options,
 		},
 	);
-
-/**
- * List work kinds, their terms and the events and copies each source supports
- */
-export const getWorkOptions = <ThrowOnError extends boolean = false>(
-	options: Options<GetWorkOptionsData, ThrowOnError>,
-): RequestResult<GetWorkOptionsResponses, GetWorkOptionsErrors, ThrowOnError> =>
-	(options.client ?? client).get<GetWorkOptionsResponses, GetWorkOptionsErrors, ThrowOnError>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/work-options",
-		...options,
-	});
 
 /**
  * List work by its latest activity in the selected range
@@ -12861,6 +13126,298 @@ export const getWorkDurations = <ThrowOnError extends boolean = false>(
 	});
 
 /**
+ * List where people are on GitHub, one entry for each of their accounts
+ *
+ * Takes 1 to 50 keys of people, and me for yourself. Somebody whom you cannot see, or who has no account on GitHub, has no entry.
+ */
+export const listGitHubMemberships = <ThrowOnError extends boolean = false>(
+	options: Options<ListGitHubMembershipsData, ThrowOnError>,
+): RequestResult<ListGitHubMembershipsResponses, ListGitHubMembershipsErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		ListGitHubMembershipsResponses,
+		ListGitHubMembershipsErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/work/github/memberships",
+		...options,
+	});
+
+/**
+ * List the organizations that you can see
+ */
+export const listGitHubOrganizations = <ThrowOnError extends boolean = false>(
+	options: Options<ListGitHubOrganizationsData, ThrowOnError>,
+): RequestResult<ListGitHubOrganizationsResponses, ListGitHubOrganizationsErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		ListGitHubOrganizationsResponses,
+		ListGitHubOrganizationsErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/work/github/organizations",
+		...options,
+	});
+
+/**
+ * List the people in an organization, by name
+ *
+ * Refused with 403 if you see the organization but not who is in it.
+ */
+export const listGitHubOrganizationMembers = <ThrowOnError extends boolean = false>(
+	options: Options<ListGitHubOrganizationMembersData, ThrowOnError>,
+): RequestResult<
+	ListGitHubOrganizationMembersResponses,
+	ListGitHubOrganizationMembersErrors,
+	ThrowOnError
+> =>
+	(options.client ?? client).get<
+		ListGitHubOrganizationMembersResponses,
+		ListGitHubOrganizationMembersErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/work/github/organizations/{id}/members",
+		...options,
+	});
+
+/**
+ * List the repositories that you can open
+ */
+export const listGitHubRepositories = <ThrowOnError extends boolean = false>(
+	options: Options<ListGitHubRepositoriesData, ThrowOnError>,
+): RequestResult<ListGitHubRepositoriesResponses, ListGitHubRepositoriesErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		ListGitHubRepositoriesResponses,
+		ListGitHubRepositoriesErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/work/github/repositories",
+		...options,
+	});
+
+/**
+ * List the teams that you can see
+ */
+export const listGitHubTeams = <ThrowOnError extends boolean = false>(
+	options: Options<ListGitHubTeamsData, ThrowOnError>,
+): RequestResult<ListGitHubTeamsResponses, ListGitHubTeamsErrors, ThrowOnError> =>
+	(options.client ?? client).get<ListGitHubTeamsResponses, ListGitHubTeamsErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/work/github/teams",
+		...options,
+	});
+
+/**
+ * Hide a team from the members, or show it again
+ *
+ * It is hidden here only, not on the tool. Admins still see it.
+ */
+export const updateGitHubTeam = <ThrowOnError extends boolean = false>(
+	options: Options<UpdateGitHubTeamData, ThrowOnError>,
+): RequestResult<UpdateGitHubTeamResponses, UpdateGitHubTeamErrors, ThrowOnError> =>
+	(options.client ?? client).patch<UpdateGitHubTeamResponses, UpdateGitHubTeamErrors, ThrowOnError>(
+		{
+			security: [
+				{
+					key: "bearerAuth",
+					scheme: "bearer",
+					type: "http",
+				},
+			],
+			url: "/workspaces/{workspaceSlug}/work/github/teams/{id}",
+			...options,
+			headers: {
+				"Content-Type": "application/json",
+				...options.headers,
+			},
+		},
+	);
+
+/**
+ * List the people in a team, by name
+ *
+ * Refused with 403 if you see the team but not who is in it.
+ */
+export const listGitHubTeamMembers = <ThrowOnError extends boolean = false>(
+	options: Options<ListGitHubTeamMembersData, ThrowOnError>,
+): RequestResult<ListGitHubTeamMembersResponses, ListGitHubTeamMembersErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		ListGitHubTeamMembersResponses,
+		ListGitHubTeamMembersErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/work/github/teams/{id}/members",
+		...options,
+	});
+
+/**
+ * List the groups and subgroups that you can see
+ */
+export const listWorkspaceGitLabGroups = <ThrowOnError extends boolean = false>(
+	options: Options<ListWorkspaceGitLabGroupsData, ThrowOnError>,
+): RequestResult<
+	ListWorkspaceGitLabGroupsResponses,
+	ListWorkspaceGitLabGroupsErrors,
+	ThrowOnError
+> =>
+	(options.client ?? client).get<
+		ListWorkspaceGitLabGroupsResponses,
+		ListWorkspaceGitLabGroupsErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/work/gitlab/groups",
+		...options,
+	});
+
+/**
+ * Hide a group from the members, or show it again
+ *
+ * It is hidden here only, not on the tool. Admins still see it.
+ */
+export const updateGitLabGroup = <ThrowOnError extends boolean = false>(
+	options: Options<UpdateGitLabGroupData, ThrowOnError>,
+): RequestResult<UpdateGitLabGroupResponses, UpdateGitLabGroupErrors, ThrowOnError> =>
+	(options.client ?? client).patch<
+		UpdateGitLabGroupResponses,
+		UpdateGitLabGroupErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/work/gitlab/groups/{id}",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
+ * List the people in a group, by name
+ *
+ * Refused with 403 if you see the group but not who is in it.
+ */
+export const listGitLabGroupMembers = <ThrowOnError extends boolean = false>(
+	options: Options<ListGitLabGroupMembersData, ThrowOnError>,
+): RequestResult<ListGitLabGroupMembersResponses, ListGitLabGroupMembersErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		ListGitLabGroupMembersResponses,
+		ListGitLabGroupMembersErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/work/gitlab/groups/{id}/members",
+		...options,
+	});
+
+/**
+ * List where people are on GitLab, one entry for each of their accounts
+ *
+ * Takes 1 to 50 keys of people, and me for yourself. Somebody whom you cannot see, or who has no account on GitLab, has no entry.
+ */
+export const listGitLabMemberships = <ThrowOnError extends boolean = false>(
+	options: Options<ListGitLabMembershipsData, ThrowOnError>,
+): RequestResult<ListGitLabMembershipsResponses, ListGitLabMembershipsErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		ListGitLabMembershipsResponses,
+		ListGitLabMembershipsErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/work/gitlab/memberships",
+		...options,
+	});
+
+/**
+ * List the projects that you can open
+ */
+export const listWorkspaceGitLabProjects = <ThrowOnError extends boolean = false>(
+	options: Options<ListWorkspaceGitLabProjectsData, ThrowOnError>,
+): RequestResult<
+	ListWorkspaceGitLabProjectsResponses,
+	ListWorkspaceGitLabProjectsErrors,
+	ThrowOnError
+> =>
+	(options.client ?? client).get<
+		ListWorkspaceGitLabProjectsResponses,
+		ListWorkspaceGitLabProjectsErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/work/gitlab/projects",
+		...options,
+	});
+
+/**
  * List the work that a query selects and that you can open in its tool
  *
  * It needs a tool, a type, a status or a person. Work that two connections import is one item. Without `of=activity`, a list without a type holds pull requests, merge requests and issues, and threads, documents and boards take only their type.
@@ -12899,6 +13456,76 @@ export const getWorkItem = <ThrowOnError extends boolean = false>(
 	});
 
 /**
+ * List the Outline collections with a document that you may open, by name
+ */
+export const listOutlineReadableCollections = <ThrowOnError extends boolean = false>(
+	options: Options<ListOutlineReadableCollectionsData, ThrowOnError>,
+): RequestResult<
+	ListOutlineReadableCollectionsResponses,
+	ListOutlineReadableCollectionsErrors,
+	ThrowOnError
+> =>
+	(options.client ?? client).get<
+		ListOutlineReadableCollectionsResponses,
+		ListOutlineReadableCollectionsErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/work/outline/collections",
+		...options,
+	});
+
+/**
+ * List the Outline documents that you may open, last edited first
+ */
+export const listOutlineDocuments = <ThrowOnError extends boolean = false>(
+	options: Options<ListOutlineDocumentsData, ThrowOnError>,
+): RequestResult<ListOutlineDocumentsResponses, ListOutlineDocumentsErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		ListOutlineDocumentsResponses,
+		ListOutlineDocumentsErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/work/outline/documents",
+		...options,
+	});
+
+/**
+ * Read one Outline document with its comments, revisions and related work
+ */
+export const getOutlineDocument = <ThrowOnError extends boolean = false>(
+	options: Options<GetOutlineDocumentData, ThrowOnError>,
+): RequestResult<GetOutlineDocumentResponses, GetOutlineDocumentErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		GetOutlineDocumentResponses,
+		GetOutlineDocumentErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/work/outline/documents/{itemId}",
+		...options,
+	});
+
+/**
  * Compare two readable revisions of the same Outline document
  */
 export const getOutlineComparison = <ThrowOnError extends boolean = false>(
@@ -12916,7 +13543,29 @@ export const getOutlineComparison = <ThrowOnError extends boolean = false>(
 				type: "http",
 			},
 		],
-		url: "/workspaces/{workspaceSlug}/work/outline/{itemId}/comparison",
+		url: "/workspaces/{workspaceSlug}/work/outline/documents/{itemId}/comparison",
+		...options,
+	});
+
+/**
+ * Count the Outline documents that you may open by collection and day, with the same filter as the list
+ */
+export const getOutlineInsights = <ThrowOnError extends boolean = false>(
+	options: Options<GetOutlineInsightsData, ThrowOnError>,
+): RequestResult<GetOutlineInsightsResponses, GetOutlineInsightsErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		GetOutlineInsightsResponses,
+		GetOutlineInsightsErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/work/outline/insights",
 		...options,
 	});
 

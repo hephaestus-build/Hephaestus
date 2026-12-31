@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.integrations.gitlab.repository;
 
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
+import static de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore.OWNED_BY_PERSON;
 
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabSyncConstants;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.graphql.GitLabProjectResponse;
@@ -8,7 +9,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore.Observation;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore.Result;
-import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadersProvider.ReadersRead;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryReaders.ReadersRead;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeParseException;
@@ -86,6 +87,11 @@ public class GitLabProjectProcessor {
                 project.fullPath(), Objects.requireNonNullElse(project.name(), project.fullPath()), project.webUrl());
         patch.put("description", project.description());
         patch.put("organization_id", organizationId);
+        if (project.group() != null) {
+            patch.put(OWNED_BY_PERSON, false);
+        } else if (organizationId == null) {
+            patch.put(OWNED_BY_PERSON, true);
+        }
         patch.put("is_archived", Boolean.TRUE.equals(project.archived()));
         patch.put("is_disabled", false);
         var branch = project.repository() == null ? null : project.repository().rootRef();
@@ -93,10 +99,7 @@ public class GitLabProjectProcessor {
         var created = parseTimestamp(project.createdAt());
         if (created != null) patch.put("created_at", created.toString());
         var latest = parseTimestamp(project.lastActivityAt());
-        if (latest != null) {
-            patch.put("pushed_at", latest.toString());
-            patch.put("updated_at", latest.toString());
-        }
+        if (latest != null) patch.put("updated_at", latest.toString());
         return store.observe(read, Observation.read(read, visibility, patch));
     }
 

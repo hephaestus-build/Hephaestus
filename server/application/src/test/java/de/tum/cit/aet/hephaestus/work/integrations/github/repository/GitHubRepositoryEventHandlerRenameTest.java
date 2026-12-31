@@ -20,7 +20,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryO
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.dto.GitHubRepositoryEventDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.dto.GitHubRepositoryRefDTO;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService;
-import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
+import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider;
 import java.time.Instant;
 import java.util.Map;
 import java.util.Optional;

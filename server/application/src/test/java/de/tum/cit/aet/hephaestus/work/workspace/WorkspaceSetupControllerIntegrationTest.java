@@ -174,7 +174,6 @@ class WorkspaceSetupControllerIntegrationTest extends AbstractWorkspaceIntegrati
         repository.setName("example");
         repository.setNameWithOwner(workspace.getAccountLogin() + "/example");
         repository.setHtmlUrl(provider.getServerUrl() + "/" + repository.getNameWithOwner());
-        repository.setPushedAt(now);
         repository.setCreatedAt(now);
         repository.setUpdatedAt(now);
         repository.setVisibility(Repository.Visibility.PUBLIC);
@@ -255,13 +254,13 @@ class WorkspaceSetupControllerIntegrationTest extends AbstractWorkspaceIntegrati
                 IntegrationKind.OUTLINE,
                 new OutlineConfig("https://docs.example.test", "hidden-docs")));
         client.get()
-                .uri("/workspaces/{slug}/work-options", workspace.getWorkspaceSlug())
+                .uri("/workspaces/{slug}/tools", workspace.getWorkspaceSlug())
                 .headers(headers -> headers.setBearerAuth(READER))
                 .exchange()
                 .expectStatus()
                 .isOk()
                 .expectBody()
-                .jsonPath("$.kinds")
+                .jsonPath("$")
                 .isEmpty();
 
         readSetup(workspace)
@@ -292,7 +291,7 @@ class WorkspaceSetupControllerIntegrationTest extends AbstractWorkspaceIntegrati
     }
 
     private List<Integer> statuses(Workspace workspace, String token) {
-        return Stream.of("/onboarding/me", "/setup", "/work-options")
+        return Stream.of("/onboarding/me", "/setup", "/tools")
                 .map(path -> client.get()
                         .uri("/workspaces/{slug}" + path, workspace.getWorkspaceSlug())
                         .headers(headers -> headers.setBearerAuth(token))

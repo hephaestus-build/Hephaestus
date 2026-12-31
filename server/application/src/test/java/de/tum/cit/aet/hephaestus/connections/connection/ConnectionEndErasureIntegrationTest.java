@@ -387,7 +387,6 @@ class ConnectionEndErasureIntegrationTest extends BaseIntegrationTest {
         project.setHtmlUrl(GITLAB + "/group/project");
         project.setVisibility(Repository.Visibility.PRIVATE);
         project.setDefaultBranch("main");
-        project.setPushedAt(Instant.now());
         project.setCreatedAt(Instant.now());
         project.setUpdatedAt(Instant.now());
         project.setProviderId(Objects.requireNonNull(provider.getId()));

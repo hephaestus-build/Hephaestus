@@ -24,6 +24,7 @@ import java.time.Instant;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.stream.LongStream;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -31,6 +32,8 @@ import lombok.Setter;
 import lombok.ToString;
 import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.DynamicUpdate;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
@@ -81,26 +84,6 @@ public class Workspace {
     @Column(name = "display_name", nullable = false, length = 120)
     @NotBlank(message = "Display name is required")
     private String displayName;
-
-    /**
-     * The three stored choices of the public activity page. The page is removed, so nothing reads or changes them, and
-     * no migration drops them.
-     */
-    @Column(name = "public_activity_enabled", nullable = false)
-    @Setter(AccessLevel.NONE)
-    @NotNull(message = "Public activity setting is required")
-    @ColumnDefault("false")
-    private Boolean publicActivityEnabled = false;
-
-    @Column(name = "public_activity_search_engines", nullable = false)
-    @Setter(AccessLevel.NONE)
-    @ColumnDefault("false")
-    private boolean publicActivitySearchEngines;
-
-    @Column(name = "public_activity_contributors_without_account", nullable = false)
-    @Setter(AccessLevel.NONE)
-    @ColumnDefault("false")
-    private boolean publicActivityContributorsWithoutAccount;
 
     /**
      * Current lifecycle state of the workspace.
@@ -186,9 +169,53 @@ public class Workspace {
     @Column(name = "account_type", length = 10)
     private @Nullable AccountType accountType;
 
-    /** The sole source of automatic membership. Connections verifies the grant before each roster change. */
+    /**
+     * The connection whose provider roles also give ADMIN here. Whether it lets people join is in
+     * {@link #memberConnectionIds}, as for every other connection.
+     */
     @Column(name = "membership_connection_id")
     private @Nullable Long membershipConnectionId;
+
+    /**
+     * The connections whose people can join. A connection that ended keeps its entry, so a reconnect lets the same
+     * people join again. Connections verifies the grant before each roster change.
+     */
+    @JdbcTypeCode(SqlTypes.ARRAY)
+    @ColumnDefault("'{}'::bigint[]")
+    @Column(name = "member_connection_ids", nullable = false)
+    @Setter(AccessLevel.NONE)
+    private long[] memberConnectionIds = new long[0];
+
+    public boolean membersJoinFrom(long connectionId) {
+        return LongStream.of(memberConnectionIds).anyMatch(id -> id == connectionId);
+    }
+
+    public void letMembersJoinFrom(long connectionId, boolean join) {
+        var others = LongStream.of(memberConnectionIds).filter(id -> id != connectionId);
+        memberConnectionIds = (join ? LongStream.concat(others, LongStream.of(connectionId)) : others)
+                .sorted()
+                .toArray();
+    }
+
+    /**
+     * Whether a complete reading of the connection that sets roles ends every membership that it does not list and that
+     * nothing else holds. A person whom an admin brings back then stays only while the provider lists them.
+     */
+    boolean followsRoster() {
+        return membershipConnectionId != null && membersJoinFrom(membershipConnectionId);
+    }
+
+    /** The connection that now has the same account takes the place of the earlier one. */
+    void replaceMemberConnection(long earlier, long now) {
+        if (!membersJoinFrom(earlier)) return;
+        letMembersJoinFrom(earlier, false);
+        letMembersJoinFrom(now, true);
+    }
+
+    void forgetMemberConnections() {
+        membershipConnectionId = null;
+        memberConnectionIds = new long[0];
+    }
 
     // Audit Timestamps
 

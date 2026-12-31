@@ -2,9 +2,9 @@ package de.tum.cit.aet.hephaestus.work.conformance;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.Capability;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.connections.connection.IntegrationCatalog;
+import de.tum.cit.aet.hephaestus.connections.integrations.WebhookSignatureVerifier;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.work.registry.IntegrationManifestRegistry;
 import java.util.ArrayList;
@@ -23,6 +23,9 @@ class RegisteredRolesIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private IntegrationCatalog tools;
+
+    @Autowired
+    private List<WebhookSignatureVerifier> verifiers;
 
     @Test
     void shouldCoverEachRegisteredRole() throws ReflectiveOperationException {
@@ -47,6 +50,9 @@ class RegisteredRolesIntegrationTest extends BaseIntegrationTest {
                 .containsExactlyInAnyOrderElementsOf(registry.registeredKinds().stream()
                         .filter(kind -> kind.family() != IntegrationFamily.SUBMISSION)
                         .toList());
+        for (var tool : tools.connectableKinds()) {
+            registry.registeredKinds().stream().filter(tool::equals).forEach(tool::requireSameDeclaration);
+        }
         for (var kind : registry.registeredKinds()) {
             var registered = registry.manifestFor(kind).orElseThrow();
             var matches = suites.stream()
@@ -56,35 +62,29 @@ class RegisteredRolesIntegrationTest extends BaseIntegrationTest {
             assertThat(matches).as("manifest contract for %s", kind).hasSize(1);
             var suite = matches.getFirst();
             var manifest = suite.manifest();
-            for (var role : manifest.capabilities().declared()) {
-                switch (role) {
-                    case WEBHOOK_INGEST -> {
-                        assertThat(suite).as("events for %s", kind).isInstanceOf(EventIntakeContract.class);
-                        assertThat(deliveries)
-                                .filteredOn(test -> test.kind().equals(kind))
-                                .as("inbound delivery contract for %s", kind)
-                                .hasSize(1);
-                        // An adapter that receives events keeps copies, so it must also know when to remove one.
-                        assertThat(listings)
-                                .filteredOn(test -> test.kind().equals(kind))
-                                .as("listing contract for %s", kind)
-                                .hasSize(1);
-                    }
-                    case FEEDBACK_DELIVERY ->
-                        assertThat(suite).as("delivery for %s", kind).isInstanceOf(ScmManifestContractTest.class);
-                    case INLINE_FEEDBACK ->
-                        assertThat(inline)
-                                .filteredOn(test -> test.kind().equals(kind))
-                                .as("inline publication contract for %s", kind)
-                                .hasSize(1);
-                    // The adapter's own tests prove these. DeclaredCapabilitiesTest matches them to their
-                    // implementation.
-                    case TOKEN_REFRESH, MESSAGING -> {}
-                }
+            if (verifiers.stream().anyMatch(verifier -> verifier.kind().equals(kind))) {
+                assertThat(suite).as("events for %s", kind).isInstanceOf(EventIntakeContract.class);
+                assertThat(deliveries)
+                        .filteredOn(test -> test.kind().equals(kind))
+                        .as("inbound delivery contract for %s", kind)
+                        .hasSize(1);
+                // An adapter that receives events keeps copies, so it must also know when to remove one.
+                assertThat(listings)
+                        .filteredOn(test -> test.kind().equals(kind))
+                        .as("listing contract for %s", kind)
+                        .hasSize(1);
+            }
+            boolean delivers = !manifest.reviewContribution().delivers().isEmpty();
+            if (delivers) {
+                assertThat(suite).as("delivery for %s", kind).isInstanceOf(ScmManifestContractTest.class);
+                assertThat(inline)
+                        .filteredOn(test -> test.kind().equals(kind))
+                        .as("inline publication contract for %s", kind)
+                        .hasSize(1);
             }
             if (!manifest.reviewContribution().observes().isEmpty()) {
                 assertThat(suite).as("item reads for %s", kind).isInstanceOf(ItemReadContractTest.class);
-                if (!manifest.capabilities().declared().contains(Capability.FEEDBACK_DELIVERY)) {
+                if (!delivers) {
                     assertThat(suite).as("read-only source %s", kind).isInstanceOf(ReadOnlyManifestContractTest.class);
                 }
             }

@@ -25,6 +25,9 @@ import type {
 	ReviewContext,
 	ReviewRequestOutcome,
 	SetMemberHiddenRequest,
+	Tool,
+	WorkCounts,
+	WorkDurations,
 	WorkItem,
 	WorkspaceMembership,
 } from "@/api/types.gen";
@@ -394,9 +397,6 @@ async function openWorkOfGitHub(router: TestRouter) {
 	});
 }
 
-/** The reads of a list level: only it asks for twenty rows. */
-const listReadsOf = (reads: URL[]) => reads.filter((url) => url.searchParams.get("size") === "20");
-
 /**
  * Three connections of one code tool, the people and the work of each, and the workspace after
  * the first left. The second and the third must not stand in for the first.
@@ -450,56 +450,37 @@ function threeConnectionsOfWhichOneLeaves() {
 			],
 		},
 	}));
-	// A request for the reader's review in each connection.
-	const own = sites.map((source, index) => ({
-		source,
-		current: personDetail,
-		openWork: {
-			...openWork,
-			reviewRequests: {
-				content: [
-					{
-						id: 80 + index,
-						type: "PULL_REQUEST",
-						reference: exampleWireReference({
-							provider: "GITHUB",
-							kind: "scm.pull_request",
-							id: String(80 + index),
-							sourceKey: source.origin.sourceKey,
-							title: `Pull request ${80 + index}`,
-							nativeLabel: `#${80 + index}`,
-							url: `https://github.com/acme/app/pull/${80 + index}`,
-							state: { code: "OPEN", name: "Open" },
-						}),
-						state: "OPEN",
-						isDraft: false,
-					},
-				],
-				hasMore: false,
-			},
-		},
-	}));
-	const work = sites.map((source, index) => {
-		const item = workItem(70 + index);
-		assert(item.work);
+	const rows = sites.map((source, index) => {
+		const { id, work } = workItem(70 + index);
+		assert(work);
 		return {
-			...item,
-			work: {
-				...item.work,
-				reference: { ...item.work.reference, origin: source.origin },
-			},
+			id,
+			type: "github.pull_request",
+			reference: { ...work.reference, origin: source.origin },
+			status: "merged",
+			people: [],
+			lastEventAt: "2026-09-27T09:00:00Z",
 		};
 	});
 	return {
 		keys,
-		left: "Zed",
-		stay: ["Yan", "Xia"],
 		groups,
-		own,
-		work,
+		rows,
 		all: workspaceListItem("acme", { activitySources: sites }),
 		without: workspaceListItem("acme", { activitySources: sites.slice(1) }),
 	};
+}
+
+/** Answers what waits for the reader: the reviews that are asked of them, and their own work. */
+function serveAttention(
+	{ reviews = [], returned = [] }: { reviews?: unknown[]; returned?: unknown[] },
+	record?: (request: Request) => void,
+) {
+	return http.get("*/workspaces/acme/work/items", ({ request }) => {
+		record?.(request);
+		const role = new URL(request.url).searchParams.get("role");
+		return HttpResponse.json({ content: role === "reviewer" ? reviews : returned });
+	});
 }
 
 /** The table of the counts, as it stands now: a new answer draws it again. */
@@ -607,16 +588,34 @@ describe("Your activity", () => {
 		);
 		const activity = await screen.findByRole("table", { name: "Activity" });
 		within(activity).getByText("17");
-		// The period and the last year, both of the reader alone.
-		await waitFor(() => expect(readsOf("/work/activity/summary")).toHaveLength(2));
 		expect(
 			readsOf("/work/activity/summary").map((read) => read.searchParams.get("own")),
-		).toStrictEqual(["true", "true"]);
+		).toStrictEqual(["true"]);
 		// No tool with code is the reader's: no table of open work, no tabs and no account prompt.
 		expect(screen.queryByRole("table", { name: "Work" })).toBeNull();
 		expect(screen.queryByRole("tab")).toBeNull();
 		expect(screen.queryByText("No connected account")).toBeNull();
 		expect(readsOf("/activity/me/open-work")).toHaveLength(0);
+	});
+
+	it("draws the last year of your own work", async () => {
+		serveGitHubRequests();
+		server.use(
+			http.get("*/workspaces/acme/work/counts", ({ request }) => {
+				record(request);
+				return HttpResponse.json(yearCountsOf(request));
+			}),
+		);
+		const user = userEvent.setup();
+		renderRouteAtWithRouter("/w/acme/work?view=yours");
+		await user.click(
+			await screen.findByRole("button", { name: "Show weeks as table" }, ROUTE_RENDER_WAIT),
+		);
+		screen.getByRole("table", { name: "Pull requests by week" });
+		expect(yearReadsOf(readsOf("/work/counts"))).toStrictEqual([
+			{ of: "activity", type: ["github.pull_request"], person: ["me"], by: "type" },
+			{ of: "activity", type: ["github.pull_request"], person: ["me"], by: "day" },
+		]);
 	});
 
 	it("drops what a tool counted for you when it left the workspace, and keeps the other tool", async () => {
@@ -651,28 +650,31 @@ describe("Your activity", () => {
 		expect(activityTable().getAllByText(stays.name).length).toBeGreaterThan(0);
 	});
 
-	it("drops your open work of a connection that left the workspace, and keeps that of the other connections", async () => {
-		const { keys, own, all, without } = threeConnectionsOfWhichOneLeaves();
+	it("reads what waits for you again when a connection left the workspace, and drops its work", async () => {
+		const { keys, rows, all, without } = threeConnectionsOfWhichOneLeaves();
+		const waiting = rows.map((row) => ({ ...row, status: "review" }));
 		server.use(
 			http.get("*/workspaces", () => HttpResponse.json([all])),
 			http.get("*/workspaces/acme", () =>
 				HttpResponse.json({ ...all, hasScmIdentity: true, ownActivitySources: keys }),
 			),
-			http.get("*/workspaces/acme/activity/me/by-source", () => HttpResponse.json(own)),
+			http.get("*/workspaces/acme/activity/me/by-source", () => HttpResponse.json([])),
+			serveAttention({ reviews: waiting }),
 		);
 		const { queryClient } = renderRouteAtWithRouter("/w/acme/work?view=yours");
-		await screen.findByRole("region", { name: "Needs your attention" }, ROUTE_RENDER_WAIT);
-		await screen.findAllByText("Pull request 80");
-		expect(screen.getAllByText("Pull request 81").length).toBeGreaterThan(0);
+		await screen.findByText("Pull request 70", undefined, ROUTE_RENDER_WAIT);
+		screen.getByText("Pull request 71");
 
-		// The address stays, so the read by connection keeps its answer, which still holds the first.
-		server.use(http.get("*/workspaces", () => HttpResponse.json([without])));
+		server.use(
+			http.get("*/workspaces", () => HttpResponse.json([without])),
+			serveAttention({ reviews: waiting.slice(1) }),
+		);
 		await act(async () => {
 			await queryClient.invalidateQueries({ queryKey: listWorkspacesQueryKey() });
 		});
-		await waitFor(() => expect(screen.queryAllByText("Pull request 80")).toHaveLength(0));
-		expect(screen.getAllByText("Pull request 81").length).toBeGreaterThan(0);
-		expect(screen.getAllByText("Pull request 82").length).toBeGreaterThan(0);
+		await waitFor(() => expect(screen.queryByText("Pull request 70")).toBeNull());
+		await screen.findByText("Pull request 71");
+		screen.getByText("Pull request 72");
 	});
 
 	it("starts with the card of your code tool: your requests merged, then opened, your reviews and your issues closed", async () => {
@@ -714,7 +716,7 @@ describe("Your activity", () => {
 		);
 	});
 
-	it("reads your work of a tool with two connections from both together", async () => {
+	it("asks for your work of a tool in the days of the page, whatever its connections are", async () => {
 		const { keys, all } = threeConnectionsOfWhichOneLeaves();
 		server.use(
 			http.get("*/workspaces", () => HttpResponse.json([all])),
@@ -722,17 +724,22 @@ describe("Your activity", () => {
 				HttpResponse.json({ ...all, hasScmIdentity: true, ownActivitySources: keys }),
 			),
 			http.get("*/workspaces/acme/activity/me/by-source", () => HttpResponse.json([])),
+			http.get("*/workspaces/acme/work/items", ({ request }) => {
+				record(request);
+				return HttpResponse.json({ content: [] });
+			}),
 		);
-		const { router } = renderRouteAtWithRouter("/w/acme/work?view=yours");
+		const { router } = renderRouteAtWithRouter(
+			"/w/acme/work?view=yours&from=2026-09-01&to=2026-09-30",
+		);
 		await screen.findByRole("main", undefined, ROUTE_RENDER_WAIT);
 		await openWorkOfGitHub(router);
-		await waitFor(() =>
-			expect(listReadsOf(readsOf("/activity/me/work")).length).toBeGreaterThan(0),
-		);
-		// Without the selector of all sources the server reads the first connection only.
+		await within(await screen.findByRole("dialog")).findByText("No work in this period");
 		expect(
-			listReadsOf(readsOf("/activity/me/work")).map((url) => url.searchParams.getAll("repo")),
-		).toStrictEqual([["source:*"]]);
+			readsOf("/work/items")
+				.map((url) => url.searchParams.toString())
+				.filter((query) => !query.includes("role=")),
+		).toStrictEqual(["tool=github&person=me&of=activity&from=2026-09-01&to=2026-10-01&size=20"]);
 	});
 
 	it("copies a fresh page for the selected tool without a code account", async () => {
@@ -1825,9 +1832,40 @@ describe("Your activity", () => {
 			}
 		});
 
-		it("starts with what waits for you, then your open work by type", async () => {
-			serveReviewRequests();
-			renderRouteAtWithRouter("/w/acme/work?view=yours");
+		it("starts with what waits for you, then your work of the period by type", async () => {
+			const { rows } = threeConnectionsOfWhichOneLeaves();
+			const [asked, returned] = rows;
+			const items: string[] = [];
+			const counted: string[] = [];
+			server.use(
+				serveAttention(
+					{
+						reviews: [{ ...asked, status: "review" }],
+						returned: [{ ...returned, status: "failed" }],
+					},
+					(request) => {
+						items.push(new URL(request.url).searchParams.toString());
+					},
+				),
+				http.get("*/workspaces/acme/work/counts", ({ request }) => {
+					counted.push(new URL(request.url).searchParams.toString());
+					return HttpResponse.json({
+						asOf: "2026-09-30T12:00:00Z",
+						groups: [
+							{
+								by: { type: "github.pull_request" },
+								query: "of=activity&type=github.pull_request",
+								count: 4,
+								latest: [],
+							},
+						],
+						moreGroups: false,
+						incomplete: [],
+					} satisfies Wire<WorkCounts>);
+				}),
+			);
+			// The table had a group "by place". An address that still names it shows the first group.
+			renderRouteAtWithRouter("/w/acme/work?view=yours&by=place&from=2026-09-01&to=2026-09-30");
 			const waiting = within(
 				await screen.findByRole("region", { name: "Needs your attention" }, ROUTE_RENDER_WAIT),
 			);
@@ -1835,13 +1873,17 @@ describe("Your activity", () => {
 			// The row is its tool's own row, and says why it waits in the words of its tool.
 			expect(waiting.queryByRole("table")).toBeNull();
 			await expect(waiting.findAllByText("Review requested")).resolves.toHaveLength(1);
-			expect(waiting.getAllByText("Pull request 45").length).toBeGreaterThan(0);
-			// The table holds the rest, by type.
-			const table = within(screen.getByRole("table", { name: "Work" }));
+			waiting.getByText("Pull request 71");
+			const table = within(await screen.findByRole("table", { name: "Work" }));
 			table.getByRole("button", { name: "Pull requests" });
-			table.getByRole("button", { name: "Issues" });
-			expect(table.queryByRole("button", { name: "Needs your attention" })).toBeNull();
-			expect(table.queryByRole("columnheader", { name: "Working on" })).toBeNull();
+			table.getByRole("columnheader", { name: "Type" });
+			expect(items).toStrictEqual([
+				"person=me&role=reviewer&status=review&size=10",
+				"person=me&role=author&status=changes&status=failed&size=10",
+			]);
+			expect(counted.filter((query) => query.includes("by=type"))).toStrictEqual([
+				"person=me&of=activity&from=2026-09-01&to=2026-10-01&by=type",
+			]);
 		});
 
 		it("offers no review of someone else's pull request that asks for your review", async () => {
@@ -2151,13 +2193,145 @@ function listSources(keys: string[]) {
 	);
 }
 
-/** The counts of the page's period, while the read of the last year fails. */
-const serveCountsWithoutYear = (summary: object) =>
-	http.get("*/workspaces/acme/work/activity/summary", ({ request }) =>
-		new URL(request.url).searchParams.get("range") === "1y"
-			? HttpResponse.json({ status: 503 }, { status: 503 })
-			: HttpResponse.json(summary),
-	);
+const NO_COUNT = {
+	asOf: "2026-12-30T10:00:00Z",
+	groups: [],
+	incomplete: [],
+	moreGroups: false,
+} satisfies Wire<WorkCounts>;
+
+/** GitHub as the read of the tools gives it: its pull requests, with its order and its words of their statuses. */
+const GITHUB_TOOL = {
+	key: "GITHUB",
+	name: "GitHub",
+	activities: [],
+	placeKinds: [],
+	types: [
+		{
+			key: "github.pull_request",
+			kind: "scm.pull_request",
+			name: { one: "pull request", many: "pull requests" },
+			part: { one: "file", many: "files" },
+			group: "code",
+			events: [],
+			onWork: [],
+			peopleRoles: [],
+			roles: [],
+			statuses: [
+				{ code: "review", label: "Review requested", open: true, waitsFor: "REVIEWER" },
+				{ code: "open", label: "No review requested", open: true },
+				{ code: "changes", label: "Changes requested", open: true, waitsFor: "AUTHOR" },
+				{ code: "merge", label: "Ready to merge", open: true, waitsFor: "AUTHOR" },
+				{ code: "failed", label: "Checks failing", open: true, waitsFor: "AUTHOR" },
+				{ code: "draft", label: "Draft", open: true, waitsFor: "AUTHOR" },
+				{ code: "merged", label: "Merged", open: false },
+				{ code: "closed", label: "Closed", open: false },
+			],
+		},
+	],
+} satisfies Wire<Tool>;
+
+/** One connection of GitHub, and the read of the tools that names its pull requests. */
+function serveGitHubRequests() {
+	listSources(["17"]);
+	server.use(http.get("*/workspaces/acme/tools", () => HttpResponse.json([GITHUB_TOOL])));
+}
+
+/** Two hours to the first review of seven requests, three days to the merge of nine. */
+const DURATIONS = new Map<string | null, Wire<WorkDurations>>([
+	[
+		"first-review",
+		{
+			asOf: NO_COUNT.asOf,
+			measure: "first-review",
+			groups: [
+				{
+					by: {},
+					n: { count: 7, query: "reviewed" },
+					median: 7200,
+					quartiles: { lower: 3600, upper: 14_400 },
+				},
+			],
+		},
+	],
+	[
+		"merge",
+		{
+			asOf: NO_COUNT.asOf,
+			measure: "merge",
+			groups: [
+				{
+					by: {},
+					n: { count: 9, query: "merged" },
+					median: 259_200,
+					quartiles: { lower: 86_400, upper: 432_000 },
+				},
+			],
+		},
+	],
+]);
+const durationsOf = (request: Request) =>
+	DURATIONS.get(new URL(request.url).searchParams.get("measure"));
+
+/** The query of the list that a link of the overview opens over the page. */
+function listTargetOf(link: HTMLElement) {
+	const target = new URL(String(link.getAttribute("href")), "http://localhost");
+	return target.searchParams.get("detail")?.replace(/^list:/u, "");
+}
+
+/** Slack as the read of the tools gives it: its threads, which have no status. */
+const SLACK_TOOL = {
+	...GITHUB_TOOL,
+	key: "SLACK",
+	name: "Slack",
+	types: GITHUB_TOOL.types.map((type) => ({
+		...type,
+		key: "slack.thread",
+		kind: "chat.thread",
+		name: { one: "thread", many: "threads" },
+		statuses: [],
+	})),
+} satisfies Wire<Tool>;
+
+const YEAR_COUNTS = new Map<string | null, Wire<WorkCounts>>([
+	[
+		"type",
+		{
+			...NO_COUNT,
+			from: "2026-09-21T00:00:00Z",
+			to: "2026-10-05T00:00:00Z",
+			// One pull request was active on both days, so the week has fewer than its days together.
+			groups: [
+				{ by: { type: "github.pull_request" }, count: 6, weeks: [6, 0], latest: [], query: "" },
+			],
+		},
+	],
+	[
+		"day",
+		{
+			...NO_COUNT,
+			from: "2026-09-21T00:00:00Z",
+			to: "2026-10-05T00:00:00Z",
+			groups: [
+				{ by: { day: "2026-09-22" }, count: 4, latest: [], query: "" },
+				{ by: { day: "2026-09-23" }, count: 3, latest: [], query: "" },
+			],
+		},
+	],
+]);
+/** The counts of the calendars, by type for the weeks and by day. Another count has no number. */
+const yearCountsOf = (request: Request) =>
+	YEAR_COUNTS.get(new URL(request.url).searchParams.get("by")) ?? NO_COUNT;
+/** What the calendars asked, without their days, which follow the clock. The table names no type. */
+const yearReadsOf = (reads: readonly URL[]) =>
+	reads
+		.filter(({ searchParams }) => searchParams.has("type") && searchParams.has("of"))
+		.map(({ searchParams }) => ({
+			of: searchParams.get("of"),
+			type: searchParams.getAll("type"),
+			person: searchParams.getAll("person"),
+			by: searchParams.get("by"),
+		}));
 
 describe("Workspace activity", () => {
 	let reads: URL[] = [];
@@ -2214,6 +2388,16 @@ describe("Workspace activity", () => {
 			http.get("*/workspaces/:workspaceSlug/work/activity/summary", ({ request }) => {
 				record(request);
 				return HttpResponse.json({ current: { counts: [], from: people.from, to: people.to } });
+			}),
+			// A count without a total: the reader can read this type of work nowhere.
+			http.get("*/workspaces/:workspaceSlug/work/counts", ({ request }) => {
+				record(request);
+				return HttpResponse.json(NO_COUNT);
+			}),
+			// Durations without a group: the same, for the time to merge.
+			http.get("*/workspaces/:workspaceSlug/work/durations", ({ request }) => {
+				record(request);
+				return HttpResponse.json({ asOf: NO_COUNT.asOf, measure: "merge", groups: [] });
 			}),
 			http.patch(
 				"*/workspaces/:workspaceSlug/activity/people/:userId/public-visibility",
@@ -2947,6 +3131,159 @@ describe("Workspace activity", () => {
 		expect(screen.getByRole("button", { name: "Name" }).getAttribute("aria-pressed")).toBe("true");
 	});
 
+	it("draws the open work of a type from its count by status, with the total and the queries of the server", async () => {
+		serveGitHubRequests();
+		server.use(
+			http.get("*/workspaces/acme/work/counts", ({ request }) => {
+				record(request);
+				return HttpResponse.json({
+					...NO_COUNT,
+					// More than the lanes below hold: the page must show this number and add nothing up.
+					total: { count: 12, query: "status=draft&status=review&type=github.pull_request" },
+					groups: [
+						{
+							by: { status: "draft" },
+							count: 5,
+							oldest: "2026-11-01T08:00:00Z",
+							latest: [],
+							query: "status=draft&type=github.pull_request",
+						},
+						{
+							by: { status: "review" },
+							count: 3,
+							oldest: "2026-12-20T08:00:00Z",
+							latest: [],
+							query: "status=review&type=github.pull_request",
+						},
+					],
+				});
+			}),
+		);
+		renderRouteAtWithRouter("/w/acme/work?view=workspace");
+		// No tool has a card here, so the first charts stand where the cards would.
+		const lanes = await screen.findByRole(
+			"list",
+			{ name: "Open pull requests" },
+			ROUTE_RENDER_WAIT,
+		);
+
+		expect(screen.getByRole("heading", { name: /^Pull requests/u, level: 4 }).textContent).toMatch(
+			/12\s*open/u,
+		);
+		// The lanes stand in the tool's order, with the tool's words. The server gave the larger count first.
+		expect(
+			within(lanes)
+				.getAllByRole("listitem")
+				.map((lane) => lane.textContent),
+		).toStrictEqual(["Review requested3", "Draft5"]);
+		expect(listTargetOf(within(lanes).getByRole("link", { name: "Review requested" }))).toBe(
+			"status=review&type=github.pull_request",
+		);
+		expect(listTargetOf(screen.getByRole("link", { name: "Show all pull requests" }))).toBe(
+			"status=draft&status=review&type=github.pull_request",
+		);
+		expect(
+			readsOf("/work/counts")
+				.filter((read) => read.searchParams.get("by") === "status")
+				.map((read) => read.search),
+		).toStrictEqual([
+			"?type=github.pull_request&status=review&status=open&status=changes&status=merge&status=failed&status=draft&by=status",
+		]);
+	});
+
+	it("draws the last year of a type from its count by day, with the number of the server for each week", async () => {
+		serveGitHubRequests();
+		server.use(
+			http.get("*/workspaces/acme/work/counts", ({ request }) => {
+				record(request);
+				return HttpResponse.json(yearCountsOf(request));
+			}),
+		);
+		const user = userEvent.setup();
+		renderRouteAtWithRouter("/w/acme/work?view=workspace");
+		await user.click(
+			await screen.findByRole("button", { name: "Show weeks as table" }, ROUTE_RENDER_WAIT),
+		);
+
+		const weeks = screen.getByRole("table", { name: "Pull requests by week" });
+		const week = within(weeks).getByRole("link", { name: /^21/u });
+		expect(within(weeks).getByRole("cell", { name: "6" })).not.toBeNull();
+		expect(listTargetOf(week)).toBe(
+			"type=github.pull_request&from=2026-09-21&to=2026-09-28&of=activity",
+		);
+		expect(yearReadsOf(readsOf("/work/counts"))).toStrictEqual([
+			{ of: "activity", type: ["github.pull_request"], person: [], by: "type" },
+			{ of: "activity", type: ["github.pull_request"], person: [], by: "day" },
+		]);
+	});
+
+	it("draws the time to merge from the two reads of the durations, in the days of the page", async () => {
+		serveGitHubRequests();
+		server.use(
+			http.get("*/workspaces/acme/work/durations", ({ request }) => {
+				record(request);
+				return HttpResponse.json(durationsOf(request));
+			}),
+		);
+		renderRouteAtWithRouter("/w/acme/work?view=workspace&from=2026-09-01&to=2026-09-30");
+		const table = await screen.findByRole("table", { name: "Time to merge" }, ROUTE_RENDER_WAIT);
+
+		expect(
+			within(table)
+				.getAllByRole("row")
+				.map((row) => row.textContent),
+		).toStrictEqual([
+			"Pull requests on GitHubMedianMiddle 50%Pull requests",
+			"Time to first review2\u00A0h2 hours1\u00A0h1 hour – 4\u00A0h4 hours7",
+			"Time to merge3\u00A0d3 days24\u00A0h24 hours – 5\u00A0d5 days9",
+		]);
+		expect(listTargetOf(within(table).getByRole("link", { name: "9" }))).toBe("merged");
+		expect(
+			readsOf("/work/durations")
+				.map((read) => read.search)
+				.sort(),
+		).toStrictEqual([
+			"?type=github.pull_request&from=2026-09-01&to=2026-10-01&stage=merged&measure=first-review",
+			"?type=github.pull_request&from=2026-09-01&to=2026-10-01&stage=merged&measure=merge",
+		]);
+	});
+
+	it("counts no open work and no time to merge before the read of the tools names a type", async () => {
+		listSources(["17"]);
+		const { queryClient } = renderRouteAtWithRouter("/w/acme/work?view=workspace");
+		await waitFor(() => expect(readsOf("/activity/people")).toHaveLength(1), ROUTE_RENDER_WAIT);
+		await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+		// The table under the charts counts by type and names none.
+		expect(
+			readsOf("/work/counts").filter(({ searchParams }) => searchParams.has("type")),
+		).toStrictEqual([]);
+		expect(readsOf("/work/durations")).toStrictEqual([]);
+	});
+
+	it("asks for no time to merge of all of the history, which has no days", async () => {
+		serveGitHubRequests();
+		const { queryClient } = renderRouteAtWithRouter("/w/acme/work?view=workspace&range=all");
+		await waitFor(() => expect(readsOf("/activity/people")).toHaveLength(1), ROUTE_RENDER_WAIT);
+		await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+		expect(readsOf("/work/durations")).toStrictEqual([]);
+		expect(screen.queryByRole("table", { name: "Time to merge" })).toBeNull();
+	});
+
+	it.each(["team=core", "repo=acme%2Fapi"])(
+		"counts no open work under a filter that the count cannot take (%s)",
+		async (filter) => {
+			serveGitHubRequests();
+			const { queryClient } = renderRouteAtWithRouter(`/w/acme/work?view=workspace&${filter}`);
+			await waitFor(() => expect(readsOf("/activity/people")).toHaveLength(1), ROUTE_RENDER_WAIT);
+			await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+			expect(
+				readsOf("/work/counts").filter(({ searchParams }) => searchParams.has("type")),
+			).toStrictEqual([]);
+			expect(readsOf("/work/durations")).toStrictEqual([]);
+			expect(screen.queryByRole("list", { name: "Open pull requests" })).toBeNull();
+		},
+	);
+
 	it("reads nobody's open work and nothing outside code for one tool with code", async () => {
 		const { queryClient } = renderRouteAtWithRouter("/w/acme/work?view=workspace");
 		await waitFor(() => expect(readsOf("/activity/people")).toHaveLength(1), ROUTE_RENDER_WAIT);
@@ -2963,14 +3300,20 @@ describe("Workspace activity", () => {
 		server.use(
 			http.get("*/workspaces", () => HttpResponse.json([connectedWorkspace])),
 			http.get("*/workspaces/acme/work/activity", () => HttpResponse.json({ content: [] })),
-			// The read of the year fails, so the page also shows a failure of these reads.
-			serveCountsWithoutYear({
-				current: {
-					counts: [{ origin, kind: "REPLIED", day: people.from, count: 17 }],
-					from: people.from,
-					to: people.to,
-				},
-			}),
+			http.get("*/workspaces/acme/work/activity/summary", () =>
+				HttpResponse.json({
+					current: {
+						counts: [{ origin, kind: "REPLIED", day: people.from, count: 17 }],
+						from: people.from,
+						to: people.to,
+					},
+				}),
+			),
+			// The counts of the year fail, so the page also shows a failure of these reads.
+			http.get("*/workspaces/acme/tools", () => HttpResponse.json([SLACK_TOOL])),
+			http.get("*/workspaces/acme/work/counts", () =>
+				HttpResponse.json({ status: 503 }, { status: 503 }),
+			),
 		);
 		const user = userEvent.setup();
 		const { queryClient } = renderRouteAtWithRouter(
@@ -3042,40 +3385,32 @@ describe("Workspace activity", () => {
 		expect(detail.queryAllByText(/\b417\b/u)).toHaveLength(0);
 	});
 
-	it("drops the people and the counts of a connection that left the workspace, and keeps the other connections of its tool", async () => {
-		const { left, stay, groups, all, without } = threeConnectionsOfWhichOneLeaves();
+	it("drops the counts of a connection that left the workspace, and keeps the other connections of its tool", async () => {
+		const { groups, all, without } = threeConnectionsOfWhichOneLeaves();
 		server.use(
 			http.get("*/workspaces", () => HttpResponse.json([all])),
 			http.get("*/workspaces/acme/activity/by-source", () => HttpResponse.json(groups)),
 		);
 		const { queryClient } = renderRouteAtWithRouter("/w/acme/work?view=workspace");
 		const page = within(await screen.findByRole("main", undefined, ROUTE_RENDER_WAIT));
-		await page.findAllByText(left);
 		// The card of the tool adds up its three connections.
-		expect(page.getAllByText("423").length).toBeGreaterThan(0);
+		await page.findAllByText("423");
 
 		// The address stays, so the read by connection keeps its answer, which still holds the first.
 		server.use(http.get("*/workspaces", () => HttpResponse.json([without])));
 		await act(async () => {
 			await queryClient.invalidateQueries({ queryKey: listWorkspacesQueryKey() });
 		});
-		await waitFor(() => expect(page.queryAllByText(left)).toHaveLength(0));
-		expect(page.queryAllByText("423")).toHaveLength(0);
+		await waitFor(() => expect(page.queryAllByText("423")).toHaveLength(0));
 		expect(page.getAllByText("23").length).toBeGreaterThan(0);
-		for (const name of stay) {
-			expect(page.getAllByText(name).length).toBeGreaterThan(0);
-		}
 	});
 
-	it("drops the work of a connection that left the workspace from the list of all connections", async () => {
-		const { work, all, without } = threeConnectionsOfWhichOneLeaves();
+	it("reads the list of work again when a connection left the workspace, and drops its work", async () => {
+		const { rows, all, without } = threeConnectionsOfWhichOneLeaves();
 		server.use(
 			http.get("*/workspaces", () => HttpResponse.json([all])),
 			http.get("*/workspaces/acme/activity/by-source", () => HttpResponse.json([])),
-			http.get("*/workspaces/acme/activity/work", ({ request }) => {
-				record(request);
-				return HttpResponse.json({ content: work });
-			}),
+			http.get("*/workspaces/acme/work/items", () => HttpResponse.json({ content: rows })),
 		);
 		const { router, queryClient } = renderRouteAtWithRouter("/w/acme/work?view=workspace");
 		await screen.findByRole("main", undefined, ROUTE_RENDER_WAIT);
@@ -3084,15 +3419,22 @@ describe("Workspace activity", () => {
 		await list.findByText("Pull request 70");
 		list.getByText("Pull request 71");
 
-		server.use(http.get("*/workspaces", () => HttpResponse.json([without])));
+		const answer = deferred<undefined>();
+		server.use(
+			http.get("*/workspaces", () => HttpResponse.json([without])),
+			http.get("*/workspaces/acme/work/items", async () => {
+				await answer.promise;
+				return HttpResponse.json({ content: rows.slice(1) });
+			}),
+		);
 		await act(async () => {
 			await queryClient.invalidateQueries({ queryKey: listWorkspacesQueryKey() });
 		});
+		// The kept answer is gone before the new one arrives.
 		await waitFor(() => expect(list.queryByText("Pull request 70")).toBeNull());
-		list.getByText("Pull request 71");
+		answer.resolve(undefined);
+		await list.findByText("Pull request 71");
 		list.getByText("Pull request 72");
-		// The read was not made again: the rows that stay come from the kept answer.
-		expect(listReadsOf(readsOf("/activity/work"))).toHaveLength(1);
 	});
 	it("opens by item without counting people and reads its filter options once", async () => {
 		const user = userEvent.setup();

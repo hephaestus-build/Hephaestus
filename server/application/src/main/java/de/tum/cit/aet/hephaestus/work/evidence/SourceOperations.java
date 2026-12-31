@@ -21,7 +21,7 @@ public interface SourceOperations {
                     || generation <= 0
                     || audience.isBlank()
                     || ownerId.isBlank()
-                    || !Set.of("review", "run", "mentor", "calibration").contains(ownerKind)) {
+                    || !Set.of("review", "run", "calibration").contains(ownerKind)) {
                 throw new IllegalArgumentException("Invalid evidence authority");
             }
         }

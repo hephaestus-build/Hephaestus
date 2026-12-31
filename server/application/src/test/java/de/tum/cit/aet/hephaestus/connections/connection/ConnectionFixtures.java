@@ -135,7 +135,7 @@ public final class ConnectionFixtures {
 
     /** Ends a stored connection without an erasure. The caller reads the row again to use it afterwards. */
     public static void end(ConnectionLifecycle lifecycle, Connection connection) {
-        lifecycle.replace(connection, new Cause("REPLACED", "SYSTEM", null, null, null));
+        lifecycle.replace(connection, new Cause("REPLACED", "SYSTEM", null, null, null), connection.getId());
     }
 
     /** The real store over these mocks, for a service under test that stores a credential. */

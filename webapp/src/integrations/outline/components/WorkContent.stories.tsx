@@ -27,7 +27,7 @@ Use the busiest day in the full date range to set the top of the axis. When some
 
 Check the result with a week that includes a release. Hide the release series, then show it again. The other bars should stay the same height.`;
 
-const empty = { comments: [], revisions: [] };
+const empty = { comments: [], revisions: [], history: [] };
 const guide = documentDetail.text ?? "";
 const meta = preview.meta({
 	component: WorkContent,
@@ -80,7 +80,7 @@ export const Default = meta.story({
 });
 
 export const Drawer = meta.story({
-	args: { level: 3, detail: { ...empty, author, publishedAt, revision: "18", text } },
+	args: { level: 3, detail: { ...empty, author, publishedAt, text } },
 	globals: { theme: "dark" },
 });
 
@@ -135,6 +135,7 @@ const editor = exampleReference({
 const from = "759c676f-5773-42f3-aa70-5579e23a03ad";
 const to = "f9a61ce3-96d2-48ab-84ed-20edcd39bfa3";
 const history = {
+	history: [],
 	author,
 	publishedAt,
 	text,

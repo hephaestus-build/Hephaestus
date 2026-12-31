@@ -213,7 +213,6 @@ query GetRepositoryPullRequestsHistorical(
                             ...ActorFields
                         }
 
-                        authorAssociation
                     }
                 }
 
@@ -233,7 +232,6 @@ query GetRepositoryPullRequestsHistorical(
                         createdAt
                         updatedAt
                         submittedAt
-                        authorCanPushToRepository
 
                         author {
                             ...ActorFields
@@ -257,7 +255,6 @@ query GetRepositoryPullRequestsHistorical(
                         id
                         isResolved
                         isOutdated
-                        isCollapsed
                         path
                         line
                         startLine
@@ -292,7 +289,6 @@ query GetRepositoryPullRequestsHistorical(
                                 diffHunk
                                 outdated
                                 state
-                                authorAssociation
 
                                 author {
                                     ...ActorFields

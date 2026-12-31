@@ -54,7 +54,6 @@ public record GitHubIssueCommentEventDTO(
             @JsonProperty("html_url") @Nullable String htmlUrl,
             @JsonProperty("body") String body,
             @JsonProperty("user") @Nullable GitHubUserDTO author,
-            @JsonProperty("author_association") @Nullable String authorAssociation,
             @JsonProperty("created_at") @Nullable Instant createdAt,
             @JsonProperty("updated_at") @Nullable Instant updatedAt) {
         // STATIC FACTORY METHODS FOR GRAPHQL RESPONSES
@@ -76,9 +75,6 @@ public record GitHubIssueCommentEventDTO(
                     uriToString(comment.getUrl()),
                     comment.getBody(),
                     GitHubUserDTO.fromActor(comment.getAuthor()),
-                    comment.getAuthorAssociation() != null
-                            ? comment.getAuthorAssociation().name()
-                            : null,
                     toInstant(comment.getCreatedAt()),
                     toInstant(comment.getUpdatedAt()));
         }

@@ -424,7 +424,6 @@ class GitHubPullRequestProcessorIntegrationTest extends BaseIntegrationTest {
                     "https://github.com/" + FIXTURE_REPO_FULL_NAME + "/pull/" + number + "#issuecomment-" + number,
                     "Comment first",
                     null,
-                    "OWNER",
                     stubUpdatedAt,
                     stubUpdatedAt);
         }
@@ -924,8 +923,6 @@ class GitHubPullRequestProcessorIntegrationTest extends BaseIntegrationTest {
                     "open",
                     Instant.now().plusSeconds(86400 * 30), // dueOn
                     "https://github.com/" + FIXTURE_REPO_FULL_NAME + "/milestone/2",
-                    0,
-                    0,
                     Instant.now(),
                     Instant.now(),
                     null // closedAt

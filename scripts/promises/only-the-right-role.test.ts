@@ -43,7 +43,7 @@ const ONLY_THE_OWNER = [
 ];
 
 /** Features that the server of this suite runs without: it answers these like an address that does not exist. */
-const NOT_HERE = /\/outline(?:\/|$)/u;
+const NOT_HERE = /\/(?:outline|collections)(?:\/|$)/u;
 
 /** The editor's own API takes no session of a browser, whatever the role. A member sends a board there. */
 const FOR_THE_EDITOR = `${HERE}/host/`;

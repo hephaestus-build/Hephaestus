@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionStrategies;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionSummaryDTO;
 import de.tum.cit.aet.hephaestus.connections.connection.ErasureProgress;
 import de.tum.cit.aet.hephaestus.connections.contract.ConnectedRepositories;
+import de.tum.cit.aet.hephaestus.connections.contract.ConnectionProgress;
 import de.tum.cit.aet.hephaestus.connections.contract.EventAdmission;
 import de.tum.cit.aet.hephaestus.connections.integrations.ConnectableTool;
 import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionStrategy;
@@ -109,6 +110,7 @@ class ConnectionsStartsAloneIntegrationTest {
 
     private static final List<Class<?>> ASKED_BY_CONNECTIONS = List.of(
             ConnectedRepositories.class,
+            ConnectionProgress.class,
             ConversationContextLocks.class,
             EventAdmission.class,
             GitHubGraphQlModel.class,

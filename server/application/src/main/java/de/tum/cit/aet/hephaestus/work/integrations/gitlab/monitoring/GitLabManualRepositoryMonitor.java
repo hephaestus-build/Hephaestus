@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.work.workspace.WorkspaceScopeFilter;
 import de.tum.cit.aet.hephaestus.workspaces.spi.SyncedWorkspaces.SyncedWorkspace;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -34,7 +35,9 @@ public class GitLabManualRepositoryMonitor {
     private final GitLabRepositorySelectionService selection;
     private final TransactionTemplate transactionTemplate;
 
-    public RepositoryToMonitor add(SyncedWorkspace workspace, ActiveConnection source, String nameWithOwner) {
+    /** @param expectedNativeId the project that must be at the path, or null for any */
+    public RepositoryToMonitor add(
+            SyncedWorkspace workspace, ActiveConnection source, String nameWithOwner, @Nullable Long expectedNativeId) {
         Long workspaceId = workspace.id();
         var stoppedBefore = stops.find(workspaceId, source.connectionId());
         boolean selected =
@@ -45,7 +48,8 @@ public class GitLabManualRepositoryMonitor {
         // Resolve an explicit Add against GitLab before taking the write lock. The id always comes from GitLab: a path
         // alone cannot tell which excluded project it is or whether it was reused, and a mirror another workspace
         // recorded at this path names a project without granting it to this one.
-        long nativeId = grants.confirmWithOwnCredential(source.fencingToken(), workspace, nameWithOwner)
+        long nativeId = grants.confirmWithOwnCredential(
+                        source.fencingToken(), workspace, nameWithOwner, expectedNativeId)
                 .nativeId();
         RepositoryToMonitor monitor = transactionTemplate.execute(status -> {
             var current = grants.lockAnsweringConnection(workspaceId, source.fencingToken());

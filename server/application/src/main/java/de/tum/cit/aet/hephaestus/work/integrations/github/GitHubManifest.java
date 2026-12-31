@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.work.integrations.github;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.Capability;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmManifest;
@@ -8,12 +7,12 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.workurl.ReviewedWorkUrls;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workurl.ReviewedWorkUrls.Page;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workurl.ReviewedWorkUrls.WorkAddress;
 import de.tum.cit.aet.hephaestus.work.spi.ActivityWord;
-import de.tum.cit.aet.hephaestus.work.spi.Capabilities;
 import de.tum.cit.aet.hephaestus.work.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.PlaceKind;
 import de.tum.cit.aet.hephaestus.work.spi.SourceOperationManifest;
+import de.tum.cit.aet.hephaestus.work.spi.WorkType;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -25,7 +24,6 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
-/** Per-kind capability declaration for GitHub. */
 @Component
 public class GitHubManifest implements ScmManifest, SourceOperationManifest {
     private Supplier<Optional<Reader>> operations = Optional::empty;
@@ -73,19 +71,13 @@ public class GitHubManifest implements ScmManifest, SourceOperationManifest {
     }
 
     @Override
-    public RootPage rootPage(String path) {
-        return new RootPage(
-                "GITHUB_ORGANIZATION",
-                "scm.organization",
-                new ItemDescriptor.Words("organization", "organizations"),
-                "orgs/" + path + "/people");
+    public String rootReferenceKind() {
+        return "scm.organization";
     }
 
     @Override
-    public TeamPage teamPage(String root, String slug, boolean sameNativeId, boolean child) {
-        var address = "orgs/" + root + "/teams/" + slug;
-        return new TeamPage(
-                child ? "GITHUB_CHILD_TEAM" : "GITHUB_TEAM", root + "/" + slug, address, address + "/members");
+    public TeamPage teamPage(String root, String slug) {
+        return new TeamPage(root + "/" + slug, "orgs/" + root + "/teams/" + slug);
     }
 
     @Override
@@ -171,19 +163,18 @@ public class GitHubManifest implements ScmManifest, SourceOperationManifest {
     }
 
     @Override
-    public List<ActivityWord> activityWords() {
-        return ScmManifest.activityWords(new ItemDescriptor.Words("pull request", "pull requests"));
+    public List<WorkType> workTypes() {
+        return List.of(
+                new WorkType("pull_request", ScmItemEvents.PULL_REQUEST, ScmManifest.changeStatuses("Checks failed")),
+                ScmManifest.issues(),
+                new WorkType("pull_request_review", ScmItemEvents.PULL_REQUEST_REVIEW),
+                new WorkType("repository", ScmItemEvents.REPOSITORY),
+                new WorkType("file", ScmItemEvents.FILE));
     }
 
     @Override
-    public Capabilities capabilities() {
-        return new Capabilities(
-                Set.of(
-                        Capability.WEBHOOK_INGEST,
-                        Capability.TOKEN_REFRESH,
-                        Capability.FEEDBACK_DELIVERY,
-                        Capability.INLINE_FEEDBACK),
-                Map.of(Capability.MESSAGING, "Hephaestus answers in comments and sends no other messages on GitHub."));
+    public List<ActivityWord> activityWords() {
+        return ScmManifest.activityWords(new ItemDescriptor.Words("pull request", "pull requests"));
     }
 
     @Override
@@ -204,24 +195,19 @@ public class GitHubManifest implements ScmManifest, SourceOperationManifest {
                         ScmItemEvents.ISSUE,
                         ScmItemEvents.REPOSITORY,
                         ScmItemEvents.FILE),
-                Map.ofEntries(
-                        Map.entry(ScmItemEvents.PULL_REQUEST_OPENED, Set.of("repository.pull_request")),
-                        Map.entry(ScmItemEvents.PULL_REQUEST_READY, Set.of("repository.pull_request")),
-                        Map.entry(ScmItemEvents.PULL_REQUEST_SYNCHRONIZED, Set.of("repository.pull_request")),
-                        Map.entry(
-                                ScmItemEvents.PULL_REQUEST_CHECKS_COMPLETED,
-                                Set.of("repository.check_suite", "repository.status")),
-                        Map.entry(ScmItemEvents.PULL_REQUEST_EDITED, Set.of("repository.pull_request")),
-                        Map.entry(
-                                ScmItemEvents.PULL_REQUEST_LINKED_ISSUE_UPDATED,
-                                Set.of("repository.issues", "repository.pull_request")),
-                        Map.entry(ScmItemEvents.PULL_REQUEST_MERGED, Set.of("repository.pull_request")),
-                        Map.entry(ScmItemEvents.PULL_REQUEST_CLOSED, Set.of("repository.pull_request")),
-                        Map.entry(ScmItemEvents.ISSUE_OPENED, Set.of("repository.issues")),
-                        Map.entry(ScmItemEvents.ISSUE_UPDATED, Set.of("repository.issues")),
-                        Map.entry(ScmItemEvents.ISSUE_CLOSED, Set.of("repository.issues")),
-                        Map.entry(
-                                ScmItemEvents.PULL_REQUEST_REVIEW_SUBMITTED, Set.of("repository.pull_request_review"))),
+                Set.of(
+                        ScmItemEvents.PULL_REQUEST_OPENED,
+                        ScmItemEvents.PULL_REQUEST_READY,
+                        ScmItemEvents.PULL_REQUEST_SYNCHRONIZED,
+                        ScmItemEvents.PULL_REQUEST_CHECKS_COMPLETED,
+                        ScmItemEvents.PULL_REQUEST_EDITED,
+                        ScmItemEvents.PULL_REQUEST_LINKED_ISSUE_UPDATED,
+                        ScmItemEvents.PULL_REQUEST_MERGED,
+                        ScmItemEvents.PULL_REQUEST_CLOSED,
+                        ScmItemEvents.ISSUE_OPENED,
+                        ScmItemEvents.ISSUE_UPDATED,
+                        ScmItemEvents.ISSUE_CLOSED,
+                        ScmItemEvents.PULL_REQUEST_REVIEW_SUBMITTED),
                 Map.of(
                         ScmItemEvents.PULL_REQUEST,
                         Set.of(CopyCapability.SUMMARY, CopyCapability.LINE_NOTE),

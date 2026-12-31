@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.integrations;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.Capability;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.CapabilityImplementation;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import java.util.Map;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -16,11 +15,8 @@ import tools.jackson.databind.JsonNode;
  * <p>The check decides from the request and the settings of the server alone. It reads no database, because everybody
  * can send a request here.
  */
-public interface WebhookSignatureVerifier extends CapabilityImplementation {
-    @Override
-    default Capability capability() {
-        return Capability.WEBHOOK_INGEST;
-    }
+public interface WebhookSignatureVerifier {
+    IntegrationKind kind();
 
     /** Refuses each address below {@code /webhooks/{kind}} at which the provider does not deliver. */
     VerificationResult verify(WebhookRequest request);

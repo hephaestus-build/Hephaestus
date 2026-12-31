@@ -2,7 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { expect, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import type { ConnectionSyncStatus, IntegrationCatalogEntry } from "@/api/types.gen";
+import type { ConnectionDetail, ConnectionProgress } from "@/api/types.gen";
 import { setupSource } from "@/areas/connections/lib/settings";
 import { exampleReference } from "@/stories/integrations/test-data";
 import { expectNoPageOverflow } from "@/stories/reflow";
@@ -16,7 +16,7 @@ import {
 
 const WORDS: Record<
 	string,
-	{ scope: IntegrationCatalogEntry["scope"]; add: string; rest: string }
+	{ scope: WorkspaceConnectionTool["scope"]; add: string; rest: string }
 > = {
 	GITHUB: {
 		scope: { one: "repository", many: "repositories" },
@@ -38,38 +38,31 @@ function row(
 	title: string,
 	total: number,
 	changes: {
-		entry?: Partial<IntegrationCatalogEntry>;
-		status?: Partial<ConnectionSyncStatus>;
-		statusState?: WorkspaceConnectionRow["statusState"];
+		connection?: Partial<ConnectionDetail>;
+		progress?: Partial<ConnectionProgress>;
 	} = {},
 ): WorkspaceConnectionRow {
-	const reference = exampleReference({ provider: kind, kind: "tool", id: String(id), title });
 	return {
-		entry: {
+		connection: {
+			id,
 			kind,
-			reference,
-			scope: WORDS[kind]?.scope,
+			family: "SCM",
+			reference: exampleReference({ provider: kind, kind: "tool", id: String(id), title }),
 			displayName: setupSource(kind).name,
+			state: "ACTIVE",
 			nextAction: "SYNC",
 			managedAtProvider: kind === "GITHUB",
 			credentialsStored: kind !== "GITHUB",
-			connectionId: id,
-			connectionState: "ACTIVE",
-			...changes.entry,
+			etag: `"${id}"`,
+			createdAt: daysBefore(30),
+			updatedAt: daysBefore(1),
+			progress: {
+				included: { total, errored: 0, pending: 0, stale: 0 },
+				lastSuccessfulSyncAt: minutesBefore(4),
+				...changes.progress,
+			},
+			...changes.connection,
 		},
-		status: {
-			connectionId: id,
-			connectionState: "ACTIVE",
-			kind,
-			reference,
-			health: "HEALTHY",
-			resourceCounts: { total, errored: 0, pending: 0, stale: 0 },
-			backfillSupported: true,
-			freshness: "FRESH",
-			lastSuccessfulSyncAt: minutesBefore(4),
-			...changes.status,
-		},
-		statusState: changes.statusState ?? { status: "ready" },
 		link: link(id),
 	};
 }
@@ -84,6 +77,7 @@ function tool(
 		kind,
 		name,
 		mark,
+		scope: WORDS[kind]?.scope ?? { one: "resource", many: "resources" },
 		add: offered
 			? {
 					label: WORDS[kind]?.add ?? "Connect",
@@ -156,7 +150,7 @@ export const WithAProblem = meta.story({
 		tools: [
 			tool("GITLAB", [
 				row("GITLAB", 3, "acme/platform", 22, {
-					entry: {
+					connection: {
 						nextAction: "NONE",
 						noActionReason: "PROBLEM",
 						problem: {
@@ -165,7 +159,6 @@ export const WithAProblem = meta.story({
 							since: minutesBefore(50),
 						},
 					},
-					status: { health: "FAILED" },
 				}),
 				research,
 			]),
@@ -187,15 +180,12 @@ export const StillImporting = meta.story({
 			tool("GITHUB", [
 				acme,
 				row("GITHUB", 2, "acme-labs", 9, {
-					status: {
+					progress: {
 						lastSuccessfulSyncAt: undefined,
 						activeJob: {
 							id: 11,
 							type: "INITIAL",
-							trigger: "SYSTEM",
 							status: "RUNNING",
-							cancelRequested: false,
-							createdAt: minutesBefore(2),
 							startedAt: minutesBefore(2),
 							itemsProcessed: 4,
 							itemsTotal: 10,
@@ -217,8 +207,8 @@ export const OneOfTwoDisconnected = meta.story({
 			tool("GITHUB", [
 				acme,
 				row("GITHUB", 2, "acme-labs", 9, {
-					entry: {
-						connectionState: "DISCONNECTED",
+					connection: {
+						state: "DISCONNECTED",
 						nextAction: "RECONNECT",
 						eraseAfter: daysAfter(3),
 					},
@@ -240,11 +230,9 @@ export const ErroredAndStale = meta.story({
 		tools: [
 			tool("GITHUB", [
 				row("GITHUB", 1, "acme", 14, {
-					status: {
-						health: "DEGRADED",
-						freshness: "STALE",
+					progress: {
 						lastSuccessfulSyncAt: daysBefore(2),
-						resourceCounts: { total: 14, errored: 2, pending: 0, stale: 3 },
+						included: { total: 14, errored: 2, pending: 0, stale: 3 },
 					},
 				}),
 			]),
@@ -256,35 +244,46 @@ export const ErroredAndStale = meta.story({
 	},
 });
 
-export const SyncStateLoading = meta.story({
+/** A sync that waits for a server. */
+export const SyncQueued = meta.story({
 	args: {
 		tools: [
 			tool("GITHUB", [
-				row("GITHUB", 1, "acme", 14, { status: undefined, statusState: { status: "loading" } }),
-			]),
-		],
-	},
-});
-
-export const SyncStateFailed = meta.story({
-	args: {
-		tools: [
-			tool("GITHUB", [
-				{
-					...acme,
-					status: undefined,
-					statusState: {
-						status: "error",
-						error: new Error("503"),
-						onRetry: () => undefined,
-						pending: false,
-					},
-				},
+				row("GITHUB", 1, "acme", 14, {
+					progress: { activeJob: { id: 12, type: "RECONCILIATION", status: "PENDING" } },
+				}),
 			]),
 		],
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Couldn’t load sync status")).toBeVisible();
+		await expect(canvas.getByText("Reconciliation queued")).toBeVisible();
+	},
+});
+
+/** A connection that no sync has completed for yet. */
+export const NotSyncedYet = meta.story({
+	args: {
+		tools: [
+			tool("GITHUB", [
+				row("GITHUB", 1, "acme", 0, { progress: { lastSuccessfulSyncAt: undefined } }),
+			]),
+		],
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Waiting for first sync")).toBeVisible();
+	},
+});
+
+/** The server sent no progress. The row does not say "never" and shows no count. */
+export const ProgressNotKnown = meta.story({
+	args: {
+		tools: [
+			tool("GITHUB", [row("GITHUB", 1, "acme", 14, { connection: { progress: undefined } })]),
+		],
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Sync status not known")).toBeVisible();
+		await expect(canvas.queryByText(/repositories/u)).toBeNull();
 	},
 });
 
@@ -296,7 +295,7 @@ export const ToolNotEnabled = meta.story({
 				"SLACK",
 				[
 					row("SLACK", 5, "Acme", 8, {
-						entry: { nextAction: "NONE", noActionReason: "NOT_ENABLED" },
+						connection: { nextAction: "NONE", noActionReason: "NOT_ENABLED" },
 					}),
 				],
 				false,

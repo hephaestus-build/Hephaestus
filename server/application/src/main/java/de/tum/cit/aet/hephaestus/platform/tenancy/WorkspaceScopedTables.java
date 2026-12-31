@@ -184,6 +184,7 @@ public class WorkspaceScopedTables {
             "pull_request_review_thread",
             "repository",
             "repository_collaborator",
+            "repository_path",
             "team",
             "team_inherited_member",
             "team_membership",

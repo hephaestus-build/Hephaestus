@@ -294,7 +294,6 @@ class GitLabIssueCommentProcessorIntegrationTest extends BaseIntegrationTest {
         repo.setDefaultBranch("main");
         repo.setCreatedAt(Instant.parse(CREATED_AT));
         repo.setUpdatedAt(Instant.parse(CREATED_AT));
-        repo.setPushedAt(Instant.parse(CREATED_AT));
         repo.setOrganization(org);
         repo.setProviderId(Objects.requireNonNull(gitlabProvider.getId()));
         testRepository = repositoryRepository.save(repo);

@@ -133,11 +133,10 @@ class PersonalSpaceIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertRefused(
                 () -> jdbc.update("UPDATE workspace SET personal_account_id = ? WHERE id = ?", otherId, spaceId),
                 "keeps its kind and its personal owner");
-        // A valid personal slug, owner and privacy in the same update, so only the kind trigger can refuse it.
+        // A valid personal slug and owner in the same update, so only the kind trigger can refuse it.
         assertRefused(
                 () -> jdbc.update(
-                        "UPDATE workspace SET kind = 'PERSONAL', personal_account_id = ?, slug = ?,"
-                                + " public_activity_enabled = false WHERE id = ?",
+                        "UPDATE workspace SET kind = 'PERSONAL', personal_account_id = ?, slug = ?" + " WHERE id = ?",
                         otherId,
                         PersonalSpaceFixtures.slug(),
                         teamId),
@@ -145,16 +144,13 @@ class PersonalSpaceIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     @Test
-    void shouldRefuseAPersonalSlugForATeamAndPublicActivityForAPersonalSpace() {
+    void shouldRefuseAPersonalSlugForATeam() {
         assertRefused(
                 () -> jdbc.update(
                         "INSERT INTO workspace (slug, display_name, account_login, account_type, status)"
                                 + " VALUES (?, 'Team', 'team-login', 'ORG', 'ACTIVE')",
                         PersonalSpaceFixtures.slug()),
                 "chk_workspace_slug_assignable");
-        assertRefused(
-                () -> jdbc.update("UPDATE workspace SET public_activity_enabled = true WHERE id = ?", spaceId),
-                "ck_workspace_personal_private");
     }
 
     @Test

@@ -10,7 +10,7 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextFence;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryRepository;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationRedaction;
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.ConversationSandboxCopies;
-import de.tum.cit.aet.hephaestus.mentor.conversation.spi.PersonChannelWorkspaces;
+import de.tum.cit.aet.hephaestus.mentor.conversation.spi.RecordedChats;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.spi.StoredResults;
 import de.tum.cit.aet.hephaestus.work.spi.RecordedScmWork;
@@ -35,7 +35,7 @@ public class ConversationToolResultCopyPersonDataCatalog implements PersonDataCa
     private final ConversationContextFence contextFence;
     private final ConversationSandboxCopies sandboxCopies;
     private final WorkspaceMemberships memberships;
-    private final PersonChannelWorkspaces channelWorkspaces;
+    private final RecordedChats chats;
     private final Optional<OutlinePersonCopyScope> documentCopies;
     private final ConversationBasis basis;
     private final RecordedScmWork work;
@@ -51,7 +51,7 @@ public class ConversationToolResultCopyPersonDataCatalog implements PersonDataCa
                 contextFence,
                 sandboxCopies,
                 memberships,
-                channelWorkspaces,
+                chats,
                 documentCopies,
                 basis,
                 work,

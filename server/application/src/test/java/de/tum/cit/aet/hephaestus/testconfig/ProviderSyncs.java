@@ -21,9 +21,10 @@ public final class ProviderSyncs {
         if (workspace.getMembershipConnectionId() != null) return;
         PostgreSQLTestContainer.ownerJdbc()
                 .update(
-                        "UPDATE workspace SET membership_connection_id = 1 WHERE id = ? AND membership_connection_id IS NULL",
+                        "UPDATE workspace SET membership_connection_id = 1, member_connection_ids = '{1}' WHERE id = ? AND membership_connection_id IS NULL",
                         workspace.getId());
         workspace.setMembershipConnectionId(1L);
+        workspace.letMembersJoinFrom(1L, true);
     }
 
     public static void sync(

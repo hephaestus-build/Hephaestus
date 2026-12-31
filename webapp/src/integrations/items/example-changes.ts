@@ -1,7 +1,8 @@
-import type { ItemRef, ProviderReference, WorkOption } from "@/api/types.gen";
+import type { ItemRef, ProviderReference } from "@/api/types.gen";
 import { setupByProvider } from "@/integrations/setup";
 import { ITEM_KIND } from "@/lib/item-kinds";
 import { isAvailableReference } from "@/lib/item-reference";
+import type { WorkOption } from "@/lib/work-options";
 
 export type ExampleOption = Pick<WorkOption, "provider" | "kind" | "name">;
 

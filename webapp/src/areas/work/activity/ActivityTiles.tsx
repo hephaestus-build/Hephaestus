@@ -29,7 +29,7 @@ import { ActivityTileSkeleton } from "./MemberSectionsLoading";
 export interface ActivityTilesProps {
 	state: ActivityOverviewState;
 	onCategory?: (category: ActivityCategory) => void;
-	/** The page counts the requests elsewhere: the trend under the tiles leaves their block out. */
+	/** The page counts the requests elsewhere: no tile of them, and no block of them in the trend under the tiles. */
 	hideRequests?: boolean;
 }
 
@@ -39,7 +39,10 @@ export interface ActivityTilesProps {
  * rest. Kinds of different units never share a number or an axis. A tile opens its category's
  * level; one with nothing behind it opens nothing, since an empty list one press away is a dead end.
  */
-export function ActivityTiles({ state, onCategory, hideRequests }: ActivityTilesProps) {
+export function ActivityTiles({ state, onCategory, hideRequests = false }: ActivityTilesProps) {
+	const categories = hideRequests
+		? ACTIVITY_CATEGORIES.filter((category) => category !== "pull-requests")
+		: ACTIVITY_CATEGORIES;
 	if (state.status === "error") {
 		return (
 			<QueryErrorAlert
@@ -57,7 +60,7 @@ export function ActivityTiles({ state, onCategory, hideRequests }: ActivityTiles
 				className={STAT_TILE_GRID}
 				data-stale={state.status === "ready" && state.stale}
 			>
-				{ACTIVITY_CATEGORIES.map((category) => (
+				{categories.map((category) => (
 					<li key={category} className="flex">
 						{state.status === "ready" ? (
 							<ActivityTile

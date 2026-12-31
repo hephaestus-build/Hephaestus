@@ -102,6 +102,10 @@ public class OutlineCollection {
     @Column(name = "description", length = 2048)
     private @Nullable String description;
 
+    /** When Outline archived the collection. Null means that it is not archived, or that no read has told yet. */
+    @Column(name = "archived_at")
+    private @Nullable Instant archivedAt;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "state", nullable = false, length = 16)
     @Setter(AccessLevel.NONE)

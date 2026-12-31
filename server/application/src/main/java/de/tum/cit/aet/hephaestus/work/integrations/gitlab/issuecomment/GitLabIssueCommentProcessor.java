@@ -11,7 +11,6 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issuecomment.dto.GitLa
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issuecomment.dto.GitLabNoteEventDTO.NoteAttributes;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequestreviewcomment.GitLabDiffNoteWebhookProcessor;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.user.GitLabUserService;
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.AuthorAssociation;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.CommentRead;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.deleteditem.DeletedItemKind;
@@ -253,9 +252,6 @@ public class GitLabIssueCommentProcessor extends BaseGitLabProcessor {
             comment.setHtmlUrl(data.url());
         }
 
-        if (isNew) {
-            comment.setAuthorAssociation(AuthorAssociation.NONE);
-        }
         comment.setIssue(parent);
 
         if (data.createdAt() != null) {
@@ -448,9 +444,6 @@ public class GitLabIssueCommentProcessor extends BaseGitLabProcessor {
             comment.setHtmlUrl(attrs.url());
         }
 
-        if (isNew) {
-            comment.setAuthorAssociation(AuthorAssociation.NONE);
-        }
         comment.setIssue(parent);
 
         if (attrs.createdAt() != null) {

@@ -84,8 +84,8 @@ public final class ScmReviewFixtures {
                     .requireAccountId();
             jdbc.update(
                     "INSERT INTO"
-                            + " membership(workspace_id,account_id,role,hidden,review_selected,public_activity_seen,joined_at)"
-                            + " VALUES (?,?,'MEMBER',false,false,false,?) ON CONFLICT DO NOTHING",
+                            + " membership(workspace_id,account_id,role,hidden,review_selected,joined_at)"
+                            + " VALUES (?,?,'MEMBER',false,false,?) ON CONFLICT DO NOTHING",
                     workspaceId,
                     developer,
                     Timestamp.from(at));

@@ -1,15 +1,11 @@
 package de.tum.cit.aet.hephaestus.work.integrations.github.milestone;
 
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.ProcessingContext;
-import de.tum.cit.aet.hephaestus.work.integrations.github.events.GitHubPayloads;
 import de.tum.cit.aet.hephaestus.work.integrations.github.milestone.dto.GitHubMilestoneDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.user.GitHubUserProcessor;
 import de.tum.cit.aet.hephaestus.work.integrations.github.user.dto.GitHubUserDTO;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
-import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
-import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
-import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventPayload;
 import de.tum.cit.aet.hephaestus.work.sync.ProviderStateVersion;
 import java.time.Instant;
 import java.util.Locale;
@@ -18,7 +14,6 @@ import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -41,15 +36,10 @@ public class GitHubMilestoneProcessor {
 
     private final MilestoneRepository milestoneRepository;
     private final GitHubUserProcessor gitHubUserProcessor;
-    private final ApplicationEventPublisher eventPublisher;
 
-    public GitHubMilestoneProcessor(
-            MilestoneRepository milestoneRepository,
-            GitHubUserProcessor gitHubUserProcessor,
-            ApplicationEventPublisher eventPublisher) {
+    public GitHubMilestoneProcessor(MilestoneRepository milestoneRepository, GitHubUserProcessor gitHubUserProcessor) {
         this.milestoneRepository = milestoneRepository;
         this.gitHubUserProcessor = gitHubUserProcessor;
-        this.eventPublisher = eventPublisher;
     }
 
     /**
@@ -103,9 +93,8 @@ public class GitHubMilestoneProcessor {
 
         Instant incomingUpdatedAt = ProviderStateVersion.atStoredPrecision(dto.updatedAt());
         // A late delivery would restore an older title, state or due date (sync-lifecycle.mdx).
-        // A sync read that began after the last write may settle an equal version, because issue counts change
-        // without moving updated_at. Identity is not versioned: a refused webhook still records the real id above,
-        // which a later delete looks up.
+        // A sync read that began after the last write may settle an equal version. Identity is not versioned:
+        // a refused webhook still records the real id above, which a later delete looks up.
         if (!isNew
                 && ProviderStateVersion.refuses(
                         incomingUpdatedAt,
@@ -169,14 +158,9 @@ public class GitHubMilestoneProcessor {
 
         Milestone saved = milestoneRepository.save(milestone);
 
-        // Publish domain event with ScmEventPayload DTO
-        ScmEventPayload.MilestoneData milestoneData = GitHubPayloads.milestoneData(saved);
-        EventContext eventContext = context.event();
         if (isNew) {
-            eventPublisher.publishEvent(new ScmDomainEvent.MilestoneCreated(milestoneData, eventContext));
             log.debug("Created milestone: milestoneId={}, milestoneNumber={}", saved.getId(), saved.getNumber());
         } else {
-            eventPublisher.publishEvent(new ScmDomainEvent.MilestoneUpdated(milestoneData, eventContext));
             log.debug("Updated milestone: milestoneId={}, milestoneNumber={}", saved.getId(), saved.getNumber());
         }
 
@@ -188,13 +172,11 @@ public class GitHubMilestoneProcessor {
      * so a stored milestone can be without one.
      */
     @Transactional
-    public void delete(long repositoryId, int number, ProcessingContext context) {
+    public void delete(long repositoryId, int number) {
         milestoneRepository.findByNumberAndRepositoryId(number, repositoryId).ifPresent(milestone -> {
             Long milestoneId = milestone.getId();
-            String title = milestone.getTitle();
             milestoneRepository.takeOffWork(milestoneId);
             milestoneRepository.deleteById(milestoneId);
-            eventPublisher.publishEvent(new ScmDomainEvent.MilestoneDeleted(milestoneId, title, context.event()));
             log.info("Deleted milestone: milestoneId={}, milestoneNumber={}", milestoneId, number);
         });
     }

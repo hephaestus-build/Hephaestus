@@ -31,21 +31,6 @@ function activityItem(activity: ActivityWork): WorkItem | undefined {
 	};
 }
 
-/** Keep the server’s latest-change order across all sources. A cursor can follow a page with no visible items. */
-export function activityWorkPage(
-	items: readonly ActivityWork[],
-	nextCursor?: string,
-): WorkItemPage {
-	const content: WorkItem[] = [];
-	for (const activity of items) {
-		const item = activityItem(activity);
-		if (item) {
-			content.push(item);
-		}
-	}
-	return { content, nextCursor };
-}
-
 /** One person’s loaded activity only. The cursor belongs to the whole read, not to any one source or state. */
 export function personWorkGroups(items: readonly ActivityWork[]) {
 	const groups = new Map<string, PersonWorkGroup>();

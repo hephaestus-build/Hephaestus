@@ -44,8 +44,24 @@ export function activityLevel(category: string): WorkLevel<"activity"> {
 	return { kind: "activity", id: category };
 }
 
-export function itemLevel(id: string): WorkLevel<"item"> {
-	return { kind: "item", id };
+const ITEM_TYPE = /^[a-z_]+\.[a-z_]+$/u;
+
+/**
+ * One piece of work, by its id and by its type as the tools name it: `github.pull_request`. The
+ * type says which tool reads the work. A link that does not know the type leaves it out.
+ */
+export function itemLevel(id: string, type?: string): WorkLevel<"item"> {
+	return { kind: "item", id: type === undefined ? id : `${type}:${id}` };
+}
+
+/**
+ * The work that the id of an item level names. Only a first part with the form of a type is one,
+ * so an id with a colon and an address from before the types read back whole.
+ */
+export function itemOfLevel(levelId: string): { id: string; type?: string } {
+	const colon = levelId.indexOf(":");
+	const type = levelId.slice(0, Math.max(colon, 0));
+	return ITEM_TYPE.test(type) ? { id: levelId.slice(colon + 1), type } : { id: levelId };
 }
 
 /**

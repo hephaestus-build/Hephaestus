@@ -186,7 +186,7 @@ Only the answer that the token has ended starts the removal.
 
 A GitHub or GitLab connection whose provider refused its credential (`CREDENTIAL_REFUSED`) is not eligible for sync.
 A GitHub connection whose App is suspended (`PROVIDER_SUSPENDED`) is not eligible either.
-`WorkspaceSyncTargetProvider` applies this rule to the session list, to a single session, and to `isScopeActiveForSync`.
+`SyncTargetProvider` applies this rule to the session list, to a single session, and to `isScopeActiveForSync`.
 Thus, the scheduled sync, a manual sync, the backfills and the push fetches stop for that workspace.
 A GitLab run that sees the refusal stops before its next repository.
 
@@ -647,7 +647,6 @@ For these, the compare and the write are one step, also when a sync writes the s
 - An undated snapshot cannot replace a dated row.
 - Equal webhook versions keep the stored core fields, labels and assignees.
   An authoritative issue, milestone, pull request or merge request sync can refresh an equal version.
-  A milestone sync needs this, because issue counts change without a new `updated_at`.
   Its request-start time must be later than `lastSyncAt`.
   A GitLab merge request read must also start after its stored readiness read.
   The SQL upsert rejects strictly older versions when two inserts race before either row exists.
@@ -1161,5 +1160,5 @@ A practice that must review every push also selects **Opened**, **Ready** or **S
 | SCM erasure | `work.scm.workspace.ScmWorkspaceContentEraser`, `work.scm.workspace.adapter.ScmWorkspacePurgeAdapter` |
 | Erasure at the end of a connection | `ConnectionErasures`, `ConnectionResultErasure`, `OutlineAnswerErasure` |
 | Slack / Outline erasure | `SlackDataEraser`, `OutlineConnectionDataErasure`, `OutlinePurgeContributor` |
-| Monitor identity healing | `BackfillStateProvider#reconcileSyncTargetIdentity` / `#reconcileSyncTargetsForRepository` |
+| Monitor identity healing | `SyncTargetProvider#reconcileSyncTargetIdentity` / `#reconcileSyncTargetsForRepository` |
 | Subject grammar | The `*SubjectKeyDeriver` of each provider, `connections.inbox.ProviderEvent` |

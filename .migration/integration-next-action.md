@@ -13,9 +13,14 @@
 `nextAction` is `CONNECT`, `RECONNECT`, `SYNC` or `NONE`. With `NONE`, `noActionReason` says why:
 
 - `NOT_ENABLED`: this instance does not offer the integration.
-- `CHOSEN_WITH_WORKSPACE`: an admin chooses GitHub or GitLab when they create the workspace.
+- `OTHER_CONNECTED`: this connection ended, and the workspace has another one of a tool that allows only one.
 - `PROBLEM`: a problem stops the connection. `problem` says what ends it.
 - `ERASING`: Hephaestus still erases the data of the connection that ended. After that, an admin can connect again.
+
+`GET /workspaces/{workspaceSlug}/connections` gives the same two fields for each connection.
+
+A workspace has no `providerType` now, because it can have connections of several tools.
+Read `kind` of each connection in `GET /workspaces/{workspaceSlug}/connections`.
 
 The sync status of a connection has no `syncIntervalSeconds` now.
 Read `freshness` of the status, of a resource or of a count: `NEVER`, `UNKNOWN`, `FRESH`, `STALE` or `VERY_STALE`.

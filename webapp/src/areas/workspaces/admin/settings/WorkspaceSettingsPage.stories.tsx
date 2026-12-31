@@ -19,16 +19,25 @@ const hiddenPeople = {
 		status: "ready",
 		people: [
 			{
-				id: 11,
-				reference: exampleReference({
-					kind: "person",
-					provider: "GITHUB",
-					id: "11",
-					nativeLabel: "ada",
-					title: "Ada Lovelace",
-				}),
+				key: "github.account.11",
+				accounts: [
+					{
+						key: "github.account.11",
+						automated: false,
+						reference: exampleReference({
+							kind: "person",
+							provider: "GITHUB",
+							id: "11",
+							nativeLabel: "ada",
+							title: "Ada Lovelace",
+						}),
+					},
+				],
 			},
 		],
+		hasMore: false,
+		isLoadingMore: false,
+		onLoadMore: fn(),
 	},
 	restoring: undefined,
 	onShowAgain: fn(),

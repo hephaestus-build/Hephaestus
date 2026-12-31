@@ -96,7 +96,6 @@ public class MonitoredPullRequestData {
         repository.setHtmlUrl(provider.getServerUrl() + "/" + repository.getNameWithOwner());
         repository.setDefaultBranch("main");
         repository.setVisibility(Repository.Visibility.PUBLIC);
-        repository.setPushedAt(Instant.now());
         repository.setCreatedAt(Instant.now());
         repository.setUpdatedAt(Instant.now());
         repository = repositories.saveAndFlush(repository);

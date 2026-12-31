@@ -3,14 +3,11 @@ package de.tum.cit.aet.hephaestus.work.integrations.github.events;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubWork;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issuecomment.IssueComment;
-import de.tum.cit.aet.hephaestus.work.integrations.github.issuetype.IssueType;
 import de.tum.cit.aet.hephaestus.work.integrations.github.label.Label;
-import de.tum.cit.aet.hephaestus.work.integrations.github.milestone.Milestone;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreview.PullRequestReview;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreviewcomment.PullRequestReviewComment;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreviewthread.PullRequestReviewThread;
-import de.tum.cit.aet.hephaestus.work.integrations.github.team.Team;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventPayload;
 import java.util.Objects;
@@ -76,21 +73,6 @@ public final class GitHubPayloads {
         return new ScmEventPayload.LabelData(label.getId(), label.getName(), label.getColor(), label.getDescription());
     }
 
-    public static ScmEventPayload.MilestoneData milestoneData(Milestone milestone) {
-        return new ScmEventPayload.MilestoneData(
-                milestone.getId(),
-                milestone.getNumber(),
-                milestone.getTitle(),
-                milestone.getDescription(),
-                de.tum.cit.aet.hephaestus.work.scm.domain.milestone.Milestone.State.valueOf(
-                        milestone.getState().name()));
-    }
-
-    public static ScmEventPayload.IssueTypeData issueTypeData(IssueType issueType) {
-        return new ScmEventPayload.IssueTypeData(
-                issueType.getNativeId(), issueType.getName(), issueType.getDescription());
-    }
-
     public static ScmEventPayload.CommentData commentData(IssueComment comment) {
         return new ScmEventPayload.CommentData(
                 comment.getId(),
@@ -154,11 +136,6 @@ public final class GitHubPayloads {
                 thread.getLine(),
                 thread.getResolvedAt(),
                 pr.getId()));
-    }
-
-    public static ScmEventPayload.TeamData teamData(Team team) {
-        return new ScmEventPayload.TeamData(
-                team.getId(), team.getName(), team.getDescription(), team.getOrganizationLogin(), team.getHtmlUrl());
     }
 
     /** The shared records still name the states of the shared rows. */

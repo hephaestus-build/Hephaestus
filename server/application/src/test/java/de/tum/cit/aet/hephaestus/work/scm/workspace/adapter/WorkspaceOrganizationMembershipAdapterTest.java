@@ -32,6 +32,7 @@ import de.tum.cit.aet.hephaestus.workspaces.ProviderMembers;
 import de.tum.cit.aet.hephaestus.workspaces.ProviderSync;
 import de.tum.cit.aet.hephaestus.workspaces.ProviderSyncLocks;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLookup;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRoots;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -57,6 +58,7 @@ class WorkspaceOrganizationMembershipAdapterTest extends BaseUnitTest {
     private final ActiveConnections sources = mock();
     private final GitProviderRegistry providers = mock();
     private final SyncRunFence fence = mock();
+    private final WorkspaceRoots.Organizations links = mock();
     private final WorkspaceOrganizationMembershipAdapter adapter = new WorkspaceOrganizationMembershipAdapter(
             workspaces,
             states,
@@ -66,7 +68,7 @@ class WorkspaceOrganizationMembershipAdapterTest extends BaseUnitTest {
             teams,
             locks,
             sourceLocks,
-            new OrganizationConnections(sources, providers),
+            new OrganizationConnections(sources, providers, links),
             mock(),
             fence);
     private final Organization group = new Organization();
@@ -83,11 +85,10 @@ class WorkspaceOrganizationMembershipAdapterTest extends BaseUnitTest {
     }
 
     private void connect(ActiveConnection source) {
-        lenient().when(sync.organizationId()).thenReturn(null);
         long connection = source.connectionId();
         var grant = source.fencingToken();
-        when(workspaces.findRosterWorkspaceId(connection)).thenReturn(Optional.of(WS));
-        when(sync.follows(connection)).thenReturn(true);
+        when(workspaces.findMemberWorkspaceId(connection)).thenReturn(Optional.of(WS));
+        when(sync.admits(connection)).thenReturn(true);
         lenient().when(locks.hold(WS, grant)).thenReturn(Optional.of(new LockedConnection(grant, 0)));
         lenient().when(sources.findActive(WS, connection)).thenReturn(Optional.of(source));
         lenient()
@@ -103,8 +104,8 @@ class WorkspaceOrganizationMembershipAdapterTest extends BaseUnitTest {
 
     @Test
     void shouldRejectThePreviousRosterWhenDesignationChangesDuringAPartialSync() {
-        when(workspaces.findRosterWorkspaceId(LAB.connectionId())).thenReturn(Optional.of(WS));
-        when(sync.follows(LAB.connectionId())).thenReturn(false);
+        when(workspaces.findMemberWorkspaceId(LAB.connectionId())).thenReturn(Optional.of(WS));
+        when(sync.admits(LAB.connectionId())).thenReturn(false);
         adapter.onOrganizationMembershipsSynced(
                 new OrganizationSyncedEvent(LAB.fencingToken(), ORG, GROUP, false, Set.of(9L)));
         verifyNoInteractions(locks, sourceLocks, sources);
@@ -120,10 +121,10 @@ class WorkspaceOrganizationMembershipAdapterTest extends BaseUnitTest {
         group.setNativeId(43L);
         adapter.onOrganizationMembershipsSynced(event);
         group.setNativeId(42L);
-        when(sync.organizationId()).thenReturn(ORG + 1);
+        when(links.organizationOf(eq(WS), any())).thenReturn(Optional.of(ORG + 1));
         adapter.onOrganizationMembershipsSynced(event);
         verify(sourceLocks, never()).applyRoster(any(), any(), any());
-        when(sync.organizationId()).thenReturn(null);
+        when(links.organizationOf(eq(WS), any())).thenReturn(Optional.empty());
         adapter.onOrganizationMembershipsSynced(event);
         verify(sourceLocks).applyRoster(sync, LAB.fencingToken(), new ProviderMembers.Complete(Map.of()));
     }
@@ -146,7 +147,7 @@ class WorkspaceOrganizationMembershipAdapterTest extends BaseUnitTest {
         var event = OrganizationSyncedEvent.complete(HUB.fencingToken(), ORG, GROUP);
         adapter.onOrganizationMembershipsSynced(event);
         verify(sourceLocks, never()).applyRoster(any(), any(), any());
-        when(sync.organizationId()).thenReturn(ORG);
+        when(links.organizationOf(eq(WS), any())).thenReturn(Optional.of(ORG));
         adapter.onOrganizationMembershipsSynced(event);
         verify(sourceLocks).applyRoster(sync, HUB.fencingToken(), new ProviderMembers.Complete(Map.of()));
     }
@@ -154,7 +155,7 @@ class WorkspaceOrganizationMembershipAdapterTest extends BaseUnitTest {
     @Test
     void shouldOnlyLowerOrEndMembershipWhenTheWorkspaceIsPaused() {
         connect(HUB);
-        when(sync.organizationId()).thenReturn(ORG);
+        when(links.organizationOf(eq(WS), any())).thenReturn(Optional.of(ORG));
         var changed = new MembershipChangedEvent(HUB.fencingToken(), ORG, GROUP, 7L, "octocat", null);
         when(teams.findDistinctUserIdsOfTeams(ORG)).thenReturn(Set.of(7L)).thenReturn(Set.of());
         when(sync.active()).thenReturn(false);
@@ -179,7 +180,7 @@ class WorkspaceOrganizationMembershipAdapterTest extends BaseUnitTest {
     @Test
     void shouldEndNoMembershipWhenTheListOfGitHubMembersIsIncomplete() {
         connect(HUB);
-        when(sync.organizationId()).thenReturn(ORG);
+        when(links.organizationOf(eq(WS), any())).thenReturn(Optional.of(ORG));
         when(teams.findDistinctUserIdsOfTeams(ORG)).thenReturn(Set.of(7L, 8L));
         adapter.onOrganizationMembershipsSynced(
                 new OrganizationSyncedEvent(HUB.fencingToken(), ORG, GROUP, false, Set.of(8L)));

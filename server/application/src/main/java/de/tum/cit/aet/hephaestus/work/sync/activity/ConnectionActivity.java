@@ -11,7 +11,7 @@ import org.jspecify.annotations.Nullable;
  * One row per {@code Connection}: the webhook-liveness ("last event processed") watermark.
  *
  * <p>Deliberately NOT an audit trail — no counters, no history, just the most recent event's
- * timestamp and type. Written by {@link ConnectionActivityRecorder} from the inbox consumer's
+ * timestamp. Written by {@link ConnectionActivityRecorder} from the inbox consumer's
  * post-dispatch hook, throttled to at most one write per connection per 15s.
  *
  * <p>{@code connection_id} is the primary key (not a generated surrogate) — this is a 1:1
@@ -32,17 +32,12 @@ public class ConnectionActivity {
     @Nullable
     private Instant lastEventAt;
 
-    @Column(name = "last_event_type", length = 128)
-    @Nullable
-    private String lastEventType;
-
     protected ConnectionActivity() {}
 
-    public ConnectionActivity(Long connectionId, Long workspaceId, Instant lastEventAt, String lastEventType) {
+    public ConnectionActivity(Long connectionId, Long workspaceId, Instant lastEventAt) {
         this.connectionId = connectionId;
         this.workspaceId = workspaceId;
         this.lastEventAt = lastEventAt;
-        this.lastEventType = lastEventType;
     }
 
     @Nullable

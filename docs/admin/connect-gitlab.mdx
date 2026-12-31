@@ -117,13 +117,13 @@ The next check then asks GitLab only whether it accepts the stored token:
 - If GitLab refuses the token, the new token is lost. The connection audit records `GITLAB_TOKEN_ROTATION_UNCERTAIN`, and the workspace needs a new token from GitLab.
 - If GitLab does not answer, Hephaestus asks again after 5 minutes.
 
-### One token for each workspace
+### One token for each connection [#one-token-for-each-workspace]
 
 A rotation ends the old token at once, for everyone who uses it.
-Thus one GitLab token belongs to one workspace.
+Thus one GitLab token belongs to one connection, also if one workspace connects several groups.
 Hephaestus refuses a token that another active connection to the same GitLab uses.
-This applies when a person creates a workspace, reconnects GitLab, or replaces a token.
-The answer does not name the other workspace.
+This applies when a person creates a workspace, adds a group, reconnects GitLab, or replaces a token.
+The answer does not name the other connection.
 
 If two workspaces already use one token when you upgrade, both continue to sync.
 Hephaestus rotates neither token. Both workspaces show the problem, and their owners and admins get an email.
@@ -237,7 +237,7 @@ Hephaestus reads the list at each sync with the token of the workspace.
   GitLab gives these people access, but Hephaestus cannot confirm them.
 
 If a listing fails, for example on a timeout, the last complete list counts for up to 48 hours by default.
-`HEPHAESTUS_PUBLIC_ACTIVITY_REPOSITORY_VISIBILITY_MAX_AGE` sets this time.
+`HEPHAESTUS_SYNC_REPOSITORY_CONFIRMATION_MAX_AGE` sets this time.
 A person who lost access in that time stays confirmed until the next complete list or the end of that time.
 If GitLab refuses the list, or no longer shows the project to the token, the last list ends at once.
 Then, the project does not show in shared activity, and answers do not use other people's work from it.

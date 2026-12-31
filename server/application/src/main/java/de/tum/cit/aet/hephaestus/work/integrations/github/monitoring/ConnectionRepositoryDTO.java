@@ -1,0 +1,133 @@
+package de.tum.cit.aet.hephaestus.work.integrations.github.monitoring;
+
+import com.fasterxml.jackson.annotation.JsonProperty;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnection;
+import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
+import de.tum.cit.aet.hephaestus.work.scm.workspace.SharedRepositories.SharedRepository;
+import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
+import io.swagger.v3.oas.annotations.media.Schema;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
+
+@Schema(description = "A repository that a GitHub connection includes")
+public record ConnectionRepositoryDTO(
+        @NonNull @Schema(description = "ID of the repository in GitHub")
+        String nativeId,
+
+        @Nullable @Schema(description = "ID of the repository in Hephaestus; absent until its first import")
+        String repositoryId,
+
+        @NonNull @Schema(description = "Full name, with the owner")
+        String name,
+
+        @NonNull GitHubRepositoryReading state,
+
+        @Nullable @Schema(description = "One sentence about the state; absent if the state says enough")
+        String reason,
+
+        @Nullable
+        @Schema(description = "Its issues and pull requests are read up to this time; absent until both are read once")
+        Instant updatedAt,
+
+        @NonNull @Schema(description = "IDs of the other active connections of this workspace that read the repository")
+        List<Long> alsoReadBy,
+
+        @Schema(
+                description = "Whether Hephaestus reviews work and writes in the repository through this connection."
+                        + " Of the connections that read it, exactly one does",
+                requiredMode = Schema.RequiredMode.REQUIRED)
+        boolean acting,
+
+        @NonNull @Schema(description = "What an admin can do with the repository now")
+        List<GitHubRepositoryAction> can,
+
+        @NonNull
+        @Schema(description = "Send it back to end the repository. It changes when the repository is included again")
+        String version) {
+
+    /**
+     * @param imported the repository in Hephaestus, or null before its first import
+     * @param shared how the connections share the repository, or null if no other one reads it
+     */
+    static ConnectionRepositoryDTO from(
+            RepositoryToMonitor monitor,
+            @Nullable Repository imported,
+            @Nullable SharedRepository shared,
+            RecordedConnection connection) {
+        boolean active = connection.state() == ConnectionState.ACTIVE;
+        long own = connection.connectionId();
+        boolean acting = active && (shared == null || shared.actingConnectionId() == own);
+        var can = new ArrayList<GitHubRepositoryAction>();
+        if (active && !acting) can.add(GitHubRepositoryAction.ACT);
+        if (active && !ConnectionRepositoryService.isChosenInGitHub(connection)) can.add(GitHubRepositoryAction.END);
+        var state = GitHubRepositoryReading.of(monitor, imported);
+        return new ConnectionRepositoryDTO(
+                Long.toString(monitor.getNativeId()),
+                imported == null ? null : Long.toString(imported.getId()),
+                monitor.getNameWithOwner(),
+                state,
+                // The stored error can repeat an answer of GitHub, so it stays in the log of the sync.
+                switch (state) {
+                    case FAILED -> "Hephaestus could not read all of this repository in the last sync.";
+                    case NOT_FOUND -> "GitHub does not show this repository to the connection.";
+                    case IMPORTING, READING, ARCHIVED -> null;
+                },
+                readUpTo(monitor),
+                shared == null
+                        ? List.of()
+                        : shared.connectionIds().stream()
+                                .filter(id -> id != own)
+                                .toList(),
+                acting,
+                List.copyOf(can),
+                version(monitor));
+    }
+
+    static String version(RepositoryToMonitor monitor) {
+        return Long.toString(monitor.getId());
+    }
+
+    /** The older of both, so that one of them that stopped shows. */
+    private static @Nullable Instant readUpTo(RepositoryToMonitor monitor) {
+        Instant issues = monitor.getIssuesSyncedAt();
+        Instant pullRequests = monitor.getPullRequestsSyncedAt();
+        if (issues == null || pullRequests == null) return null;
+        return issues.isBefore(pullRequests) ? issues : pullRequests;
+    }
+
+    @Schema(name = "GitHubRepositoryReading")
+    public enum GitHubRepositoryReading {
+        /** Its issues or pull requests were never read completely. */
+        @JsonProperty("importing")
+        IMPORTING,
+        @JsonProperty("reading")
+        READING,
+        /** GitHub changes nothing in it anymore. */
+        @JsonProperty("archived")
+        ARCHIVED,
+        @JsonProperty("failed")
+        FAILED,
+        @JsonProperty("not_found")
+        NOT_FOUND;
+
+        private static GitHubRepositoryReading of(RepositoryToMonitor monitor, @Nullable Repository imported) {
+            if (monitor.getUnavailableSince() != null) return NOT_FOUND;
+            if (monitor.getSyncErrorSummary() != null) return FAILED;
+            if (readUpTo(monitor) == null) return IMPORTING;
+            return imported != null && imported.isArchived() ? ARCHIVED : READING;
+        }
+    }
+
+    @Schema(name = "GitHubRepositoryAction")
+    public enum GitHubRepositoryAction {
+        /** Make this connection the one that reviews and writes there. */
+        @JsonProperty("act")
+        ACT,
+        @JsonProperty("end")
+        END
+    }
+}

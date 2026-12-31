@@ -395,7 +395,6 @@ class ScmDisconnectEffectsIntegrationTest extends AbstractWorkspaceIntegrationTe
         repository.setHtmlUrl(provider.getServerUrl() + "/" + nameWithOwner);
         repository.setVisibility(Repository.Visibility.PRIVATE);
         repository.setDefaultBranch("main");
-        repository.setPushedAt(Instant.now());
         repository.setCreatedAt(Instant.now());
         repository.setUpdatedAt(Instant.now());
         repository.setProviderId(Objects.requireNonNull(provider.getId()));

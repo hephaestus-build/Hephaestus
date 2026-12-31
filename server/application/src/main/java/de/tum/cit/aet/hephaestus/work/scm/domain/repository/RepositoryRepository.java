@@ -229,17 +229,6 @@ public interface RepositoryRepository extends JpaRepository<Repository, Long> {
         """)
     List<MonitoredRepositoryRow> findMonitoredRepositories(@Param("workspaceId") long workspaceId);
 
-    /** The ids of the repositories that {@link #isMonitored} accepts for this workspace. */
-    @Query("""
-        SELECT r.id FROM Repository r
-        WHERE EXISTS (
-            SELECT 1 FROM RepositoryToMonitor m
-            WHERE m.workspaceId = :workspaceId AND m.nameWithOwner = r.nameWithOwner
-                AND monitor_covers_repository(m.workspaceId, m.connectionId, m.nativeId, m.providerId, r.nativeId, r.providerId) = true
-        )
-        """)
-    Set<Long> findMonitoredRepositoryIds(@Param("workspaceId") long workspaceId);
-
     @Query(value = """
         SELECT EXISTS (SELECT FROM repository r JOIN repository_to_monitor rtm ON rtm.name_with_owner=r.name_with_owner
             JOIN repository_proof proof ON proof.monitor_id=rtm.id AND proof.workspace_id=rtm.workspace_id

@@ -9,7 +9,7 @@ import type {
 	DisconnectEffects,
 	IntegrationNextAction,
 	IntegrationNoActionReason,
-	OutlineApiKeyStatus,
+	ConnectionTokenState,
 } from "@/api/types.gen";
 import { DisconnectDialog } from "@/areas/connections/admin/integrations/DisconnectDialog";
 import { WorkspaceIntegrationErasing } from "@/areas/connections/admin/integrations/WorkspaceIntegrationErasing";
@@ -49,7 +49,7 @@ export interface OutlineConnectCardProps {
 	/** The address the same admin entered before confirming access. */
 	initialServerUrl?: string;
 	connection?: Pick<ConnectionSummary, "displayName" | "reference" | "state">;
-	apiKeyStatus?: OutlineApiKeyStatus;
+	apiKeyStatus?: ConnectionTokenState;
 	tokenState?: LoadState;
 	connectPending?: boolean;
 	disconnectPending?: boolean;
@@ -93,7 +93,7 @@ export const OUTLINE_HEADING_ID = "outline-connection-heading";
  * linked instance and shows the stored key's health plus a guarded disconnect; the connection plane
  * itself — health, freshness, webhook diagnostics, running-job progress and the Sync/Cancel controls —
  * lives in the shared `WorkspaceSyncStatusHeader` above this card, and which collections are mirrored is
- * managed in `OutlineCollectionsSection` below it. Pure presentation.
+ * managed in the list of collections below it. Pure presentation.
  */
 export function OutlineConnectCard({
 	initialServerUrl = "",
@@ -297,7 +297,7 @@ export function OutlineConnectCard({
 }
 
 interface OutlineTokenPanelProps {
-	apiKeyStatus?: OutlineApiKeyStatus;
+	apiKeyStatus?: ConnectionTokenState;
 	loading: boolean;
 }
 

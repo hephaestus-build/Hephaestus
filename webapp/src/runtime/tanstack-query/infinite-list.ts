@@ -56,7 +56,10 @@ export function usePausedNextPage(
 	const queryClient = useQueryClient();
 	return (
 		fetchStatus === "paused" &&
-		queryClient.getQueryState(queryKey)?.fetchMeta?.fetchMore?.direction === "forward"
+		queryClient
+			.getQueryCache()
+			.findAll({ queryKey, exact: true })
+			.some(({ state }) => state.fetchMeta?.fetchMore?.direction === "forward")
 	);
 }
 

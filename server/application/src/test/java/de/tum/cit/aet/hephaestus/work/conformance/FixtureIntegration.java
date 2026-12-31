@@ -1,13 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.conformance;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.Capability;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.actions.spi.CommentTarget;
-import de.tum.cit.aet.hephaestus.actions.spi.CopyUpdateReceipt;
-import de.tum.cit.aet.hephaestus.actions.spi.SummaryComment;
-import de.tum.cit.aet.hephaestus.actions.spi.SummaryCommentWriter;
-import de.tum.cit.aet.hephaestus.actions.spi.SummaryReceipt;
 import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.connections.contract.EventHandler;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
@@ -16,8 +10,6 @@ import de.tum.cit.aet.hephaestus.practices.contract.ReadNeed;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeReadSource;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
-import de.tum.cit.aet.hephaestus.work.spi.Capabilities;
-import de.tum.cit.aet.hephaestus.work.spi.CapabilitiesFixture;
 import de.tum.cit.aet.hephaestus.work.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.work.spi.IntegrationManifest;
 import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
@@ -29,6 +21,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemVersionScheme;
 import de.tum.cit.aet.hephaestus.work.spi.OccasionKind;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewCapabilities;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewLimitation;
+import de.tum.cit.aet.hephaestus.work.spi.WorkType;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
 import java.util.List;
 import java.util.Map;
@@ -138,24 +131,15 @@ final class FixtureIntegration {
 
     static IntegrationManifest manifest() {
         return manifest(
-                Set.of(Capability.FEEDBACK_DELIVERY),
+                KIND,
                 new IntegrationManifest.ReviewContribution(
                         Set.of(WIDGET),
-                        Map.of(
-                                WIDGET_ASSEMBLED, Set.of(ASSEMBLY_EVENT.eventType()),
-                                WIDGET_SHIPPED, Set.of(SHIPMENT_EVENT.eventType())),
+                        Set.of(WIDGET_ASSEMBLED, WIDGET_SHIPPED),
                         Map.of(WIDGET, Set.of(CopyCapability.SUMMARY))));
     }
 
     static IntegrationManifest manifest(
-            Set<Capability> capabilities, IntegrationManifest.ReviewContribution contribution) {
-        return manifest(KIND, capabilities, contribution);
-    }
-
-    static IntegrationManifest manifest(
-            IntegrationKind integrationKind,
-            Set<Capability> capabilities,
-            IntegrationManifest.ReviewContribution contribution) {
+            IntegrationKind integrationKind, IntegrationManifest.ReviewContribution contribution) {
         return new IntegrationManifest() {
             @Override
             public IntegrationKind kind() {
@@ -163,13 +147,13 @@ final class FixtureIntegration {
             }
 
             @Override
-            public Capabilities capabilities() {
-                return CapabilitiesFixture.declaring(capabilities);
+            public ReviewContribution reviewContribution() {
+                return contribution;
             }
 
             @Override
-            public ReviewContribution reviewContribution() {
-                return contribution;
+            public List<WorkType> workTypes() {
+                return List.of(new WorkType("widget", WIDGET));
             }
         };
     }
@@ -195,20 +179,5 @@ final class FixtureIntegration {
 
     static ItemDescriptorRegistry itemCatalog() {
         return new ItemDescriptorRegistry(List.of(descriptor()));
-    }
-
-    static SummaryCommentWriter summaryWriter() {
-        return new SummaryCommentWriter() {
-            @Override
-            public IntegrationKind kind() {
-                return KIND;
-            }
-
-            @Override
-            public CopyUpdateReceipt updateSummary(
-                    CommentTarget target, SummaryReceipt existing, SummaryComment content) {
-                return CopyUpdateReceipt.edited(content.copyId(), existing);
-            }
-        };
     }
 }

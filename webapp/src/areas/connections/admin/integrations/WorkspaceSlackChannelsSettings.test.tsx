@@ -95,6 +95,13 @@ function setup(overrides: Partial<WorkspaceSlackChannelsSettingsProps> = {}) {
 		onRegisterChannel: vi.fn<WorkspaceSlackChannelsSettingsProps["onRegisterChannel"]>(),
 		onUpdateConsent: vi.fn<WorkspaceSlackChannelsSettingsProps["onUpdateConsent"]>(),
 		onRemoveChannel: vi.fn<WorkspaceSlackChannelsSettingsProps["onRemoveChannel"]>(),
+		readersNotice: {
+			selection: null,
+			text: { status: "ready" as const, paragraphs: [] },
+			onOpen: vi.fn<WorkspaceSlackChannelsSettingsProps["readersNotice"]["onOpen"]>(),
+			onOpenChange: vi.fn<WorkspaceSlackChannelsSettingsProps["readersNotice"]["onOpenChange"]>(),
+			onPost: vi.fn<WorkspaceSlackChannelsSettingsProps["readersNotice"]["onPost"]>(),
+		},
 		consentHistory: { status: "ready" as const, events: [] },
 		onHistoryOpenChange: vi.fn<WorkspaceSlackChannelsSettingsProps["onHistoryOpenChange"]>(),
 		...overrides,

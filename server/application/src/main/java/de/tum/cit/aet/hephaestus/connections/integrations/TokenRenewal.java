@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.integrations;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.Capability;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.CapabilityImplementation;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import java.time.Duration;
 import java.time.LocalDate;
 import org.jspecify.annotations.Nullable;
@@ -14,11 +13,8 @@ import org.jspecify.annotations.Nullable;
  * request for each call and never repeats it, because a renewal ends the token that it was sent with. An exception counts
  * as a {@link NoAnswer} without a status.
  */
-public interface TokenRenewal extends CapabilityImplementation {
-    @Override
-    default Capability capability() {
-        return Capability.TOKEN_REFRESH;
-    }
+public interface TokenRenewal {
+    IntegrationKind kind();
 
     Rule rule();
 

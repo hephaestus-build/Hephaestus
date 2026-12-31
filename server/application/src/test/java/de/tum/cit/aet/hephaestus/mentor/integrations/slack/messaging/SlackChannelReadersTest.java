@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -38,18 +39,23 @@ import de.tum.cit.aet.hephaestus.mentor.integrations.slack.messaging.SlackMessag
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.messaging.SlackMessageService.MemberPage;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.messaging.SlackMessageService.Standing;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.core.task.SimpleAsyncTaskExecutor;
+import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.transaction.support.TransactionOperations;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 
 class SlackChannelReadersTest extends BaseUnitTest {
     private static final UUID EPOCH = UUID.randomUUID();
@@ -65,6 +71,8 @@ class SlackChannelReadersTest extends BaseUnitTest {
     private final AccountMembershipQuery memberships = mock(AccountMembershipQuery.class);
     private final SlackParticipantConsentGate consent = mock(SlackParticipantConsentGate.class);
     private final SlackMessageService slack = mock(SlackMessageService.class);
+    private final AtomicLong now = new AtomicLong();
+
     private final SlackChannelReaders readers = new SlackChannelReaders(
             teams,
             requests,
@@ -76,7 +84,8 @@ class SlackChannelReadersTest extends BaseUnitTest {
             consent,
             slack,
             TransactionOperations.withoutTransaction(),
-            new SimpleAsyncTaskExecutor());
+            new SimpleAsyncTaskExecutor(),
+            () -> now.get());
 
     private final SettledCandidateRow first = mock(SettledCandidateRow.class);
 
@@ -207,6 +216,50 @@ class SlackChannelReadersTest extends BaseUnitTest {
         channel.setConsentAnnouncementId(EPOCH);
         channel.setIngestAfter(Instant.EPOCH);
         return channel;
+    }
+
+    @Test
+    void shouldAskAgainInARequestThatWaitedLongerThanAnAnswerIsKept() {
+        when(slack.channelAccess(GRANT, "C1")).thenReturn(ChannelAccess.PUBLIC);
+        try {
+            RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(new MockHttpServletRequest()));
+            assertThat(readers.check(7, 9, 8)).isPresent();
+            // Slack closes the channel to the person while the request waits for other work.
+            when(slack.channelAccess(GRANT, "C1")).thenReturn(ChannelAccess.CLOSED);
+            now.addAndGet(Duration.ofSeconds(5).toNanos());
+            assertThat(readers.check(7, 9, 8)).isPresent();
+            now.incrementAndGet();
+            assertThat(readers.check(7, 9, 8)).isEmpty();
+        } finally {
+            RequestContextHolder.resetRequestAttributes();
+        }
+    }
+
+    @Test
+    void shouldAskAboutAChannelOnceInARequestAndAgainInTheNextOne() {
+        when(channels.findByWorkspaceIdAndConsentState(7L, ConsentState.ACTIVE)).thenReturn(List.of(channel("C1")));
+        when(slack.channelAccess(GRANT, "C1")).thenReturn(ChannelAccess.PUBLIC);
+        try {
+            RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(new MockHttpServletRequest()));
+            assertThat(readers.open(7, 9).channels()).hasSize(1);
+            assertThat(readers.open(7, 9).channels()).hasSize(1);
+            assertThat(readers.check(7, 9, 8)).isPresent();
+            verify(slack).channelAccess(GRANT, "C1");
+            // The stored rows still decide at each read.
+            when(memberships.isActiveMember(7L, 9L)).thenReturn(false);
+            assertThat(readers.open(7, 9).channels()).isEmpty();
+            when(memberships.isActiveMember(7L, 9L)).thenReturn(true);
+
+            when(slack.channelAccess(GRANT, "C1")).thenReturn(ChannelAccess.CLOSED);
+            RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(new MockHttpServletRequest()));
+            assertThat(readers.open(7, 9).channels()).isEmpty();
+        } finally {
+            RequestContextHolder.resetRequestAttributes();
+        }
+        clearInvocations(slack);
+        assertThat(readers.open(7, 9).channels()).isEmpty();
+        assertThat(readers.open(7, 9).channels()).isEmpty();
+        verify(slack, times(2)).channelAccess(GRANT, "C1");
     }
 
     @Test

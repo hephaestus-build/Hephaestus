@@ -20,7 +20,7 @@ function group(key: string) {
 		roster: rosterFor(atlas)(key),
 	};
 }
-const team = group("11/2");
+const team = group("github.team.11-2");
 const meta = preview.meta({
 	component: PlaceDrawer,
 	tags: ["drawer-level"],
@@ -46,12 +46,30 @@ export const Team = meta.story({
 	play: async ({ args, userEvent }) => {
 		const panel = within(await settledDrawerPanel());
 		await userEvent.click(panel.getByRole("button", { name: "Show only this team" }));
-		await expect(args.onSelect).toHaveBeenCalledWith("11/2");
+		await expect(args.onSelect).toHaveBeenCalledWith("github.team.11-2");
 	},
 });
-export const Group = meta.story({ args: group("21/1") });
-export const Channel = meta.story({ args: group("31/2") });
-export const Collection = meta.story({ args: group("41/2") });
+export const Group = meta.story({
+	args: group("gitlab.group.21-1"),
+	play: async () => {
+		const panel = within(await settledDrawerPanel());
+		await expect(panel.getByRole("heading", { name: "Subgroups" })).toBeVisible();
+		await expect(panel.getByRole("heading", { name: "Projects" })).toBeVisible();
+		await expect(panel.getByRole("link", { name: /^notebooks/u })).toHaveAttribute(
+			"href",
+			"https://gitlab.example.org/notebooks",
+		);
+	},
+});
+export const Organization = meta.story({
+	args: group("github.organization.11"),
+	play: async () => {
+		const panel = within(await settledDrawerPanel());
+		await expect(panel.getByRole("heading", { name: "Teams" })).toBeVisible();
+		await expect(panel.getByRole("heading", { name: "Repositories" })).toBeVisible();
+		await expect(panel.getByRole("link", { name: /^field-kit/u })).toBeVisible();
+	},
+});
 export const Empty = meta.story({
 	args: { roster: <PeopleTable rows={[]} /> },
 });
@@ -79,7 +97,7 @@ export const ErrorState = meta.story({
 });
 export const MembersNotVisible = meta.story({
 	args: {
-		place: { ...group("41/2").place, membersVisible: false, members: [] },
+		place: { ...group("gitlab.group.21-2").place, membersVisible: false, members: [] },
 		roster: undefined,
 	},
 	play: async () => {

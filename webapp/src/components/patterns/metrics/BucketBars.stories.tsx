@@ -46,3 +46,15 @@ export const WithheldCount = meta.story({
 		await drawnCharts(canvasElement);
 	},
 });
+
+/** In a row of tiles the note stands over the chart, so the chart ends where its neighbours end. */
+export const WithheldCountNoteOver = meta.story({
+	args: { rows: days([3, 5, 0, 9, null, 8, 2]), gapsNote: "over" },
+	play: async ({ canvas, canvasElement }) => {
+		const [chart] = await drawnCharts(canvasElement);
+		const note = canvas.getByText("Gaps: Count withheld");
+		await expect(note.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+			chart?.getBoundingClientRect().top ?? 0,
+		);
+	},
+});

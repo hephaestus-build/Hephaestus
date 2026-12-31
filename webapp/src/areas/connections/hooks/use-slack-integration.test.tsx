@@ -18,6 +18,7 @@ const activeSlack = {
 	reference: exampleReference({ provider: "SLACK", kind: "tool", id: "7", title: "Slack" }),
 	scope: { one: "channel", many: "channels" },
 	displayName: "Slack",
+	severalConnections: false,
 	nextAction: "SYNC",
 	managedAtProvider: false,
 	credentialsStored: true,

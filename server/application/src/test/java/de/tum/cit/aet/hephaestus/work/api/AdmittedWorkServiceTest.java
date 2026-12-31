@@ -84,7 +84,7 @@ class AdmittedWorkServiceTest extends BaseUnitTest {
         });
         when(manifest.kind()).thenReturn(TOOL);
         when(manifest.reviewContribution())
-                .thenReturn(new IntegrationManifest.ReviewContribution(Set.of(KIND), Map.of(), Map.of()));
+                .thenReturn(new IntegrationManifest.ReviewContribution(Set.of(KIND), Set.of(), Map.of()));
         work = new AdmittedWorkService(
                 index,
                 new IntegrationManifestRegistry(List.of(manifest)),
@@ -229,6 +229,39 @@ class AdmittedWorkServiceTest extends BaseUnitTest {
                 .containsExactly(WorkRelationKind.CLOSES, WorkRelationKind.CHILD);
         assertThat(work.detail(4, person, "9").relations()).isEmpty();
         assertThatThrownBy(() -> work.detail(4, person, "9")).isInstanceOf(EntityNotFoundException.class);
+    }
+
+    @Test
+    void shouldAskOnlyTheRequestedToolForItsContentAndCheckTheItemAgainAfterwards() {
+        var root = row(9, null);
+        when(index.item(4, person, 9)).thenReturn(Optional.of(root));
+        when(reader.preview(4, 9, List.of(root.ref()))).thenReturn(Map.of(9L, preview(7)));
+        var opened = work.open(4, person, "9", TOOL, KIND, item -> {
+            assertThat(item.item()).isEqualTo(root.ref());
+            assertThat(item.accountId()).isEqualTo(9);
+            return Optional.ofNullable(item.revision());
+        });
+        assertThat(opened.content()).isEqualTo(opened.work().revision()).isEqualTo("r42");
+
+        var asked = new ArrayList<Object>();
+        for (Runnable refused : List.<Runnable>of(
+                () -> work.open(4, person, "9", IntegrationKind.OUTLINE, KIND, item -> {
+                    asked.add(item);
+                    return Optional.of(item);
+                }),
+                () -> work.open(4, person, "9", TOOL, new ItemKind("docs.page"), item -> {
+                    asked.add(item);
+                    return Optional.of(item);
+                }),
+                () -> work.open(4, person, "9", TOOL, KIND, item -> Optional.empty()),
+                () -> work.open(4, person, "9", TOOL, KIND, item -> {
+                    when(reader.preview(4, 9, List.of(root.ref()))).thenReturn(Map.of());
+                    return Optional.of("Read before the access ended");
+                })))
+            assertThatThrownBy(refused::run)
+                    .isInstanceOf(EntityNotFoundException.class)
+                    .hasMessage("This work is unavailable.");
+        assertThat(asked).isEmpty();
     }
 
     @Test

@@ -36,7 +36,7 @@ export const Default = meta.story({
 /** The page header names the newest revision. An earlier one is named here. */
 export const EarlierRevision = meta.story({
 	globals: { viewport: { value: "reflow" }, theme: "dark" },
-	args: { detail: { ...documentDetail, revision: "5d2b1c9a-7e43-4a8e-b0f6-91c3d2e4a7b2" } },
+	args: { revision: "5d2b1c9a-7e43-4a8e-b0f6-91c3d2e4a7b2" },
 	play: async ({ canvas }) => {
 		await expect(
 			canvas.getByText("Revision shown").nextElementSibling?.querySelector("time"),
@@ -63,6 +63,7 @@ export const RemovedAuthor = meta.story({
 		detail: {
 			comments: [],
 			revisions: [],
+			history: [],
 			publishedAt: documentDetail.publishedAt,
 			author: documentDetail.author && { ...documentDetail.author, availability: "REMOVED" },
 		},
@@ -75,7 +76,10 @@ export const RemovedAuthor = meta.story({
 });
 
 export const Nothing = meta.story({
-	args: { place: undefined, detail: { comments: [], revisions: [], text: "Only the text." } },
+	args: {
+		place: undefined,
+		detail: { comments: [], revisions: [], history: [], text: "Only the text." },
+	},
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByLabelText("Document details")).toBeNull();
 	},

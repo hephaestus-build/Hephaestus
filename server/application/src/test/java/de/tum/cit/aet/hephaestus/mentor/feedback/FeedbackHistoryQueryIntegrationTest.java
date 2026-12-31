@@ -225,8 +225,8 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
                 persistAccount("Another composed developer").getId());
         jdbc.update(
                 "INSERT INTO"
-                        + " membership(workspace_id,account_id,role,joined_at,review_selected,hidden,public_activity_seen)"
-                        + " VALUES (?,?,'MEMBER',now(),false,false,false)",
+                        + " membership(workspace_id,account_id,role,joined_at,review_selected,hidden)"
+                        + " VALUES (?,?,'MEMBER',now(),false,false)",
                 workspace.getId(),
                 otherId);
         assertThat(history.forPrivateComposition(workspace.getId(), reviewId, otherId, practices, 10)
@@ -488,8 +488,8 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
                 Objects.requireNonNull(persistAccount("Another history viewer").getId());
         jdbc.update(
                 "INSERT INTO"
-                        + " membership(workspace_id,account_id,role,joined_at,review_selected,hidden,public_activity_seen)"
-                        + " VALUES (?,?,'MEMBER',now(),false,false,false)",
+                        + " membership(workspace_id,account_id,role,joined_at,review_selected,hidden)"
+                        + " VALUES (?,?,'MEMBER',now(),false,false)",
                 workspace.getId(),
                 otherId);
         assertThat(history.deliveredOnWork(workspace.getId(), itemId, developerId, UUID.randomUUID(), 10))

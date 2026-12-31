@@ -1,0 +1,266 @@
+import { expect, fn, screen, userEvent, within } from "storybook/test";
+import preview from "#.storybook/preview";
+
+import { Button } from "@/components/ui/button";
+import { expectNoPageOverflow } from "@/stories/reflow";
+import { daysBefore, minutesBefore } from "@/stories/story-clock";
+
+import { type ConnectionEntry, WorkspaceConnectionEntries } from "./WorkspaceConnectionEntries";
+
+function entry(path: string, changes: Partial<ConnectionEntry> = {}): ConnectionEntry {
+	return {
+		nativeId: path,
+		name: path.split("/").at(-1) ?? path,
+		path,
+		url: `https://gitlab.example.com/${path}`,
+		state: "reading",
+		updatedAt: minutesBefore(6),
+		can: ["pause"],
+		...changes,
+	};
+}
+
+const api = entry("acme/platform/api");
+const web = entry("acme/platform/web", {
+	state: "importing",
+	progress: 40,
+	updatedAt: undefined,
+});
+const docs = entry("acme/platform/docs", { state: "paused", can: ["resume", "end"] });
+const legacy = entry("acme/platform/legacy", {
+	state: "failed",
+	reason: "GitLab refused the token for this project.",
+	updatedAt: daysBefore(3),
+	can: ["pause"],
+});
+
+const ENDING = {
+	removes: ["merge requests", "issues", "commits"],
+	keeps: ["Practice reviews and feedback about this work stay."],
+	undo: "To read it again, add the project. Hephaestus then imports its work again.",
+};
+
+/**
+ * What one connection reads. The level of a connection shows it for repositories, projects,
+ * channels and collections alike, with the tool's own noun.
+ */
+const meta = preview.meta({
+	component: WorkspaceConnectionEntries,
+	parameters: { layout: "padded" },
+	args: {
+		noun: { one: "project", many: "projects" },
+		state: { status: "ready" },
+		entries: [api, web, docs, legacy],
+		add: (
+			<Button variant="outline" size="sm">
+				Add projects
+			</Button>
+		),
+		onPause: fn(),
+		onResume: fn(),
+		onEndingChange: fn(),
+		onEnd: fn(),
+	},
+});
+
+/** Each state a entry can have, and the steps that the server allows for it. */
+export const Default = meta.story({
+	play: async ({ canvas, args }) => {
+		const region = within(canvas.getByRole("region", { name: "Projects" }));
+		await expect(region.getAllByRole("listitem")).toHaveLength(4);
+		await expect(region.getByText("GitLab refused the token for this project.")).toBeVisible();
+		await expect(
+			region.getByRole("progressbar", { name: "Import of acme/platform/web" }),
+		).toBeVisible();
+		await expect(region.queryByRole("searchbox")).toBeNull();
+		await userEvent.click(region.getByRole("button", { name: "Pause acme/platform/api" }));
+		await expect(args.onPause).toHaveBeenCalledWith(api);
+		await userEvent.click(region.getByRole("button", { name: "Resume acme/platform/docs" }));
+		await expect(args.onResume).toHaveBeenCalledWith(docs);
+		await userEvent.click(region.getByRole("button", { name: "Remove… acme/platform/docs" }));
+		await expect(args.onEndingChange).toHaveBeenCalledWith(docs);
+	},
+});
+
+/** GitLab can include each new project of the group by itself. */
+export const NewOnesIncluded = meta.story({
+	args: { newEntries: { included: true, pending: false, onChange: fn() } },
+	play: async ({ canvas, args }) => {
+		const toggle = canvas.getByRole("switch", { name: "Include new projects" });
+		await expect(toggle).toBeChecked();
+		await userEvent.click(toggle);
+		await expect(args.newEntries?.onChange).toHaveBeenCalledWith(false);
+	},
+});
+
+/** A GitHub installation chooses its repositories in GitHub, so nothing is added or removed here. */
+export const ChosenInTheTool = meta.story({
+	args: {
+		noun: { one: "repository", many: "repositories" },
+		chosenInTool: { name: "GitHub", manageUrl: "https://github.com/settings/installations/42" },
+		entries: [
+			entry("acme/api", { url: "https://github.com/acme/api", can: [] }),
+			entry("acme/web", { url: "https://github.com/acme/web", can: [] }),
+		],
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("link", { name: /^Manage in GitHub/u })).toHaveAttribute(
+			"href",
+			"https://github.com/settings/installations/42",
+		);
+		await expect(canvas.queryByRole("button", { name: /^(?:Pause|Resume|Remove)/u })).toBeNull();
+	},
+});
+
+/** From eight entries on, a search narrows the list. */
+export const ManyEntries = meta.story({
+	args: {
+		entries: Array.from({ length: 24 }, (_, index) => entry(`acme/platform/service-${index + 1}`)),
+	},
+	play: async ({ canvas }) => {
+		const search = canvas.getByRole("searchbox", { name: "Search projects" });
+		await userEvent.type(search, "service-12");
+		await expect(canvas.getAllByRole("listitem")).toHaveLength(1);
+		await userEvent.clear(search);
+		await userEvent.type(search, "nothing");
+		await expect(canvas.getByRole("status")).toHaveTextContent("No project matches “nothing”.");
+	},
+});
+
+export const Empty = meta.story({
+	args: { entries: [] },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("No projects yet")).toBeVisible();
+		await expect(canvas.getByRole("button", { name: "Add projects" })).toBeVisible();
+	},
+});
+
+/** A new installation that has no repository yet: the choice is made in GitHub. */
+export const EmptyChosenInTheTool = meta.story({
+	args: {
+		noun: { one: "repository", many: "repositories" },
+		chosenInTool: { name: "GitHub", manageUrl: "https://github.com/settings/installations/42" },
+		entries: [],
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Choose the repositories in GitHub.")).toBeVisible();
+	},
+});
+
+export const Loading = meta.story({
+	args: { state: { status: "loading" }, entries: [] },
+	play: async ({ canvas }) => {
+		await expect(canvas.queryByRole("listitem")).toBeNull();
+	},
+});
+
+export const LoadFailed = meta.story({
+	args: {
+		state: { status: "error", error: new Error("503"), pending: false, onRetry: fn() },
+		entries: [],
+	},
+	play: async ({ canvas, args }) => {
+		await expect(canvas.getByText("Couldn’t load the projects")).toBeVisible();
+		await userEvent.click(canvas.getByRole("button", { name: "Retry" }));
+		await expect(args.state.status === "error" && args.state.onRetry).toHaveBeenCalled();
+	},
+});
+
+/** An outage after the list was read: the rows stay, and the page says that they can be old. */
+export const RefreshFailed = meta.story({
+	args: {
+		state: {
+			status: "ready",
+			refreshFailure: { error: new Error("503"), pending: false, onRetry: fn() },
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("The projects may be out of date")).toBeVisible();
+		await expect(canvas.getAllByRole("listitem")).toHaveLength(4);
+	},
+});
+
+/** One pause is in flight. */
+export const Pausing = meta.story({
+	args: { pendingId: api.nativeId },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("button", { name: "Pause acme/platform/api" })).toHaveAttribute(
+			"aria-disabled",
+			"true",
+		);
+	},
+});
+
+/** Before a removal, the server names what goes and what stays. */
+export const RemovalDialog = meta.story({
+	args: { ending: { nativeId: docs.nativeId, state: { status: "ready", ...ENDING } } },
+	play: async ({ args }) => {
+		const dialog = within(
+			await screen.findByRole("alertdialog", { name: "Remove acme/platform/docs?" }),
+		);
+		await expect(dialog.getByText("Merge requests")).toBeVisible();
+		await expect(dialog.getByText(ENDING.undo)).toBeVisible();
+		await userEvent.click(dialog.getByRole("button", { name: "Remove" }));
+		await expect(args.onEnd).toHaveBeenCalledWith(docs);
+	},
+});
+
+/** The dialog is open before its facts arrive. Remove waits for them. */
+export const RemovalDialogLoading = meta.story({
+	args: { ending: { nativeId: docs.nativeId, state: { status: "loading" } } },
+	play: async () => {
+		const dialog = within(await screen.findByRole("alertdialog"));
+		await expect(dialog.getByRole("button", { name: "Remove" })).toBeDisabled();
+		await expect(dialog.getByRole("button", { name: "Cancel" })).toBeEnabled();
+	},
+});
+
+export const RemovalDialogLoadFailed = meta.story({
+	args: {
+		ending: {
+			nativeId: docs.nativeId,
+			state: { status: "error", error: new Error("503"), pending: false, onRetry: fn() },
+		},
+	},
+	play: async () => {
+		const dialog = within(await screen.findByRole("alertdialog"));
+		await expect(dialog.getByText("Couldn’t load what the removal erases")).toBeVisible();
+		await expect(dialog.getByRole("button", { name: "Remove" })).toBeDisabled();
+	},
+});
+
+/** The removal is in flight: the dialog stays, and neither button answers. */
+export const Removing = meta.story({
+	args: {
+		pendingId: docs.nativeId,
+		ending: { nativeId: docs.nativeId, state: { status: "ready", ...ENDING } },
+	},
+	play: async () => {
+		const dialog = within(await screen.findByRole("alertdialog"));
+		await expect(dialog.getByRole("button", { name: "Removing…" })).toBeVisible();
+		await expect(dialog.getByRole("button", { name: "Cancel" })).toBeDisabled();
+	},
+});
+
+/** Slack channels on a phone. */
+export const OnAPhone = meta.story({
+	args: {
+		noun: { one: "channel", many: "channels" },
+		entries: [
+			entry("#team-platform", { path: undefined, name: "#team-platform", url: undefined }),
+			entry("#a-long-channel-name-for-the-research-group-of-the-platform-team", {
+				path: undefined,
+				name: "#a-long-channel-name-for-the-research-group-of-the-platform-team",
+				url: undefined,
+				state: "waiting",
+				reason: "Waiting for a channel member to allow reading.",
+				updatedAt: undefined,
+				can: ["end"],
+			}),
+		],
+	},
+	globals: { viewport: { value: "reflow" } },
+	play: async () => {
+		await expectNoPageOverflow();
+	},
+});

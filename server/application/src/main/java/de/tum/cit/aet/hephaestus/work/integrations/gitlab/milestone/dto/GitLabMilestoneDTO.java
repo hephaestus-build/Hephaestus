@@ -19,8 +19,6 @@ import org.jspecify.annotations.Nullable;
  * @param webPath            relative URL path (GraphQL only)
  * @param projectWebUrl      full project web URL (webhook only, for htmlUrl construction)
  * @param groupMilestone     true if inherited from a group
- * @param closedIssuesCount  from GraphQL stats
- * @param totalIssuesCount   from GraphQL stats
  * @param createdAt          ISO-8601 or webhook timestamp
  * @param updatedAt          ISO-8601 or webhook timestamp
  */
@@ -34,8 +32,6 @@ public record GitLabMilestoneDTO(
         @Nullable String webPath,
         @Nullable String projectWebUrl,
         boolean groupMilestone,
-        @Nullable Integer closedIssuesCount,
-        @Nullable Integer totalIssuesCount,
         @Nullable String createdAt,
         @Nullable String updatedAt) {
 
@@ -59,7 +55,6 @@ public record GitLabMilestoneDTO(
      * @return the DTO, or null if required fields are missing
      */
     @Nullable
-    @SuppressWarnings("unchecked")
     public static GitLabMilestoneDTO fromGraphQlNode(@Nullable Map<String, Object> node) {
         if (node == null) {
             return null;
@@ -100,15 +95,6 @@ public record GitLabMilestoneDTO(
 
         boolean groupMilestone = Boolean.TRUE.equals(node.get("groupMilestone"));
 
-        Integer closedIssuesCount = null;
-        Integer totalIssuesCount = null;
-        Object statsObj = node.get("stats");
-        if (statsObj instanceof Map<?, ?> statsMap) {
-            Map<String, Object> stats = (Map<String, Object>) statsMap;
-            closedIssuesCount = stats.get("closedIssuesCount") instanceof Number n ? n.intValue() : null;
-            totalIssuesCount = stats.get("totalIssuesCount") instanceof Number n ? n.intValue() : null;
-        }
-
         return new GitLabMilestoneDTO(
                 nativeId,
                 iid,
@@ -119,8 +105,6 @@ public record GitLabMilestoneDTO(
                 (String) node.get("webPath"),
                 null, // projectWebUrl not available from GraphQL
                 groupMilestone,
-                closedIssuesCount,
-                totalIssuesCount,
                 node.get("createdAt") != null ? node.get("createdAt").toString() : null,
                 node.get("updatedAt") != null ? node.get("updatedAt").toString() : null);
     }
@@ -157,8 +141,6 @@ public record GitLabMilestoneDTO(
                 null, // webPath not available from webhook
                 projectWebUrl,
                 isGroupMilestone,
-                null, // counts not available from webhook
-                null,
                 attrs.createdAt(),
                 attrs.updatedAt());
     }

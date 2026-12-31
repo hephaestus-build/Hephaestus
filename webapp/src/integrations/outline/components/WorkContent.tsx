@@ -1,6 +1,6 @@
 import { Fragment, use, useState, type ReactElement } from "react";
 import type {
-	OutlineDetail,
+	OutlineDocument,
 	OutlineComment,
 	ProviderOrigin,
 	VisibleReference,
@@ -36,7 +36,7 @@ import { Timestamp } from "./Timestamp";
 import styles from "@/integrations/outline/foundations/Colors.module.css";
 
 interface WorkContentProps {
-	detail: OutlineDetail;
+	detail: OutlineDocument;
 	origin: ProviderOrigin;
 	level: 2 | 3;
 }
@@ -45,7 +45,7 @@ const faceColors = ["blue", "green", "pink", "violet", "orange"] as const;
 
 /** Every account from this document's own source, by key, with the name and face it has anywhere on the page. */
 export function documentPeople(
-	{ author, comments, revisions }: OutlineDetail,
+	{ author, comments, revisions }: OutlineDocument,
 	origin: ProviderOrigin,
 ) {
 	const sameSource = (person?: VisibleReference): person is VisibleReference =>
@@ -274,6 +274,7 @@ export function WorkContent({ detail, level, origin }: WorkContentProps) {
 /** What Outline shows about a document beside its text. */
 export function DocumentFacts({
 	detail,
+	revision,
 	origin,
 	place,
 	header = false,
@@ -281,6 +282,8 @@ export function DocumentFacts({
 }: Omit<WorkContentProps, "level"> &
 	Pick<ItemLinks, "partLink"> & {
 		place?: PlaceReference;
+		/** The revision that the text is of. */
+		revision?: string;
 		/** The page header already names the collection, the author and the publication. */
 		header?: boolean;
 	}) {
@@ -292,7 +295,7 @@ export function DocumentFacts({
 			? place
 			: undefined;
 	const published = header ? undefined : asDate(detail.publishedAt);
-	const revisions = detail.revisions.filter((revision) => sameSource(revision.author));
+	const revisions = detail.revisions.filter((entry) => sameSource(entry.author));
 	const latest = [...revisions].sort(chronological).at(-1);
 	const editors = [
 		...new Map(
@@ -305,7 +308,7 @@ export function DocumentFacts({
 	const threads = commentThreads(detail.comments.filter((entry) => sameSource(entry.author)));
 	const resolved = threads.filter((thread) => thread.some((entry) => entry.resolvedAt)).length;
 	const comments = threads.reduce((total, thread) => total + thread.length, 0);
-	const shown = revisions.find(({ id }) => id === detail.revision);
+	const shown = revisions.find(({ id }) => id === revision);
 	const headings = contents(detail.text ?? "");
 	const top = Math.min(...headings.map(({ rank }) => rank));
 	if (!collection && !author && !published && !latest && comments === 0 && headings.length === 0) {
@@ -421,7 +424,7 @@ export function DocumentRevisions({
 	itemId,
 	level,
 }: {
-	revisions: OutlineDetail["revisions"];
+	revisions: OutlineDocument["revisions"];
 	itemId: string;
 	level: 2 | 3;
 }) {

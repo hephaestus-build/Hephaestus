@@ -58,6 +58,7 @@ function serveGitLab() {
 		}),
 		scope: { one: "project", many: "projects" },
 		displayName: "GitLab",
+		severalConnections: true,
 		nextAction: "SYNC",
 		managedAtProvider: false,
 		credentialsStored: true,

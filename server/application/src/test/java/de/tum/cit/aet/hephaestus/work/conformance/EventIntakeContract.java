@@ -6,7 +6,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.Capability;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.ConnectionStatus;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandlerRegistry;
@@ -17,7 +16,6 @@ import de.tum.cit.aet.hephaestus.work.registry.IntegrationManifestRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.IntegrationManifest;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventName;
 import java.util.List;
-import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 
@@ -37,13 +35,7 @@ interface EventIntakeContract {
     default void shouldDispatchOnlyWithOneParserForTheDeclaredProvider() {
         var delivery = webhook();
         var manifest = manifest();
-        assertThat(manifest.capabilities().declared()).contains(Capability.WEBHOOK_INGEST);
         var key = new EventTypeKey(manifest.kind(), delivery.eventType());
-        if (delivery.reviewEvent() != null) {
-            assertThat(manifest.reviewContribution().raises().get(delivery.reviewEvent()))
-                    .as("the parsed route must produce the review event the manifest advertises")
-                    .contains(delivery.eventType());
-        }
         var handler = FixtureIntegration.handler(key);
         var registry = new ProviderEventHandlerRegistry(List.of(handler));
         var parser = delivery.parser();
@@ -61,9 +53,7 @@ interface EventIntakeContract {
         var manifest = manifest();
         var connections = mock(ConnectionStatus.class);
         var coverage = new DeclaredItemEventCoverage(new IntegrationManifestRegistry(List.of(manifest)), connections);
-        when(connections.findActiveId(WORKSPACE, manifest.kind()))
-                .thenReturn(Optional.of(1L))
-                .thenReturn(Optional.empty());
+        when(connections.hasActive(WORKSPACE, manifest.kind())).thenReturn(true, false);
 
         var event = webhook().reviewEvent();
         if (event == null) {

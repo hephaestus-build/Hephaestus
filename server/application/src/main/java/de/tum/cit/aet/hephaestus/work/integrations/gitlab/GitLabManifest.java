@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.work.integrations.gitlab;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.Capability;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmManifest;
@@ -8,12 +7,12 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.workurl.ReviewedWorkUrls;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workurl.ReviewedWorkUrls.Page;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workurl.ReviewedWorkUrls.WorkAddress;
 import de.tum.cit.aet.hephaestus.work.spi.ActivityWord;
-import de.tum.cit.aet.hephaestus.work.spi.Capabilities;
 import de.tum.cit.aet.hephaestus.work.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.PlaceKind;
 import de.tum.cit.aet.hephaestus.work.spi.SourceOperationManifest;
+import de.tum.cit.aet.hephaestus.work.spi.WorkType;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -109,22 +108,14 @@ public class GitLabManifest implements ScmManifest, SourceOperationManifest {
     }
 
     @Override
-    public RootPage rootPage(String path) {
-        return new RootPage(groupKind(path), "scm.group", teamName(), members(path));
+    public String rootReferenceKind() {
+        return "scm.group";
     }
 
     @Override
-    public TeamPage teamPage(String root, String slug, boolean sameNativeId, boolean child) {
-        String path = sameNativeId ? root : root + "/" + slug;
-        return new TeamPage(groupKind(path), path, path, members(path));
-    }
-
-    private static String groupKind(String path) {
-        return path.contains("/") ? "GITLAB_SUBGROUP" : "GITLAB_GROUP";
-    }
-
-    private static String members(String path) {
-        return "groups/" + path + "/-/group_members";
+    public TeamPage teamPage(String root, String slug) {
+        String path = root + "/" + slug;
+        return new TeamPage(path, path);
     }
 
     @Override
@@ -182,26 +173,19 @@ public class GitLabManifest implements ScmManifest, SourceOperationManifest {
     }
 
     @Override
+    public List<WorkType> workTypes() {
+        return List.of(
+                new WorkType(
+                        "merge_request", ScmItemEvents.PULL_REQUEST, ScmManifest.changeStatuses("Pipeline failed")),
+                ScmManifest.issues(),
+                new WorkType("merge_request_review", ScmItemEvents.PULL_REQUEST_REVIEW),
+                new WorkType("project", ScmItemEvents.REPOSITORY),
+                new WorkType("file", ScmItemEvents.FILE));
+    }
+
+    @Override
     public List<ActivityWord> activityWords() {
         return ScmManifest.activityWords(new ItemDescriptor.Words("merge request", "merge requests"));
-    }
-
-    @Override
-    public Capabilities capabilities() {
-        return new Capabilities(
-                Set.of(
-                        Capability.WEBHOOK_INGEST,
-                        Capability.TOKEN_REFRESH,
-                        Capability.FEEDBACK_DELIVERY,
-                        Capability.INLINE_FEEDBACK),
-                Map.of(Capability.MESSAGING, "Hephaestus answers in comments and sends no other messages on GitLab."));
-    }
-
-    @Override
-    public String workType(ItemKind kind) {
-        return kind.equals(ScmItemEvents.PULL_REQUEST)
-                ? kind().path() + ".merge_request"
-                : ScmManifest.super.workType(kind);
     }
 
     @Override
@@ -223,19 +207,19 @@ public class GitLabManifest implements ScmManifest, SourceOperationManifest {
                         ScmItemEvents.ISSUE,
                         ScmItemEvents.REPOSITORY,
                         ScmItemEvents.FILE),
-                Map.ofEntries(
-                        Map.entry(ScmItemEvents.PULL_REQUEST_OPENED, Set.of("merge_request")),
-                        Map.entry(ScmItemEvents.PULL_REQUEST_READY, Set.of("merge_request")),
-                        Map.entry(ScmItemEvents.PULL_REQUEST_SYNCHRONIZED, Set.of("merge_request")),
-                        Map.entry(ScmItemEvents.PULL_REQUEST_EDITED, Set.of("merge_request")),
-                        Map.entry(ScmItemEvents.PULL_REQUEST_LINKED_ISSUE_UPDATED, Set.of("issue", "merge_request")),
-                        Map.entry(ScmItemEvents.PULL_REQUEST_MERGED, Set.of("merge_request")),
-                        Map.entry(ScmItemEvents.PULL_REQUEST_CLOSED, Set.of("merge_request")),
-                        Map.entry(ScmItemEvents.ISSUE_OPENED, Set.of("issue")),
-                        Map.entry(ScmItemEvents.ISSUE_UPDATED, Set.of("issue")),
-                        Map.entry(ScmItemEvents.ISSUE_CLOSED, Set.of("issue")),
+                Set.of(
+                        ScmItemEvents.PULL_REQUEST_OPENED,
+                        ScmItemEvents.PULL_REQUEST_READY,
+                        ScmItemEvents.PULL_REQUEST_SYNCHRONIZED,
+                        ScmItemEvents.PULL_REQUEST_EDITED,
+                        ScmItemEvents.PULL_REQUEST_LINKED_ISSUE_UPDATED,
+                        ScmItemEvents.PULL_REQUEST_MERGED,
+                        ScmItemEvents.PULL_REQUEST_CLOSED,
+                        ScmItemEvents.ISSUE_OPENED,
+                        ScmItemEvents.ISSUE_UPDATED,
+                        ScmItemEvents.ISSUE_CLOSED,
                         // Only a comment on a diff line has a version: GitLab does not name the commit of an approval.
-                        Map.entry(ScmItemEvents.PULL_REQUEST_REVIEW_SUBMITTED, Set.of("merge_request", "note"))),
+                        ScmItemEvents.PULL_REQUEST_REVIEW_SUBMITTED),
                 Map.of(
                         ScmItemEvents.PULL_REQUEST,
                         Set.of(CopyCapability.SUMMARY, CopyCapability.LINE_NOTE),

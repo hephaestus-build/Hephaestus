@@ -19,7 +19,6 @@ query GetRepository($owner: String!, $name: String!) {
         isPrivate
         createdAt
         updatedAt
-        pushedAt
         defaultBranchRef {
             name
         }

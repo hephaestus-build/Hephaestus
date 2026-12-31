@@ -44,7 +44,7 @@ import org.junit.jupiter.api.Test;
 class GitLabSourceReaderTest extends BaseUnitTest {
     private static final Instant NOW = Instant.parse("2026-03-01T10:00:00Z");
     private static final ItemRef ITEM = new ItemRef(1, 2, ScmItemEvents.PULL_REQUEST, 3L, 4L, null, 5L, "GITLAB");
-    private static final Access ACCESS = new Access(1, 6, "mentor", "conversation", 1, "PERSONAL");
+    private static final Access ACCESS = new Access(1, 6, "review", "review", 1, "PERSONAL");
     private static final String HOST = "https://gitlab.example.test";
     private final GitLabWorkRepository work = mock(GitLabWorkRepository.class);
     private final ActiveConnections connections = mock(ActiveConnections.class);
@@ -107,7 +107,7 @@ class GitLabSourceReaderTest extends BaseUnitTest {
         var version = ScmVersion.pullRequest("a".repeat(40), "b".repeat(40), "A title", "Description");
         when(readers.proof(1, 5, 7, 6, Set.of(Feature.CHANGES)))
                 .thenReturn(Optional.of(new RepositoryReadAccess.Grant(NOW.plusSeconds(5), "grant")));
-        when(permissions.permits(ITEM, SourceUsePurpose.CONVERSATIONAL_MENTORING))
+        when(permissions.permits(ITEM, SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW))
                 .thenReturn(true);
         when(identities.accountFor(new PersonIdentity(8, "55", null))).thenReturn(Optional.of(10L));
         when(people.find(10))

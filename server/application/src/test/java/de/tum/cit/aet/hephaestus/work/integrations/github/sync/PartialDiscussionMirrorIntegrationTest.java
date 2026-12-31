@@ -5,11 +5,13 @@ import static de.tum.cit.aet.hephaestus.work.scm.GraphQlResponseStubValidator.Ve
 import static de.tum.cit.aet.hephaestus.work.scm.GraphQlResponseStubValidator.assertVendorCouldReturn;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.AdditionalAnswers.delegatesTo;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.endsWith;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -95,12 +97,11 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmDiscussionSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmDiscussionSource.Outcome;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.CommentRead;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.IssueEvidenceVersion;
-import de.tum.cit.aet.hephaestus.work.spi.BackfillStateProvider;
 import de.tum.cit.aet.hephaestus.work.spi.SyncContextProvider;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
-import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetTestBuilder;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
+import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -212,7 +213,7 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
     private GitHubHistoricalBackfillService backfill;
     // The processor of the application. A test reads from it with what each comment was stored.
     private GitHubIssueCommentProcessor comments;
-    private final SyncTargetProvider targets = mock(SyncTargetProvider.class);
+    private SyncTargetProvider targets;
     private final AtomicBoolean critical = new AtomicBoolean();
     // Whether a transaction was open each time GitHub was asked for the rest of a list.
     private final List<Boolean> askedInTransaction = new ArrayList<>();
@@ -258,8 +259,8 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
         String name = "partial/" + unique;
         repositoryName = name;
         repositoryId = Objects.requireNonNull(jdbc.queryForObject("""
-                INSERT INTO repository(native_id,provider_id,name,name_with_owner,is_private,is_archived,is_disabled,html_url,pushed_at,visibility)
-                VALUES (?,?,'repo',?,false,false,false,'https://example.com/repo',now(),'PUBLIC') RETURNING id
+                INSERT INTO repository(native_id,provider_id,name,name_with_owner,is_private,is_archived,is_disabled,html_url,visibility)
+                VALUES (?,?,'repo',?,false,false,false,'https://example.com/repo','PUBLIC') RETURNING id
                 """, Long.class, base, providerId, name));
         var monitor = WorkspaceTestFixtures.repositoryMonitor(workspace, name, base);
         monitorId = Objects.requireNonNull(monitors.saveAndFlush(monitor).getId());
@@ -338,9 +339,9 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
                 settings.cooldownMinutes(),
                 new SyncSchedulerProperties.BackfillProperties(true, 2, 100, 60),
                 settings.filters());
+        targets = mock(SyncTargetProvider.class, delegatesTo(context.getBean(SyncTargetProvider.class)));
         backfill = new GitHubHistoricalBackfillService(
                 targets,
-                context.getBean(BackfillStateProvider.class),
                 scheduler,
                 properties,
                 clients,
@@ -748,7 +749,6 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
         review.remove("authorAssociation");
         review.put("state", "APPROVED");
         review.put("submittedAt", AT.toString());
-        review.put("authorCanPushToRepository", true);
         review.put("commit", Map.of("oid", "a".repeat(40)));
         return review;
     }
@@ -786,7 +786,6 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
         thread.put("startDiffSide", null);
         thread.put("isResolved", false);
         thread.put("isOutdated", false);
-        thread.put("isCollapsed", false);
         thread.put("resolvedBy", null);
         thread.put("comments", comments);
         return thread;
@@ -1002,7 +1001,6 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
                 "https://example.com/repo/discussion/" + (base + 1),
                 "Run both examples",
                 null,
-                "CONTRIBUTOR",
                 AT.toInstant(),
                 AT.toInstant());
 
@@ -1363,7 +1361,7 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
                 List.of(target),
                 new SyncContextProvider.SyncContext(workspaceId, "history", "History", target.installationId()),
                 integration().connectionId());
-        when(targets.getSyncSessions(IntegrationKind.GITHUB)).thenReturn(List.of(session));
+        doReturn(List.of(session)).when(targets).getSyncSessions(IntegrationKind.GITHUB);
         assertThat(backfill.runBackfillCycle().repositoriesProcessed()).isEqualTo(processed);
     }
 
@@ -1848,7 +1846,6 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
         thread.setLine(1);
         thread.setIsResolved(resolved);
         thread.setIsOutdated(false);
-        thread.setIsCollapsed(false);
         var comments = new GHPullRequestReviewCommentConnection();
         comments.setNodes(List.of(comment("C_" + index, base + index, "src/file" + index + ".ts")));
         comments.setTotalCount(1);

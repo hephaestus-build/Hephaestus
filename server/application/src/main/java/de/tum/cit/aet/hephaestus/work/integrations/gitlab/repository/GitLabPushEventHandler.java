@@ -14,7 +14,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabRouteW
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager;
-import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
+import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.Objects;

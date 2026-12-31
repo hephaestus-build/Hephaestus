@@ -4,9 +4,7 @@ import preview from "#.storybook/preview";
 import { loadActivityLists } from "@/areas/work/activity/activity-lists";
 import { board, notes, thread } from "@/stories/integrations/examples";
 
-import { openWorkTableState } from "@/areas/work/open-work-table";
 import { WorkScopeControl } from "@/areas/work/WorkScopeControl";
-import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
 import { PageSectionContext } from "@/components/patterns/page/page-section";
 import { buttonVariants } from "@/components/ui/button";
 import {
@@ -14,7 +12,6 @@ import {
 	GITLAB_OVERVIEW,
 	GITLAB_WORK_LOG,
 	NOTHING_OPEN,
-	ONLY_WAITING,
 	OPEN_WORK,
 	OVERVIEW,
 	QUIET_OVERVIEW,
@@ -23,7 +20,7 @@ import {
 	YEAR_OVERVIEW,
 } from "@/stories/activity-story-data";
 import { atlasReaderId, atlasWeek, atlasPage } from "@/stories/atlas-activity";
-import { trendBlocks } from "@/stories/charts";
+import { activityTiles, trendBlocks } from "@/stories/charts";
 import { withStandardPage } from "@/stories/decorators";
 import {
 	NO_CODE_SUMMARY,
@@ -37,8 +34,8 @@ import {
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { StatefulPatch } from "@/stories/stateful";
 import { daysBefore } from "@/stories/story-clock";
+import { attentionExample, tableExample } from "@/stories/work-groups";
 import { overviewWorld, worldOverview } from "@/stories/world-overview";
-import { selectPerson } from "@/stories/world/world-api";
 
 import { ActivityProvider } from "@/areas/work/activity/activity-grammar";
 import { periodLabel } from "@/areas/work/activity/activity-period";
@@ -74,7 +71,6 @@ const readyTimeline = (items = WORK_LOG) => ({
 const WORLD = overviewWorld();
 const READER = WORLD.viewer.personId;
 const OWN_COUNTS = worldOverview(WORLD, { personId: READER });
-const OWN_OPEN_WORK = selectPerson(WORLD, READER).openWork;
 const STANDARD_PAGE_WIDTH = "1152px";
 
 function pageMaxWidth(heading: HTMLElement): string | undefined {
@@ -152,14 +148,6 @@ const meta = preview.meta({
 	args: {
 		view: "timeline",
 		charts: overviewOf({}),
-		groupings: [
-			{
-				key: "type",
-				label: "Type",
-				link: <DetailStackLink entry={{ kind: "list", id: "type" }} />,
-			},
-		],
-		rowItemLink: (id) => <DetailStackLink entry={{ kind: "item", id }} />,
 		onViewChange: fn(),
 		account: { status: "ready" },
 		period: { kind: "preset", preset: "90d" },
@@ -172,7 +160,7 @@ const meta = preview.meta({
 });
 
 export const Default = meta.story({
-	play: async ({ args, canvas, userEvent }) => {
+	play: async ({ args, canvas, canvasElement, userEvent }) => {
 		// The standard workspace width, as on the Workspace tab; loading and error states use it too.
 		await expect(pageMaxWidth(canvas.getByRole("heading", { level: 1, name: "Work" }))).toBe(
 			STANDARD_PAGE_WIDTH,
@@ -190,6 +178,9 @@ export const Default = meta.story({
 		await expect(canvas.queryByRole("radio", { name: "All time" })).not.toBeInTheDocument();
 		await userEvent.click(canvas.getByRole("tab", { name: "Trends" }));
 		await expect(canvas.getByRole("heading", { name: "Repositories" })).toBeVisible();
+		// The timeline view has no card of the tool: its trends keep the tile and the block of requests.
+		await expect(activityTiles(canvasElement)).toHaveLength(4);
+		await expect(trendBlocks(canvasElement)).toHaveLength(4);
 		await userEvent.click(canvas.getByRole("tab", { name: "By item" }));
 		await userEvent.click(canvas.getByRole("radio", { name: "All time" }));
 		await expect(args.onPeriodChange).toHaveBeenCalledWith({ kind: "preset", preset: "all" });
@@ -514,9 +505,8 @@ export const FailedTools = meta.story({
 
 /**
  * The page at its own address for the reader of the story world, in a workspace with all five
- * tools: what waits for the reader as a list of its own, each row as its tool draws it, then one
- * card per tool where the reader did something, in the order of the registry, then the rest of
- * the reader's open work by type.
+ * tools: what waits for the reader, then one card per tool where the reader did something, in the
+ * order of the registry, then the reader's work by type.
  */
 export const Overview = meta.story({
 	args: {
@@ -524,7 +514,8 @@ export const Overview = meta.story({
 		period: { kind: "preset", preset: "30d" },
 		toolFilter: <ActivityToolFilter choices={worldSources} onChange={fn()} />,
 		charts: OWN_COUNTS,
-		table: openWorkTableState({ status: "ready", openWork: [OWN_OPEN_WORK] }),
+		attention: attentionExample,
+		table: tableExample,
 	},
 	play: async ({ canvas, canvasElement }) => {
 		// The head of the page is the one of the route: "Work" with the switch on "Yours".
@@ -535,31 +526,11 @@ export const Overview = meta.story({
 		await expect(canvas.getByRole("region", { name: "Overview" })).toAppearBefore(
 			canvas.getByRole("table", { name: "Work" }),
 		);
-		// A list of the tools' own rows, not a table. Each row says why it waits, in the words of its tool.
-		await expect(within(waiting).queryByRole("table")).toBeNull();
-		await expect(within(waiting).getAllByRole("listitem")).toHaveLength(2);
-		// The row of a tool loads with the tool.
-		const [reason] = await within(waiting).findAllByText("Review requested");
-		await expect(reason).toBeVisible();
-		// The list is in the order of what waits, not of time: a row has no time of the list.
-		await expect(within(waiting).queryByText("Last change")).toBeNull();
-		await expect(canvas.queryByText("Nothing needs your attention")).not.toBeInTheDocument();
 		// The cards are the reader's own counts: only the tools where the reader did something.
 		const cards = toolCardNames(canvasElement);
 		await expect(cards[0]).toBe(TOOL_NAMES[0]);
 		await expect(cards.length).toBeGreaterThan(1);
 		await expect(cards).toEqual(TOOL_NAMES.filter((name) => cards.includes(name)));
-		// The table holds the rest, one group per type in the words of the tool.
-		const table = within(canvas.getByRole("table", { name: "Work" }));
-		await expect(table.getAllByRole("columnheader").map((header) => header.textContent)).toEqual([
-			"Type",
-			"Last activity",
-		]);
-		await expect(
-			table
-				.getAllByRole("button", { expanded: false })
-				.map((group) => group.getAttribute("aria-label")),
-		).toEqual(["Pull requests", "Issues"]);
 	},
 });
 
@@ -570,7 +541,7 @@ export const OverviewWithoutCode = meta.story({
 		itemsOnly: true,
 		account: { status: "none" },
 		toolFilter: <ActivityToolFilter choices={noCodeSources} onChange={fn()} />,
-		charts: overviewOf({ summary: NO_CODE_SUMMARY, year: NO_CODE_YEAR }),
+		charts: overviewOf({ summary: NO_CODE_SUMMARY, years: NO_CODE_YEAR }),
 	},
 	play: async ({ canvas, userEvent }) => {
 		// The charts stand behind the cards of the tools.
@@ -584,59 +555,11 @@ export const OverviewWithoutCode = meta.story({
 	},
 });
 
-/** Open work and none of it waits for the reader: the page says so over the charts, and the types follow them. */
-export const OverviewNothingWaits = meta.story({
-	args: {
-		view: "overview",
-		table: openWorkTableState({ status: "ready", openWork: [ONLY_WAITING] }),
-	},
-	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Nothing needs your attention")).toBeVisible();
-		await expect(canvas.queryByRole("region", { name: "Needs your attention" })).toBeNull();
-		await expect(canvas.getByRole("table", { name: "Work" })).toBeVisible();
-	},
-});
-
-/** No open work: one line, and no empty table. */
-export const OverviewNoOpenWork = meta.story({
-	args: {
-		view: "overview",
-		table: openWorkTableState({ status: "ready", openWork: [NOTHING_OPEN] }),
-	},
-	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Nothing needs your attention")).toBeVisible();
-		await expect(canvas.queryByRole("table", { name: "Work" })).not.toBeInTheDocument();
-	},
-});
-
-export const OverviewLoading = meta.story({
-	args: { view: "overview", overview: { status: "loading" }, table: { status: "loading" } },
-	play: async ({ canvas }) => {
-		// The list names its loading region one frame after it draws.
-		await expect(await canvas.findByText("Loading work…")).toBeVisible();
-		await expect(canvas.queryByText("Nothing needs your attention")).not.toBeInTheDocument();
-	},
-});
-
-export const OverviewFailed = meta.story({
-	args: {
-		view: "overview",
-		table: { status: "error", error: new Error("Network down"), pending: false, onRetry },
-	},
-	play: async ({ canvas, userEvent }) => {
-		await expect(canvas.getByText("We could not load work")).toBeVisible();
-		// A failed read is no claim that there is nothing.
-		await expect(canvas.queryByText("Nothing needs your attention")).not.toBeInTheDocument();
-		await userEvent.click(canvas.getByRole("button", { name: /Retry/u }));
-		await expect(onRetry).toHaveBeenCalled();
-	},
-});
-
 /** A read of the charts failed: the page says so, and the table stays. */
 export const OverviewChartsFailed = meta.story({
 	args: {
 		view: "overview",
-		table: openWorkTableState({ status: "ready", openWork: [OPEN_WORK] }),
+		table: tableExample,
 		chartsError: { error: new Error("Network down"), pending: false, onRetry },
 	},
 	play: async ({ canvas }) => {
@@ -645,33 +568,17 @@ export const OverviewChartsFailed = meta.story({
 	},
 });
 
-/** The read cut a list: the page says that the table does not hold all open work. */
-export const OverviewCut = meta.story({
-	args: {
-		view: "overview",
-		table: openWorkTableState({ status: "ready", openWork: [OPEN_WORK] }),
-		tableCut: true,
-	},
-	play: async ({ canvas }) => {
-		await expect(
-			canvas.getByText("Only the most recently updated work is included."),
-		).toBeVisible();
-	},
-});
-
 /**
  * Every chart open. The card and "Activity" count the reader's requests, so the trends have no
- * block of them.
+ * tile and no block of them.
  */
 export const OverviewAllCharts = meta.story({
 	args: Overview.input.args,
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Show all charts" }));
-		await expect(trendBlocks(await canvas.findByRole("region", { name: "Trends" }))).toEqual([
-			"Reviews",
-			"Comments",
-			"Issues",
-		]);
+		const trends = await canvas.findByRole("region", { name: "Trends" });
+		await expect(activityTiles(trends)).toEqual(["Reviews", "Comments", "Issues"]);
+		await expect(trendBlocks(trends)).toEqual(["Reviews", "Comments", "Issues"]);
 	},
 });
 

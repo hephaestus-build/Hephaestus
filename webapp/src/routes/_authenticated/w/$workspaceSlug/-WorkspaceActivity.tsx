@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { getRouteApi, Link, useRouter } from "@tanstack/react-router";
+import { getRouteApi, useRouter } from "@tanstack/react-router";
 import {
 	getActivityBySourceOptions,
 	getSourceActivitySummaryOptions,
@@ -13,6 +13,7 @@ import {
 	type ActivityPeriod,
 	periodFromSearch,
 	periodSearch,
+	periodUtcDays,
 	previousPeriodLabel,
 } from "@/areas/work/activity/activity-period";
 
@@ -23,6 +24,7 @@ import { combineReadFailures, panelState } from "@/lib/panel-state";
 import { activityPersonName } from "@/areas/work/activity/activity-people-rows";
 import { useActivityFilters } from "./-use-activity-filters";
 import { WorkLevels } from "./-WorkLevels";
+import { WorkTablePart } from "./-WorkTablePart";
 
 import { isVisibleReference } from "@/lib/item-reference";
 import { entryLabel } from "@/lib/navigation-labels";
@@ -56,6 +58,13 @@ import {
 	useActivityWork,
 	useWorkspaceSyncing,
 } from "@/areas/work/hooks/use-activity";
+import {
+	countedTypes,
+	requestTypesOf,
+	useMergeTimes,
+	useOpenWorkCounts,
+	useYears,
+} from "@/areas/work/hooks/use-overview-counts";
 import type { OverviewBlock } from "@/areas/work/overview/overview-order";
 import {
 	countsOfSources,
@@ -64,11 +73,11 @@ import {
 	sourcesOf,
 } from "@/areas/work/overview/overview-reads";
 import { WorkspaceActivityPage } from "@/areas/work/overview/WorkspaceActivityPage";
-import { groupLink } from "@/areas/work/work-pages";
 import { stackInSearch } from "@/components/patterns/details/drawer/detail-stack";
 import { useDetailStack } from "@/components/patterns/details/drawer/use-detail-stack";
 import { Button } from "@/components/ui/button";
 import { useActiveWorkspaceSlug } from "@/hooks/use-active-workspace";
+import { useNow } from "@/hooks/use-now";
 import { filedUnder, pathNumber, usePendingMutationIds } from "@/hooks/use-pending-mutation-ids";
 import { itemLevel, listLevel, personLevel, placeLevel } from "@/integrations/levels/level-kinds";
 import { WorkLevelLink } from "@/integrations/levels/WorkLevelLink";
@@ -77,6 +86,7 @@ import { problemDetailOf } from "@/lib/problem-detail";
 import { nonEmpty, useSearchState } from "@/lib/search-params";
 import { capitalise } from "@/lib/text";
 import { hasMinimumWorkspaceRole } from "@/lib/workspace-roles";
+import { useWorkspaceTools } from "@/lib/workspace-tools";
 import { workspaceMembershipQueryOptions } from "@/runtime/auth/guard";
 import {
 	invalidateWorkspaceReads,
@@ -93,6 +103,8 @@ const ACTIVITY_READS = new Set([
 	"getSourceActivitySummary",
 	"getOwnActivityBySource",
 	"getActivityBySource",
+	"getWorkCounts",
+	"listWorkItems",
 ]);
 
 /** Where an account's classification is filed while it saves; the workspace follows it. */
@@ -114,8 +126,8 @@ const OVERVIEW_LINKS = {
 	listLink: (query: string) => <WorkLevelLink level={listLevel(query)} />,
 	placeLink: (key: string) => <WorkLevelLink level={placeLevel(key)} />,
 	personLink: (key: string) => <WorkLevelLink level={personLevel(key)} />,
-	itemLink: (id: string, at?: string) => (
-		<WorkLevelLink level={itemLevel(id)} levelSearch={{ at }} />
+	itemLink: (id: string, at?: string, type?: string) => (
+		<WorkLevelLink level={itemLevel(id, type)} levelSearch={{ at }} />
 	),
 	chartLink: (chart: OverviewBlock, provider?: string) => (
 		<WorkLevelLink level={listLevel(chartLevelId({ chart, provider, query: {} }))} />
@@ -162,19 +174,30 @@ export function WorkspaceActivity() {
 	const scope = { workspaceSlug, period, team: search.team, repo: selection.repo };
 	const { people, facets, ready, syncing, groups, timeline, overviewReads } =
 		useWorkspaceActivityReads(scope, selection, search, peopleEnabled, workspace?.displayName);
+	// The types of the tools, with the tools' words for their statuses.
+	const { tools } = useWorkspaceTools();
+	const types =
+		pageView(search.list) === "overview" ? countedTypes({ tools, selection, search }) : [];
+	const requestTypes = requestTypesOf(types);
+	const today = new Date(useNow());
+	const openWork = useOpenWorkCounts(workspaceSlug, requestTypes);
+	const mergeTimes = useMergeTimes(workspaceSlug, requestTypes, periodUtcDays(period, today));
+	const years = useYears(workspaceSlug, types, { own: false, today });
 	// Each tool names its own counts, so the overview takes the words from the tools.
 	const artwork = useArtworks(selection.choices.map((source) => source.provider));
 	const workOverview = overviewFromReads({
 		period: { label: periodLabel(period), previous: previousPeriodLabel(period) },
 		people: ready,
 		summary: countsOfSources(overviewReads?.summary.data, selection.otherSources),
-		year: countsOfSources(overviewReads?.year.data, selection.otherSources),
 		activityLabel: (tool, kind) => {
 			const noun = artwork.get(tool)?.activity?.(kind)?.noun.many;
 			return noun === undefined ? undefined : capitalise(noun);
 		},
 		sources: cardSources(groups, ready, provider),
 		workType,
+		openWork: openWork.openWork,
+		flows: mergeTimes.flows,
+		years: years.years,
 	});
 	const stackControls = useDetailStack();
 	const candidates = ready ? [...ready.people, ...ready.automation] : [];
@@ -354,26 +377,18 @@ export function WorkspaceActivity() {
 				toolFilter={toolFilter}
 				groups={groups}
 				overview={workOverview}
-				overviewError={combineReadFailures([overviewReads?.summary, overviewReads?.year])}
+				overviewError={combineReadFailures([
+					overviewReads?.summary,
+					...openWork.reads,
+					...mergeTimes.reads,
+					...years.reads,
+				])}
 				{...OVERVIEW_LINKS}
 				itemsOnly={!selection.readCode}
 				headingId={HEADING_ID}
 				syncing={syncing}
 				view={pageView(search.list)}
-				groupings={[
-					{
-						key: "person",
-						label: "Person",
-						link: <Link {...groupLink(workspaceSlug, search, "person")} />,
-					},
-				]}
-				rowPersonLink={(row) => (
-					<WorkLevelLink
-						level={personLevel(row.account.person.login)}
-						levelSearch={row.sourceKey === undefined ? undefined : { source: row.sourceKey }}
-					/>
-				)}
-				rowItemLink={(id) => <WorkLevelLink level={itemLevel(id)} />}
+				table={<WorkTablePart workspaceSlug={workspaceSlug} />}
 				period={period}
 				onPeriodChange={(next: ActivityPeriod) => setView(periodSearch(next))}
 				team={search.team}
@@ -501,17 +516,8 @@ function useWorkspaceActivityReads(
 		enabled: readsOverview,
 		gcTime: 0,
 	});
-	// The calendar of each tool counts the last year, whatever period the page counts.
-	const yearRead = useQuery({
-		...getSourceActivitySummaryOptions({
-			path: { workspaceSlug },
-			query: { range: "1y", team: search.team, own: false, source: selection.sourceKey },
-		}),
-		enabled: readsOverview,
-		gcTime: 0,
-	});
-	// The read of code work cannot combine connections under a team: `answered` in use-work-list.ts.
-	// With another tool in the selection, the list comes from the read of all tools, which can.
+	// The read of code work cannot combine connections under a team. With another tool in the
+	// selection, the timeline comes from the read of all tools, which can.
 	const listRefused =
 		selection.all && selection.readCode && !selection.readOther && search.team !== undefined;
 	const timelineRequest = {
@@ -543,6 +549,6 @@ function useWorkspaceActivityReads(
 				}))
 			: undefined,
 		// A read that is off keeps its last answer, so a source that left the workspace would stay on the page.
-		overviewReads: readsOverview ? { summary: summaryRead, year: yearRead } : undefined,
+		overviewReads: readsOverview ? { summary: summaryRead } : undefined,
 	};
 }

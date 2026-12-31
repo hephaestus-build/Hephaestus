@@ -10,6 +10,7 @@ import { PersonLevelHeader } from "@/integrations/levels/PersonLevelHeader";
 import type { PeoplePlace } from "@/integrations/places/people";
 import { useFocusedShortcut } from "@/lib/keyboard-shortcuts";
 import type { LoadState } from "@/lib/panel-state";
+import { searchFor } from "./people-address";
 import type { DirectoryEntry } from "./PeopleDirectory";
 import { PersonProfile, personIdentity, PersonState } from "./PersonPage";
 
@@ -88,7 +89,7 @@ export function PersonDrawer({
 							<Link
 								to="/w/$workspaceSlug/people/$personId"
 								params={{ workspaceSlug, personId: person.id }}
-								search={{ place: selected?.key, q: query }}
+								search={{ ...searchFor(selected?.key), q: query }}
 							/>
 						}
 					/>

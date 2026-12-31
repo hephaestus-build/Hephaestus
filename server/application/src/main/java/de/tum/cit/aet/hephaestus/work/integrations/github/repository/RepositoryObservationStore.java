@@ -3,11 +3,11 @@ package de.tum.cit.aet.hephaestus.work.integrations.github.repository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks.RepositorySourceLocks;
 import de.tum.cit.aet.hephaestus.connections.contract.RepositorySources;
 import de.tum.cit.aet.hephaestus.work.contract.AgentContextChangedEvent;
-import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadersProvider.Credential;
-import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadersProvider.Observations;
-import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadersProvider.PublicProofs;
-import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadersProvider.ReadersRead;
-import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadersProvider.RepositoryReads;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryReaders.Credential;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryReaders.Observations;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryReaders.PublicProofs;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryReaders.ReadersRead;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryReaders.RepositoryReads;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.time.Instant;
@@ -27,6 +27,12 @@ import tools.jackson.databind.ObjectMapper;
 /** Stores an authenticated provider observation, including its access decision and shared metadata. */
 @Service
 public class RepositoryObservationStore implements Observations {
+
+    /**
+     * Not a column: tells the database whether it may keep the path of the repository, which names its owner. An answer
+     * that does not say who owns the repository leaves the key out, and then the database keeps no new path.
+     */
+    public static final String OWNED_BY_PERSON = "owned_by_person";
 
     public enum Kind {
         PUBLIC,

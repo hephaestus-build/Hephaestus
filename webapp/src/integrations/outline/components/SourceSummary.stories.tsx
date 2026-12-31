@@ -4,9 +4,9 @@ import type { SourceActivity } from "@/api/types.gen";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { minutesBefore } from "@/stories/story-clock";
 import { SourceSummary } from "./SourceSummary";
-import { documentDetail, documentWork } from "./work-example";
+import { documentDetail, documentPage } from "./work-example";
 
-const { reference } = documentWork.item;
+const { reference } = documentPage.work.item;
 const activity = {
 	itemId: "7301",
 	reference,

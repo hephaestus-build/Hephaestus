@@ -87,7 +87,7 @@ class ConnectedProviderAdapterTest extends BaseUnitTest {
 
         var listings = adapter.findAll(List.of(5L, 6L, 7L));
         assertThat(listings).containsOnlyKeys(5L, 6L, 7L);
-        assertThat(Objects.requireNonNull(listings.get(5L)).soleScmKind()).isEqualTo(IntegrationKind.GITLAB);
+        assertThat(Objects.requireNonNull(listings.get(5L)).scmKinds()).containsExactly(IntegrationKind.GITLAB);
         assertThat(listings.get(6L)).isEqualTo(new Listing(Set.of(), Set.of(), List.of(), List.of(), List.of()));
         assertThat(listings.get(7L)).isEqualTo(new Listing(Set.of(), Set.of(), List.of(), List.of(), List.of()));
     }
@@ -114,7 +114,6 @@ class ConnectedProviderAdapterTest extends BaseUnitTest {
                                 null,
                                 new GitHubPatConfig("https://code.example.org:8443"))));
         var listing = Objects.requireNonNull(adapter.findAll(List.of(5L)).get(5L));
-        assertThat(listing.soleScmKind()).isNull();
         assertThat(listing.scmKinds()).containsExactlyInAnyOrder(IntegrationKind.GITLAB, IntegrationKind.GITHUB);
         assertThat(listing.sites())
                 .containsExactlyInAnyOrder(
@@ -161,7 +160,7 @@ class ConnectedProviderAdapterTest extends BaseUnitTest {
                         null,
                         new GitLabConfig("http://gitlab.example.org", 42L, null))));
         var listing = Objects.requireNonNull(adapter.findAll(List.of(5L)).get(5L));
-        assertThat(listing.soleScmKind()).isEqualTo(IntegrationKind.GITLAB);
+        assertThat(listing.scmKinds()).containsExactly(IntegrationKind.GITLAB);
         assertThat(listing.sites()).isEmpty();
         assertThat(listing.activitySources())
                 .containsExactly(

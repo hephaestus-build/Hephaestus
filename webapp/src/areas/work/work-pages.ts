@@ -3,9 +3,9 @@ import { linkOptions } from "@tanstack/react-router";
 import type { ProviderOrigin } from "@/api/types.gen";
 
 import { detailSearch } from "@/components/patterns/details/drawer/detail-stack";
-import type { PageView } from "@/lib/commands/navigation-entry";
 
 import type { WorkGroup, WorkSearch } from "./activity/activity-search";
+import { NO_OUTLINE_FILTER } from "./outline/outline-filter";
 import { parseWorkQuery, toolKey, type WorkQuery } from "./work-address";
 
 /**
@@ -14,15 +14,21 @@ import { parseWorkQuery, toolKey, type WorkQuery } from "./work-address";
  * set.
  */
 
-/** The groups that a view offers, the first as its own. Your own work has one person. */
-export function groupsOf(view: PageView): readonly [WorkGroup, ...WorkGroup[]] {
-	return view === "yours" ? ["type", "place"] : ["person", "type", "place"];
+/**
+ * The groups that the filters of an address offer, the first as their own. Only the activity of one
+ * type counts by week, and a status is no fact of activity.
+ */
+export function groupsOf({
+	type,
+	status,
+}: Pick<WorkSearch, "type" | "status">): readonly [WorkGroup, ...WorkGroup[]] {
+	return type?.length === 1 && status === undefined ? ["week", "type"] : ["type"];
 }
 
-/** The group of an address: the one it names when its view offers that group, else the view's first. */
-export function groupOf({ view = "yours", by }: Pick<WorkSearch, "view" | "by">): WorkGroup {
-	const offered = groupsOf(view);
-	return by !== undefined && offered.includes(by) ? by : offered[0];
+/** The group of an address: the one it names when its filters offer that group, else their first. */
+export function groupOf(search: Pick<WorkSearch, "by" | "type" | "status">): WorkGroup {
+	const offered = groupsOf(search);
+	return search.by !== undefined && offered.includes(search.by) ? search.by : offered[0];
 }
 
 /**
@@ -65,6 +71,8 @@ export function filterLink(workspaceSlug: string, search: WorkSearch, patch: Wor
 			// A tool replaces the page's own key of a connection, with its repositories. A link
 			// that names no tool leaves the connection of the page.
 			...(patch.tool !== undefined && { source: undefined, repo: undefined }),
+			// The filters of one tool mean nothing under another.
+			...("tool" in patch && NO_OUTLINE_FILTER),
 		},
 	});
 }
@@ -74,12 +82,12 @@ export function typeLink(workspaceSlug: string, search: WorkSearch, type: string
 	return filterLink(workspaceSlug, search, { type: [type] });
 }
 
-/** The link of a group in "Group by". The view's own group leaves the address. */
+/** The link of a group in "Group by". The first group of the filters leaves the address. */
 export function groupLink(workspaceSlug: string, search: WorkSearch, by: WorkGroup) {
 	return linkOptions({
 		to: "/w/$workspaceSlug/work",
 		params: { workspaceSlug },
-		search: { ...search, by: by === groupsOf(search.view ?? "yours")[0] ? undefined : by },
+		search: { ...search, by: by === groupsOf(search)[0] ? undefined : by },
 	});
 }
 

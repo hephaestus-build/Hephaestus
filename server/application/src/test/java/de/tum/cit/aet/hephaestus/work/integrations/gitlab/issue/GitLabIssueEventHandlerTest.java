@@ -70,9 +70,7 @@ class GitLabIssueEventHandlerTest extends BaseUnitTest {
         @Test
         void updateAction_routesToProcessUpdated() {
             // GitLab has no native "labeled" action — a label add arrives as action=update with a
-            // changes.labels diff. UPDATE therefore routes to processUpdated (which derives the
-            // added
-            // labels and publishes IssueLabeled), not the plain process() path.
+            // changes.labels diff. UPDATE therefore routes to processUpdated, not the plain process() path.
             GitLabIssueEventDTO event = createEvent("update", "closed", false);
             setupRepository();
 

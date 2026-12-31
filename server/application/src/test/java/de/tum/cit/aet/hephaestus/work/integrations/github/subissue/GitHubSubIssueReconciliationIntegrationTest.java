@@ -210,7 +210,6 @@ class GitHubSubIssueReconciliationIntegrationTest extends BaseIntegrationTest {
         var summary = new GHSubIssuesSummary();
         summary.setTotal(total);
         summary.setCompleted(completed);
-        summary.setPercentCompleted(100 * completed / Math.max(total, 1));
         var node = node(issue, repository.getNameWithOwner());
         node.setSubIssuesSummary(summary);
         return node;

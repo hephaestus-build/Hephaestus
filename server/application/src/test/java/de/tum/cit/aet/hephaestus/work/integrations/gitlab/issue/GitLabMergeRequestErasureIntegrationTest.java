@@ -13,7 +13,6 @@ import de.tum.cit.aet.hephaestus.work.activity.ActivityEventService;
 import de.tum.cit.aet.hephaestus.work.activity.ActivityEventType;
 import de.tum.cit.aet.hephaestus.work.activity.ActivityTargetType;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.AuthorAssociation;
 import de.tum.cit.aet.hephaestus.work.scm.domain.deleteditem.DeletedItemKind;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.DeletedIssues;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
@@ -204,7 +203,6 @@ class GitLabMergeRequestErasureIntegrationTest extends BaseIntegrationTest {
         note.setAuthor(reviewer);
         note.setBody("a note");
         note.setHtmlUrl(mergeRequest.getHtmlUrl() + "#note_1");
-        note.setAuthorAssociation(AuthorAssociation.MEMBER);
         note.setCreatedAt(AT);
         comments.save(note);
         var review = new PullRequestReview();

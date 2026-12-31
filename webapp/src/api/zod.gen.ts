@@ -19,6 +19,11 @@ export const zAccountStatus = z.string();
  */
 export const zActionKind = z.string();
 
+/**
+ * Extensible enum: a client accepts a value that the examples do not name.
+ */
+export const zActiveSyncStatus = z.string();
+
 export const zActivityBreakdown = z.object({
 	approvals: z
 		.int()
@@ -335,6 +340,36 @@ export const zAutomation = z.object({
 });
 
 /**
+ * A collection that an admin can include
+ */
+export const zAvailableCollection = z.object({
+	name: z.string(),
+	nativeId: z.string(),
+});
+
+/**
+ * The collections that an Outline connection can read and does not include
+ */
+export const zAvailableCollections = z.object({
+	collections: z.array(zAvailableCollection),
+});
+
+/**
+ * A repository that an admin can include
+ */
+export const zAvailableRepository = z.object({
+	name: z.string(),
+	nativeId: z.string(),
+});
+
+/**
+ * The repository with the full name of the search, if the connection can read it and does not include it
+ */
+export const zAvailableRepositories = z.object({
+	repositories: z.array(zAvailableRepository),
+});
+
+/**
  * Connection-level backfill rollup
  */
 export const zBackfillSummary = z.object({
@@ -498,6 +533,21 @@ export const zClientTokenRequest = z.object({
 	redirectUri: z.string().min(0).max(200),
 });
 
+/**
+ * What the end of a collection removes and keeps
+ */
+export const zCollectionEnding = z.object({
+	keeps: z.array(z.string()),
+	removes: z.array(z.string()),
+});
+
+/**
+ * One collection to include
+ */
+export const zCollectionToInclude = z.object({
+	nativeId: z.string().min(0).max(64),
+});
+
 export const zComparison = z.enum([
 	"COMPARABLE",
 	"FIRST_SCAN",
@@ -586,6 +636,8 @@ export const zConfigAuditEntityType = z.enum([
 	"TEAM_WORK_RETENTION",
 	"TEAM_PROJECT_WORK_END",
 	"PROJECT_SELECTION",
+	"MEMBER_CONNECTION",
+	"REPOSITORY_CONNECTION",
 	"STOPPED_PROJECT_WORK",
 	"WORKSPACE_STATUS",
 	"WORKSPACE_TOKEN",
@@ -677,6 +729,17 @@ export const zConnectSlackRequest = z.object({
 export const zConnectionHealth = z.enum(["HEALTHY", "DEGRADED", "FAILED", "DISCONNECTED"]);
 
 /**
+ * Whether people from a connection can join the workspace, and what that does
+ */
+export const zConnectionMembers = z.object({
+	enabled: z.boolean(),
+	joining: z.int().optional(),
+	listed: z.int().optional(),
+	onlyThroughThis: z.int(),
+	setsRoles: z.boolean(),
+});
+
+/**
  * Extensible enum: a client accepts a value that the examples do not name.
  */
 export const zConnectionNextActionType = z.string();
@@ -714,7 +777,44 @@ export const zConnectionProblem = z.object({
 /**
  * Extensible enum: a client accepts a value that the examples do not name.
  */
+export const zConnectionProgressWork = z.string();
+
+/**
+ * The sync of a connection that waits or runs
+ */
+export const zActiveSync = z.object({
+	currentStep: z.string().optional(),
+	id: z.int(),
+	itemsProcessed: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
+		.optional(),
+	itemsTotal: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
+		.optional(),
+	startedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	status: zActiveSyncStatus,
+	type: zConnectionProgressWork,
+});
+
+/**
+ * Extensible enum: a client accepts a value that the examples do not name.
+ */
 export const zConnectionState = z.string();
+
+/**
+ * Live state of the stored token of a connection
+ */
+export const zConnectionTokenState = z.object({
+	accepted: z.boolean(),
+	expiresAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	last4: z.string().optional(),
+	lastActiveAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	name: z.string().optional(),
+});
 
 export const zConsentStatus = z.object({
 	completed: z.boolean(),
@@ -930,13 +1030,6 @@ export const zConversationVoteRequest = z.object({
 export const zCopyCapability = z.enum(["SUMMARY", "LINE_NOTE", "CONVERSATION", "PRACTICE_PAGE"]);
 
 export const zCopyEditState = z.enum(["RUNNING", "PARTIAL"]);
-
-export const zCoverage = z.object({
-	complete: z.boolean(),
-	gapFrom: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-	lastReadAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-	since: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-});
 
 export const zCreatePracticeGroupRequest = z.object({
 	color: z.string().min(0).max(32).nullable(),
@@ -1687,6 +1780,7 @@ export const zGitHubInstallationClaim = z.object({
 
 export const zGitHubInstallationClaimRequest = z.object({
 	code: z.string().min(0).max(255),
+	workspaceSlug: z.string().min(0).max(64).optional(),
 });
 
 export const zGitHubInstallationStatus = z.enum(["PENDING", "DECLINED", "ADOPTED"]);
@@ -1706,6 +1800,72 @@ export const zGitHubInstallation = z.object({
 	status: zGitHubInstallationStatus,
 	waitsFor: zGitHubInstallationWait.optional(),
 	workspaceSlug: z.string().optional(),
+});
+
+export const zGitHubOrganization = z.object({
+	avatarUrl: z.string().optional(),
+	id: z.string(),
+	login: z.string(),
+	membersVisible: z.boolean(),
+	name: z.string(),
+	server: z.string(),
+	url: z.string().optional(),
+});
+
+export const zGitHubRepository = z.object({
+	complete: z.boolean(),
+	id: z.string(),
+	name: z.string(),
+	organizationId: z.string().optional(),
+	server: z.string(),
+	teamIds: z.array(z.string()),
+	updatedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	url: z.string().optional(),
+});
+
+export const zGitHubRepositoryAction = z.enum(["act", "end"]);
+
+export const zGitHubRepositoryReading = z.enum([
+	"importing",
+	"reading",
+	"archived",
+	"failed",
+	"not_found",
+]);
+
+/**
+ * A repository that a GitHub connection includes
+ */
+export const zConnectionRepository = z.object({
+	acting: z.boolean(),
+	alsoReadBy: z.array(z.int()),
+	can: z.array(zGitHubRepositoryAction),
+	name: z.string(),
+	nativeId: z.string(),
+	reason: z.string().optional(),
+	repositoryId: z.string().optional(),
+	state: zGitHubRepositoryReading,
+	updatedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	version: z.string(),
+});
+
+/**
+ * The repositories that a GitHub connection includes
+ */
+export const zConnectionRepositoryList = z.object({
+	chosenInGitHub: z.boolean(),
+	repositories: z.array(zConnectionRepository),
+});
+
+export const zGitHubTeam = z.object({
+	hidden: z.boolean().optional(),
+	id: z.string(),
+	membersVisible: z.boolean(),
+	name: z.string(),
+	organizationId: z.string().optional(),
+	parentTeamId: z.string().optional(),
+	server: z.string(),
+	url: z.string().optional(),
 });
 
 /**
@@ -2035,11 +2195,6 @@ export const zIdentity = z.object({
 /**
  * Extensible enum: a client accepts a value that the examples do not name.
  */
-export const zIdentityProviderType = z.string();
-
-/**
- * Extensible enum: a client accepts a value that the examples do not name.
- */
 export const zIdentityProviderUse = z.string();
 
 /**
@@ -2066,6 +2221,48 @@ export const zInapplicabilityWarrant = z.object({
 	hits: z.string().optional(),
 	prerequisite: z.string().optional(),
 	ruledOutBy: z.string().optional(),
+});
+
+/**
+ * The collections to include in what an Outline connection reads
+ */
+export const zIncludeCollectionsRequest = z.object({
+	collections: z.array(zCollectionToInclude).min(1).max(20),
+});
+
+/**
+ * What this connection reads: repositories, channels or collections. One of them can count in several numbers, so they do not add up to the total
+ */
+export const zIncludedProgress = z.object({
+	errored: z.int(),
+	pending: z.int(),
+	stale: z.int(),
+	total: z.int(),
+});
+
+/**
+ * How far Hephaestus has read the places of a connection
+ */
+export const zConnectionProgress = z.object({
+	activeJob: zActiveSync.optional(),
+	included: zIncludedProgress,
+	lastSuccessfulSyncAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+});
+
+/**
+ * One repository of the request, included or refused
+ */
+export const zIncludedRepository = z.object({
+	nativeId: z.string(),
+	refusal: z.string().optional(),
+	repository: zConnectionRepository.optional(),
+});
+
+/**
+ * What happened to each repository of a request to include some, in the order of the request
+ */
+export const zIncludedRepositories = z.object({
+	results: z.array(zIncludedRepository),
 });
 
 export const zInstalledClientKind = z.enum(["BROWSER_EXTENSION", "MCP_CLIENT", "FIGMA_PLUGIN"]);
@@ -2140,9 +2337,15 @@ export const zCursorPageDtoFailedEvent = z.object({
 	nextCursor: z.string().optional(),
 });
 
-export const zIntegrationNextAction = z.enum(["CONNECT", "RECONNECT", "SYNC", "NONE"]);
+/**
+ * Extensible enum: a client accepts a value that the examples do not name.
+ */
+export const zIntegrationNextAction = z.string();
 
-export const zIntegrationNoActionReason = z.enum(["ERASING", "NOT_ENABLED", "PROBLEM"]);
+/**
+ * Extensible enum: a client accepts a value that the examples do not name.
+ */
+export const zIntegrationNoActionReason = z.string();
 
 export const zIntroducedBasis = zClaimBasis.and(
 	z.object({
@@ -2927,33 +3130,70 @@ export const zOutcomeVector = z.object({
 		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
 });
 
-/**
- * Live state of the API key behind the workspace's Outline connection
- */
-export const zOutlineApiKeyStatus = z.object({
-	accepted: z.boolean(),
-	expiresAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-	last4: z.string().optional(),
-	lastActiveAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-	name: z.string().optional(),
-});
+export const zOutlineCollectionAction = z.enum(["pause", "resume", "end"]);
+
+export const zOutlineCollectionReading = z.enum([
+	"importing",
+	"reading",
+	"paused",
+	"failed",
+	"not_found",
+]);
 
 /**
- * An Outline collection the API key can see, offered in the add-collection picker
+ * A collection that an Outline connection includes, also one that is paused
  */
-export const zOutlineCollectionCandidate = z.object({
-	alreadyMirrored: z.boolean(),
+export const zConnectionCollection = z.object({
+	can: z.array(zOutlineCollectionAction),
 	collectionId: z.string(),
-	color: z.string().optional(),
-	description: z.string().optional(),
-	icon: z.string().optional(),
-	name: z.string().optional(),
-	urlId: z.string().optional(),
+	name: z.string(),
+	nativeId: z.string(),
+	reason: z.string().optional(),
+	state: zOutlineCollectionReading,
+	updatedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	version: z.string(),
 });
 
-export const zOutlineCollectionMirrorState = z.enum(["ENABLED", "PAUSED", "DELETED"]);
+/**
+ * One collection of an Outline connection, and what its end does
+ */
+export const zConnectionCollectionDetail = z.object({
+	collection: zConnectionCollection,
+	ending: zCollectionEnding,
+});
 
-export const zOutlineCollectionSyncStatus = z.enum(["PENDING", "COMPLETE"]);
+/**
+ * The collections that an Outline connection includes
+ */
+export const zConnectionCollectionList = z.object({
+	collections: z.array(zConnectionCollection),
+});
+
+/**
+ * One collection of the request, included or refused
+ */
+export const zIncludedCollection = z.object({
+	collection: zConnectionCollection.optional(),
+	nativeId: z.string(),
+	refusal: z.string().optional(),
+});
+
+/**
+ * What happened to each collection of a request to include some, in the order of the request
+ */
+export const zIncludedCollections = z.object({
+	results: z.array(zIncludedCollection),
+});
+
+export const zOutlineCollectionState = z.enum(["ACTIVE", "ARCHIVED"]);
+
+export const zOutlineCollectionRow = z.object({
+	complete: z.boolean(),
+	id: z.string(),
+	name: z.string().optional(),
+	state: zOutlineCollectionState,
+	updatedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+});
 
 export const zOutlineComparison = z.object({
 	after: z.string(),
@@ -3220,14 +3460,6 @@ export const zPlace = z.object({
 });
 
 export const zPlaceReaderMembershipOrigin = z.enum(["DIRECT", "INHERITED", "INVITED"]);
-
-export const zPersonPlace = z.object({
-	expiresAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-	grantedBy: z.string().optional(),
-	origin: zPlaceReaderMembershipOrigin.optional(),
-	placeKey: z.string(),
-	role: z.string().optional(),
-});
 
 export const zPlaceRole = z.object({
 	code: z.string(),
@@ -4261,13 +4493,6 @@ export const zRefusedAnswer = z.object({
 	reason: z.string(),
 });
 
-/**
- * Register an Outline collection for mirroring (lands ENABLED + PENDING)
- */
-export const zRegisterOutlineCollectionRequest = z.object({
-	collectionId: z.string().min(0).max(64),
-});
-
 export const zRegisterPasskeyRequest = z.object({
 	challengeId: z.uuid(),
 	credentialJson: z.string().min(0).max(65536),
@@ -4374,6 +4599,22 @@ export const zReplaceConnectionTokenRequest = z.object({
 	token: z.string().min(1).max(512),
 });
 
+/**
+ * What the end of a repository removes and keeps
+ */
+export const zRepositoryEnding = z.object({
+	keeps: z.array(z.string()),
+	removes: z.array(z.string()),
+});
+
+/**
+ * One repository of a GitHub connection, and what its end does
+ */
+export const zConnectionRepositoryDetail = z.object({
+	ending: zRepositoryEnding,
+	repository: zConnectionRepository,
+});
+
 export const zRepositoryReviewRequest = z.object({
 	budgetUsd: z.string(),
 	repositoryItemId: z.string().regex(/[1-9][0-9]*/),
@@ -4427,6 +4668,21 @@ export const zCreateConnectionRequest = z.discriminatedUnion("kind", [
 	zConnectSlackRequest.extend({ kind: z.literal("SLACK") }),
 	zConnectOutlineRequest.extend({ kind: z.literal("OUTLINE") }),
 ]);
+
+/**
+ * One repository to include. It is refused if its name now names another repository
+ */
+export const zRepositoryToInclude = z.object({
+	name: z.string().min(0).max(200),
+	nativeId: z.string().min(0).max(20),
+});
+
+/**
+ * The repositories to include in what a GitHub connection reads
+ */
+export const zIncludeRepositoriesRequest = z.object({
+	repositories: z.array(zRepositoryToInclude).min(1).max(20),
+});
 
 export const zResearchConsent = z.object({
 	granted: z.boolean(),
@@ -6069,6 +6325,17 @@ export const zSaveCaseRequest = z.object({
 	trial: zStartTrialRequest,
 });
 
+/**
+ * A connection that an admin started at the provider and nobody finished
+ */
+export const zStartedSetup = z.object({
+	expiresAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	id: z.string(),
+	startedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	startedByMe: z.boolean(),
+	tool: z.string(),
+});
+
 export const zStateBasis = zClaimBasis.and(
 	z.object({
 		explanation: z.string().optional(),
@@ -6355,6 +6622,59 @@ export const zLlmModelCapabilities = z.object({
 });
 
 /**
+ * A role that a person has in a tool. It is never a role in the workspace
+ */
+export const zToolRole = z.object({
+	code: z.string(),
+	name: z.string(),
+});
+
+export const zGitHubAccountRole = z.object({
+	accountKey: z.string(),
+	role: zToolRole.optional(),
+});
+
+export const zGitHubMembership = z.object({
+	id: z.string(),
+	role: zToolRole.optional(),
+});
+
+/**
+ * Where one account of a person is on GitHub, as far as you can see
+ */
+export const zGitHubMemberships = z.object({
+	accountKey: z.string(),
+	organizations: z.array(zGitHubMembership),
+	personKey: z.string(),
+	teams: z.array(zGitHubMembership),
+});
+
+export const zGitLabAccountRole = z.object({
+	accountKey: z.string(),
+	expiresAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	fromGroupId: z.string().optional(),
+	origin: zPlaceReaderMembershipOrigin.optional(),
+	role: zToolRole.optional(),
+});
+
+export const zGitLabMembership = z.object({
+	expiresAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	fromGroupId: z.string().optional(),
+	id: z.string(),
+	origin: zPlaceReaderMembershipOrigin.optional(),
+	role: zToolRole.optional(),
+});
+
+/**
+ * Where one account of a person is on GitLab, as far as you can see. A group that the account is in only because it is in a group above is left out
+ */
+export const zGitLabMemberships = z.object({
+	accountKey: z.string(),
+	groups: z.array(zGitLabMembership),
+	personKey: z.string(),
+});
+
+/**
  * How many rows match
  */
 export const zTotalCount = z.object({
@@ -6526,6 +6846,27 @@ export const zUpdateAccountStatusRequest = z.object({
 });
 
 /**
+ * Pause or resume a collection. Its documents stay
+ */
+export const zUpdateConnectionCollectionRequest = z.object({
+	paused: z.boolean(),
+});
+
+/**
+ * Choose whether people from a connection can join the workspace
+ */
+export const zUpdateConnectionMembersRequest = z.object({
+	enabled: z.boolean(),
+});
+
+/**
+ * Makes this connection the one that reviews and writes in the repository
+ */
+export const zUpdateConnectionRepositoryRequest = z.object({
+	acting: z.boolean(),
+});
+
+/**
  * Update what a workspace sets for the sending of its feedback. Null fields unchanged.
  */
 export const zUpdateFeedbackSettingsRequest = z.object({
@@ -6631,15 +6972,6 @@ export const zUpdateOperatorStatementRequest = z.object({
 	name: z.string().min(0).max(200).nullable(),
 	statementUrl: z.string().min(0).max(2000).nullable(),
 	supportResources: z.string().min(0).max(4000).nullable(),
-});
-
-export const zUpdateOutlineCollectionStateRequestTarget = z.enum(["ENABLED", "PAUSED"]);
-
-/**
- * Transition a mirrored Outline collection to a target mirror state (pause / resume)
- */
-export const zUpdateOutlineCollectionStateRequest = z.object({
-	state: zUpdateOutlineCollectionStateRequestTarget,
 });
 
 /**
@@ -6919,16 +7251,9 @@ export const zVerifyPasskeyRequest = z.object({
 });
 
 /**
- * Whether the members of the workspace see a person or a place.
+ * Whether the members of the workspace see something, such as a person or a team.
  */
 export const zVisibility = z.object({
-	hidden: z.boolean(),
-});
-
-/**
- * Whether a team is hidden from workspace activity.
- */
-export const zVisibilityUpdate = z.object({
 	hidden: z.boolean(),
 });
 
@@ -7000,28 +7325,44 @@ export const zOutlineComment = z.object({
 	updatedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 });
 
+export const zOutlineDocumentRow = z.object({
+	author: zVisibleReference.optional(),
+	collectionId: z.string(),
+	id: z.string(),
+	lastEditedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	lastEditedBy: zVisibleReference.optional(),
+	parentDocumentId: z.string().optional(),
+	publishedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	reference: zVisibleReference,
+	revisions: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	unresolvedComments: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	unresolvedSince: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+});
+
+/**
+ * One page of a list that a client reads forward with a cursor
+ */
+export const zCursorPageDtoOutlineDocumentRow = z.object({
+	content: z.array(zOutlineDocumentRow),
+	nextCursor: z.string().optional(),
+});
+
 export const zOutlineRevision = z.object({
 	author: zVisibleReference,
 	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	id: z.string(),
 });
 
-export const zOutlineDetail = z.object({
-	author: zVisibleReference.optional(),
-	collectionColor: z.string().optional(),
-	collectionIcon: z.string().optional(),
-	comments: z.array(zOutlineComment),
-	publishedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-	revision: z.string().optional(),
-	revisions: z.array(zOutlineRevision),
-	text: z.string().optional(),
-});
-
 export const zPersonAccount = z.object({
 	automated: z.boolean(),
 	automatedBy: zPersonAutomatedBy.optional(),
 	key: z.string(),
-	places: z.array(zPersonPlace),
 	reference: zVisibleReference,
 });
 
@@ -7073,16 +7414,24 @@ export const zActivityFacets = z.object({
 });
 
 /**
- * A connection, with what is known about its token and what is wrong with it
+ * A connection, how far Hephaestus has read it, what is wrong with it and what an admin can do
  */
 export const zConnectionDetail = z.object({
 	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	credentialsStored: z.boolean(),
+	disconnectEffects: zDisconnectEffects.optional(),
 	displayName: z.string().optional(),
+	eraseAfter: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	etag: z.string(),
 	family: zIntegrationFamily,
 	id: z.int(),
 	kind: zIntegrationKind,
+	managedAtProvider: z.boolean(),
+	membersJoin: z.boolean().optional(),
+	nextAction: zIntegrationNextAction,
+	noActionReason: zIntegrationNoActionReason.optional(),
 	problem: zConnectionProblem.optional(),
+	progress: zConnectionProgress.optional(),
 	reference: zProviderReference,
 	state: zConnectionState,
 	tokenExpiresAt: z.iso.date().pipe(z.coerce.date()).optional(),
@@ -7091,7 +7440,7 @@ export const zConnectionDetail = z.object({
 });
 
 /**
- * A connection between a workspace and an integration
+ * A connection that just became active
  */
 export const zConnectionSummary = z.object({
 	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
@@ -7354,6 +7703,7 @@ export const zIntegrationCatalogEntry = z.object({
 	problem: zConnectionProblem.optional(),
 	reference: zProviderReference,
 	scope: zScopeWords.optional(),
+	severalConnections: z.boolean(),
 });
 
 export const zItemRef = z.object({
@@ -7465,35 +7815,6 @@ export const zOpenQuestion = z.object({
 	citation: zEvidenceCitation.nullable(),
 	openQuestion: z.string(),
 	wouldSettleIt: z.string(),
-});
-
-/**
- * A mirrored Outline collection with its sync state and live document count
- */
-export const zOutlineCollection = z.object({
-	collectionId: z.string(),
-	color: z.string().nullable(),
-	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	description: z.string().nullable(),
-	documentCount: z.int(),
-	documentsUpstream: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
-		.nullable(),
-	exportsSkippedForBudget: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
-		.nullable(),
-	icon: z.string().nullable(),
-	id: z.string().regex(/^[1-9][0-9]*$/),
-	lastSyncError: z.string().nullable(),
-	lastSyncedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
-	reference: zProviderReference,
-	state: zOutlineCollectionMirrorState,
-	syncStatus: zOutlineCollectionSyncStatus,
-	urlId: z.string().nullable(),
 });
 
 /**
@@ -7724,6 +8045,32 @@ export const zPerson = z.object({
  */
 export const zCursorPageDtoPerson = z.object({
 	content: z.array(zPerson),
+	nextCursor: z.string().optional(),
+});
+
+export const zGitHubMember = z.object({
+	memberships: z.array(zGitHubAccountRole),
+	person: zPerson,
+});
+
+/**
+ * One page of a list that a client reads forward with a cursor
+ */
+export const zCursorPageDtoGitHubMember = z.object({
+	content: z.array(zGitHubMember),
+	nextCursor: z.string().optional(),
+});
+
+export const zGitLabMember = z.object({
+	memberships: z.array(zGitLabAccountRole),
+	person: zPerson,
+});
+
+/**
+ * One page of a list that a client reads forward with a cursor
+ */
+export const zCursorPageDtoGitLabMember = z.object({
+	content: z.array(zGitLabMember),
 	nextCursor: z.string().optional(),
 });
 
@@ -8577,6 +8924,17 @@ export const zSourceOccurrence = z.object({
 	url: z.string().optional(),
 });
 
+export const zOutlineDocument = z.object({
+	author: zVisibleReference.optional(),
+	collectionColor: z.string().optional(),
+	collectionIcon: z.string().optional(),
+	comments: z.array(zOutlineComment),
+	history: z.array(zSourceOccurrence),
+	publishedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	revisions: z.array(zOutlineRevision),
+	text: z.string().optional(),
+});
+
 /**
  * The copy is ready and posts on its own; <code>deadlineAt</code> only while its send has a deadline.
  */
@@ -8703,47 +9061,6 @@ export const zTeamRef = z.object({
 	reference: zProviderReference,
 	requestedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	requestedBy: zUserInfo.optional(),
-});
-
-export const zTeamRosterMember = z.object({
-	nativeId: z.int(),
-	nativeRole: z.string().optional(),
-	origin: z.string().optional(),
-	user: zUserInfo,
-});
-
-/**
- * Detailed information about a team including members and repositories
- */
-export const zTeamInfo = z.object({
-	connectionId: z.int(),
-	description: z.string().optional(),
-	hidden: z.boolean(),
-	host: z.string(),
-	id: z.int(),
-	kind: z.string(),
-	lastSyncAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-	members: z.array(zUserInfo),
-	membershipCount: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
-	membershipUrl: z.string().optional(),
-	nativeId: z.int(),
-	organization: z.string().optional(),
-	parentId: z.int().optional(),
-	path: z.string(),
-	privacy: zTeamPrivacy.optional(),
-	providerId: z.int(),
-	reference: zProviderReference,
-	repoPermissionCount: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
-	repositories: z.array(zRepositoryInfo),
-	roster: z.array(zTeamRosterMember),
-	slug: z.string(),
-	webUrl: z.string().optional(),
 });
 
 export const zUserTeams = z.object({
@@ -9054,6 +9371,33 @@ export const zWorkCount = z.object({
 		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
 		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
 	query: z.string(),
+});
+
+export const zOutlineCollectionSummary = z.object({
+	collectionId: z.string(),
+	documents: zWorkCount,
+	lastEditedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	quiet: zWorkCount,
+	reference: zVisibleReference,
+	unresolved: zWorkCount.optional(),
+});
+
+export const zOutlineDay = z.object({
+	day: z.iso.date().pipe(z.coerce.date()),
+	documents: zWorkCount,
+});
+
+/**
+ * What happened to the documents that you may open and that match the filter. Each number has the query that lists exactly its documents
+ */
+export const zOutlineInsights = z.object({
+	asOf: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	collections: z.array(zOutlineCollectionSummary),
+	days: z.array(zOutlineDay),
+	documents: zWorkCount,
+	quiet: zWorkCount,
+	quietSince: z.iso.date().pipe(z.coerce.date()),
+	unresolved: zWorkCount.optional(),
 });
 
 export const zWorkEvent = z.object({
@@ -9388,35 +9732,6 @@ export const zWorkNoun = z.object({
 	one: z.string(),
 });
 
-export const zWorkOption = z.object({
-	events: z.array(zWorkEvent),
-	group: z.string(),
-	kind: z.string(),
-	name: zWorkNoun,
-	onWork: z.array(zCopyCapability),
-	part: zWorkNoun,
-	peopleRoles: z.array(z.string()),
-	provider: zIntegrationKind,
-	roles: z.array(zAboutRole),
-	sources: z.array(zProviderReference),
-});
-
-/**
- * A tool of the workspace in its own words for places, roles and activities
- */
-export const zTool = z.object({
-	activities: z.array(zActivityWord),
-	connected: z.boolean().optional(),
-	key: zIntegrationKind,
-	name: z.string(),
-	placeKinds: z.array(zPlaceKind),
-	workKinds: z.array(zWorkOption),
-});
-
-export const zWorkOptions = z.object({
-	kinds: z.array(zWorkOption),
-});
-
 export const zWorkPerson = z.object({
 	person: zPersonRef,
 	role: z.enum(["author", "assignee", "reviewer"]),
@@ -9443,20 +9758,6 @@ export const zWorkItemRow = z.object({
 export const zCursorPageDtoWorkItemRow = z.object({
 	content: z.array(zWorkItemRow),
 	nextCursor: z.string().optional(),
-});
-
-/**
- * A place of a connected tool that you can see
- */
-export const zWorkPlace = z.object({
-	connections: z.array(zProviderOrigin),
-	coverage: zCoverage.optional(),
-	key: z.string(),
-	kind: z.string().optional(),
-	membersVisible: z.boolean(),
-	parentKey: z.string().optional(),
-	reference: zVisibleReference,
-	tool: zIntegrationKind,
 });
 
 /**
@@ -9503,6 +9804,24 @@ export const zWorkResult = z.object({
 	outcome: zResultOutcome,
 	practiceName: z.string(),
 	resultId: z.uuid(),
+});
+
+/**
+ * What every tool's item has in common, for one reader
+ */
+export const zWorkItemPage = z.object({
+	actions: z.array(zWorkAction).optional(),
+	asOf: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	item: zAdmittedWorkItem,
+	outcome: zActivityOutcome.optional(),
+	relations: z.array(zWorkRelation),
+	results: z.array(zWorkResult).optional(),
+	revision: z.string().optional(),
+});
+
+export const zOutlineDocumentPage = z.object({
+	document: zOutlineDocument,
+	work: zWorkItemPage,
 });
 
 export const zWorkReviewThread = z.object({
@@ -9667,10 +9986,46 @@ export const zAdmittedWorkDetail = z.object({
 		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
 		.optional(),
 	outcome: zActivityOutcome.optional(),
-	outline: zOutlineDetail.optional(),
 	relations: z.array(zWorkRelation),
 	results: z.array(zWorkResult).optional(),
 	revision: z.string().optional(),
+});
+
+export const zWorkTypeWaitsFor = z.enum(["AUTHOR", "REVIEWER", "ASSIGNEE"]);
+
+export const zWorkStatus = z.object({
+	code: z.string(),
+	label: z.string(),
+	open: z.boolean(),
+	waitsFor: zWorkTypeWaitsFor.optional(),
+});
+
+/**
+ * One type of work as its tool has it
+ */
+export const zWorkType = z.object({
+	events: z.array(zWorkEvent),
+	group: z.string(),
+	key: z.string(),
+	kind: z.string(),
+	name: zWorkNoun,
+	onWork: z.array(zCopyCapability),
+	part: zWorkNoun,
+	peopleRoles: z.array(z.string()),
+	roles: z.array(zAboutRole),
+	statuses: z.array(zWorkStatus),
+});
+
+/**
+ * A tool of the workspace in its own words for places, roles and activities
+ */
+export const zTool = z.object({
+	activities: z.array(zActivityWord),
+	connected: z.boolean().optional(),
+	key: zIntegrationKind,
+	name: z.string(),
+	placeKinds: z.array(zPlaceKind),
+	types: z.array(zWorkType),
 });
 
 /**
@@ -9984,8 +10339,30 @@ export const zWorkspaceAiOption = z.object({
 	practiceReviewsReady: z.boolean(),
 });
 
+export const zWorkspaceGitLabGroup = z.object({
+	avatarUrl: z.string().optional(),
+	hidden: z.boolean().optional(),
+	id: z.string(),
+	membersVisible: z.boolean(),
+	name: z.string(),
+	parentGroupId: z.string().optional(),
+	path: z.string(),
+	server: z.string(),
+	url: z.string().optional(),
+});
+
+export const zWorkspaceGitLabProject = z.object({
+	complete: z.boolean(),
+	groupId: z.string().optional(),
+	id: z.string(),
+	name: z.string(),
+	path: z.string(),
+	server: z.string(),
+	updatedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	url: z.string().optional(),
+});
+
 export const zWorkspaceJoinLink = z.object({
-	available: z.boolean(),
 	expiresAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	token: z.string().optional(),
 });
@@ -10156,7 +10533,6 @@ export const zWorkspaceOnboardingLink = z.object({
 	connectionId: z.int(),
 	displayName: z.string(),
 	linked: z.boolean(),
-	providerType: z.string(),
 	reference: zProviderReference,
 	registrationId: z.string().optional(),
 	required: z.boolean(),
@@ -10361,7 +10737,6 @@ export const zAdminWorkspaceView = z.object({
 		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
 		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
 	ownerLogin: z.string().optional(),
-	providerType: zIdentityProviderType.optional(),
 	status: zWorkspaceStatus,
 	workspaceSlug: z.string(),
 });
@@ -10392,7 +10767,6 @@ export const zWorkspace = z.object({
 	practiceReviewEventEnabled: z.boolean(),
 	practiceReviewRequestEnabled: z.boolean(),
 	practicesEnabled: z.boolean(),
-	providerType: zIdentityProviderType.optional(),
 	serverUrl: z.string().optional(),
 	status: zWorkspaceStatus,
 	updatedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),

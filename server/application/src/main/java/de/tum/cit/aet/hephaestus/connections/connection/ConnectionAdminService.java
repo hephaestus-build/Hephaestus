@@ -173,7 +173,7 @@ public class ConnectionAdminService {
             throw alreadyConnected(kind, null);
     }
 
-    static void requireAdmin(boolean held) {
+    public static void requireAdmin(boolean held) {
         if (!held)
             throw new AccessForbiddenException(
                     "You can no longer manage this workspace, so Hephaestus changed nothing.");

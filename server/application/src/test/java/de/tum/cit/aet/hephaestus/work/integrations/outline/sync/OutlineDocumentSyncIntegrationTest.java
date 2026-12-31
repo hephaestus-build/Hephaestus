@@ -694,6 +694,25 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
         verifyNoInteractions(outlineApiClient);
     }
 
+    @Test
+    void shouldKeepTheEventsAndTheDocumentOfAnotherConnectionWithTheSameNumber() {
+        registerRoute();
+        saveBody(connectionId, COLLECTION_ID, "delete this body");
+        long other = otherTeam(ConnectionState.ACTIVE);
+        saveBody(other, COLLECTION_ID, "keep this body");
+        long edit = received("documents.update", DOC_ONE, COLLECTION_ID, T1);
+        long editAtOther = received("documents.update", DOC_ONE, COLLECTION_ID, T1);
+        eventJdbc.update("UPDATE provider_event SET connection_id = ? WHERE id = ?", other, editAtOther);
+        String before = stateAndSize(editAtOther);
+
+        handle(received("documents.delete", DOC_ONE, COLLECTION_ID, T2));
+
+        assertThat(bodyOf(connectionId)).isNull();
+        assertThat(stateAndSize(edit)).isEqualTo("DONE 0");
+        assertThat(bodyOf(other)).isEqualTo("keep this body");
+        assertThat(stateAndSize(editAtOther)).isEqualTo(before).startsWith("QUEUED");
+    }
+
     /** Somebody restored and edited the document, and deleted it again, before the first deletion was handled. */
     @Test
     void shouldStillApplyTheNewerDeletionAfterAnOlderOne() {

@@ -123,7 +123,6 @@ export const NotEnabled = meta.story({
 /** A newer server can name an action that this build does not know: no trigger shows. */
 export const UnrecognizedNextAction = meta.story({
 	args: {
-		// @ts-expect-error A value that a newer server could send.
 		nextAction: "MIGRATE",
 	},
 	play: async ({ canvas }) => {

@@ -231,9 +231,7 @@ public class GitHubConnectionStrategy implements RedirectConnectionStrategy {
         }
         UserInstallation.Account account = installation.get().account();
         String login = account == null ? null : account.login();
-        if (account == null
-                || login == null
-                || !owns(userToken, installation.get().targetType(), account.id(), login)) {
+        if (account == null || login == null || !installation.get().ownedBy(userToken, userAuthorization)) {
             log.warn(
                     "Rejected GitHub installation the authorizing user does not own: workspaceId={}, installationId={}",
                     target.workspaceId(),
@@ -262,18 +260,6 @@ public class GitHubConnectionStrategy implements RedirectConnectionStrategy {
         return new ConnectFinalization.Failed(
                 ConnectFailure.NOT_CONFIRMED,
                 "GitHub could not confirm your access to this installation. Connect GitHub again.");
-    }
-
-    /**
-     * Binding an installation hands the workspace every repository it covers, which can be more than the authorizing
-     * person may read, so seeing the installation is not enough: they must own the account it is installed on.
-     */
-    private boolean owns(String userToken, @Nullable String targetType, long accountId, String login) {
-        return switch (targetType) {
-            case "Organization" -> userAuthorization.ownsOrganization(userToken, login);
-            case "User" -> userAuthorization.userId(userToken) == accountId;
-            case null, default -> false;
-        };
     }
 
     private static Optional<Long> parseInstallationId(@Nullable String raw) {

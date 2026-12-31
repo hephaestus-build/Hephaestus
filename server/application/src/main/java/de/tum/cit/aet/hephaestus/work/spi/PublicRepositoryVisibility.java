@@ -27,8 +27,7 @@ public class PublicRepositoryVisibility {
 
     private final double maxAgeSeconds;
 
-    PublicRepositoryVisibility(
-            @Value("${hephaestus.public-activity.repository-visibility-max-age:48h}") Duration maxAge) {
+    PublicRepositoryVisibility(@Value("${hephaestus.sync.repository-confirmation-max-age:48h}") Duration maxAge) {
         Assert.isTrue(
                 !maxAge.isNegative() && !maxAge.isZero(), "Public repository visibility max age must be positive");
         this.maxAgeSeconds = maxAge.getSeconds() + maxAge.getNano() / 1_000_000_000.0;

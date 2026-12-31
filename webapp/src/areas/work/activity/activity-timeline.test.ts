@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { itemOfLevel } from "@/integrations/levels/level-kinds";
 import { isVisibleReference } from "@/lib/item-reference";
 import { GITLAB_WORK_LOG, WORK_LOG } from "@/stories/activity-story-data";
 import { notes, board } from "@/stories/integrations/examples";
@@ -7,7 +8,7 @@ import {
 	cellEvents,
 	timelineAxis,
 	memberActivity,
-	timelineItemIds,
+	timelineItems,
 } from "./activity-timeline";
 
 function required<T>(entry: T | undefined) {
@@ -49,13 +50,17 @@ it("names the work that the rows open, in the order of the rows", () => {
 	const middle = { ...required(GITLAB_WORK_LOG[1]), itemId: "middle" };
 	const linked = { ...required(WORK_LOG[1]), itemId: "linked", hasLinkedWork: true };
 	const unread = { ...required(WORK_LOG[2]), itemId: undefined };
-	expect(
-		timelineItemIds(
-			[old, linked, middle, unread, newest],
-			{ kind: "preset", preset: "all" },
-			day(10),
-		),
-	).toStrictEqual(["newest", "old", "middle"]);
+	const rows = timelineItems(
+		[old, linked, middle, unread, newest],
+		{ kind: "preset", preset: "all" },
+		day(10),
+	);
+	expect(rows.map(({ id }) => itemOfLevel(id).id)).toStrictEqual(["newest", "old", "middle"]);
+	expect(rows.map(({ id }) => itemOfLevel(id).type)).toStrictEqual([
+		"github.pull_request",
+		"github.pull_request",
+		"gitlab.merge_request",
+	]);
 });
 
 describe("timelineAxis", () => {

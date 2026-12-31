@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.work.integrations.github.repository;
 
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
 import static de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubExceptionClassifier.rethrowIfStopped;
+import static de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryObservationStore.OWNED_BY_PERSON;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
@@ -28,9 +29,9 @@ import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.RepositoryNotFoundOnGitProviderException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.StaleRepositoryMetadataException;
-import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadersProvider.ReadersRead;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryReaders.ReadersRead;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryScopeFilter;
-import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
+import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -298,14 +299,14 @@ public class GitHubRepositorySyncService {
                 Objects.requireNonNull(repoData.getUrl()).toString());
         patch.put("description", repoData.getDescription());
         patch.put("organization_id", organizationId);
+        if (repoData.getOwner() instanceof GHOrganization) patch.put(OWNED_BY_PERSON, false);
+        if (repoData.getOwner() instanceof GHUser) patch.put(OWNED_BY_PERSON, true);
         patch.put("is_archived", repoData.getIsArchived());
         patch.put("is_disabled", repoData.getIsDisabled());
         if (repoData.getCreatedAt() != null)
             patch.put("created_at", repoData.getCreatedAt().toInstant().toString());
         if (repoData.getUpdatedAt() != null)
             patch.put("updated_at", repoData.getUpdatedAt().toInstant().toString());
-        if (repoData.getPushedAt() != null)
-            patch.put("pushed_at", repoData.getPushedAt().toInstant().toString());
         var branch = repoData.getDefaultBranchRef();
         patch.put("default_branch", branch == null ? "main" : branch.getName());
         patch.put("last_sync_at", read.requestedAt().toString());

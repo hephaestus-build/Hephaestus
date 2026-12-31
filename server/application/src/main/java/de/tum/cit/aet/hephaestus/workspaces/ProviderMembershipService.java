@@ -18,6 +18,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.LongPredicate;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.ObjectProvider;
@@ -56,7 +57,8 @@ class ProviderMembershipService implements ProviderMembers {
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public int apply(ProviderSync sync, long connectionId, Update update) {
-        if (!sync.follows(connectionId)) return 0;
+        if (!sync.admits(connectionId)) return 0;
+        boolean setsRoles = sync.setsRoles(connectionId);
         if (!sync.active()) {
             boolean reduction = update instanceof AtMost
                     || (update instanceof One one && one.role().isEmpty());
@@ -64,19 +66,20 @@ class ProviderMembershipService implements ProviderMembers {
         }
         return switch (update) {
             case Complete(var roles) -> {
-                syncWorkspaceMembers(sync, roles);
+                syncWorkspaceMembers(sync, connectionId, roles);
                 yield roles.size();
             }
-            case Incomplete(var named, var listed) -> ensureMemberships(sync, named, listed);
+            case Incomplete(var named, var listed) -> ensureMemberships(sync, connectionId, named, listed);
             case One(var userId, var role) -> {
                 applyProviderGrant(
                         sync,
+                        connectionId,
                         userId,
                         role.map(ProviderMembershipService::workspaceRole).orElse(null));
                 yield 1;
             }
             case AtMost(var userId, var role) -> {
-                lowerRole(sync, userId, workspaceRole(role));
+                if (setsRoles) lowerRole(sync, userId, workspaceRole(role));
                 yield 1;
             }
         };
@@ -98,9 +101,9 @@ class ProviderMembershipService implements ProviderMembers {
      * @param scmUserIds the people whom the stored roster or teams name, also those whom the provider lists no more
      * @param listedUserIds the people whom the provider listed in this sync
      */
-    private int ensureMemberships(ProviderSync sync, Set<Long> scmUserIds, Set<Long> listedUserIds) {
+    private int ensureMemberships(ProviderSync sync, long connectionId, Set<Long> scmUserIds, Set<Long> listedUserIds) {
         Workspace workspace = sync.workspace();
-        boolean initialImport = isInitialImport(workspace);
+        boolean initialImport = sync.setsRoles(connectionId) && isInitialImport(workspace);
         int added = 0;
         var profiles = providers.actors(scmUserIds);
         for (long scmUserId : scmUserIds) {
@@ -110,21 +113,29 @@ class ProviderMembershipService implements ProviderMembers {
                 case HumanAccount.Ensured ensured -> {
                     long accountId = ensured.accountId();
                     var member = decisions.find(workspace, accountId);
-                    var wish = new MembershipRequest.NamedByProvider(listedUserIds.contains(scmUserId));
-                    if (!(MembershipDecisions.answer(accountId, member, wish)
-                            instanceof MembershipRequest.Change change)) continue;
+                    boolean listed = listedUserIds.contains(scmUserId);
+                    if (!(MembershipDecisions.answer(accountId, member, new MembershipRequest.NamedByProvider(listed))
+                            instanceof MembershipRequest.Change change)) {
+                        // The stored roster can be old, so it alone says nothing about a person who is not a member.
+                        if (member != null && (listed || member.getLeftAt() == null))
+                            member.setListedBy(connectionId, true);
+                        continue;
+                    }
                     if (member == null) {
                         // It replaces no row that a concurrent insertion wrote after the read.
                         if (memberships.insertIfAbsent(
                                         workspace.getId(),
                                         accountId,
                                         change.after().role().name(),
+                                        false,
                                         false)
                                 == 0) continue;
                         member = Objects.requireNonNull(decisions.find(workspace, accountId));
+                        member.setListedBy(connectionId, true);
                     } else {
                         boolean contributor = member.isNeverJoined();
                         member.become(change.after(), clock.instant());
+                        member.setListedBy(connectionId, true);
                         // The row of a hidden contributor becomes the membership without a record of its own.
                         if (contributor) continue;
                     }
@@ -135,27 +146,22 @@ class ProviderMembershipService implements ProviderMembers {
                     // A disabled identity is skipped and keeps whatever grant it has; only an erasure ends one. The
                     // erasure's own membership step removes an erased owner's membership.
                     Long accountId = refused.existingAccountId();
-                    if (refused.reason() == HumanAccount.Refusal.DISABLED
-                            || accountId == null
-                            || !sync.mayDepart(accountId)) continue;
+                    if (refused.reason() == HumanAccount.Refusal.DISABLED || accountId == null) continue;
                     var member = decisions.find(workspace, accountId);
-                    if (member != null
-                            && MembershipDecisions.answer(accountId, member, new MembershipRequest.DroppedByProvider())
-                                    instanceof MembershipRequest.Change change) {
-                        member.become(change.after(), clock.instant());
-                        recordProviderDeparture(member);
-                    }
+                    if (member != null) depart(member, sync::mayDepart);
                 }
             }
         }
         return added;
     }
 
-    private void syncWorkspaceMembers(ProviderSync sync, Map<Long, Role> providerRoles) {
+    private void syncWorkspaceMembers(ProviderSync sync, long connectionId, Map<Long, Role> providerRoles) {
         Workspace workspace = sync.workspace();
-        boolean initialImport = isInitialImport(workspace);
+        boolean setsRoles = sync.setsRoles(connectionId);
+        boolean initialImport = setsRoles && isInitialImport(workspace);
         Map<Long, Membership.WorkspaceRole> desired = new HashMap<>();
         Set<Long> untouched = new HashSet<>();
+        Set<Long> erased = new HashSet<>();
         var profiles = providers.actors(providerRoles.keySet());
         for (var entry : providerRoles.entrySet()) {
             var actor = profiles.get(entry.getKey());
@@ -175,18 +181,23 @@ class ProviderMembershipService implements ProviderMembers {
                 case HumanAccount.Ensured ensured ->
                     desired.merge(ensured.accountId(), role, Membership.WorkspaceRole::highest);
                 case HumanAccount.Refused refused -> {
-                    if (refused.reason() == HumanAccount.Refusal.DISABLED && refused.existingAccountId() != null)
-                        untouched.add(refused.existingAccountId());
+                    if (refused.existingAccountId() != null)
+                        (refused.reason() == HumanAccount.Refusal.DISABLED ? untouched : erased)
+                                .add(refused.existingAccountId());
                 }
             }
         }
         desired.forEach((accountId, role) ->
-                applyProviderRole(workspace, accountId, decisions.find(workspace, accountId), role, initialImport));
+                grant(sync, connectionId, accountId, decisions.find(workspace, accountId), role, initialImport));
         for (var member : memberships.findByWorkspace_Id(workspace.getId())) {
             long accountId = Objects.requireNonNull(member.getAccountId());
-            if (!desired.containsKey(accountId) && !untouched.contains(accountId))
-                departUnlessErasing(sync, accountId, member);
+            if (desired.containsKey(accountId) || untouched.contains(accountId)) continue;
+            if (erased.contains(accountId)) depart(member, sync::mayDepart);
+            // The connection that sets roles names every member, so its list also ends a membership that nothing holds.
+            else if (setsRoles || member.isListedBy(connectionId))
+                drop(member, connectionId, setsRoles, sync::mayDepart);
         }
+        if (!setsRoles) return;
         workspace.setMembersSyncedAt(clock.instant());
         workspaces.save(workspace);
     }
@@ -207,14 +218,15 @@ class ProviderMembershipService implements ProviderMembers {
      * identity is skipped and keeps its grant (#6185). An account that an erasure is deleting does not depart: the
      * erasure removes that membership, and a departure written now would outlive it (#6797).
      */
-    private void applyProviderGrant(ProviderSync sync, long scmUserId, Membership.@Nullable WorkspaceRole role) {
+    private void applyProviderGrant(
+            ProviderSync sync, long connectionId, long scmUserId, Membership.@Nullable WorkspaceRole role) {
         Workspace workspace = sync.workspace();
         var actor = requireHuman(scmUserId);
         if (role != null && !sync.holds(actor))
             throw new IllegalStateException("A provider sync grants only a person whose fence it holds");
         Optional<Long> account;
         // An erased person departs: their effective role is none, whatever the provider lists.
-        Membership.@Nullable WorkspaceRole granted = role;
+        boolean erased = false;
         if (role == null) {
             account =
                     people.getObject().findHuman(new PersonIdentity(actor.providerId(), actor.providerUserKey(), null));
@@ -225,15 +237,16 @@ class ProviderMembershipService implements ProviderMembers {
                     // A disabled identity is skipped with its grant unchanged; an erased person departs.
                     if (refused.reason() == HumanAccount.Refusal.DISABLED) return;
                     account = Optional.ofNullable(refused.existingAccountId());
-                    granted = null;
+                    erased = true;
                 }
             }
         }
         if (account.isEmpty()) return;
         long accountId = account.get();
         var member = decisions.find(workspace, accountId);
-        if (granted != null) applyProviderRole(workspace, accountId, member, granted, false);
-        else if (member != null) departUnlessErasing(sync, accountId, member);
+        if (role != null && !erased) grant(sync, connectionId, accountId, member, role, false);
+        else if (member != null && erased) depart(member, sync::mayDepart);
+        else if (member != null) drop(member, connectionId, sync.setsRoles(connectionId), sync::mayDepart);
     }
 
     private void lowerRole(ProviderSync sync, long scmUserId, Membership.WorkspaceRole role) {
@@ -252,6 +265,22 @@ class ProviderMembershipService implements ProviderMembers {
                 });
     }
 
+    /** The connection lists the person. Only the connection that sets roles changes the role of a current member. */
+    private void grant(
+            ProviderSync sync,
+            long connectionId,
+            long accountId,
+            @Nullable Membership existing,
+            Membership.WorkspaceRole role,
+            boolean initialImport) {
+        var workspace = sync.workspace();
+        if (sync.setsRoles(connectionId)) applyProviderRole(workspace, accountId, existing, role, initialImport);
+        else if (existing == null || existing.getLeftAt() != null)
+            applyProviderRole(workspace, accountId, existing, Membership.WorkspaceRole.MEMBER, initialImport);
+        var member = existing == null ? decisions.find(workspace, accountId) : existing;
+        if (member != null) member.setListedBy(connectionId, true);
+    }
+
     private void applyProviderRole(
             Workspace workspace,
             long accountId,
@@ -266,13 +295,36 @@ class ProviderMembershipService implements ProviderMembers {
         else recordProviderRoleChange(member, before, initialImport);
     }
 
-    private void departUnlessErasing(ProviderSync sync, long accountId, Membership member) {
-        if (MembershipDecisions.answer(accountId, member, new MembershipRequest.DroppedByProvider())
-                        instanceof MembershipRequest.Change change
-                && sync.mayDepart(accountId)) {
-            member.become(change.after(), clock.instant());
-            recordProviderDeparture(member);
+    /**
+     * The connection gives the membership no more. It ends unless another connection, an invitation or an owner role
+     * holds it. An admin whom only the provider made then stays as a member. If the account row is busy, everything
+     * stays as it is, and so the next sync decides again.
+     *
+     * @param setsRoles whether this connection decided the provider's roles
+     */
+    void drop(Membership member, long connectionId, boolean setsRoles, LongPredicate mayDepart) {
+        if (member.getLeftAt() == null && !member.holdsWithout(connectionId)) {
+            if (member.getRole() != Membership.WorkspaceRole.OWNER && !depart(member, mayDepart)) return;
+        } else if (member.getLeftAt() == null
+                && setsRoles
+                && member.getRole() == Membership.WorkspaceRole.ADMIN
+                && member.getRoleSource() == Membership.RoleSource.PROVIDER) {
+            long accountId = Objects.requireNonNull(member.getAccountId());
+            if (!mayDepart.test(accountId)) return;
+            applyProviderRole(member.getWorkspace(), accountId, member, Membership.WorkspaceRole.MEMBER, false);
         }
+        member.setListedBy(connectionId, false);
+    }
+
+    /** @return whether the membership has ended */
+    private boolean depart(Membership member, LongPredicate mayDepart) {
+        long accountId = Objects.requireNonNull(member.getAccountId());
+        if (!(MembershipDecisions.answer(accountId, member, new MembershipRequest.DroppedByProvider())
+                instanceof MembershipRequest.Change change)) return member.getLeftAt() != null;
+        if (!mayDepart.test(accountId)) return false;
+        member.become(change.after(), clock.instant());
+        recordProviderDeparture(member);
+        return true;
     }
 
     private void recordProviderGrant(Membership member, boolean initialImport) {

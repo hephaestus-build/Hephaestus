@@ -21,8 +21,8 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryFetchExceptio
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryKey;
 import de.tum.cit.aet.hephaestus.work.scm.events.RepositoryRef;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
-import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRunLostException;
+import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.HashSet;

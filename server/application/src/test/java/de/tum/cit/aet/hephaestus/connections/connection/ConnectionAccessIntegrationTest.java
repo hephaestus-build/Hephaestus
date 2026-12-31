@@ -71,7 +71,12 @@ class ConnectionAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
             read(WORKSPACE + "/connections/{id}"),
             write(HttpMethod.DELETE, WORKSPACE + "/connections/{id}", null),
             read(WORKSPACE + "/connections/catalog"),
-            read(WORKSPACE + "/connections/outline/api-key"),
+            read(CONNECTION + "/token"),
+            read(WORKSPACE + "/connections/setups"),
+            write(HttpMethod.POST, WORKSPACE + "/connections/setups/{setupId}/continue", null),
+            write(HttpMethod.DELETE, WORKSPACE + "/connections/setups/{setupId}", null),
+            read(CONNECTION + "/members"),
+            write(HttpMethod.PATCH, CONNECTION + "/members", "{\"enabled\": true}"),
             write(HttpMethod.PUT, CONNECTION + "/token", "{\"token\": \"not-a-token\"}"),
             read(CONNECTION + "/sync"),
             read(CONNECTION + "/sync/resources"),
@@ -104,12 +109,23 @@ class ConnectionAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
                     WORKSPACE + "/repositories/selection",
                     "?connectionId=1",
                     "{\"repositorySelection\": \"ALL\"}"),
-            write(HttpMethod.PATCH, WORKSPACE + "/teams/{id}/visibility", "{\"hidden\": true}"),
-            read(WORKSPACE + "/outline/collections"),
-            read(WORKSPACE + "/outline/collections/candidates"),
-            write(HttpMethod.POST, WORKSPACE + "/outline/collections", "{\"collectionId\": \"collection\"}"),
-            write(HttpMethod.PATCH, WORKSPACE + "/outline/collections/{collectionId}", "{\"state\": \"PAUSED\"}"),
-            write(HttpMethod.DELETE, WORKSPACE + "/outline/collections/{collectionId}", null),
+            write(HttpMethod.PATCH, WORKSPACE + "/work/github/teams/{id}", "{\"hidden\": true}"),
+            write(HttpMethod.PATCH, WORKSPACE + "/work/gitlab/groups/{id}", "{\"hidden\": true}"),
+            read(CONNECTION + "/repositories"),
+            new Operation(HttpMethod.GET, CONNECTION + "/repositories/available", "?q=owner/name", null),
+            write(
+                    HttpMethod.POST,
+                    CONNECTION + "/repositories",
+                    "{\"repositories\": [{\"nativeId\": \"1\", \"name\": \"owner/name\"}]}"),
+            read(CONNECTION + "/repositories/{nativeId}"),
+            write(HttpMethod.PATCH, CONNECTION + "/repositories/{nativeId}", "{\"acting\": true}"),
+            new Operation(HttpMethod.DELETE, CONNECTION + "/repositories/{nativeId}", "?version=1", null),
+            read(CONNECTION + "/collections"),
+            read(CONNECTION + "/collections/available"),
+            write(HttpMethod.POST, CONNECTION + "/collections", "{\"collections\": [{\"nativeId\": \"collection\"}]}"),
+            read(CONNECTION + "/collections/{nativeId}"),
+            write(HttpMethod.PATCH, CONNECTION + "/collections/{nativeId}", "{\"paused\": true}"),
+            new Operation(HttpMethod.DELETE, CONNECTION + "/collections/{nativeId}", "?version=1", null),
             read(WORKSPACE + "/slack/scopes"),
             read(WORKSPACE + "/slack/channels"),
             read(WORKSPACE + "/slack/channels/candidates"),
@@ -143,8 +159,20 @@ class ConnectionAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
     /** Reads of the workspace that every member has. */
     private static final List<Operation> MEMBER = List.of(
             new Operation(HttpMethod.GET, WORKSPACE + "/repositories", "?connectionId=1", null),
-            read(WORKSPACE + "/sync/progress"),
-            read(WORKSPACE + "/teams"));
+            read(WORKSPACE + "/sync/progress"));
+
+    /** Reads of a member that show only what the tool shows to that person. */
+    private static final List<Operation> OWN_SIGHT = List.of(
+            read(WORKSPACE + "/work/github/organizations"),
+            read(WORKSPACE + "/work/github/organizations/{id}/members"),
+            read(WORKSPACE + "/work/github/teams"),
+            read(WORKSPACE + "/work/github/teams/{id}/members"),
+            read(WORKSPACE + "/work/github/repositories"),
+            new Operation(HttpMethod.GET, WORKSPACE + "/work/github/memberships", "?person=member.1", null),
+            read(WORKSPACE + "/work/gitlab/groups"),
+            read(WORKSPACE + "/work/gitlab/groups/{id}/members"),
+            read(WORKSPACE + "/work/gitlab/projects"),
+            new Operation(HttpMethod.GET, WORKSPACE + "/work/gitlab/memberships", "?person=member.1", null));
 
     /** What the page for a new workspace shows before a person signs in. */
     private static final List<Operation> ANYONE = List.of(read("/workspaces/providers"));
@@ -159,13 +187,17 @@ class ConnectionAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
             write(HttpMethod.POST, "/workspaces/gitlab/projects", null),
             write(HttpMethod.POST, "/github-installations/{installationId}/claim", null));
 
-    /** A member's own Slack choices and comparisons of documents they can read. */
+    /** A member's own Slack choices, and the documents that they can read. */
     private static final List<Operation> PERSONAL = List.of(
             new Operation(
                     HttpMethod.GET,
-                    WORKSPACE + "/work/outline/{itemId}/comparison",
+                    WORKSPACE + "/work/outline/documents/{itemId}/comparison",
                     "?from=" + UNKNOWN_ID + "&to=00000000-0000-4000-8000-000000000001",
                     null),
+            read(WORKSPACE + "/work/outline/collections"),
+            read(WORKSPACE + "/work/outline/documents"),
+            read(WORKSPACE + "/work/outline/insights"),
+            read(WORKSPACE + "/work/outline/documents/{itemId}"),
             write(HttpMethod.PATCH, WORKSPACE + "/slack/me/preferences", null),
             write(HttpMethod.PUT, WORKSPACE + "/slack/me/personal-context", null),
             write(HttpMethod.DELETE, WORKSPACE + "/slack/me/personal-context", null));
@@ -210,7 +242,7 @@ class ConnectionAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Test
     void shouldNameARoleForEveryOperationOfAConnection() {
         var named = new ArrayList<>(PROVIDER);
-        Stream.of(WORKSPACE_ADMIN, INSTANCE_ADMIN, MEMBER, ANYONE, SIGNED_IN, PERSONAL)
+        Stream.of(WORKSPACE_ADMIN, INSTANCE_ADMIN, MEMBER, OWN_SIGHT, ANYONE, SIGNED_IN, PERSONAL)
                 .flatMap(List::stream)
                 .map(Operation::name)
                 .forEach(named::add);
@@ -227,7 +259,7 @@ class ConnectionAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
         // The sign-in check answers before the operation, so no operation of the specification names this status.
         webTestClient = webTestClient.mutate().filters(List::clear).build();
 
-        assertThat(Stream.of(WORKSPACE_ADMIN, INSTANCE_ADMIN, MEMBER, SIGNED_IN, PERSONAL))
+        assertThat(Stream.of(WORKSPACE_ADMIN, INSTANCE_ADMIN, MEMBER, OWN_SIGHT, SIGNED_IN, PERSONAL))
                 .allSatisfy(operations ->
                         assertThat(answersOtherThan(401, signedOut, operations)).isEmpty());
     }
@@ -250,7 +282,15 @@ class ConnectionAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
                                         : "isAuthenticated()"));
         assertThat(rulesOf(PERSONAL))
                 .isEqualTo(Map.of(
-                        "GET " + WORKSPACE + "/work/outline/{itemId}/comparison",
+                        "GET " + WORKSPACE + "/work/outline/collections",
+                        "@workspaceSecure.isMemberWithoutElevation()",
+                        "GET " + WORKSPACE + "/work/outline/documents",
+                        "@workspaceSecure.isMemberWithoutElevation()",
+                        "GET " + WORKSPACE + "/work/outline/insights",
+                        "@workspaceSecure.isMemberWithoutElevation()",
+                        "GET " + WORKSPACE + "/work/outline/documents/{itemId}",
+                        "@workspaceSecure.isMemberWithoutElevation()",
+                        "GET " + WORKSPACE + "/work/outline/documents/{itemId}/comparison",
                         "@workspaceSecure.isMemberWithoutElevation()",
                         "PATCH " + WORKSPACE + "/slack/me/preferences",
                         "@workspaceSecure.isMember()",
@@ -258,6 +298,15 @@ class ConnectionAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         "@workspaceSecure.isMemberWithoutElevation()",
                         "DELETE " + WORKSPACE + "/slack/me/personal-context",
                         "@workspaceSecure.isMemberWithoutElevation()"));
+    }
+
+    /** For these reads, a workspace does not exist for an instance admin who is not in it. */
+    @Test
+    void shouldGiveTheStructureOfAToolOnlyToSomebodyInTheWorkspace() {
+        assertThat(rulesOf(OWN_SIGHT).values())
+                .hasSize(OWN_SIGHT.size())
+                .containsOnly("@workspaceSecure.isMemberWithoutElevation()");
+        assertThat(answersOtherThan(404, bearer(instanceAdminToken), OWN_SIGHT)).isEmpty();
     }
 
     private Map<String, String> rulesOf(List<Operation> operations) {
@@ -277,7 +326,7 @@ class ConnectionAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
         // The membership check answers before the operation, as the sign-in check does.
         webTestClient = webTestClient.mutate().filters(List::clear).build();
 
-        assertThat(Stream.of(WORKSPACE_ADMIN, MEMBER, PERSONAL))
+        assertThat(Stream.of(WORKSPACE_ADMIN, MEMBER, OWN_SIGHT, PERSONAL))
                 .allSatisfy(operations -> assertThat(answersOtherThan(404, bearer(outsiderToken), operations))
                         .isEmpty());
     }

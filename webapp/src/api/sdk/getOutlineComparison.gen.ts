@@ -27,6 +27,6 @@ export const getOutlineComparison = <ThrowOnError extends boolean = false>(
 				type: "http",
 			},
 		],
-		url: "/workspaces/{workspaceSlug}/work/outline/{itemId}/comparison",
+		url: "/workspaces/{workspaceSlug}/work/outline/documents/{itemId}/comparison",
 		...options,
 	});

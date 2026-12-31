@@ -38,8 +38,6 @@ query GetRepositoryMilestones(
 
                 # Progress and issue counts
                 progressPercentage
-                openIssueCount
-                closedIssueCount
 
                 # Creator
                 creator {

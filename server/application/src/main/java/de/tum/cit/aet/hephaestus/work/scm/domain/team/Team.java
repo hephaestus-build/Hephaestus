@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.work.scm.domain.team;
 
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.BaseGitServiceEntity;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
-import de.tum.cit.aet.hephaestus.work.scm.domain.team.membership.TeamInheritedMember;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.membership.TeamMembership;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.permission.TeamRepositoryPermission;
 import jakarta.persistence.CascadeType;
@@ -115,10 +114,6 @@ public class Team extends BaseGitServiceEntity {
     @OneToMany(mappedBy = "team", cascade = CascadeType.REMOVE, orphanRemoval = true)
     @ToString.Exclude
     private Set<TeamMembership> memberships = new HashSet<>();
-
-    @OneToMany(mappedBy = "team")
-    @ToString.Exclude
-    private Set<TeamInheritedMember> inheritedMembers = new HashSet<>();
 
     public void setOrganization(Organization organization) {
         this.organization = organization;

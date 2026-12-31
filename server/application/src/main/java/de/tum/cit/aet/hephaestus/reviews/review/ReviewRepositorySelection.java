@@ -31,8 +31,13 @@ public class ReviewRepositorySelection implements RepositoryMonitorReplacement {
     public List<ReviewRepositoryTarget> indexedTargets(long workspaceId, Map<Long, Long> indexed) {
         return targets.findByWorkspaceId(workspaceId).stream()
                 .filter(target -> indexed.containsKey(target.getRepositoryMonitorId()))
-                .map(target -> new ReviewRepositoryTarget(
-                        Objects.requireNonNull(indexed.get(target.getRepositoryMonitorId())), target.getBaseBranches()))
+                .collect(Collectors.toMap(
+                        target -> Objects.requireNonNull(indexed.get(target.getRepositoryMonitorId())),
+                        ReviewScopeRepository::getBaseBranches,
+                        ReviewRepositorySelection::both))
+                .entrySet()
+                .stream()
+                .map(target -> new ReviewRepositoryTarget(target.getKey(), target.getValue()))
                 .sorted(Comparator.comparingLong(ReviewRepositoryTarget::repositoryItemId))
                 .toList();
     }
@@ -60,7 +65,7 @@ public class ReviewRepositorySelection implements RepositoryMonitorReplacement {
     }
 
     /** No base branches means every branch. */
-    private static List<String> both(List<String> own, List<String> carried) {
+    static List<String> both(List<String> own, List<String> carried) {
         if (own.isEmpty() || carried.isEmpty()) return List.of();
         var branches = new LinkedHashSet<>(own);
         branches.addAll(carried);

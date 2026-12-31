@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { WORK_ITEM_ID } from "@/areas/work/items/work-item-id";
+import { outlineFilterSchema } from "@/areas/work/outline/outline-filter";
 import { choices } from "@/areas/work/work-address";
 
 import {
@@ -7,7 +8,7 @@ import {
 	detailStackSchema,
 } from "@/components/patterns/details/drawer/detail-stack";
 import type { Arrival } from "@/integrations/items/ArrivalTarget";
-import { parseWorkLevels, type WorkLevel } from "@/integrations/levels/level-kinds";
+import { itemOfLevel, parseWorkLevels, type WorkLevel } from "@/integrations/levels/level-kinds";
 import { pageViewSchema } from "@/lib/commands/page-view";
 import { toDayParam } from "@/lib/date-range-search";
 import { multiValue } from "@/lib/search-params";
@@ -49,7 +50,7 @@ export function workStack<TKind extends WorkStackKind>(
 			return false;
 		}
 		if (kind === "item") {
-			return WORK_ITEM_ID.test(id);
+			return WORK_ITEM_ID.test(itemOfLevel(id).id);
 		}
 		if (kind === "activity") {
 			return isActivityCategory(id) && (!opensPeople || context.person !== undefined);
@@ -133,7 +134,7 @@ const workspaceActivityFilterSchema = peopleSearchSchema.extend({
 export const WORK_SEARCH_DEFAULTS = workspaceActivityFilterSchema.parse({});
 
 /** What the table of Work groups its rows by, as the address and the counts read name it. */
-export const WORK_GROUPS = ["person", "type", "place"] as const;
+export const WORK_GROUPS = ["type", "week"] as const;
 
 export type WorkGroup = (typeof WORK_GROUPS)[number];
 
@@ -150,6 +151,8 @@ export const workSearchSchema = workspaceActivityFilterSchema.extend({
 	place: choices,
 	// Only the workspace's view narrows to a person.
 	person: choices,
+	// The filters of one tool. They leave the address with the tool: `filterLink`.
+	...outlineFilterSchema.shape,
 	// An invalid source must fail the route's connection lookup. Absence would widen the read.
 	source: z.coerce.string().min(1).max(128).optional().catch(""),
 	...detailStackSchema(WORKSPACE_WORK_LEVEL_KINDS).shape,

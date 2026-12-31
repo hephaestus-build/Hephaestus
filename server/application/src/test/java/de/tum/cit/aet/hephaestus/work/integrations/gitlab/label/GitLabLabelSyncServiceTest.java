@@ -72,7 +72,7 @@ class GitLabLabelSyncServiceTest extends BaseUnitTest {
         repository.setProviderId(77L);
         start = GitLabAdmissionTestFixtures.permit(admission, WORKSPACE_ID, repository, 3L);
         lenient().when(clients.getRateLimitRemaining(WORKSPACE_ID)).thenReturn(100);
-        lenient().when(processor.delete(anyLong(), any(), any())).thenReturn(true);
+        lenient().when(processor.delete(anyLong(), any())).thenReturn(true);
         var stored = new Label();
         stored.setId(STORED_ID);
         stored.setName("bug");
@@ -109,7 +109,7 @@ class GitLabLabelSyncServiceTest extends BaseUnitTest {
         var result = service.syncLabelsForRepository(WORKSPACE_ID, repository);
 
         assertThat(result.isCompleted()).isFalse();
-        verify(processor, never()).delete(anyLong(), any(), any());
+        verify(processor, never()).delete(anyLong(), any());
     }
 
     @Test
@@ -121,7 +121,7 @@ class GitLabLabelSyncServiceTest extends BaseUnitTest {
         var result = service.syncLabelsForRepository(WORKSPACE_ID, repository);
 
         assertThat(result.isCompleted()).isFalse();
-        verify(processor, never()).delete(anyLong(), any(), any());
+        verify(processor, never()).delete(anyLong(), any());
     }
 
     @Test
@@ -131,7 +131,7 @@ class GitLabLabelSyncServiceTest extends BaseUnitTest {
         var result = service.syncLabelsForRepository(WORKSPACE_ID, repository);
 
         assertThat(result.isCompleted()).isTrue();
-        verify(processor).delete(eq(STORED_ID), any(), any());
+        verify(processor).delete(eq(STORED_ID), any());
     }
 
     @Test
@@ -146,7 +146,7 @@ class GitLabLabelSyncServiceTest extends BaseUnitTest {
         var result = service.syncLabelsForRepository(WORKSPACE_ID, repository);
 
         assertThat(result.isCompleted()).isFalse();
-        verify(processor, never()).delete(anyLong(), any(), any());
+        verify(processor, never()).delete(anyLong(), any());
     }
 
     /** A page is worth what authorized it. That a label is gone is worth what authorized the whole list. */
@@ -163,9 +163,9 @@ class GitLabLabelSyncServiceTest extends BaseUnitTest {
 
         service.syncLabelsForRepository(WORKSPACE_ID, repository);
 
-        verify(processor).process(argThat(label -> label.title().equals("first")), any(), any(), eq(start));
-        verify(processor).process(argThat(label -> label.title().equals("second")), any(), any(), eq(renewed));
-        verify(processor).delete(eq(STORED_ID), any(), eq(start));
+        verify(processor).process(argThat(label -> label.title().equals("first")), any(), eq(start));
+        verify(processor).process(argThat(label -> label.title().equals("second")), any(), eq(renewed));
+        verify(processor).delete(eq(STORED_ID), eq(start));
     }
 
     private void answer(String... projects) {

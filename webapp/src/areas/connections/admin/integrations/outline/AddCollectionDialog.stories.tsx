@@ -2,7 +2,7 @@ import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
 import preview, { isolatedDocs } from "#.storybook/preview";
 import { renderDialog } from "@/stories/DialogExample";
 
-import type { OutlineCollectionCandidate } from "@/api/types.gen";
+import type { AvailableCollection, IncludedCollection } from "@/api/types.gen";
 import { expectSettledVisible } from "@/stories/overlay";
 import { themeColor } from "@/stories/theme-color";
 
@@ -21,41 +21,18 @@ const meta = preview.meta({
 		candidates: { status: "loading" },
 		open: true,
 		onOpenChange: fn(),
-		onRegister: fn(),
+		onInclude: fn(async () => []),
 	},
 });
 
-const candidates: OutlineCollectionCandidate[] = [
-	{
-		collectionId: "col-engineering",
-		name: "Engineering",
-		urlId: "engineering-4nZ3x",
-		color: "#4E5C6E",
-		alreadyMirrored: true,
-	},
-	{
-		collectionId: "col-product",
-		name: "Product",
-		urlId: "product-2mR8v",
-		icon: "🧭",
-		alreadyMirrored: false,
-	},
-	{
-		collectionId: "col-design",
-		name: "Design System",
-		urlId: "design-5tK7q",
-		alreadyMirrored: false,
-	},
-	{
-		collectionId: "col-research",
-		name: "Research Notes",
-		urlId: "research-8pL4m",
-		alreadyMirrored: false,
-	},
+const candidates: AvailableCollection[] = [
+	{ nativeId: "col-product", name: "Product" },
+	{ nativeId: "col-design", name: "Design System" },
+	{ nativeId: "col-research", name: "Research Notes" },
 ];
 
 /** The candidates as the route hands them over once Outline has answered. */
-const read = (items: readonly OutlineCollectionCandidate[]) => ({
+const read = (items: readonly AvailableCollection[]) => ({
 	status: "ready" as const,
 	items,
 });
@@ -83,14 +60,12 @@ export const ProbeFailed = meta.story({
 	},
 });
 
-export const NoVisibleCollections = meta.story({
+export const NoCollectionsToAdd = meta.story({
 	args: { candidates: read([]) },
 	play: async () => {
 		const dialog = await screen.findByRole("dialog");
-		await expectSettledVisible(
-			await within(dialog).findByText(/this token cannot see any collections/iu),
-		);
-		within(dialog).getByText(/add the bot user/iu);
+		await expectSettledVisible(await within(dialog).findByText("No collections to add"));
+		within(dialog).getByText(/add the owner of the key/iu);
 	},
 });
 
@@ -99,12 +74,10 @@ export const PopulatedSearchable = meta.story({
 	play: async () => {
 		const dialog = await screen.findByRole("dialog");
 
-		const mirrored = await within(dialog).findByRole("option", { name: /engineering/iu });
+		await within(dialog).findByRole("option", { name: /product/iu });
 		await expect(dialog).toHaveAccessibleDescription(
 			expect.stringContaining(OUTLINE_COLLECTION_READERS),
 		);
-		await expect(mirrored).toHaveAttribute("data-disabled");
-		within(dialog).getByText(/already mirrored/iu);
 
 		await userEvent.type(
 			within(dialog).getByRole("searchbox", { name: "Search Outline collections" }),
@@ -171,19 +144,16 @@ export const KeyboardNavigation = meta.story({
 		});
 		await waitFor(async () => expect(search).toHaveFocus());
 
-		// The list is one tab stop of its own, after the search field; its options take real focus,
-		// starting past a collection that is already mirrored.
-		const engineering = within(dialog).getByRole("option", { name: /engineering/iu });
+		// The list is one tab stop of its own, after the search field. Its options take real focus.
 		const product = within(dialog).getByRole("option", { name: /product/iu });
 		within(dialog).getByRole("listbox", { name: "Outline collections" });
 		await userEvent.tab();
 		await waitFor(async () => expect(product).toHaveFocus());
-		await expect(engineering).toHaveAttribute("aria-disabled", "true");
 
-		// Space toggles an option of a list that takes several, and registers nothing yet.
+		// Space toggles an option of a list that takes several, and includes nothing yet.
 		await userEvent.keyboard(" ");
 		await waitFor(async () => expect(product).toHaveAttribute("aria-selected", "true"));
-		await expect(args.onRegister).not.toHaveBeenCalled();
+		await expect(args.onInclude).not.toHaveBeenCalled();
 
 		await userEvent.keyboard(" ");
 		await waitFor(async () => expect(product).toHaveAttribute("aria-selected", "false"));
@@ -226,36 +196,20 @@ export const EscapeClearsSearchFirst = meta.story({
 	},
 });
 
-export const AllAlreadyMirrored = meta.story({
-	args: { candidates: read(candidates.map((c) => ({ ...c, alreadyMirrored: true }))) },
-	play: async () => {
-		const dialog = await screen.findByRole("dialog");
-		await expectSettledVisible(
-			await within(dialog).findByText(/every visible collection is already mirrored/iu),
-		);
-		await expect(within(dialog).queryByRole("listbox")).not.toBeInTheDocument();
-	},
-});
-
 /**
- * The route's answers to the registrations, in order. The play settles each one only after it has
- * seen that registration in flight, so the check never races a timer.
+ * The route's answer to the request. The play settles it only after it has seen the request in
+ * flight, so the check never races a timer.
  */
-let registrationAnswers: Deferred<void>[] = [];
-const awaitRegistrationAnswers = () => {
-	registrationAnswers = [];
-};
+let answer: Deferred<readonly IncludedCollection[]> | undefined;
 
-export const RegisteringSequentially = meta.story({
+export const Including = meta.story({
 	args: {
 		candidates: read(candidates),
-		onRegister: fn(async () => {
-			const registered = deferred();
-			registrationAnswers.push(registered);
-			await registered.promise;
+		onInclude: fn(async () => {
+			answer = deferred();
+			return answer.promise;
 		}),
 	},
-	beforeEach: awaitRegistrationAnswers,
 	play: async ({ args }) => {
 		const dialog = await screen.findByRole("dialog");
 		await userEvent.click(await within(dialog).findByRole("option", { name: /product/iu }));
@@ -265,11 +219,31 @@ export const RegisteringSequentially = meta.story({
 			"{Enter}",
 		);
 
-		await expectSettledVisible(await within(dialog).findByText(/adding 1 of 2…/iu));
-		await expect(args.onRegister).toHaveBeenCalledOnce();
-		registrationAnswers.shift()?.resolve();
-		await expectSettledVisible(await within(dialog).findByText(/adding 2 of 2…/iu));
-		await expect(args.onRegister).toHaveBeenCalledTimes(2);
-		registrationAnswers.shift()?.resolve();
+		await expectSettledVisible(await within(dialog).findByRole("button", { name: "Adding…" }));
+		await expect(args.onInclude).toHaveBeenCalledOnce();
+		await expect(args.onInclude).toHaveBeenCalledWith(["col-product", "col-design"]);
+		await expect(within(dialog).getByRole("button", { name: "Cancel" })).toBeDisabled();
+	},
+});
+
+/** A collection that the server refuses stays selected under its reason. */
+export const Refused = meta.story({
+	args: {
+		candidates: read(candidates),
+		onInclude: fn(async () => [
+			{ nativeId: "col-product", refusal: "The API key can no longer read this collection." },
+		]),
+	},
+	play: async () => {
+		const dialog = await screen.findByRole("dialog");
+		const product = await within(dialog).findByRole("option", { name: /product/iu });
+		await userEvent.click(product);
+		await userEvent.click(within(dialog).getByRole("button", { name: "Add 1 collection" }));
+
+		await expectSettledVisible(
+			await within(dialog).findByText("Product: The API key can no longer read this collection."),
+		);
+		await expect(product).toHaveAttribute("aria-selected", "true");
+		await expect(within(dialog).getByRole("button", { name: "Add 1 collection" })).toBeEnabled();
 	},
 });

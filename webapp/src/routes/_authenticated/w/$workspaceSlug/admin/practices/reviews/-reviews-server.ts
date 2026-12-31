@@ -301,6 +301,7 @@ export function reviewHandlers({
 				asOf: new Date("2026-10-19T13:40:00Z"),
 				history: [],
 				relations: [],
+				actions: [{ kind: "REQUEST_REVIEW", allowed: true }],
 			}),
 		),
 		// One fixed range whatever `from` asked for: the overview's counts are the server's

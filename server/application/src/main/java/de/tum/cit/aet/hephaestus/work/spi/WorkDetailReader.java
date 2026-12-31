@@ -18,6 +18,5 @@ public interface WorkDetailReader {
             int omitted,
             @Nullable PullRequestDetailDTO github,
             @Nullable MergeRequestDetailDTO gitlab,
-            @Nullable DocumentDetailDTO outline,
             @Nullable FigJamDetailDTO figma) {}
 }

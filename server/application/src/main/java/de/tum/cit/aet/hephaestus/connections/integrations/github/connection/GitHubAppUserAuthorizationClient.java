@@ -131,6 +131,19 @@ public class GitHubAppUserAuthorizationClient {
             @JsonProperty("target_type") @Nullable String targetType,
             @JsonProperty("account") @Nullable Account account) {
 
+        /**
+         * Whether the token's user owns the account of this installation. Binding it hands the workspace every repository
+         * that it covers, which can be more than this person may read, so seeing the installation is not enough.
+         */
+        public boolean ownedBy(String userToken, GitHubAppUserAuthorizationClient github) {
+            if (account == null || account.login() == null) return false;
+            return switch (targetType) {
+                case "Organization" -> github.ownsOrganization(userToken, account.login());
+                case "User" -> github.userId(userToken) == account.id();
+                case null, default -> false;
+            };
+        }
+
         @JsonIgnoreProperties(ignoreUnknown = true)
         public record Account(
                 @JsonProperty("id") long id,

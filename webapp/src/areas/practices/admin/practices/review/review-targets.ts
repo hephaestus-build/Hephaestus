@@ -1,5 +1,5 @@
-import type { WorkOption } from "@/api/types.gen";
 import { ITEM_KIND, workKindChoices, workKindFilterLabel } from "@/lib/item-kinds";
+import type { WorkOption } from "@/lib/work-options";
 
 /** Dated batches select work with events. Only a schedule can also run repository scans. */
 export function reviewTargets(options: readonly WorkOption[], mode: "past" | "schedule") {

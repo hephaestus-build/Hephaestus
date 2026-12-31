@@ -1,13 +1,11 @@
 import type { LibraryAdapter } from "@/integrations/define-integration";
 import { columns } from "@/integrations/items/work-columns";
 import { formatTime } from "@/lib/dates";
-import { people } from "./people";
 import { tool } from "./tool";
 import { activityNouns } from "./vocabulary";
 
 export const adapter = {
 	...tool,
-	people,
 	partLabel(anchor, { discussion }) {
 		const message = discussion?.messages.find(({ ts }) => anchor === `message:${ts}`);
 		return message

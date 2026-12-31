@@ -50,7 +50,6 @@ public record GitHubPullRequestReviewCommentEventDTO(
 
             @JsonProperty("commit_id") @Nullable String commitId,
             @JsonProperty("original_commit_id") @Nullable String originalCommitId,
-            @JsonProperty("author_association") String authorAssociation,
             @JsonProperty("line") @Nullable Integer line,
             @JsonProperty("original_line") @Nullable Integer originalLine,
             @JsonProperty("start_line") @Nullable Integer startLine,

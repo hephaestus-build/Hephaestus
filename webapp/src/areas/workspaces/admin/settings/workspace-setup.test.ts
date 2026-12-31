@@ -382,6 +382,7 @@ it("keeps progress on its own connection and never selects a server by order", (
 				connectionState: "ACTIVE",
 				credentialsStored: true,
 				displayName: reference.origin.name,
+				severalConnections: true,
 				kind: reference.origin.provider,
 				managedAtProvider: false,
 				nextAction: "SYNC",

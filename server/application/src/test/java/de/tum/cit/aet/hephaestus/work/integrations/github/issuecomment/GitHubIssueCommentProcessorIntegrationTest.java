@@ -203,7 +203,6 @@ class GitHubIssueCommentProcessorIntegrationTest extends BaseIntegrationTest {
                 "https://github.com/" + TEST_REPO_FULL_NAME + "/issues/42#issuecomment-" + id,
                 body,
                 null,
-                "OWNER",
                 Instant.now().truncatedTo(ChronoUnit.SECONDS),
                 Instant.now().truncatedTo(ChronoUnit.SECONDS));
     }

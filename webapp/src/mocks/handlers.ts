@@ -22,6 +22,8 @@ import type {
 	WorkspacePasskeyPolicy,
 	WorkspaceProviders,
 	WorkspaceSetup,
+	WorkCounts,
+	WorkDurations,
 } from "@/api/types.gen";
 import type { Wire } from "@/lib/dates";
 
@@ -110,6 +112,22 @@ export const handlers = [
 		HttpResponse.json({ content: [], page: 0, size: 25, totalElements: 0, totalPages: 0 }),
 	),
 	http.get("*/workspaces/:workspaceSlug/work/sources", () => HttpResponse.json([])),
+	http.get("*/workspaces/:workspaceSlug/work/items", () => HttpResponse.json({ content: [] })),
+	http.get("*/workspaces/:workspaceSlug/work/counts", () =>
+		HttpResponse.json({
+			asOf: "2026-12-31T00:00:00Z",
+			groups: [],
+			moreGroups: false,
+			incomplete: [],
+		} satisfies Wire<WorkCounts>),
+	),
+	http.get("*/workspaces/:workspaceSlug/work/durations", ({ request }) =>
+		HttpResponse.json({
+			asOf: "2026-12-31T00:00:00Z",
+			measure: new URL(request.url).searchParams.get("measure") ?? "merge",
+			groups: [],
+		} satisfies Wire<WorkDurations>),
+	),
 	http.get("*/workspaces/:workspaceSlug/sync/progress", () =>
 		HttpResponse.json({ syncing: false }),
 	),
@@ -144,7 +162,7 @@ export const handlers = [
 	http.get("*/workspaces/:workspaceSlug/onboarding/me", () =>
 		HttpResponse.json(workspaceOnboarding()),
 	),
-	http.get("*/workspaces/:workspaceSlug/work-options", () => HttpResponse.json({ kinds: [] })),
+	http.get("*/workspaces/:workspaceSlug/tools", () => HttpResponse.json([])),
 	http.get("*/workspaces/:workspaceSlug/setup", () =>
 		HttpResponse.json({ open: false } satisfies WorkspaceSetup),
 	),

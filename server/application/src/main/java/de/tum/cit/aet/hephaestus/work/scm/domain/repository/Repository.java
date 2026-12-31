@@ -52,7 +52,7 @@ import org.jspecify.annotations.Nullable;
  * <b>Sync Targets:</b> Repositories become sync targets when added to a scope.
  * The sync engine uses the {@code nameWithOwner} field to identify repositories.
  *
- * @see de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncTarget
+ * @see de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider.SyncTarget
  */
 @Entity
 @DynamicUpdate
@@ -90,9 +90,6 @@ public class Repository extends BaseGitServiceEntity {
 
     @Column(columnDefinition = "TEXT")
     private @Nullable String description;
-
-    @NonNull
-    private Instant pushedAt;
 
     private boolean isArchived;
 
@@ -212,7 +209,7 @@ public class Repository extends BaseGitServiceEntity {
      *
      * Supported fields synced from GitHub GraphQL API:
      * - id/databaseId, name, nameWithOwner, url, description
-     * - pushedAt, defaultBranchRef, visibility, isArchived, isDisabled, isPrivate
+     * - defaultBranchRef, visibility, isArchived, isDisabled, isPrivate
      * - owner (Organization or User) → linked via organization relation
      *
      * Fields available in GraphQL but intentionally NOT synced:

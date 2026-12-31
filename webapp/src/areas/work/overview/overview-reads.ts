@@ -12,6 +12,7 @@ import type {
 	OverviewCoverage,
 	OverviewMeasure,
 	OverviewNewcomer,
+	OverviewFlow,
 	OverviewOpenWork,
 	OverviewYear,
 	WorkOverviewData,
@@ -27,8 +28,6 @@ export interface OverviewReads {
 	 * counts only what is outside code repositories, so a scope with only code has none.
 	 */
 	summary?: SourceActivitySummary;
-	/** The same read for the last year, `range=1y`: the calendar of each tool. */
-	year?: SourceActivitySummary;
 	/** A count's name in its tool's words, "Issues closed". A kind that its tool does not name has no row. */
 	activityLabel: (provider: string, kind: string) => string | undefined;
 	/**
@@ -48,8 +47,12 @@ export interface OverviewReads {
 		provider: string,
 		kind: string,
 	) => { label: string; states: readonly string[] } | undefined;
-	/** The open requests of each code tool by lane, where the route has them. No read fills it yet. */
+	/** The open requests of each type by status, as the count by status gives them. */
 	openWork?: readonly OverviewOpenWork[];
+	/** The time to merge of each type, as the read of the durations gives it. */
+	flows?: readonly OverviewFlow[];
+	/** The last year of each type, as the counts by day and by week give it. */
+	years?: readonly OverviewYear[];
 }
 
 const DAY_MS = 24 * 3_600_000;
@@ -274,53 +277,26 @@ export function measuresOf(
 }
 
 /**
- * One calendar per tool: every action that the tool names, by day. A tool with no action in the
- * year has no calendar, and two tools never share one.
- */
-export function yearsOf(
-	year: SourceActivitySummary,
-	activityLabel: OverviewReads["activityLabel"],
-): OverviewYear[] {
-	const tools = new Map<string, Map<number, number>>();
-	for (const row of year.current.counts) {
-		const { provider } = row.origin;
-		if (row.count > 0 && activityLabel(provider, row.kind) !== undefined) {
-			const days = tools.get(provider) ?? new Map<number, number>();
-			days.set(row.day.getTime(), (days.get(row.day.getTime()) ?? 0) + row.count);
-			tools.set(provider, days);
-		}
-	}
-	return [...tools].map(([provider, days]) => ({
-		key: provider.toLowerCase(),
-		provider,
-		span: { from: year.current.from, to: year.current.to },
-		noun: { one: "contribution", many: "contributions" },
-		days: [...days].map(([day, count]) => ({ day: new Date(day), count })),
-		marks: [],
-	}));
-}
-
-/**
  * The overview that today's reads can fill: how complete the history is, new contributors, the
- * counts per tool, the open requests by lane and the year of each tool. A block that no read gives is
+ * counts per tool, the open requests by lane and the year of each type. A block that no read gives is
  * left out, so the page shows nothing for it.
  */
 export function overviewFromReads({
 	period,
 	people,
 	summary,
-	year,
 	activityLabel,
 	sources,
 	workType,
 	openWork,
+	flows,
+	years,
 }: OverviewReads): WorkOverviewData {
 	const newcomers = people === undefined ? [] : newcomersOf(people);
 	const measures = [
 		...(workType === undefined ? [] : codeMeasuresOf(sources ?? [], workType)),
 		...(summary === undefined ? [] : measuresOf(summary, activityLabel)),
 	];
-	const years = year === undefined ? [] : yearsOf(year, activityLabel);
 	const counted = summary?.current ?? people;
 	return {
 		period: {
@@ -330,7 +306,8 @@ export function overviewFromReads({
 		coverage: people === undefined ? undefined : coverageOf(people),
 		newcomers: newcomers.length > 0 ? { rows: newcomers } : undefined,
 		openWork: openWork !== undefined && openWork.length > 0 ? openWork : undefined,
+		flows: flows !== undefined && flows.length > 0 ? flows : undefined,
 		measures: measures.length > 0 ? measures : undefined,
-		years: years.length > 0 ? { tools: years } : undefined,
+		years: years !== undefined && years.length > 0 ? years : undefined,
 	};
 }

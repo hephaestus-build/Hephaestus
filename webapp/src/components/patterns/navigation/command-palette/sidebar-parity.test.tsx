@@ -2,7 +2,6 @@ import { createRootRoute, createRouter } from "@tanstack/react-router";
 import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { exampleReference } from "@/stories/integrations/test-data";
 
 import { AccountMenu } from "@/components/patterns/navigation/shell/AccountMenu";
 import { AppSidebar } from "@/components/patterns/navigation/sidebar/AppSidebar";
@@ -211,12 +210,6 @@ it("reaches every signed-in page from an entry, the account menu, or a named pla
 });
 
 /** Every kind of record that the palette can name, with the destinations the route supplies. */
-const repository = exampleReference({
-	provider: "GITHUB",
-	kind: "scm.repository",
-	id: "42",
-	path: "acme/api",
-});
 const DATA = {
 	practices: [
 		{
@@ -230,8 +223,6 @@ const DATA = {
 			level: { kind: "practice-edit", id: "clear-descriptions" },
 		},
 	],
-	repositories: [{ id: 42, key: "acme/api", reference: repository }],
-	sources: [repository.origin],
 } as const;
 
 /**

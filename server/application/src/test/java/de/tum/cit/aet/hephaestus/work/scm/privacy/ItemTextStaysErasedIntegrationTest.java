@@ -394,7 +394,7 @@ class ItemTextStaysErasedIntegrationTest extends BaseIntegrationTest {
 
         comments.process(
                 new GitHubCommentDTO(
-                        962_080_430L, "IC_6208_43", URL + "43#comment", BODY, person(ERASED_ID), "NONE", FIRST, FIRST),
+                        962_080_430L, "IC_6208_43", URL + "43#comment", BODY, person(ERASED_ID), FIRST, FIRST),
                 43,
                 context(),
                 CommentRead.UNCONFIRMED);
@@ -420,8 +420,7 @@ class ItemTextStaysErasedIntegrationTest extends BaseIntegrationTest {
                         FIRST,
                         "a".repeat(40),
                         FIRST,
-                        FIRST,
-                        false),
+                        FIRST),
                 itemId(44),
                 context());
 
@@ -449,7 +448,6 @@ class ItemTextStaysErasedIntegrationTest extends BaseIntegrationTest {
                         null,
                         "a".repeat(40),
                         "a".repeat(40),
-                        "NONE",
                         1,
                         1,
                         null,
@@ -588,7 +586,7 @@ class ItemTextStaysErasedIntegrationTest extends BaseIntegrationTest {
 
         comments.processWithParentCreation(
                 new GitHubCommentDTO(
-                        962_080_460L, "IC_6208_46", URL + "46#comment", BODY, person(OTHER_ID), "NONE", FIRST, FIRST),
+                        962_080_460L, "IC_6208_46", URL + "46#comment", BODY, person(OTHER_ID), FIRST, FIRST),
                 issue(46, person(ERASED_ID)),
                 context());
 
@@ -854,21 +852,11 @@ class ItemTextStaysErasedIntegrationTest extends BaseIntegrationTest {
 
     private static GitHubReviewDTO review(long id, int number, @Nullable GitHubUserDTO author, Instant at) {
         return new GitHubReviewDTO(
-                id,
-                "PRR_" + id,
-                BODY,
-                "commented",
-                URL + number + "#review",
-                author,
-                at,
-                "a".repeat(40),
-                at,
-                at,
-                false);
+                id, "PRR_" + id, BODY, "commented", URL + number + "#review", author, at, "a".repeat(40), at, at);
     }
 
     private static GitHubCommentDTO comment(long id, GitHubUserDTO author, Instant updatedAt) {
-        return new GitHubCommentDTO(id, "IC_6208_" + id, URL + "52#comment", BODY, author, "NONE", FIRST, updatedAt);
+        return new GitHubCommentDTO(id, "IC_6208_" + id, URL + "52#comment", BODY, author, FIRST, updatedAt);
     }
 
     private static GitHubReviewCommentDTO reviewComment(
@@ -886,7 +874,6 @@ class ItemTextStaysErasedIntegrationTest extends BaseIntegrationTest {
                 null,
                 "a".repeat(40),
                 "a".repeat(40),
-                "NONE",
                 1,
                 1,
                 null,

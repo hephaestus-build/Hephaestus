@@ -12,7 +12,6 @@ Hephaestus has no public activity pages. The chart refuses the removed value.
 
 **Before the upgrade,** delete the value from `site.yaml`. With the pull-based deployment, delete it from `/etc/hephaestus/chart.yaml`.
 The running release also accepts a file without it.
-Keep `config.publicActivity.repositoryVisibilityMaxAge` if you set it. It limits how long the last confirmation of the readers or the visibility of a repository counts.
 
 **After the upgrade,** the address of a published page shows the sign-in page.
 If your privacy notice, your record of processing or an agreement with a staff representation describes the page, remove that text.
@@ -25,5 +24,6 @@ An API client that calls one of these paths gets an error, so remove the calls:
 
 API clients must stop reading `items[].publishesPublicActivity` from `GET /workspaces` and `publicActivityEnabled` from `GET /workspaces/{workspaceSlug}`.
 
-The upgrade deletes no stored setting and no stored choice of a person. They stay in the database unused, and a person's data export still includes their choice.
+The upgrade deletes the stored settings of the workspaces and of the instance for these pages. Hephaestus does not use them.
+The choice of each person stays in the database unused, and their data export still includes it.
 The **Statistics** page and its settings do not change.

@@ -504,8 +504,6 @@ class GitLabMergeRequestSyncServiceTest extends BaseUnitTest {
                         null,
                         true,
                         null,
-                        null,
-                        null,
                         null));
     }
 

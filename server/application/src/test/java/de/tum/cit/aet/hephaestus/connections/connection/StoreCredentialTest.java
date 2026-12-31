@@ -180,7 +180,7 @@ class StoreCredentialTest extends BaseUnitTest {
         assertThatThrownBy(() -> credentials.store(connection, new BearerToken(" glpat-new\n", null), BY_AN_ADMIN))
                 .isInstanceOf(TokenInUseException.class)
                 .hasMessage(
-                        "Another workspace already uses this token. Create a separate token for this workspace, then"
+                        "Another connection already uses this token. Create a separate token for this connection, then"
                                 + " enter that one.");
 
         assertThat(connection.credentials(converter)).contains(new BearerToken("glpat-old", null));

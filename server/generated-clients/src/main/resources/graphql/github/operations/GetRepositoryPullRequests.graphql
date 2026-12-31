@@ -210,7 +210,6 @@ query GetRepositoryPullRequests(
                             ...ActorFields
                         }
 
-                        authorAssociation
                     }
                 }
 
@@ -231,7 +230,6 @@ query GetRepositoryPullRequests(
                         submittedAt
                         createdAt
                         updatedAt
-                        authorCanPushToRepository
 
                         # Commit
                         commit {
@@ -264,7 +262,6 @@ query GetRepositoryPullRequests(
                         startDiffSide
                         isResolved
                         isOutdated
-                        isCollapsed
 
                         # User who resolved the thread
                         resolvedBy {
@@ -293,7 +290,6 @@ query GetRepositoryPullRequests(
                                 updatedAt
                                 state
                                 url
-                                authorAssociation
 
                                 # Comment author
                                 author {

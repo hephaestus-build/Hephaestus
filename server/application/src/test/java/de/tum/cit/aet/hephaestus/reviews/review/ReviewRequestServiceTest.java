@@ -29,6 +29,7 @@ import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspacePortFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
+import de.tum.cit.aet.hephaestus.work.spi.ActingItems;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
@@ -61,6 +62,7 @@ class ReviewRequestServiceTest extends BaseUnitTest {
     final WorkspaceAdminAssurance assurance = mock(WorkspaceAdminAssurance.class);
     final ItemDescriptorRegistry descriptors = mock(ItemDescriptorRegistry.class);
     final ReviewRequestAdmission admission = mock(ReviewRequestAdmission.class);
+    final ActingItems acting = mock(ActingItems.class);
     final ReviewRequestService service = new ReviewRequestService(
             items,
             identities,
@@ -71,7 +73,8 @@ class ReviewRequestServiceTest extends BaseUnitTest {
             descriptors,
             admission,
             new ReviewRequestTransactions(
-                    mock(ConversationContextShare.class), mock(ItemIndexService.class), mock(OwnerScope.class)));
+                    mock(ConversationContextShare.class), mock(ItemIndexService.class), mock(OwnerScope.class)),
+            acting);
 
     @Test
     void authorAndAssigneeCanRequestTheirOwnItem() {
@@ -281,6 +284,19 @@ class ReviewRequestServiceTest extends BaseUnitTest {
 
         verify(admission).requireAdmissible(any(), eq(own));
         verifyNoInteractions(reviews);
+    }
+
+    @Test
+    void shouldCheckTheImportThatActsWhenAnotherConnectionHoldsTheItem() {
+        when(identities.resolveActiveAccountId(1L, "native-user", null)).thenReturn(Optional.of(7L));
+        var acts = snapshot(1, AboutRole.AUTHOR, true);
+        requesting(acts);
+        when(acting.of(1, 4)).thenReturn(Optional.of(3L));
+        var asked = new ItemRef(1, 4, acts.item().kind(), 4L, null, null);
+
+        assertThat(service.refusal(asked, 7)).isEmpty();
+
+        verify(admission).requireAdmissible(any(), eq(acts));
     }
 
     @Test

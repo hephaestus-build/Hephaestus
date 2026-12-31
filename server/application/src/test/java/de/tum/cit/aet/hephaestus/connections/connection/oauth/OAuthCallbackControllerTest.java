@@ -129,7 +129,8 @@ class OAuthCallbackControllerTest extends BaseUnitTest {
         assertThat(response.getHeaders().getLocation()).isNotNull();
         var location0 = response.getHeaders().getLocation();
         assertNotNull(location0);
-        assertThat(location0.toString()).isEqualTo(PROPS.successRedirect() + "&kind=SLACK&workspaceSlug=team");
+        assertThat(location0.toString())
+                .isEqualTo(PROPS.successRedirect() + "&kind=SLACK&connectionId=7&workspaceSlug=team");
 
         ArgumentCaptor<ConnectFinalization.Completed> completed =
                 ArgumentCaptor.forClass(ConnectFinalization.Completed.class);
@@ -151,12 +152,14 @@ class OAuthCallbackControllerTest extends BaseUnitTest {
         when(oauthStateService.consume(state)).thenReturn(binding);
         var completed = new ConnectFinalization.Completed("T123", new BearerToken("tok", null), "Acme Workspace");
         slackStrategy.nextFinalization = completed;
+        Connection stored = newConnection(8L, 42L, IntegrationKind.SLACK, null, ConnectionState.ACTIVE);
+        when(callbackService.completeFirstConnection(binding, completed)).thenReturn(stored);
 
         ResponseEntity<?> response = controller.handleCallback(
                 "slack", state, null, Map.of("code", "c", "state", state), htmlRequest(), servletResponse);
 
         assertThat(response.getHeaders().getLocation())
-                .hasToString(PROPS.successRedirect() + "&kind=SLACK&workspaceSlug=team");
+                .hasToString(PROPS.successRedirect() + "&kind=SLACK&connectionId=8&workspaceSlug=team");
         assertThat(slackStrategy.lastTarget).isEqualTo(new ConnectionTarget(IntegrationKind.SLACK, 42L, null));
         verify(callbackService).completeFirstConnection(binding, completed);
         verify(callbackService, never()).completeConnection(any(), any(), anyLong());

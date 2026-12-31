@@ -13,7 +13,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.testconfig.SqlReadMeasurement;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.contract.ItemOrigins;
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.AuthorAssociation;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueComment;
@@ -326,7 +325,6 @@ class DeliveredPullRequestCommentAdapterIntegrationTest extends AbstractWorkspac
         comment.setProviderId(work.getProviderId());
         comment.setIssue(work);
         comment.setAuthor(owner);
-        comment.setAuthorAssociation(AuthorAssociation.MEMBER);
         comment.setHtmlUrl(work.getHtmlUrl() + "#note_" + nativeId);
         comment.setBody(body);
         comments.save(comment);

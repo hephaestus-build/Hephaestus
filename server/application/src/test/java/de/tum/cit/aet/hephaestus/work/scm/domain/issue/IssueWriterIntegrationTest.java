@@ -119,7 +119,6 @@ class IssueWriterIntegrationTest extends BaseIntegrationTest {
         repo.setNameWithOwner("owner/repo");
         repo.setHtmlUrl("https://scm.example/owner/repo");
         repo.setVisibility(Repository.Visibility.PRIVATE);
-        repo.setPushedAt(UPDATED);
         return new Fixture(repositories.save(repo));
     }
 

@@ -1,4 +1,3 @@
-import type { TeamInfo } from "@/api/types.gen";
 import type { PlaceReference, Visible } from "@/lib/item-reference";
 import { toWire } from "@/test/to-wire";
 
@@ -84,27 +83,4 @@ export function exampleReference({
 
 export function exampleWireReference(input: Parameters<typeof exampleReference>[0]) {
 	return toWire(exampleReference(input));
-}
-
-export function exampleTeam(
-	team: Omit<
-		TeamInfo,
-		"reference" | "connectionId" | "host" | "kind" | "nativeId" | "path" | "providerId" | "roster"
-	> & { reference: Visible },
-): TeamInfo {
-	const { origin } = team.reference;
-	const group = origin.provider === "GITLAB";
-	const host = origin.host ?? (group ? "gitlab.com" : "github.com");
-	const githubKind = team.parentId === undefined ? "GITHUB_TEAM" : "GITHUB_CHILD_TEAM";
-	const providerId = group ? team.id + 100 : 1;
-	return {
-		...team,
-		host,
-		providerId,
-		connectionId: providerId,
-		nativeId: team.id,
-		kind: group ? "GITLAB_GROUP" : githubKind,
-		path: group ? team.slug : `${team.organization ?? "example"}/${team.slug}`,
-		roster: team.members.map((user) => ({ user, nativeId: user.id })),
-	};
 }

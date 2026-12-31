@@ -73,11 +73,11 @@ public interface MilestoneRepository extends JpaRepository<Milestone, Long> {
     @Query(value = """
         INSERT INTO milestone (
             native_id, provider_id, number, title, description, state, html_url, due_on,
-            open_issues_count, closed_issues_count, repository_id, created_at, updated_at, last_sync_at
+            repository_id, created_at, updated_at, last_sync_at
         )
         VALUES (
             :nativeId, :providerId, :number, :title, :description, :state, :htmlUrl, :dueOn,
-            :openIssuesCount, :closedIssuesCount, :repositoryId, :createdAt, :updatedAt, :lastSyncAt
+            :repositoryId, :createdAt, :updatedAt, :lastSyncAt
         )
         ON CONFLICT (number, repository_id) DO NOTHING
         """, nativeQuery = true)
@@ -90,8 +90,6 @@ public interface MilestoneRepository extends JpaRepository<Milestone, Long> {
             @Param("state") String state,
             @Param("htmlUrl") String htmlUrl,
             @Param("dueOn") @Nullable Instant dueOn,
-            @Param("openIssuesCount") int openIssuesCount,
-            @Param("closedIssuesCount") int closedIssuesCount,
             @Param("repositoryId") Long repositoryId,
             @Param("createdAt") @Nullable Instant createdAt,
             @Param("updatedAt") @Nullable Instant updatedAt,

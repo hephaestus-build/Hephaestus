@@ -227,7 +227,7 @@ public class GitHubTeamSyncService {
         List<StoredTeam> stored = new ArrayList<>();
         for (FetchedTeam entry : fetched) {
             GHTeam graphQlTeam = entry.team();
-            Team team = processTeam(graphQlTeam, organization, context);
+            Team team = processTeam(graphQlTeam, organization);
             if (team == null) {
                 continue;
             }
@@ -265,12 +265,11 @@ public class GitHubTeamSyncService {
      *
      * @param graphQlTeam       the GraphQL team object
      * @param organization      the organization that lists the team
-     * @param context           the processing context
      * @return the persisted Team entity, or null if processing failed
      */
-    private @Nullable Team processTeam(GHTeam graphQlTeam, Organization organization, ProcessingContext context) {
+    private @Nullable Team processTeam(GHTeam graphQlTeam, Organization organization) {
         GitHubTeamEventDTO.GitHubTeamDTO dto = convertToDTO(graphQlTeam);
-        Team team = teamProcessor.process(dto, organization, context.event());
+        Team team = teamProcessor.process(dto, organization);
 
         if (team != null) {
             // NOTE: parentId resolution is deferred to resolveParents()
@@ -567,7 +566,7 @@ public class GitHubTeamSyncService {
 
         for (Team team : existingTeams) {
             if (!syncedTeamIds.contains(team.getNativeId())) {
-                teamProcessor.delete(team.getNativeId(), providerId, context.event());
+                teamProcessor.delete(team.getNativeId(), providerId);
                 removed++;
             }
         }

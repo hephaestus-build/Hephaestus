@@ -4,10 +4,10 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { it, expect } from "vitest";
 import { getOutlineComparisonQueryKey } from "@/api/@tanstack/react-query.gen";
-import type { GetWorkItemResponse } from "@/api/types.gen";
+import type { OutlineDocumentPage } from "@/api/types.gen";
 import { WorkHistory } from "@/areas/work/activity/WorkHistory";
 import { WorkWorkspace } from "@/components/patterns/details/WorkLink";
-import { adapter } from "@/integrations/outline/artwork";
+import { ownDocument } from "@/integrations/outline/items/document/own-document";
 import { server } from "@/mocks/server";
 import { notes } from "@/stories/integrations/examples";
 import { exampleReference } from "@/stories/integrations/test-data";
@@ -26,28 +26,33 @@ it("compares only the requested revisions in History and hides cached text pendi
 		kind: "person",
 		title: "Sam West",
 	});
-	const document = {
-		item: { id: request.id, kind: notes.kind, reference: notes },
-		asOf: new Date("2026-10-19T13:40:00Z"),
-		relations: [],
-		history: [],
-		outline: {
+	const page = {
+		work: {
+			item: { id: request.id, kind: notes.kind, reference: notes },
+			asOf: new Date("2026-10-19T13:40:00Z"),
+			relations: [],
+		},
+		document: {
 			text: "The bridge is open.",
 			comments: [],
 			revisions: [
 				{ id: to, createdAt: new Date("2026-10-19T13:40:00Z"), author },
 				{ id: from, createdAt: new Date("2026-10-19T13:02:00Z"), author },
 			],
+			history: [],
 		},
-	} satisfies GetWorkItemResponse;
+	} satisfies OutlineDocumentPage;
 	const access = deferred();
 	const reads: URL[] = [];
 	server.use(
-		http.get("*/workspaces/acme/work/outline/:itemId/comparison", async ({ request: read }) => {
-			reads.push(new URL(read.url));
-			await access.promise;
-			return HttpResponse.json({ status: 404 }, { status: 404 });
-		}),
+		http.get(
+			"*/workspaces/acme/work/outline/documents/:itemId/comparison",
+			async ({ request: read }) => {
+				reads.push(new URL(read.url));
+				await access.promise;
+				return HttpResponse.json({ status: 404 }, { status: 404 });
+			},
+		),
 	);
 	const key = getOutlineComparisonQueryKey({
 		path: { workspaceSlug: "acme", itemId: request.id },
@@ -55,15 +60,15 @@ it("compares only the requested revisions in History and hides cached text pendi
 	});
 	const client = testQueryClient();
 	client.setQueryData(key, { before: "Private draft", after: "Cached edit" });
-	const native = adapter.workDetail(document, 2);
+	const native = ownDocument(page).detail(2);
 	render(
 		<QueryClientProvider client={client}>
 			<WorkWorkspace value="acme">
 				<OutlineComparisonProvider>
 					<WorkHistory
 						provider={notes.origin.provider}
-						events={document.history}
-						historyDetails={native?.historyDetails}
+						events={page.document.history}
+						historyDetails={native.historyDetails}
 					/>
 				</OutlineComparisonProvider>
 			</WorkWorkspace>
@@ -81,7 +86,7 @@ it("compares only the requested revisions in History and hides cached text pendi
 	const cached = screen.queryByText("Private draft");
 	access.resolve();
 	expect(cached).toBeNull();
-	expect(reads[0]?.pathname).toContain(`/work/outline/${request.id}/comparison`);
+	expect(reads[0]?.pathname).toContain(`/work/outline/documents/${request.id}/comparison`);
 	expect(reads[0]?.searchParams.get("from")).toBe(from);
 	expect(reads[0]?.searchParams.get("to")).toBe(to);
 	await screen.findByText("This comparison is unavailable.");

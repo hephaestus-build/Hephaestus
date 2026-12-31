@@ -184,7 +184,7 @@ class GitHubPushWorkspaceAccessIntegrationTest extends BaseIntegrationTest {
         verify(appTokens).installationToken(INSTALLATION);
         assertThat(jdbc.queryForList("""
                 SELECT workspace_id FROM connection_activity
-                WHERE workspace_id IN (?, ?) AND last_event_type = 'repository.push' AND last_event_at IS NOT NULL
+                WHERE workspace_id IN (?, ?) AND last_event_at IS NOT NULL
                 """, Long.class, installed.getId(), personal.getId()))
                 .containsExactlyInAnyOrder(installed.getId(), personal.getId());
     }

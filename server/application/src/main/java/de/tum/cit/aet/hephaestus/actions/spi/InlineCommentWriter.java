@@ -1,17 +1,13 @@
 package de.tum.cit.aet.hephaestus.actions.spi;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.Capability;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.CapabilityImplementation;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.LoggerFactory;
 import org.slf4j.event.Level;
 
-public interface InlineCommentWriter extends CapabilityImplementation {
-    @Override
-    default Capability capability() {
-        return Capability.INLINE_FEEDBACK;
-    }
+public interface InlineCommentWriter {
+    IntegrationKind kind();
 
     /**
      * Reads the work's head from the provider, not from this server's copy, which can miss a push: an event still

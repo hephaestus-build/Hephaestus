@@ -1228,7 +1228,6 @@
 				"researchOrganization",
 				"researchMinPeople",
 				"workspaceCreationPolicy",
-				"publicActivity",
 				"publicUsage",
 				"pageExperienceMetrics",
 				"browserFaultReports",
@@ -1313,16 +1312,6 @@
 				"workspaceCreationPolicy": {
 					"enum": ["ADMIN_ONLY", "SELF_SERVICE"]
 				},
-				"publicActivity": {
-					"type": "object",
-					"additionalProperties": false,
-					"required": ["repositoryVisibilityMaxAge"],
-					"properties": {
-						"repositoryVisibilityMaxAge": {
-							"$ref": "#/definitions/duration"
-						}
-					}
-				},
 				"publicUsage": {
 					"type": "object",
 					"additionalProperties": false,
@@ -1351,7 +1340,13 @@
 				"sync": {
 					"type": "object",
 					"additionalProperties": false,
-					"required": ["timeframeDays", "syncCron", "cooldownMinutes", "backfill"],
+					"required": [
+						"timeframeDays",
+						"syncCron",
+						"cooldownMinutes",
+						"repositoryConfirmationMaxAge",
+						"backfill"
+					],
 					"properties": {
 						"timeframeDays": {
 							"type": "integer",
@@ -1369,6 +1364,9 @@
 							"minimum": 1,
 							"maximum": 1440,
 							"description": "Whole minutes, bound to an application integer. This is the minimum interval between syncs."
+						},
+						"repositoryConfirmationMaxAge": {
+							"$ref": "#/definitions/duration"
 						},
 						"backfill": {
 							"type": "object",

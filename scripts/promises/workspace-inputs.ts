@@ -30,8 +30,6 @@ const KIND: Readonly<Record<string, string>> = {
 	person: "personKey",
 	personKey: "personKey",
 	place: "placeKey",
-	placeKey: "placeKey",
-	parent: "placeKey",
 	planId: "plan",
 	practiceIds: "practiceId",
 	practiceSlug: "practice",
@@ -43,6 +41,7 @@ const KIND: Readonly<Record<string, string>> = {
 	resultId: "result",
 	reviewId: "review",
 	scheduleId: "schedule",
+	setupId: "setup",
 	slugs: "group",
 	source: "source",
 	sourceKey: "source",
@@ -58,7 +57,8 @@ const KIND: Readonly<Record<string, string>> = {
 /** The kinds below a part of the API, where the same name means another thing. The first entry that fits counts. */
 const AT: readonly [route: RegExp, kinds: Readonly<Record<string, string>>][] = [
 	[/^\/(?:public|user)\//u, { slug: "workspace" }],
-	[/^\/teams\//u, { id: "teamAtProvider" }],
+	[/^\/work\/gitlab\/groups\//u, { id: "groupAtProvider" }],
+	[/^\/work\/github\//u, { id: "teamAtProvider" }],
 	[/^\/connections$/u, { connectionId: "reconnect" }],
 	[/^\/connections\//u, { id: "connection" }],
 	[/^\/llm\/connections\//u, { id: "modelConnection", connectionId: "modelConnection" }],
@@ -160,6 +160,8 @@ const NAMES_NOTHING: Readonly<Record<string, readonly string[]>> = {
 		"bindingRevision",
 		"replacesId",
 		"DELETE /admin/mentoring-plans/{planId} revision",
+		"DELETE /connections/{connectionId}/collections/{nativeId} version",
+		"DELETE /connections/{connectionId}/repositories/{nativeId} version",
 		"DELETE /admin/mentoring-plans/{planId}/contact revision",
 		"PATCH /admin/mentoring-plans/{planId}/status revision",
 		"PUT /admin/mentoring-plans/{planId}/audience revision",
@@ -203,9 +205,10 @@ const NAMES_NOTHING: Readonly<Record<string, readonly string[]>> = {
 /** Inputs that name a thing which no test here can make yet, by the reason. This is work that is left. */
 const NOT_COVERED: Readonly<Record<string, readonly string[]>> = {
 	"The server of this suite runs without Outline.": [
-		"collectionId",
-		"GET /work/outline/{itemId}/comparison from",
-		"GET /work/outline/{itemId}/comparison to",
+		"collection",
+		"nativeId",
+		"GET /work/outline/documents/{itemId}/comparison from",
+		"GET /work/outline/documents/{itemId}/comparison to",
 	],
 	"No test connects a Slack channel yet.": ["slackChannelId", "slackChannelIds"],
 	"Only an event of a provider that the server could not process leaves one behind.": [
@@ -229,7 +232,11 @@ const NOT_COVERED: Readonly<Record<string, readonly string[]>> = {
 export const NO_CONTROL: Readonly<Record<string, RegExp>> = {
 	"The person has no activity at the provider.": /\/activity\/people\/\{userId\}\S* path userId$/u,
 	"The workspace has no Outline connection or document revisions.":
-		/\/work\/outline\/\{itemId\}\/comparison path itemId$/u,
+		/\/work\/outline\/documents\/\{itemId\}(?:\/comparison)? path itemId$/u,
+	"The connection of the workspace is to another tool, and only the tool of the address answers there.":
+		/\/connections\/\{connectionId\}\/collections\S* path connectionId$/u,
+	"The workspace gets its work from GitLab, so it has no organization, team or account on GitHub.":
+		/\/work\/github\/(?:memberships query person|(?:organizations|teams)\/\{id\}\/members path id)$/u,
 	"A general review comment has no inline discussion to open for the problem.":
 		/\/practices\/results\/\{resultId\}\/evidence\/\{piece\} query problemId$/u,
 	"An owner reads the same with one of ours and with none, so this test does not show that the filter works.":

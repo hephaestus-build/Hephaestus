@@ -475,22 +475,18 @@ Only the GitHub and GitLab adapters share the SCM mirror. Another module goes th
 ### Connection lifecycle
 
 The adapter checks the request and selects the connection flow.
-The manifest declares each `Capability` that the adapter supports, and gives a reason for each one that it lacks.
-It grants no access to a workspace or a resource.
+A tool can do what its adapter has a class for, such as a `WebhookSignatureVerifier`, a `TokenRenewal`, or a `SummaryCommentWriter`.
 
 The `ItemDescriptor` lists the events for a kind of work.
-For each event that a tool can raise, its `IntegrationManifest` lists the provider events that cause it.
-At startup, the server checks that each of these provider events has a handler for that tool if the tool is on.
+The `IntegrationManifest` of a tool lists the events that the tool can raise.
 A scheduled event, such as a discussion that settles, needs no provider event.
 
 A tool that a workspace can connect registers a `ConnectableTool`, which also says whether this instance turns it on.
 `ConnectionStrategyCheck` stops the start of the server if a tool that is on lacks its `ConnectionStrategy`, or if a strategy has no `ConnectableTool`.
 
-A bean that carries out a capability implements `CapabilityImplementation`.
-`DeclaredCapabilitiesTest` compares the declarations of all adapters with these classes, and with the table in the user guide.
-`IntegrationFrameworkBootstrap` repeats the comparison for the beans of the instance, and stops the start of the server if they differ.
-`DeclaredWebhookRoutesIntegrationTest` also compares the declared event reception with the adapters that check deliveries.
-It also lists each webhook path that the security configuration opens.
+`ToolImplementationsTest` refuses a second class for the same action of a tool, and compares the classes with the table in the user guide.
+`RegisteredRolesIntegrationTest` refuses a tool that people can connect but that has no `IntegrationManifest`.
+`DeclaredWebhookRoutesIntegrationTest` lists each webhook path that the security configuration opens.
 
 An adapter gets a shared address through a bean.
 A `WebhookSignatureVerifier` serves `/webhooks/{kind}` and the paths below it, and a `RedirectConnectionStrategy` serves `/oauth/callback/{kind}`.

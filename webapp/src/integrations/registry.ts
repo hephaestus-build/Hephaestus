@@ -1,3 +1,5 @@
+import type { VisibleReference } from "@/api/types.gen";
+
 import { useWorkGlyph } from "./artwork";
 import type { LibraryAdapter } from "./define-integration";
 
@@ -31,6 +33,14 @@ export function workType(provider: string, kind: string) {
 	return byProvider
 		.get(provider)
 		?.activityMeasures?.find((type) => type.kind === kind || type.key === kind);
+}
+
+/**
+ * The type of the work that a reference names, by its key: `github.pull_request`. A kind that no
+ * type of its tool names has none.
+ */
+export function typeOfReference({ origin, kind }: Pick<VisibleReference, "origin" | "kind">) {
+	return workType(origin.provider, kind)?.key;
 }
 
 export function useScopeGlyph(provider: string | undefined) {

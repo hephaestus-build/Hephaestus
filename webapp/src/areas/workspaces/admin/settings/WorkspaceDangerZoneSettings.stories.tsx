@@ -13,7 +13,6 @@ const noSignInAsked = {
 		providers: [
 			{
 				registrationId: "github",
-				providerType: "GITHUB",
 				use: "SIGN_IN" as const,
 				displayName: "GitHub",
 			},

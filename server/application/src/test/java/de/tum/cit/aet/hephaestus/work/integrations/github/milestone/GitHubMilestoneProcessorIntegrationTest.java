@@ -8,7 +8,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
-import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.integrations.github.milestone.dto.GitHubMilestoneDTO;
@@ -18,7 +17,6 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.user.dto.GitHubUserDTO;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
-import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -61,9 +59,6 @@ class GitHubMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private UserRepository userRepository;
 
-    @Autowired
-    private SharedEventRecorder eventListener;
-
     private Repository testRepository;
     private Workspace testWorkspace;
     private IdentityProvider githubProvider;
@@ -71,7 +66,6 @@ class GitHubMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
     @BeforeEach
     void setUp() {
         databaseTestUtils.cleanDatabase();
-        eventListener.clear();
         setupTestData();
     }
 
@@ -140,7 +134,7 @@ class GitHubMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
     class ProcessMethod {
 
         @Test
-        void shouldCreateNewMilestoneAndPublishEvent() {
+        void shouldCreateNewMilestone() {
             Long milestoneId = 14028854L;
             GitHubMilestoneDTO dto = new GitHubMilestoneDTO(
                     milestoneId,
@@ -150,8 +144,6 @@ class GitHubMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
                     "open",
                     Instant.parse("2025-11-30T08:00:00Z"),
                     "https://github.com/" + FIXTURE_REPO_FULL_NAME + "/milestone/3",
-                    0,
-                    0,
                     Instant.now(),
                     Instant.now(),
                     null // closedAt
@@ -171,23 +163,10 @@ class GitHubMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
             // Verify persisted
             assertThat(milestoneRepository.findByNativeIdAndProviderId(milestoneId, providerId()))
                     .isPresent();
-
-            // Verify MilestoneCreated event published
-            assertThat(eventListener.inRepository(ScmDomainEvent.MilestoneCreated.class, testRepository.getId()))
-                    .hasSize(1)
-                    .first()
-                    .satisfies(event -> {
-                        assertThat(event.milestone().id()).isEqualTo(result.getId());
-                        assertThat(event.context().scopeId()).isEqualTo(testWorkspace.getId());
-                        assertNotNull(event.context().repository());
-                        assertThat(event.context().repository().id()).isEqualTo(testRepository.getId());
-                    });
-            assertThat(eventListener.inRepository(ScmDomainEvent.MilestoneUpdated.class, testRepository.getId()))
-                    .isEmpty();
         }
 
         @Test
-        void shouldUpdateExistingMilestoneAndPublishEvent() {
+        void shouldUpdateExistingMilestone() {
             Long milestoneId = 14028854L;
             Milestone existing = new Milestone();
             existing.setNativeId(milestoneId);
@@ -200,8 +179,6 @@ class GitHubMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
             existing.setRepository(testRepository);
             milestoneRepository.save(existing);
 
-            eventListener.clear();
-
             GitHubMilestoneDTO dto = new GitHubMilestoneDTO(
                     milestoneId,
                     3,
@@ -210,8 +187,6 @@ class GitHubMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
                     "closed",
                     Instant.parse("2026-01-14T08:00:00Z"),
                     "https://github.com/" + FIXTURE_REPO_FULL_NAME + "/milestone/3",
-                    0,
-                    0,
                     Instant.now(),
                     Instant.now(),
                     null // closedAt
@@ -223,16 +198,6 @@ class GitHubMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
             assertThat(result.getTitle()).isEqualTo("Updated Title");
             assertThat(result.getDescription()).isEqualTo("Updated description");
             assertThat(result.getState()).isEqualTo(Milestone.State.CLOSED);
-
-            // Verify MilestoneUpdated event published
-            assertThat(eventListener.inRepository(ScmDomainEvent.MilestoneUpdated.class, testRepository.getId()))
-                    .hasSize(1)
-                    .first()
-                    .satisfies(event -> {
-                        assertThat(event.milestone().title()).isEqualTo("Updated Title");
-                    });
-            assertThat(eventListener.inRepository(ScmDomainEvent.MilestoneCreated.class, testRepository.getId()))
-                    .isEmpty();
         }
 
         @Test
@@ -240,10 +205,6 @@ class GitHubMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
             Milestone result = processor.process(null, testRepository, createCreatorDto(), createContext());
 
             assertThat(result).isNull();
-            assertThat(eventListener.inRepository(ScmDomainEvent.MilestoneCreated.class, testRepository.getId()))
-                    .isEmpty();
-            assertThat(eventListener.inRepository(ScmDomainEvent.MilestoneUpdated.class, testRepository.getId()))
-                    .isEmpty();
         }
 
         @Test
@@ -257,8 +218,6 @@ class GitHubMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
                     "open",
                     null,
                     "https://example.com",
-                    0,
-                    0,
                     Instant.now(),
                     Instant.now(),
                     null // closedAt
@@ -271,8 +230,6 @@ class GitHubMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
             assertThat(result.getNativeId()).isNegative(); // Generated IDs are negative to avoid collision
             assertThat(result.getNumber()).isEqualTo(1);
             assertThat(result.getTitle()).isEqualTo("GraphQL Synced Milestone");
-            assertThat(eventListener.inRepository(ScmDomainEvent.MilestoneCreated.class, testRepository.getId()))
-                    .hasSize(1);
         }
 
         @Test
@@ -297,8 +254,6 @@ class GitHubMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
                     "open",
                     null,
                     "https://example.com",
-                    0,
-                    0,
                     Instant.now(),
                     Instant.now(),
                     null // closedAt
@@ -324,8 +279,6 @@ class GitHubMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
                     "open",
                     null,
                     "https://github.com/" + FIXTURE_REPO_FULL_NAME + "/milestone/5",
-                    0,
-                    0,
                     Instant.now(),
                     Instant.now(),
                     null // closedAt
@@ -353,8 +306,6 @@ class GitHubMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
                     "open",
                     null, // null dueOn
                     "https://github.com/" + FIXTURE_REPO_FULL_NAME + "/milestone/6",
-                    0,
-                    0,
                     Instant.now(),
                     Instant.now(),
                     null // closedAt
@@ -383,22 +334,15 @@ class GitHubMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
                     "open",
                     null,
                     "https://github.com/" + FIXTURE_REPO_FULL_NAME + "/milestone/7",
-                    0,
-                    0,
                     Instant.now(),
                     Instant.now(),
                     null // closedAt
                     );
 
             processor.process(dto, testRepository, null, createContext());
-            eventListener.clear();
             processor.process(dto, testRepository, null, createContext());
 
             assertThat(milestoneRepository.count()).isEqualTo(1);
-            assertThat(eventListener.inRepository(ScmDomainEvent.MilestoneUpdated.class, testRepository.getId()))
-                    .hasSize(1);
-            assertThat(eventListener.inRepository(ScmDomainEvent.MilestoneCreated.class, testRepository.getId()))
-                    .isEmpty();
         }
 
         @Test
@@ -412,8 +356,6 @@ class GitHubMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
                     "open",
                     null,
                     "https://github.com/" + FIXTURE_REPO_FULL_NAME + "/milestone/8",
-                    0,
-                    0,
                     Instant.now(),
                     Instant.now(),
                     null // closedAt
@@ -439,8 +381,6 @@ class GitHubMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
                     "open",
                     null,
                     "https://github.com/" + FIXTURE_REPO_FULL_NAME + "/milestone/9",
-                    0,
-                    0,
                     Instant.now(),
                     Instant.now(),
                     null // closedAt
@@ -477,8 +417,6 @@ class GitHubMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
                     "open",
                     null,
                     "https://github.com/" + FIXTURE_REPO_FULL_NAME + "/milestone/10",
-                    0,
-                    0,
                     Instant.now(),
                     Instant.now(),
                     null // closedAt
@@ -501,8 +439,6 @@ class GitHubMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
                     "closed",
                     null,
                     "https://github.com/" + FIXTURE_REPO_FULL_NAME + "/milestone/11",
-                    0,
-                    0,
                     Instant.now(),
                     Instant.now(),
                     null // closedAt
@@ -525,8 +461,6 @@ class GitHubMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
                     null, // null state
                     null,
                     "https://github.com/" + FIXTURE_REPO_FULL_NAME + "/milestone/12",
-                    0,
-                    0,
                     Instant.now(),
                     Instant.now(),
                     null // closedAt
@@ -546,17 +480,15 @@ class GitHubMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
         private static final Instant EARLIER = Instant.parse("2026-02-01T10:00:00Z");
         private static final Instant LATER = Instant.parse("2026-02-02T10:00:00Z");
 
-        private GitHubMilestoneDTO snapshot(String title, String state, int closedIssues, Instant updatedAt) {
+        private GitHubMilestoneDTO snapshot(String title, String state, String description, Instant updatedAt) {
             return new GitHubMilestoneDTO(
                     MILESTONE_ID,
                     9,
                     title,
-                    null,
+                    description,
                     state,
                     null,
                     "https://github.com/" + FIXTURE_REPO_FULL_NAME + "/milestone/9",
-                    0,
-                    closedIssues,
                     EARLIER,
                     updatedAt,
                     null);
@@ -575,53 +507,47 @@ class GitHubMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
 
         @Test
         void shouldKeepTheNewerMilestoneWhenAnOlderWebhookArrivesLate() {
-            processor.process(snapshot("Release", "closed", 4, LATER), testRepository, null, webhook());
-            eventListener.clear();
+            processor.process(snapshot("Release", "closed", "text 4", LATER), testRepository, null, webhook());
 
-            processor.process(snapshot("Draft", "open", 1, EARLIER), testRepository, null, webhook());
+            processor.process(snapshot("Draft", "open", "text 1", EARLIER), testRepository, null, webhook());
 
             assertThat(stored().getTitle()).isEqualTo("Release");
             assertThat(stored().getState()).isEqualTo(Milestone.State.CLOSED);
             assertThat(stored().getUpdatedAt()).isEqualTo(LATER);
-            assertThat(eventListener.inRepository(ScmDomainEvent.MilestoneUpdated.class, testRepository.getId()))
-                    .isEmpty();
         }
 
         @Test
         void shouldKeepTheStoredMilestoneWhenAWebhookCarriesTheSameVersion() {
-            processor.process(snapshot("Release", "closed", 4, LATER), testRepository, null, webhook());
+            processor.process(snapshot("Release", "closed", "text 4", LATER), testRepository, null, webhook());
 
-            processor.process(snapshot("Draft", "open", 1, LATER), testRepository, null, webhook());
+            processor.process(snapshot("Draft", "open", "text 1", LATER), testRepository, null, webhook());
 
             assertThat(stored().getTitle()).isEqualTo("Release");
             assertThat(stored().getState()).isEqualTo(Milestone.State.CLOSED);
         }
 
         @Test
-        void shouldTakeASyncReadBegunAfterTheLastWriteThatCarriesTheSameVersion() {
-            processor.process(snapshot("Release", "open", 1, LATER), testRepository, null, webhook());
+        void shouldRefreshTheDescriptionWhenASyncReadBegunAfterTheLastWriteCarriesTheSameVersion() {
+            processor.process(snapshot("Release", "open", "text 1", LATER), testRepository, null, webhook());
             ProcessingContext readAfterTheWrite =
                     createContext().withObservedAt(Instant.now().plusSeconds(1));
 
-            processor.process(snapshot("Renamed", "open", 3, LATER), testRepository, null, readAfterTheWrite);
+            processor.process(snapshot("Release", "open", "text 3", LATER), testRepository, null, readAfterTheWrite);
 
-            assertThat(stored().getTitle()).isEqualTo("Renamed");
+            assertThat(stored().getDescription()).isEqualTo("text 3");
         }
 
         @Test
         void shouldSettleAnIdenticalSnapshotWhoseTimeIsFinerThanTheDatabaseKeeps() {
             // PostgreSQL keeps microseconds and rounds this time up; the identical snapshot must still compare equal.
             Instant finer = Instant.parse("2026-02-02T10:00:00.000000600Z");
-            processor.process(snapshot("Release", "open", 1, finer), testRepository, null, webhook());
-            eventListener.clear();
+            processor.process(snapshot("Release", "open", "text 1", finer), testRepository, null, webhook());
             ProcessingContext readAfterTheWrite =
                     createContext().withObservedAt(Instant.now().plusSeconds(1));
 
-            processor.process(snapshot("Renamed", "open", 3, finer), testRepository, null, readAfterTheWrite);
+            processor.process(snapshot("Release", "open", "text 3", finer), testRepository, null, readAfterTheWrite);
 
-            assertThat(stored().getTitle()).isEqualTo("Renamed");
-            assertThat(eventListener.inRepository(ScmDomainEvent.MilestoneUpdated.class, testRepository.getId()))
-                    .hasSize(1);
+            assertThat(stored().getDescription()).isEqualTo("text 3");
         }
 
         @Test
@@ -634,24 +560,21 @@ class GitHubMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
                     "open",
                     null,
                     "https://github.com/" + FIXTURE_REPO_FULL_NAME + "/milestone/9",
-                    0,
-                    1,
                     EARLIER,
                     LATER,
                     null);
             processor.process(synced, testRepository, null, createContext());
             assertThat(stored().getNativeId()).isNull();
 
-            processor.process(snapshot("Release", "open", 1, LATER), testRepository, null, webhook());
-            assertThat(stored().getNativeId()).isEqualTo(MILESTONE_ID);
-            processor.delete(testRepository.getId(), 9, webhook());
+            processor.process(snapshot("Release", "open", "text 1", LATER), testRepository, null, webhook());
+            processor.delete(testRepository.getId(), 9);
 
             assertThat(milestoneRepository.findByNumberAndRepositoryId(9, testRepository.getId()))
                     .isEmpty();
         }
 
         @Test
-        void shouldTakeASyncReadOfTheSameVersionForAMilestoneThatAnIssueWebhookInserted() {
+        void shouldRefreshTheDescriptionOfAMilestoneThatAnIssueWebhookInsertedWhenASyncReadsTheSameVersion() {
             milestoneRepository.insertIfAbsent(
                     MILESTONE_ID,
                     providerId(),
@@ -668,20 +591,20 @@ class GitHubMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
             ProcessingContext readAfterTheWrite =
                     createContext().withObservedAt(Instant.now().plusSeconds(1));
 
-            processor.process(snapshot("Renamed", "open", 3, LATER), testRepository, null, readAfterTheWrite);
+            processor.process(snapshot("Release", "open", "text 3", LATER), testRepository, null, readAfterTheWrite);
 
-            assertThat(stored().getTitle()).isEqualTo("Renamed");
+            assertThat(stored().getDescription()).isEqualTo("text 3");
         }
 
         @Test
-        void shouldKeepTheStoredMilestoneWhenASyncReadBegunBeforeTheLastWriteCarriesTheSameVersion() {
+        void shouldKeepTheStoredDescriptionWhenASyncReadBegunBeforeTheLastWriteCarriesTheSameVersion() {
             ProcessingContext readBeforeTheWrite =
                     createContext().withObservedAt(Instant.now().minusSeconds(60));
-            processor.process(snapshot("Release", "open", 1, LATER), testRepository, null, webhook());
+            processor.process(snapshot("Release", "open", "text 1", LATER), testRepository, null, webhook());
 
-            processor.process(snapshot("Renamed", "open", 3, LATER), testRepository, null, readBeforeTheWrite);
+            processor.process(snapshot("Release", "open", "text 3", LATER), testRepository, null, readBeforeTheWrite);
 
-            assertThat(stored().getTitle()).isEqualTo("Release");
+            assertThat(stored().getDescription()).isEqualTo("text 1");
         }
     }
 
@@ -691,7 +614,7 @@ class GitHubMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
     class DeleteMethod {
 
         @Test
-        void shouldDeleteMilestoneAndPublishEvent() {
+        void shouldDeleteMilestone() {
             Long milestoneId = 14028854L;
             Milestone milestone = new Milestone();
             milestone.setNativeId(milestoneId);
@@ -701,27 +624,15 @@ class GitHubMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
             milestone.setState(Milestone.State.OPEN);
             milestone.setHtmlUrl("https://github.com/" + FIXTURE_REPO_FULL_NAME + "/milestone/3");
             milestone.setRepository(testRepository);
-            Milestone savedMilestone = milestoneRepository.save(milestone);
+            milestoneRepository.save(milestone);
 
             assertThat(milestoneRepository.findByNativeIdAndProviderId(milestoneId, providerId()))
                     .isPresent();
 
-            processor.delete(testRepository.getId(), 3, createContext());
+            processor.delete(testRepository.getId(), 3);
 
             assertThat(milestoneRepository.findByNativeIdAndProviderId(milestoneId, providerId()))
                     .isEmpty();
-
-            // Verify event published
-            assertThat(eventListener.inRepository(ScmDomainEvent.MilestoneDeleted.class, testRepository.getId()))
-                    .hasSize(1)
-                    .first()
-                    .satisfies(event -> {
-                        assertThat(event.milestoneId()).isEqualTo(savedMilestone.getId());
-                        assertThat(event.title()).isEqualTo("To Delete Milestone");
-                        assertThat(event.context().scopeId()).isEqualTo(testWorkspace.getId());
-                        assertNotNull(event.context().repository());
-                        assertThat(event.context().repository().id()).isEqualTo(testRepository.getId());
-                    });
         }
 
         @Test
@@ -729,12 +640,7 @@ class GitHubMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
             assertThat(milestoneRepository.findByNumberAndRepositoryId(999, testRepository.getId()))
                     .isEmpty();
 
-            assertThatCode(() -> processor.delete(testRepository.getId(), 999, createContext()))
-                    .doesNotThrowAnyException();
-
-            // No event published
-            assertThat(eventListener.inRepository(ScmDomainEvent.MilestoneDeleted.class, testRepository.getId()))
-                    .isEmpty();
+            assertThatCode(() -> processor.delete(testRepository.getId(), 999)).doesNotThrowAnyException();
         }
     }
 

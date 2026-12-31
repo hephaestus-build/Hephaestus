@@ -27,6 +27,8 @@ import { ActivityProvider } from "@/areas/work/activity/activity-grammar";
 
 import { useActivityFilters } from "./-use-activity-filters";
 import { WorkLevels } from "./-WorkLevels";
+import { WorkTablePart } from "./-WorkTablePart";
+import { YourAttention } from "./-YourAttention";
 
 import { settingsLink } from "@/lib/commands/settings-pages";
 import { address } from "@/lib/external-address";
@@ -46,7 +48,6 @@ import {
 } from "@/areas/work/activity/activity-search";
 import type { activitySelection } from "@/areas/work/activity/activity-source";
 import type { GroupState } from "@/areas/work/activity/ActivityGroups";
-import type { OpenWorkState } from "@/areas/work/activity/OpenWorkSections";
 import { workLogTitle } from "@/areas/work/activity/work-log-markdown";
 import {
 	useActivityPerson,
@@ -54,11 +55,7 @@ import {
 	useActivityWork,
 	useOpenWork,
 } from "@/areas/work/hooks/use-activity";
-import {
-	openWorkIsCut,
-	openWorkTableState,
-	type OpenWorkReads,
-} from "@/areas/work/open-work-table";
+import { countedTypes, useYears } from "@/areas/work/hooks/use-overview-counts";
 import {
 	type ActivityAccount,
 	ActivityPage,
@@ -70,7 +67,6 @@ import {
 	overviewFromReads,
 	type OverviewReads,
 } from "@/areas/work/overview/overview-reads";
-import { groupLink } from "@/areas/work/work-pages";
 import { PracticeReviewsOffNote } from "@/areas/workspaces/onboarding/PracticeReviewsOffNote";
 import { useDetailStack } from "@/components/patterns/details/drawer/use-detail-stack";
 import { ReviewLink } from "@/components/patterns/details/ReviewLink";
@@ -80,11 +76,13 @@ import { useArtworks, workType } from "@/integrations/registry";
 
 import { buttonVariants } from "@/components/ui/button";
 import { useActiveWorkspaceSlug } from "@/hooks/use-active-workspace";
+import { useNow } from "@/hooks/use-now";
 import { pathNumber, usePendingMutationIds } from "@/hooks/use-pending-mutation-ids";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
 import { problemDetailOf } from "@/lib/problem-detail";
 import { useSearchState } from "@/lib/search-params";
 import { capitalise, hasText } from "@/lib/text";
+import { useWorkspaceTools } from "@/lib/workspace-tools";
 import { workspaceMembershipQueryOptions } from "@/runtime/auth/guard";
 
 const Route = getRouteApi("/_authenticated/w/$workspaceSlug/work");
@@ -141,7 +139,7 @@ export function YourActivity() {
 	const openWork = useOpenWork({
 		workspaceSlug,
 		source: selection.sourceKey,
-		enabled: singleAccount,
+		enabled: singleAccount && view !== "overview",
 	});
 	const overview = useActivityPerson({ ...scope, enabled: singleAccount });
 	const grouped = selection.all && scope.enabled;
@@ -160,11 +158,11 @@ export function YourActivity() {
 		workspaceSlug,
 		period,
 		selection,
+		repo: search.repo,
 		view,
 		account,
 		sources: ownSources(groups, singleAccount ? overview : undefined, provider),
 	});
-	const openReads = openReadsOf(groups, singleAccount ? openWork : undefined);
 	const timelineRequest = {
 		...scope,
 		repo: selection.timelineRepo,
@@ -257,19 +255,13 @@ export function YourActivity() {
 				headingId={HEADING_ID}
 				charts={charts.overview}
 				chartsError={charts.failure}
-				table={openReads && openWorkTableState(openReads)}
-				tableCut={openReads?.status === "ready" && openWorkIsCut(openReads.openWork)}
-				groupings={[
-					{
-						key: "type",
-						label: "Type",
-						link: <Link {...groupLink(workspaceSlug, search, "type")} />,
-					},
-				]}
-				rowItemLink={(id) => <WorkLevelLink level={itemLevel(id)} />}
+				attention={<YourAttention workspaceSlug={workspaceSlug} />}
+				table={<WorkTablePart workspaceSlug={workspaceSlug} />}
 				listLink={(query) => <WorkLevelLink level={listLevel(query)} />}
 				placeLink={(key) => <WorkLevelLink level={placeLevel(key)} />}
-				itemLink={(id, at) => <WorkLevelLink level={itemLevel(id)} levelSearch={{ at }} />}
+				itemLink={(id, at, type) => (
+					<WorkLevelLink level={itemLevel(id, type)} levelSearch={{ at }} />
+				)}
 				onViewChange={(list) => {
 					void setSearch((previous) => ({ ...previous, list }), { state: true, replace: true });
 				}}
@@ -335,8 +327,10 @@ interface OwnChartsRequest {
 	period: ActivityPeriod;
 	selection: Pick<
 		ReturnType<typeof activitySelection>,
-		"readOther" | "sourceKey" | "choices" | "otherSources"
+		"readOther" | "sourceKey" | "choices" | "codeSources" | "otherSources"
 	>;
+	/** The repositories of the address. The calendars have no such filter. */
+	repo: readonly string[] | undefined;
 	view: YourWorkView;
 	account: ActivityAccount;
 	/** The reader's own days of each code tool, for the card of the tool. */
@@ -344,18 +338,20 @@ interface OwnChartsRequest {
 }
 
 /**
- * The reads of the reader's own counts outside code: the period, for the charts and the trends,
- * and the last year, for the calendars of the charts.
+ * The reads of the reader's own counts: the period outside code, for the charts and the trends,
+ * and the last year of each type of work, for the calendars of the charts.
  */
 function useOwnCharts({
 	workspaceSlug,
 	period,
 	selection,
+	repo,
 	view,
 	account,
 	sources,
 }: OwnChartsRequest) {
-	const wanted = selection.readOther && account.status !== "loading" && account.status !== "error";
+	const known = account.status !== "loading" && account.status !== "error";
+	const wanted = selection.readOther && known;
 	const summary = useQuery({
 		...getSourceActivitySummaryOptions({
 			path: { workspaceSlug },
@@ -365,15 +361,12 @@ function useOwnCharts({
 		gcTime: 0,
 	});
 	const onCharts = wanted && view === "overview";
-	// The calendar of each tool counts the last year, whatever period the page counts.
-	const year = useQuery({
-		...getSourceActivitySummaryOptions({
-			path: { workspaceSlug },
-			query: { range: "1y", own: true, source: selection.sourceKey },
-		}),
-		enabled: onCharts,
-		gcTime: 0,
-	});
+	const { tools } = useWorkspaceTools();
+	const years = useYears(
+		workspaceSlug,
+		known && view === "overview" ? countedTypes({ tools, selection, search: { repo } }) : [],
+		{ own: true, today: new Date(useNow()) },
+	);
 	// Each tool names its own counts, so the charts take the words from the tools.
 	const artwork = useArtworks(selection.choices.map((choice) => choice.provider));
 	return {
@@ -385,15 +378,15 @@ function useOwnCharts({
 			},
 			// A read that is off keeps its last answer, so a tool that left the workspace would stay on the page.
 			summary: onCharts ? countsOfSources(summary.data, selection.otherSources) : undefined,
-			year: onCharts ? countsOfSources(year.data, selection.otherSources) : undefined,
 			activityLabel: (tool, kind) => {
 				const noun = artwork.get(tool)?.activity?.(kind)?.noun.many;
 				return noun === undefined ? undefined : capitalise(noun);
 			},
 			sources: view === "overview" ? sources : undefined,
 			workType,
+			years: years.years,
 		}),
-		failure: onCharts ? combineReadFailures([summary, year]) : undefined,
+		failure: combineReadFailures([onCharts ? summary : undefined, ...years.reads]),
 	};
 }
 
@@ -418,25 +411,6 @@ function ownSources(
 	return actionSeries === undefined
 		? undefined
 		: [{ provider, people: { ...single.span, actionSeries } }];
-}
-
-/** The open work that the page read: one read per connection, or the one read of a single account. */
-function openReadsOf(
-	grouped: GroupState<OwnActivitySource> | undefined,
-	single: OpenWorkState | undefined,
-): OpenWorkReads | undefined {
-	if (grouped?.status === "ready") {
-		return {
-			status: "ready",
-			openWork: grouped.groups.flatMap(({ source, openWork }) =>
-				isAvailableReference(source) ? [openWork] : [],
-			),
-		};
-	}
-	if (single?.status === "ready") {
-		return { status: "ready", openWork: [single.openWork] };
-	}
-	return grouped ?? single;
 }
 
 function accountOf(state: LoadState, hasScmIdentity: boolean, hasCode: boolean): ActivityAccount {

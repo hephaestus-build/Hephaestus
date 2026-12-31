@@ -31,7 +31,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService.RepositoryRemoval;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitoringChangedEvent;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
-import de.tum.cit.aet.hephaestus.work.workspace.adapter.WorkspaceSyncTargetProvider;
+import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.event.RepositoryWithdrawnFromWorkspaceEvent;
@@ -66,7 +66,7 @@ class SharedRepositoryRemovalIntegrationTest extends BaseIntegrationTest {
     private WorkspaceRepositoryMonitorService monitorService;
 
     @Autowired
-    private WorkspaceSyncTargetProvider syncTargets;
+    private SyncTargetProvider syncTargets;
 
     @Autowired
     private RestoredRepositoryRemovals recovery;
@@ -367,7 +367,7 @@ class SharedRepositoryRemovalIntegrationTest extends BaseIntegrationTest {
 
         switch (way) {
             case PROVIDER_REPORT -> remove(tenant, mirror);
-            case SYNC -> syncTargets.removeMonitor(moved.getId());
+            case SYNC -> syncTargets.removeSyncTarget(moved.getId());
             case RECOVERY -> recovery.removeMonitorAgain(tenant.workspaceId(), moved.getId());
         }
 
@@ -542,7 +542,6 @@ class SharedRepositoryRemovalIntegrationTest extends BaseIntegrationTest {
         repository.setVisibility(Repository.Visibility.PRIVATE);
         repository.setCreatedAt(Instant.now());
         repository.setUpdatedAt(Instant.now());
-        repository.setPushedAt(Instant.now());
         repository = repositories.saveAndFlush(repository);
 
         var issue = new Issue();

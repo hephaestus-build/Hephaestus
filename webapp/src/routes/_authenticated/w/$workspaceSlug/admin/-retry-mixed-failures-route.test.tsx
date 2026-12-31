@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { beforeAll, expect, it, onTestFinished } from "vitest";
 
-import { getAllTeamsQueryKey, listWorkspacesQueryKey } from "@/api/@tanstack/react-query.gen";
+import { listWorkspacesQueryKey } from "@/api/@tanstack/react-query.gen";
 import { currentUser } from "@/mocks/fixtures/auth";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
@@ -18,8 +18,7 @@ import {
 } from "@/test/router-harness";
 
 beforeAll(
-	async () =>
-		loadRouteCode("/w/acme/admin/settings", "/w/acme/admin/members", "/w/acme/admin/teams"),
+	async () => loadRouteCode("/w/acme/admin/settings", "/w/acme/admin/members"),
 	ROUTE_RENDER_WAIT.timeout,
 );
 
@@ -67,7 +66,7 @@ function workspaceReads() {
 		http.get("*/workspaces/acme", () => HttpResponse.json(workspaceListItem("acme"))),
 		http.get("*/workspaces/acme/connections/catalog", () => HttpResponse.json([])),
 		http.get("*/workspaces/acme/practices", () => HttpResponse.json([])),
-		http.get("*/workspaces/acme/members/join-link", () => HttpResponse.json({ available: false })),
+		http.get("*/workspaces/acme/members/join-link", () => HttpResponse.json({})),
 		http.get("*/workspaces/acme/model-assignments", () => HttpResponse.json([])),
 		http.get("*/workspaces/acme/onboarding/settings", () =>
 			HttpResponse.json({
@@ -80,7 +79,8 @@ function workspaceReads() {
 		http.get("*/workspaces/acme/practices/reviews", () =>
 			HttpResponse.json({ content: [], totalElements: 0 }),
 		),
-		http.get("*/workspaces/acme/activity/hidden-contributors", () => HttpResponse.json([])),
+		http.get("*/workspaces/acme/people", () => HttpResponse.json({ content: [] })),
+		http.get("*/workspaces/acme/work/github/teams", () => HttpResponse.json([])),
 	);
 	return {
 		workspaces: mutableRead("*/workspaces", () => HttpResponse.json([workspaceListItem("acme")])),
@@ -96,11 +96,9 @@ function workspaceReads() {
 				totalPages: 0,
 			}),
 		),
-		teams: mutableRead("*/workspaces/acme/teams", () => HttpResponse.json([])),
 	};
 }
 
-const slug = { path: { workspaceSlug: "acme" } };
 const primary = {
 	settings: {
 		heading: "Capabilities",
@@ -108,10 +106,9 @@ const primary = {
 		key: workspaceMembershipQueryOptions("acme").queryKey,
 	},
 	members: { heading: "People", read: "members", key: membersRead("acme", viewOf({})).queryKey },
-	teams: { heading: "People", read: "teams", key: getAllTeamsQueryKey(slug) },
 } as const;
 
-const pages = ["settings", "members", "teams"] as const;
+const pages = ["settings", "members"] as const;
 const unavailable = "Workspace list was unavailable.";
 const answers = [
 	{ status: 503, keepsRetry: true, detail: unavailable },

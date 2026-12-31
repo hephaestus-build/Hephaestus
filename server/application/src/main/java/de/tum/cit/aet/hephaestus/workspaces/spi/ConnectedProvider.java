@@ -74,11 +74,7 @@ public interface ConnectedProvider {
             Set<IntegrationKind> scmKinds,
             List<ProviderReference> sites,
             List<ProviderReference> activitySources,
-            List<TeamSource> teamSources) {
-        public @Nullable IntegrationKind soleScmKind() {
-            return scmKinds.size() == 1 ? scmKinds.iterator().next() : null;
-        }
-    }
+            List<TeamSource> teamSources) {}
 
     /**
      * @param active whether the connection is active now

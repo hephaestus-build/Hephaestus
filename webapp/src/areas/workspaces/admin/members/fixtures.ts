@@ -1,26 +1,8 @@
-import type { AccountRef, TeamInfo, WorkspaceMembership } from "@/api/types.gen";
-import { exampleReference, exampleTeam } from "@/stories/integrations/test-data";
+import type { AccountRef, GitHubTeam, WorkspaceMembership } from "@/api/types.gen";
+import { exampleReference } from "@/stories/integrations/test-data";
 
-function team(id: number, name: string, logins: string[]): TeamInfo {
-	return exampleTeam({
-		id,
-		reference: exampleReference({ kind: "team", provider: "GITHUB", id: String(id), title: name }),
-		slug: `team-${id}`,
-		hidden: false,
-		membershipCount: logins.length,
-		repoPermissionCount: 0,
-		repositories: [],
-		members: logins.map((login, index) => ({
-			id: id * 100 + index,
-			login,
-			reference: exampleReference({
-				kind: "person",
-				provider: "GITHUB",
-				id: String(id * 100 + index),
-				nativeLabel: login,
-			}),
-		})),
-	});
+function team(id: number, name: string): GitHubTeam {
+	return { id: String(id), name, server: "github.com", membersVisible: true };
 }
 
 export function memberAccount(id: string, overrides: Partial<AccountRef> = {}): AccountRef {
@@ -135,8 +117,8 @@ export const mockMemberships: WorkspaceMembership[] = [
 	hiddenMember,
 ];
 
-export const mockTeams: TeamInfo[] = [
-	team(1, "Frontend Team", ["alice", "diana"]),
-	team(2, "Backend Team", ["bob", "charlie"]),
-	team(3, "DevOps Team", ["ajohnson"]),
+export const mockTeams: GitHubTeam[] = [
+	team(1, "Frontend Team"),
+	team(2, "Backend Team"),
+	team(3, "DevOps Team"),
 ];

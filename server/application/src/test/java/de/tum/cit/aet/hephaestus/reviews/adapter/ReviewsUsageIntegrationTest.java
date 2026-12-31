@@ -75,9 +75,8 @@ class ReviewsUsageIntegrationTest extends BaseIntegrationTest {
         data.result(first, ResultOutcome.MET, DURING);
         data.result(second, ResultOutcome.MET, DURING);
         var before = reviews.usage();
-        jdbc.sql(
-                        "INSERT INTO membership(workspace_id,account_id,role,hidden,review_selected,public_activity_seen,joined_at)"
-                                + " VALUES (?,?,'MEMBER',false,false,false,now())")
+        jdbc.sql("INSERT INTO membership(workspace_id,account_id,role,hidden,review_selected,joined_at)"
+                        + " VALUES (?,?,'MEMBER',false,false,now())")
                 .params(
                         second.workspace().getId(),
                         Objects.requireNonNull(first.account().getId()))

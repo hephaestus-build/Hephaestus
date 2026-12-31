@@ -42,11 +42,13 @@ public class GitHubInstallationClaimController {
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(
             responseCode = "403",
-            description = "GitHub does not confirm that this person can access the installation",
+            description =
+                    "GitHub does not confirm that this person can access the installation, or for a named workspace that they own its account, or the caller is not an admin of that workspace",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(
             responseCode = "409",
-            description = "The installation cannot become a workspace. The answer says why.",
+            description =
+                    "The installation cannot become a workspace, or another workspace than the named one has it. The answer says why.",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(
             responseCode = "503",
@@ -56,6 +58,6 @@ public class GitHubInstallationClaimController {
             @PathVariable long installationId, @Valid @RequestBody GitHubInstallationClaimRequestDTO request) {
         long accountId = SecurityUtils.getCurrentAccountId()
                 .orElseThrow(() -> new AccessDeniedException("An account is required"));
-        return claims.claim(installationId, request.code(), accountId);
+        return claims.claim(installationId, request.code(), request.workspaceSlug(), accountId);
     }
 }

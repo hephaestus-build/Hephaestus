@@ -1,4 +1,4 @@
-import { differenceInCalendarDays, subDays } from "date-fns";
+import { addDays, addHours, differenceInCalendarDays, subDays } from "date-fns";
 
 import type { GetActivityPeopleData } from "@/api/types.gen";
 import type { FilterOption } from "@/components/patterns/results/FilterToggle";
@@ -7,6 +7,7 @@ import {
 	dayStartInstant,
 	fromDayParam,
 	toDayParam,
+	toUtcDayParam,
 } from "@/lib/date-range-search";
 import { formatDayRange } from "@/lib/dates";
 import { capitalise } from "@/lib/text";
@@ -81,6 +82,30 @@ export function periodQuery(period: ActivityPeriod): PeriodQuery {
 	return period.kind === "preset"
 		? { range: period.preset }
 		: { range: "custom", from: dayStartInstant(period.from), to: dayAfterInstant(period.to) };
+}
+
+const DAY_HOURS = 24;
+
+/**
+ * The period as the reads of work take it: its first UTC day, and the UTC day after its last. A
+ * preset ends with today. All of the history has no days.
+ */
+export function periodUtcDays(
+	period: ActivityPeriod,
+	today: Date,
+): { from: string; to: string } | undefined {
+	if (period.kind === "custom") {
+		return { from: toDayParam(period.from), to: toDayParam(addDays(period.to, 1)) };
+	}
+	if (period.preset === "all") {
+		return undefined;
+	}
+	// By the hour, because a local day of 23 hours would move the UTC day.
+	const { days } = ACTIVITY_RANGE_DEFS[period.preset];
+	return {
+		from: toUtcDayParam(addHours(today, (1 - days) * DAY_HOURS)),
+		to: toUtcDayParam(addHours(today, DAY_HOURS)),
+	};
 }
 
 /** "Last 90 days", "All time", "1–31 March 2026". */

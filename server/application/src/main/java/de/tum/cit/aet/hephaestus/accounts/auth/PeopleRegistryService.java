@@ -91,6 +91,12 @@ public class PeopleRegistryService implements PeopleRegistry {
     }
 
     @Override
+    public boolean isErasing(long accountId) {
+        return accounts.findStatuses(List.of(accountId)).stream()
+                .allMatch(row -> "DELETING".equals(row.getStatus()) || "DELETED".equals(row.getStatus()));
+    }
+
+    @Override
     @Transactional
     public HumanAccount ensureHuman(PersonIdentity identity, String displayName) {
         if (displayName.isBlank()) throw new IllegalArgumentException("A human display name is required");

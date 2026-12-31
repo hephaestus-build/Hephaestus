@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.conformance;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
@@ -10,8 +9,6 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.ConnectionStatus;
-import de.tum.cit.aet.hephaestus.connections.contract.Connections;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
 import de.tum.cit.aet.hephaestus.practices.contract.ReviewedByKind;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeFacts;
@@ -25,17 +22,13 @@ import de.tum.cit.aet.hephaestus.reviews.review.PracticeItemEventCoverage;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewTestData;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.itemevent.DeclaredItemEventCoverage;
-import de.tum.cit.aet.hephaestus.work.registry.IntegrationFrameworkBootstrap;
 import de.tum.cit.aet.hephaestus.work.registry.IntegrationManifestRegistry;
-import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
-import de.tum.cit.aet.hephaestus.work.registry.ReviewContractValidator;
 import de.tum.cit.aet.hephaestus.work.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.work.spi.IntegrationManifest;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventName;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
@@ -45,11 +38,6 @@ class FixtureIntegrationBootstrapTest extends BaseUnitTest {
     private static final long WORKSPACE_ID = 7L;
 
     private static final IntegrationKind UNCONNECTED_KIND = IntegrationKind.SLACK;
-
-    @Test
-    void theRealBootstrapAcceptsAnIntegrationForAKindThatDoesNotExist() {
-        assertThatCode(bootstrap()::validate).doesNotThrowAnyException();
-    }
 
     @Test
     void coverageIsComputedFromDeclarationsAlone() {
@@ -108,57 +96,33 @@ class FixtureIntegrationBootstrapTest extends BaseUnitTest {
         assertThat(practiceCoverage.dormantBindings(WORKSPACE_ID)).isEmpty();
     }
 
-    private IntegrationFrameworkBootstrap bootstrap() {
-        return new IntegrationFrameworkBootstrap(
-                new IntegrationManifestRegistry(List.of(FixtureIntegration.manifest())),
-                () -> Map.of(
-                        FixtureIntegration.KIND.path(),
-                        new Connections.Tool(
-                                true, FixtureIntegration.KIND.family().name(), FixtureIntegration.KIND.displayName())),
-                List.of(FixtureIntegration.summaryWriter()),
-                validator());
-    }
-
-    private static ReviewContractValidator validator() {
-        return new ReviewContractValidator(
-                new ItemDescriptorRegistry(List.of(FixtureIntegration.descriptor())),
-                List.of(
-                        FixtureIntegration.handler(FixtureIntegration.ASSEMBLY_EVENT),
-                        FixtureIntegration.handler(FixtureIntegration.SHIPMENT_EVENT)));
-    }
-
     private static DeclaredItemEventCoverage coverage(boolean connected) {
         ConnectionStatus connections = mock(ConnectionStatus.class);
         // Lenient: half these tests only ask the compiled question, which never consults a
         // connection.
         lenient()
-                .when(connections.findActiveId(anyLong(), eq(FixtureIntegration.KIND)))
-                .thenReturn(connected ? Optional.of(1L) : Optional.empty());
+                .when(connections.hasActive(anyLong(), eq(FixtureIntegration.KIND)))
+                .thenReturn(connected);
         return new DeclaredItemEventCoverage(
                 new IntegrationManifestRegistry(List.of(FixtureIntegration.manifest())), connections);
     }
 
     private static DeclaredItemEventCoverage splitCoverage() {
         ConnectionStatus connections = mock(ConnectionStatus.class);
-        when(connections.findActiveId(WORKSPACE_ID, FixtureIntegration.KIND)).thenReturn(Optional.of(1L));
-        when(connections.findActiveId(WORKSPACE_ID, UNCONNECTED_KIND)).thenReturn(Optional.empty());
+        when(connections.hasActive(WORKSPACE_ID, FixtureIntegration.KIND)).thenReturn(true);
+        when(connections.hasActive(WORKSPACE_ID, UNCONNECTED_KIND)).thenReturn(false);
         return new DeclaredItemEventCoverage(
                 new IntegrationManifestRegistry(List.of(
                         FixtureIntegration.manifest(
-                                FixtureIntegration.KIND,
-                                Set.of(),
-                                raises(FixtureIntegration.WIDGET_ASSEMBLED, FixtureIntegration.ASSEMBLY_EVENT)),
-                        FixtureIntegration.manifest(
-                                UNCONNECTED_KIND,
-                                Set.of(),
-                                raises(FixtureIntegration.WIDGET_SHIPPED, FixtureIntegration.SHIPMENT_EVENT)))),
+                                FixtureIntegration.KIND, raises(FixtureIntegration.WIDGET_ASSEMBLED)),
+                        FixtureIntegration.manifest(UNCONNECTED_KIND, raises(FixtureIntegration.WIDGET_SHIPPED)))),
                 connections);
     }
 
-    private static IntegrationManifest.ReviewContribution raises(ItemEventName event, EventTypeKey producer) {
+    private static IntegrationManifest.ReviewContribution raises(ItemEventName event) {
         return new IntegrationManifest.ReviewContribution(
                 Set.of(FixtureIntegration.WIDGET),
-                Map.of(event, Set.of(producer.eventType())),
+                Set.of(event),
                 Map.of(FixtureIntegration.WIDGET, Set.of(CopyCapability.SUMMARY)));
     }
 
