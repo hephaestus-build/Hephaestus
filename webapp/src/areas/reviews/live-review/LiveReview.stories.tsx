@@ -7,6 +7,7 @@ import { Stateful } from "@/stories/stateful";
 import { deferred } from "@/test/async";
 import { exampleReview } from "./live-review-fixtures";
 import { LiveReview, type LiveReviewState } from "./LiveReview";
+import { questionFormLoader } from "./question-form-loader";
 
 const ready = (review: ReturnType<typeof exampleReview>): LiveReviewState => ({
 	status: "ready",
@@ -338,6 +339,7 @@ export const Canceled = meta.story({
 
 /** Run again starts with one press. Beside it, a reader can give the new review a question. */
 export const RunAgainWithQuestion = meta.story({
+	loaders: [questionFormLoader],
 	args: { state: ready(exampleReview({ at: 128, state: "stopped" })) },
 	play: async ({ args, canvas, userEvent, step }) => {
 		await step("Ask a question for the new review", async () => {
