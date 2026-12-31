@@ -61,7 +61,8 @@ final class NativePracticeFixture {
         seedFeedback(database);
     }
 
-    private static void seedParent(TestDatabase database) {
+    /** Seeds the review and the work that it is about, on a schema before or after an item names its tool. */
+    static void seedParent(TestDatabase database) {
         try {
             var sql = PracticeMigrationFixture.withTheToolOfItems(
                     database,

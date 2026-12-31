@@ -12,7 +12,7 @@ import org.springframework.data.repository.query.Param;
 
 interface OutlineActivityQueries extends Repository<OutlineDocument, Long> {
     @NativeQuery("""
-            SELECT body_markdown FROM outline_document
+            SELECT body_markdown FROM outline.document
             WHERE workspace_id=:workspaceId AND connection_id=:connectionId
               AND document_id=:#{#document.documentId()} AND id=:#{#document.id()}
               AND collection_id=:#{#selection.collectionId()} AND reader_registration=:#{#selection.registrationId()}
@@ -29,7 +29,7 @@ interface OutlineActivityQueries extends Repository<OutlineDocument, Long> {
 
     @Modifying
     @NativeQuery("""
-            UPDATE outline_document
+            UPDATE outline.document
             SET outline_comments=COALESCE(CAST(:discussion AS jsonb),outline_comments),
                 outline_revisions=COALESCE(CAST(:history AS jsonb),outline_revisions),version=version+1
             WHERE workspace_id=:workspaceId AND connection_id=:connectionId AND id=:id AND version=:version
@@ -46,7 +46,7 @@ interface OutlineActivityQueries extends Repository<OutlineDocument, Long> {
             SELECT d.id,d.outline_revision,p.kind,CAST(e.value->>p.date_field AS timestamptz) AS occurred,
                    e.value->>'author' AS author,p.page->'entries'->(e.value->>'parent')->>'author' AS parent_author,
                    e.value->>'resolver' AS resolver,d.reader_registration,d.reader_generation
-            FROM outline_document d
+            FROM outline.document d
             CROSS JOIN LATERAL (VALUES ('COMMENTED',d.outline_comments,'updatedAt'),
                                        ('REVISED',d.outline_revisions,'createdAt')) p(kind,page,date_field)
             CROSS JOIN LATERAL jsonb_each(p.page->'entries') e
@@ -64,7 +64,7 @@ interface OutlineActivityQueries extends Repository<OutlineDocument, Long> {
 
     @Modifying
     @NativeQuery("""
-            UPDATE outline_document SET outline_comments=NULL,outline_revisions=NULL
+            UPDATE outline.document SET outline_comments=NULL,outline_revisions=NULL
             WHERE workspace_id=:workspaceId AND connection_id=:connectionId
               AND id=ANY(CAST(:ids AS bigint[])) AND deleted_at IS NOT NULL
             """)

@@ -6,7 +6,7 @@
 
 **Date:** 2026-11-10
 **Authors:** Felix T.J. Dietrich
-**Amended by:** [ADR 0201](0201-the-overview-shows-the-work-first-and-gives-nobody-a-position.md)
+**Amended by:** [ADR 0205](0205-work-shows-the-work-and-puts-no-number-beside-a-person.md)
 
 **Supersedes:** [ADR 0045](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0045-activity-counts-work-and-never-ranks-people.md), [ADR 0047](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0047-the-practice-profile-has-one-reader.md), [ADR 0051](https://github.com/hephaestus-build/Hephaestus/blob/5a87a060a797a95c9249df1fd1a906b575acff8a/docs/decisions/0051-practices-across-the-workspace-counts-developers.md), [ADR 0052](0052-activity-sorts-by-contributions-and-can-be-public.md)
 
@@ -141,7 +141,6 @@ No architecture rule covers rules 18 and 22. Code review catches a user paramete
 [ADR 0200](0200-a-workspace-is-a-path-on-the-instance-host-and-has-no-host-of-its-own.md) supersedes ADR 0155.
 The public activity page of a workspace is under `/w/<slug>` on the instance host.
 
-## Update — 2026-12-24: the overview shows the work first, and nobody has a position
+## Update — 2026-12-31: Work puts no number beside a person
 
-[ADR 0201](0201-the-overview-shows-the-work-first-and-gives-nobody-a-position.md) replaces rule 4, and rule 5 for Workspace activity. Positions also go from the public page, so rule 14 has none to compute.
-`people-positions.ts` and its test are deleted.
+[ADR 0205](0205-work-shows-the-work-and-puts-no-number-beside-a-person.md) replaces rules 4 and 5, and rule 2 for a table of people. Positions are gone, so rule 14 has none to compute.

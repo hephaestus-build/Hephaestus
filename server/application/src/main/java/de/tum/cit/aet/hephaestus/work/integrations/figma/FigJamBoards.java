@@ -16,7 +16,9 @@ import de.tum.cit.aet.hephaestus.work.integrations.figma.FigJamBoardDTO.FigJamSu
 import de.tum.cit.aet.hephaestus.work.integrations.figma.FigJamInsightsDTO.FigJamBoardRowDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.figma.FigJamInsightsDTO.FigJamDayDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.figma.adapter.FigmaSelectionIndexer;
-import de.tum.cit.aet.hephaestus.work.integrations.figma.adapter.FigmaSelectionIndexer.Look;
+import de.tum.cit.aet.hephaestus.work.integrations.figma.adapter.SubmittedBoard;
+import de.tum.cit.aet.hephaestus.work.integrations.figma.adapter.SubmittedBoard.Look;
+import de.tum.cit.aet.hephaestus.work.integrations.figma.dto.FigJamNodeDTO;
 import de.tum.cit.aet.hephaestus.work.spi.SnapshotBoard;
 import de.tum.cit.aet.hephaestus.work.submission.capture.SubmittedBoards;
 import de.tum.cit.aet.hephaestus.work.submission.capture.SubmittedBoards.Submission;
@@ -34,6 +36,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
@@ -124,10 +127,7 @@ public class FigJamBoards {
                 .limit(size + 1L)
                 .toList();
         var page = rows.subList(0, Math.min(size, rows.size()));
-        var sizes = submitted.sizes(
-                act,
-                workspaceId,
-                page.stream().map(match -> match.newest().version()).toList());
+        var sizes = sizes(act, workspaceId, page);
         var shown = work.shown(
                 workspaceId,
                 act,
@@ -158,18 +158,22 @@ public class FigJamBoards {
         filter.checkDays();
         var all = submitted.all(act, workspaceId);
         var matches = matches(all, filter);
-        var sizes = submitted.sizes(
-                act,
-                workspaceId,
-                matches.stream().map(match -> match.newest().version()).toList());
+        var sizes = sizes(act, workspaceId, matches);
         return new FigJamInsightsDTO(
                 new WorkCountDTO(matches.size(), filter.query(), before(all, filter)),
                 matches.stream().mapToInt(match -> match.submissions().size()).sum(),
-                sizes.values().stream()
-                        .mapToInt(FigmaSelectionIndexer.Size::stickies)
-                        .sum(),
+                sizes.values().stream().mapToInt(SubmittedBoard.Size::stickies).sum(),
                 clock.instant(),
                 days(matches, filter));
+    }
+
+    private Map<UUID, SubmittedBoard.Size> sizes(PersonAct act, long workspaceId, List<Match> boards) {
+        return submitted.read(
+                act,
+                workspaceId,
+                boards.stream().map(match -> match.newest().version()).toList(),
+                FigmaSelectionIndexer.NORMALIZER,
+                SubmittedBoard::size);
     }
 
     /** The newest submission of an opened board. */
@@ -183,7 +187,14 @@ public class FigJamBoards {
                 .filter(row -> row.version().toString().equals(root.revision()))
                 .findFirst();
         if (shown.isEmpty()) return Optional.empty();
-        var layout = submitted.layout(act, workspaceId, shown.get().version());
+        var layout = submitted
+                .read(
+                        act,
+                        workspaceId,
+                        List.of(shown.get().version()),
+                        FigmaSelectionIndexer.NORMALIZER,
+                        SubmittedBoard::layout)
+                .get(shown.get().version());
         if (layout == null) return Optional.empty();
         return Optional.of(new FigJamBoardDTO(
                 shown.get().submittedAt(),
@@ -198,7 +209,7 @@ public class FigJamBoards {
                         .toList()));
     }
 
-    private static List<FigJamNodeDTO> nodes(FigmaSelectionIndexer.Layout layout) {
+    private static List<FigJamNodeDTO> nodes(SubmittedBoard.Layout layout) {
         var cells = layout.board().elements().stream()
                 .filter(SnapshotBoard.Cell.class::isInstance)
                 .map(SnapshotBoard.Cell.class::cast)

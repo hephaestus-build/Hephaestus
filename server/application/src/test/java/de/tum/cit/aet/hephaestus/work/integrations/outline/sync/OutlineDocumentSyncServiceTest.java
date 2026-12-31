@@ -791,7 +791,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
 
     @Test
     void syncOneCollection_apiFailureMessageOverColumnWidth_truncatesLastSyncErrorAtTheBoundary() {
-        // outline_collection.last_sync_error is 2048 chars wide; an oversized exception message must be
+        // outline.collection.last_sync_error is 2048 chars wide; an oversized exception message must be
         // clamped, not rejected or silently widened.
         String overLongMessage = "x".repeat(2100);
         when(outlineApiClient.listDocuments(SERVER_URL, "token", COLLECTION_ID, LimitWaits.JOB))

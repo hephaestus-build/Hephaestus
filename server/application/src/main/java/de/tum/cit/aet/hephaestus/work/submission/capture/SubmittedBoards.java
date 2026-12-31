@@ -3,19 +3,19 @@ package de.tum.cit.aet.hephaestus.work.submission.capture;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.evidence.CapturedExtent;
-import de.tum.cit.aet.hephaestus.work.integrations.figma.adapter.FigmaSelectionIndexer;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.Function;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
-/** What one member submitted from FigJam, for that member only: nothing here says that somebody else sent a board too. */
+/** The boards that one member submitted, for that member only: nothing here says that somebody else sent a board too. */
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
@@ -23,7 +23,6 @@ import org.springframework.transaction.annotation.Transactional;
 public class SubmittedBoards {
     private final CapturingMembers members;
     private final CapturedWorkRepository captures;
-    private final FigmaSelectionIndexer indexer;
 
     public record Submission(
             long itemId,
@@ -47,25 +46,19 @@ public class SubmittedBoards {
                 .toList();
     }
 
-    /** How many sections and sticky notes each submission has. One that expired meanwhile is absent. */
-    public Map<UUID, FigmaSelectionIndexer.Size> sizes(PersonAct act, long workspaceId, List<UUID> versions) {
+    /**
+     * What {@code read} takes from the document of each submission. One that expired meanwhile, or that another version of
+     * the plugin wrote, is absent.
+     */
+    public <T> Map<UUID, T> read(
+            PersonAct act, long workspaceId, List<UUID> versions, String normalizer, Function<byte[], T> read) {
         long sender = members.require(act, workspaceId);
         if (versions.isEmpty()) return Map.of();
-        var sizes = new HashMap<UUID, FigmaSelectionIndexer.Size>();
+        var found = new HashMap<UUID, T>();
         // One document can have two megabytes, so only one is in memory at a time.
-        try (var documents = captures.selections(workspaceId, sender, versions, indexer.normalizer())) {
-            documents.forEach(document -> sizes.put(document.getVersion(), indexer.size(document.getContent())));
+        try (var documents = captures.selections(workspaceId, sender, versions, normalizer)) {
+            documents.forEach(document -> found.put(document.getVersion(), read.apply(document.getContent())));
         }
-        return sizes;
-    }
-
-    /** What one submission shows. Null if it expired. */
-    public FigmaSelectionIndexer.@Nullable Layout layout(PersonAct act, long workspaceId, UUID version) {
-        long sender = members.require(act, workspaceId);
-        return captures.findDocument(workspaceId, sender, version)
-                .filter(document ->
-                        indexer.normalizer().equals(document.getNormalizerId() + "/" + document.getNormalizerVersion()))
-                .map(document -> indexer.layout(document.getContent()))
-                .orElse(null);
+        return found;
     }
 }

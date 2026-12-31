@@ -967,7 +967,7 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
 
     private long documentsOf(Workspace owner) {
         return Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT count(*) FROM outline_document WHERE workspace_id = ?", Long.class, owner.getId()));
+                "SELECT count(*) FROM outline.document WHERE workspace_id = ?", Long.class, owner.getId()));
     }
 
     private void changeStatus(String status) {

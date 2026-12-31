@@ -78,6 +78,10 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             "tool_action",
             // Whether a workspace allows an action of a tool, and when it chose. The audit entry names who changed it.
             "workspace_action_setting",
+            // Which connection reads a repository, a thread or a document, and until when. No person.
+            "item_connection",
+            // The ids of the items whose lists the transaction still brings up to date. No person.
+            "item_stale",
             // A tool, problem and repair, with the time and source revision. The workspace owns the notice.
             "notice",
             // Erasure bookkeeping, like person_data_reply_deletion: a workspace and the ids of its connections whose
@@ -432,10 +436,18 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
         var declared = inventory.owners().keySet();
         var tables = new TreeSet<>(declared);
         for (var store : TestDataOwner.contributors(catalogs)) {
-            if (declared.contains(store.store()))
-                jdbcStore(store, 3).ifPresent(jdbc -> tables.add(storeField(jdbc, "table")));
+            if (declared.contains(store.store())) tables.addAll(tablesOf(store));
         }
         tables.addAll(inventory.dependents().keySet());
+        return tables;
+    }
+
+    private static Set<String> tablesOf(PersonDataContributor store) {
+        var tables = new TreeSet<String>();
+        jdbcStore(store, 3).ifPresent(jdbc -> tables.add(storeField(jdbc, "table")));
+        // A store without a JdbcPersonDataStore names no table itself.
+        String moved = TableUses.MOVED_STORE_TABLES.get(store.store());
+        if (moved != null) tables.add(moved);
         return tables;
     }
 
@@ -457,7 +469,7 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
         var covered = new TreeSet<String>();
         for (var store : stores) {
             covered.add(store.store());
-            jdbcStore(store, 3).ifPresent(jdbc -> covered.add(storeField(jdbc, "table")));
+            covered.addAll(tablesOf(store));
         }
         dependents.forEach((table, parent) -> {
             if (stores.stream().anyMatch(store -> store.store().equals(parent))) covered.add(table);

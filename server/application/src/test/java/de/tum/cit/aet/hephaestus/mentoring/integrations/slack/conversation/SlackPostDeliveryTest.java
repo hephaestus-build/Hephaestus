@@ -43,12 +43,15 @@ class SlackPostDeliveryTest extends BaseUnitTest {
         when(replies.payload(any()))
                 .thenReturn(new ConversationSlackReplies.Payload(UUID.randomUUID(), null, null, null, null));
         adapter = new SlackMessageContent(
-                        mock(AgentActions.class),
-                        mock(FeedbackCopyLocations.class),
                         beans.getBeanProvider(SlackMessageService.class),
                         replies,
                         mock(ConversationSlackMessages.class),
-                        mock(ConversationTurnCompletion.class),
+                        new SlackMessageEnds(
+                                mock(AgentActions.class),
+                                mock(FeedbackCopyLocations.class),
+                                mock(ConversationSlackMessages.class),
+                                mock(ConversationTurnCompletion.class),
+                                mapper),
                         mock(LinkHosts.class),
                         mapper,
                         mock(Workspaces.class),

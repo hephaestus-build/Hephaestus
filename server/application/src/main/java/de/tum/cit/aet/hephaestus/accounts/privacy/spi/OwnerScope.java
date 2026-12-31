@@ -111,7 +111,8 @@ public class OwnerScope {
 
     /**
      * The owner is a person: the account, if there is one, and the Slack users among these identities, whose rows it may
-     * read and delete in every workspace. The last call decides about the Slack users, also with none.
+     * read and delete in every workspace. An identity of another tool that has a team matches no such row, because the
+     * table refuses an ID of its form. The last call decides about the Slack users, also with none.
      */
     public void ofPerson(@Nullable Long account, Collection<PersonIdentity> identities) {
         requireTransaction();
@@ -121,12 +122,10 @@ public class OwnerScope {
                 SELECT CASE WHEN public.current_owner_workspace() IS NULL AND public.current_owner_board() IS NULL
                     THEN pg_catalog.set_config('hephaestus.owner_slack_users', COALESCE((
                         SELECT jsonb_agg(DISTINCT jsonb_build_object('team', i.team, 'user', i.subject))::text
-                        FROM unnest(?::bigint[], ?::text[], ?::text[]) i(provider, subject, team)
-                        JOIN public.identity_provider p ON p.id = i.provider AND p.type = 'SLACK'
+                        FROM unnest(?::text[], ?::text[]) i(subject, team)
                         WHERE i.team IS NOT NULL), '[]'), true) END
                 """,
                 String.class,
-                identities.stream().map(PersonIdentity::providerId).toArray(Long[]::new),
                 identities.stream().map(PersonIdentity::subject).toArray(String[]::new),
                 identities.stream().map(PersonIdentity::teamId).toArray(String[]::new));
         if (scope == null) {

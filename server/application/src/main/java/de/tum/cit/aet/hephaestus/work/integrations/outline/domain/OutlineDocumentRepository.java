@@ -40,9 +40,9 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
 
     /** Stamp only the document versions that the same key actually listed. */
     @Query(value = """
-            UPDATE outline_document d
+            UPDATE outline.document d
             SET reader_registration=:#{#selection.registrationId()}, reader_generation=:#{#selection.generation()}, version=d.version+1
-            FROM (SELECT x.id FROM outline_document x
+            FROM (SELECT x.id FROM outline.document x
                   JOIN unnest(CAST(:ids AS bigint[]),CAST(:versions AS bigint[])) seen(id,v)
                     ON (x.id,x.version)=(seen.id,seen.v)
                   WHERE x.workspace_id=:workspaceId AND x.connection_id=:connectionId
@@ -76,7 +76,7 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
 
     /** Locks one collection's mirrored rows, in id order, and returns their ids. */
     @Query(value = """
-            SELECT id FROM outline_document
+            SELECT id FROM outline.document
             WHERE workspace_id = :workspaceId AND connection_id = :connectionId AND collection_id = :collectionId
             ORDER BY id
             FOR UPDATE
@@ -93,12 +93,12 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
      * behind this one.
      */
     @Query(value = """
-            UPDATE outline_document d
+            UPDATE outline.document d
             SET deleted_at = now(), outline_revision = NULL, published_at = NULL, reader_registration = NULL,
                 reader_generation = NULL, body_markdown = NULL, content_hash = NULL, created_by_subject = NULL,
                 created_by_name = NULL, updated_by_subject = NULL, updated_by_name = NULL,
                 collaborator_subjects = NULL, updated_at = now(), version = d.version + 1
-            FROM (SELECT id FROM outline_document
+            FROM (SELECT id FROM outline.document
                   WHERE workspace_id = :workspaceId AND connection_id = :connectionId
                     AND collection_id = :collectionId AND deleted_at IS NULL
                   ORDER BY id FOR UPDATE) live
@@ -113,7 +113,7 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
     String SELECTED = """
             AND d.connection_id=:#{#source.connectionId()}
             AND d.deleted_at IS NULL AND d.outline_revision IS NOT NULL AND d.published_at IS NOT NULL
-            AND EXISTS (SELECT 1 FROM outline_collection c
+            AND EXISTS (SELECT 1 FROM outline.collection c
                 WHERE c.workspace_id=d.workspace_id AND c.connection_id=d.connection_id
                   AND c.collection_id=d.collection_id AND c.state='ENABLED'
                   AND c.id=d.reader_registration AND c.proof_generation=d.reader_generation
@@ -125,8 +125,8 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
 
     /** Whether the published document is in a collection that the workspace selected. It asks for no reader. */
     @NativeQuery("""
-            SELECT EXISTS (SELECT 1 FROM outline_document d
-                JOIN outline_collection c ON c.workspace_id = d.workspace_id AND c.connection_id = d.connection_id
+            SELECT EXISTS (SELECT 1 FROM outline.document d
+                JOIN outline.collection c ON c.workspace_id = d.workspace_id AND c.connection_id = d.connection_id
                  AND c.collection_id = d.collection_id
                 WHERE d.workspace_id = :workspaceId AND d.connection_id = :connectionId AND d.document_id = :documentId
                   AND d.deleted_at IS NULL AND d.published_at IS NOT NULL AND c.state = 'ENABLED')
@@ -136,7 +136,7 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
             @Param("connectionId") long connectionId,
             @Param("documentId") String documentId);
 
-    @NativeQuery("SELECT d.id FROM outline_document d WHERE d.workspace_id=:workspaceId AND d.id IN (:ids) " + SELECTED)
+    @NativeQuery("SELECT d.id FROM outline.document d WHERE d.workspace_id=:workspaceId AND d.id IN (:ids) " + SELECTED)
     List<Long> readableIds(
             @Param("workspaceId") long workspaceId,
             @Param("source") Server source,
@@ -150,7 +150,7 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
                     d.outline_updated_at AS updated,d.archived_at AS archived,d.outline_revision AS revision,
                     d.published_at AS published,d.reader_registration AS registration,
                     d.reader_generation AS generation,place.name AS collection
-                FROM outline_document d JOIN outline_collection place
+                FROM outline.document d JOIN outline.collection place
                   ON place.workspace_id=d.workspace_id AND place.id=d.reader_registration
                 WHERE d.workspace_id=:workspaceId
             """ + SELECTED + """
@@ -203,14 +203,14 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
         String getCollection();
     }
 
-    @NativeQuery("SELECT d.* FROM outline_document d WHERE d.workspace_id=:workspaceId AND d.id=:id " + SELECTED)
+    @NativeQuery("SELECT d.* FROM outline.document d WHERE d.workspace_id=:workspaceId AND d.id=:id " + SELECTED)
     Optional<OutlineDocument> forReader(
             @Param("workspaceId") long workspaceId,
             @Param("source") Server source,
             @Param("reader") Reader reader,
             @Param("id") long id);
 
-    @NativeQuery("SELECT d.* FROM outline_document d WHERE d.workspace_id=:workspaceId " + SELECTED
+    @NativeQuery("SELECT d.* FROM outline.document d WHERE d.workspace_id=:workspaceId " + SELECTED
             + "ORDER BY d.outline_updated_at DESC NULLS LAST, d.id ASC")
     List<OutlineDocument> recentForReader(
             @Param("workspaceId") long workspaceId,
@@ -221,15 +221,15 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
     /** Locks the connection's mirrored rows, in id order, and returns their ids. */
     @Query(
             value =
-                    "SELECT id FROM outline_document WHERE workspace_id = :workspaceId AND connection_id=:connectionId ORDER BY id FOR UPDATE",
+                    "SELECT id FROM outline.document WHERE workspace_id = :workspaceId AND connection_id=:connectionId ORDER BY id FOR UPDATE",
             nativeQuery = true)
     List<Long> lockIdsOfConnection(long workspaceId, long connectionId);
 
-    @NativeQuery("SELECT id FROM outline_document WHERE workspace_id=:workspaceId AND connection_id=:connectionId")
+    @NativeQuery("SELECT id FROM outline.document WHERE workspace_id=:workspaceId AND connection_id=:connectionId")
     List<Long> idsOnConnection(long workspaceId, long connectionId);
 
     @NativeQuery(
-            "SELECT id FROM outline_document WHERE workspace_id=:workspaceId AND connection_id=:connectionId AND id=ANY(CAST(:ids AS bigint[]))")
+            "SELECT id FROM outline.document WHERE workspace_id=:workspaceId AND connection_id=:connectionId AND id=ANY(CAST(:ids AS bigint[]))")
     List<Long> idsOnConnection(long workspaceId, long connectionId, Long[] ids);
 
     /**
@@ -239,7 +239,7 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
     @Modifying(flushAutomatically = true)
     @Query(
             value =
-                    "DELETE FROM outline_document WHERE workspace_id = :workspaceId AND id = ANY(CAST(:ids AS bigint[]))",
+                    "DELETE FROM outline.document WHERE workspace_id = :workspaceId AND id = ANY(CAST(:ids AS bigint[]))",
             nativeQuery = true)
     int deleteByIds(@Param("workspaceId") long workspaceId, @Param("ids") Long[] ids);
 
@@ -275,13 +275,13 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
             @Param("workspaceId") long workspaceId, @Param("connectionId") long connectionId, @Param("id") long id);
 
     /** A bounded page of the workspace's mirrored documents: live rows first, most-recently-updated first within each group. */
-    @NativeQuery("SELECT d.* FROM outline_document d WHERE d.workspace_id = :workspaceId "
+    @NativeQuery("SELECT d.* FROM outline.document d WHERE d.workspace_id = :workspaceId "
             + PERSON_PROJECTION_GUARD
             + "ORDER BY d.deleted_at ASC NULLS FIRST, d.outline_updated_at DESC NULLS LAST, d.id ASC")
     List<OutlineDocument> findForProjection(
             @Param("workspaceId") long workspaceId, @Param("source") Server source, Pageable pageable);
 
-    @NativeQuery("SELECT d.* FROM outline_document d WHERE d.workspace_id=:workspaceId AND d.id=:documentId "
+    @NativeQuery("SELECT d.* FROM outline.document d WHERE d.workspace_id=:workspaceId AND d.id=:documentId "
             + PERSON_PROJECTION_GUARD)
     Optional<OutlineDocument> findByWorkspaceIdAndIdForProjection(
             @Param("workspaceId") long workspaceId,
@@ -329,7 +329,7 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
     String RANKED =
             "AND deleted_at IS NULL AND body_markdown IS NOT NULL AND to_tsvector('simple', coalesce(title, '') || ' ' || left(coalesce(body_markdown, ''), 900000)) @@ websearch_to_tsquery('simple', :query) ORDER BY ts_rank(to_tsvector('simple', coalesce(title, '') || ' ' || left(coalesce(body_markdown, ''), 900000)), websearch_to_tsquery('simple', :query)) DESC, outline_updated_at DESC NULLS LAST, id ASC LIMIT :limit";
 
-    @NativeQuery("SELECT d.* FROM outline_document d WHERE d.workspace_id = :workspaceId " + SELECTED + RANKED)
+    @NativeQuery("SELECT d.* FROM outline.document d WHERE d.workspace_id = :workspaceId " + SELECTED + RANKED)
     List<OutlineDocument> searchForReader(
             @Param("workspaceId") long workspaceId,
             @Param("source") Server source,
@@ -337,7 +337,7 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
             @Param("query") String query,
             @Param("limit") int limit);
 
-    @NativeQuery("SELECT d.* FROM outline_document d WHERE d.workspace_id = :workspaceId " + PERSON_PROJECTION_GUARD
+    @NativeQuery("SELECT d.* FROM outline.document d WHERE d.workspace_id = :workspaceId " + PERSON_PROJECTION_GUARD
             + RANKED)
     List<OutlineDocument> searchByRelevance(
             @Param("workspaceId") long workspaceId,
@@ -362,7 +362,7 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
      */
     @Query(
             value = "SELECT COALESCE(SUM(" + BODY_BYTES
-                    + "), 0) FROM outline_document WHERE workspace_id = :workspaceId",
+                    + "), 0) FROM outline.document WHERE workspace_id = :workspaceId",
             nativeQuery = true)
     long sumBodySizeByWorkspaceId(@Param("workspaceId") long workspaceId);
 
@@ -382,7 +382,7 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
     @Query(
             value =
                     "SELECT id, " + BODY_BYTES
-                            + " FROM outline_document WHERE workspace_id = :workspaceId AND body_markdown IS NOT NULL ORDER BY last_materialized_at ASC NULLS FIRST, id ASC LIMIT :limit",
+                            + " FROM outline.document WHERE workspace_id = :workspaceId AND body_markdown IS NOT NULL ORDER BY last_materialized_at ASC NULLS FIRST, id ASC LIMIT :limit",
             nativeQuery = true)
     List<Object[]> findEvictionCandidates(@Param("workspaceId") long workspaceId, @Param("limit") int limit);
 
@@ -401,9 +401,9 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
     @Modifying
     @Transactional
     @Query(value = """
-            UPDATE outline_document d
+            UPDATE outline.document d
             SET body_markdown = NULL, outline_comments = NULL, outline_revisions = NULL, body_evicted_at = now(), version = d.version + 1
-            FROM (SELECT id FROM outline_document
+            FROM (SELECT id FROM outline.document
                   WHERE workspace_id = :workspaceId AND id IN (:ids)
                   ORDER BY id FOR UPDATE) held
             WHERE d.workspace_id = :workspaceId AND d.id = held.id
@@ -433,7 +433,7 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
 
     /** The documents of one connection that this person created, edited or worked on. */
     @Query(value = """
-        SELECT d.id FROM outline_document d
+        SELECT d.id FROM outline.document d
         WHERE d.workspace_id=:workspaceId AND d.connection_id=:connectionId
           AND (:subject IN (d.created_by_subject,d.updated_by_subject) OR jsonb_exists(d.collaborator_subjects,:subject))
         """, nativeQuery = true)

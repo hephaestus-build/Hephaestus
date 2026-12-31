@@ -35,9 +35,9 @@ import tools.jackson.databind.node.ObjectNode;
     "slack_monitored_channel"
 })
 @ErasesColumns({
-    "slack_message.author_slack_user_id",
-    "slack_participant_consent.slack_user_id",
-    "slack_channel_member.slack_user_id"
+    "slack.message.author_slack_user_id",
+    "slack.participant_consent.slack_user_id",
+    "slack.channel_member.slack_user_id"
 })
 public class IntegrationSlackPersonDataCatalog implements PersonDataCatalog.MentorStores {
     private final NamedParameterJdbcTemplate jdbc;
@@ -58,7 +58,7 @@ public class IntegrationSlackPersonDataCatalog implements PersonDataCatalog.Ment
                         jdbc,
                         mapper,
                         "slack_message",
-                        "slack_message",
+                        "slack.message",
                         "t.author_account_id = :account OR EXISTS (SELECT 1 FROM jsonb_to_recordset(CAST(:identities"
                                 + " AS jsonb)) AS i(\"providerId\" bigint,subject text,\"teamId\" text) JOIN"
                                 + " identity_provider_view p ON p.id=i.\"providerId\" WHERE p.type='SLACK' AND"
@@ -90,7 +90,7 @@ public class IntegrationSlackPersonDataCatalog implements PersonDataCatalog.Ment
                         jdbc,
                         mapper,
                         "slack_channel_consent_event",
-                        "slack_channel_consent_event",
+                        "slack.channel_consent_event",
                         "t.actor_account_id = :account",
                         "id,workspace_id,slack_channel_id,from_state,to_state,actor_account_id,reason,created_at",
                         "id",
@@ -99,7 +99,7 @@ public class IntegrationSlackPersonDataCatalog implements PersonDataCatalog.Ment
                         jdbc,
                         mapper,
                         "slack_monitored_channel",
-                        "slack_monitored_channel",
+                        "slack.channel",
                         "FALSE",
                         "id,workspace_id,slack_team_id,slack_channel_id,channel_name,consent_state,consent_announced_at,created_at,last_history_synced_ts,history_synced_at,history_gap_ts,last_sync_error",
                         "id",
@@ -111,7 +111,7 @@ public class IntegrationSlackPersonDataCatalog implements PersonDataCatalog.Ment
                 jdbc,
                 mapper,
                 "slack_participant_consent",
-                "slack_participant_consent",
+                "slack.participant_consent",
                 SLACK_USER,
                 "workspace_id,slack_team_id,slack_user_id,ingestion_opted_out,decided_at",
                 "workspace_id,slack_team_id,slack_user_id",
@@ -141,7 +141,7 @@ public class IntegrationSlackPersonDataCatalog implements PersonDataCatalog.Ment
     private JdbcPersonDataStore channelMember() {
         String key = "workspace_id,connection_id,slack_team_id,slack_channel_id,slack_user_id";
         return new JdbcPersonDataStore(
-                jdbc, mapper, "slack_channel_member", "slack_channel_member", SLACK_USER, key, key, "") {
+                jdbc, mapper, "slack_channel_member", "slack.channel_member", SLACK_USER, key, key, "") {
             @Override
             public PersonDataSelection select(PersonScope person) {
                 return selectUsing(slackUserBinding(person));

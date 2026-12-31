@@ -212,8 +212,8 @@ enum TableScope {
                         "mentoring_plan_version",
                         "notice",
                         "oauth_state_nonce",
-                        "outline_collection",
-                        "outline_document",
+                        "outline.collection",
+                        "outline.document",
                         "person_evidence_copy",
                         "practice",
                         "practice_group",
@@ -249,12 +249,12 @@ enum TableScope {
                         "sighting",
                         "run_event",
                         "session",
-                        "slack_channel_consent_event",
-                        "slack_channel_member",
-                        "slack_message",
-                        "slack_monitored_channel",
-                        "slack_participant_consent",
-                        "slack_thread",
+                        "slack.channel_consent_event",
+                        "slack.channel_member",
+                        "slack.message",
+                        "slack.channel",
+                        "slack.participant_consent",
+                        "slack.thread",
                         "stopped_repository",
                         "sync_job",
                         "tool_action",
@@ -307,7 +307,7 @@ enum TableScope {
                         "own_note",
                         "personal_goal",
                         "product_feedback_consent",
-                        "slack_personal_context_grant");
+                        "slack.personal_context_grant");
             // A challenge for passkey sign-in starts before anyone is known. Each other challenge names its account.
             case INSTANCE_OR_PERSON -> Set.of("passkey_challenge");
             case INSTANCE_OR_WORKSPACE ->

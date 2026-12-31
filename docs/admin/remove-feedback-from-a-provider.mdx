@@ -252,7 +252,7 @@ It changes no data and returns no message text.
                        WHERE p.workspace_id = reply.workspace_id AND p.turn_id = reply.turn_id
                          AND p.kind = 'ANSWER' AND p.slack_ts IS NOT NULL)))
      AND reply.created_at >= (
-       SELECT min(e.created_at) FROM slack_channel_consent_event e
+       SELECT min(e.created_at) FROM slack.channel_consent_event e
        WHERE e.workspace_id = reply.workspace_id AND e.slack_channel_id = :'channel_id' AND e.to_state = 'ACTIVE')
      AND reply.created_at < (
        SELECT dateexecuted AT TIME ZONE 'Europe/Berlin' FROM databasechangelog WHERE id = '1797447118456-1')
@@ -261,7 +261,7 @@ It changes no data and returns no message text.
    ```
 
    An empty result does not prove that Slack has no copies.
-   If the result is empty, check for an `ACTIVE` event for this workspace and channel in `slack_channel_consent_event`.
+   If the result is empty, check for an `ACTIVE` event for this workspace and channel in `slack.channel_consent_event`.
    Check that `SELECT dateexecuted FROM databasechangelog WHERE id = '1797447118456-1'` returns one row.
    Without either date, the query returns no rows.
 3. If the locator contains `?after=`, search the DM it names and its threads after the question timestamp.

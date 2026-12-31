@@ -222,7 +222,7 @@ erDiagram
     Item["Item · Work"]
     Review["Review · Reviews"]
     ReviewJob["ReviewJob · Reviews"]
-    SlackMonitoredChannel["SlackMonitoredChannel · Mentoring"]
+    SlackChannel["SlackChannel · Mentoring"]
     Workspace["Workspace · Workspaces"]
 
     %% Relationships
@@ -248,7 +248,7 @@ erDiagram
     PersonEvidenceCopy ||--o{ ReviewAttemptInput : reviewed
     ReviewJob ||--o{ ReviewAttemptInput : reviewed
     Workspace ||--o{ ReviewAttemptInput : reviewed
-    SlackMonitoredChannel ||--o{ SlackChannelMember : belongs_to
+    SlackChannel ||--o{ SlackChannelMember : belongs_to
 
     %% Many-to-Many relationships
     CapturedWork }o--o{ MentorBoardOwner : references
@@ -269,5 +269,5 @@ erDiagram
     class Item referenceEntity
     class Review referenceEntity
     class ReviewJob referenceEntity
-    class SlackMonitoredChannel referenceEntity
+    class SlackChannel referenceEntity
     class Workspace referenceEntity

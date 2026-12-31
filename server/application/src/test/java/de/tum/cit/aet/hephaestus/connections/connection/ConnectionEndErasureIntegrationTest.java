@@ -126,7 +126,7 @@ class ConnectionEndErasureIntegrationTest extends BaseIntegrationTest {
         return data.onOtherWork(
                 scenario,
                 scenario.item().getKind(),
-                Objects.requireNonNull(scenario.item().getSourceId()),
+                Objects.requireNonNull(scenario.item().getSourceId()) + 1,
                 source.getId());
     }
 

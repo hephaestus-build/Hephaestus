@@ -164,8 +164,10 @@ BEGIN
     WHERE s.id = ANY (shown) AND i.id = s.id AND (i.title, i.reference, i.url, i.status, i.checks, i.opened_at, i.ended_at, i.last_event_at)
         IS DISTINCT FROM (f.title, f.reference::varchar, f.url::text, f.status, f.checks, f.opened_at, f.ended_at, f.last_event_at);
 
+    -- OFFSET 0 keeps PostgreSQL from turning this into a join that reads the people of all work at each commit.
     WITH people AS (
-        SELECT i.id AS item_id, i.workspace_id, who.user_id, who.role, who.since FROM public.item i JOIN public.item_people who ON who.source_id = i.source_id
+        SELECT i.id AS item_id, i.workspace_id, who.user_id, who.role, who.since FROM public.item i
+            CROSS JOIN LATERAL (SELECT * FROM public.item_people n WHERE n.source_id = i.source_id OFFSET 0) who
         WHERE i.id = ANY (shown)
     ), gone AS (
         DELETE FROM public.item_person p WHERE p.item_id = ANY (shown) AND NOT EXISTS (SELECT FROM people n
@@ -241,10 +243,13 @@ BEGIN
     IF NOT EXISTS (SELECT FROM public.item_stale s WHERE (s.xact, s.root, s.source_id) = (NEW.xact, NEW.root, NEW.source_id)) THEN RETURN NULL; END IF;
     WITH noted AS (DELETE FROM public.item_stale s WHERE s.xact = NEW.xact RETURNING s.root, s.source_id)
     SELECT array_agg(source_id) FILTER (WHERE root), array_agg(source_id) FILTER (WHERE NOT root) INTO roots, works FROM noted;
-    PERFORM public.item_refresh(ARRAY(SELECT i.id FROM public.item i WHERE i.removed_at IS NULL
-        AND ((i.kind = 'scm.repository' AND i.source_id = ANY (roots)) OR (i.kind IN ('scm.issue', 'scm.pull_request') AND i.source_id = ANY (works))
-            -- A repository that is stored again is listed again, and with it the work under it that did not change meanwhile.
-            OR i.parent_id IN (SELECT r.id FROM public.item r WHERE r.kind = 'scm.repository' AND r.source_id = ANY (roots) AND r.removed_at IS NULL AND NOT r.listed))));
+    -- Three reads that each use an index. One condition with OR reads the whole table at each commit.
+    PERFORM public.item_refresh(ARRAY(
+        SELECT i.id FROM public.item i WHERE i.kind = 'scm.repository' AND i.source_id = ANY (roots) AND i.removed_at IS NULL
+        UNION ALL SELECT i.id FROM public.item i WHERE i.kind IN ('scm.issue', 'scm.pull_request') AND i.source_id = ANY (works) AND i.removed_at IS NULL
+        -- A repository that is stored again is listed again, and with it the work under it that did not change meanwhile.
+        UNION SELECT c.id FROM public.item r JOIN public.item c ON c.workspace_id = r.workspace_id AND c.parent_id = r.id AND c.removed_at IS NULL
+        WHERE r.kind = 'scm.repository' AND r.source_id = ANY (roots) AND r.removed_at IS NULL AND NOT r.listed));
     RETURN NULL;
 END $$;
 CREATE CONSTRAINT TRIGGER item_watch_stale AFTER INSERT ON public.item_stale DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.item_refresh_stale();

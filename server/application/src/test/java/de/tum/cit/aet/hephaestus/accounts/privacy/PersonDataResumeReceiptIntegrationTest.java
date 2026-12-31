@@ -213,7 +213,7 @@ class PersonDataResumeReceiptIntegrationTest extends BaseIntegrationTest {
         assertThat(requests.findById(id).orElseThrow().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
         assertThat(receipt(id, "slack_thread")).isEqualTo(3);
         assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM slack_thread WHERE workspace_id=? AND ?=ANY(participant_account_ids)",
+                        "SELECT count(*) FROM slack.thread WHERE workspace_id=? AND ?=ANY(participant_account_ids)",
                         Long.class,
                         workspaceId,
                         personId))
@@ -451,7 +451,7 @@ class PersonDataResumeReceiptIntegrationTest extends BaseIntegrationTest {
 
     private void thread(String ts) {
         jdbc.update(
-                "INSERT INTO slack_thread (workspace_id, slack_channel_id, slack_thread_ts, first_ts, last_ts,"
+                "INSERT INTO slack.thread (workspace_id, slack_channel_id, slack_thread_ts, first_ts, last_ts,"
                         + " message_count, participant_account_ids) VALUES (?, 'C1', ?, ?, ?, 0, ARRAY[?]::bigint[])",
                 workspaceId,
                 ts,

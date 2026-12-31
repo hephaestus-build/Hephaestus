@@ -330,13 +330,13 @@ class OutlineWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .isEmpty();
         // A list of readers that is too old proves nothing, so the missing documents are a gap and not a zero.
         jdbc.update(
-                "UPDATE outline_collection SET readers_synced_at=readers_synced_at-interval '9 hours' WHERE id=?",
+                "UPDATE outline.collection SET readers_synced_at=readers_synced_at-interval '9 hours' WHERE id=?",
                 place.getId());
         var stale = reader.activity(space, mine, range.from(), range.to());
         assertThat(stale.events()).isEmpty();
         assertThat(stale.incomplete()).hasSize(1);
         jdbc.update(
-                "UPDATE outline_collection SET readers_synced_at=readers_synced_at+interval '9 hours' WHERE id=?",
+                "UPDATE outline.collection SET readers_synced_at=readers_synced_at+interval '9 hours' WHERE id=?",
                 place.getId());
         assertThat(reader.forMember(space, theirs)).isEmpty();
         var visible = visible(item, mine);
@@ -381,14 +381,14 @@ class OutlineWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(reader.document(item, mine, visible, "3").orElseThrow().comments())
                 .isEmpty();
         jdbc.update("""
-            UPDATE outline_document SET outline_revisions=outline_revisions #- ARRAY['entries',?,'createdAt'],version=version+1
+            UPDATE outline.document SET outline_revisions=outline_revisions #- ARRAY['entries',?,'createdAt'],version=version+1
             WHERE workspace_id=? AND id=?
             """, from.toString(), space, item.sourceId());
         assertThat(reader.document(item, mine, visible, "3").orElseThrow().history())
                 .extracting(SourceOccurrenceDTO::kind)
                 .containsExactly("PUBLISHED");
         jdbc.update(
-                "UPDATE outline_document SET outline_revision=4,version=version+1 WHERE workspace_id=? AND id=?",
+                "UPDATE outline.document SET outline_revision=4,version=version+1 WHERE workspace_id=? AND id=?",
                 space,
                 child.sourceId());
         assertThat(reader.activity(all))
@@ -419,7 +419,7 @@ class OutlineWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 publish(connection, place, "child", "export", now, revisions).itemId();
         long still = publish(connection, place, "still", null, now, List.of()).itemId();
         jdbc.update(
-                "UPDATE outline_document SET outline_updated_at = ? WHERE document_id = 'still'",
+                "UPDATE outline.document SET outline_updated_at = ? WHERE document_id = 'still'",
                 Timestamp.from(now.minusSeconds(172800)));
         String key = text(place.getId());
 
@@ -555,7 +555,7 @@ class OutlineWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         var read = Timestamp.from(collections.databaseNow());
         jdbc.update(
-                "UPDATE outline_collection SET name='Handbook',archived_at=?,documents_synced_at=?,sync_status='COMPLETE'"
+                "UPDATE outline.collection SET name='Handbook',archived_at=?,documents_synced_at=?,sync_status='COMPLETE'"
                         + " WHERE workspace_id=? AND id=?",
                 read,
                 read,
@@ -598,14 +598,14 @@ class OutlineWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         // A deleted collection loses the proof of its readers with its state.
         jdbc.update(
-                "UPDATE outline_collection SET state='DELETED',visibility_class='UNPROVEN',proof_state='PENDING',"
+                "UPDATE outline.collection SET state='DELETED',visibility_class='UNPROVEN',proof_state='PENDING',"
                         + "proof_reason='AWAITING_READERS' WHERE workspace_id=? AND id=?",
                 workspace.getId(),
                 collection.getId());
         read("/collections", true).expectBody().jsonPath("$").isEmpty();
         read("/documents?collection=" + collection.getId(), true).expectStatus().isNotFound();
         jdbc.update(
-                "UPDATE outline_collection SET state='ENABLED',visibility_class='PROVIDER_TEAM',proof_state='PROVEN',"
+                "UPDATE outline.collection SET state='ENABLED',visibility_class='PROVIDER_TEAM',proof_state='PROVEN',"
                         + "proof_reason='OPEN_TO_TEAM' WHERE workspace_id=? AND id=?",
                 workspace.getId(),
                 collection.getId());
@@ -617,7 +617,7 @@ class OutlineWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     private void editedBy(Workspace workspace, String subject) {
         jdbc.update(
-                "UPDATE outline_document SET updated_by_subject=?,version=version+1 WHERE workspace_id=?",
+                "UPDATE outline.document SET updated_by_subject=?,version=version+1 WHERE workspace_id=?",
                 subject,
                 workspace.getId());
     }

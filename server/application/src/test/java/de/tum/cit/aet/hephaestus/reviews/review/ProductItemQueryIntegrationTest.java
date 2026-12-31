@@ -77,14 +77,13 @@ class ProductItemQueryIntegrationTest extends BaseIntegrationTest {
         assertThat(before.value()).contains(target);
         for (var kind : List.of(ScmItemEvents.PULL_REQUEST, ThreadEvents.THREAD, DocumentEvents.DOCUMENT)) {
             for (int n = 0; n < 12; n++) {
-                index.upsert(new ItemRegistration(
-                        target.workspaceId(), kind, ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE), null));
+                data.onOtherWork(scenario, kind, ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
             }
         }
         var after = reads.measure(() -> items.atUrl(target.workspaceId(), url));
         assertThat(after.value()).contains(target);
         assertThat(after.cost()).isEqualTo(before.cost());
-        assertThat(after.sql()).noneMatch(sql -> sql.contains("slack_thread") || sql.contains("outline_document"));
+        assertThat(after.sql()).noneMatch(sql -> sql.contains("slack.thread") || sql.contains("outline.document"));
         assertThat(items.atUrl(target.workspaceId(), "https://github.com/unknown/project/pull/5"))
                 .isEmpty();
         assertThat(items.atUrl(data.scenario().workspace().getId(), url)).isEmpty();
@@ -171,11 +170,12 @@ class ProductItemQueryIntegrationTest extends BaseIntegrationTest {
         var purpose = SourceUsePurpose.CONVERSATIONAL_MENTORING;
         assertThat(sourceAccess.permits(target, purpose)).isTrue();
 
-        long foreignWorkspace = data.scenario().workspace().getId();
-        var foreignRepository = index.upsert(new ItemRegistration(
-                foreignWorkspace, ScmItemEvents.REPOSITORY, Objects.requireNonNull(repository.sourceId()), null));
-        var foreign = index.upsert(
-                new ItemRegistration(foreignWorkspace, ScmItemEvents.PULL_REQUEST, source, foreignRepository.itemId()));
+        var elsewhere = data.scenario();
+        var foreignRepository = data.onOtherWork(
+                        elsewhere, ScmItemEvents.REPOSITORY, Objects.requireNonNull(repository.sourceId()))
+                .item();
+        var foreign = index.upsert(new ItemRegistration(
+                elsewhere.workspace().getId(), ScmItemEvents.PULL_REQUEST, source, foreignRepository.getId()));
         assertThat(sourceAccess.permits(foreign, purpose)).isFalse();
         var forged = index.upsert(
                 new ItemRegistration(target.workspaceId(), ScmItemEvents.ISSUE, source, repository.itemId()));

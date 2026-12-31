@@ -175,14 +175,16 @@ class SlackDiscussion implements ThreadDiscussion {
                 ? SlackTs.ofInstant(
                         clock.instant().truncatedTo(ChronoUnit.MICROS).plus(1, ChronoUnit.MICROS))
                 : before;
-        var newest = rows.messages(workspaceId, connection, team.teamId(), channel, root, root, end, PART + 1);
+        var newest = rows.messages(
+                workspaceId, connection, team.teamId(), new SlackThreadRows.Part(channel, root, end, PART + 1));
         var chosen = new ArrayList<>(newest.subList(0, Math.min(PART, newest.size())));
         if (chosen.isEmpty()) return Optional.empty();
         String earlier = newest.size() > PART ? chosen.getLast().getStamp() : null;
         if (earlier != null && before == null) {
             String next = SlackTs.ofInstant(
                     Objects.requireNonNull(SlackTs.toInstant(root)).plus(1, ChronoUnit.MICROS));
-            chosen.addAll(rows.messages(workspaceId, connection, team.teamId(), channel, root, root, next, 1));
+            chosen.addAll(rows.messages(
+                    workspaceId, connection, team.teamId(), new SlackThreadRows.Part(channel, root, next, 1)));
         }
         var details = new HashMap<String, SlackMessageDetails>();
         var messages = new ArrayList<Message>();
