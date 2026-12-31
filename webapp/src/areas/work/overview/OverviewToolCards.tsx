@@ -142,6 +142,7 @@ function ToolCard({ provider, measures, waiting, span, listLink, chartLink }: To
 					span={span}
 					name={first.label}
 					fill="var(--color-chart-3)"
+					gapsNote="over"
 				/>
 			</div>
 		</StatTile>

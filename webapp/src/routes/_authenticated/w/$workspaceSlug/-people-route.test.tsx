@@ -5,7 +5,7 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 import { exampleReference } from "@/stories/integrations/test-data";
 
 import { listGitHubTeamsQueryKey, listToolsQueryKey } from "@/api/@tanstack/react-query.gen";
-import type { CursorPageDtoPerson, GitHubTeam, Tool } from "@/api/types.gen";
+import type { CursorPageDtoPerson, GitHubTeam, Tool, WorkspaceGitLabGroup } from "@/api/types.gen";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
 import { QUERY_STALE_TIME_MS } from "@/runtime/tanstack-query/query-defaults";
@@ -250,6 +250,24 @@ describe("the people page", () => {
 		expect(screen.queryByText(FAILED)).toBeNull();
 	});
 
+	it("asks an admin's list without hidden people too", async () => {
+		member();
+		const hidden: (string | null)[] = [];
+		server.use(
+			http.get("*/workspaces/:workspaceSlug/members/me", () =>
+				HttpResponse.json(ownMembership("ADMIN")),
+			),
+			http.get("*/workspaces/:workspaceSlug/people", ({ request }) => {
+				hidden.push(new URL(request.url).searchParams.get("hidden"));
+				return HttpResponse.json(directory("Jane Doe"));
+			}),
+		);
+		renderRouteAtWithRouter("/w/acme/people");
+
+		await screen.findByRole("link", { name: /^Jane Doe/u }, ROUTE_RENDER_WAIT);
+		expect(hidden).toStrictEqual(["false"]);
+	});
+
 	it("shows neither the last workspace's people nor none when the next workspace's read fails", async () => {
 		const user = userEvent.setup();
 		member();
@@ -350,6 +368,25 @@ it("keeps the name and the team while following the server cursor", async () => 
 	]);
 	// The members of the team are the list: the page does not read everybody beside them.
 	expect(everybody).not.toHaveBeenCalled();
+});
+
+it("keeps the team in the address as the reader wrote it when the page writes the address", async () => {
+	member();
+	github();
+	const user = userEvent.setup();
+	server.use(
+		http.get("*/workspaces/acme/work/github/teams/42/members", () =>
+			HttpResponse.json({ content: [] }),
+		),
+	);
+	const { router } = renderRouteAtWithRouter("/w/acme/people?tool=GITHUB&team=42");
+	await user.type(await screen.findByLabelText("Search people", undefined, ROUTE_RENDER_WAIT), "J");
+
+	await waitFor(() =>
+		expect(new URLSearchParams(router.state.location.searchStr).get("q")).toBe("J"),
+	);
+	// Text in the address would be in quotes: `team="42"`.
+	expect(new URLSearchParams(router.state.location.searchStr).get("team")).toBe("42");
 });
 
 it("keeps the directory during a tools outage and hides it when the retry is refused", async () => {
@@ -476,5 +513,59 @@ describe("a team in workspace activity", () => {
 		await panel.findByText("No people");
 		expect(panel.queryByText("Shown in workspace activity")).toBeNull();
 		expect(panel.queryByRole("button", { name: /workspace activity/u })).toBeNull();
+	});
+});
+
+describe("a GitLab group", () => {
+	it("lists its members from its own address and lets an admin hide it there", async () => {
+		const user = userEvent.setup();
+		member();
+		let hidden = false;
+		const writes: unknown[] = [];
+		const everybody = vi.fn(() => HttpResponse.json({ content: [] }));
+		const [jane] = directory("Jane Doe").content;
+		const acme = "*/workspaces/acme";
+		server.use(
+			http.get("*/workspaces/:workspaceSlug/members/me", () =>
+				HttpResponse.json(ownMembership("ADMIN")),
+			),
+			http.get(acme, () => HttpResponse.json(workspaceListItem("acme"))),
+			http.get(`${acme}/tools`, () =>
+				HttpResponse.json([{ ...GITHUB, key: "GITLAB", name: "GitLab" }]),
+			),
+			http.get(`${acme}/work/gitlab/groups`, () =>
+				HttpResponse.json([
+					{
+						id: "subgroup-12",
+						name: "Compute",
+						path: "lab/compute",
+						server: "gitlab.com",
+						membersVisible: true,
+						hidden,
+					} satisfies WorkspaceGitLabGroup,
+				]),
+			),
+			http.get(`${acme}/work/gitlab/projects`, () => HttpResponse.json([])),
+			http.get(`${acme}/work/gitlab/memberships`, () => HttpResponse.json([])),
+			http.get(`${acme}/people`, everybody),
+			http.get(`${acme}/work/gitlab/groups/subgroup-12/members`, () =>
+				HttpResponse.json({ content: [{ person: jane, memberships: [] }] }),
+			),
+			http.patch(`${acme}/work/gitlab/groups/subgroup-12`, async ({ request }) => {
+				writes.push(await request.json());
+				hidden = true;
+				return new HttpResponse(null, { status: 204 });
+			}),
+		);
+		renderRouteAtWithRouter(
+			"/w/acme/people?tool=GITLAB&group=subgroup-12&detail=place:gitlab.group.subgroup-12",
+		);
+		const panel = within(await screen.findByRole("dialog", { name: "Compute" }, ROUTE_RENDER_WAIT));
+		await panel.findByRole("link", { name: /^Jane Doe/u });
+		await user.click(panel.getByRole("button", { name: "Hide Compute from workspace activity" }));
+		await panel.findByRole("button", { name: "Show Compute in workspace activity" });
+		expect(writes).toStrictEqual([{ hidden: true }]);
+		// The members of the group are the list: the page does not read everybody beside them.
+		expect(everybody).not.toHaveBeenCalled();
 	});
 });

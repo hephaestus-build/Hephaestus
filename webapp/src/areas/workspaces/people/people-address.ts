@@ -5,8 +5,12 @@ import { structureKey } from "@/integrations/places/people";
 
 export const peopleKinds = ["person", "place"] as const;
 
-// The router reads `team=42` as a number, and a tool's id is text.
-const structureId = z.coerce.string().min(1).max(512).optional().catch(undefined);
+// The router reads `team=42` as a number and writes text that reads as a number in quotes.
+// So the address keeps the number, and `chosenIn` makes it the text that a tool's id is.
+const structureId = z
+	.union([z.string().min(1).max(512), z.number()])
+	.optional()
+	.catch(undefined);
 export const peopleSearch = detailStackSchema(peopleKinds).extend({
 	tool: z.string().min(1).max(32).optional().catch(undefined),
 	organization: structureId,
@@ -23,14 +27,17 @@ const FILTERS = [
 	{ tool: "GITLAB", noun: "group" },
 ] as const;
 
+/** The part of the address that names one organization, team or group of a tool. */
+export type StructureSearch = Pick<PeopleSearch, "tool" | (typeof FILTERS)[number]["noun"]>;
+
 /** The organization, team or group that the address names, as its key in the page. */
-export function chosenIn(search: Pick<PeopleSearch, "tool" | (typeof FILTERS)[number]["noun"]>) {
+export function chosenIn(search: StructureSearch) {
 	const filter = FILTERS.find(
 		({ tool, noun }) => search.tool === tool && search[noun] !== undefined,
 	);
 	const id = filter && search[filter.noun];
 	return filter && id !== undefined
-		? structureKey(filter.tool.toLowerCase(), filter.noun, id)
+		? structureKey(filter.tool.toLowerCase(), filter.noun, String(id))
 		: undefined;
 }
 
@@ -40,7 +47,7 @@ export function searchFor(key?: string) {
 		const prefix = structureKey(tool.toLowerCase(), noun, "");
 		if (key?.startsWith(prefix) === true) {
 			const id = key.slice(prefix.length);
-			// Text that reads as a number would be written in quotes: `team="42"`.
+			// The number that the router would read from `team=42`, or it writes `team="42"`.
 			return { tool, [noun]: String(Number(id)) === id ? Number(id) : id };
 		}
 	}
