@@ -356,7 +356,7 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
     @Query(value = """
                     WITH imports AS (
                         SELECT m.id AS monitor_id, m.connection_id, r.id, r.provider_id, r.name_with_owner AS key,
-                            o.id AS organization_id, count(*) OVER (PARTITION BY r.name_with_owner) AS path_count
+                            o.id AS organization_id
                         FROM repository_to_monitor m
                         JOIN repository r ON r.name_with_owner = m.name_with_owner
                         LEFT JOIN workspace_organization link ON link.workspace_id = m.workspace_id AND link.connection_id = m.connection_id
@@ -456,8 +456,6 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
 
         @Nullable
         Long getOrganizationId();
-
-        long getPathCount();
     }
 
     interface TeamRow {

@@ -3,7 +3,7 @@ import { expect, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import type { ConnectionDetail, ConnectionProgress } from "@/api/types.gen";
-import { setupSource } from "@/areas/connections/lib/settings";
+import { toolSource } from "@/integrations/tools";
 import { exampleReference } from "@/stories/integrations/test-data";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { daysAfter, daysBefore, minutesBefore } from "@/stories/story-clock";
@@ -48,7 +48,7 @@ function row(
 			kind,
 			family: "SCM",
 			reference: exampleReference({ provider: kind, kind: "tool", id: String(id), title }),
-			displayName: setupSource(kind).name,
+			displayName: toolSource(kind).name,
 			state: "ACTIVE",
 			nextAction: "SYNC",
 			managedAtProvider: kind === "GITHUB",
@@ -72,7 +72,7 @@ function tool(
 	connections: WorkspaceConnectionRow[],
 	offered = true,
 ): WorkspaceConnectionTool {
-	const { name, mark } = setupSource(kind);
+	const { name, mark } = toolSource(kind);
 	return {
 		kind,
 		name,

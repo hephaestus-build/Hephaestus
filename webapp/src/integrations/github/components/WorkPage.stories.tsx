@@ -4,7 +4,14 @@ import { isAvailableReference } from "@/lib/item-reference";
 import { itemPageReview } from "@/stories/integrations/item-page-parts";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { minutesBefore } from "@/stories/story-clock";
-import { issueDetail as issue, partialDetail, pullRequestDetail as detail } from "./work-examples";
+import {
+	issueDetail as issue,
+	mergeCommit,
+	mergedBy,
+	milestone,
+	partialDetail,
+	pullRequestDetail as detail,
+} from "./work-examples";
 import { WorkPage, WorkPart, type WorkPageProps } from "./WorkPage";
 
 const { reference } = detail.work;
@@ -60,7 +67,7 @@ export const PullRequest = meta.story({
 		await expect(canvas.getByText("atlas/web")).toAppearBefore(title);
 		await expect(title).toAppearBefore(canvas.getByText("Open"));
 		await expect(canvas.getByText("Open").parentElement?.parentElement).toHaveTextContent(
-			/Open.*ari-r.* wants to merge into main from fix\/save-last-stop/u,
+			/Open.*ari-r.* wants to merge 2 commits into main from fix\/save-last-stop/u,
 		);
 		const views = within(canvas.getByRole("tablist", { name: "Pull request views" }));
 		await expect(views.getByRole("tab", { name: /^Conversation/u })).toHaveAttribute(
@@ -81,9 +88,19 @@ export const PullRequest = meta.story({
 		await expect(canvas.getByText("Changes approved")).toAppearBefore(
 			canvas.getByRole("heading", { name: "Reviewers", level: 2 }),
 		);
-		await expect(canvas.getByRole("heading", { name: "Labels" })).toBeVisible();
+		await expect(canvas.getByText("No conflicts with base branch")).toBeVisible();
+		const goal = canvas.getByRole("heading", { name: "Milestone" });
+		await expect(canvas.getByRole("heading", { name: "Assignees" })).toAppearBefore(
+			canvas.getByRole("heading", { name: "Labels" }),
+		);
+		await expect(goal.parentElement).toHaveTextContent(/Route editor 2.*Due by 12 March 2027$/u);
 		await expect(canvas.getByRole("img", { name: "ari-r, casey" })).toBeVisible();
 		await expect(canvas.getByText("Closes #41")).toBeVisible();
+
+		await userEvent.click(views.getByRole("tab", { name: "Commits 2" }));
+		await expect(canvas.getByRole("list", { name: "Commits" })).toHaveTextContent(
+			/Test the last stop.*ari-r.*authored.*31c0de9.*Save every stop of the route.*3 hours ago.*d8be241/u,
+		);
 
 		await userEvent.click(views.getByRole("tab", { name: "Checks 2" }));
 		await expect(canvas.getByRole("link", { name: /Route tests/u })).toBeVisible();
@@ -182,13 +199,67 @@ export const Draft = meta.story({
 	},
 });
 
+const merged = {
+	...detail,
+	work: { ...detail.work, state: "MERGED" },
+} satisfies WorkPageProps["detail"];
+
 export const Merged = meta.story({
-	args: { reference: { ...reference, state: { code: "MERGED", name: "Merged" } } },
+	args: {
+		detail: {
+			...merged,
+			merge: {
+				mergedAt: mergeCommit.authoredAt,
+				mergedBy,
+				mergeCommitSha: mergeCommit.sha,
+				mergeCommitUrl: mergeCommit.url,
+			},
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Merged").parentElement?.parentElement).toHaveTextContent(
+			/casey.* merged 2 commits into main from fix\/save-last-stop.*1 hour ago/u,
+		);
+		await expect(
+			canvas.getByRole("button", { name: "Copy merge commit hash" }).parentElement,
+		).toHaveTextContent(/Merge commit.*7c31f0a/u);
+		await expect(canvas.queryByText("Changes approved")).toBeNull();
+		await expect(canvas.queryByText("No conflicts with base branch")).toBeNull();
+	},
+});
+
+/** The tool did not report who merged. The author keeps the sentence. */
+export const MergedByNobodyNamed = meta.story({
+	args: { detail: { ...merged, merge: undefined } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Merged").parentElement?.parentElement).toHaveTextContent(
 			/ari-r.* opened this pull request, which was merged into main from/u,
 		);
+		await expect(canvas.queryByRole("button", { name: "Copy merge commit hash" })).toBeNull();
+	},
+});
+
+/** The tool reported when the pull request was closed, but not who closed it. */
+export const ClosedByNobodyNamed = meta.story({
+	args: {
+		detail: {
+			...detail,
+			work: { ...detail.work, state: "CLOSED" },
+			closedAt: minutesBefore(20),
+			merge: {},
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText(/wanted to merge 2 commits/u)).toBeVisible();
+		await expect(canvas.getByText(/20 minutes ago/u).parentElement).toHaveTextContent(/^Closed/u);
 		await expect(canvas.queryByText("Changes approved")).toBeNull();
+	},
+});
+
+export const Conflicts = meta.story({
+	args: { detail: { ...detail, merge: { mergeable: false, mergeStateStatus: "DIRTY" } } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("This branch has conflicts that must be resolved")).toBeVisible();
 	},
 });
 
@@ -213,6 +284,8 @@ export const PartialData = meta.story({
 		await expect(canvas.queryByRole("heading", { name: "Reviewers" })).toBeNull();
 		await expect(canvas.queryByRole("heading", { name: "Labels" })).toBeNull();
 		await expect(canvas.getByRole("tab", { name: "Checks" })).toBeVisible();
+		await userEvent.click(canvas.getByRole("tab", { name: "Commits" }));
+		await expect(canvas.getByText("Only some commits are available.")).toBeVisible();
 		await userEvent.click(canvas.getByRole("tab", { name: "Files changed 3" }));
 		await expect(canvas.getByText("Only some changes are available.")).toBeVisible();
 	},
@@ -229,12 +302,44 @@ export const IssuePage = meta.story({
 	},
 });
 
+export const ClosedIssue = meta.story({
+	args: {
+		detail: {
+			...issue,
+			work: { ...issue.work, state: "CLOSED" },
+			closedAt: minutesBefore(20),
+			closedBy: mergedBy,
+			milestone: { ...milestone, state: "CLOSED" },
+		},
+		reference: issue.work.reference,
+		links: undefined,
+		history: undefined,
+	},
+	play: async ({ canvas }) => {
+		await expect(
+			within(canvas.getByRole("banner")).getByText("Closed", { exact: true }),
+		).toBeVisible();
+		await expect(canvas.getByText(/opened this issue/u)).toBeVisible();
+		await expect(canvas.getByText(/closed this/u)).toHaveTextContent(
+			/casey.*closed this.*20 minutes ago/u,
+		);
+		await expect(
+			canvas.getByRole("heading", { name: "Milestone" }).parentElement,
+		).toHaveTextContent(/Route editor 2.*Closed$/u);
+	},
+});
+
 export const Phone = meta.story({
 	globals: { viewport: { value: "reflow" } },
-	play: async ({ canvas }) => {
+	play: async ({ canvas, userEvent }) => {
 		const target = canvas.getByText("main");
 		const source = canvas.getByText("fix/save-last-stop");
 		await expect(source.getBoundingClientRect().top).toBe(target.getBoundingClientRect().top);
+		await expectNoPageOverflow();
+		await userEvent.click(canvas.getByRole("tab", { name: "Commits 2" }));
+		const hash = canvas.getByText("31c0de9").getBoundingClientRect();
+		const copy = canvas.getByRole("button", { name: "Copy commit hash 31c0de9" });
+		await expect(copy.getBoundingClientRect().top).toBeLessThan(hash.bottom);
 		await expectNoPageOverflow();
 	},
 });

@@ -6,7 +6,6 @@ import type { WorkSearch } from "@/areas/work/activity/activity-search";
 import { useImportRefresh } from "@/areas/work/hooks/use-import-refresh";
 import { toolKey } from "@/areas/work/work-address";
 import { toolFilters, toolSearch } from "@/areas/work/work-pages";
-import { WorkFilters } from "@/areas/work/WorkFilters";
 import { WorkPage, type WorkPageProps } from "@/areas/work/WorkPage";
 import type { WorkFilter } from "@/integrations/define-integration";
 import { useSearchState } from "@/lib/search-params";
@@ -69,24 +68,7 @@ export function useWorkFrame({
 			onPeriodChange={(period) => change(periodSearch(period))}
 			{...parts}
 			filters={
-				<WorkFilters
-					tools={tools}
-					search={search}
-					onChange={change}
-					person={
-						everyone &&
-						namesPeople && (
-							<WorkPersonFilter
-								workspaceSlug={workspaceSlug}
-								selected={search.person ?? NOBODY}
-								onChange={(person) =>
-									// A role is that of a person, so it leaves with the last one.
-									change({ person, role: person === undefined ? undefined : search.role })
-								}
-							/>
-						)
-					}
-				>
+				<>
 					{filters}
 					{toolFilters(search).map((filter) => {
 						const Filter = TOOL_FILTERS[filter];
@@ -99,7 +81,17 @@ export function useWorkFrame({
 							/>
 						);
 					})}
-				</WorkFilters>
+					{everyone && namesPeople && (
+						<WorkPersonFilter
+							workspaceSlug={workspaceSlug}
+							selected={search.person ?? NOBODY}
+							onChange={(person) =>
+								// A role is that of a person, so it leaves with the last one.
+								change({ person, role: person === undefined ? undefined : search.role })
+							}
+						/>
+					)}
+				</>
 			}
 		/>
 	);

@@ -233,9 +233,6 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
             Map.entry(
                     W + "/mentoring-plans/{planId}",
                     "A published Mentoring Plan and the reader's own dates; no review content."),
-            Map.entry(
-                    W + "/slack/channels/{slackChannelId}/consent-events",
-                    "A Slack channel's consent events; no review content."),
             Map.entry(W + "/connections/{connectionId}/channels", "Channel names and states; no review content."),
             Map.entry(W + "/connections/{connectionId}/channels/available", "Channel names; no review content."),
             Map.entry(
@@ -342,9 +339,6 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
             Map.entry(W + "/work/activity/summary", "Daily event counts by source and action."),
             Map.entry(W + "/activity/me/by-source", "Personal activity and open work by source."),
             Map.entry(W + "/activity/by-source", "Contributors and their activity counts by source."),
-            Map.entry(W + "/activity/facets", "ActivityFacetsDTO: repository and team names."),
-            Map.entry(W + "/activity/me", "ActivityPersonDetailDTO: provider activity counts (ADR 0045)."),
-            Map.entry(W + "/activity/people", "ActivityPeopleDTO: provider activity counts by person (ADR 0045)."),
             Map.entry(W + "/context-echo", "A test controller (testconfig) that echoes the workspace context."),
             Map.entry(W + "/members", "WorkspaceMembershipDTO: accounts, roles and join times."),
             Map.entry(W + "/people", "Workspace members and linked accounts."),

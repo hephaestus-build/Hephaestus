@@ -3781,13 +3781,6 @@ export const zPostReadersNoticeRequest = z.object({
 	nativeIds: z.array(z.string().min(1).max(32)).min(1).max(1000),
 });
 
-/**
- * The channels that get the notice about who can read them
- */
-export const zPostSlackReadersNoticeRequest = z.object({
-	slackChannelIds: z.array(z.string().min(1).max(32)).min(1).max(1000),
-});
-
 export const zPracticeDefinitionField = z.enum([
 	"NAME",
 	"REVIEW_ON",
@@ -4703,18 +4696,6 @@ export const zRegisterPasskeyRequest = z.object({
 	challengeId: z.uuid(),
 	credentialJson: z.string().min(0).max(65536),
 	label: z.string().min(0).max(100),
-});
-
-/**
- * Allow-list a Slack channel (lands in PENDING)
- */
-export const zRegisterSlackChannelRequest = z.object({
-	channelName: z.string().min(0).max(256).optional(),
-	slackChannelId: z
-		.string()
-		.min(0)
-		.max(32)
-		.regex(/^[CG][A-Z0-9]{8,}$/),
 });
 
 /**
@@ -6317,8 +6298,6 @@ export const zSlackChannelConsent = z.enum([
 	"failed",
 ]);
 
-export const zSlackChannelConsentTarget = z.enum(["ACTIVE", "PAUSED", "REVOKED"]);
-
 export const zSlackChannelMembership = z.object({
 	accountKey: z.string(),
 });
@@ -6364,18 +6343,6 @@ export const zSlackMonitoredChannelConsentState = z.enum([
 ]);
 
 /**
- * A Slack channel the app can offer in the workspace channel picker
- */
-export const zSlackChannelCandidate = z.object({
-	archived: z.boolean().optional(),
-	channelName: z.string(),
-	consentState: zSlackMonitoredChannelConsentState.optional(),
-	member: z.boolean().optional(),
-	privateChannel: z.boolean().optional(),
-	slackChannelId: z.string(),
-});
-
-/**
  * An immutable Slack channel consent-transition audit entry
  */
 export const zSlackChannelConsentEvent = z.object({
@@ -6390,20 +6357,6 @@ export const zSlackChannelConsentEvent = z.object({
 	slackChannelId: z.string(),
 	toState: zSlackMonitoredChannelConsentState,
 });
-
-export const zSlackMonitoredChannelPauseReason = z.enum([
-	"ADMIN",
-	"ARCHIVED",
-	"APP_REMOVED",
-	"NOT_FOUND",
-]);
-
-export const zSlackMonitoredChannelReadersNotice = z.enum([
-	"NOT_POSTED",
-	"POSTING",
-	"POSTED",
-	"FAILED",
-]);
 
 /**
  * A person whose Slack messages Hephaestus does not read
@@ -7377,14 +7330,6 @@ export const zUpdateSilentModeRequest = z.object({
 	reason: z.string().min(0).max(500).optional(),
 });
 
-/**
- * Transition a Slack channel to a target consent state
- */
-export const zUpdateSlackChannelConsentRequest = z.object({
-	consentState: zSlackChannelConsentTarget,
-	reason: z.string().min(0).max(2000).optional(),
-});
-
 export const zUpdateSlackUserPreferencesRequest = z.object({
 	bindingRevision: z.string().optional(),
 	channelMessagesAllowed: z.boolean(),
@@ -7774,14 +7719,6 @@ export const zActivityTeam = z.object({
 	key: z.string(),
 	parentId: z.int().optional(),
 	reference: zProviderReference,
-});
-
-/**
- * The repositories and teams that workspace activity can be narrowed to: the lists the people read also carries.
- */
-export const zActivityFacets = z.object({
-	repositories: z.array(zActivityRepository),
-	teams: z.array(zActivityTeam),
 });
 
 /**
@@ -9324,23 +9261,6 @@ export const zSlackMessage = z.object({
 export const zCursorPageDtoSlackMessage = z.object({
 	content: z.array(zSlackMessage),
 	nextCursor: z.string().optional(),
-});
-
-/**
- * An allow-listed Slack channel with its consent state
- */
-export const zSlackMonitoredChannel = z.object({
-	archived: z.boolean(),
-	consentAnnouncedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
-	consentState: zSlackMonitoredChannelConsentState,
-	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	id: z.string().regex(/^[1-9][0-9]*$/),
-	pauseReason: zSlackMonitoredChannelPauseReason.nullable(),
-	readersNotice: zSlackMonitoredChannelReadersNotice,
-	readersNoticeAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
-	reference: zProviderReference,
-	slackChannelId: z.string(),
-	slackTeamId: z.string(),
 });
 
 /**

@@ -1,6 +1,7 @@
 import { renderHook, waitFor } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
-import { adapters, useArtwork, workType, workTypeOfKey } from "./registry";
+import { useArtwork } from "./artwork";
+import { adapters, workType, workTypeOfKey } from "./registry";
 
 const loaded = vi.hoisted(() => new Set<string>());
 vi.mock(import("./github/artwork"), async (load) => {

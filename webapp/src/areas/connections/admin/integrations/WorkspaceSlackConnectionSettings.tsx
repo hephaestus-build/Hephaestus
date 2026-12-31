@@ -3,7 +3,6 @@ import { type ReactNode, useState } from "react";
 
 import type { ConnectionProblem, DisconnectEffects } from "@/api/types.gen";
 import type { DisconnectTarget } from "@/areas/connections/lib/disconnect-target";
-import { setupSource } from "@/areas/connections/lib/settings";
 import { DocLink } from "@/components/patterns/details/DocLink";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -16,6 +15,7 @@ import {
 	CardHeader,
 	CardTitle,
 } from "@/components/ui/card";
+import { toolSource } from "@/integrations/tools";
 import type { PanelState } from "@/lib/panel-state";
 
 import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
@@ -24,7 +24,7 @@ import { DisconnectDialog } from "./DisconnectDialog";
 import { WorkspaceIntegrationErasing } from "./WorkspaceIntegrationErasing";
 import { WorkspaceIntegrationNotEnabled } from "./WorkspaceIntegrationNotEnabled";
 
-const SlackIcon = setupSource("SLACK").mark;
+const SlackIcon = toolSource("SLACK").mark;
 
 /** Takes focus when an erasure removes the controls that started it: the card stays and offers to connect. */
 const SLACK_HEADING_ID = "slack-connection-heading";

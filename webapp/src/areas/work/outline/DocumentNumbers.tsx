@@ -19,8 +19,8 @@ import {
 	TableRow,
 } from "@/components/ui/table";
 import { useNow } from "@/hooks/use-now";
+import { useWorkGlyph } from "@/integrations/artwork";
 import { ItemReference } from "@/integrations/items/ItemReference";
-import { useWorkGlyph } from "@/integrations/registry";
 import { formatNumber } from "@/lib/numbers";
 import type { PanelState } from "@/lib/panel-state";
 
