@@ -32,6 +32,16 @@ public interface GroupRepository extends JpaRepository<Group, Long> {
             @Param("createdAt") @Nullable Instant createdAt);
 
     /**
+     * Holds the removal of groups until the transaction ends. Two workspaces that let a group and its subgroup go at the
+     * same time each still see the other's hold, and neither deletes the subgroup. So each takes this lock before it reads
+     * who holds what, and the second one reads after the first committed.
+     */
+    @Query(
+            value = "SELECT count(pg_advisory_xact_lock(hashtextextended('gitlab.group-removal', 0)))",
+            nativeQuery = true)
+    long lockForRemoval();
+
+    /**
      * The stored groups below the root that a complete list of its groups did not name. A group that a workspace
      * holds, and everything below it, is left out: the list of that group decides there.
      */
