@@ -289,6 +289,16 @@ class WorkOfTeamsIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         List<String> shown = JsonPath.read(read(account, "/gitlab/groups"), "$[*].id");
         assertThat(shown).containsExactlyInAnyOrder(Long.toString(group), Long.toString(subgroup));
+        for (var id : shown) {
+            var query = "group=" + id + "&type=gitlab.merge_request";
+            var expected = id.equals(Long.toString(group)) ? 2 : 1;
+            assertThat(titles(account, query)).hasSize(expected);
+            int total = JsonPath.read(read(account, "/counts?" + query), "$.total.count");
+            assertThat(total).isEqualTo(expected);
+            List<String> own =
+                    JsonPath.read(read(account, "/gitlab/merge-requests?group=" + id), "$.content[*].work.id");
+            assertThat(own).hasSize(expected);
+        }
         for (String base : BOTH) {
             // Nobody has to be a member: a group stands for its projects, and GitLab shows a group that holds a
             // project which the reader can open.

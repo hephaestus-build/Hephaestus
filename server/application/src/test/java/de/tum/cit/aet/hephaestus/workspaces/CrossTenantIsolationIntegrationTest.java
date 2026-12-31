@@ -572,6 +572,18 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
                 assertThat(find(workspace, reader, "/counts?" + filter + CHANGES, "$.total.count"))
                         .isEqualTo(titles.length);
             }
+            assertThat(find(workspace, reader, "/github/pull-requests", "$.content[*].work.reference.title"))
+                    .asInstanceOf(InstanceOfAssertFactories.LIST)
+                    .containsExactlyInAnyOrder((Object[]) titles);
+            assertThat(find(workspace, reader, "/github/insights?" + PERIOD, "$.pullRequests.count"))
+                    .isEqualTo(titles.length);
+            var other = workspace == workspaceA ? workspaceB : workspaceA;
+            var id = find(workspace, reader, "/github/pull-requests", "$.content[0].work.id");
+            var repository = find(workspace, reader, "/github/pull-requests", "$.content[0].repositoryId");
+            for (var path : List.of("/github/pull-requests/" + id, "/github/repositories/" + repository + "/access")) {
+                work(workspace, reader, path).isOk().expectBody(Void.class);
+                work(other, reader, path).isNotFound().expectBody(Void.class);
+            }
             String overview = "/overview?" + PERIOD;
             assertThat(find(workspace, reader, overview, "$.items.content[*].reference.title"))
                     .asInstanceOf(InstanceOfAssertFactories.LIST)

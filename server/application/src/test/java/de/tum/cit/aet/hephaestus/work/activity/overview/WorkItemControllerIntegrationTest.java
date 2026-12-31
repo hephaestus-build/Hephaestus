@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures.Place;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
+import de.tum.cit.aet.hephaestus.testconfig.ToolRows;
 import de.tum.cit.aet.hephaestus.testconfig.WithUser;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.activity.PersonSettings;
@@ -84,6 +85,165 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
     private final AtomicLong nativeIds = new AtomicLong(410_000);
 
     private IdentityProvider provider = new IdentityProvider();
+
+    @ParameterizedTest
+    @EnumSource(
+            value = IdentityProviderType.class,
+            names = {"GITHUB", "GITLAB"})
+    void shouldListOnlyTheToolsReadableWorkAndLinkEachCountToItsList(IdentityProviderType type) {
+        boolean lab = type == IdentityProviderType.GITLAB;
+        provider = lab ? ensureGitLabProvider() : ensureGitHubProvider();
+        var reader =
+                userRepository.save(TestUserFactory.createUser(nativeIds.incrementAndGet(), "tool-reader", provider));
+        var workspace = createWorkspace("tool-work", "Tool work", "tool-work", AccountType.ORG, reader);
+        var other = createWorkspace("tool-other", "Other work", "tool-other", AccountType.ORG, reader);
+        connectActivitySource(workspace, provider);
+        connectActivitySource(other, provider);
+        var place = repository();
+        connect(workspace, place);
+        if (lab) access(place, "PRIVATE", "PRIVATE", "PRIVATE");
+        listed(workspace, place, reader);
+        var account = signedIn(reader);
+        var change = pull(workspace, place, reader, 7, "One change");
+        var issue = StoredWorkFixtures.work(
+                jdbc, place, false, 8, "One issue", null, reader.getId(), Instant.parse("2026-03-05T12:00:00Z"));
+        long space = Objects.requireNonNull(workspace.getId());
+        var root = index.importRoot(
+                new ItemRegistration(space, ScmItemEvents.REPOSITORY, place.id(), null),
+                WorkspaceTestFixtures.sourceId(space));
+        var item =
+                Long.toString(index.upsert(new ItemRegistration(space, ScmItemEvents.ISSUE, issue.id(), root.itemId()))
+                        .itemId());
+        var base = lab ? "/gitlab/" : "/github/";
+        var changes = base + (lab ? "merge-requests" : "pull-requests");
+        var issues = base + "issues";
+        var key = lab ? "project" : "repository";
+        var selected = "?" + key + "=" + place.id();
+        var roster = base + (lab ? "projects/" + place.id() + "/members" : "repositories/" + place.id() + "/access");
+        var insights = base + "insights";
+        var tool = lab ? "gitlab" : "github";
+        long label = Objects.requireNonNull(jdbc.queryForObject(
+                "INSERT INTO " + tool + ".label(provider_id," + key
+                        + "_id,name,color) VALUES (?,?,'urgent','aabbcc') RETURNING id",
+                Long.class,
+                place.providerId(),
+                place.id()));
+        jdbc.update("INSERT INTO " + tool + ".issue_label(issue_id,label_id) VALUES (?,?)", issue.id(), label);
+        long milestone = Objects.requireNonNull(jdbc.queryForObject(
+                lab
+                        ? "INSERT INTO gitlab.milestone(provider_id,project_id,iid,title,state) VALUES (?,?,1,'Launch','active') RETURNING id"
+                        : "INSERT INTO github.milestone(provider_id,repository_id,number,title,state,open_issues_count,closed_issues_count) VALUES (?,?,1,'Launch','OPEN',0,0) RETURNING id",
+                Long.class,
+                place.providerId(),
+                place.id()));
+        jdbc.update("UPDATE " + tool + ".issue SET milestone_id=? WHERE id=?", milestone, issue.id());
+        assertThat(asList(as(workspace, account, issues + "?label=urgent&milestone=Launch")
+                        .get("content")))
+                .hasSize(1);
+        for (var filter : List.of("label=other", "milestone=Other")) {
+            assertThat(asList(as(workspace, account, issues + "?" + filter).get("content")))
+                    .isEmpty();
+            assertThat(count(as(workspace, account, insights + "?" + filter).get("issues")))
+                    .isZero();
+        }
+        if (!lab) {
+            var organization = new ToolRows(jdbc)
+                    .gitHubOrganization(space, WorkspaceTestFixtures.sourceId(space), place.providerId(), "readers");
+            jdbc.update("UPDATE github.repository SET organization_id=? WHERE id=?", organization, place.id());
+            assertThat(asList(as(workspace, account, changes + "?organization=" + organization)
+                            .get("content")))
+                    .hasSize(1);
+            refused(workspace, account, changes + "?organization=0", 404);
+        }
+        if (lab)
+            jdbc.update(
+                    "INSERT INTO gitlab.project_member(project_id,user_id,origin,access_level) VALUES (?,?,'DIRECT','DEVELOPER')",
+                    place.id(),
+                    reader.getId());
+        else
+            jdbc.update(
+                    "INSERT INTO github.repository_collaborator(repository_id,user_id,permission) VALUES (?,?,'WRITE')",
+                    place.id(),
+                    reader.getId());
+        var onlyPerson = asList(as(workspace, account, roster).get("content"));
+        assertThat(onlyPerson).hasSize(1);
+        var person = asMap(onlyPerson.getFirst());
+        assertThat(asMap(person.get("person"))).containsEntry("key", "member." + account);
+        var role = asMap(asList(person.get(lab ? "memberships" : "permissions")).getFirst());
+        assertThat(asMap(role.get(lab ? "role" : "permission"))).containsEntry("code", lab ? "DEVELOPER" : "WRITE");
+        if (lab) assertThat(role).containsEntry("origin", "DIRECT");
+        var summary = as(workspace, account, insights + selected + "&from=2026-03-02&to=2026-03-16");
+        assertThat(asList(summary.get("durations"))).isEmpty();
+        var places = asList(summary.get(lab ? "projects" : "repositories"));
+        assertThat(places).hasSize(1);
+        var group = asMap(places.getFirst());
+        assertThat(group).containsEntry(key + "Id", Long.toString(place.id()));
+        for (var entry : Map.of(changes, change, issues, item).entrySet()) {
+            var list = entry.getKey();
+            var id = entry.getValue();
+            var field = list.equals(issues) ? "issues" : lab ? "mergeRequests" : "pullRequests";
+            var rows = asList(as(workspace, account, list + selected).get("content"));
+            assertThat(rows).hasSize(1);
+            var row = asMap(rows.getFirst());
+            assertThat(row).containsEntry(key + "Id", Long.toString(place.id()));
+            assertThat(asMap(row.get("work"))).containsEntry("id", id);
+            assertThat(asMap(asMap(as(workspace, account, list + "/" + id).get("work"))
+                            .get("item")))
+                    .containsEntry("id", id);
+            var local = asMap(group.get(field));
+            var weeks = asList(local.get("weeks"));
+            assertThat(weeks).hasSize(2);
+            for (var number : List.of(
+                    asMap(summary.get(field)),
+                    asMap(local.get("total")),
+                    asMap(local.get("open")),
+                    asMap(asMap(weeks.getFirst()).get("opened")))) {
+                assertThat(number).containsEntry("count", 1);
+                var linked = asList(
+                        as(workspace, account, list + "?" + number.get("query")).get("content"));
+                assertThat(linked)
+                        .singleElement()
+                        .satisfies(value ->
+                                assertThat(asMap(asMap(value).get("work"))).containsEntry("id", id));
+            }
+            var empty = asMap(asMap(weeks.getLast()).get("opened"));
+            assertThat(empty).containsEntry("count", 0);
+            assertThat(asList(as(workspace, account, list + "?" + empty.get("query"))
+                            .get("content")))
+                    .isEmpty();
+            for (var bad : List.of("type", "of", "place", lab ? "repository" : "project"))
+                refused(workspace, account, list + "?" + bad + "=1", 400);
+        }
+        refused(workspace, account, issues + "/" + change, 404);
+        refused(workspace, account, changes + "/" + item, 404);
+        var paths = List.of(changes, issues, changes + "/" + change, issues + "/" + item, roster, insights);
+        for (var path : paths) refused(workspace, account, path + "?unknown=1", 400);
+        listed(workspace, place);
+        for (var target : List.of(other, workspace)) {
+            for (var path : List.of(
+                    changes + "/" + change,
+                    issues + "/" + item,
+                    roster,
+                    changes + selected,
+                    issues + selected,
+                    insights + selected)) refused(target, account, path, 404);
+            for (var path : List.of(changes, issues))
+                assertThat(asList(as(target, account, path).get("content"))).isEmpty();
+            var denied = as(target, account, insights);
+            assertThat(denied).doesNotContainKeys("issues", lab ? "mergeRequests" : "pullRequests");
+            assertThat(asList(denied.get(lab ? "projects" : "repositories"))).isEmpty();
+        }
+    }
+
+    private void refused(Workspace workspace, long account, String path, int status) {
+        http.get()
+                .uri(WORK + path, workspace.getWorkspaceSlug())
+                .headers(headers -> headers.setBearerAuth("mock-jwt-member-" + account))
+                .exchange()
+                .expectStatus()
+                .isEqualTo(status)
+                .expectBody(Void.class);
+    }
 
     @Test
     void shouldListAndCountOnlyWorkOfRepositoriesThatTheReaderMayRead() {
@@ -779,6 +939,10 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 Map.of(
                         "head_sha",
                         "a".repeat(40),
+                        "source_branch",
+                        "topic",
+                        "target_branch",
+                        "main",
                         "head_pipeline_sha",
                         "a".repeat(40),
                         "head_pipeline_status",
@@ -789,6 +953,11 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
 
         access(project, "PRIVATE", "PRIVATE", "PRIVATE");
         assertThat(only(workspace, account)).containsEntry("status", "failed");
+        assertThat(asMap(asList(as(workspace, account, "/gitlab/merge-requests").get("content"))
+                        .getFirst()))
+                .containsEntry("sourceBranch", "topic")
+                .containsEntry("targetBranch", "main")
+                .containsKey("pipeline");
         assertThat(count(as(workspace, account, "/counts?type=gitlab.merge_request&status=failed")
                         .get("total")))
                 .isEqualTo(1);
@@ -818,6 +987,10 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         jdbc.update("UPDATE gitlab.merge_request SET head_sha=repeat('a',40) WHERE project_id=?", project.id());
 
         access(project, "DISABLED", "PRIVATE", "DISABLED");
+        assertThat(asMap(asList(as(workspace, account, "/gitlab/merge-requests").get("content"))
+                        .getFirst()))
+                .doesNotContainKeys("sourceBranch", "targetBranch", "pipeline");
+        assertThat(as(workspace, account, "/gitlab/insights")).doesNotContainKey("issues");
         assertThat(only(workspace, account)).containsEntry("status", "open");
         assertThat(as(workspace, account, "/counts?type=gitlab.issue")).doesNotContainKey("total");
         // Who reviewed the files or commented on them is not told either. That the request was opened still is.
