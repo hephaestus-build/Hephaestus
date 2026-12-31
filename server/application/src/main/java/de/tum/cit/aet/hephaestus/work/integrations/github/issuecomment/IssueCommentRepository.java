@@ -59,6 +59,7 @@ public interface IssueCommentRepository extends JpaRepository<IssueComment, Long
      * in the transaction that wrote a comment, an entity has the times that Java set, while the column has them as
      * PostgreSQL rounded them, so a digest of entities would differ from the same digest taken after the commit.
      */
+    @WorkspaceAgnostic("Reads the comments of the one issue or pull request that the caller holds")
     @Query("""
         SELECT new de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredMessage(
             c.nativeId, a, c.body, c.authoredTextErased, c.createdAt, c.updatedAt)
@@ -68,6 +69,7 @@ public interface IssueCommentRepository extends JpaRepository<IssueComment, Long
         """)
     List<StoredMessage> findMessages(@Param("workId") long workId);
 
+    @WorkspaceAgnostic("Reads the comments of the one issue or pull request that the caller holds")
     long countByIssue_Id(long issueId);
 
     /** The kind is the name of a {@code DiscussionEntries.Kind}. */

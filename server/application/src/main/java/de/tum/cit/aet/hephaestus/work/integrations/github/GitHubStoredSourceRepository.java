@@ -15,6 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
 /** The rows of GitHub behind the items of the index. */
 @WorkspaceAgnostic("The stored rows of GitHub have no workspace. The caller found their ids through its own items")
 interface GitHubStoredSourceRepository extends StoredSourceRows {
+    @WorkspaceAgnostic("The caller found the ids through items of its own workspace")
     @NativeQuery("""
         SELECT w.id, 'scm.issue' AS kind, w.repository_id, CAST(NULL AS bigint) AS change_id, w.number, w.title,
             w.html_url AS url, false AS draft, w.deleted_at IS NOT NULL AS deleted, false AS hidden,
@@ -36,22 +37,27 @@ interface GitHubStoredSourceRepository extends StoredSourceRows {
     @Override
     List<Row> findSources(Collection<Long> ids);
 
+    @WorkspaceAgnostic("The caller found the repository through its own workspace")
     @NativeQuery(
             "SELECT id FROM github.issue WHERE repository_id = :repositoryId AND number = :number AND deleted_at IS NULL")
     Optional<Long> findIssue(long repositoryId, int number);
 
+    @WorkspaceAgnostic("The caller found the repository through its own workspace")
     @NativeQuery(
             "SELECT id FROM github.pull_request WHERE repository_id = :repositoryId AND number = :number AND deleted_at IS NULL")
     Optional<Long> findChange(long repositoryId, int number);
 
+    @WorkspaceAgnostic("The caller found the repository through its own workspace")
     @NativeQuery(
             "SELECT id FROM github.issue WHERE repository_id = :repositoryId AND deleted_at IS NULL ORDER BY created_at, id")
     List<Long> findLiveIssues(long repositoryId);
 
+    @WorkspaceAgnostic("The caller found the repository through its own workspace")
     @NativeQuery(
             "SELECT id FROM github.pull_request WHERE repository_id = :repositoryId AND deleted_at IS NULL ORDER BY created_at, id")
     List<Long> findLiveChanges(long repositoryId);
 
+    @WorkspaceAgnostic("The caller found the ids through items of its own workspace")
     @NativeQuery("""
         SELECT link.pull_request_id AS change_id, link.issue_id FROM github.pull_request_closing_issue link
         WHERE link.pull_request_id IN (:ids) OR link.issue_id IN (:ids)
