@@ -1702,6 +1702,19 @@ export const zFigJamBounds = z.object({
 	y: z.number().optional(),
 });
 
+export const zFigJamCell = z.object({
+	column: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	id: z.string(),
+	row: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	text: z.string(),
+});
+
 export const zFigJamElement = z.object({
 	authorName: z.string().optional(),
 	bounds: zFigJamBounds.optional(),
@@ -1711,12 +1724,65 @@ export const zFigJamElement = z.object({
 	text: z.string(),
 });
 
+export const zFigJamLeftOut = z.object({
+	count: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	reason: z.string(),
+});
+
+export const zFigJamNoteNode = z.object({
+	authorName: z.string().optional(),
+	bounds: zFigJamBounds.optional(),
+	cellId: z.string().optional(),
+	color: z.string().optional(),
+	form: z.enum(["sticky", "shape", "text"]),
+	id: z.string(),
+	kind: z.enum(["NOTE"]),
+	parentId: z.string().optional(),
+	text: z.string(),
+});
+
 export const zFigJamSection = z.object({
 	bounds: zFigJamBounds.optional(),
 	elements: z.array(zFigJamElement),
 	id: z.string().optional(),
 	notes: z.array(z.string()),
 	title: z.string().optional(),
+});
+
+export const zFigJamSectionNode = z.object({
+	bounds: zFigJamBounds.optional(),
+	id: z.string(),
+	kind: z.enum(["SECTION"]),
+	name: z.string(),
+	parentId: z.string().optional(),
+});
+
+export const zFigJamSubmission = z.object({
+	revision: z.string(),
+	submittedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+});
+
+/**
+ * A table. The plugin does not say where it lies
+ */
+export const zFigJamTableNode = z.object({
+	cells: z.array(zFigJamCell),
+	columns: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	headerColumn: z.boolean(),
+	headerRow: z.boolean(),
+	id: z.string(),
+	kind: z.enum(["TABLE"]),
+	parentId: z.string().optional(),
+	rows: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
 });
 
 export const zFileNote = z.object({
@@ -6250,6 +6316,17 @@ export const zSilentMode = z.object({
 	reason: z.string().optional(),
 });
 
+/**
+ * A channel that Hephaestus reads and in which you can read threads
+ */
+export const zSlackChannel = z.object({
+	complete: z.boolean(),
+	id: z.string(),
+	name: z.string(),
+	private: z.boolean(),
+	updatedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+});
+
 export const zSlackChannelAction = z.enum([
 	"post_readers_notice",
 	"activate",
@@ -6269,9 +6346,40 @@ export const zSlackChannelConsent = z.enum([
 
 export const zSlackChannelConsentTarget = z.enum(["ACTIVE", "PAUSED", "REVOKED"]);
 
+export const zSlackChannelMembership = z.object({
+	accountKey: z.string(),
+});
+
 export const zSlackChannelPauseReason = z.enum(["admin", "archived", "app_removed", "not_found"]);
 
 export const zSlackChannelReading = z.enum(["waiting", "importing", "reading", "paused", "failed"]);
+
+export const zSlackFile = z.object({
+	bytes: z.int(),
+	name: z.string().optional(),
+	type: z.string(),
+});
+
+/**
+ * One Slack account of a person, with the channels in which you can see that it is a member
+ */
+export const zSlackMemberships = z.object({
+	accountKey: z.string(),
+	channelIds: z.array(z.string()),
+	personKey: z.string(),
+});
+
+export const zSlackMessageExtras = z.object({
+	files: z.array(zSlackFile),
+	observedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	reactions: z.record(
+		z.string(),
+		z
+			.int()
+			.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+			.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	),
+});
 
 export const zSlackMonitoredChannelConsentState = z.enum([
 	"PENDING",
@@ -6355,60 +6463,51 @@ export const zSlackReadersNotice = z.object({
 export const zSlackReadersNoticeState = z.enum(["not_posted", "posting", "posted", "failed"]);
 
 /**
- * A channel that a Slack connection includes, also one that is paused or waits for consent
- */
-export const zConnectionChannel = z.object({
-	archived: z.boolean(),
-	can: z.array(zSlackChannelAction),
-	channelId: z.string(),
-	consent: zSlackChannelConsent,
-	name: z.string(),
-	nativeId: z.string(),
-	pauseReason: zSlackChannelPauseReason.optional(),
-	readersNotice: zSlackReadersNoticeState,
-	readersNoticeAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-	reason: z.string().optional(),
-	state: zSlackChannelReading,
-	updatedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-	version: z.string(),
-});
-
-/**
- * One channel of a Slack connection, and what its end does
- */
-export const zConnectionChannelDetail = z.object({
-	channel: zConnectionChannel,
-	ending: zChannelEnding,
-});
-
-/**
- * The channels that a Slack connection includes
- */
-export const zConnectionChannelList = z.object({
-	channels: z.array(zConnectionChannel),
-});
-
-/**
- * One channel of the request, included or refused
- */
-export const zIncludedChannel = z.object({
-	channel: zConnectionChannel.optional(),
-	nativeId: z.string(),
-	refusal: z.string().optional(),
-});
-
-/**
- * What happened to each channel of a request to include some, in the order of the request
- */
-export const zIncludedChannels = z.object({
-	results: z.array(zIncludedChannel),
-});
-
-/**
  * The Slack scopes that Hephaestus requests and the workspace's Slack token does not hold
  */
 export const zSlackScopes = z.object({
 	missingScopes: z.array(z.string()),
+});
+
+export const zSnapshotBoardEndKind = z.enum(["ELEMENT", "FREE", "OUTSIDE"]);
+
+/**
+ * Where a connector ends: at an element, at nothing, or at something that was not submitted
+ */
+export const zFigJamConnectorEnd = z.object({
+	elementId: z.string().optional(),
+	kind: zSnapshotBoardEndKind,
+});
+
+export const zFigJamConnectorNode = z.object({
+	from: zFigJamConnectorEnd,
+	id: z.string(),
+	kind: z.enum(["CONNECTOR"]),
+	parentId: z.string().optional(),
+	text: z.string(),
+	to: zFigJamConnectorEnd,
+});
+
+/**
+ * One element of a submitted board. Its parent is a section that comes before it
+ */
+export const zFigJamNode = z.discriminatedUnion("kind", [
+	zFigJamSectionNode.extend({ kind: z.literal("SECTION") }),
+	zFigJamNoteNode.extend({ kind: z.literal("NOTE") }),
+	zFigJamTableNode.extend({ kind: z.literal("TABLE") }),
+	zFigJamConnectorNode.extend({ kind: z.literal("CONNECTOR") }),
+]);
+
+/**
+ * Your newest submission of one board
+ */
+export const zFigJamBoard = z.object({
+	expiresAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	extent: zCapturedExtent,
+	leftOut: z.array(zFigJamLeftOut),
+	nodes: z.array(zFigJamNode),
+	submissions: z.array(zFigJamSubmission),
+	submittedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 });
 
 export const zSourceAction = z.object({
@@ -7584,6 +7683,36 @@ export const zAdmittedWorkItem = z.object({
 	reference: zVisibleReference,
 });
 
+export const zFigJamBoardRow = z.object({
+	expiresAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	extent: zCapturedExtent,
+	id: z.string(),
+	reference: zVisibleReference,
+	sections: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
+		.optional(),
+	stickies: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
+		.optional(),
+	submissions: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	submittedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+});
+
+/**
+ * One page of a list that a client reads forward with a cursor
+ */
+export const zCursorPageDtoFigJamBoardRow = z.object({
+	content: z.array(zFigJamBoardRow),
+	nextCursor: z.string().optional(),
+});
+
 export const zFigJamDetail = z.object({
 	sections: z.array(zFigJamSection),
 	submittedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
@@ -7688,6 +7817,42 @@ export const zActivityTeam = z.object({
 export const zActivityFacets = z.object({
 	repositories: z.array(zActivityRepository),
 	teams: z.array(zActivityTeam),
+});
+
+/**
+ * A channel that a Slack connection includes, also one that is paused or waits for consent
+ */
+export const zConnectionChannel = z.object({
+	archived: z.boolean(),
+	can: z.array(zSlackChannelAction),
+	channelId: z.string(),
+	consent: zSlackChannelConsent,
+	consentAnnouncedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	name: z.string(),
+	nativeId: z.string(),
+	pauseReason: zSlackChannelPauseReason.optional(),
+	readersNotice: zSlackReadersNoticeState,
+	readersNoticeAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	reason: z.string().optional(),
+	reference: zProviderReference,
+	state: zSlackChannelReading,
+	updatedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	version: z.string(),
+});
+
+/**
+ * One channel of a Slack connection, and what its end does
+ */
+export const zConnectionChannelDetail = z.object({
+	channel: zConnectionChannel,
+	ending: zChannelEnding,
+});
+
+/**
+ * The channels that a Slack connection includes
+ */
+export const zConnectionChannelList = z.object({
+	channels: z.array(zConnectionChannel),
 });
 
 /**
@@ -8023,6 +8188,22 @@ export const zIdentityView = z.object({
 	subject: z.string(),
 	use: zIdentityProviderUse.optional(),
 	username: z.string().optional(),
+});
+
+/**
+ * One channel of the request, included or refused
+ */
+export const zIncludedChannel = z.object({
+	channel: zConnectionChannel.optional(),
+	nativeId: z.string(),
+	refusal: z.string().optional(),
+});
+
+/**
+ * What happened to each channel of a request to include some, in the order of the request
+ */
+export const zIncludedChannels = z.object({
+	results: z.array(zIncludedChannel),
 });
 
 /**
@@ -9158,6 +9339,38 @@ export const zPracticeComparison = z.object({
 	tests: z.array(zComparisonTest),
 });
 
+export const zSlackChannelMember = z.object({
+	memberships: z.array(zSlackChannelMembership),
+	person: zPerson,
+});
+
+/**
+ * The people of the workspace who linked their Slack account and are in the channel, by name
+ */
+export const zSlackChannelMembers = z.object({
+	content: z.array(zSlackChannelMember),
+	readAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+});
+
+export const zSlackMessage = z.object({
+	author: zVisibleReference.optional(),
+	edited: z.boolean(),
+	extras: zSlackMessageExtras.optional(),
+	id: z.string(),
+	reply: z.boolean(),
+	sentAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	text: z.string(),
+	url: z.string().optional(),
+});
+
+/**
+ * One page of a list that a client reads forward with a cursor
+ */
+export const zCursorPageDtoSlackMessage = z.object({
+	content: z.array(zSlackMessage),
+	nextCursor: z.string().optional(),
+});
+
 /**
  * An allow-listed Slack channel with its consent state
  */
@@ -9173,6 +9386,40 @@ export const zSlackMonitoredChannel = z.object({
 	reference: zProviderReference,
 	slackChannelId: z.string(),
 	slackTeamId: z.string(),
+});
+
+/**
+ * The opening message and the newest messages of a thread
+ */
+export const zSlackThread = z.object({
+	channelId: z.string(),
+	earlier: z.string().optional(),
+	incomplete: z.boolean(),
+	messages: z.array(zSlackMessage),
+});
+
+export const zSlackThreadRow = z.object({
+	answered: z.boolean().optional(),
+	author: zVisibleReference.optional(),
+	channelId: z.string(),
+	id: z.string(),
+	lastMessageAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	lastReplyBy: zVisibleReference.optional(),
+	participants: z.array(zVisibleReference),
+	reference: zVisibleReference,
+	replies: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	startedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+});
+
+/**
+ * One page of a list that a client reads forward with a cursor
+ */
+export const zCursorPageDtoSlackThreadRow = z.object({
+	content: z.array(zSlackThreadRow),
+	nextCursor: z.string().optional(),
 });
 
 export const zSourceOccurrence = z.object({
@@ -9612,6 +9859,32 @@ export const zWorkCount = z.object({
 	query: z.string(),
 });
 
+export const zFigJamDay = z.object({
+	boards: zWorkCount,
+	day: z.iso.date().pipe(z.coerce.date()),
+	submissions: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+});
+
+/**
+ * Your own boards that match the filter. Each number of boards has the query that lists exactly those boards
+ */
+export const zFigJamInsights = z.object({
+	asOf: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	boards: zWorkCount,
+	days: z.array(zFigJamDay),
+	stickies: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	submissions: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+});
+
 export const zOutlineCollectionSummary = z.object({
 	collectionId: z.string(),
 	documents: zWorkCount,
@@ -9637,6 +9910,32 @@ export const zOutlineInsights = z.object({
 	quiet: zWorkCount,
 	quietSince: z.iso.date().pipe(z.coerce.date()),
 	unresolved: zWorkCount.optional(),
+});
+
+export const zSlackChannelSummary = z.object({
+	channelId: z.string(),
+	lastMessageAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	messages: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	threads: zWorkCount,
+	unanswered: zWorkCount.optional(),
+});
+
+/**
+ * The threads that you can open and that match the filter. Each number of threads has the query that lists exactly those threads
+ */
+export const zSlackInsights = z.object({
+	asOf: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	channels: z.array(zSlackChannelSummary),
+	complete: z.boolean(),
+	messages: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	threads: zWorkCount,
+	unanswered: zWorkCount.optional(),
 });
 
 export const zWorkEvent = z.object({
@@ -10059,8 +10358,18 @@ export const zWorkItemPage = z.object({
 	revision: z.string().optional(),
 });
 
+export const zFigJamBoardPage = z.object({
+	board: zFigJamBoard,
+	work: zWorkItemPage,
+});
+
 export const zOutlineDocumentPage = z.object({
 	document: zOutlineDocument,
+	work: zWorkItemPage,
+});
+
+export const zSlackThreadPage = z.object({
+	thread: zSlackThread,
 	work: zWorkItemPage,
 });
 

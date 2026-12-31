@@ -150,6 +150,7 @@ tags:
 - name: feedback
 - name: feedback-admin
 - name: feedback-review
+- name: fig-jam-board
 - name: git-hub-installation-admin
 - description: The setup page that GitHub returns a person to after they install the
     app.
@@ -210,6 +211,8 @@ tags:
 - name: review-request
 - name: review-schedule
 - name: run-history
+- name: slack-channel
+- name: slack-thread
 - name: work-item
 - name: workspace
 - description: "Nonmembers prove access with the token and slug together, outside\
@@ -27022,6 +27025,171 @@ paths:
         \ selects, never for one person"
       tags:
       - work-item
+  /workspaces/{workspaceSlug}/work/figma/boards:
+    get:
+      operationId: listFigJamBoards
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - description: the first UTC day with a submission
+        in: query
+        name: from
+        required: false
+        schema:
+          type: string
+          format: date
+      - description: the UTC day after the last one
+        in: query
+        name: to
+        required: false
+        schema:
+          type: string
+          format: date
+      - description: words in the title of the newest submission
+        in: query
+        name: q
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: cursor
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: size
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 50
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CursorPageDTOFigJamBoardRow"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: "List the FigJam boards that you submitted, last submission first"
+      tags:
+      - fig-jam-board
+  /workspaces/{workspaceSlug}/work/figma/boards/{itemId}:
+    get:
+      operationId: getFigJamBoard
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: itemId
+        required: true
+        schema:
+          type: string
+          maxLength: 19
+          pattern: "^[1-9][0-9]*$"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FigJamBoardPage"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Read your newest submission of one FigJam board with its results
+      tags:
+      - fig-jam-board
+  /workspaces/{workspaceSlug}/work/figma/insights:
+    get:
+      operationId: getFigJamInsights
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - description: the first UTC day with a submission
+        in: query
+        name: from
+        required: false
+        schema:
+          type: string
+          format: date
+      - description: the UTC day after the last one
+        in: query
+        name: to
+        required: false
+        schema:
+          type: string
+          format: date
+      - description: words in the title of the newest submission
+        in: query
+        name: q
+        required: false
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FigJamInsights"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: "Count the FigJam boards that you submitted by day, with the same filter\
+        \ as the list"
+      tags:
+      - fig-jam-board
   /workspaces/{workspaceSlug}/work/github/memberships:
     get:
       description: "Takes 1 to 50 keys of people, and me for yourself. Somebody whom\
@@ -28144,6 +28312,395 @@ paths:
         \ with the same filter as the list"
       tags:
       - outline-document
+  /workspaces/{workspaceSlug}/work/slack/channels:
+    get:
+      operationId: listReadableSlackChannels
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/SlackChannel"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: "List the Slack channels in which you can read threads, by name"
+      tags:
+      - slack-channel
+  /workspaces/{workspaceSlug}/work/slack/channels/{channelId}/members:
+    get:
+      description: "Takes q, a part of a name of the person or of an account of theirs."
+      operationId: listSlackChannelMembers
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: channelId
+        required: true
+        schema:
+          type: string
+      - in: query
+        name: q
+        required: false
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SlackChannelMembers"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: "List the people of the workspace who are in a Slack channel, by name"
+      tags:
+      - slack-channel
+  /workspaces/{workspaceSlug}/work/slack/insights:
+    get:
+      operationId: getSlackInsights
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - description: ids of channels
+        in: query
+        name: channel
+        required: false
+        schema:
+          type: array
+          items:
+            type: string
+      - description: "who wrote the message: keys of people, or <code>me</code>"
+        in: query
+        name: person
+        required: false
+        schema:
+          type: array
+          items:
+            type: string
+      - description: the first UTC day of the message
+        in: query
+        name: from
+        required: false
+        schema:
+          type: string
+          format: date
+      - description: the UTC day after the last one
+        in: query
+        name: to
+        required: false
+        schema:
+          type: string
+          format: date
+      - description: whether the thread has a reply; a thread of which this is not
+          known matches neither value
+        in: query
+        name: answered
+        required: false
+        schema:
+          type: boolean
+      - description: part of the text of the message
+        in: query
+        name: q
+        required: false
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SlackInsights"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: "Count the Slack threads that you may open, also by channel, with the\
+        \ same filter as the list"
+      tags:
+      - slack-thread
+  /workspaces/{workspaceSlug}/work/slack/memberships:
+    get:
+      description: "Takes 1 to 50 keys of people, and me for yourself. Somebody whom\
+        \ you cannot see, or who linked no Slack account, has no entry."
+      operationId: listSlackMemberships
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: query
+        name: person
+        required: true
+        schema:
+          type: array
+          items:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/SlackMemberships"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: "List where people are on Slack, one entry for each of their accounts"
+      tags:
+      - slack-channel
+  /workspaces/{workspaceSlug}/work/slack/threads:
+    get:
+      operationId: listSlackThreads
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - description: ids of channels
+        in: query
+        name: channel
+        required: false
+        schema:
+          type: array
+          items:
+            type: string
+      - description: "who wrote the message: keys of people, or <code>me</code>"
+        in: query
+        name: person
+        required: false
+        schema:
+          type: array
+          items:
+            type: string
+      - description: the first UTC day of the message
+        in: query
+        name: from
+        required: false
+        schema:
+          type: string
+          format: date
+      - description: the UTC day after the last one
+        in: query
+        name: to
+        required: false
+        schema:
+          type: string
+          format: date
+      - description: whether the thread has a reply; a thread of which this is not
+          known matches neither value
+        in: query
+        name: answered
+        required: false
+        schema:
+          type: boolean
+      - description: part of the text of the message
+        in: query
+        name: q
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: cursor
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: size
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 50
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CursorPageDTOSlackThreadRow"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: "List the Slack threads that you may open, last message first"
+      tags:
+      - slack-thread
+  /workspaces/{workspaceSlug}/work/slack/threads/{itemId}:
+    get:
+      operationId: getSlackThread
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: itemId
+        required: true
+        schema:
+          type: string
+          maxLength: 19
+          pattern: "^[1-9][0-9]*$"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SlackThreadPage"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Read one Slack thread with its newest messages and its related work
+      tags:
+      - slack-thread
+  /workspaces/{workspaceSlug}/work/slack/threads/{itemId}/messages:
+    get:
+      operationId: listSlackThreadMessages
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: itemId
+        required: true
+        schema:
+          type: string
+          maxLength: 19
+          pattern: "^[1-9][0-9]*$"
+      - description: "From earlier of the thread, or from the page before"
+        in: query
+        name: cursor
+        required: true
+        schema:
+          type: string
+          description: "From earlier of the thread, or from the page before"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CursorPageDTOSlackMessage"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: "List the older messages of one Slack thread, newest first"
+      tags:
+      - slack-thread
   /workspaces/{workspaceSlug}/work/sources:
     get:
       operationId: getWorkSources
@@ -30998,6 +31555,11 @@ components:
         consent:
           $ref: "#/components/schemas/SlackChannelConsent"
           description: How far the consent for the channel is
+        consentAnnouncedAt:
+          type: string
+          format: date-time
+          description: When the channel was told that Hephaestus reads it; absent
+            before that
         name:
           type: string
           description: "Name of the channel, or its ID if Slack did not give the name"
@@ -31020,6 +31582,8 @@ components:
         reason:
           type: string
           description: One sentence about the state; absent if the state says enough
+        reference:
+          $ref: "#/components/schemas/ProviderReference"
         state:
           $ref: "#/components/schemas/SlackChannelReading"
         updatedAt:
@@ -31038,6 +31602,7 @@ components:
       - name
       - nativeId
       - readersNotice
+      - reference
       - state
       - version
     ConnectionChannelConsentTarget:
@@ -32959,6 +33524,19 @@ components:
           description: Pass as cursor to read the next page; absent on the last page
       required:
       - content
+    CursorPageDTOFigJamBoardRow:
+      type: object
+      description: One page of a list that a client reads forward with a cursor
+      properties:
+        content:
+          type: array
+          items:
+            $ref: "#/components/schemas/FigJamBoardRow"
+        nextCursor:
+          type: string
+          description: Pass as cursor to read the next page; absent on the last page
+      required:
+      - content
     CursorPageDTOGitHubMember:
       type: object
       description: One page of a list that a client reads forward with a cursor
@@ -33110,6 +33688,32 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/SavedCase"
+        nextCursor:
+          type: string
+          description: Pass as cursor to read the next page; absent on the last page
+      required:
+      - content
+    CursorPageDTOSlackMessage:
+      type: object
+      description: One page of a list that a client reads forward with a cursor
+      properties:
+        content:
+          type: array
+          items:
+            $ref: "#/components/schemas/SlackMessage"
+        nextCursor:
+          type: string
+          description: Pass as cursor to read the next page; absent on the last page
+      required:
+      - content
+    CursorPageDTOSlackThreadRow:
+      type: object
+      description: One page of a list that a client reads forward with a cursor
+      properties:
+        content:
+          type: array
+          items:
+            $ref: "#/components/schemas/SlackThreadRow"
         nextCursor:
           type: string
           description: Pass as cursor to read the next page; absent on the last page
@@ -35005,6 +35609,88 @@ components:
       - displayName
       - id
       - slug
+    FigJamBoard:
+      type: object
+      description: Your newest submission of one board
+      properties:
+        expiresAt:
+          type: string
+          format: date-time
+          description: When Hephaestus deletes this submission
+        extent:
+          $ref: "#/components/schemas/CapturedExtent"
+        leftOut:
+          type: array
+          description: "What the plugin did not send, by reason"
+          items:
+            $ref: "#/components/schemas/FigJamLeftOut"
+        nodes:
+          type: array
+          description: In the order of the board
+          items:
+            $ref: "#/components/schemas/FigJamNode"
+        submissions:
+          type: array
+          description: "Your submissions of this board that are still stored, newest\
+            \ first"
+          items:
+            $ref: "#/components/schemas/FigJamSubmission"
+        submittedAt:
+          type: string
+          format: date-time
+      required:
+      - expiresAt
+      - extent
+      - leftOut
+      - nodes
+      - submissions
+      - submittedAt
+    FigJamBoardPage:
+      type: object
+      properties:
+        board:
+          $ref: "#/components/schemas/FigJamBoard"
+        work:
+          $ref: "#/components/schemas/WorkItemPage"
+      required:
+      - board
+      - work
+    FigJamBoardRow:
+      type: object
+      properties:
+        expiresAt:
+          type: string
+          format: date-time
+          description: When Hephaestus deletes your newest submission
+        extent:
+          $ref: "#/components/schemas/CapturedExtent"
+        id:
+          type: string
+        reference:
+          $ref: "#/components/schemas/VisibleReference"
+        sections:
+          type: integer
+          format: int32
+          description: Absent if the newest submission was deleted just now
+        stickies:
+          type: integer
+          format: int32
+          description: Absent as with sections
+        submissions:
+          type: integer
+          format: int32
+          description: Submissions that match the filter
+        submittedAt:
+          type: string
+          format: date-time
+          description: Your newest submission
+      required:
+      - expiresAt
+      - extent
+      - id
+      - reference
+      - submissions
+      - submittedAt
     FigJamBounds:
       type: object
       properties:
@@ -35020,6 +35706,77 @@ components:
         "y":
           type: number
           format: double
+    FigJamCell:
+      type: object
+      properties:
+        column:
+          type: integer
+          format: int32
+          description: From 0
+        id:
+          type: string
+        row:
+          type: integer
+          format: int32
+          description: From 0
+        text:
+          type: string
+      required:
+      - column
+      - id
+      - row
+      - text
+    FigJamConnectorEnd:
+      type: object
+      description: "Where a connector ends: at an element, at nothing, or at something\
+        \ that was not submitted"
+      properties:
+        elementId:
+          type: string
+          description: The element; present only for ELEMENT
+        kind:
+          $ref: "#/components/schemas/SnapshotBoardEndKind"
+      required:
+      - kind
+    FigJamConnectorNode:
+      type: object
+      properties:
+        from:
+          $ref: "#/components/schemas/FigJamConnectorEnd"
+        id:
+          type: string
+        kind:
+          type: string
+          enum:
+          - CONNECTOR
+        parentId:
+          type: string
+        text:
+          type: string
+        to:
+          $ref: "#/components/schemas/FigJamConnectorEnd"
+      required:
+      - from
+      - id
+      - kind
+      - text
+      - to
+    FigJamDay:
+      type: object
+      properties:
+        boards:
+          $ref: "#/components/schemas/WorkCount"
+          description: Boards that you submitted on this day
+        day:
+          type: string
+          format: date
+        submissions:
+          type: integer
+          format: int32
+      required:
+      - boards
+      - day
+      - submissions
     FigJamDetail:
       type: object
       properties:
@@ -35053,6 +35810,95 @@ components:
       - id
       - kind
       - text
+    FigJamInsights:
+      type: object
+      description: Your own boards that match the filter. Each number of boards has
+        the query that lists exactly those boards
+      properties:
+        asOf:
+          type: string
+          format: date-time
+        boards:
+          $ref: "#/components/schemas/WorkCount"
+        days:
+          type: array
+          description: "Days in UTC with a submission, oldest first"
+          items:
+            $ref: "#/components/schemas/FigJamDay"
+        stickies:
+          type: integer
+          format: int32
+          description: Sticky notes in the newest submission of each of these boards
+        submissions:
+          type: integer
+          format: int32
+          description: Submissions of these boards that match the filter
+      required:
+      - asOf
+      - boards
+      - days
+      - stickies
+      - submissions
+    FigJamLeftOut:
+      type: object
+      properties:
+        count:
+          type: integer
+          format: int32
+        reason:
+          type: string
+      required:
+      - count
+      - reason
+    FigJamNode:
+      description: One element of a submitted board. Its parent is a section that
+        comes before it
+      discriminator:
+        mapping:
+          CONNECTOR: "#/components/schemas/FigJamConnectorNode"
+          NOTE: "#/components/schemas/FigJamNoteNode"
+          SECTION: "#/components/schemas/FigJamSectionNode"
+          TABLE: "#/components/schemas/FigJamTableNode"
+        propertyName: kind
+      oneOf:
+      - $ref: "#/components/schemas/FigJamSectionNode"
+      - $ref: "#/components/schemas/FigJamNoteNode"
+      - $ref: "#/components/schemas/FigJamTableNode"
+      - $ref: "#/components/schemas/FigJamConnectorNode"
+    FigJamNoteNode:
+      type: object
+      properties:
+        authorName:
+          type: string
+          description: "The name on the note, if the board shows it"
+        bounds:
+          $ref: "#/components/schemas/FigJamBounds"
+        cellId:
+          type: string
+          description: "The table cell that the note lies on, if it is exactly one"
+        color:
+          type: string
+        form:
+          type: string
+          enum:
+          - sticky
+          - shape
+          - text
+        id:
+          type: string
+        kind:
+          type: string
+          enum:
+          - NOTE
+        parentId:
+          type: string
+        text:
+          type: string
+      required:
+      - form
+      - id
+      - kind
+      - text
     FigJamSection:
       type: object
       properties:
@@ -35073,6 +35919,72 @@ components:
       required:
       - elements
       - notes
+    FigJamSectionNode:
+      type: object
+      properties:
+        bounds:
+          $ref: "#/components/schemas/FigJamBounds"
+        id:
+          type: string
+        kind:
+          type: string
+          enum:
+          - SECTION
+        name:
+          type: string
+        parentId:
+          type: string
+      required:
+      - id
+      - kind
+      - name
+    FigJamSubmission:
+      type: object
+      properties:
+        revision:
+          type: string
+          description: The revision that a review of this submission names
+        submittedAt:
+          type: string
+          format: date-time
+      required:
+      - revision
+      - submittedAt
+    FigJamTableNode:
+      type: object
+      description: A table. The plugin does not say where it lies
+      properties:
+        cells:
+          type: array
+          description: The submitted cells. A position without one was left out
+          items:
+            $ref: "#/components/schemas/FigJamCell"
+        columns:
+          type: integer
+          format: int32
+        headerColumn:
+          type: boolean
+        headerRow:
+          type: boolean
+        id:
+          type: string
+        kind:
+          type: string
+          enum:
+          - TABLE
+        parentId:
+          type: string
+        rows:
+          type: integer
+          format: int32
+      required:
+      - cells
+      - columns
+      - headerColumn
+      - headerRow
+      - id
+      - kind
+      - rows
     FileNote:
       type: object
       properties:
@@ -48318,6 +49230,31 @@ components:
       required:
       - engaged
       - etag
+    SlackChannel:
+      type: object
+      description: A channel that Hephaestus reads and in which you can read threads
+      properties:
+        complete:
+          type: boolean
+          description: False if older messages of the monitored period are known to
+            be missing
+        id:
+          type: string
+        name:
+          type: string
+          description: Without the sign in front
+        private:
+          type: boolean
+        updatedAt:
+          type: string
+          format: date-time
+          description: When Hephaestus last compared its messages with Slack; absent
+            before the first time
+      required:
+      - complete
+      - id
+      - name
+      - private
     SlackChannelAction:
       type: string
       enum:
@@ -48409,6 +49346,43 @@ components:
       - ACTIVE
       - PAUSED
       - REVOKED
+    SlackChannelMember:
+      type: object
+      properties:
+        memberships:
+          type: array
+          description: The person's Slack accounts that are in the channel. At least
+            one
+          items:
+            $ref: "#/components/schemas/SlackChannelMembership"
+        person:
+          $ref: "#/components/schemas/Person"
+      required:
+      - memberships
+      - person
+    SlackChannelMembers:
+      type: object
+      description: "The people of the workspace who linked their Slack account and\
+        \ are in the channel, by name"
+      properties:
+        content:
+          type: array
+          items:
+            $ref: "#/components/schemas/SlackChannelMember"
+        readAt:
+          type: string
+          format: date-time
+          description: Absent if the members are not known. The list is then empty
+      required:
+      - content
+    SlackChannelMembership:
+      type: object
+      properties:
+        accountKey:
+          type: string
+          description: The key of one of the person's accounts
+      required:
+      - accountKey
     SlackChannelPauseReason:
       type: string
       enum:
@@ -48424,6 +49398,143 @@ components:
       - reading
       - paused
       - failed
+    SlackChannelSummary:
+      type: object
+      properties:
+        channelId:
+          type: string
+        lastMessageAt:
+          type: string
+          format: date-time
+        messages:
+          type: integer
+          format: int32
+        threads:
+          $ref: "#/components/schemas/WorkCount"
+        unanswered:
+          $ref: "#/components/schemas/WorkCount"
+          description: Absent as in the total
+      required:
+      - channelId
+      - lastMessageAt
+      - messages
+      - threads
+    SlackFile:
+      type: object
+      properties:
+        bytes:
+          type: integer
+          format: int64
+        name:
+          type: string
+        type:
+          type: string
+      required:
+      - bytes
+      - type
+    SlackInsights:
+      type: object
+      description: The threads that you can open and that match the filter. Each number
+        of threads has the query that lists exactly those threads
+      properties:
+        asOf:
+          type: string
+          format: date-time
+        channels:
+          type: array
+          description: "The channels with a matching thread, by name"
+          items:
+            $ref: "#/components/schemas/SlackChannelSummary"
+        complete:
+          type: boolean
+          description: False if Slack did not say in time whether you can read a channel.
+            The numbers then leave out its threads
+        messages:
+          type: integer
+          format: int32
+          description: Messages of these threads that you can read
+        threads:
+          $ref: "#/components/schemas/WorkCount"
+        unanswered:
+          $ref: "#/components/schemas/WorkCount"
+          description: Threads that are known to have no reply; absent if the filter
+            asks for threads with one
+      required:
+      - asOf
+      - channels
+      - complete
+      - messages
+      - threads
+    SlackMemberships:
+      type: object
+      description: "One Slack account of a person, with the channels in which you\
+        \ can see that it is a member"
+      properties:
+        accountKey:
+          type: string
+          description: The key of this account among the person's accounts
+        channelIds:
+          type: array
+          description: Ids of channels. An empty list does not say that the account
+            is in no channel
+          items:
+            type: string
+        personKey:
+          type: string
+      required:
+      - accountKey
+      - channelIds
+      - personKey
+    SlackMessage:
+      type: object
+      properties:
+        author:
+          $ref: "#/components/schemas/VisibleReference"
+          description: Absent for a person whom Hephaestus does not show by name
+        edited:
+          type: boolean
+        extras:
+          $ref: "#/components/schemas/SlackMessageExtras"
+          description: Absent if Slack did not confirm any just now
+        id:
+          type: string
+          description: "Slack's own time of the message, which is unique in its channel"
+        reply:
+          type: boolean
+        sentAt:
+          type: string
+          format: date-time
+        text:
+          type: string
+          description: In Slack's markup
+        url:
+          type: string
+      required:
+      - edited
+      - id
+      - reply
+      - sentAt
+      - text
+    SlackMessageExtras:
+      type: object
+      properties:
+        files:
+          type: array
+          items:
+            $ref: "#/components/schemas/SlackFile"
+        observedAt:
+          type: string
+          format: date-time
+        reactions:
+          type: object
+          additionalProperties:
+            type: integer
+            format: int32
+          description: How often each reaction was used
+      required:
+      - files
+      - observedAt
+      - reactions
     SlackMonitoredChannel:
       type: object
       description: An allow-listed Slack channel with its consent state
@@ -48585,6 +49696,87 @@ components:
             type: string
       required:
       - missingScopes
+    SlackThread:
+      type: object
+      description: The opening message and the newest messages of a thread
+      properties:
+        channelId:
+          type: string
+        earlier:
+          type: string
+          description: Pass as cursor to the messages of this thread to read older
+            ones; absent if all are here
+        incomplete:
+          type: boolean
+          description: True if Slack is known to have messages of this thread that
+            Hephaestus does not store or show
+        messages:
+          type: array
+          description: "Oldest first. If the thread is long, the older messages between\
+            \ the first and the second one are in earlier"
+          items:
+            $ref: "#/components/schemas/SlackMessage"
+      required:
+      - channelId
+      - incomplete
+      - messages
+    SlackThreadPage:
+      type: object
+      properties:
+        thread:
+          $ref: "#/components/schemas/SlackThread"
+        work:
+          $ref: "#/components/schemas/WorkItemPage"
+      required:
+      - thread
+      - work
+    SlackThreadRow:
+      type: object
+      properties:
+        answered:
+          type: boolean
+          description: False only if Slack is known to have no reply; absent if a
+            reply can exist that Hephaestus does not store
+        author:
+          $ref: "#/components/schemas/VisibleReference"
+          description: Absent if the opening message is not here or its author is
+            not shown by name
+        channelId:
+          type: string
+        id:
+          type: string
+        lastMessageAt:
+          type: string
+          format: date-time
+        lastReplyBy:
+          $ref: "#/components/schemas/VisibleReference"
+          description: "Absent without a reply, and for a person who is not shown\
+            \ by name"
+        participants:
+          type: array
+          description: "Everybody shown by name with a message that you can read here,\
+            \ in the order in which they joined"
+          items:
+            $ref: "#/components/schemas/VisibleReference"
+        reference:
+          $ref: "#/components/schemas/VisibleReference"
+          description: Its title is the start of the opening message
+        replies:
+          type: integer
+          format: int32
+          description: "The replies that you can read here, also those that do not\
+            \ match the filter"
+        startedAt:
+          type: string
+          format: date-time
+      required:
+      - channelId
+      - id
+      - lastMessageAt
+      - participants
+      - reference
+      - replies
+      - startedAt
     SlackUserPreferences:
       type: object
       properties:
@@ -48594,6 +49786,12 @@ components:
             $ref: "#/components/schemas/WorkspaceSlackPreferences"
       required:
       - workspaces
+    SnapshotBoardEndKind:
+      type: string
+      enum:
+      - ELEMENT
+      - FREE
+      - OUTSIDE
     SourceAction:
       type: object
       properties:

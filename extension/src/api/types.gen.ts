@@ -1608,6 +1608,10 @@ export type ConnectionChannel = {
 	 */
 	consent: SlackChannelConsent;
 	/**
+	 * When the channel was told that Hephaestus reads it; absent before that
+	 */
+	consentAnnouncedAt?: string;
+	/**
 	 * Name of the channel, or its ID if Slack did not give the name
 	 */
 	name: string;
@@ -1631,6 +1635,7 @@ export type ConnectionChannel = {
 	 * One sentence about the state; absent if the state says enough
 	 */
 	reason?: string;
+	reference: ProviderReference;
 	state: SlackChannelReading;
 	/**
 	 * The last time that its messages were read
@@ -3047,6 +3052,17 @@ export type CursorPageDtoFailedEvent = {
 /**
  * One page of a list that a client reads forward with a cursor
  */
+export type CursorPageDtoFigJamBoardRow = {
+	content: Array<FigJamBoardRow>;
+	/**
+	 * Pass as cursor to read the next page; absent on the last page
+	 */
+	nextCursor?: string;
+};
+
+/**
+ * One page of a list that a client reads forward with a cursor
+ */
 export type CursorPageDtoGitHubMember = {
 	content: Array<GitHubMember>;
 	/**
@@ -3170,6 +3186,28 @@ export type CursorPageDtoRunEvent = {
  */
 export type CursorPageDtoSavedCase = {
 	content: Array<SavedCase>;
+	/**
+	 * Pass as cursor to read the next page; absent on the last page
+	 */
+	nextCursor?: string;
+};
+
+/**
+ * One page of a list that a client reads forward with a cursor
+ */
+export type CursorPageDtoSlackMessage = {
+	content: Array<SlackMessage>;
+	/**
+	 * Pass as cursor to read the next page; absent on the last page
+	 */
+	nextCursor?: string;
+};
+
+/**
+ * One page of a list that a client reads forward with a cursor
+ */
+export type CursorPageDtoSlackThreadRow = {
+	content: Array<SlackThreadRow>;
 	/**
 	 * Pass as cursor to read the next page; absent on the last page
 	 */
@@ -4148,11 +4186,108 @@ export type FeedbackWorkspaceRef = {
 	slug: string;
 };
 
+/**
+ * Your newest submission of one board
+ */
+export type FigJamBoard = {
+	/**
+	 * When Hephaestus deletes this submission
+	 */
+	expiresAt: string;
+	extent: CapturedExtent;
+	/**
+	 * What the plugin did not send, by reason
+	 */
+	leftOut: Array<FigJamLeftOut>;
+	/**
+	 * In the order of the board
+	 */
+	nodes: Array<FigJamNode>;
+	/**
+	 * Your submissions of this board that are still stored, newest first
+	 */
+	submissions: Array<FigJamSubmission>;
+	submittedAt: string;
+};
+
+export type FigJamBoardPage = {
+	board: FigJamBoard;
+	work: WorkItemPage;
+};
+
+export type FigJamBoardRow = {
+	/**
+	 * When Hephaestus deletes your newest submission
+	 */
+	expiresAt: string;
+	extent: CapturedExtent;
+	id: string;
+	reference: VisibleReference;
+	/**
+	 * Absent if the newest submission was deleted just now
+	 */
+	sections?: number;
+	/**
+	 * Absent as with sections
+	 */
+	stickies?: number;
+	/**
+	 * Submissions that match the filter
+	 */
+	submissions: number;
+	/**
+	 * Your newest submission
+	 */
+	submittedAt: string;
+};
+
 export type FigJamBounds = {
 	height?: number;
 	width?: number;
 	x?: number;
 	y?: number;
+};
+
+export type FigJamCell = {
+	/**
+	 * From 0
+	 */
+	column: number;
+	id: string;
+	/**
+	 * From 0
+	 */
+	row: number;
+	text: string;
+};
+
+/**
+ * Where a connector ends: at an element, at nothing, or at something that was not submitted
+ */
+export type FigJamConnectorEnd = {
+	/**
+	 * The element; present only for ELEMENT
+	 */
+	elementId?: string;
+	kind: SnapshotBoardEndKind;
+};
+
+export type FigJamConnectorNode = {
+	from: FigJamConnectorEnd;
+	id: string;
+	kind: "CONNECTOR";
+	parentId?: string;
+	text: string;
+	to: FigJamConnectorEnd;
+};
+
+export type FigJamDay = {
+	/**
+	 * Boards that you submitted on this day
+	 */
+	boards: WorkCount;
+	day: string;
+	submissions: number;
 };
 
 export type FigJamDetail = {
@@ -4170,12 +4305,105 @@ export type FigJamElement = {
 	text: string;
 };
 
+/**
+ * Your own boards that match the filter. Each number of boards has the query that lists exactly those boards
+ */
+export type FigJamInsights = {
+	asOf: string;
+	boards: WorkCount;
+	/**
+	 * Days in UTC with a submission, oldest first
+	 */
+	days: Array<FigJamDay>;
+	/**
+	 * Sticky notes in the newest submission of each of these boards
+	 */
+	stickies: number;
+	/**
+	 * Submissions of these boards that match the filter
+	 */
+	submissions: number;
+};
+
+export type FigJamLeftOut = {
+	count: number;
+	reason: string;
+};
+
+/**
+ * One element of a submitted board. Its parent is a section that comes before it
+ */
+export type FigJamNode =
+	| ({
+			kind: "SECTION";
+	  } & FigJamSectionNode)
+	| ({
+			kind: "NOTE";
+	  } & FigJamNoteNode)
+	| ({
+			kind: "TABLE";
+	  } & FigJamTableNode)
+	| ({
+			kind: "CONNECTOR";
+	  } & FigJamConnectorNode);
+
+export type FigJamNoteNode = {
+	/**
+	 * The name on the note, if the board shows it
+	 */
+	authorName?: string;
+	bounds?: FigJamBounds;
+	/**
+	 * The table cell that the note lies on, if it is exactly one
+	 */
+	cellId?: string;
+	color?: string;
+	form: "sticky" | "shape" | "text";
+	id: string;
+	kind: "NOTE";
+	parentId?: string;
+	text: string;
+};
+
 export type FigJamSection = {
 	bounds?: FigJamBounds;
 	elements: Array<FigJamElement>;
 	id?: string;
 	notes: Array<string>;
 	title?: string;
+};
+
+export type FigJamSectionNode = {
+	bounds?: FigJamBounds;
+	id: string;
+	kind: "SECTION";
+	name: string;
+	parentId?: string;
+};
+
+export type FigJamSubmission = {
+	/**
+	 * The revision that a review of this submission names
+	 */
+	revision: string;
+	submittedAt: string;
+};
+
+/**
+ * A table. The plugin does not say where it lies
+ */
+export type FigJamTableNode = {
+	/**
+	 * The submitted cells. A position without one was left out
+	 */
+	cells: Array<FigJamCell>;
+	columns: number;
+	headerColumn: boolean;
+	headerRow: boolean;
+	id: string;
+	kind: "TABLE";
+	parentId?: string;
+	rows: number;
 };
 
 export type FileNote = {
@@ -11167,6 +11395,26 @@ export type SilentMode = {
 	reason?: string;
 };
 
+/**
+ * A channel that Hephaestus reads and in which you can read threads
+ */
+export type SlackChannel = {
+	/**
+	 * False if older messages of the monitored period are known to be missing
+	 */
+	complete: boolean;
+	id: string;
+	/**
+	 * Without the sign in front
+	 */
+	name: string;
+	private: boolean;
+	/**
+	 * When Hephaestus last compared its messages with Slack; absent before the first time
+	 */
+	updatedAt?: string;
+};
+
 export type SlackChannelAction = "post_readers_notice" | "activate" | "pause" | "resume" | "end";
 
 /**
@@ -11243,9 +11491,125 @@ export type SlackChannelConsentEvent = {
 
 export type SlackChannelConsentTarget = "ACTIVE" | "PAUSED" | "REVOKED";
 
+export type SlackChannelMember = {
+	/**
+	 * The person's Slack accounts that are in the channel. At least one
+	 */
+	memberships: Array<SlackChannelMembership>;
+	person: Person;
+};
+
+/**
+ * The people of the workspace who linked their Slack account and are in the channel, by name
+ */
+export type SlackChannelMembers = {
+	content: Array<SlackChannelMember>;
+	/**
+	 * Absent if the members are not known. The list is then empty
+	 */
+	readAt?: string;
+};
+
+export type SlackChannelMembership = {
+	/**
+	 * The key of one of the person's accounts
+	 */
+	accountKey: string;
+};
+
 export type SlackChannelPauseReason = "admin" | "archived" | "app_removed" | "not_found";
 
 export type SlackChannelReading = "waiting" | "importing" | "reading" | "paused" | "failed";
+
+export type SlackChannelSummary = {
+	channelId: string;
+	lastMessageAt: string;
+	messages: number;
+	threads: WorkCount;
+	/**
+	 * Absent as in the total
+	 */
+	unanswered?: WorkCount;
+};
+
+export type SlackFile = {
+	bytes: number;
+	name?: string;
+	type: string;
+};
+
+/**
+ * The threads that you can open and that match the filter. Each number of threads has the query that lists exactly those threads
+ */
+export type SlackInsights = {
+	asOf: string;
+	/**
+	 * The channels with a matching thread, by name
+	 */
+	channels: Array<SlackChannelSummary>;
+	/**
+	 * False if Slack did not say in time whether you can read a channel. The numbers then leave out its threads
+	 */
+	complete: boolean;
+	/**
+	 * Messages of these threads that you can read
+	 */
+	messages: number;
+	threads: WorkCount;
+	/**
+	 * Threads that are known to have no reply; absent if the filter asks for threads with one
+	 */
+	unanswered?: WorkCount;
+};
+
+/**
+ * One Slack account of a person, with the channels in which you can see that it is a member
+ */
+export type SlackMemberships = {
+	/**
+	 * The key of this account among the person's accounts
+	 */
+	accountKey: string;
+	/**
+	 * Ids of channels. An empty list does not say that the account is in no channel
+	 */
+	channelIds: Array<string>;
+	personKey: string;
+};
+
+export type SlackMessage = {
+	/**
+	 * Absent for a person whom Hephaestus does not show by name
+	 */
+	author?: VisibleReference;
+	edited: boolean;
+	/**
+	 * Absent if Slack did not confirm any just now
+	 */
+	extras?: SlackMessageExtras;
+	/**
+	 * Slack's own time of the message, which is unique in its channel
+	 */
+	id: string;
+	reply: boolean;
+	sentAt: string;
+	/**
+	 * In Slack's markup
+	 */
+	text: string;
+	url?: string;
+};
+
+export type SlackMessageExtras = {
+	files: Array<SlackFile>;
+	observedAt: string;
+	/**
+	 * How often each reaction was used
+	 */
+	reactions: {
+		[key: string]: number;
+	};
+};
 
 /**
  * An allow-listed Slack channel with its consent state
@@ -11364,9 +11728,66 @@ export type SlackScopes = {
 	missingScopes: Array<string>;
 };
 
+/**
+ * The opening message and the newest messages of a thread
+ */
+export type SlackThread = {
+	channelId: string;
+	/**
+	 * Pass as cursor to the messages of this thread to read older ones; absent if all are here
+	 */
+	earlier?: string;
+	/**
+	 * True if Slack is known to have messages of this thread that Hephaestus does not store or show
+	 */
+	incomplete: boolean;
+	/**
+	 * Oldest first. If the thread is long, the older messages between the first and the second one are in earlier
+	 */
+	messages: Array<SlackMessage>;
+};
+
+export type SlackThreadPage = {
+	thread: SlackThread;
+	work: WorkItemPage;
+};
+
+export type SlackThreadRow = {
+	/**
+	 * False only if Slack is known to have no reply; absent if a reply can exist that Hephaestus does not store
+	 */
+	answered?: boolean;
+	/**
+	 * Absent if the opening message is not here or its author is not shown by name
+	 */
+	author?: VisibleReference;
+	channelId: string;
+	id: string;
+	lastMessageAt: string;
+	/**
+	 * Absent without a reply, and for a person who is not shown by name
+	 */
+	lastReplyBy?: VisibleReference;
+	/**
+	 * Everybody shown by name with a message that you can read here, in the order in which they joined
+	 */
+	participants: Array<VisibleReference>;
+	/**
+	 * Its title is the start of the opening message
+	 */
+	reference: VisibleReference;
+	/**
+	 * The replies that you can read here, also those that do not match the filter
+	 */
+	replies: number;
+	startedAt: string;
+};
+
 export type SlackUserPreferences = {
 	workspaces: Array<WorkspaceSlackPreferences>;
 };
+
+export type SnapshotBoardEndKind = "ELEMENT" | "FREE" | "OUTSIDE";
 
 export type SourceAction = {
 	count: number;
@@ -36243,6 +36664,138 @@ export type GetWorkDurationsResponses = {
 
 export type GetWorkDurationsResponse = GetWorkDurationsResponses[keyof GetWorkDurationsResponses];
 
+export type ListFigJamBoardsData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: {
+		/**
+		 * the first UTC day with a submission
+		 */
+		from?: string;
+		/**
+		 * the UTC day after the last one
+		 */
+		to?: string;
+		/**
+		 * words in the title of the newest submission
+		 */
+		q?: string;
+		cursor?: string;
+		size?: number;
+	};
+	url: "/workspaces/{workspaceSlug}/work/figma/boards";
+};
+
+export type ListFigJamBoardsErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListFigJamBoardsError = ListFigJamBoardsErrors[keyof ListFigJamBoardsErrors];
+
+export type ListFigJamBoardsResponses = {
+	/**
+	 * OK
+	 */
+	200: CursorPageDtoFigJamBoardRow;
+};
+
+export type ListFigJamBoardsResponse = ListFigJamBoardsResponses[keyof ListFigJamBoardsResponses];
+
+export type GetFigJamBoardData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		itemId: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/work/figma/boards/{itemId}";
+};
+
+export type GetFigJamBoardErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetFigJamBoardError = GetFigJamBoardErrors[keyof GetFigJamBoardErrors];
+
+export type GetFigJamBoardResponses = {
+	/**
+	 * OK
+	 */
+	200: FigJamBoardPage;
+};
+
+export type GetFigJamBoardResponse = GetFigJamBoardResponses[keyof GetFigJamBoardResponses];
+
+export type GetFigJamInsightsData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: {
+		/**
+		 * the first UTC day with a submission
+		 */
+		from?: string;
+		/**
+		 * the UTC day after the last one
+		 */
+		to?: string;
+		/**
+		 * words in the title of the newest submission
+		 */
+		q?: string;
+	};
+	url: "/workspaces/{workspaceSlug}/work/figma/insights";
+};
+
+export type GetFigJamInsightsErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetFigJamInsightsError = GetFigJamInsightsErrors[keyof GetFigJamInsightsErrors];
+
+export type GetFigJamInsightsResponses = {
+	/**
+	 * OK
+	 */
+	200: FigJamInsights;
+};
+
+export type GetFigJamInsightsResponse =
+	GetFigJamInsightsResponses[keyof GetFigJamInsightsResponses];
+
 export type ListGitHubMembershipsData = {
 	body?: never;
 	path: {
@@ -37063,6 +37616,316 @@ export type GetOutlineInsightsResponses = {
 
 export type GetOutlineInsightsResponse =
 	GetOutlineInsightsResponses[keyof GetOutlineInsightsResponses];
+
+export type ListReadableSlackChannelsData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/work/slack/channels";
+};
+
+export type ListReadableSlackChannelsErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListReadableSlackChannelsError =
+	ListReadableSlackChannelsErrors[keyof ListReadableSlackChannelsErrors];
+
+export type ListReadableSlackChannelsResponses = {
+	/**
+	 * OK
+	 */
+	200: Array<SlackChannel>;
+};
+
+export type ListReadableSlackChannelsResponse =
+	ListReadableSlackChannelsResponses[keyof ListReadableSlackChannelsResponses];
+
+export type ListSlackChannelMembersData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		channelId: string;
+	};
+	query?: {
+		q?: string;
+	};
+	url: "/workspaces/{workspaceSlug}/work/slack/channels/{channelId}/members";
+};
+
+export type ListSlackChannelMembersErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListSlackChannelMembersError =
+	ListSlackChannelMembersErrors[keyof ListSlackChannelMembersErrors];
+
+export type ListSlackChannelMembersResponses = {
+	/**
+	 * OK
+	 */
+	200: SlackChannelMembers;
+};
+
+export type ListSlackChannelMembersResponse =
+	ListSlackChannelMembersResponses[keyof ListSlackChannelMembersResponses];
+
+export type GetSlackInsightsData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: {
+		/**
+		 * ids of channels
+		 */
+		channel?: Array<string>;
+		/**
+		 * who wrote the message: keys of people, or <code>me</code>
+		 */
+		person?: Array<string>;
+		/**
+		 * the first UTC day of the message
+		 */
+		from?: string;
+		/**
+		 * the UTC day after the last one
+		 */
+		to?: string;
+		/**
+		 * whether the thread has a reply; a thread of which this is not known matches neither value
+		 */
+		answered?: boolean;
+		/**
+		 * part of the text of the message
+		 */
+		q?: string;
+	};
+	url: "/workspaces/{workspaceSlug}/work/slack/insights";
+};
+
+export type GetSlackInsightsErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetSlackInsightsError = GetSlackInsightsErrors[keyof GetSlackInsightsErrors];
+
+export type GetSlackInsightsResponses = {
+	/**
+	 * OK
+	 */
+	200: SlackInsights;
+};
+
+export type GetSlackInsightsResponse = GetSlackInsightsResponses[keyof GetSlackInsightsResponses];
+
+export type ListSlackMembershipsData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query: {
+		person: Array<string>;
+	};
+	url: "/workspaces/{workspaceSlug}/work/slack/memberships";
+};
+
+export type ListSlackMembershipsErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListSlackMembershipsError =
+	ListSlackMembershipsErrors[keyof ListSlackMembershipsErrors];
+
+export type ListSlackMembershipsResponses = {
+	/**
+	 * OK
+	 */
+	200: Array<SlackMemberships>;
+};
+
+export type ListSlackMembershipsResponse =
+	ListSlackMembershipsResponses[keyof ListSlackMembershipsResponses];
+
+export type ListSlackThreadsData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: {
+		/**
+		 * ids of channels
+		 */
+		channel?: Array<string>;
+		/**
+		 * who wrote the message: keys of people, or <code>me</code>
+		 */
+		person?: Array<string>;
+		/**
+		 * the first UTC day of the message
+		 */
+		from?: string;
+		/**
+		 * the UTC day after the last one
+		 */
+		to?: string;
+		/**
+		 * whether the thread has a reply; a thread of which this is not known matches neither value
+		 */
+		answered?: boolean;
+		/**
+		 * part of the text of the message
+		 */
+		q?: string;
+		cursor?: string;
+		size?: number;
+	};
+	url: "/workspaces/{workspaceSlug}/work/slack/threads";
+};
+
+export type ListSlackThreadsErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListSlackThreadsError = ListSlackThreadsErrors[keyof ListSlackThreadsErrors];
+
+export type ListSlackThreadsResponses = {
+	/**
+	 * OK
+	 */
+	200: CursorPageDtoSlackThreadRow;
+};
+
+export type ListSlackThreadsResponse = ListSlackThreadsResponses[keyof ListSlackThreadsResponses];
+
+export type GetSlackThreadData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		itemId: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/work/slack/threads/{itemId}";
+};
+
+export type GetSlackThreadErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetSlackThreadError = GetSlackThreadErrors[keyof GetSlackThreadErrors];
+
+export type GetSlackThreadResponses = {
+	/**
+	 * OK
+	 */
+	200: SlackThreadPage;
+};
+
+export type GetSlackThreadResponse = GetSlackThreadResponses[keyof GetSlackThreadResponses];
+
+export type ListSlackThreadMessagesData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		itemId: string;
+	};
+	query: {
+		/**
+		 * From earlier of the thread, or from the page before
+		 */
+		cursor: string;
+	};
+	url: "/workspaces/{workspaceSlug}/work/slack/threads/{itemId}/messages";
+};
+
+export type ListSlackThreadMessagesErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListSlackThreadMessagesError =
+	ListSlackThreadMessagesErrors[keyof ListSlackThreadMessagesErrors];
+
+export type ListSlackThreadMessagesResponses = {
+	/**
+	 * OK
+	 */
+	200: CursorPageDtoSlackMessage;
+};
+
+export type ListSlackThreadMessagesResponse =
+	ListSlackThreadMessagesResponses[keyof ListSlackThreadMessagesResponses];
 
 export type GetWorkSourcesData = {
 	body?: never;
