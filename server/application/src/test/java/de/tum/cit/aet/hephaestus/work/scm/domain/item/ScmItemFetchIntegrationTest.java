@@ -957,7 +957,6 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
                 null,
                 mergeRequests,
                 new SyncSchedulerProperties(7, "0 0 3 * * *", 15, null, null),
-                mock(),
                 pulls,
                 issues,
                 admission);

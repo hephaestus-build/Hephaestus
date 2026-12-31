@@ -1,14 +1,10 @@
 package de.tum.cit.aet.hephaestus.work.integrations.gitlab;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.result.Standing;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssue;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.GitLabGeneralWords;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.MergeRequest;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.Reviewer;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.milestone.GitLabMilestone;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ToolWorkHistory;
@@ -28,7 +24,7 @@ import org.springframework.stereotype.Component;
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-class GitLabWorkRows implements ToolWorkRows, ToolWorkHistory {
+class GitLabWorkRows implements ToolWorkRows {
     private final GitLabWorkRowsRepository rows;
     private final GitLabStoredWork stored;
     private final GitLabWorkHistory happened;
@@ -36,11 +32,6 @@ class GitLabWorkRows implements ToolWorkRows, ToolWorkHistory {
     @Override
     public IntegrationKind tool() {
         return IntegrationKind.GITLAB;
-    }
-
-    @Override
-    public ToolWorkHistory happened() {
-        return this;
     }
 
     @Override
