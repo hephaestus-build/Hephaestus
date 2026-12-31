@@ -223,8 +223,10 @@ class RunOutcomesTest {
         when(assignment.practice()).thenReturn(practice);
         var body = json.createObjectNode();
         var receipts = body.putArray("coverage").addObject().putArray("receipts");
-        for (var read : reads.split(" "))
-            receipts.addObject().put("scope", read.split(":")[0]).put("status", read.split(":")[1]);
+        for (var read : reads.split(" ", -1)) {
+            var parts = read.split(":", -1);
+            receipts.addObject().put("scope", parts[0]).put("status", parts[1]);
+        }
 
         assertThat(String.join(
                         " ",
