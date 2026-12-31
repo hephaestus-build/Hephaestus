@@ -6469,7 +6469,7 @@ export const ExpectationSavedSchema = {
 		},
 		state: {
 			type: "string",
-			description: "saved, or conflict with the expectation that another admin wrote first",
+			description: "saved, or conflict with the expectation that was saved first",
 		},
 	},
 	required: ["state"],
@@ -23503,7 +23503,7 @@ export const RunDetailSchema = {
 		unread: {
 			type: "array",
 			description:
-				"Linked work that the read of this step could not open, for staff only. Absent if it opened everything, or if the step reads no linked work.",
+				"Linked work that the read of this step could not open, for staff only. Absent if it opened everything, if the step reads no linked work, or if the read recorded no reasons. So an absent list does not say that everything was read.",
 			items: {
 				$ref: "#/components/schemas/RunUnread",
 			},

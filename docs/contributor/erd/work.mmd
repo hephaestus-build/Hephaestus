@@ -433,7 +433,7 @@ erDiagram
         VARCHAR(1024) title
         TEXT body
         VARCHAR(255) html_url
-        VARCHAR(16) state
+        VARCHAR(255) state
         BOOLEAN is_locked "NOT NULL"
         BIGINT author_id FK
         BIGINT closed_by_id FK
@@ -447,10 +447,10 @@ erDiagram
         VARCHAR(40) head_sha
         VARCHAR(255) base_ref_name
         VARCHAR(40) base_sha
-        INTEGER additions
-        INTEGER deletions
-        INTEGER changed_files
-        INTEGER commits
+        INTEGER additions "NOT NULL"
+        INTEGER deletions "NOT NULL"
+        INTEGER changed_files "NOT NULL"
+        INTEGER commits "NOT NULL"
         VARCHAR(255) merge_state_status
         BOOLEAN mergeable
         VARCHAR(255) review_decision
@@ -516,7 +516,6 @@ erDiagram
         BIGINT reader_native_id UK "NOT NULL"
         BIGINT connected_repository_id FK,UK "NOT NULL"
         BIGINT workspace_id FK,UK "NOT NULL"
-        ARRAY through
     }
 
     GithubRepositoryCollaborator {
@@ -603,16 +602,6 @@ erDiagram
         VARCHAR(64) commit_sha
         TIMESTAMPTZ resolved_at
         TIMESTAMPTZ resolution_changed_at
-    }
-
-    GithubStoppedRepository {
-        BIGINT workspace_id FK "NOT NULL"
-        BIGINT provider_id FK "NOT NULL"
-        BIGINT native_id "NOT NULL"
-        UUID receipt
-        BIGINT id PK
-        BIGINT connection_id FK
-        BOOLEAN included "NOT NULL"
     }
 
     GithubTeam {
@@ -1148,9 +1137,6 @@ erDiagram
     GithubPullRequest ||--o{ GithubReviewThread : reviewed
     User ||--o{ GithubReviewThread : reviewed
     IdentityProvider ||--o{ GithubReviewThread : reviewed
-    Connection ||--o{ GithubStoppedRepository : has
-    IdentityProvider ||--o{ GithubStoppedRepository : references
-    Workspace ||--o{ GithubStoppedRepository : has
     GithubOrganization ||--o{ GithubTeam : has
     IdentityProvider ||--o{ GithubTeam : references
     GitlabMergeRequest ||--o{ GitlabApproval : has

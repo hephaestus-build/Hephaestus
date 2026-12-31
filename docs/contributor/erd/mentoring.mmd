@@ -79,10 +79,8 @@ erDiagram
         VARCHAR(16) chat_state
         TIMESTAMPTZ chat_write_started_at
         TEXT chat_write_key
-        UUID conversation_entry_id FK
         TIMESTAMPTZ created_at "NOT NULL"
         TIMESTAMPTZ chat_posted_at
-        UUID conversation_turn_id FK
         TEXT provenance
         TIMESTAMPTZ removal_asked_at
         TEXT chat_locator
@@ -361,8 +359,8 @@ erDiagram
         INTEGER ordinal
         UUID composed_id FK
         UUID basis_id UK
-        UUID entry_id FK,UK
-        UUID turn_id FK
+        UUID entry_id UK
+        UUID turn_id
         VARCHAR(64) read_id UK
         VARCHAR(32) source_kind UK "NOT NULL"
         VARCHAR(64) source_id "NOT NULL"
@@ -483,8 +481,6 @@ erDiagram
     CapturedVersion["CapturedVersion · Work"]
     CapturedWork["CapturedWork · Work"]
     Connection["Connection · Connections"]
-    ConversationEntry["ConversationEntry · Tables without an entity"]
-    ConversationTurn["ConversationTurn · Tables without an entity"]
     Item["Item · Work"]
     Membership["Membership · Workspaces"]
     Result["Result · Reviews"]
@@ -512,8 +508,6 @@ erDiagram
     Review ||--o{ Feedback : has
     Workspace ||--o{ Feedback : has
     Feedback ||--o{ FeedbackCopiedIdentity : has
-    ConversationEntry ||--o{ FeedbackCopy : has
-    ConversationTurn ||--o{ FeedbackCopy : has
     Feedback ||--o{ FeedbackCopy : has
     Workspace ||--o{ FeedbackCopy : has
     Account ||--o{ FeedbackCopyLocation : has
@@ -550,13 +544,11 @@ erDiagram
     ItemNewsHead ||--o{ SessionItemRead : has
     Workspace ||--o{ SessionPerson : has
     Feedback ||--o{ TextSource : references
-    ConversationEntry ||--o{ TextSource : has
     Feedback ||--o{ TextSource : feedback_id
     Feedback ||--o{ TextSource : feedback_id
     Sighting ||--o{ TextSource : references
     Result ||--o{ TextSource : result_id
     Result ||--o{ TextSource : result_id
-    ConversationTurn ||--o{ TextSource : has
     Workspace ||--o{ TextSource : has
     Connection ||--o{ SlackChannel : has
     Workspace ||--o{ SlackChannel : has
@@ -587,8 +579,6 @@ erDiagram
     class CapturedVersion referenceEntity
     class CapturedWork referenceEntity
     class Connection referenceEntity
-    class ConversationEntry referenceEntity
-    class ConversationTurn referenceEntity
     class Item referenceEntity
     class Membership referenceEntity
     class Result referenceEntity

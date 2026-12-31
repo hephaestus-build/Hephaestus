@@ -9589,7 +9589,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
-      summary: List the test cases of this workspace that you may open
+      summary: List the test cases that you saved in this workspace
       tags:
       - Calibration
     post:
@@ -9671,9 +9671,8 @@ paths:
       - Calibration
   /workspaces/{workspaceSlug}/calibration/test-cases/{caseId}/expectation:
     put:
-      description: "Send the revision that you read. If another admin wrote first,\
-        \ the state is conflict, the answer carries their expectation, and nothing\
-        \ changed."
+      description: "Send the revision that you read. If it changed since, the state\
+        \ is conflict, the answer carries the saved expectation, and nothing changed."
       operationId: setTestCaseExpectation
       parameters:
       - description: Workspace slug
@@ -32501,8 +32500,7 @@ components:
           $ref: "#/components/schemas/Expectation"
         state:
           type: string
-          description: "saved, or conflict with the expectation that another admin\
-            \ wrote first"
+          description: "saved, or conflict with the expectation that was saved first"
       required:
       - state
     ExpectedAnswer:
@@ -46519,8 +46517,9 @@ components:
         unread:
           type: array
           description: "Linked work that the read of this step could not open, for\
-            \ staff only. Absent if it opened everything, or if the step reads no\
-            \ linked work."
+            \ staff only. Absent if it opened everything, if the step reads no linked\
+            \ work, or if the read recorded no reasons. So an absent list does not\
+            \ say that everything was read."
           items:
             $ref: "#/components/schemas/RunUnread"
         value:

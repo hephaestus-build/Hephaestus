@@ -240,7 +240,7 @@ erDiagram
         BIGINT item_id PK,FK,UK
         TEXT item_version
         VARCHAR(16) state "NOT NULL"
-        UUID job_id FK
+        UUID job_id
         TIMESTAMPTZ attempted_at
         VARCHAR(128) reason
         JSONB detail
@@ -311,8 +311,8 @@ erDiagram
 
     ReviewScopeRepository {
         BIGINT workspace_id PK,FK
-        BIGINT repository_monitor_id PK,FK
         JSONB base_branches "NOT NULL"
+        BIGINT item_id PK,FK
     }
 
     ReviewSetting {
@@ -370,8 +370,6 @@ erDiagram
     Membership["Membership · Workspaces"]
     Practice["Practice · Practices"]
     PracticeVersion["PracticeVersion · Practices"]
-    RepositoryToMonitor["RepositoryToMonitor · Work"]
-    ReviewJob["ReviewJob · Tables without an entity"]
     WorkflowVersion["WorkflowVersion · Practices"]
     Workspace["Workspace · Workspaces"]
 
@@ -424,7 +422,6 @@ erDiagram
     ReviewSchedule ||--o{ ReviewBatch : reviewed
     Workspace ||--o{ ReviewBatch : reviewed
     Item ||--o{ ReviewItem : reviewed
-    ReviewJob ||--o{ ReviewItem : reviewed
     ReviewPractice ||--o{ ReviewItem : reviewed
     Workspace ||--o{ ReviewItem : reviewed
     ReviewItem ||--o{ ReviewItemCopiedIdentity : reviewed
@@ -446,7 +443,7 @@ erDiagram
     ReviewBatch }o--o{ ReviewBatchTarget : reviewed
     Item }o--o{ ReviewBatchTarget : reviewed
     Workspace }o--o{ ReviewBatchTarget : reviewed
-    RepositoryToMonitor }o--o{ ReviewScopeRepository : reviewed
+    Item }o--o{ ReviewScopeRepository : reviewed
     Workspace }o--o{ ReviewScopeRepository : reviewed
 
     %% Styling
@@ -462,7 +459,5 @@ erDiagram
     class Membership referenceEntity
     class Practice referenceEntity
     class PracticeVersion referenceEntity
-    class RepositoryToMonitor referenceEntity
-    class ReviewJob referenceEntity
     class WorkflowVersion referenceEntity
     class Workspace referenceEntity

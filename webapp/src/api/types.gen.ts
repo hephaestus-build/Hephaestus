@@ -3405,7 +3405,7 @@ export type ExpectationRequest = {
 export type ExpectationSaved = {
 	expectation?: Expectation;
 	/**
-	 * saved, or conflict with the expectation that another admin wrote first
+	 * saved, or conflict with the expectation that was saved first
 	 */
 	state: string;
 };
@@ -10858,7 +10858,7 @@ export type RunDetail = {
 	failure?: RunFailure;
 	state: string;
 	/**
-	 * Linked work that the read of this step could not open, for staff only. Absent if it opened everything, or if the step reads no linked work.
+	 * Linked work that the read of this step could not open, for staff only. Absent if it opened everything, if the step reads no linked work, or if the read recorded no reasons. So an absent list does not say that everything was read.
 	 */
 	unread?: Array<RunUnread>;
 	value?: string;
