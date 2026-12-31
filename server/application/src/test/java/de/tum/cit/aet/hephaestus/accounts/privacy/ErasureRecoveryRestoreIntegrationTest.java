@@ -351,17 +351,21 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         monitors.save(monitor);
     }
 
-    /** The backup still has the work and the note. The recovered facts identify the copies to remove. */
-    private UUID restoredCase(List<PersonIdentity> roles) {
-        var owner = PostgreSQLTestContainer.ownerJdbc();
-        long item = Objects.requireNonNull(
-                owner.queryForObject("""
+    private long indexPullRequest(long sourceId) {
+        return Objects.requireNonNull(
+                PostgreSQLTestContainer.ownerJdbc().queryForObject("""
                 WITH added AS (
                     INSERT INTO item(workspace_id,kind,source_id,source_tool)
                     SELECT workspace_id,'scm.pull_request',?,kind FROM connection WHERE id=? RETURNING id,workspace_id,source_tool)
                 INSERT INTO item_connection(item_id,workspace_id,connection_id,source_tool)
                 SELECT id,workspace_id,?,source_tool FROM added RETURNING item_id
-                """, Long.class, System.nanoTime(), connection.getId(), connection.getId()));
+                """, Long.class, sourceId, connection.getId(), connection.getId()));
+    }
+
+    /** The backup still has the work and the note. The recovered facts identify the copies to remove. */
+    private UUID restoredCase(List<PersonIdentity> roles) {
+        var owner = PostgreSQLTestContainer.ownerJdbc();
+        long item = indexPullRequest(System.nanoTime());
         var id = UUID.randomUUID();
         owner.update(
                 """
@@ -2068,9 +2072,9 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         long developerId = Objects.requireNonNull(developer.getId());
         long colleagueId = Objects.requireNonNull(colleague.getId());
         var theirs = new PersonErasureAllStoresFixture(jdbc, 970100L);
-        theirs.seedGitHub(developerId, provider, 971000L);
+        indexPullRequest(theirs.seedGitHub(developerId, provider, 971000L));
         var unrelated = new PersonErasureAllStoresFixture(jdbc, 970200L);
-        unrelated.seedGitHub(colleagueId, provider, 972000L);
+        indexPullRequest(unrelated.seedGitHub(colleagueId, provider, 972000L));
         var sessions = new SessionStores(beans.getBean(RuntimeClient.class), mapper);
         long elsewhere = createWorkspace(
                         "restore-elsewhere-" + System.nanoTime(),
