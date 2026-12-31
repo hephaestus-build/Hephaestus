@@ -5,6 +5,8 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import ch.qos.logback.classic.Level;
+import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.dto.GitLabWebhookUser;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.user.GitLabUserService;
@@ -237,6 +239,19 @@ class BaseGitLabProcessorTest extends BaseUnitTest {
         })
         void extractsNumericIds(String globalId, long expectedEntityId) {
             assertThat(GitLabSyncConstants.extractEntityId(globalId)).isEqualTo(expectedEntityId);
+        }
+    }
+
+    /** A value that is no time can be anything, also an address with a secret. */
+    @Test
+    void shouldLogOnlyTheLengthOfATimestampWhenItDoesNotParse() {
+        String value = "2026-01-01 https://bot:synthetic-secret@git.example.test/";
+
+        try (var logs = new LogCapture(BaseGitLabProcessor.class)) {
+            assertThat(BaseGitLabProcessor.parseGitLabTimestamp(value)).isNull();
+
+            assertThat(logs.messagesAtLeast(Level.WARN))
+                    .containsExactly("Could not parse GitLab timestamp: length=" + value.length());
         }
     }
 

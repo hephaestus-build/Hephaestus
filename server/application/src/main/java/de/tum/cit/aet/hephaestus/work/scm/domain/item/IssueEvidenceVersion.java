@@ -39,7 +39,7 @@ public class IssueEvidenceVersion {
 
     /** The version of the issue as stored now. */
     public ItemVersion of(long issueId) {
-        return of(stored.issue(issueId).orElseThrow(ScmItemService::gone));
+        return of(stored.issue(issueId).orElseThrow(ScmItemAccess::gone));
     }
 
     public ItemVersion of(StoredIssue issue) {

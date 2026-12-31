@@ -69,7 +69,7 @@ public class ScmRepositoryAccess {
     }
 
     StoredRepository require(long repositoryId) {
-        return stored.repository(repositoryId).orElseThrow(ScmItemService::gone);
+        return stored.repository(repositoryId).orElseThrow(ScmItemAccess::gone);
     }
 
     private static ItemCaptureException unavailable(String reason) {

@@ -14,6 +14,7 @@ import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -31,6 +32,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabGraphQlRe
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabItemWrite;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabListReader;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabSyncConstants;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.UnstoredNotes;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.discussion.GitLabDiscussionSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.MergeRequest;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.milestone.dto.GitLabMilestoneDTO;
@@ -359,6 +361,28 @@ class GitLabMergeRequestSyncServiceTest extends BaseUnitTest {
                 .isTrue();
         assertThat(GitLabMergeRequestSyncService.readsDiscussions(3, false, "opened"))
                 .isTrue();
+    }
+
+    /** One request is spared only where a whole read stored every note. */
+    @ParameterizedTest
+    @CsvSource({",,true", "false,,true", "true,NONE,false", "true,INTERNAL,true", "true,REFUSED,true"})
+    void shouldReadTheDiscussionsOfAnUntouchedMergeRequestUntilNothingIsMissing(
+            @Nullable Boolean whole, @Nullable UnstoredNotes missing, boolean reads) {
+        var stored = new MergeRequest();
+        stored.setDiscussionsReadWhole(whole);
+        stored.setDiscussionsUnstoredNotes(missing);
+        when(mergeRequestProcessor.processFromSync(any(), any())).thenReturn(new GitLabItemWrite.Stored<>(stored));
+        lenient()
+                .when(discussionSyncService.syncDiscussionsForMergeRequest(anyLong(), any(), any(), any()))
+                .thenReturn(new GitLabDiscussionSyncService.Sync(0, ScmDiscussionRead.of(Outcome.WHOLE)));
+        Map<String, @Nullable Object> node = mergeRequest(3);
+        node.put("userNotesCount", 0);
+        scriptedResponses.add(response(nullable(List.of(node))));
+
+        assertThat(service.syncMergeRequests(SCOPE_ID, repository(), null)).isEqualTo(SyncResult.completed(1));
+
+        verify(discussionSyncService, times(reads ? 1 : 0))
+                .syncDiscussionsForMergeRequest(anyLong(), any(), eq(stored), any());
     }
 
     @Test
