@@ -50,7 +50,7 @@ class ErasureOrderIntegrationTest extends BaseIntegrationTest {
         assertThat(registry.stores())
                 .filteredOn(store -> store.owner().owner() == Owner.MENTOR)
                 .extracting(PersonDataRegistry.Store::store)
-                .endsWith("review_item_copied_identity", ErasureOrder.COPIES);
+                .endsWith("review_item_copied_identity");
     }
 
     /** The first statement on a table of each module, in the one transaction that ends the account. */

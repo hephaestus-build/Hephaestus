@@ -6,7 +6,6 @@ REVIEWS calibration_capture
 REVIEWS review_target
 WORK artifact
 ACCOUNTS event_publication
-MENTOR conversation_entry_feedback_copy
 WORK captured_version
 MENTOR feedback_response
 DELIVERY feedback_thread_resolution_actor
@@ -37,9 +36,6 @@ MENTOR feedback_copy_location
 WORKSPACES host_pairing
 INSTANCE research_disclosure
 INSTANCE research_disclosure_subject
-MENTOR conversation_entry
-MENTOR conversation_turn
-MENTOR conversation
 AI llm_usage_event
 WORK activity_automation
 MENTOR slack_message
@@ -154,4 +150,3 @@ MENTOR review_item_copied_identity
 ACCOUNTS person_data_request
 CONNECTIONS provider_event
 CONNECTIONS provider_event_replay
-MENTOR conversation_entry_tool_result_copy

@@ -136,7 +136,6 @@ public interface DataOwner {
         AI_CHOICE,
         NOTIFICATION_PREFERENCES,
         PASSKEYS,
-        CONVERSATION_MESSAGES,
         FEEDBACK_RECEIVED,
         FEEDBACK_RESPONSES,
         PERSONAL_GOAL,

@@ -12,9 +12,6 @@ connection
 connection_activity
 connection_audit
 provider_resource_operation_owner
-conversation
-conversation_entry
-conversation_turn
 feedback
 text_source
 feedback_copied_identity
