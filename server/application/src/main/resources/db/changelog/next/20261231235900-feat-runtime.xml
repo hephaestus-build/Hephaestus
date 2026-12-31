@@ -2839,7 +2839,8 @@ CREATE TABLE public.send_intent (
     covers text[] NOT NULL,
     depends_on text[] NOT NULL,
     seen bigint NOT NULL,
-    parts text[] NOT NULL DEFAULT '{}',
+    -- One for each covered entry, in the same order. An empty text says that the parts are not known.
+    parts text[] NOT NULL,
     state varchar(16) NOT NULL
         CONSTRAINT ck_send_intent_state CHECK (state IN ('SAVED', 'ATTEMPTING', 'CONFIRMED', 'NOT_ATTEMPTED', 'FAILED', 'UNCERTAIN')),
     reason text,
@@ -2849,6 +2850,7 @@ CREATE TABLE public.send_intent (
     settled_at timestamp with time zone,
     PRIMARY KEY (item_id, intent_key),
     CONSTRAINT uk_send_intent_key UNIQUE (workspace_id, intent_key),
+    CONSTRAINT ck_send_intent_parts CHECK (cardinality(parts) = cardinality(covers)),
     CONSTRAINT ck_send_intent_reason CHECK (reason IS NULL OR state IN ('FAILED', 'NOT_ATTEMPTED')),
     CONSTRAINT ck_send_intent_receipt CHECK ((receipt IS NOT NULL) = (state = 'CONFIRMED')),
     CONSTRAINT ck_send_intent_settled CHECK (settled_by IS NULL OR settled_at IS NOT NULL),

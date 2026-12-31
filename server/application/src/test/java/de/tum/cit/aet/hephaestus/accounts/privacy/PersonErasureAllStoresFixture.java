@@ -1086,8 +1086,8 @@ final class PersonErasureAllStoresFixture {
                     unsure,elsewhere) VALUES (?,?,?,CAST(? AS text),?,'PRIVATE','PLANNED',false,false,false,false)
                 """, item, workspace, problem, name, account);
         owner.update("""
-                INSERT INTO send_intent(item_id,workspace_id,intent_key,by_session,kind,covers,depends_on,seen,state)
-                VALUES (?,?,?,?,'TELL',ARRAY[?],'{}',1,'SAVED')
+                INSERT INTO send_intent(item_id,workspace_id,intent_key,by_session,kind,covers,parts,depends_on,seen,state)
+                VALUES (?,?,?,?,'TELL',ARRAY[?],ARRAY[''],'{}',1,'SAVED')
                 """, item, workspace, name, mentor, entry);
         owner.update("""
                 INSERT INTO item_news(item_id,workspace_id,n,news_id,what,touches,stops,by_session)
