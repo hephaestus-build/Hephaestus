@@ -5,64 +5,19 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.startsWith;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.doAnswer;
 
 import de.tum.cit.aet.hephaestus.aimodels.runtime.RuntimeClient;
-import de.tum.cit.aet.hephaestus.mentor.runtime.MentorRuntime;
-import org.jspecify.annotations.Nullable;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.TestComponent;
-import org.springframework.context.annotation.Primary;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
-/** These export fixtures store data in PostgreSQL and have no workerd objects. */
+/** These export fixtures store data in PostgreSQL and have no workerd objects: each Mentor exports no row. */
 public interface EmptyMentorHistory {
-    @TestComponent
-    @Primary
-    class HistoryRuntime extends MentorRuntime {
-        private volatile @Nullable RuntimeClient fixture;
-
-        public HistoryRuntime(ObjectProvider<RuntimeClient> clients) {
-            super(clients);
-        }
-
-        @Override
-        public boolean isPresent() {
-            return fixture != null || super.isPresent();
-        }
-
-        @Override
-        public RuntimeClient requireClient() {
-            var client = fixture;
-            return client == null ? super.requireClient() : client;
-        }
-    }
-
-    @AfterEach
-    default void clearMentorHistoryFixture(@Autowired HistoryRuntime runtime) {
-        runtime.fixture = null;
-    }
-
     @BeforeEach
-    default void emptyMentorHistory(
-            @Autowired HistoryRuntime runtime,
-            @Autowired ObjectProvider<RuntimeClient> clients,
-            @Autowired ObjectMapper mapper) {
-        if (clients.getIfAvailable() != null) return;
-        var client = mock(RuntimeClient.class);
-        when(client.post(
-                        eq("control"),
-                        anyLong(),
-                        startsWith("session:mentor:"),
-                        startsWith("account:"),
-                        eq("export"),
-                        any()))
-                .thenAnswer(call -> {
+    default void emptyMentorHistory(@Autowired RuntimeClient runtime, @Autowired ObjectMapper mapper) {
+        doAnswer(call -> {
                     JsonNode body = call.getArgument(5);
                     long workspace = call.getArgument(1);
                     long account =
@@ -75,7 +30,14 @@ public interface EmptyMentorHistory {
                     return mapper.readTree("""
                     {"ok":true,"value":{"state":"finished","rows":[]}}
                     """);
-                });
-        runtime.fixture = client;
+                })
+                .when(runtime)
+                .post(
+                        eq("control"),
+                        anyLong(),
+                        startsWith("session:mentor:"),
+                        startsWith("account:"),
+                        eq("export"),
+                        any());
     }
 }

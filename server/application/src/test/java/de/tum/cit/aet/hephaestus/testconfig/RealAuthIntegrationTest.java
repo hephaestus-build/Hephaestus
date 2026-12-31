@@ -30,7 +30,7 @@ import org.springframework.test.context.TestPropertySource;
 @AutoConfigureWebTestClient(timeout = "30s")
 @Import({
     ApiWebTestClient.class,
-    EmptyMentorHistory.HistoryRuntime.class,
+    SharedTestDoubles.AgentRuntime.class,
     AuditedRequestCheck.class,
     StubClientMetadataSource.class,
     ReviewIntegrationData.class,
