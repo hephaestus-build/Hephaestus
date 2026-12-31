@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.work.integrations.gitlab.project;
+package de.tum.cit.aet.hephaestus.work.integrations.gitlab.monitoring;
 
 import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
 import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
@@ -189,6 +189,7 @@ public class ConnectionProjectController {
             description =
                     "The connection is not active, GitLab does not show the project to it, or the project changed at the same time",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    // Records the choice of the acting connection. A pause or a resume is ingestion scope and is not recorded.
     @Audited(ledger = AuditLedger.CONFIG_AUDIT, type = "REPOSITORY_CONNECTION")
     public ConnectionProjectDTO updateConnectionProject(
             WorkspaceContext workspace,
@@ -220,6 +221,7 @@ public class ConnectionProjectController {
             responseCode = "409",
             description = "The connection is not active, or the project is not paused or was paused again since",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    // Records the removal of kept work. A project that was never imported has none.
     @Audited(ledger = AuditLedger.CONFIG_AUDIT, type = "STOPPED_PROJECT_WORK")
     public void endConnectionProject(
             WorkspaceContext workspace,

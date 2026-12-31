@@ -1505,11 +1505,14 @@ REVOKE INSERT, UPDATE, DELETE ON gitlab.project_proof FROM hephaestus_app;
 REVOKE EXECUTE ON FUNCTION gitlab.end_listings_of_deleted_project() FROM hephaestus_app;
 REVOKE EXECUTE ON FUNCTION public.git_repository_gives_its_id(), public.git_repository_goes_with_its_tool() FROM PUBLIC, hephaestus_app;
 GRANT USAGE, SELECT, UPDATE ON SEQUENCE public.tool_row_id_seq TO hephaestus_app;
-DO $$ DECLARE t text; BEGIN FOREACH t IN ARRAY ARRAY['project_access', 'stopped_project', 'item_retry', 'workspace_group', 'workspace_group_settings'] LOOP
+DO $$ DECLARE t text; BEGIN FOREACH t IN ARRAY ARRAY['project_access', 'stopped_project', 'item_retry', 'workspace_group'] LOOP
     EXECUTE format('CREATE POLICY %1$s_owner ON gitlab.%1$I TO hephaestus_app USING (workspace_id = public.current_owner_workspace()) WITH CHECK (workspace_id = public.current_owner_workspace())', t);
 END LOOP; END $$;
 -- Several workspaces can connect one project, and a read of the project can write the rows of all. Without a bound workspace each statement names the workspaces.
 CREATE POLICY connected_project_owner ON gitlab.connected_project TO hephaestus_app USING (workspace_id = coalesce(public.current_owner_workspace(), workspace_id))
+    WITH CHECK (workspace_id = coalesce(public.current_owner_workspace(), workspace_id));
+-- A member who reads groups binds no workspace either. Without this rule a hidden group would look like a shown one.
+CREATE POLICY workspace_group_settings_owner ON gitlab.workspace_group_settings TO hephaestus_app USING (workspace_id = coalesce(public.current_owner_workspace(), workspace_id))
     WITH CHECK (workspace_id = coalesce(public.current_owner_workspace(), workspace_id));
 CREATE POLICY workspace_group_reservation ON gitlab.workspace_group FOR SELECT TO hephaestus_app USING (true);
 DO $$ DECLARE t regclass; BEGIN

@@ -92,6 +92,14 @@ class GitLabClosingIssueClientTest extends BaseUnitTest {
         assertThat(client.closesIssues(1L, PROJECT, 5, reviewed)).isNull();
         gitLabHas(new Reviewed("a", "Close files", null));
         assertThat(client.closesIssues(1L, PROJECT, 5, reviewed)).isNull();
+
+        // GitLab gives an empty description as null or as no text, and the stored words have no NUL.
+        gitLabHas(new Reviewed("a", "Close\0 files", ""));
+        assertThat(client.closesIssues(1L, PROJECT, 5, new Reviewed("a", "Close files", null)))
+                .isEqualTo(issues);
+        gitLabHas(new Reviewed("a", "Close files", null));
+        assertThat(client.closesIssues(1L, PROJECT, 5, new Reviewed("a", "Close files", "")))
+                .isEqualTo(issues);
     }
 
     @Test
