@@ -22,7 +22,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
+import java.util.TreeSet;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -145,16 +145,26 @@ public class SlackChannelErasure {
 
     /**
      * Ends what a session wrote after a look at the thread of a deleted message. A session can look at a thread only
-     * through its item.
+     * through its item. The retention can have removed the thread before, also when a new one has its place.
      *
-     * @return what a restore needs to end the same again, or nothing for a thread without an item
+     * @param threadId the stored thread, or null if there is none
+     * @return for each item, what a restore needs to end the same again
      */
-    Map<String, Object> forgetMessage(long workspaceId, long threadId, String ts) {
-        Long item = content.itemOf(workspaceId, threadId).orElse(null);
-        if (item == null) return Map.of();
-        Instant postedAt = Objects.requireNonNullElse(SlackTs.toInstant(ts), Instant.EPOCH);
-        Instant through = mentors.forgetItems(workspaceId, Set.of(item), postedAt);
-        return Map.of("itemId", item, "postedAt", postedAt, "copiesErasedThrough", through);
+    List<Map<String, Object>> forgetMessage(
+            long workspaceId,
+            String team,
+            String channel,
+            SlackIngestService.Deletion message,
+            @Nullable Long threadId) {
+        var items = new TreeSet<>(content.agedItemsOf(workspaceId, team, channel, message.rootTs()));
+        if (threadId != null) content.itemOf(workspaceId, threadId).ifPresent(items::add);
+        if (items.isEmpty()) return List.of();
+        Instant postedAt = Objects.requireNonNullElse(SlackTs.toInstant(message.ts()), Instant.EPOCH);
+        Instant through = mentors.forgetItems(workspaceId, items, postedAt);
+        return items.stream()
+                .map(item ->
+                        Map.<String, Object>of("itemId", item, "postedAt", postedAt, "copiesErasedThrough", through))
+                .toList();
     }
 
     /** Ends the stored events of one deleted message that no server handled yet, so none of them stores it later. */

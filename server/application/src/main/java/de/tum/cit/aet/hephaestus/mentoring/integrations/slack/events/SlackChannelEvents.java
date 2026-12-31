@@ -29,6 +29,14 @@ public class SlackChannelEvents {
         return "message_changed".equals(event.path("subtype").asString(""));
     }
 
+    /** Slack keeps the place of a deleted message that has replies, and sends its deletion as a change. */
+    public static boolean isDeletion(JsonNode event) {
+        return "message_deleted".equals(event.path("subtype").asString(""))
+                || (isEdit(event)
+                        && "tombstone"
+                                .equals(event.path("message").path("subtype").asString("")));
+    }
+
     /** The new message, or the edited one. */
     public static JsonNode message(JsonNode event) {
         return isEdit(event) ? event.path("message") : event;

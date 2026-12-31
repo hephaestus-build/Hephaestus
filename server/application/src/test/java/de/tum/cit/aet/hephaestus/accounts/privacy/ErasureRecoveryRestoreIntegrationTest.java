@@ -70,6 +70,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionStrategies;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
+import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEventHandling;
 import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionStrategy;
@@ -84,6 +85,8 @@ import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.SlackThreadTestSupport;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.conversation.MentorSlack;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.events.SlackChannelErasure;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.events.SlackIngestService;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.retention.SlackRetentionPurger;
 import de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnBackgroundWork;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
@@ -100,6 +103,7 @@ import de.tum.cit.aet.hephaestus.testconfig.ReadyExportFence;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.work.chat.item.ThreadEvents;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.ActiveGitLabStops;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineCollection;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineCollectionRepository;
@@ -1006,6 +1010,70 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     /** The session can be newer than the restored database, which then has neither the message nor its thread. */
     @Test
     void shouldEndAgainWhatLookedAtTheThreadOfADeletedChannelMessageThatTheRestoreDoesNotHold() throws Exception {
+        var told = tellTheOwnersSession();
+
+        recover("""
+                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
+                 {"kind":"SLACK_MESSAGE_CHANGED","refs":{"workspaceId":%d,"messageId":987654321,"change":"DELETED",
+                  "itemId":987654322,"postedAt":"2026-01-02T00:00:00Z",
+                  "copiesErasedThrough":"2026-01-03T00:05:00Z"}}]}
+                """.formatted(workspace.getId()));
+
+        assertThat(told).containsExactly("uncopy 2026-01-02T00:00:00Z [\"987654322\"]");
+    }
+
+    /** The retention removed the thread, and the answers that repeat it stay. Then the author deletes a reply in Slack. */
+    @Test
+    void shouldEndWhatLookedAtAThreadThatTheRetentionRemovedAndEndItAgainAfterARestore() throws Exception {
+        long ws = workspace.getId();
+        var slack = new Connection(ws, IntegrationKind.SLACK, new SlackConfig("T-restore", null, null));
+        ConnectionFixtures.reachState(slack, ConnectionState.ACTIVE);
+        connections.save(slack);
+        String root = "1700000010.000100";
+        String reply = "1700000011.000100";
+        jdbc.update(
+                "INSERT INTO slack.channel (workspace_id, slack_team_id, slack_channel_id, consent_state,"
+                        + " consent_announced_at, created_at)"
+                        + " VALUES (?, 'T-restore', 'C-restore', 'ACTIVE', '2023-11-01T00:00:00Z', '2023-11-01T00:00:00Z')",
+                ws);
+        slackMessage(root, "Words of the first message");
+        long stored = slackMessage(reply, "Words of a reply");
+        jdbc.update("UPDATE slack.message SET slack_thread_ts = ? WHERE id = ?", root, stored);
+        new SlackThreadTestSupport(jdbc).seedThread(ws, "C-restore", root, reply, 2, "{}");
+        long thread = Objects.requireNonNull(
+                jdbc.queryForObject("SELECT id FROM slack.thread WHERE slack_thread_ts = ?", Long.class, root));
+        long item = items.upsert(new ItemRegistration(ws, ThreadEvents.THREAD, thread, null))
+                .itemId();
+        var told = tellTheOwnersSession();
+
+        beans.getBean(SlackRetentionPurger.class).purgeWorkspaceBefore(ws, Instant.parse("2024-01-01T00:00:00Z"));
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM slack.message WHERE workspace_id = ?", Long.class, ws))
+                .isZero();
+        assertThat(told).isEmpty();
+        beans.getBean(SlackIngestService.class)
+                .tombstoneMessage(
+                        "T-restore", "C-restore", new SlackIngestService.Deletion(reply, root), EventSteps.untracked());
+
+        String end = "uncopy 2023-11-14T22:13:31.000100Z [\"" + item + "\"]";
+        assertThat(told).containsExactly(end);
+        var fact = jdbc.queryForMap(
+                "SELECT entry_id, recorded_at, refs::text AS refs FROM privacy_journal"
+                        + " WHERE kind = 'SLACK_MESSAGE_CHANGED' AND refs ->> 'itemId' = ?",
+                Long.toString(item));
+
+        told.clear();
+        recover("""
+                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
+                 {"entryId":"%s","kind":"SLACK_MESSAGE_CHANGED","recordedAt":"%s","refs":%s}]}
+                """.formatted(
+                        fact.get("entry_id"),
+                        ((Timestamp) Objects.requireNonNull(fact.get("recorded_at"))).toInstant(),
+                        fact.get("refs")));
+        assertThat(told).containsExactly(end);
+    }
+
+    /** What the session of the owner is told, in order. */
+    private List<String> tellTheOwnersSession() {
         String address = "mentor:" + workspace.getId() + "/" + ownerAccount;
         PostgreSQLTestContainer.ownerJdbc()
                 .update(
@@ -1017,21 +1085,14 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         var told = new ArrayList<String>();
         doAnswer(call -> {
                     var input = call.<JsonNode>getArgument(5).required("body");
-                    told.add(call.getArgument(2) + " " + input.required("kind").asString() + " "
+                    assertThat(call.<String>getArgument(2)).isEqualTo("session:" + address);
+                    told.add(input.required("kind").asString() + " "
                             + input.required("from").asString() + " " + input.required("items"));
                     return mapper.readTree("{\"ok\":true,\"value\":{\"position\":1}}");
                 })
                 .when(beans.getBean(RuntimeClient.class))
                 .post(eq("event"), anyLong(), anyString(), anyString(), anyString(), any());
-
-        recover("""
-                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
-                 {"kind":"SLACK_MESSAGE_CHANGED","refs":{"workspaceId":%d,"messageId":987654321,"change":"DELETED",
-                  "itemId":987654322,"postedAt":"2026-01-02T00:00:00Z",
-                  "copiesErasedThrough":"2026-01-03T00:05:00Z"}}]}
-                """.formatted(workspace.getId()));
-
-        assertThat(told).containsExactly("session:" + address + " uncopy 2026-01-02T00:00:00Z [\"987654322\"]");
+        return told;
     }
 
     @Test

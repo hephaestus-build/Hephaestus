@@ -400,9 +400,9 @@ class SlackIngestServiceTest extends BaseUnitTest {
         when(messageRepository.findIdOf(7L, "T1", "C1", "100.1")).thenReturn(Optional.of(42L));
         when(messageRepository.findIdOf(7L, "T1", "C1", "100.2")).thenReturn(Optional.empty());
 
-        service.tombstoneMessage("T1", "C1", "100.1", EventSteps.untracked());
+        service.tombstoneMessage("T1", "C1", new SlackIngestService.Deletion("100.1", null), EventSteps.untracked());
         // A message that was never stored has no words to erase again.
-        service.tombstoneMessage("T1", "C1", "100.2", EventSteps.untracked());
+        service.tombstoneMessage("T1", "C1", new SlackIngestService.Deletion("100.2", null), EventSteps.untracked());
 
         assertThat(events).containsExactly(new SourceErased(7, SlackDependencies.message(7, "T1", "C1", "100.1")));
         assertThat(journal.facts())
@@ -422,7 +422,8 @@ class SlackIngestServiceTest extends BaseUnitTest {
         Instant postedAt = Instant.ofEpochSecond(100).plusMillis(100);
         when(mentors.forgetItems(7L, Set.of(900L), postedAt)).thenReturn(through);
 
-        service.tombstoneMessage("T1", "C1", "100.100000", EventSteps.untracked());
+        service.tombstoneMessage(
+                "T1", "C1", new SlackIngestService.Deletion("100.100000", null), EventSteps.untracked());
 
         verifyNoMoreInteractions(mentors);
         assertThat(journal.facts())
@@ -443,6 +444,32 @@ class SlackIngestServiceTest extends BaseUnitTest {
                                 through)));
     }
 
+    /** The retention removed the thread once, and a later reply made a new one in its place. */
+    @Test
+    void shouldAlsoEndWhatLookedAtTheThreadBeforeTheRetentionRemovedIt() {
+        Instant through = Instant.parse("2026-01-02T00:05:00Z");
+        when(history.findStoredWorkspaceId("T1")).thenReturn(Optional.of(7L));
+        when(monitoredChannelRepository.findConsentAnnouncedAt(7L, "T1", "C1")).thenReturn(Optional.of(INGEST_AFTER));
+        when(messageRepository.findIdOf(7L, "T1", "C1", "100.100000")).thenReturn(Optional.of(42L));
+        when(threadRemoval.agedItemsOf(7L, "T1", "C1", "99.000000")).thenReturn(List.of(800L));
+        when(threadRepository.lockForMessage(7L, 42L)).thenReturn(Optional.of(11L));
+        when(threadRemoval.itemOf(7L, 11L)).thenReturn(Optional.of(900L));
+        Instant postedAt = Instant.ofEpochSecond(100).plusMillis(100);
+        when(mentors.forgetItems(7L, Set.of(800L, 900L), postedAt)).thenReturn(through);
+
+        service.tombstoneMessage(
+                "T1", "C1", new SlackIngestService.Deletion("100.100000", "99.000000"), EventSteps.untracked());
+
+        verifyNoMoreInteractions(mentors);
+        assertThat(journal.facts())
+                .extracting(fact -> fact.refs().get("itemId"))
+                .containsExactly(800L, 900L);
+        assertThat(journal.facts())
+                .allSatisfy(fact -> assertThat(fact.refs())
+                        .containsEntry("messageId", 42L)
+                        .containsEntry("copiesErasedThrough", through));
+    }
+
     /** An edit ends nothing that a session wrote, and a thread without an item was in no look. */
     @Test
     void shouldEndNothingInTheSessionsForAnEditOrForAThreadWithoutAnItem() {
@@ -460,7 +487,7 @@ class SlackIngestServiceTest extends BaseUnitTest {
                 "C1",
                 new SlackIngestService.Edit("100.1", null, "U1", "New words", "200.1"),
                 EventSteps.untracked());
-        service.tombstoneMessage("T1", "C1", "100.1", EventSteps.untracked());
+        service.tombstoneMessage("T1", "C1", new SlackIngestService.Deletion("100.1", null), EventSteps.untracked());
 
         verifyNoInteractions(mentors);
     }

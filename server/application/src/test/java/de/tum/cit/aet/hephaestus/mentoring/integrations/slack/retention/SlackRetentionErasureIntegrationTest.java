@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.SlackThreadTestSup
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackThread;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackThreadRepository;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.thread.SlackThreadRemoval;
 import de.tum.cit.aet.hephaestus.practices.practice.Practice;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
@@ -29,9 +30,11 @@ import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.work.chat.item.ThreadEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -40,6 +43,7 @@ import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -102,6 +106,9 @@ class SlackRetentionErasureIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private SlackRetentionPurger purger;
+
+    @Autowired
+    private SlackThreadRemoval threadRemoval;
 
     @Autowired
     private SlackMonitoredChannelRepository channels;
@@ -211,6 +218,34 @@ class SlackRetentionErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(jdbcTemplate.queryForObject(
                         "SELECT count(*) FROM slack.message WHERE slack_ts = 'freshmsg.1'", Long.class))
                 .isEqualTo(1L);
+    }
+
+    /** An answer can outlive the thread that it repeats. A deletion in Slack still finds the item by its place. */
+    @Test
+    void shouldFindTheItemOfAThreadThatTheRetentionRemoved() {
+        String root = tsOf(Instant.now().minus(Duration.ofDays(60)));
+        long aged = insertThread("C1", root, root);
+        long other = insertThread("C2", root, root);
+        long item = itemOf(aged);
+        long otherItem = itemOf(other);
+
+        purger.purgeWorkspaceBefore(workspace.getId(), Instant.now().minus(Duration.ofDays(30)));
+
+        assertThat(slackThreadRepository.findById(aged)).isEmpty();
+        assertThat(agedItems("T1", "C1", root)).containsExactly(item);
+        assertThat(agedItems("T1", "C2", root)).containsExactly(otherItem);
+        assertThat(agedItems("T2", "C1", root)).isEmpty();
+        assertThat(agedItems("T1", "C1", tsOf(Instant.now()))).isEmpty();
+    }
+
+    private long itemOf(long thread) {
+        return items.upsert(new ItemRegistration(workspace.getId(), ThreadEvents.THREAD, thread, null))
+                .itemId();
+    }
+
+    private List<Long> agedItems(String team, String channel, String root) {
+        return Objects.requireNonNull(
+                transactions.execute(status -> threadRemoval.agedItemsOf(workspace.getId(), team, channel, root)));
     }
 
     /** Slack no longer finds the channel. The pause keeps its threads, and nothing but the retention ends them. */

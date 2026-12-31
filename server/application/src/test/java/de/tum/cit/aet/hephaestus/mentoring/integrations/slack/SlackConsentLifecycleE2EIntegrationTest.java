@@ -718,8 +718,8 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest {
         assertThat(monitoredChannelRepository.findConsentAnnouncedAt(workspaceId, TEAM, C1))
                 .isEmpty();
         new TransactionTemplate(transactionManager)
-                .executeWithoutResult(status ->
-                        ingestService.tombstoneMessage(TEAM, C1, "1790000000.000100", EventSteps.untracked()));
+                .executeWithoutResult(status -> ingestService.tombstoneMessage(
+                        TEAM, C1, new SlackIngestService.Deletion("1790000000.000100", null), EventSteps.untracked()));
         assertThat(messageRepository.countByWorkspaceId(workspaceId)).isZero();
         ingestService.ingestChannelMessage(
                 TEAM,
