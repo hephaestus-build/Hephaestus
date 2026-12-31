@@ -3371,10 +3371,11 @@ FROM (
     WHERE CASE at.place WHEN 'WORK' THEN NOT s.personal ELSE who.mentored END
 ) e;
 
--- A comment that nobody could prove stays held until a person looks at the work.
-INSERT INTO public.send_intent (item_id, workspace_id, intent_key, by_session, kind, covers, depends_on, seen, state)
+-- A comment that nobody could prove stays held until a person looks at the work. Nothing records which part of it told which
+-- entry, so each entry has an empty one: the whole comment tells it.
+INSERT INTO public.send_intent (item_id, workspace_id, intent_key, by_session, kind, covers, parts, depends_on, seen, state)
 SELECT item_id, workspace_id, held, 'work:' || item_id, 'TELL',
-    array_agg(problem_id || '|' || person || '|work' ORDER BY problem_id, person), '{}', 0, 'UNCERTAIN'
+    array_agg(problem_id || '|' || person || '|work' ORDER BY problem_id, person), array_agg(''::text), '{}', 0, 'UNCERTAIN'
 FROM public.feedback_plan WHERE held IS NOT NULL GROUP BY item_id, workspace_id, held;
 
 DO $$

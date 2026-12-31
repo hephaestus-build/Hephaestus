@@ -127,10 +127,11 @@ class StoredWorkMigrationTest {
                         "b8|OPEN|r1|{8:9:src/a.ts}",
                         "b9|WITHDRAWN|r2|{9::src/a.ts}");
         // A person who looks at the work can settle the send that nobody could prove.
-        assertThat(column(
-                        database,
-                        "SELECT concat_ws('|', intent_key, by_session, state, covers::text) FROM send_intent"))
-                .containsExactly(send + "|work:9872|UNCERTAIN|{00000000-0000-4000-8000-0000000097b8|9812|work}");
+        assertThat(
+                        column(
+                                database,
+                                "SELECT concat_ws('|', intent_key, by_session, state, covers::text, parts::text) FROM send_intent"))
+                .containsExactly(send + "|work:9872|UNCERTAIN|{00000000-0000-4000-8000-0000000097b8|9812|work}|{\"\"}");
     }
 
     @Test
@@ -139,9 +140,14 @@ class StoredWorkMigrationTest {
         seedPractices(database);
         String originals = "SELECT to_jsonb(w)::text FROM workflow_version w WHERE runtime_package IS NULL ORDER BY id";
         var before = column(database, originals);
+        // The earlier schema requires the key, and no practice has it after the upgrade.
+        String withScan =
+                "SELECT count(*)::text FROM practice_version WHERE workspace_id = 9803 AND definition ? 'scan'";
+        assertThat(column(database, withScan)).containsExactly("6");
 
         migrate(database);
 
+        assertThat(column(database, withScan)).containsExactly("0");
         assertThat(column(database, originals)).isEqualTo(before);
         assertThat(column(database, """
                 SELECT concat_ws('|', h.workflow_key, coalesce(w.runtime_package->>'convertedFrom', w.workflow_key), h.active_blocked_reason,
@@ -439,7 +445,7 @@ class StoredWorkMigrationTest {
                         'reads', '{"sources":[{"need":"REQUIRED","source":"scm.pull-request.core"}]}'::jsonb,
                         'reviewedBy', '{"by":"HEPHAESTUS","limits":[],"humanReason":null}'::jsonb,
                         'guidance', '{"guide":null,"visual":null,"goingWell":null,"whyItMatters":null,"whatGoodLooksLike":null}'::jsonb,
-                        'script', NULL, 'lineNotes', false, 'appliesWhen', NULL),
+                        'script', NULL, 'scan', NULL, 'lineNotes', false, 'appliesWhen', NULL),
                     v.workflow, v.key, v.tried
                 FROM (VALUES (9871, 9861, 1, 'Explain the purpose.', 9841, 'merges-only-after-approval', false),
                     (9872, 9862, 1, 'Explain the purpose.', 9842, 'own', false), (9873, 9863, 1, 'Explain the purpose.', NULL, NULL, false),
