@@ -37,7 +37,6 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.subissue.GitHubSubIssu
 import de.tum.cit.aet.hephaestus.work.integrations.github.sync.GitHubDataSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.sync.GitHubDeletionSweepService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.team.GitHubTeamSyncService;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabInitializationService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -85,15 +84,11 @@ import reactor.core.publisher.Mono;
             GitHubIssueDependencySyncService.class,
             GitHubIssueTypeSyncService.class,
             GitHubSubIssueSyncService.class,
-            GitHubTeamSyncService.class,
-            GitLabInitializationService.class
+            GitHubTeamSyncService.class
         })
 class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     private static final String INITIAL = "INITIAL";
-
-    /** The check of a new connection asks this server about the token. A reserved name reaches no real host. */
-    private static final String GITLAB = "https://first-sync.gitlab.example.test";
 
     @TestBean(name = "monitoringExecutor")
     private AsyncTaskExecutor monitoringExecutor;
@@ -107,9 +102,6 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     private GitHubDataSyncService dataSync;
-
-    @Autowired
-    private GitLabInitializationService gitLabInitialization;
 
     @Autowired
     private StubInstallationRepositoryListing repositories;

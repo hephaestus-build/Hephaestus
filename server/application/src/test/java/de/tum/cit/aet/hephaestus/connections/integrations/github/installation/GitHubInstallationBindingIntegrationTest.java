@@ -69,6 +69,9 @@ class GitHubInstallationBindingIntegrationTest extends BaseIntegrationTest {
     private WorkspaceProviderAccounts accounts;
 
     @Autowired
+    private ConnectionProvisioning connect;
+
+    @Autowired
     private BeanFactory beans;
 
     @Autowired
@@ -195,12 +198,7 @@ class GitHubInstallationBindingIntegrationTest extends BaseIntegrationTest {
                 uninstalls,
                 recorder,
                 new InstalledAccounts(
-                        accountWorkspaces,
-                        workspaceSummaries,
-                        beans.getBean(ConnectionProvisioning.class),
-                        storedConnections,
-                        namespaces,
-                        failing));
+                        accountWorkspaces, workspaceSummaries, connect, storedConnections, namespaces, failing));
 
         assertThatThrownBy(() -> transactions.executeWithoutResult(
                         status -> failingBinding.report(installation(repository("first")))))

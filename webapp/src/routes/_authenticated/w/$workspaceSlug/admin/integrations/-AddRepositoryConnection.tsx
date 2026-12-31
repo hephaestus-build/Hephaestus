@@ -6,7 +6,7 @@ import {
 	getInstanceToolsOptions,
 	getWorkspaceQueryKey,
 	getWorkspaceSetupQueryKey,
-	listConnectionsQueryKey,
+	listQueryKey,
 	listWorkspacesQueryKey,
 } from "@/api/@tanstack/react-query.gen";
 import type { CreateConnectionResult } from "@/api/types.gen";
@@ -78,7 +78,7 @@ export function AddRepositoryConnection({
 			}
 			await Promise.all([
 				queryClient.invalidateQueries({ queryKey: catalogOptions.queryKey }),
-				queryClient.invalidateQueries({ queryKey: listConnectionsQueryKey({ path }) }),
+				queryClient.invalidateQueries({ queryKey: listQueryKey({ path }) }),
 				queryClient.invalidateQueries({ queryKey: getWorkspaceQueryKey({ path }) }),
 				queryClient.invalidateQueries({ queryKey: getWorkspaceSetupQueryKey({ path }) }),
 				queryClient.invalidateQueries({ queryKey: listWorkspacesQueryKey() }),
@@ -113,7 +113,9 @@ export function AddRepositoryConnection({
 			</>
 		);
 	}
-	const serverUrl = instanceTools.data?.available.find((provider) => provider.kind === kind)?.setupUrl;
+	const serverUrl = instanceTools.data?.available.find(
+		(provider) => provider.kind === kind,
+	)?.setupUrl;
 	const missing = <MissingConnection workspaceSlug={workspaceSlug} header={header} />;
 	if (!offer || kind !== "GITLAB" || !hasText(serverUrl)) {
 		return missing;

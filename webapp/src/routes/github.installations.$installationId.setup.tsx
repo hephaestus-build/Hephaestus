@@ -31,7 +31,10 @@ function GitHubInstallationSetupRoute() {
 	const { installationId } = Route.useParams();
 	const { code } = Route.useSearch();
 	const { isAuthenticated, isLoading, isAppAdmin, login } = useAuth();
-	const instanceTools = useQuery({ ...getInstanceToolsOptions(), enabled: !isAuthenticated && !isLoading });
+	const instanceTools = useQuery({
+		...getInstanceToolsOptions(),
+		enabled: !isAuthenticated && !isLoading,
+	});
 	const navigate = useNavigate();
 	const claim = useMutation({
 		...claimGitHubInstallationMutation(),
