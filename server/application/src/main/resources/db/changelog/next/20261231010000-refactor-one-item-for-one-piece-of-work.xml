@@ -115,7 +115,7 @@ BEGIN
     WHERE i.parent_id = CASE WHEN TG_OP = 'DELETE' THEN OLD.item_id ELSE NEW.item_id END AND i.removed_at IS NULL AND f.doubtful ON CONFLICT DO NOTHING;
     RETURN NULL;
 END $$;
-REVOKE ALL ON FUNCTION public.item_stale_import() FROM PUBLIC, hephaestus_app;
+REVOKE ALL ON FUNCTION public.item_stale_import() FROM PUBLIC;
 CREATE TRIGGER item_watch_import AFTER INSERT OR DELETE OR UPDATE OF ended_at ON public.item_connection FOR EACH ROW EXECUTE FUNCTION public.item_stale_import();
 ALTER TABLE public.item_connection ENABLE ALWAYS TRIGGER item_watch_import;
 
@@ -159,13 +159,11 @@ BEGIN
     IF coalesce(public.current_owner_workspace(), $1) <> $1 THEN RAISE EXCEPTION 'a transaction of one workspace connects only its own items' USING ERRCODE = '42501'; END IF;
     SELECT i.removed_at IS NOT NULL INTO ended FROM public.item i WHERE i.id = $2 AND i.workspace_id = $1 AND i.parent_id IS NULL AND i.source_tool IS NOT NULL;
     IF NOT FOUND THEN RAISE EXCEPTION 'only an import of a tool has connections' USING ERRCODE = '23514'; END IF;
-    IF EXISTS (SELECT FROM public.item_connection c WHERE c.item_id = $2 AND c.connection_id = $3 AND c.ended_at IS NULL) THEN
-        -- Every event of a tool comes here, so it only keeps the end away and waits for no other reader. It writes nothing.
-        PERFORM FROM public.item i WHERE i.id = $2 FOR KEY SHARE;
-        IF EXISTS (SELECT FROM public.item_connection c WHERE c.item_id = $2 AND c.connection_id = $3 AND c.ended_at IS NULL) THEN RETURN false; END IF;
-        RAISE EXCEPTION 'the connection ended meanwhile, connect it again' USING ERRCODE = '40001';
+    IF ended THEN
+        PERFORM public.item_lock(ARRAY(SELECT i.id FROM public.item i WHERE i.workspace_id = $1 AND (i.id = $2 OR (i.parent_id = $2 AND i.removed_at IS NULL))));
+    ELSE
+        PERFORM FROM public.item i WHERE i.id = $2 FOR SHARE;
     END IF;
-    PERFORM public.item_lock(ARRAY(SELECT i.id FROM public.item i WHERE i.workspace_id = $1 AND (i.id = $2 OR (ended AND i.parent_id = $2 AND i.removed_at IS NULL))));
     INSERT INTO public.item_connection AS x (item_id, workspace_id, connection_id, source_tool)
     SELECT i.id, i.workspace_id, $3, i.source_tool FROM public.item i WHERE i.id = $2 AND i.workspace_id = $1
     ON CONFLICT (item_id, connection_id) DO UPDATE SET ended_at = NULL WHERE x.ended_at IS NOT NULL;
@@ -191,8 +189,7 @@ BEGIN
 END $$;
 -- An item ends and comes back only through the functions above.
 REVOKE UPDATE (removed_at) ON public.item FROM hephaestus_app;
--- Only the functions of the item read what they work with.
-REVOKE ALL ON public.item_stale, public.item_roots, public.item_facts, public.item_people FROM hephaestus_app;
+REVOKE ALL ON public.item_stale FROM hephaestus_app;
 REVOKE ALL ON FUNCTION public.item_connect(bigint, bigint, bigint), public.item_disconnect(bigint, bigint, bigint, timestamp with time zone) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.item_connect(bigint, bigint, bigint), public.item_disconnect(bigint, bigint, bigint, timestamp with time zone) TO hephaestus_app;
 
