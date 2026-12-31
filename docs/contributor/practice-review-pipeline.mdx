@@ -99,8 +99,12 @@ A started review, a person's requested review, a trial, a scheduled or backfill 
 
 `RunAuthority` is the one rule that says whether a run may start and go on.
 `RuntimeStarts` asks it before the start, and each request of the runtime asks it again.
-If a choice of a person, the board rule or the review scope refuses the run, the server closes its open targets with `WITHHELD`.
-If the server cannot read the work, it closes them with `UNAVAILABLE`.
+If a choice of a person, the board rule or the scope of the work refuses the run, the server closes its open targets with `WITHHELD`.
+
+A run does not start if each of its targets names a person who is hidden, not eligible or outside the review scope.
+After the start, only the targets of such a person end with `WITHHELD`, and the other targets go on.
+
+If the server cannot read the work, it closes the open targets with `UNAVAILABLE`.
 If the server cannot get the locks for this decision, it tries the start again after one minute.
 
 Occasions that all continue can leave out a practice until a milestone.
@@ -959,7 +963,7 @@ The server stores the text only if the board still gives the exact packet that t
 If the packet changed, the session reads it again and decides again.
 
 A decision to say nothing ends the record as `SILENT` with `LEFT`.
-A record that is still open after one hour ends as `SILENT` with `TIMED_OUT`.
+An hourly job ends a record that has been open for an hour as `SILENT` with `TIMED_OUT`.
 
 ### Feedback of earlier releases
 

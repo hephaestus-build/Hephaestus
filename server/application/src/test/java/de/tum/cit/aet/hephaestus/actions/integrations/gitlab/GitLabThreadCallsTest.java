@@ -87,8 +87,19 @@ class GitLabThreadCallsTest extends BaseUnitTest {
         return ((ActionDeclaration.Asked.BySession) declaration.asked()).performer();
     }
 
+    /** The signed record that the outbox stored with the text of the action with this key. */
+    private static String record(String key) {
+        return "<!-- hephaestus-provenance:1 record." + key.charAt(7) + ".x -->";
+    }
+
     private static Call call(String key, Map<String, String> inputs) {
-        return new Call(MERGE_REQUEST, key, Account.APP, null, inputs);
+        return new Call(
+                MERGE_REQUEST,
+                key,
+                Account.APP,
+                null,
+                inputs,
+                inputs.containsKey("text") ? Map.of("text", "record." + key.charAt(7) + ".x") : Map.of());
     }
 
     private static Call reply(String text) {
@@ -122,11 +133,15 @@ class GitLabThreadCallsTest extends BaseUnitTest {
     @Test
     void shouldEditAndThenRemoveOnlyItsOwnNote() {
         String id = replied();
+        assertThat(gitLab.body(id)).containsOnlyOnce(record(KEY));
         Call edit = call(LATER_KEY, Map.of("reply", id, "text", "It protects the queue."));
 
         assertThat(performer("EDIT_OWN").perform(edit)).isEqualTo(new Performed.Done(id));
 
-        assertThat(gitLab.body(id)).startsWith("It protects the queue.");
+        assertThat(gitLab.body(id))
+                .startsWith("It protects the queue.")
+                .containsOnlyOnce(record(LATER_KEY))
+                .doesNotContain(record(KEY));
         assertThat(performer("EDIT_OWN").find(edit)).isEqualTo(new Found.Present(id));
         assertThat(performer("REPLY").find(reply("any"))).isEqualTo(new Found.Present(id));
 

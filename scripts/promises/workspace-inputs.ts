@@ -302,6 +302,7 @@ const NOT_COVERED: Readonly<Record<string, readonly string[]>> = {
 	"It needs a provider that refused to give something back.": ["cleanupId", "stopReceipt"],
 	"Only a result about no person and no team takes one, and no review here ends in such a result.":
 		["markId"],
+	"No comment here goes out through the feedback plan of a piece of work.": ["sendKey"],
 };
 
 /** Reads that answer the same for a thing of the own workspace, so that they show nothing here, by the reason. */

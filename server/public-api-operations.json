@@ -994,6 +994,10 @@
 		"access": "internal"
 	},
 	{
+		"operation": "GET /workspaces/{workspaceSlug}/practices/items/{itemId}/feedback-plan",
+		"access": "internal"
+	},
+	{
 		"operation": "GET /workspaces/{workspaceSlug}/practices/items/{itemId}/own-trace",
 		"access": "internal"
 	},
@@ -2157,6 +2161,10 @@
 		"access": "internal"
 	},
 	{
+		"operation": "PUT /workspaces/{workspaceSlug}/practices/items/{itemId}/feedback-plan/sends/{sendKey}/posted",
+		"access": "internal"
+	},
+	{
 		"operation": "PUT /workspaces/{workspaceSlug}/practices/releases/{slug}",
 		"access": "internal"
 	},
@@ -2371,16 +2379,16 @@
 	{
 		"operation": "GET /admin/settings/emergency-stop",
 		"access": "public",
-		"callers": ["operator"]
+		"callers": ["operator", "webapp"]
 	},
 	{
 		"operation": "PUT /admin/settings/emergency-stop",
 		"access": "public",
-		"callers": ["operator"]
+		"callers": ["operator", "webapp"]
 	},
 	{
 		"operation": "DELETE /admin/settings/emergency-stop",
 		"access": "public",
-		"callers": ["operator"]
+		"callers": ["operator", "webapp"]
 	}
 ]

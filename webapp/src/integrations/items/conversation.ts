@@ -2,8 +2,7 @@ import type { ConversationEntry } from "@/api/types.gen";
 import { providerGrammar } from "./grammar";
 
 export interface ConversationTool {
-	documents: Record<string, string>;
-	messages?: {
+	messages: {
 		provider: string;
 		deleteMessage: string;
 		deleteConversation: string;
@@ -18,9 +17,10 @@ const tools = Object.values(
 	}),
 );
 const grammar = providerGrammar({ kinds: [] });
-const surfaces = tools.flatMap(({ messages }) =>
-	messages ? [{ ...messages, source: grammar.source(messages) }] : [],
-);
+const surfaces = tools.map(({ messages }) => ({
+	...messages,
+	source: grammar.source(messages),
+}));
 
 /** A whole conversation can include messages from a tool that has since been disconnected. */
 export const conversationDeletion = surfaces
@@ -31,10 +31,6 @@ export const conversationDeletion = surfaces
 export function conversationSource(surface: ConversationEntry["surface"]) {
 	return surfaces.find(({ provider }) => provider === surface);
 }
-
-export const conversationDocuments = Object.fromEntries(
-	tools.flatMap(({ documents }) => Object.entries(documents)),
-);
 
 export function incompleteDelivery(entry: ConversationEntry) {
 	return surfaces.find(({ incomplete }) => incomplete(entry))?.source.name;

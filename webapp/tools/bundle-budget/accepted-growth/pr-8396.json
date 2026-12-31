@@ -265,6 +265,12 @@
 			"reason": "Names an item, place or account of a tool with the shared reference, which has the icon of the tool."
 		},
 		{
+			"load": "src/routes/_authenticated/admin.settings.tsx?tsr-split=component",
+			"growthBytes": 2071,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
+			"reason": "Adds the emergency stop and its two dialogs to the operating mode. They load with the page, because an admin who must stop all work cannot wait for more code."
+		},
+		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/-BoardsWork.tsx",
 			"growthBytes": 3544,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",

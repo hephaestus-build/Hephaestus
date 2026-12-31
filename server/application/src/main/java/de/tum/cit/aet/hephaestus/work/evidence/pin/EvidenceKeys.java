@@ -54,4 +54,9 @@ final class EvidenceKeys {
                 .addInt(part)
                 .hex();
     }
+
+    /** The key of an object that holds a further part of the capture {@code key}. */
+    static String part(String key, int part) {
+        return new CanonicalDigest().add("capture-part").add(key).addInt(part).hex();
+    }
 }

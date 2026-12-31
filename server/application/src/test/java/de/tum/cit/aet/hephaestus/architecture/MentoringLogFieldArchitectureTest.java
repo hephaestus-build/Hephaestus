@@ -253,6 +253,16 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
             "org.springframework.modulith.events.ApplicationModuleListener",
             // Which board reviews still wait for feedback, by id, and the kind of a refused write.
             "de.tum.cit.aet.hephaestus.mentoring.feedback.OpenBoardFeedback",
+            // The door of a work session to that feedback, and the end of a wait. Neither writes a log.
+            "de.tum.cit.aet.hephaestus.mentoring.feedback.BoardFeedbackDoor",
+            "de.tum.cit.aet.hephaestus.mentoring.feedback.BoardFeedbackDoor$Answer",
+            "de.tum.cit.aet.hephaestus.mentoring.feedback.BoardFeedbackDoor$Waiting",
+            "de.tum.cit.aet.hephaestus.mentoring.feedback.BoardFeedbackDoor$Words",
+            "de.tum.cit.aet.hephaestus.mentoring.feedback.OverdueFeedback",
+            // Which results were erased, by id and time.
+            "de.tum.cit.aet.hephaestus.reviews.contract.ResultsErased",
+            // The lock of a workspace. It logs the ids of workspaces and the time of a long hold only.
+            "de.tum.cit.aet.hephaestus.mentoring.conversation.ConversationContextFence",
             "org.hibernate.exception.ConstraintViolationException",
             "org.hibernate.exception.ConstraintViolationException$ConstraintKind",
             "de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole",

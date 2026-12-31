@@ -35,6 +35,7 @@ class RunSections {
         return of(source).equals(section) || section.equals(rest.get(source));
     }
 
+    /** The sections that a run has to read whole before {@link RunOutcomes#close} accepts what it says about the practice. */
     List<String> required(PinnedPractice practice) {
         return practice.reads().stream()
                 .filter(read -> read.need() != ReadNeed.OPTIONAL)

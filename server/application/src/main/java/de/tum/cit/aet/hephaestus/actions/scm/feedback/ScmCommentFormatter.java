@@ -91,9 +91,10 @@ public class ScmCommentFormatter implements RequestAnswerText {
 
         /**
          * The posted copy with other words. It keeps the link that Hephaestus put above the words and every marker, and
-         * it gets the marker of the edit. The signed record of the earlier words goes.
+         * it gets the marker of the edit. The signed record of the earlier words goes, and the one of the new words comes.
          */
-        public String edited(String posted, String untrusted, boolean ofSummary, String marker) {
+        public String edited(
+                String posted, String untrusted, boolean ofSummary, String marker, @Nullable String provenance) {
             List<String> lines = posted.strip().lines().toList();
             String first = lines.isEmpty() ? "" : lines.getFirst();
             String header = OWN_HEADER.matcher(first).matches() ? first + "\n\n" : "";
@@ -103,6 +104,7 @@ public class ScmCommentFormatter implements RequestAnswerText {
                     .collect(Collectors.toCollection(ArrayList::new));
             markers.add(marker);
             return header + CommentText.of(untrusted) + "\n\n" + (ofSummary ? summary : lineNote)
+                    + provenanceLine(provenance)
                     + String.join("\n", markers);
         }
     }

@@ -75,6 +75,14 @@ public interface OnWork {
      * first send and sends nothing.
      *
      * @param action the action that the integration of the item declares, with its inputs by name
+     * @param model the model of the session, as its provider names it, for the signed record of the text; null when it
+     *     is not known
      */
-    Answer<Intent> say(long workspaceId, long itemId, ItemSends.Send send, String action, Map<String, String> inputs);
+    Answer<Intent> say(
+            long workspaceId,
+            long itemId,
+            ItemSends.Send send,
+            String action,
+            Map<String, String> inputs,
+            @Nullable String model);
 }

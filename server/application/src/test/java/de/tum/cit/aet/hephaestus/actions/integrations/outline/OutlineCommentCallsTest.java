@@ -188,11 +188,11 @@ class OutlineCommentCallsTest extends BaseUnitTest {
     }
 
     private Performed perform(String name, String key, Map<String, String> inputs) {
-        return performer(name).perform(new Call(TARGET, key, Account.APP, null, inputs));
+        return performer(name).perform(new Call(TARGET, key, Account.APP, null, inputs, Map.of()));
     }
 
     private Found find(String name, String key, Map<String, String> inputs) {
-        return performer(name).find(new Call(TARGET, key, Account.APP, null, inputs));
+        return performer(name).find(new Call(TARGET, key, Account.APP, null, inputs, Map.of()));
     }
 
     private ActionPerformer performer(String name) {

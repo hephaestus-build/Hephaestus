@@ -12,8 +12,11 @@ public interface ReviewProducerPin {
      */
     Optional<BoardReview> holdBoardReview(long workspaceId, UUID reviewId);
 
-    /** @param requestedBy null after the account was removed */
-    record BoardReview(@Nullable Long requestedBy) {}
+    /**
+     * @param requestedBy null after the account was removed
+     * @param board the board as {@link SealedReviewReads} names it, null after the board was removed
+     */
+    record BoardReview(@Nullable Long requestedBy, @Nullable Long board) {}
 
     boolean boardPinned(long workspaceId, UUID reviewId);
 }

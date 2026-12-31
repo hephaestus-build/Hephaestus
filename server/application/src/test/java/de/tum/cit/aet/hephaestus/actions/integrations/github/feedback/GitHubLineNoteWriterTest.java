@@ -440,14 +440,18 @@ public class GitHubLineNoteWriterTest extends BaseUnitTest implements InlineFeed
         var editing = editingWriter();
         var footer = ScmFeedbackFixtures.formatter().footer(TARGET.item());
 
-        assertThat(editing.changeWords(TARGET, posted, body -> footer.edited(body, "Other words.", false, edit)))
+        for (var copy : posted)
+            assertThat(editing.words(TARGET, copy).orElseThrow())
+                    .containsOnlyOnce(ScmCommentFormatter.provenanceLine("a.b.c"));
+        assertThat(editing.changeWords(
+                        TARGET, posted, body -> footer.edited(body, "Other words.", false, edit, "d.e.f")))
                 .hasSize(3)
                 .allMatch(update -> update.kind() == CopyUpdateKind.EDITED);
 
         for (var copy : posted)
             assertThat(editing.words(TARGET, copy).orElseThrow())
-                    .contains("Other words.", "key=" + key, edit)
-                    .doesNotContain("Close the stream.", "Two remarks.");
+                    .contains("Other words.", "key=" + key, edit, ScmCommentFormatter.provenanceLine("d.e.f"))
+                    .doesNotContain("Close the stream.", "Two remarks.", "a.b.c");
         assertThat(writer.findPosted(TARGET, texts)).hasSize(3).allMatch(CopyReceipt::acknowledged);
 
         var summary = posted.stream()
@@ -469,7 +473,9 @@ public class GitHubLineNoteWriterTest extends BaseUnitTest implements InlineFeed
                         ScmFeedbackFixtures.copyId("summary"),
                         "Two remarks.",
                         key + ":summary",
-                        DeliveryKeys.actionMarker(key, "summary")),
+                        DeliveryKeys.actionMarker(key, "summary"),
+                        null,
+                        "a.b.c"),
                 List.of(declared(key, "n0", 8), declared(key, "n1", null)));
     }
 
@@ -479,7 +485,8 @@ public class GitHubLineNoteWriterTest extends BaseUnitTest implements InlineFeed
                 new CommentAnchor("src/App.java", null, line, line == null ? null : CommentAnchor.Side.NEW),
                 "Close the stream.",
                 key + ":" + part,
-                DeliveryKeys.actionMarker(key, part));
+                DeliveryKeys.actionMarker(key, part),
+                "a.b.c");
     }
 
     /** Reads and writes the texts of this test by their node id, as GitHub does. */

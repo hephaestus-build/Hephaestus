@@ -1,5 +1,4 @@
 import { cn } from "cn";
-import { MapPinIcon } from "lucide-react";
 import {
 	definitionFor,
 	statusToneClass,
@@ -67,20 +66,9 @@ export function ReviewResults({ review, selected, onSelect }: ReviewResultsProps
 											className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5 pt-1 font-normal"
 										>
 											<span className="min-w-0">{problem.summary}</span>
-											{problem.place !== undefined &&
-												(problem.part === undefined ? (
-													<bdi className="text-xs text-muted-foreground">{problem.place}</bdi>
-												) : (
-													<Button
-														variant="quiet"
-														size="inline"
-														className="text-xs"
-														onClick={() => onSelect({ kind: "part", id: problem.part ?? "" })}
-													>
-														<MapPinIcon aria-hidden className="size-3" />
-														<bdi>{problem.place}</bdi>
-													</Button>
-												))}
+											{problem.place !== undefined && (
+												<bdi className="text-xs text-muted-foreground">{problem.place}</bdi>
+											)}
 										</span>
 									)),
 								)}

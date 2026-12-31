@@ -11,7 +11,9 @@ public enum MentoringLogEvent {
     MENTOR_TURN_LIMITED("mentoring.mentor_turn.limited", "A turn of a Mentor used all its steps"),
     WORK_TURN_DECIDED("mentoring.work_turn.decided", "A turn of a work session ended"),
     WORK_TURN_FAILED("mentoring.work_turn.failed", "A turn of a work session failed"),
-    WORK_TURN_LIMITED("mentoring.work_turn.limited", "A turn of a work session used all its steps");
+    WORK_TURN_LIMITED("mentoring.work_turn.limited", "A turn of a work session used all its steps"),
+    BOARD_FEEDBACK_OVERDUE(
+            "mentoring.board_feedback.overdue", "Board feedback ended without a decision of the work session");
 
     private final String eventName;
     private final String message;

@@ -60,7 +60,7 @@ class ReviewPeopleMigrationTest {
         var database = TestDatabaseCleanup.createDatabase(name);
         PostgreSQLTestContainer.applyDatabaseRoles(name);
         PostgreSQLTestContainer.migrateDatabase(PostgreSQLTestContainer.asOwner(database), "prod");
-        NativePracticeFixture.seed(database, "result-parent.sql");
+        NativePracticeFixture.seedParent(database);
         PracticeMigrationFixture.execute(database, """
                 INSERT INTO account(id,display_name,status) VALUES(978007,'Requester','ACTIVE');
                 UPDATE review SET requested_by_id=978007 WHERE workspace_id=978001;

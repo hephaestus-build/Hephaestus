@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.reviews.host.dto.HostBoardReviewStartedDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.BoardStorageData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.testconfig.AdmittedReviewJobFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.work.host.dto.HostCapturedVersionDTO;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
@@ -133,11 +134,12 @@ class EndedVersionRunIntegrationTest extends AbstractHostSessionIntegrationTest 
 
     /** The run that the request stored: this server has a runtime. */
     private UUID run(UUID reviewId) {
-        return Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT run_id FROM review_assignment WHERE workspace_id=? AND review_id=?",
-                UUID.class,
-                workspaceId,
-                reviewId));
+        return Objects.requireNonNull(PostgreSQLTestContainer.ownerJdbc()
+                .queryForObject(
+                        "SELECT run_id FROM review_assignment WHERE workspace_id=? AND review_id=?",
+                        UUID.class,
+                        workspaceId,
+                        reviewId));
     }
 
     private UUID submitted() {

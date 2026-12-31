@@ -51,7 +51,8 @@ public class ProvenanceSigner {
     /**
      * Signs the record of {@code text}.
      *
-     * @param model the model that generated it, as its provider names it; {@code null} when no model was involved
+     * @param model the model that generated it, as its provider names it; {@code null} when no model was
+     *     involved or the model is not known
      */
     public Signed sign(ProvenanceRecord.Kind kind, String text, @Nullable String model, Instant generatedAt) {
         var record = new ProvenanceRecord(

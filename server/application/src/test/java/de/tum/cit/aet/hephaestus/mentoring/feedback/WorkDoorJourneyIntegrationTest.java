@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.actions.declared.StampIntegration.StampTool;
 import de.tum.cit.aet.hephaestus.actions.spi.ActionTargets;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.PointsOnWork.Points;
+import de.tum.cit.aet.hephaestus.mentoring.provenance.ProvenanceVerifier;
 import de.tum.cit.aet.hephaestus.mentoring.together.Answer;
 import de.tum.cit.aet.hephaestus.mentoring.together.Entry;
 import de.tum.cit.aet.hephaestus.mentoring.together.EntryKey;
@@ -56,6 +57,9 @@ class WorkDoorJourneyIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     private OnWork door;
+
+    @Autowired
+    private ProvenanceVerifier provenance;
 
     @Autowired
     private ItemPlans plans;
@@ -150,6 +154,12 @@ class WorkDoorJourneyIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         assertThat(entry()).extracting(Entry::state, Entry::receipt).containsExactly(Entry.State.SAID, "stamp-1");
         assertThat(intent("w1").state()).isEqualTo(Intent.State.CONFIRMED);
+        assertThat(tool.records)
+                .singleElement()
+                .satisfies(record -> assertThat(provenance.verify(record)).hasValueSatisfying(signed -> {
+                    assertThat(signed.marks(TEXT)).isTrue();
+                    assertThat(signed.model()).isEqualTo("writer-1");
+                }));
         assertThat(say("w1")).as("the same key is the same send").isInstanceOf(Answer.Done.class);
         assertThat(say("w2")).isInstanceOf(Answer.Refused.class);
         assertThat(run()).isEmpty();
@@ -202,7 +212,8 @@ class WorkDoorJourneyIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         List.of(),
                         Map.of(entry, TEXT)),
                 StampIntegration.STAMP.value(),
-                Map.of("text", TEXT));
+                Map.of("text", TEXT),
+                "writer-1");
     }
 
     private Optional<ActionResult> run() {

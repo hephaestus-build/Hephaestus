@@ -17,10 +17,12 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /** Additional rows of one person, linked to the integration scenario's real account, workspace and review. */
@@ -72,6 +74,9 @@ final class PersonErasureAllStoresFixture {
             UUID feedback) {}
 
     private record SeededRow(String table, Map<String, Object> keys) {}
+
+    /** A seeded row with every column, as a backup holds it. */
+    record HeldRow(String table, Map<String, Object> keys, Map<String, @Nullable Object> columns) {}
 
     PersonErasureAllStoresFixture(JdbcTemplate jdbc) {
         this(jdbc, 996100L);
@@ -367,16 +372,7 @@ final class PersonErasureAllStoresFixture {
                 "Failure",
                 "replayed_by",
                 account);
-        row(
-                "activity_event",
-                "workspace_id",
-                workspace,
-                "actor_id",
-                person.user(),
-                "event_key",
-                CANARY,
-                "event_type",
-                "PULL_REQUEST_OPENED");
+        seedActivity(workspace, person.user(), CANARY);
         row("activity_automation", "workspace_id", workspace, "user_id", person.user());
         row(
                 "review_batch",
@@ -1162,6 +1158,19 @@ final class PersonErasureAllStoresFixture {
         }
     }
 
+    void seedActivity(long workspace, long user, String eventKey) {
+        row(
+                "activity_event",
+                "workspace_id",
+                workspace,
+                "actor_id",
+                user,
+                "event_key",
+                eventKey,
+                "event_type",
+                "PULL_REQUEST_OPENED");
+    }
+
     void seedScm(long user, long provider, long base) {
         row(
                 "organization",
@@ -1685,20 +1694,40 @@ final class PersonErasureAllStoresFixture {
     }
 
     private List<String> read(SeededRow row) {
-        List<Object> arguments = new ArrayList<>();
-        List<String> predicates = new ArrayList<>();
-        row.keys().forEach((key, value) -> {
-            predicates.add("t.\"" + key + "\"=?");
-            arguments.add(value);
-        });
         // The unbound application role cannot see protected rows.
         boolean hidden = row.table().startsWith("mentor_") || OWNER_READ.contains(row.table());
         JdbcTemplate reader = hidden ? owner : jdbc;
         return reader.query(
                 "SELECT to_jsonb(t)::text FROM \"" + row.table().replace(".", "\".\"") + "\" t WHERE "
-                        + String.join(" AND ", predicates),
+                        + whereKeys(row.keys()),
                 (result, index) -> Objects.requireNonNull(result.getString(1)),
-                arguments.toArray());
+                row.keys().values().toArray());
+    }
+
+    /** The condition that finds a row by {@code keys}, whose values are its arguments in the same order. */
+    static String whereKeys(Map<String, Object> keys) {
+        return keys.keySet().stream().map(key -> "\"" + key + "\"=?").collect(Collectors.joining(" AND "));
+    }
+
+    /** The seeded rows of tables that the application role reads. */
+    List<HeldRow> held() {
+        return seeded.stream()
+                .map(row -> new HeldRow(
+                        row.table(),
+                        row.keys(),
+                        jdbc.queryForMap(
+                                "SELECT * FROM " + row.table() + " WHERE " + whereKeys(row.keys()),
+                                row.keys().values().toArray())))
+                .toList();
+    }
+
+    /** What is left now of the rows that were seeded in the table. */
+    List<JsonNode> left(String table, ObjectMapper mapper) {
+        return seeded.stream()
+                .filter(row -> row.table().equals(table))
+                .flatMap(row -> read(row).stream())
+                .map(mapper::readTree)
+                .toList();
     }
 
     /** A saved case with one file, about work that no erased person takes part in. */
@@ -1747,7 +1776,7 @@ final class PersonErasureAllStoresFixture {
                 """, UUID.class, account);
     }
 
-    void assertNoPersonalContentOrReferences(Subject person, ObjectMapper mapper) {
+    void assertNoPersonalContentOrReferences(long account, ObjectMapper mapper) {
         for (var row : seeded) {
             var remaining = read(row);
             if (Set.of("review_target", "run_event", "artifact_dependency").contains(row.table()))
@@ -1823,7 +1852,7 @@ final class PersonErasureAllStoresFixture {
                             .forEach(step -> assertThat(step.getValue()
                                             .path("administratorAccountId")
                                             .asLong(-1))
-                                    .isNotEqualTo(person.account()));
+                                    .isNotEqualTo(account));
                 }
                 var references = strings(
                         "SELECT a.attname FROM pg_constraint c JOIN pg_attribute a ON a.attrelid=c.conrelid AND a.attnum=ANY(c.conkey) WHERE c.contype='f' AND c.conrelid=CAST(? AS regclass) AND c.confrelid IN ('account'::regclass,'\"user\"'::regclass)",
@@ -1834,7 +1863,7 @@ final class PersonErasureAllStoresFixture {
                             && data.path("payload").path("kind").asString().equals("ROLE_CHANGED")) {
                         assertThat(data.path(reference).asLong(-1))
                                 .as("the retained notice belongs to another recipient")
-                                .isNotEqualTo(person.account());
+                                .isNotEqualTo(account);
                         for (String field : List.of("accountId", "actorAccountId")) {
                             assertThat(data.path("payload")
                                             .path("event")
@@ -1842,7 +1871,7 @@ final class PersonErasureAllStoresFixture {
                                             .path(field)
                                             .asLong(-1))
                                     .as("the retained notice has no erased %s", field)
-                                    .isNotEqualTo(person.account());
+                                    .isNotEqualTo(account);
                         }
                         continue;
                     }

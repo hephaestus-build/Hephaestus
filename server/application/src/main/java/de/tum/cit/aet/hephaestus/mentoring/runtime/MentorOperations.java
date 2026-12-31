@@ -178,12 +178,23 @@ public class MentorOperations {
         boolean withdraws = input.required("kind").asString().equals("edited")
                 && input.required("text").isNull();
         recordDeletion(workspace, account, at, input);
-        var value =
-                withdraws ? withdraw(workspace, account, key, body) : request(workspace, account, "event", key, body);
-        // An export that is being built holds the fence of its sources, so this waits for it and ends it too.
-        if (input.required("kind").asString().equals("edited") || deletes(input))
-            transactions.executeWithoutResult(status -> exports.changed(account));
-        return json.treeToValue(value, MentorPositionDTO.class);
+        try {
+            var value = withdraws
+                    ? withdraw(workspace, account, key, body)
+                    : request(workspace, account, "event", key, body);
+            return json.treeToValue(value, MentorPositionDTO.class);
+        } finally {
+            // The session can have the change although its answer is lost.
+            if (input.required("kind").asString().equals("edited") || deletes(input)) endExports(account);
+        }
+    }
+
+    /** An export that is being built holds the fence of its sources, so this waits for it and ends it too. */
+    private void endExports(long account) {
+        transactions.executeWithoutResult(status -> {
+            owners.ofJob(account);
+            exports.changed(account);
+        });
     }
 
     private static boolean deletes(ObjectNode input) {
