@@ -3,11 +3,10 @@ import { describe, expect, it } from "vitest";
 import type { WorkFile } from "@/api/types.gen";
 import {
 	zAdmittedWorkDetail,
+	zOutlineDocumentPage,
 	zPerson,
 	zTool,
-	zWorkPlace,
 	zSourceActivity,
-	zTeamInfo,
 	zWorkItem,
 } from "@/api/zod.gen";
 import { toWire } from "@/test/to-wire";
@@ -21,6 +20,7 @@ import {
 	selectPerson,
 	selectPlace,
 	selectWorkspace,
+	documentPage,
 	workDetail,
 	workItem,
 } from "./world-api";
@@ -91,14 +91,20 @@ const mergedLately = (world: World, placeId: string) =>
 			item.state === "MERGED" &&
 			item.closedAt.getTime() > WORLD_NOW.getTime() - 14 * DAY,
 	);
-/** The place keys of accounts that name no place of the same answer. */
-const unknownPlaceKeys = (world: World) => {
-	const { places, people } = selectPeople(world);
-	const keys = new Set(places.map((place) => place.key));
-	return people
-		.flatMap((person) => person.accounts)
-		.flatMap((account) => account.places)
-		.filter((place) => !keys.has(place.placeKey)).length;
+const ids = (list: readonly { id: string }[]) => new Set(list.map((entry) => entry.id));
+/** The memberships that name no organization, team or group of the same answer. */
+const unknownMemberships = (world: World) => {
+	const { structures, memberships } = selectPeople(world);
+	const organizations = ids(structures.github.organizations);
+	const teams = ids(structures.github.teams);
+	const groups = ids(structures.gitlab.groups);
+	return [
+		...memberships.github.flatMap((entry) => [
+			...entry.organizations.filter(({ id }) => !organizations.has(id)),
+			...entry.teams.filter(({ id }) => !teams.has(id)),
+		]),
+		...memberships.gitlab.flatMap((entry) => entry.groups.filter(({ id }) => !groups.has(id))),
+	].length;
 };
 /** The request to the reader, its issue and the thread behind it: each mention lands on a part of the detail. */
 const mondayChain = (world: World) => {
@@ -154,11 +160,14 @@ const repeats = (texts: string[]) => new Set(texts).size < texts.length;
 const repeatingThreads = (world: World) =>
 	world.items
 		.filter((item) => item.readable)
-		.map((item) => workDetail(world, item))
+		.map((item) => ({
+			...workDetail(world, item),
+			document: item.kind === "docs.document" ? documentPage(world, item).document : undefined,
+		}))
 		.filter(
 			(detail) =>
 				repeats(detail.discussion?.messages.map((message) => message.text) ?? []) ||
-				repeats(detail.outline?.comments.map((comment) => comment.body) ?? []) ||
+				repeats(detail.document?.comments.map((comment) => comment.body) ?? []) ||
 				(detail.github ?? detail.gitlab)?.discussions.threads.some((thread) =>
 					repeats(thread.comments.map((comment) => comment.body)),
 				) === true,
@@ -177,15 +186,6 @@ const withFiles = (world: World) =>
 		world.items,
 		(item) => item.readable && (workDetail(world, item).github?.changes?.files.length ?? 0) > 0,
 	);
-const undeclaredKinds = (world: World) => {
-	const { places, tools } = selectPeople(world);
-	const declared = new Set(
-		tools.flatMap((tool) => tool.placeKinds.map((kind) => `${tool.key}:${kind.code}`)),
-	);
-	return places.filter(
-		(place) => place.tool !== "FIGMA" && !declared.has(`${place.tool}:${place.kind ?? ""}`),
-	).length;
-};
 const waitingHours = (world: World) =>
 	waitingForReview(world, { personId: world.cast.mondayReader }).map((request) =>
 		Math.round((WORLD_NOW.getTime() - request.requestedAt.getTime()) / 3_600_000),
@@ -348,20 +348,19 @@ describe("the story world", () => {
 		);
 	});
 
-	it("gives places and people with the same keys", () => {
-		expect(undeclaredKinds(normal)).toBe(0);
-		expect(unknownPlaceKeys(normal)).toBe(0);
-		expect(unknownPlaceKeys(small)).toBe(0);
-		const { places, people } = selectPeople(normal);
-		expect(places.length).toBeGreaterThan(50);
+	it("gives each tool's structure and its memberships with the same ids", () => {
+		expect(unknownMemberships(normal)).toBe(0);
+		expect(unknownMemberships(small)).toBe(0);
+		const { structures, memberships, people } = selectPeople(normal);
+		expect(structures.github.teams.length).toBeGreaterThan(5);
+		expect(structures.github.repositories.some((entry) => entry.teamIds.length > 0)).toBe(true);
+		expect(structures.gitlab.groups.some((group) => group.parentGroupId !== undefined)).toBe(true);
 		expect(count(people, (person) => person.member === undefined)).toBeGreaterThan(5);
 		expect(
-			count(people, (person) =>
-				person.accounts.some((account) =>
-					account.places.some((place) => place.origin === "INVITED"),
-				),
+			count(memberships.gitlab, (entry) =>
+				entry.groups.some((group) => group.origin === "INVITED"),
 			),
-		).toBe(2);
+		).toBe(1);
 	});
 
 	it("has a winter break and a feature freeze", () => {
@@ -385,13 +384,16 @@ describe("the story world", () => {
 		const details = pickedItems(world)
 			.filter((item) => item.readable)
 			.map((item) => toWire(workDetail(world, item)));
-		const { places, tools, people } = selectPeople(world);
+		const { tools, people } = selectPeople(world);
 		expect(zTool.array().safeParse(toWire(tools)).error).toBeUndefined();
-		expect(zWorkPlace.array().safeParse(toWire(places)).error).toBeUndefined();
 		expect(zPerson.array().safeParse(toWire(people)).error).toBeUndefined();
-		expect(zTeamInfo.array().safeParse(toWire(selectWorkspace(world).teams)).error).toBeUndefined();
 		expect(zWorkItem.array().safeParse(work).error).toBeUndefined();
 		expect(zSourceActivity.array().safeParse(activity).error).toBeUndefined();
+		const documents = pickedItems(world)
+			.filter((item) => item.kind === "docs.document")
+			.filter((item) => item.readable)
+			.map((item) => toWire(documentPage(world, item)));
+		expect(zOutlineDocumentPage.array().safeParse(documents).error).toBeUndefined();
 		expect(zAdmittedWorkDetail.array().safeParse(details).error).toBeUndefined();
 		expect(details.length).toBeGreaterThan(5);
 	});

@@ -1,16 +1,20 @@
-import { expect, fn } from "storybook/test";
+import { expect, fn, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { periodLabel, previousPeriodLabel } from "@/areas/work/activity/activity-period";
 import { chartDays } from "@/areas/work/chart-level";
 import { filterText, type WorkQuery } from "@/areas/work/work-address";
+import { WorkList } from "@/areas/work/WorkList";
 import { InlineLink } from "@/components/ui/inline-link";
-import { LevelBody } from "@/integrations/levels/LevelBody";
+import { LevelBlock, LevelBody } from "@/integrations/levels/LevelBody";
 import { workType } from "@/integrations/registry";
+import { ITEM_KIND } from "@/lib/item-kinds";
+import { isVisibleReference } from "@/lib/item-reference";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { Stateful } from "@/stories/stateful";
 import { minutesBefore } from "@/stories/story-clock";
 import { overviewWorld, worldOverview } from "@/stories/world-overview";
+import { itemReference, itemsIn } from "@/stories/world/world-api";
 
 import { type ChartDetailTarget, type ChartPeriod, chartDetailOf } from "./chart-detail";
 import { ChartDetail, type ChartDetailProps } from "./ChartDetail";
@@ -101,14 +105,50 @@ function WorldDetail({ chart, query, only, ...args }: WorldDetailProps) {
 	);
 }
 
-const slot = (text: string) => (
-	<p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">{text}</p>
+/**
+ * The work behind a count of one type, as the level lists it: the issues of the world that closed
+ * in the period, the last one first, in the rows of their tool. They are the issues that the
+ * count of the period counts.
+ */
+const ISSUE_ROWS = itemsIn(WORLD, { tool: "GITHUB", readableOnly: true })
+	.flatMap((item) => {
+		const { closedAt } = item;
+		const { span } = OVERVIEW.period;
+		const reference = itemReference(WORLD, item);
+		return item.kind === ITEM_KIND.issue &&
+			closedAt !== undefined &&
+			span !== undefined &&
+			closedAt >= span.from &&
+			closedAt <= span.to &&
+			isVisibleReference(reference)
+			? [
+					{
+						id: reference.itemId ?? reference.id,
+						kind: reference.kind,
+						tool: reference.origin.provider,
+						reference,
+						labels: [],
+						people: [],
+						lastEventAt: closedAt,
+					},
+				]
+			: [];
+	})
+	.sort((a, b) => b.lastEventAt.getTime() - a.lastEventAt.getTime());
+const issueRows = (
+	<LevelBlock title="Work">
+		<WorkList
+			state={{ status: "ready", page: { content: ISSUE_ROWS } }}
+			itemLink={(id) => link(`item:${id}`)}
+		/>
+	</LevelBlock>
 );
 
 /**
  * The body of the level that a chart of the overview opens in the drawer, in the width of the
  * drawer. A card and one mark of a card open the same body: only the data differs. Every part is
- * there only when it has data. The header of the level and the list of the work are the host's.
+ * there only when it has data. The level has its header, and it lists the work behind a count
+ * that names one type.
  */
 const meta = preview.meta({
 	component: ChartDetail,
@@ -141,51 +181,79 @@ const meta = preview.meta({
 		period: "month",
 		onPeriodChange: fn(),
 		markLink: (patch) => link(`mark:${filterText(patch)}`),
-		itemLink: (id) => link(`item:${id}`),
-		items: slot("The work behind the chart, as the host lists it"),
 	},
 });
 
 /**
- * The card "Activity": one chart per type under its tool, each with its count and, where it
- * differs, the count of the period before. A type opens the same body for that type alone.
+ * The card "Activity" as it opens, on the period of the page: one chart per type under its tool,
+ * each with its count and, where it differs, the count of the period before.
  */
 export const Activity = meta.story({
 	render: (args) => <WorldDetail {...args} chart="measures" />,
-	play: async ({ canvas, args, userEvent }) => {
-		await expect(canvas.getByRole("radio", { name: "Month" })).toBeChecked();
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("radio", { name: "30 days" })).toBeChecked();
 		await expect(canvas.getAllByText("Last 30 days").length).toBeGreaterThan(0);
-		await userEvent.click(canvas.getByRole("radio", { name: "Year" }));
-		await expect(args.onPeriodChange).toHaveBeenCalledWith("year");
-		// The numbers are those of the period that the switch names.
-		await expect(canvas.getAllByText("Last 12 months").length).toBeGreaterThan(0);
+		await expect(canvas.getAllByRole("button", { name: "Issues closed" }).length).toBeGreaterThan(
+			0,
+		);
+		await expect(canvas.getByRole("heading", { name: "Data from" })).toBeVisible();
+		await expect(canvas.queryByRole("heading", { name: /^By /u })).toBeNull();
+		await expect(canvas.queryByRole("heading", { name: "Work" })).toBeNull();
+		await expect(canvas.queryByRole("button", { name: "Show as table" })).toBeNull();
+	},
+});
+
+/** Another period: the numbers are those of the period that the switch names. */
+export const Periods = meta.story({
+	render: (args) => <WorldDetail {...args} chart="measures" />,
+	play: async ({ canvas, args, userEvent }) => {
+		await userEvent.click(canvas.getByRole("radio", { name: "90 days" }));
+		await expect(args.onPeriodChange).toHaveBeenCalledWith("quarter");
+		await expect(canvas.getAllByText("Last 90 days").length).toBeGreaterThan(0);
+		await expect(canvas.getAllByText("Previous 90 days").length).toBeGreaterThan(0);
 		await expect(canvas.queryByText("Last 30 days")).toBeNull();
+	},
+});
+
+/** A type opens the same body for that type alone. */
+export const TypeLink = meta.story({
+	render: (args) => <WorldDetail {...args} chart="measures" />,
+	play: async ({ canvas, userEvent }) => {
 		const [type] = canvas.getAllByRole("button", { name: "Issues closed" });
 		if (type === undefined) {
 			throw new Error("No type to open");
 		}
 		await userEvent.click(type);
 		await expect(opened).toHaveBeenCalledWith("mark:type=github.issue");
-		await expect(canvas.getByRole("heading", { name: "Data from" })).toBeVisible();
-		await expect(canvas.queryByRole("heading", { name: /^By /u })).toBeNull();
-		await expect(canvas.queryByRole("button", { name: "Show as table" })).toBeNull();
 	},
 });
 
 /** The same body narrowed to one mark: one type, its chart large, and each bar as a row of a table. */
 export const OneType = meta.story({
 	render: (args) => <WorldDetail {...args} chart="measures" query={ISSUES} />,
+	args: { items: issueRows },
 	play: async ({ canvas, userEvent }) => {
 		await expect(canvas.queryByRole("button", { name: "Issues closed" })).toBeNull();
-		await expect(canvas.getByText("Last 30 days")).toBeVisible();
+		// The count of the period, the rows of the list and the days of the table are the same issues.
+		await expect(canvas.getByText("Last 30 days").nextElementSibling?.textContent).toBe(
+			String(ISSUE_ROWS.length),
+		);
+		const work = within(canvas.getByRole("region", { name: "Work" }));
+		await expect(work.getAllByRole("listitem")).toHaveLength(ISSUE_ROWS.length);
 		await userEvent.click(canvas.getByRole("button", { name: "Show as table" }));
 		const table = canvas.getByRole("table", { name: "Issues closed" });
 		await expect(table).toBeVisible();
-		await expect(canvas.getAllByRole("row")).toHaveLength(32);
+		const days = within(table).getAllByRole("row").slice(1);
+		await expect(days).toHaveLength(31);
+		let byDay = 0;
+		for (const day of days) {
+			byDay += Number(day.lastElementChild?.textContent);
+		}
+		await expect(byDay).toBe(ISSUE_ROWS.length);
 	},
 });
 
-/** The card "Open work": the lanes with the oldest item of each. A lane opens the body for that lane. */
+/** The card "Open work": the lanes with the age of the oldest request of each. A lane opens the body for that lane. */
 export const OpenWork = meta.story({
 	render: (args) => <WorldDetail {...args} chart="openRequests" />,
 	play: async ({ canvas, userEvent }) => {
@@ -194,15 +262,34 @@ export const OpenWork = meta.story({
 		if (lane === undefined) {
 			throw new Error("No lane to open");
 		}
+		await expect(lane.closest("li")).toHaveTextContent(/Review requested\s*\d+\s*Oldest \d/u);
 		await userEvent.click(lane);
-		await expect(opened).toHaveBeenCalledWith(expect.stringContaining("waits=review"));
+		await expect(opened).toHaveBeenCalledWith("mark:type=github.pull_request&status=review");
+	},
+});
+
+/** The detail of one lane: the query of the level holds the lane, so the body draws only that lane of its type. */
+export const OneLane = meta.story({
+	render: (args) => (
+		<WorldDetail
+			{...args}
+			chart="openRequests"
+			query={{ type: ["github.pull_request"], status: ["review"] }}
+		/>
+	),
+	play: async ({ canvas }) => {
+		await expect(
+			canvas.getAllByRole("heading", { level: 4 }).map((heading) => heading.textContent),
+		).toStrictEqual(["Pull requests"]);
+		await expect(
+			within(canvas.getByRole("list", { name: "Open pull requests" })).getAllByRole("listitem"),
+		).toHaveLength(1);
 	},
 });
 
 /** Slack and Outline without code: their own counts and places, and no part of a code tool. */
 export const SlackAndOutline = meta.story({
 	render: (args) => <WorldDetail {...args} chart="measures" only={NO_CODE} />,
-	args: { items: undefined },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: "Messages" })).toBeVisible();
 		await expect(canvas.getByRole("button", { name: "Documents updated" })).toBeVisible();
@@ -226,7 +313,6 @@ export const ByPlaceOrPerson = meta.story({
 			detail: { period: OVERVIEW.period, breakdowns: [...places, ...people] },
 		},
 		period: undefined,
-		items: undefined,
 	},
 	play: async ({ canvas, userEvent }) => {
 		await expect(canvas.getByRole("heading", { name: /^By place/u })).toBeVisible();
@@ -236,28 +322,88 @@ export const ByPlaceOrPerson = meta.story({
 	},
 });
 
-/** The card "Time to merge": the steps of each tool. */
+/**
+ * The card "Time to merge": for each tool, how long its requests that merged in the period took to
+ * their first review and to their merge. A median opens the requests that it is the median of.
+ */
 export const TimeToMerge = meta.story({
 	render: (args) => <WorldDetail {...args} chart="flows" />,
+	play: async ({ canvas, userEvent }) => {
+		const table = within(canvas.getByRole("table", { name: "Time to merge" }));
+		const rows = table.getAllByRole("row");
+		await expect(rows.map((row) => row.firstElementChild?.textContent)).toStrictEqual([
+			"Pull requests on GitHub",
+			"Time to first review",
+			"Time to merge",
+			"Merge requests on GitLab",
+			"Time to first review",
+			"Time to merge",
+		]);
+		// The columns of a type: no median of a period before stands among them.
+		await expect(
+			[...(rows[0]?.children ?? [])].slice(1).map((head) => head.textContent),
+		).toStrictEqual(["Median", "Middle 50%", "Pull requests"]);
+		opened.mockClear();
+		const [median] = table.getAllByRole("button");
+		if (median === undefined) {
+			throw new Error("No median to open");
+		}
+		await userEvent.click(median);
+		await expect(opened).toHaveBeenCalledWith(expect.stringContaining("measure=first-review"));
+	},
+});
+
+/** A period in which no request merged: the type keeps its head and says so, with no figure and no zero. */
+export const TimeToMergeNothingMerged = meta.story({
+	args: {
+		state: {
+			status: "ready",
+			detail: {
+				period: OVERVIEW.period,
+				chart: {
+					form: "steps",
+					flows: [
+						{
+							key: "github.pull_request",
+							title: "Pull requests",
+							provider: "GITHUB",
+							kind: ITEM_KIND.pullRequest,
+							steps: [
+								{ key: "first-review", label: "Time to first review", count: 0, query: "first" },
+								{ key: "merge", label: "Time to merge", count: 0, query: "merge" },
+							],
+						},
+					],
+				},
+			},
+		},
+		period: undefined,
+	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getAllByRole("table").length).toBeGreaterThan(0);
+		const table = within(canvas.getByRole("table", { name: "Time to merge" }));
+		await expect(table.getByText("No merged pull requests in this period")).toBeVisible();
+		await expect(table.queryByText("Time to merge")).toBeNull();
+		await expect(table.queryByRole("button")).toBeNull();
 	},
 });
 
 /**
- * The card of the year: one calendar per tool. A week opens the body for that week. The calendar
- * counts a year, so it has no period switch.
+ * The card of the year: one calendar per type of work, under its tool. A week opens the body for
+ * that week. The calendar counts a year, so it has no period switch.
  */
 export const Year = meta.story({
 	args: { state: ready("years", {}, overviewOf("year")), period: undefined },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("radio")).toBeNull();
+		await expect(canvas.getByRole("heading", { name: "Merge requests", level: 4 })).toBeVisible();
+		await expect(canvas.getByRole("heading", { name: "Threads", level: 4 })).toBeVisible();
 		await expect(canvas.getByRole("heading", { name: "Data from" })).toBeVisible();
 	},
 });
 
 export const Phone = meta.story({
 	render: (args) => <WorldDetail {...args} chart="measures" query={ISSUES} />,
+	args: { items: issueRows },
 	globals: { viewport: { value: "phone390" } },
 	play: async () => {
 		await expectNoPageOverflow();
@@ -266,9 +412,9 @@ export const Phone = meta.story({
 
 /** The period switch stays while the chart of another period loads. */
 export const Loading = meta.story({
-	args: { state: { status: "loading" }, items: undefined },
+	args: { state: { status: "loading" } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("radio", { name: "Month" })).toBeChecked();
+		await expect(canvas.getByRole("radio", { name: "30 days" })).toBeChecked();
 	},
 });
 
@@ -276,6 +422,5 @@ export const ErrorState = meta.story({
 	name: "Error",
 	args: {
 		state: { status: "error", error: new Error("Request failed"), onRetry: fn(), pending: false },
-		items: undefined,
 	},
 });

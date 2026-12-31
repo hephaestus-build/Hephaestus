@@ -15,6 +15,9 @@ public record ReviewCaptureDecision(
     /** The fact that holds the digest of what the practice's capture read, so that a later request can compare it. */
     public static final String SOURCE_FINGERPRINTS = "sourceFingerprints";
 
+    /** The fact that holds when the review read the sources of {@link #SOURCE_FINGERPRINTS}, as an ISO instant. */
+    public static final String DECIDED_AT = "decidedAt";
+
     /**
      * The fact that holds the limitation codes of each source that the capture read only in part, by source kind. A
      * source with an empty list was read in part, and its collector named no cause. The job's manifest, which has the

@@ -209,7 +209,7 @@ function onTask({ results }: View, request: string): Call {
 				text: "Did the team decide on a retry library?",
 				expects: "answer",
 			}),
-			call("another_look", { question: "Is the retry right?", for: "7" }),
+			call("another_look", { question: "Is the retry right?" }),
 			call("send", {
 				about: ["item:pr1"],
 				text: "Posted. Another look at the retry runs.",

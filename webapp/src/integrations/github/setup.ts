@@ -3,12 +3,12 @@ import { TOKEN, selectForReview } from "@/integrations/setup-words";
 import { address } from "@/lib/external-address";
 import { isAvailableReference } from "@/lib/item-reference";
 import { capitalise } from "@/lib/text";
-import { adapter } from "./integration";
+import { tool } from "./tool";
 import { repository, pullRequest, team } from "./vocabulary";
 
 const scm = {
 	kind: "GITHUB",
-	name: adapter.name,
+	name: tool.name,
 	setup: "Choose which repositories the Hephaestus GitHub App can read.",
 	tokenName: "personal access token",
 	requestNumber: (number: number) => `#${number}`,
@@ -23,7 +23,7 @@ const scm = {
 	checksExpiry: false,
 } as const;
 const common = {
-	name: adapter.name,
+	name: tool.name,
 	scm,
 	answerSource: "this feedback",
 	content: "repositories in GitHub with the feedback posted there",
@@ -31,12 +31,12 @@ const common = {
 };
 
 export const setup = {
-	source: adapter,
+	source: tool,
 	scm,
 	scope: scm.scope,
 	syncProgress: true,
 	select: selectForReview,
-	add: { label: "Add organization", rest: `to ${adapter.name}` },
+	add: { label: "Add organization", rest: `to ${tool.name}` },
 	scmDisconnect: (entry) => (entry.managedAtProvider ? "GITHUB_APP" : "GITHUB_TOKEN"),
 	/** An installation ID alone cannot establish the administration URL. */
 	installationUrl: (entry) =>

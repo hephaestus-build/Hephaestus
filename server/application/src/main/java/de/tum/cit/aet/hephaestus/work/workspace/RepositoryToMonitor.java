@@ -54,6 +54,15 @@ public class RepositoryToMonitor {
     @Column(nullable = false, updatable = false)
     private long providerId;
 
+    /**
+     * Whether an admin chose this connection to review and write in a repository that several connections of the
+     * workspace reach. A partial unique index allows one for each repository, so only
+     * {@link RepositoryToMonitorRepository#chooseToAct} writes it, after {@code clearChosenToAct}.
+     */
+    @Column(nullable = false, insertable = false, updatable = false, columnDefinition = "boolean default false")
+    @Setter(AccessLevel.NONE)
+    private boolean chosenToAct;
+
     @NonNull
     private String nameWithOwner;
 

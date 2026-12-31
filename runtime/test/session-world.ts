@@ -11,6 +11,7 @@ import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { setTimeout as delay } from "node:timers/promises";
 import { z } from "zod";
+import type { SubjectNow } from "#src/contract/session.ts";
 import { Database, type Facts } from "#src/together/fake.ts";
 import type { Address } from "#src/together/forms.ts";
 
@@ -64,6 +65,12 @@ async function bodyOf(request: IncomingMessage) {
 	return raw;
 }
 
+// The calls that Java answers the same each time.
+const always = new Map<string, object>([
+	["resolve", { state: "unavailable" }],
+	["dispatch", { state: "send" }],
+	["settle", { recorded: true }],
+]);
 export class World extends AsyncDisposableStack {
 	readonly token = randomBytes(32).toString("hex");
 	readonly db: Database;
@@ -77,6 +84,8 @@ export class World extends AsyncDisposableStack {
 	readonly looks = new Map<string, { item: string; question: string }>();
 	readonly appears: string[] = [];
 	// The goals that the Mentors made, beside the one that the person has.
+	// What Java says about the item that a question names. An item without an entry stands as it was.
+	readonly subjects = new Map<string, SubjectNow>();
 	readonly goals: { id: string; words: string; startedBy: string; state: string }[] = [];
 	// Answers in a direct message of a tool, by key.
 	readonly sent = new Map<string, string>();
@@ -192,6 +201,10 @@ export class World extends AsyncDisposableStack {
 					note: { text: "I lead the payments work.", revision: 1 },
 				};
 			}
+			case "about": {
+				const { subject } = z.object({ subject: z.object({ item: z.string() }) }).parse(body);
+				return this.subjects.get(subject.item) ?? { state: "open" };
+			}
 			case "practices": {
 				return {
 					workspace: "Payments",
@@ -206,9 +219,6 @@ export class World extends AsyncDisposableStack {
 			}
 			case "retention": {
 				return this.retention;
-			}
-			case "resolve": {
-				return { state: "unavailable" };
 			}
 			case "reply": {
 				this.sent.set(key, z.object({ text: z.string() }).parse(body).text);
@@ -237,14 +247,10 @@ export class World extends AsyncDisposableStack {
 					maxOutput: 16_384,
 				};
 			}
-			case "dispatch": {
-				return { state: "send" };
-			}
-			case "settle": {
-				return { recorded: true };
-			}
 			default: {
-				throw new Error(`No fake for ${op}`);
+				const same = always.get(op);
+				assert.ok(same, `No fake for ${op}`);
+				return same;
 			}
 		}
 	}

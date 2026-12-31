@@ -1,0 +1,184 @@
+package de.tum.cit.aet.hephaestus.mentor.integrations.slack.events;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
+import de.tum.cit.aet.hephaestus.actions.action.AgentActions;
+import de.tum.cit.aet.hephaestus.connections.inbox.StoredEvents;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextFence;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryService;
+import de.tum.cit.aet.hephaestus.mentor.integrations.slack.channel.SlackChannelLocks;
+import de.tum.cit.aet.hephaestus.mentor.integrations.slack.conversation.SlackConversationIdentityResolver;
+import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackChannelConsentEvent;
+import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackChannelConsentEventRepository;
+import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMessageRepository;
+import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMonitoredChannel.ConsentState;
+import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMonitoredChannelRepository;
+import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackThreadRepository;
+import de.tum.cit.aet.hephaestus.mentor.runtime.ToolDisconnects;
+import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.mockito.Mock;
+import org.springframework.test.util.ReflectionTestUtils;
+
+/** What a session wrote after a look at a channel ends with the channel and with the messages of a person. */
+@Tag("unit")
+class SlackSessionCopiesTest extends BaseUnitTest {
+    private static final Instant ACTIVE = Instant.parse("2026-01-01T00:00:00Z");
+    private static final Instant ERASED = Instant.parse("2026-02-01T00:00:00Z");
+    private static final Instant THROUGH = ERASED.plus(Duration.ofMinutes(5));
+
+    @Mock
+    private SlackChannelLocks locks;
+
+    @Mock
+    private StoredEvents storedEvents;
+
+    @Mock
+    private SlackThreadRepository threads;
+
+    @Mock
+    private SlackMonitoredChannelRepository channels;
+
+    @Mock
+    private SlackChannelConsentEventRepository consentEvents;
+
+    @Mock
+    private SlackMessageRepository messages;
+
+    @Mock
+    private ConversationEntryService entries;
+
+    @Mock
+    private ConversationContextFence fence;
+
+    @Mock
+    private ToolDisconnects mentors;
+
+    @Mock
+    private AgentActions actions;
+
+    @Mock
+    private GitProviderRegistry providers;
+
+    @Mock
+    private SlackConversationIdentityResolver identities;
+
+    private Map<String, ?> recorded = Map.of();
+
+    private SlackChannelErasure channelErasure;
+
+    @BeforeEach
+    void setUp() {
+        channelErasure = new SlackChannelErasure(
+                locks,
+                storedEvents,
+                threads,
+                channels,
+                consentEvents,
+                List.of(),
+                messages,
+                entries,
+                fence,
+                mentors,
+                event -> {},
+                (kind, refs) -> {
+                    assertThat(kind).isEqualTo(PrivacyJournalKind.SLACK_CHANNEL_ERASED);
+                    recorded = refs;
+                });
+    }
+
+    private void history(SlackChannelConsentEvent... events) {
+        when(consentEvents.findByWorkspaceIdAndSlackChannelIdOrderByCreatedAtAscIdAsc(7L, "C1"))
+                .thenReturn(List.of(events));
+    }
+
+    private static SlackChannelConsentEvent event(ConsentState state, Instant at) {
+        var event = new SlackChannelConsentEvent(7L, "C1", null, state, null, null);
+        ReflectionTestUtils.setField(event, "createdAt", at);
+        return event;
+    }
+
+    @Test
+    void shouldRecordTheEndOfTheLooksThatAChannelErasureEnds() {
+        history(event(ConsentState.PENDING, ACTIVE.minusSeconds(60)), event(ConsentState.ACTIVE, ACTIVE));
+        when(entries.redactCopyingToolResults(7L, null, ACTIVE)).thenReturn(Optional.empty());
+        when(mentors.forgetLooks(7L, ACTIVE)).thenReturn(THROUGH);
+
+        channelErasure.erase(7L, "C1", ERASED);
+
+        assertThat(recorded.get("copiesErasedThrough")).isEqualTo(THROUGH);
+    }
+
+    @Test
+    void shouldEndNoLookForAChannelThatCollectedNothing() {
+        history(event(ConsentState.PENDING, ACTIVE));
+        when(entries.redactCopyingToolResults(7L, null, null)).thenReturn(Optional.empty());
+
+        channelErasure.erase(7L, "C1", ERASED);
+        channelErasure.replay(7L, "C1", ERASED, ERASED, false);
+
+        assertThat(recorded.get("copiesErasedThrough")).isEqualTo(ERASED);
+        verifyNoInteractions(mentors);
+    }
+
+    /** The recorded cutoff is later than the erasure, so a new period can start before it. */
+    @Test
+    void shouldRepeatTheEndedPeriodWhenTheChannelWasRegisteredAgainBeforeTheCutoff() {
+        history(
+                event(ConsentState.ACTIVE, ACTIVE),
+                event(ConsentState.PENDING, ERASED.plusSeconds(60)),
+                event(ConsentState.ACTIVE, ERASED.plusSeconds(120)));
+
+        channelErasure.replay(7L, "C1", ERASED, THROUGH, true);
+
+        verify(mentors).forgetLooks(7L, ACTIVE, THROUGH);
+    }
+
+    @Test
+    void shouldEndTheLooksWhenAPersonWithdrawsMessagesThatWereStored() {
+        when(messages.deleteByWorkspaceIdAndSlackTeamIdAndAuthorSlackUserId(7L, "T1", "U1"))
+                .thenReturn(2);
+        when(consentEvents.findFirstActiveTime(7L)).thenReturn(Optional.of(ACTIVE));
+
+        personErasure().erasePerson(7L, "T1", null, "U1");
+
+        verify(mentors).forgetLooks(7L, ACTIVE);
+    }
+
+    /** The answers of everybody else stay when the person had nothing here that a look could show. */
+    @Test
+    void shouldEndNoLookWhenThePersonHadNoStoredMessage() {
+        personErasure().erasePerson(7L, "T1", null, "U1");
+
+        verify(messages).deleteByWorkspaceIdAndSlackTeamIdAndAuthorSlackUserId(anyLong(), any(), any());
+        verifyNoInteractions(mentors);
+    }
+
+    private SlackPersonErasureService personErasure() {
+        return new SlackPersonErasureService(
+                messages,
+                threads,
+                (workspace, account, identity) -> 0,
+                actions,
+                providers,
+                fence,
+                event -> {},
+                identities,
+                consentEvents,
+                mentors);
+    }
+}

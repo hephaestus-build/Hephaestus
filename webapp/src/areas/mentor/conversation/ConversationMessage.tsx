@@ -1,9 +1,14 @@
 import { Link } from "@tanstack/react-router";
 import { use, useId, type ReactNode } from "react";
-import { WorkLink } from "@/components/patterns/details/WorkLink";
+import { WorkLink, WorkWorkspace } from "@/components/patterns/details/WorkLink";
 
-import type { ConversationEntry, ConversationLink } from "@/api/types.gen";
+import type {
+	ConversationEntry,
+	ConversationLink,
+	ConversationShownSubject,
+} from "@/api/types.gen";
 import { isModelAnswer } from "@/areas/mentor/lib/is-model-answer";
+import { partHash, partName } from "@/areas/mentor/lib/question-subject";
 import {
 	MessageAttribution,
 	MessageText,
@@ -17,7 +22,9 @@ import { Message, MessageContent, MessageFooter } from "@/components/ui/message"
 import { EvidenceReaderContext } from "@/integrations/citations/readers";
 import { ResultExcerpt } from "@/integrations/citations/ResultEvidence";
 import { conversationSource } from "@/integrations/items/conversation";
+import { ItemReference } from "@/integrations/items/ItemReference";
 import { SourceLabel } from "@/integrations/items/SourceLabel";
+import { isAvailableReference } from "@/lib/item-reference";
 import { rendersContent } from "@/lib/react-node";
 import { hasText } from "@/lib/text";
 
@@ -34,7 +41,7 @@ type ShownMessage = Pick<
 	ConversationEntry,
 	"kind" | "surface" | "text" | "createdAt" | "editedAt" | "deleted" | "links" | "turnId"
 > &
-	Partial<Pick<ConversationEntry, "used">>;
+	Partial<Pick<ConversationEntry, "about" | "used">>;
 
 function speakerOf(kind: ShownMessage["kind"], developer: MessageAuthor, ai: boolean): Speaker {
 	switch (kind) {
@@ -144,6 +151,34 @@ function LinkBody({ link, workspaceSlug }: { link: ConversationLink; workspaceSl
 	);
 }
 
+/** The work that a question is about, as the reader may open it now. */
+function AskedAbout({
+	about: { itemId, part, reference },
+	workspaceSlug,
+}: {
+	about: ConversationShownSubject;
+	workspaceSlug?: string;
+}) {
+	const name = isAvailableReference(reference) && hasText(part) ? partName(part) : undefined;
+	return (
+		<div className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 text-sm">
+			<span className="text-muted-foreground">About</span>
+			<WorkWorkspace value={workspaceSlug}>
+				<ItemReference to={reference} level="named" itemId={itemId} />
+				{hasText(name) && hasText(part) && (
+					<InlineLink
+						tone="prose"
+						className="wrap-anywhere"
+						render={<WorkLink itemId={itemId} hash={partHash(part)} />}
+					>
+						{name}
+					</InlineLink>
+				)}
+			</WorkWorkspace>
+		</div>
+	);
+}
+
 const YOU: MessageAuthor = { name: "You" };
 
 export interface ConversationMessageProps {
@@ -187,6 +222,9 @@ export function ConversationMessage({
 				{message.editedAt && <span className="font-normal">(edited)</span>}
 			</MessageAttribution>
 			<MessageContent>
+				{!message.deleted && message.about && (
+					<AskedAbout about={message.about} workspaceSlug={workspaceSlug} />
+				)}
 				{message.deleted ? (
 					<p className="text-sm text-muted-foreground italic">This message was deleted.</p>
 				) : (

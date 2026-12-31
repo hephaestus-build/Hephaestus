@@ -122,6 +122,40 @@ public class SlackChannelAdminController {
                 .body(outcome.channel());
     }
 
+    @GetMapping("/readers-notice")
+    @Operation(
+            operationId = "getSlackReadersNotice",
+            summary = "The exact text of the notice that tells a channel who can read it in Hephaestus")
+    @ApiResponse(responseCode = "200", description = "The text of the notice")
+    @ApiResponse(
+            responseCode = "404",
+            description = "The workspace does not exist, or the account cannot open it",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    public ResponseEntity<SlackReadersNoticeDTO> getSlackReadersNotice(WorkspaceContext workspace) {
+        return ResponseEntity.ok(new SlackReadersNoticeDTO(SlackConsentBlocks.readersNoticeText()));
+    }
+
+    @PostMapping("/readers-notice")
+    @Operation(
+            operationId = "postSlackReadersNotice",
+            summary = "Post the notice about who can read a channel, in one channel or in several",
+            description = "Safe to repeat: a channel that has the notice, waits for its post, or is not active stays as"
+                    + " it is. A channel whose post failed gets a new attempt.")
+    @ApiResponse(responseCode = "200", description = "Each named channel, with the state of its notice")
+    @ApiResponse(
+            responseCode = "400",
+            description = "No channel is named, or too many",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(
+            responseCode = "404",
+            description = "The workspace has no channel with one of these IDs, or Slack is not connected",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    @AuditExempt(reason = "Each request is recorded in the dedicated Slack consent audit")
+    public ResponseEntity<List<SlackMonitoredChannelDTO>> postSlackReadersNotice(
+            WorkspaceContext workspace, @Valid @RequestBody PostSlackReadersNoticeRequestDTO request) {
+        return ResponseEntity.ok(consentService.postReadersNotice(workspace.id(), request.slackChannelIds()));
+    }
+
     @PatchMapping("/{slackChannelId}")
     @Operation(
             operationId = "updateSlackChannelConsent",

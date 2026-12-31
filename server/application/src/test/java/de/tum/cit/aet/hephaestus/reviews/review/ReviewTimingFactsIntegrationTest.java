@@ -15,7 +15,6 @@ import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoundModelSlot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAttemptGuard;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewBudget;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewModelBindings;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewQueueSnapshot;
@@ -62,9 +61,6 @@ class ReviewTimingFactsIntegrationTest extends BaseIntegrationTest {
 
     @MockitoBean
     ReviewBudget budget;
-
-    @MockitoBean
-    ReviewAttemptGuard ownership;
 
     @MockitoBean
     HistoryCustodyQuery custody;

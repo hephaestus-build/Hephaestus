@@ -90,28 +90,14 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
                 .doesNotContain(ofBoard.getReviewId().toString());
     }
 
-    /** A job's error can quote the board. The shared detail keeps the job's metadata and conceals the error. */
     @Test
-    void shouldShowABoardReviewsRunMetadataWithoutItsErrorTexts() {
-        for (var review : new Result[] {ofBoard, shown})
-            jdbc.sql("UPDATE review_job SET error_message = 'quoted from the work' WHERE id = :id")
-                    .param("id", data.job(review))
-                    .update();
+    void shouldShowABoardReviewsUsageAndCountOfRunsAsMetadata() {
+        data.run(ofBoard.getWorkspaceId(), ofBoard.getReviewId(), at, at, at);
         var detail = body("/practices/reviews/" + ofBoard.getReviewId());
 
         assertHidden(detail);
         assertThat(detail.path("usage").isObject()).isTrue();
-        var job = detail.path("runtime").path("jobs").get(0);
-        assertThat(job.path("status").asString()).isEqualTo("COMPLETED");
-        assertThat(job.path("errorMessage").isNull()).isTrue();
-        assertThat(detail.toString()).doesNotContain("quoted from the work");
-        assertThat(body("/practices/reviews/" + shown.getReviewId())
-                        .path("runtime")
-                        .path("jobs")
-                        .get(0)
-                        .path("errorMessage")
-                        .asString())
-                .isEqualTo("quoted from the work");
+        assertThat(detail.path("jobCount").asInt()).isOne();
         get("/practices/reviews/"
                         + data.result(data.inAnotherWorkspace(scm), ResultOutcome.MET, at)
                                 .getReviewId())

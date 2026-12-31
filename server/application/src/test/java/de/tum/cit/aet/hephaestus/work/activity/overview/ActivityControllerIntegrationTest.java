@@ -71,8 +71,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueComment;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueCommentRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
-import de.tum.cit.aet.hephaestus.work.scm.domain.label.Label;
-import de.tum.cit.aet.hephaestus.work.scm.domain.label.LabelRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.CheckState;
@@ -212,9 +210,6 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
 
     @Autowired
     private IssueCommentRepository issueCommentRepository;
-
-    @Autowired
-    private LabelRepository labelRepository;
 
     @Autowired
     private OrganizationRepository organizationRepository;
@@ -3318,39 +3313,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         }
 
         @Test
-        void shouldCountOnlyReviewsOnPullRequestsWithTheTeamsLabelWhenTheTeamFiltersByLabel() {
-            Label platformLabel = label("platform", monitored);
-            PullRequest labeled = pullRequest(ada, monitored, work -> {
-                work.getLabels().add(platformLabel);
-                return work;
-            });
-            PullRequest unlabeled = pullRequest(ada, monitored, work -> work);
-            PullRequestReview onLabeled = review(labeled, zoe, PullRequestReview.State.COMMENTED);
-            PullRequestReview onUnlabeled = review(unlabeled, zoe, PullRequestReview.State.COMMENTED);
-            record(
-                    zoe,
-                    ActivityEventType.REVIEW_COMMENTED,
-                    ActivityTargetType.REVIEW,
-                    onLabeled.getId(),
-                    DAY,
-                    monitored);
-            record(
-                    zoe,
-                    ActivityEventType.REVIEW_COMMENTED,
-                    ActivityTargetType.REVIEW,
-                    onUnlabeled.getId(),
-                    DAY.plusSeconds(60),
-                    monitored);
-            assertThat(teamSettingsService.addLabelFilter(workspace.getId(), platform.getId(), platformLabel.getId()))
-                    .isPresent();
-
-            assertThat(summary(uri -> uri.queryParam("team", platform.getSlug()))
-                            .commentReviews())
-                    .isEqualTo(1);
-        }
-
-        @Test
-        void shouldApplyTheTeamsRepositorySettingsToCombinedWork() {
+        void shouldListCombinedWorkInTheTeamsRepositories() {
             long id = workspace.getId();
             var pull = pullRequest(zoe, monitored, work -> work);
             var root = items.importRoot(
@@ -3378,39 +3341,6 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             assertThat(timeline.sourceWork(query))
                     .extracting(ActivityWorkDTO::itemId)
                     .containsExactly(Long.toString(item.itemId()));
-            assertThat(teamSettingsService.updateRepositoryVisibility(id, web.getId(), monitored.getId(), true))
-                    .isPresent();
-            assertThat(timeline.sourceWork(query)).isEmpty();
-        }
-
-        @Test
-        void shouldLeaveOutARepositoryWhenTheTeamHidesItsContributions() {
-            Repository gadgets = repository("activity-org/gadgets", true);
-            teamRepositoryPermissionRepository.save(
-                    new TeamRepositoryPermission(web, gadgets, TeamRepositoryPermission.PermissionLevel.WRITE));
-            PullRequest inWidgets = pullRequest(zoe, monitored, work -> work);
-            PullRequest inGadgets = pullRequest(zoe, gadgets, work -> work);
-            record(
-                    zoe,
-                    ActivityEventType.PULL_REQUEST_OPENED,
-                    ActivityTargetType.PULL_REQUEST,
-                    inWidgets.getId(),
-                    DAY,
-                    monitored);
-            record(
-                    zoe,
-                    ActivityEventType.PULL_REQUEST_OPENED,
-                    ActivityTargetType.PULL_REQUEST,
-                    inGadgets.getId(),
-                    DAY.plusSeconds(60),
-                    gadgets);
-            assertThat(teamSettingsService.updateRepositoryVisibility(
-                            workspace.getId(), web.getId(), monitored.getId(), true))
-                    .isPresent();
-
-            assertThat(summary(uri -> uri.queryParam("team", platform.getSlug()))
-                            .pullRequestsOpened())
-                    .isEqualTo(1);
         }
 
         @Test
@@ -3468,9 +3398,6 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
 
         @Test
         void shouldAddUpToTheSummaryWhenEveryPageOfATeamsWorkIsWalked() {
-            Label platformLabel = label("platform", monitored);
-            assertThat(teamSettingsService.addLabelFilter(workspace.getId(), platform.getId(), platformLabel.getId()))
-                    .isPresent();
             seedMixedActivity(monitored);
             record(zoe, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -150L, DAY, unmonitored);
 
@@ -3617,16 +3544,6 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                     .expectStatus()
                     .isNotFound()
                     .expectBody(Void.class);
-        }
-
-        private Label label(String name, Repository repository) {
-            Label label = new Label();
-            label.setNativeId(nativeIds.incrementAndGet());
-            label.setProviderId(Objects.requireNonNull(ensureGitHubProvider().getId()));
-            label.setName(name);
-            label.setColor("0e8a16");
-            label.setRepository(repository);
-            return labelRepository.save(label);
         }
 
         @Test

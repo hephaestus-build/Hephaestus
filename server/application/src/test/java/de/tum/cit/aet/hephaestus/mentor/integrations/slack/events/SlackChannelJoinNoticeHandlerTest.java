@@ -90,7 +90,7 @@ class SlackChannelJoinNoticeHandlerTest extends BaseUnitTest {
                         eq(CHANNEL),
                         eq(JOINER),
                         anyList(),
-                        eq(SlackConsentBlocks.lateJoinFallbackText()));
+                        eq(SlackConsentBlocks.lateJoinFallbackText(false)));
     }
 
     @Test

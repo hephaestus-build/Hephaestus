@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.trace;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultSourceAuthorization;
@@ -9,11 +10,13 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRunDetails;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewSummaryQueryService;
 import de.tum.cit.aet.hephaestus.reviews.review.SavedTrialInputs;
+import de.tum.cit.aet.hephaestus.reviews.review.WorkReadAccess;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewContentState;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewLivePracticeDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.runtime.RunHistory;
 import de.tum.cit.aet.hephaestus.reviews.spi.CurrentDeveloperLookup;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.step.PrivateFeedbackCalls;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepContent;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepQuery;
@@ -34,6 +37,7 @@ import de.tum.cit.aet.hephaestus.reviews.trace.dto.ReviewCallDetailDTO.RefusedAn
 import de.tum.cit.aet.hephaestus.reviews.trace.dto.ReviewCallDetailDTO.ToolCallDTO;
 import de.tum.cit.aet.hephaestus.reviews.trace.dto.ReviewCallsDTO;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
+import de.tum.cit.aet.hephaestus.work.spi.OpenWork;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
@@ -69,6 +73,8 @@ public class ReviewStepsService {
     private final CurrentDeveloperLookup developer;
     private final PrivateFeedbackCalls privateCalls;
     private final SavedTrialInputs inputs;
+    private final WorkReadAccess access;
+    private final OpenWork work;
 
     /** Every step. A trial the reader cannot read appears as an unknown review. */
     public ReviewCallsDTO ofReview(long workspaceId, UUID reviewId, long readerAccountId) {
@@ -82,7 +88,7 @@ public class ReviewStepsService {
             if (!calls.isEmpty()) return new ReviewCallsDTO(reviewId, state, calls, List.of());
         }
         var workflows = steps.workflows(workspaceId, reviewId, null);
-        var open = mayOpen(workspaceId, review, found);
+        var open = mayOpen(workspaceId, review, readerAccountId, found);
         return new ReviewCallsDTO(
                 reviewId,
                 state,
@@ -182,7 +188,7 @@ public class ReviewStepsService {
             if (call == null) throw unknown(stepId);
             return call.orElseThrow(() -> unknown(stepId));
         }
-        return detail(workspaceId, step, contents(step, mayOpen(workspaceId, review, List.of(step))));
+        return detail(workspaceId, step, contents(step, mayOpen(workspaceId, review, readerAccountId, List.of(step))));
     }
 
     private ReviewCallDetailDTO detail(long workspaceId, ReviewStepView step, ContentState contents) {
@@ -317,12 +323,16 @@ public class ReviewStepsService {
      * The jobs whose steps the reader may open. The contents can quote what the job copied, and they stay when a source
      * or a person of it stops to be readable.
      */
-    private Set<UUID> mayOpen(long workspaceId, Review review, Collection<ReviewStepView> found) {
+    private Set<UUID> mayOpen(long workspaceId, Review review, long readerAccountId, Collection<ReviewStepView> found) {
         var jobs = found.stream()
                 .filter(step -> step.content() != null)
                 .map(ReviewStepView::jobId)
                 .collect(Collectors.toSet());
         if (jobs.isEmpty() || inputs.withholdsLiveCopy(review)) return Set.of();
+        // The steps of a trial show lines of the work, and of the issues it links, to the admin who tried the practice.
+        if (review.getOrigin() == ReviewOrigin.TRIAL
+                && (!access.permitsTrialQuotes(review, readerAccountId)
+                        || !work.opens(workspaceId, PersonAct.fromPrincipal(), review.getItemId()))) return Set.of();
         return sources.permitsJobs(
                 workspaceId, review.getId(), review.getItemId(), jobs, SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW);
     }

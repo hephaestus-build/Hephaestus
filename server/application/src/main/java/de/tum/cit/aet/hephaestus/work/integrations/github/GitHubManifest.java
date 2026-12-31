@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.PlaceKind;
 import de.tum.cit.aet.hephaestus.work.spi.SourceOperationManifest;
+import de.tum.cit.aet.hephaestus.work.spi.WorkType;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -73,19 +74,13 @@ public class GitHubManifest implements ScmManifest, SourceOperationManifest {
     }
 
     @Override
-    public RootPage rootPage(String path) {
-        return new RootPage(
-                "GITHUB_ORGANIZATION",
-                "scm.organization",
-                new ItemDescriptor.Words("organization", "organizations"),
-                "orgs/" + path + "/people");
+    public String rootReferenceKind() {
+        return "scm.organization";
     }
 
     @Override
-    public TeamPage teamPage(String root, String slug, boolean sameNativeId, boolean child) {
-        var address = "orgs/" + root + "/teams/" + slug;
-        return new TeamPage(
-                child ? "GITHUB_CHILD_TEAM" : "GITHUB_TEAM", root + "/" + slug, address, address + "/members");
+    public TeamPage teamPage(String root, String slug) {
+        return new TeamPage(root + "/" + slug, "orgs/" + root + "/teams/" + slug);
     }
 
     @Override
@@ -168,6 +163,15 @@ public class GitHubManifest implements ScmManifest, SourceOperationManifest {
                                 new PlaceKind.Role("MEMBER", "Member"))),
                 new PlaceKind(
                         "REPOSITORY", new ItemDescriptor.Words("repository", "repositories"), Set.of("ORGANIZATION")));
+    }
+
+    @Override
+    public List<WorkType> workTypes() {
+        return List.of(
+                new WorkType("pull_request", ScmItemEvents.PULL_REQUEST, ScmManifest.changeStatuses("Checks failed")),
+                ScmManifest.issues(),
+                new WorkType("pull_request_review", ScmItemEvents.PULL_REQUEST_REVIEW),
+                new WorkType("repository", ScmItemEvents.REPOSITORY));
     }
 
     @Override

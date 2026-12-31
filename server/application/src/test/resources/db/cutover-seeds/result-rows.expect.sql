@@ -66,6 +66,18 @@ BEGIN
         ('A trial must name the revision and the subject of its answer as a result does',
             (SELECT report->'candidates' FROM review WHERE id = '00000000-0000-4000-8000-000000981713')::text,
             '[{"practiceId": 981704, "revision": "v2", "outcome": "MET", "about": {"accountId": 981703, "role": "AUTHOR"}}]'::jsonb::text),
+        ('Each review item must keep what its receipts say, and an erased receipt must stay refused',
+            (SELECT jsonb_agg(detail->'custody' ORDER BY review_id) FROM review_item
+            WHERE workspace_id = 981700 AND detail->'custody' IS NOT NULL)::text,
+            '[{"complete": true, "refused": false, "repositoryIds": [7],
+               "sourceJobIds": ["00000000-0000-4000-8000-000000981771", "00000000-0000-4000-8000-000000981779"]},
+              {"complete": false, "refused": true, "repositoryIds": [],
+               "sourceJobIds": ["00000000-0000-4000-8000-000000981772"]}]'::jsonb::text),
+        ('Each review item must name each person whose words it copied once',
+            (SELECT array_agg(concat_ws('/', right(review_id::text, 2), subject, only_named, made_change)
+                          ORDER BY review_id, subject)
+            FROM review_item_copied_identity WHERE workspace_id = 981700)::text,
+            ARRAY['09/both/f/t', '09/named/f/f', '09/writer/f', '10/named/f']::text),
         ('An open erasure must not name the store that went',
             (SELECT jsonb_build_array(selections_json::jsonb, counts_json::jsonb, completed_json::jsonb) FROM person_data_request
             WHERE id = '00000000-0000-4000-8000-000000981753')::text,

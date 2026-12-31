@@ -1,11 +1,8 @@
-import type { LibraryAdapter, Artwork } from "@/integrations/define-integration";
+import type { LibraryAdapter } from "@/integrations/define-integration";
 import { columns } from "@/integrations/items/work-columns";
 import { boardPart } from "./board-part";
 import { tool } from "./tool";
-
-export const activityNouns = {
-	SUBMITTED: { one: "board submission", many: "board submissions" },
-};
+import { activityNouns } from "./vocabulary";
 
 export const adapter = {
 	...tool,
@@ -30,8 +27,4 @@ export const adapter = {
 	openIn: (kind) => (kind === "design.board" ? "FigJam" : undefined),
 	scopeKind: "design.board",
 	places: "Projects",
-	artwork: async (): Promise<Artwork> => {
-		const { adapter: artwork } = await import("./artwork");
-		return artwork;
-	},
 } satisfies LibraryAdapter;

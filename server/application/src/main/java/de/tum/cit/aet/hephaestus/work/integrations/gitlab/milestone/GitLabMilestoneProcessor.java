@@ -256,16 +256,19 @@ public class GitLabMilestoneProcessor extends BaseGitLabProcessor {
     }
 
     /**
-     * The repository's row of the milestone with this GitLab id. A webhook for an issue or a merge request names only the
+     * The id of the repository's row of the milestone with this GitLab id, or null when none is stored. A webhook for an issue or a merge request names only the
      * id, not whether a project or a group owns the milestone.
      */
     @Transactional(readOnly = true)
-    public Optional<Milestone> findByGitLabId(long gitLabId, Repository repository) {
+    public @Nullable Long storedId(@Nullable Long gitLabId, Repository repository) {
+        if (gitLabId == null) return null;
         return milestoneRepository
                 .findByNativeIdAndProviderId(gitLabId, repository.getProviderId())
                 .filter(milestone -> milestone.getRepository().getId().equals(repository.getId()))
                 .or(() -> milestoneRepository.findByNumberAndRepositoryId(
-                        GitLabMilestoneDTO.groupNumber(gitLabId), repository.getId()));
+                        GitLabMilestoneDTO.groupNumber(gitLabId), repository.getId()))
+                .map(Milestone::getId)
+                .orElse(null);
     }
 
     /**

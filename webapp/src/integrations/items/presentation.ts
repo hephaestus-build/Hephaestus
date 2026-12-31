@@ -12,8 +12,9 @@ import {
 	UserIcon,
 	UsersIcon,
 } from "lucide-react";
+import { useArtwork, workGlyph } from "@/integrations/artwork";
 import type { Artwork, Glyph } from "@/integrations/define-integration";
-import { byProvider, useArtwork, workGlyph } from "@/integrations/registry";
+import { byProvider } from "@/integrations/registry";
 import { isRemovedReference, type Visible } from "@/lib/item-reference";
 
 const otherKinds = new Map<string, Glyph>([

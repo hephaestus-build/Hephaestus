@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUsage;
 import de.tum.cit.aet.hephaestus.reviews.runtime.RunStatistics;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
@@ -33,13 +32,8 @@ class ReviewRuntimeQueryAdapterTest extends BaseUnitTest {
     private static final Instant TO = CREATED.plusSeconds(2000);
     private final ReviewTimingFactsQuery facts = mock(ReviewTimingFactsQuery.class);
     private final RunStatistics statistics = mock(RunStatistics.class);
-    private final ReviewRuntimeQueryAdapter adapter = new ReviewRuntimeQueryAdapter(
-            statistics,
-            mock(ReviewJobRepository.class),
-            mock(ReviewRuntimeRepository.class),
-            mock(AgentRuns.class),
-            mock(RunModelUsage.class),
-            facts);
+    private final ReviewRuntimeQueryAdapter adapter =
+            new ReviewRuntimeQueryAdapter(statistics, mock(RunModelUsage.class), facts);
 
     @Test
     void shouldCountScheduledWaitsWithoutReportingThemAsStallsOrShowingHiddenWork() {

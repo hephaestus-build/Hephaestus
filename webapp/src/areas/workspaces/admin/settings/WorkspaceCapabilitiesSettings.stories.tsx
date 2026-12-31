@@ -33,9 +33,9 @@ export const WhereToShowPeopleAgain = meta.story({
 			"href",
 			"/w/ase/admin/members",
 		);
-		await expect(canvas.getByRole("link", { name: "Team and group setup" })).toHaveAttribute(
+		await expect(canvas.getByRole("link", { name: "People" })).toHaveAttribute(
 			"href",
-			"/w/ase/admin/teams",
+			"/w/ase/people",
 		);
 		await expect(canvas.getByRole("link", { name: "Work" })).toHaveAttribute(
 			"href",

@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.mentor.integrations.slack.conversation.SlackCon
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.events.SlackPersonErasureService;
+import de.tum.cit.aet.hephaestus.mentor.integrations.slack.item.ChannelReaders;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.item.ThreadItemSource;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.thread.SlackThreadProjector;
 import de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy;
@@ -38,6 +39,7 @@ import java.time.Clock;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.transaction.support.TransactionOperations;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -99,6 +101,8 @@ class ChatDocsRoleStartupTest extends BaseUnitTest {
                 .withBean(SlackThreadRepository.class, () -> mock(SlackThreadRepository.class))
                 .withBean(SlackMessageRepository.class, () -> mock(SlackMessageRepository.class))
                 .withBean(SlackThreadProjector.class, () -> mock(SlackThreadProjector.class))
+                .withBean(ChannelReaders.class, () -> mock(ChannelReaders.class))
+                .withBean(TransactionOperations.class, TransactionOperations::withoutTransaction)
                 .withBean(OutlineDocumentRepository.class, () -> mock(OutlineDocumentRepository.class))
                 .withBean(OutlineDocumentProjector.class, () -> mock(OutlineDocumentProjector.class))
                 .withBean(AgentActions.class, () -> mock(AgentActions.class))

@@ -24,7 +24,7 @@ import { ci, headChecks } from "@/integrations/gitlab/items/pull-request/pipelin
 import { filePart } from "@/integrations/items/file-part";
 import type { NativeProps } from "@/integrations/native";
 import { isAvailableReference } from "@/lib/item-reference";
-import { adapter as integration } from "./integration";
+import { tool } from "./tool";
 
 const workKinds = new Map([
 	["scm.incident", kinds.incident],
@@ -146,7 +146,7 @@ export const adapter = {
 		const { WorkSummary } = await import("./components/WorkSummary");
 		return { default: WorkSummary };
 	}),
-	...integration,
+	...tool,
 	...nativeViews(async () => import("@/integrations/gitlab/components/Preview")),
 
 	kind(kind: string, traits?: readonly { code: string }[]) {

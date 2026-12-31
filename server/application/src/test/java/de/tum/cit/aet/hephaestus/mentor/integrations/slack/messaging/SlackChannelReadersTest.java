@@ -1,12 +1,16 @@
 package de.tum.cit.aet.hephaestus.mentor.integrations.slack.messaging;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -24,20 +28,32 @@ import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.Messag
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageUse;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.contract.ConnectionPurpose;
+import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMonitoredChannel;
+import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMonitoredChannel.ConsentState;
+import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackThreadRepository.SettledCandidateRow;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.events.SlackParticipantConsentGate;
+import de.tum.cit.aet.hephaestus.mentor.integrations.slack.item.ChannelReaders;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.messaging.SlackMessageService.ChannelAccess;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.messaging.SlackMessageService.MemberPage;
+import de.tum.cit.aet.hephaestus.mentor.integrations.slack.messaging.SlackMessageService.Standing;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.springframework.core.task.SimpleAsyncTaskExecutor;
+import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.transaction.support.TransactionOperations;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 
 class SlackChannelReadersTest extends BaseUnitTest {
     private static final UUID EPOCH = UUID.randomUUID();
@@ -47,6 +63,7 @@ class SlackChannelReadersTest extends BaseUnitTest {
     private final MessageTeams teams = mock(MessageTeams.class);
     private final MessageRequests requests = mock(MessageRequests.class);
     private final SlackThreadRepository threads = mock(SlackThreadRepository.class);
+    private final SlackMonitoredChannelRepository channels = mock(SlackMonitoredChannelRepository.class);
     private final GitProviderRegistry providers = mock(GitProviderRegistry.class);
     private final AccountIdentityQuery identities = mock(AccountIdentityQuery.class);
     private final AccountMembershipQuery memberships = mock(AccountMembershipQuery.class);
@@ -56,12 +73,14 @@ class SlackChannelReadersTest extends BaseUnitTest {
             teams,
             requests,
             threads,
+            channels,
             providers,
             identities,
             memberships,
             consent,
             slack,
-            TransactionOperations.withoutTransaction());
+            TransactionOperations.withoutTransaction(),
+            new SimpleAsyncTaskExecutor());
 
     private final SettledCandidateRow first = mock(SettledCandidateRow.class);
 
@@ -86,6 +105,7 @@ class SlackChannelReadersTest extends BaseUnitTest {
         lenient().when(identities.activeLinksForAccount(9L)).thenReturn(List.of(new IdentityView(1L, 3L, "U1", "T1")));
         lenient().when(identities.resolveActiveAccountId(3L, "U1", "T1")).thenReturn(Optional.of(9L));
         lenient().when(consent.ingestionAllowed(7L, "T1", "U1")).thenReturn(true);
+        lenient().when(slack.standing(GRANT, "U1")).thenReturn(Standing.MEMBER);
     }
 
     private static SettledCandidateRow candidate(long thread, String channel) {
@@ -102,32 +122,129 @@ class SlackChannelReadersTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldReadEveryPublicChannelAndLimitPrivateMembershipPagesAcrossTheBatch() {
+    void shouldAnswerForEveryChannelAfterOneQuestionAboutThePerson() {
         var rows = new ArrayList<SettledCandidateRow>();
         var ids = new ArrayList<Long>();
-        var publicThreads = new ArrayList<Long>();
         for (long id = 1; id <= 23; id++) {
             String channel = "C" + id;
             ids.add(id);
             rows.add(candidate(id, channel));
-            boolean isPublic = id > 11;
-            if (isPublic) publicThreads.add(id);
-            when(slack.channelAccess(GRANT, channel, "U1"))
-                    .thenReturn(isPublic ? ChannelAccess.PUBLIC : ChannelAccess.PRIVATE);
+            when(slack.channelAccess(GRANT, channel))
+                    .thenReturn(id > 11 ? ChannelAccess.PUBLIC : ChannelAccess.PRIVATE);
         }
         when(threads.findConsentedCandidates(eq(7L), anyCollection())).thenReturn(rows);
         when(slack.memberPageOnce(eq(GRANT), anyString(), isNull(), eq(200)))
                 .thenReturn(new MemberPage(List.of("U1"), null));
-        var page = readers.checkBatch(7, 9, ids).orElseThrow();
-        assertThat(page.recheck().keySet()).containsAll(publicThreads).hasSize(22);
-        verify(slack, times(10)).memberPageOnce(eq(GRANT), anyString(), isNull(), eq(200));
+        assertThat(readers.checkBatch(7, 9, ids).orElseThrow().recheck()).containsOnlyKeys(ids);
+        verify(slack).standing(GRANT, "U1");
+        verify(slack, times(11)).memberPageOnce(eq(GRANT), anyString(), isNull(), eq(200));
+    }
+
+    @Test
+    void shouldOpenAPublicChannelToAMemberWhoNeverWroteOnlyAfterTheChannelWasTold() {
+        when(first.getParticipantAccountIds()).thenReturn(new long[] {});
+        assertThat(readers.check(7, 9, 8)).isEmpty();
+        verifyNoInteractions(slack);
+        when(first.getReadersNoticeAt()).thenReturn(Instant.EPOCH);
+        when(slack.channelAccess(GRANT, "C1")).thenReturn(ChannelAccess.PUBLIC);
+        assertThat(readers.check(7, 9, 8).orElseThrow().permits(9, TEAM, "C1")).isTrue();
+        verify(slack, never()).memberPageOnce(any(), anyString(), any(), anyInt());
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "MEMBER,PRIVATE,U1,true",
+        "MEMBER,PRIVATE,U2,false",
+        "GUEST,PUBLIC,U1,true",
+        "GUEST,PUBLIC,U2,false",
+        "GUEST,PRIVATE,U2,false",
+        "UNAVAILABLE,PUBLIC,U1,false"
+    })
+    void shouldAskForTheMembershipOfAGuestAndOfAPrivateChannel(
+            Standing standing, ChannelAccess access, String member, boolean opens) {
+        when(first.getReadersNoticeAt()).thenReturn(Instant.EPOCH);
+        when(slack.standing(GRANT, "U1")).thenReturn(standing);
+        lenient().when(slack.channelAccess(GRANT, "C1")).thenReturn(access);
+        lenient().when(slack.memberPageOnce(GRANT, "C1", null, 200)).thenReturn(new MemberPage(List.of(member), null));
+        assertThat(readers.check(7, 9, 8).isPresent()).isEqualTo(opens);
+    }
+
+    @Test
+    void shouldWithholdOnlyTheChannelsWhoseAnswerFailsOrComesTooLate() {
+        var ready = channel("C1");
+        var failed = channel("C2");
+        var late = channel("C3");
+        when(channels.findByWorkspaceIdAndConsentState(7L, ConsentState.ACTIVE))
+                .thenReturn(List.of(ready, failed, late));
+        when(slack.channelAccess(GRANT, "C1")).thenReturn(ChannelAccess.PUBLIC);
+        when(slack.channelAccess(GRANT, "C2")).thenThrow(new IllegalStateException("fixture"));
+        when(slack.channelAccess(GRANT, "C3")).thenAnswer(call -> {
+            new CountDownLatch(1).await();
+            return ChannelAccess.PUBLIC;
+        });
+        var open = readers.open(7, 9);
+        assertThat(open.channels()).containsExactly(new ChannelReaders.Channel(42, "T1", "C1"));
+        assertThat(open.unanswered()).containsExactly(42L);
+        assertThat(open.recheck(List.of(8L))).containsOnlyKeys(8L);
+        when(first.getSlackChannelId()).thenReturn("C2");
+        assertThat(open.recheck(List.of(8L))).isEmpty();
+    }
+
+    @Test
+    void shouldCountARefusalAsACompleteAnswer() {
+        when(channels.findByWorkspaceIdAndConsentState(7L, ConsentState.ACTIVE))
+                .thenReturn(List.of(channel("C1"), channel("C2")));
+        when(slack.channelAccess(GRANT, "C1")).thenReturn(ChannelAccess.CLOSED);
+        when(slack.channelAccess(GRANT, "C2")).thenReturn(ChannelAccess.PRIVATE);
+        when(slack.memberPageOnce(GRANT, "C2", null, 200)).thenReturn(new MemberPage(List.of("U2"), null));
+        var open = readers.open(7, 9);
+        assertThat(open.channels()).isEmpty();
+        assertThat(open.unanswered()).isEmpty();
+    }
+
+    private static SlackMonitoredChannel channel(String id) {
+        var channel = new SlackMonitoredChannel();
+        channel.setWorkspaceId(7L);
+        channel.setConnectionId(42L);
+        channel.setSlackTeamId("T1");
+        channel.setSlackChannelId(id);
+        channel.setConsentAnnouncementId(EPOCH);
+        channel.setIngestAfter(Instant.EPOCH);
+        return channel;
+    }
+
+    @Test
+    void shouldAskAboutAChannelOnceInARequestAndAgainInTheNextOne() {
+        when(channels.findByWorkspaceIdAndConsentState(7L, ConsentState.ACTIVE)).thenReturn(List.of(channel("C1")));
+        when(slack.channelAccess(GRANT, "C1")).thenReturn(ChannelAccess.PUBLIC);
+        try {
+            RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(new MockHttpServletRequest()));
+            assertThat(readers.open(7, 9).channels()).hasSize(1);
+            assertThat(readers.open(7, 9).channels()).hasSize(1);
+            assertThat(readers.check(7, 9, 8)).isPresent();
+            verify(slack).channelAccess(GRANT, "C1");
+            // The stored rows still decide at each read.
+            when(memberships.isActiveMember(7L, 9L)).thenReturn(false);
+            assertThat(readers.open(7, 9).channels()).isEmpty();
+            when(memberships.isActiveMember(7L, 9L)).thenReturn(true);
+
+            when(slack.channelAccess(GRANT, "C1")).thenReturn(ChannelAccess.CLOSED);
+            RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(new MockHttpServletRequest()));
+            assertThat(readers.open(7, 9).channels()).isEmpty();
+        } finally {
+            RequestContextHolder.resetRequestAttributes();
+        }
+        clearInvocations(slack);
+        assertThat(readers.open(7, 9).channels()).isEmpty();
+        assertThat(readers.open(7, 9).channels()).isEmpty();
+        verify(slack, times(2)).channelAccess(GRANT, "C1");
     }
 
     @Test
     void shouldCheckMembershipOncePerChannelButRecheckParticipationPerThread() {
         var row = candidate(10L, "C1");
         when(threads.findConsentedCandidates(eq(7L), anyCollection())).thenReturn(List.of(first, row));
-        when(slack.channelAccess(GRANT, "C1", "U1")).thenReturn(ChannelAccess.PRIVATE);
+        when(slack.channelAccess(GRANT, "C1")).thenReturn(ChannelAccess.PRIVATE);
         when(slack.memberPageOnce(GRANT, "C1", null, 200)).thenReturn(new MemberPage(List.of("U1"), null));
         var page = readers.checkBatch(7, 9, List.of(8L, 10L)).orElseThrow();
         assertThat(page.recheck()).containsOnlyKeys(8L, 10L);
@@ -141,17 +258,17 @@ class SlackChannelReadersTest extends BaseUnitTest {
 
     @Test
     void shouldWithholdWhenTheReaderLeavesTheWorkspaceDuringTheSlackCall() {
-        when(slack.channelAccess(GRANT, "C1", "U1")).thenReturn(ChannelAccess.PUBLIC);
+        when(slack.channelAccess(GRANT, "C1")).thenReturn(ChannelAccess.PUBLIC);
         var proof = readers.check(7, 9, 8).orElseThrow();
         when(memberships.isActiveMember(7L, 9L)).thenReturn(false);
         assertThat(proof.permits(9, TEAM, "C1")).isFalse();
         assertThat(readers.check(7, 9, 8)).isEmpty();
-        verify(slack).channelAccess(GRANT, "C1", "U1");
+        verify(slack).channelAccess(GRANT, "C1");
     }
 
     @Test
     void shouldBindPublicAccessToTheSameReaderLinkGrantAndChannel() {
-        when(slack.channelAccess(GRANT, "C1", "U1")).thenReturn(ChannelAccess.PUBLIC);
+        when(slack.channelAccess(GRANT, "C1")).thenReturn(ChannelAccess.PUBLIC);
         var proof = readers.check(7, 9, 8).orElseThrow();
         assertThat(proof.permits(9, TEAM, "C1")).isTrue();
         assertThat(proof.permits(10, TEAM, "C1")).isFalse();
@@ -181,7 +298,7 @@ class SlackChannelReadersTest extends BaseUnitTest {
 
     @Test
     void shouldCheckAgainAfterAPrivateChannelDepartureAndRememberOnlyRefusals() {
-        when(slack.channelAccess(GRANT, "C1", "U1")).thenReturn(ChannelAccess.PRIVATE);
+        when(slack.channelAccess(GRANT, "C1")).thenReturn(ChannelAccess.PRIVATE);
         when(slack.memberPageOnce(GRANT, "C1", null, 200))
                 .thenReturn(new MemberPage(List.of("U2"), "next"))
                 .thenReturn(new MemberPage(List.of("U2"), null));
@@ -194,7 +311,7 @@ class SlackChannelReadersTest extends BaseUnitTest {
 
     @Test
     void shouldWithholdWhenSlackKeepsReturningMorePages() {
-        when(slack.channelAccess(GRANT, "C1", "U1")).thenReturn(ChannelAccess.PRIVATE);
+        when(slack.channelAccess(GRANT, "C1")).thenReturn(ChannelAccess.PRIVATE);
         String cursor = null;
         for (int page = 0; page < 10; page++) {
             String next = "more-" + page;
@@ -206,7 +323,7 @@ class SlackChannelReadersTest extends BaseUnitTest {
 
     @Test
     void shouldFindAMemberBeyondTheFifthPage() {
-        when(slack.channelAccess(GRANT, "C1", "U1")).thenReturn(ChannelAccess.PRIVATE);
+        when(slack.channelAccess(GRANT, "C1")).thenReturn(ChannelAccess.PRIVATE);
         String cursor = null;
         for (int page = 1; page <= 5; page++) {
             var next = "page-" + (page + 1);
@@ -219,7 +336,7 @@ class SlackChannelReadersTest extends BaseUnitTest {
 
     @Test
     void shouldWithholdTextWhenTheReaderCheckFailsOrTheCursorRepeats() {
-        when(slack.channelAccess(GRANT, "C1", "U1")).thenReturn(ChannelAccess.UNAVAILABLE, ChannelAccess.PRIVATE);
+        when(slack.channelAccess(GRANT, "C1")).thenReturn(ChannelAccess.UNAVAILABLE, ChannelAccess.PRIVATE);
         when(slack.memberPageOnce(GRANT, "C1", null, 200))
                 .thenThrow(new SlackSendException(7, "C1", "ratelimited"))
                 .thenReturn(new MemberPage(List.of("U2"), "next"));

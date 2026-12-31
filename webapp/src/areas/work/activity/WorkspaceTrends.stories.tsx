@@ -2,7 +2,7 @@ import { expect, fn, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 import type { ActivityAction } from "@/api/types.gen";
 import { PEOPLE, peopleOf, readyPeople } from "@/stories/activity-story-data";
-import { drawnCharts } from "@/stories/charts";
+import { drawnCharts, trendBlocks } from "@/stories/charts";
 import { withStandardPage } from "@/stories/decorators";
 import { merge, pull } from "@/stories/integrations/examples";
 import { expectNoPageOverflow } from "@/stories/reflow";
@@ -69,8 +69,13 @@ export const Default = meta.story({
 			</ActivityProvider>
 		),
 	],
-	play: async ({ canvas, userEvent }) => {
-		await expect(canvas.getAllByRole("figure")).toHaveLength(4);
+	play: async ({ canvas, canvasElement, userEvent }) => {
+		await expect(trendBlocks(canvasElement)).toEqual([
+			"Pull requests",
+			"Reviews",
+			"Comments",
+			"Issues",
+		]);
 		await expectStateBars(canvas.getByRole("figure", { name: "1 pull request merged" }), 3);
 		const reviews = canvas.getByRole("figure", { name: "3 reviews issued" });
 		await expect(within(reviews).getByText("Average per day").nextElementSibling).toHaveTextContent(
@@ -85,6 +90,44 @@ export const Default = meta.story({
 			within(canvas.getByRole("table", { name: "Activity by week" })).getAllByRole("row"),
 		).toHaveLength(4);
 		await expect(canvas.queryByRole("link")).not.toBeInTheDocument();
+	},
+});
+
+/**
+ * A page that counts the requests elsewhere leaves their block out, in the chart and in the table.
+ */
+export const WithoutRequests = meta.story({
+	args: { hideRequests: true },
+	decorators: Default.input.decorators,
+	play: async ({ canvas, canvasElement, userEvent }) => {
+		await expect(trendBlocks(canvasElement)).toEqual(["Reviews", "Comments", "Issues"]);
+		await expect(canvas.queryByRole("figure", { name: /pull request/u })).toBeNull();
+		await expect(canvas.getByRole("figure", { name: "3 reviews issued" })).toBeVisible();
+		await expect(canvas.getByRole("figure", { name: "7 comments" })).toBeVisible();
+		await userEvent.click(canvas.getByRole("button", { name: "Show as table" }));
+		const daily = within(canvas.getByRole("table", { name: "Activity by day" }));
+		await expect(daily.queryByRole("columnheader", { name: "Pull requests" })).toBeNull();
+		await expect(daily.getByRole("columnheader", { name: "Reviews" })).toBeVisible();
+	},
+});
+
+/** Only requests in the period: the other blocks stand at zero, and the trend does not say that nothing happened. */
+export const WithoutRequestsOnlyRequests = meta.story({
+	args: {
+		hideRequests: true,
+		people: readyPeople({
+			...activity,
+			actionSeries: {
+				days: [{ start: new Date("2026-03-10T00:00Z"), actions: actions.slice(0, 2) }],
+				weeks: [{ start: new Date("2026-03-09T00:00Z"), actions: actions.slice(0, 2) }],
+			},
+		}),
+	},
+	decorators: Default.input.decorators,
+	play: async ({ canvas, canvasElement }) => {
+		await expect(trendBlocks(canvasElement)).toEqual(["Reviews", "Comments", "Issues"]);
+		await expect(canvas.getByRole("figure", { name: "0 reviews issued" })).toBeVisible();
+		await expect(canvas.queryByText("No activity in this period")).toBeNull();
 	},
 });
 export const ByTool = meta.story({

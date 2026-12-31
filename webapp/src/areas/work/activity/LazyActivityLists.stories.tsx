@@ -1,4 +1,4 @@
-import { expect, fn } from "storybook/test";
+import { expect, fn, waitFor } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { LazyPart } from "@/components/patterns/status/LazyPart";
@@ -111,7 +111,9 @@ export const OpenLoading = meta.story({
 	),
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("heading", { name: "Assigned issues" })).toBeVisible();
-		await expect(await canvas.findAllByText("Loading open work…")).toHaveLength(2);
+		await waitFor(async () => {
+			await expect(canvas.getAllByText("Loading open work…")).toHaveLength(2);
+		});
 	},
 });
 
@@ -139,7 +141,9 @@ export const Unavailable = meta.story({
 		</div>
 	),
 	play: async ({ canvas }) => {
-		await expect(await canvas.findAllByRole("alert")).toHaveLength(4);
+		await waitFor(async () => {
+			await expect(canvas.getAllByRole("alert")).toHaveLength(4);
+		});
 		await expect(canvas.getByText("We could not load people")).toBeVisible();
 	},
 });

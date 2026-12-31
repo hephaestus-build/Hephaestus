@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.OwnSchemas;
 import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
 import java.util.Map;
 import java.util.UUID;
@@ -19,8 +20,9 @@ class SchemaColumnTypeIntegrationTest extends BaseIntegrationTest {
      * Europe/Berlin. Liquibase and ShedLock own their tables.
      */
     private static final String TIMESTAMPS_WITHOUT_TIME_ZONE = """
-            SELECT table_name || '.' || column_name FROM information_schema.columns
-            WHERE table_schema = current_schema() AND data_type = 'timestamp without time zone'
+            SELECT table_schema || '.' || table_name || '.' || column_name FROM information_schema.columns
+            WHERE table_schema::regnamespace::oid IN""" + OwnSchemas.OIDS + """
+            AND data_type = 'timestamp without time zone'
               AND table_name NOT IN ('databasechangelog', 'databasechangeloglock', 'shedlock')
             ORDER BY 1
             """;

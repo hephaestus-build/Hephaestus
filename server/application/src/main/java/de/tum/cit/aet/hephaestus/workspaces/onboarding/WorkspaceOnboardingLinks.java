@@ -57,7 +57,6 @@ class WorkspaceOnboardingLinks {
             result.add(new WorkspaceOnboardingDTO.WorkspaceOnboardingLinkDTO(
                     id,
                     name == null || name.isBlank() ? connection.kind().displayName() : name,
-                    type,
                     provider == null ? null : provider.registrationId(),
                     connection.teamName(),
                     required.contains(id),
@@ -71,15 +70,7 @@ class WorkspaceOnboardingLinks {
         for (long id : required)
             if (result.stream().noneMatch(link -> link.connectionId() == id)) {
                 result.add(new WorkspaceOnboardingDTO.WorkspaceOnboardingLinkDTO(
-                        id,
-                        "Unavailable integration",
-                        "UNKNOWN",
-                        null,
-                        null,
-                        true,
-                        false,
-                        false,
-                        ProviderReference.UNAVAILABLE));
+                        id, "Unavailable integration", null, null, true, false, false, ProviderReference.UNAVAILABLE));
             }
         return List.copyOf(result);
     }

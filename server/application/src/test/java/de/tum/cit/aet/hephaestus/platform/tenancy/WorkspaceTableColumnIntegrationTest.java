@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.platform.tenancy;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.OwnSchemas;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import java.util.List;
 import java.util.Map;
@@ -44,8 +45,6 @@ class WorkspaceTableColumnIntegrationTest extends BaseIntegrationTest {
             "workspace_id is NULL only for an instance-level action, such as an email to an account",
             "agent_run",
             "ck_agent_run_scope permits a null workspace only for a report draft or a personal answer",
-            "agent_sandbox",
-            "workspace_id is NULL only for DRAFT_REPORT, enforced by ck_agent_sandbox_scope",
             "provider_event",
             "workspace_id is NULL only for a GitHub App installation event, which can arrive before its workspace",
             "config_audit_event",
@@ -86,11 +85,13 @@ class WorkspaceTableColumnIntegrationTest extends BaseIntegrationTest {
                     "a former slug resolves to its workspace before any workspace context exists"));
 
     private static final String TABLES_WITHOUT_WORKSPACE_ID = """
-            SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
-            WHERE n.nspname = ? AND c.relkind IN ('r', 'p') AND NOT c.relispartition
+            SELECT""" + OwnSchemas.name("c") + """
+            FROM pg_class c
+            WHERE c.relnamespace IN""" + OwnSchemas.OIDS + """
+            AND c.relkind IN ('r', 'p') AND NOT c.relispartition
               AND NOT EXISTS (SELECT 1 FROM pg_attribute a WHERE a.attrelid = c.oid AND a.attname = 'workspace_id'
                               AND a.attnotnull AND NOT a.attisdropped)
-            ORDER BY c.relname
+            ORDER BY 1
             """;
 
     @Autowired
@@ -101,7 +102,7 @@ class WorkspaceTableColumnIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldCarryNotNullWorkspaceIdInEveryWorkspaceTable() {
-        List<String> missing = tablesWithoutWorkspaceId("public");
+        List<String> missing = tablesWithoutWorkspaceId();
 
         assertThat(missing)
                 .filteredOn(table -> !WorkspaceScopedTables.GLOBAL_TABLES.contains(table)
@@ -143,7 +144,7 @@ class WorkspaceTableColumnIntegrationTest extends BaseIntegrationTest {
                 JOIN pg_attribute col ON col.attrelid = c.conrelid AND col.attnum = c.conkey[1]
                 JOIN pg_attribute ws ON ws.attrelid = c.conrelid AND ws.attname = 'workspace_id'
                                     AND ws.attnotnull AND NOT ws.attisdropped
-                WHERE c.contype = 'f' AND cardinality(c.conkey) = 1 AND c.connamespace = 'public'::regnamespace
+                WHERE c.contype = 'f' AND cardinality(c.conkey) = 1 AND c.connamespace IN""" + OwnSchemas.OIDS + """
                   AND c.confrelid IN (SELECT target FROM workspace_keyed)
                   AND c.confkey[1] = (SELECT a.attnum FROM pg_attribute a
                                       WHERE a.attrelid = c.confrelid AND a.attname = 'id')
@@ -164,13 +165,16 @@ class WorkspaceTableColumnIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldGiveAReasonWhenAGlobalTableNamesAWorkspace() {
-        List<String> naming = jdbc.queryForList("""
-                SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+        List<String> naming =
+                jdbc.queryForList("""
+                SELECT""" + OwnSchemas.name("c") + """
+                FROM pg_class c
                 JOIN pg_attribute a ON a.attrelid = c.oid AND a.attname = 'workspace_id' AND NOT a.attisdropped
-                WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p') AND NOT c.relispartition
+                WHERE c.relnamespace IN""" + OwnSchemas.OIDS + """
+                AND c.relkind IN ('r', 'p') AND NOT c.relispartition
                 """, String.class).stream()
-                .map(Objects::requireNonNull)
-                .toList();
+                        .map(Objects::requireNonNull)
+                        .toList();
 
         assertThat(naming)
                 .filteredOn(table ->
@@ -183,8 +187,7 @@ class WorkspaceTableColumnIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldReportATableWithoutWorkspaceIdOrWithANullableOne() {
-        // A schema of its own, so the fixture never shows up in the check of the real schema. The owner creates it:
-        // the application role cannot.
+        // A schema of its own, as a tool has one. The owner creates it: the application role cannot.
         JdbcTemplate owner = PostgreSQLTestContainer.ownerJdbc();
         try {
             owner.execute("CREATE SCHEMA workspace_rule_fixture");
@@ -193,14 +196,16 @@ class WorkspaceTableColumnIntegrationTest extends BaseIntegrationTest {
             owner.execute(
                     "CREATE TABLE workspace_rule_fixture.scoped (id bigint PRIMARY KEY, workspace_id bigint NOT NULL)");
 
-            assertThat(tablesWithoutWorkspaceId("workspace_rule_fixture")).containsExactly("missing", "nullable");
+            assertThat(tablesWithoutWorkspaceId())
+                    .filteredOn(table -> table.startsWith("workspace_rule_fixture."))
+                    .containsExactly("workspace_rule_fixture.missing", "workspace_rule_fixture.nullable");
         } finally {
             owner.execute("DROP SCHEMA IF EXISTS workspace_rule_fixture CASCADE");
         }
     }
 
-    private List<String> tablesWithoutWorkspaceId(String schema) {
-        return jdbc.queryForList(TABLES_WITHOUT_WORKSPACE_ID, String.class, schema).stream()
+    private List<String> tablesWithoutWorkspaceId() {
+        return jdbc.queryForList(TABLES_WITHOUT_WORKSPACE_ID, String.class).stream()
                 .map(Objects::requireNonNull)
                 .toList();
     }

@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.TokenCheck;
 import de.tum.cit.aet.hephaestus.connections.integrations.quillroom.QuillroomConnection;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.api.AdmittedWorkService;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.integrations.quillroom.QuillroomWork;
 import de.tum.cit.aet.hephaestus.work.registry.IntegrationFrameworkBootstrap;
@@ -48,6 +49,8 @@ class QuillroomTest extends BaseUnitTest {
     static class TestAdapters {}
 
     private final ApplicationContextRunner server = new ApplicationContextRunner()
+            .withBean(SyncConnections.class, () -> mock(SyncConnections.class))
+            .withBean(AdmittedWorkService.class, () -> mock(AdmittedWorkService.class))
             .withUserConfiguration(
                     IntegrationCatalog.class,
                     ConnectionStrategies.class,

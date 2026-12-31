@@ -6,7 +6,6 @@ import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.practice.Practice;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
-import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewPractice;
@@ -204,20 +203,21 @@ class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
         return event;
     }
 
-    /** A finished job of the result's review whose practice script called one model. */
+    /** A finished run of the result's review whose practice script called one model. */
     private UUID scriptCall(Result result) {
-        var job = data.job(result);
+        var at = result.getRecordedAt();
+        var run = data.run(result.getWorkspaceId(), result.getReviewId(), at, at, at);
         jdbc.sql("""
             INSERT INTO llm_usage_event(id,workspace_id,job_type,source_type,source_id,source_attempt,model_kind,
                 practice_id,total_calls,pricing_state,usage_provenance,measurement_verification,started_at,occurred_at)
-            VALUES(gen_random_uuid(),:ws,'PRACTICE_REVIEW','PRACTICE_SCRIPT_DECISION',:job,1,'DECISION',:practice,1,
+            VALUES(gen_random_uuid(),:ws,'PRACTICE_REVIEW','PRACTICE_SCRIPT_DECISION',:run,1,'DECISION',:practice,1,
                 'UNPRICED','PROXY','VERIFIED',now(),now())
             """)
-                .param("job", job)
+                .param("run", run)
                 .param("practice", result.getPracticeId())
                 .param("ws", result.getWorkspaceId())
                 .update();
-        return job;
+        return run;
     }
 
     @Test
@@ -258,7 +258,7 @@ class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
         assertThat(new BigDecimal(read.path("cost").path("costUsd").asString())).isEqualByComparingTo("0.30");
         assertThat(read.path("cost").path("priced").asBoolean()).isTrue();
         assertThat(read.get("usage").isNull()).isTrue();
-        assertThat(read.get("runtime").isNull()).isTrue();
+        assertThat(read.get("firstStartedAt").isNull()).isTrue();
         assertThat(read.path("status").asString()).isEqualTo("COMPLETE");
         assertThat(read.path("practices").path(0).path("reason").asString()).isEqualTo("EXECUTION_FAILED");
         get("/practices/reviews?reviewId=" + personal.getReviewId())
@@ -286,7 +286,7 @@ class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
         assertThat(usage.path("inputTokens").asInt()).isEqualTo(300);
         assertThat(usage.path("outputTokens").asInt()).isEqualTo(30);
         assertThat(usage.path("attempts").size()).isEqualTo(2);
-        assertThat(read.path("runtime").path("jobs").size()).isOne();
+        assertThat(read.path("jobCount").asInt()).isOne();
     }
 
     private JsonNode detail(Result result) {
@@ -298,22 +298,23 @@ class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
                 .getResponseBody());
     }
 
-    /** The review's job called a model once in its first attempt and twice in its second. */
+    /** The review's run called a model once in its first attempt and twice in its second. */
     private void spentOverTwoAttempts(Result result) {
-        var job = scriptCall(result);
+        var run = scriptCall(result);
         for (int attempt = 0; attempt < 2; attempt++)
             jdbc.sql("""
-                INSERT INTO llm_usage_event(id,workspace_id,run_id,lease_epoch,call_state,job_type,source_type,source_id,
+                INSERT INTO llm_usage_event(id,workspace_id,job_type,source_type,source_id,
                     source_attempt,review_id,model_kind,total_calls,input_tokens,output_tokens,pricing_state,
                     funding_source,cost_usd,usage_provenance,measurement_verification,started_at,occurred_at)
-                SELECT gen_random_uuid(),j.workspace_id,j.run_id,r.lease_epoch,'ENDED','PRACTICE_REVIEW','REVIEW_JOB',j.id,
-                    :attempt,j.review_id,'CHAT',:calls,:calls*100,:calls*10,'PRICED','INSTANCE',:calls*0.10,'PROXY',
-                    'VERIFIED',now(),now()
-                FROM review_job j JOIN agent_run r ON r.id=j.run_id WHERE j.id=:job
+                VALUES(gen_random_uuid(),:ws,'PRACTICE_REVIEW','REVIEW_JOB',:run,
+                    :attempt,:review,'CHAT',:calls,:calls*100,:calls*10,'PRICED','INSTANCE',:calls*0.10,'PROXY',
+                    'VERIFIED',now(),now())
                 """)
                     .param("attempt", attempt)
                     .param("calls", attempt + 1)
-                    .param("job", job)
+                    .param("ws", result.getWorkspaceId())
+                    .param("review", result.getReviewId())
+                    .param("run", run)
                     .update();
     }
 
@@ -581,14 +582,6 @@ class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
         var result = audience == ReviewAudience.PERSONAL
                 ? data.result(scenario, ResultOutcome.MET, Instant.now())
                 : data.operationalResult(scenario, ResultOutcome.MET, Instant.now());
-        var job = data.job(result);
-        jdbc.sql("UPDATE review_job SET status='CANCELLED', run_id=:run, attempt=1 WHERE id=:id")
-                .param(
-                        "run",
-                        RuntimeJobTestData.insertRun(
-                                jdbc, result.getWorkspaceId(), result.getReviewId(), "CANCELLED", 1))
-                .param("id", job)
-                .update();
         var event = UUID.randomUUID();
         jdbc.sql(
                         "INSERT INTO item_event(id,workspace_id,item_id,name,item_version,occurred_at,found_by) VALUES (:id,:ws,:item,'scm.pull_request.updated','v1',now(),'WEBHOOK')")
@@ -597,38 +590,18 @@ class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
                 .param("item", result.getItemId())
                 .update();
 
-        var answers = staffAnswers(
-                result,
-                job,
-                event,
-                "CONSENT_WITHHELD",
-                "MEMBER_AI_DECLINED",
-                "MEMBER_AI_DECLINED",
-                "The AI choice of a person of this review does not allow it.");
+        var answers = staffAnswers(result, event, "CONSENT_WITHHELD", "MEMBER_AI_DECLINED");
 
         assertThat(answers).allSatisfy(answer -> assertThat(answer).contains("CONSENT_WITHHELD"));
         assertThat(answers.getLast()).contains("MEMBER_AI_DECLINED");
     }
 
-    private List<String> staffAnswers(
-            Result result,
-            UUID job,
-            UUID event,
-            String practiceReason,
-            String eventReason,
-            String jobReason,
-            String jobMessage) {
+    private List<String> staffAnswers(Result result, UUID event, String practiceReason, String eventReason) {
         jdbc.sql("UPDATE review_practice SET status='WITHHELD', reason=:reason WHERE review_id=:review")
                 .param("reason", practiceReason)
                 .param("review", result.getReviewId())
                 .update();
         OccasionHistory.decide(event, "WITHHELD", eventReason, null);
-        jdbc.sql("UPDATE review_job SET status='CANCELLED', cancellation_reason=:reason, error_message=:message"
-                        + " WHERE id=:id")
-                .param("reason", jobReason)
-                .param("message", jobMessage)
-                .param("id", job)
-                .update();
         return Stream.of(
                         "/practices/reviews",
                         "/practices/reviews/" + result.getReviewId(),
@@ -677,7 +650,13 @@ class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
     @EnumSource(ReviewStatus.class)
     void shouldExposeEachPersistedStateInReviewDetailListAndCounts(ReviewStatus status) {
         var result = data.result(scenario, ResultOutcome.MET, Instant.now(), status);
-        if (!status.isTerminal()) data.activeJob(result, status.name());
+        if (!status.isTerminal())
+            data.run(
+                    result.getWorkspaceId(),
+                    result.getReviewId(),
+                    result.getRecordedAt(),
+                    status == ReviewStatus.RUNNING ? result.getRecordedAt() : null,
+                    null);
 
         get("/practices/reviews/" + result.getReviewId())
                 .expectStatus()

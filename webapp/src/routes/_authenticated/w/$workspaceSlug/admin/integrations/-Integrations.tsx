@@ -37,11 +37,19 @@ import {
 	INTEGRATION_LEVELS,
 	type IntegrationsSearch,
 } from "./-integrations-search";
-import { MissingConnection } from "./-MissingConnection";
 import type { ConnectionLevelProps } from "./-RepositoryConnection";
 
 const AddRepositoryConnection = lazy(async () => {
 	const { AddRepositoryConnection: Level } = await import("./-AddRepositoryConnection");
+	return { default: Level };
+});
+const InstallConnection = lazy(async () => {
+	const { InstallConnection: Install } = await import("./-InstallConnection");
+	return { default: Install };
+});
+// It carries the cleanup at the provider, which only an open level shows.
+const MissingConnection = lazy(async () => {
+	const { MissingConnection: Level } = await import("./-MissingConnection");
 	return { default: Level };
 });
 const RepositoryConnection = lazy(async () => {
@@ -62,6 +70,12 @@ const TOOL_LEVELS: Partial<Record<string, ComponentType<ConnectionLevelProps>>> 
 
 function levelOf(kind: string) {
 	return scmSettings(kind) ? RepositoryConnection : TOOL_LEVELS[kind];
+}
+
+/** GitHub is installed at GitHub, so adding it is a dialog. A tool that takes a token has steps, in a level. */
+const INSTALLED_AT_PROVIDER = "GITHUB";
+function installedAtProvider(entry: { kind: string; id: string }) {
+	return entry.kind === "add" && entry.id === INSTALLED_AT_PROVIDER;
 }
 
 function toolOrder(kind: string) {
@@ -117,7 +131,9 @@ export function Integrations({ workspaceSlug, search, draft, headingId }: Integr
 		}),
 	});
 
-	const stack = parseDetailStack(search.detail, INTEGRATION_LEVELS);
+	const address = parseDetailStack(search.detail, INTEGRATION_LEVELS);
+	const install = address.find(installedAtProvider);
+	const stack = address.filter((entry) => entry !== install);
 	// The draft belongs to the level that asked for the sign-in, for one visit.
 	const top = stack.at(-1);
 	const topKey = top && `${top.kind}:${top.id}`;
@@ -202,6 +218,19 @@ export function Integrations({ workspaceSlug, search, draft, headingId }: Integr
 				</div>
 			)}
 			{state.status === "ready" && <WorkspaceConnectionList tools={tools} />}
+
+			{install && (
+				<Suspense>
+					<InstallConnection
+						key={workspaceSlug}
+						workspaceSlug={workspaceSlug}
+						kind={INSTALLED_AT_PROVIDER}
+						title={nameOf(install)}
+						returnFocusId={headingId}
+						onClose={() => stackControls.close(address.indexOf(install))}
+					/>
+				</Suspense>
+			)}
 
 			<DetailDrawerStack stack={stack} onClose={stackControls.close} removedFocusId={headingId}>
 				{(entry, level) => {

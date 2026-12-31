@@ -14,13 +14,17 @@ import java.util.Objects;
 import java.util.UUID;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import tools.jackson.databind.json.JsonMapper;
 
 /** Stored reviews of whole repositories go with everything that hangs on them. The reviews of items stay. */
 @Tag("database")
+@ExtendWith(OutputCaptureExtension.class)
 class RepositoryReviewRemovalMigrationTest {
     @Test
-    void shouldDeleteStoredRepositoryReviewsAndKeepTheReviewsOfItems() throws Exception {
+    void shouldDeleteStoredRepositoryReviewsAndKeepTheReviewsOfItems(CapturedOutput output) throws Exception {
         String name = "repository_review_" + UUID.randomUUID().toString().replace("-", "");
         var database = TestDatabaseCleanup.createDatabase(name);
         PostgreSQLTestContainer.applyDatabaseRoles(name);
@@ -77,8 +81,24 @@ class RepositoryReviewRemovalMigrationTest {
             FROM catalog_entry c WHERE p.workspace_id=974450 AND p.slug=c.slug;
             """);
 
+        // Feedback on a repository review stops the upgrade before its first change.
+        execute(owner, """
+            INSERT INTO feedback(id,workspace_id,review_id,person_account_id,destination,state,body,delivered_at)
+            SELECT '00000000-0000-4000-8000-000000974471',workspace_id,id,974450,'PRACTICE_PAGE','DELIVERED','Note',now()
+            FROM review WHERE workspace_id=974450 AND kind='SCAN'
+            """);
+        assertThatThrownBy(() -> PostgreSQLTestContainer.migrateDatabase(owner, "prod"))
+                .hasStackTraceContaining("other data needs them (feedback: 1). It deleted nothing.");
+        assertThat(column(owner, "SELECT id FROM databasechangelog WHERE id LIKE '1798604671463-%'"))
+                .isEmpty();
+        execute(owner, "DELETE FROM feedback WHERE id='00000000-0000-4000-8000-000000974471'");
+
         PostgreSQLTestContainer.migrateDatabase(owner, "prod");
 
+        assertThat(output)
+                .contains("The upgrade deletes the practices that review only repositories or files: 1."
+                        + " Written by an admin: 0. From the catalog and changed later: 0."
+                        + " From the catalog and unchanged: 1.");
         assertThat(column(owner, """
             SELECT c.subject FROM feedback_copied_identity c JOIN feedback f
                 ON (f.workspace_id,f.id)=(c.workspace_id,c.feedback_id)

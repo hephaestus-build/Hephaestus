@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.OwnSchemas;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import java.util.List;
 import java.util.Objects;
@@ -19,8 +20,10 @@ class TableScopeIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldDeclareOneScopeForEveryPhysicalTable() {
         var tables = jdbc.queryForList("""
-                SELECT relname FROM pg_class
-                WHERE relnamespace = 'public'::regnamespace AND relkind IN ('r', 'p') AND NOT relispartition
+                SELECT""" + OwnSchemas.name("c") + """
+                FROM pg_class c
+                WHERE c.relnamespace IN""" + OwnSchemas.OIDS + """
+                AND c.relkind IN ('r', 'p') AND NOT c.relispartition
                 """, String.class).stream()
                 .map(Objects::requireNonNull)
                 .toList();
@@ -30,8 +33,10 @@ class TableScopeIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldRequireTheDeclaredOwnerColumns() {
         var columns = jdbc.queryForList("""
-                SELECT c.relname || '.' || a.attname FROM pg_class c JOIN pg_attribute a ON c.oid = a.attrelid
-                WHERE c.relnamespace = 'public'::regnamespace AND a.attnotnull AND NOT a.attisdropped
+                SELECT""" + OwnSchemas.name("c") + """
+                || '.' || a.attname FROM pg_class c JOIN pg_attribute a ON c.oid = a.attrelid
+                WHERE c.relnamespace IN""" + OwnSchemas.OIDS + """
+                AND a.attnotnull AND NOT a.attisdropped
                 """, String.class);
         for (TableScope scope : TableScope.values()) {
             List<String> keys = switch (scope) {
@@ -108,8 +113,6 @@ class TableScopeIntegrationTest extends BaseIntegrationTest {
             "agent_run:id,workspace_id",
             "agent_run:id,account_id",
             "agent_run:workspace_id,concurrency_key",
-            "agent_sandbox:id,workspace_id",
-            "agent_sandbox:claim_name",
             "agent_action:idempotency_key",
             "agent_action:lane_key",
             "provider_event:scope_key",
@@ -171,9 +174,7 @@ class TableScopeIntegrationTest extends BaseIntegrationTest {
                     SELECT conname FROM pg_constraint WHERE conrelid = to_regclass(?) AND contype = 'f'
                         AND confdeltype NOT IN ('c','n')
                     """, String.class, relation);
-            assertThat(blocking)
-                    .as("%s shared references", table)
-                    .isSubsetOf("sfk_agent_sandbox_workspace", "sfk_config_audit_event_workspace_id");
+            assertThat(blocking).as("%s shared references", table).isSubsetOf("sfk_config_audit_event_workspace_id");
             return;
         }
 

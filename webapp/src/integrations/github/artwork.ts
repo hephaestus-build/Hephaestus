@@ -51,7 +51,7 @@ import {
 	type GitHubSignal,
 } from "@/integrations/github/components/states";
 import { filePart } from "@/integrations/items/file-part";
-import { adapter as integration } from "./integration";
+import { tool } from "./tool";
 
 const kinds = new Map<string, Glyph>([
 	["scm.pull_request", GitPullRequestIcon],
@@ -169,7 +169,7 @@ export const adapter = {
 				createElement(WorkPart, { detail: github, anchor, review }),
 		};
 	},
-	...integration,
+	...tool,
 	...nativeViews(async () => import("@/integrations/github/components/Preview")),
 
 	kind(kind: string, traits?: readonly { code: string }[]) {

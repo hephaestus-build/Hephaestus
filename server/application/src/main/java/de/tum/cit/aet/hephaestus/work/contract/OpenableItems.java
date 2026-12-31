@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.contract;
 
 import java.util.Collection;
+import java.util.Map;
 import java.util.Set;
 
 /** Whether one member may open items in their tool now. */
@@ -15,6 +16,9 @@ public interface OpenableItems {
     interface Opening {
         /** The items that the member may open. */
         Set<Long> items();
+
+        /** The revision of each open item as its page names it. An item of a tool that names none is absent. */
+        Map<Long, String> revisions();
 
         /** Those of {@link #items} that still stand, asked again after the caller read its rows. */
         Set<Long> recheck();

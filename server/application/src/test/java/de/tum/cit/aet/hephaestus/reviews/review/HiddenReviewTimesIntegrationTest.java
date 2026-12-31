@@ -148,27 +148,26 @@ class HiddenReviewTimesIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(sealed);
     }
 
-    /**
-     * R5 and R6: the detail of a hidden review, and the times of its jobs, carry UTC days. The job is on its second
-     * attempt, so it no longer has the first start, and the review still names it.
-     */
+    /** R5 and R6: the detail of a hidden review carries UTC days, also for the start of its first run. */
     @Test
-    void shouldShowAHiddenReviewsDetailAndJobTimesAsUtcDays() {
-        var job = data.job(ofBoard, HIDDEN_AT);
-        jdbc.sql("UPDATE review_job SET started_at = :started, completed_at = :completed WHERE id = :id")
-                .param("started", Timestamp.from(HIDDEN_AT.plusSeconds(90)))
-                .param("completed", Timestamp.from(HIDDEN_AT.plusSeconds(900)))
-                .param("id", job)
-                .update();
-        var path = "/practices/reviews/" + ofBoard.getReviewId();
+    void shouldShowAHiddenReviewsDetailTimesAsUtcDays() {
+        for (var review : List.of(ofBoard, later))
+            jdbc.sql(
+                            "UPDATE review SET checks = checks || jsonb_build_object('startedAt', CAST(:started AS timestamptz))"
+                                    + " WHERE id = :id")
+                    .param("started", Timestamp.from(HIDDEN_AT.plusSeconds(90)))
+                    .param("id", review.getReviewId())
+                    .update();
 
-        var hidden = body(path);
+        var hidden = body("/practices/reviews/" + ofBoard.getReviewId());
         assertThat(hidden.get("contentState").asString()).isEqualTo("HIDDEN");
-        for (var field : List.of("createdAt", "orderedAt", "completedAt"))
+        for (var field : List.of("createdAt", "orderedAt", "firstStartedAt", "completedAt"))
             assertThat(time(hidden, field)).as(field).isEqualTo(DAY);
-        var hiddenJob = hidden.path("runtime").path("jobs").get(0);
-        for (var field : List.of("availableAt", "startedAt", "completedAt"))
-            assertThat(time(hiddenJob, field)).as(field).isEqualTo(DAY);
+        assertThat(body("/practices/reviews/" + later.getReviewId())
+                        .get("firstStartedAt")
+                        .isNull())
+                .as("a personal review")
+                .isTrue();
     }
 
     /** R7 and R8: the MCP review tools serialize the days that the routes show. */
@@ -198,7 +197,6 @@ class HiddenReviewTimesIntegrationTest extends BaseIntegrationTest {
         assertThat(time(got, "createdAt")).isEqualTo(DAY);
         assertThat(time(got, "completedAt")).isEqualTo(DAY);
         assertThat(got.path("practices")).isEmpty();
-        assertThat(got.path("linkedIssueNotes")).isEmpty();
     }
 
     @ParameterizedTest

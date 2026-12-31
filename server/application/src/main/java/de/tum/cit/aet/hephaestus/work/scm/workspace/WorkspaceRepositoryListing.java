@@ -7,7 +7,6 @@ import de.tum.cit.aet.hephaestus.work.spi.WorkspaceRepositoryMonitors;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.WorkspaceAccessService;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceMemberships;
-import java.util.Collection;
 import java.util.List;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
@@ -41,16 +40,5 @@ public class WorkspaceRepositoryListing {
                 .map(MonitoredRepositoryRow::getNameWithOwner)
                 .sorted()
                 .toList();
-    }
-
-    /** The listed repositories with mirrored IDs. The team read supplies its snapshot. */
-    public Set<Long> repositoryIds(long workspaceId) {
-        Set<Long> monitored = repositories.findMonitoredRepositoryIds(workspaceId);
-        return access.isAdmin() ? monitored : confirmedIds(workspaceId, monitored);
-    }
-
-    private Set<Long> confirmedIds(long workspaceId, Collection<Long> candidates) {
-        return repositoryReadAccess.confirmedForAll(
-                workspaceId, candidates, () -> memberships.currentAccountIds(workspaceId));
     }
 }

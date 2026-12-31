@@ -10,12 +10,14 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.regex.Pattern;
 import org.hibernate.SessionFactory;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.metamodel.MappingMetamodel;
 import org.hibernate.metamodel.mapping.ForeignKeyDescriptor;
 import org.hibernate.metamodel.mapping.TableDetails;
 import org.hibernate.persister.entity.EntityPersister;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
@@ -31,6 +33,8 @@ import org.springframework.stereotype.Component;
 public class WorkspaceScopedTables {
 
     private static final Logger log = LoggerFactory.getLogger(WorkspaceScopedTables.class);
+    private static final String PUBLIC_SCHEMA = "public.";
+    private static final Pattern QUOTE_OR_SPACE_PATTERN = Pattern.compile("[\"'`\\s]+");
 
     public static final Set<String> GLOBAL_TABLES = Set.of(
             // Tenant root + identity
@@ -175,6 +179,7 @@ public class WorkspaceScopedTables {
             "pull_request_review_thread",
             "repository",
             "repository_collaborator",
+            "repository_path",
             "team",
             "team_inherited_member",
             "team_membership",
@@ -223,11 +228,11 @@ public class WorkspaceScopedTables {
             addIfScoped(tables, collection.getTableName());
             // A mirror parent can scope its own mirror collections only. A shared user or repository
             // cannot scope workspace rows that refer to it.
-            String owner = normalize(
+            String owner = tableName(
                     collection.getOwnerEntityPersister().getMappedTableDetails().getTableName());
             if (!GLOBAL_TABLES.contains(owner)
                     && (!MIRROR_TABLES.contains(owner)
-                            || MIRROR_TABLES.contains(normalize(collection.getTableName())))) {
+                            || MIRROR_TABLES.contains(tableName(collection.getTableName())))) {
                 var key = collection.getAttributeMapping().getKeyDescriptor();
                 recordCollectionKey(collectionKeys, key);
                 // Hibernate clears a collection by its key only from the owning side.
@@ -268,11 +273,11 @@ public class WorkspaceScopedTables {
      * inspector's lookup comes back empty and the statement falls through to the normal check.
      */
     private static void recordPrimaryKey(Map<String, Set<String>> keys, TableDetails tableDetails) {
-        String table = normalize(tableDetails.getTableName());
+        String table = tableName(tableDetails.getTableName());
         if (table.isEmpty()) return;
         Set<String> columns = new HashSet<>();
         for (TableDetails.KeyColumn column : tableDetails.getKeyDetails().getKeyColumns()) {
-            String name = normalize(column.getColumnName());
+            String name = columnName(column.getColumnName());
             if (name.isEmpty()) return;
             columns.add(name);
         }
@@ -284,26 +289,34 @@ public class WorkspaceScopedTables {
      * table. A composite key contributes nothing, because the single-key forms that consult this cannot name it.
      */
     private static void recordCollectionKey(Map<String, Set<String>> keys, ForeignKeyDescriptor key) {
-        String table = normalize(key.getKeyTable());
+        String table = tableName(key.getKeyTable());
         if (table.isEmpty()) return;
         List<String> columns = new ArrayList<>();
         key.getKeyPart()
-                .forEachSelectable((index, selectable) -> columns.add(normalize(selectable.getSelectionExpression())));
+                .forEachSelectable((index, selectable) -> columns.add(columnName(selectable.getSelectionExpression())));
         if (columns.size() != 1 || columns.getFirst().isEmpty()) return;
         keys.computeIfAbsent(table, _ -> new HashSet<>()).add(columns.getFirst());
     }
 
-    /** Bare, unquoted, lowercase — the form the inspector compares against. */
-    private static String normalize(String rawName) {
+    /**
+     * The one name of a table, for the inspector and for the sets here: unquoted, lowercase, with its schema unless that
+     * is {@code public}. Two tools can have a table of the same name, so {@code gitlab.issue} never reads as
+     * {@code issue}. Every quote character goes, also a stray one: a malformed name must still match its table.
+     */
+    static String tableName(@Nullable String rawName) {
         if (rawName == null) return "";
-        return rawName.substring(rawName.lastIndexOf('.') + 1).replace("\"", "").toLowerCase(Locale.ROOT);
+        String name = QUOTE_OR_SPACE_PATTERN.matcher(rawName).replaceAll("").toLowerCase(Locale.ROOT);
+        return name.startsWith(PUBLIC_SCHEMA) ? name.substring(PUBLIC_SCHEMA.length()) : name;
+    }
+
+    /** A column name, unquoted and lowercase, without the table or alias before it. */
+    private static String columnName(String rawName) {
+        return tableName(rawName.substring(rawName.lastIndexOf('.') + 1));
     }
 
     private static void addIfScoped(Set<String> tables, String rawName) {
         if (rawName == null || rawName.isBlank()) return;
-        // The inspector compares bare, lowercase names; a schema-qualified or quoted metamodel
-        // name must land in the same form or it never matches.
-        String name = normalize(rawName);
+        String name = tableName(rawName);
         if (!GLOBAL_TABLES.contains(name)) {
             tables.add(name);
         }

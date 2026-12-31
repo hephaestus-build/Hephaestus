@@ -81,10 +81,10 @@ public record ReviewDetailDTO(
 
         @Schema(
                 requiredMode = Schema.RequiredMode.REQUIRED,
-                description = "The jobs of the review; null for a personal review, whose attempts can show what it"
-                        + " observed, and after the jobs expired")
+                description = "When the first run of the review started. Null before the first start, for a personal"
+                        + " review, and for a review that did not keep it")
         @Nullable
-        ReviewRuntimeDTO runtime,
+        Instant firstStartedAt,
 
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) ReviewCostDTO cost,
 
@@ -102,11 +102,6 @@ public record ReviewDetailDTO(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) ReviewAudience audience,
 
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) ReviewLiveDTO live,
-
-        @Schema(
-                description =
-                        "Issues of other repositories that the review did not read, while the capture is available.")
-        List<String> linkedIssueNotes,
 
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<RunOutcomeDTO> outcomes,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<RunSummaryDTO> runs) {

@@ -21,7 +21,11 @@ import {
 	deleteConversationEntry,
 	setConversationVote,
 } from "@/api/sdk.gen";
-import type { ConversationEntry, ConversationTurnRequest } from "@/api/types.gen";
+import type {
+	ConversationEntry,
+	ConversationSubject,
+	ConversationTurnRequest,
+} from "@/api/types.gen";
 import type {
 	EarlierMessages,
 	ConversationThreadState,
@@ -249,8 +253,8 @@ export function useConversationThread(
 
 interface SendOptions {
 	parentEntryId?: string;
-	/** The page the developer asks from, as the Hephaestus panel names it. */
-	pageContext?: string;
+	/** The work that the question is about, and the part of it. */
+	about?: ConversationSubject;
 }
 
 export type ConversationActions = TimelineActions & {
@@ -348,7 +352,11 @@ export function useConversationActions(workspaceSlug: string, room?: string): Co
 		send,
 		ask: {
 			onTryAgain: (question) => {
-				send(question.text, { parentEntryId: question.parentEntryId });
+				const { about } = question;
+				send(question.text, {
+					parentEntryId: question.parentEntryId,
+					about: about && { itemId: about.itemId, part: about.part, revision: about.revision },
+				});
 			},
 			onRetrySend: (requestId) => {
 				const request = queryClient
