@@ -267,6 +267,30 @@ class PeopleControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Test
     @WithAdminUser
+    void shouldShowAHiddenPersonAgainThroughAnyAccountThatTheyLinked() {
+        connectSlack();
+        var visitor = persistUser("visitor");
+        openIssue(readable, visitor, 1);
+        link(visitor, IdentityProviderType.SLACK, "https://slack.com", "T-ONE");
+        var admin = TestAuthUtils.withCurrentUser();
+        String github = "github.account." + visitor.getId();
+        change(HttpMethod.PATCH, "/people/" + github, "{\"hidden\":true}", admin, 204);
+
+        var listed = keys(read("/people?hidden=true&member=false", admin), "$.content[*].key");
+        assertThat(listed).hasSize(2).contains(github);
+        String slack = listed.stream()
+                .filter(key -> key.startsWith("slack."))
+                .findFirst()
+                .orElseThrow();
+        change(HttpMethod.PATCH, "/people/" + slack, "{\"hidden\":false}", as(reader), 403);
+        change(HttpMethod.PATCH, "/people/" + slack, "{\"hidden\":false}", admin, 204);
+
+        assertThat(keys(read("/people?hidden=true", admin), "$.content[*].key")).isEmpty();
+        assertThat(keys(read("/people", as(reader)), "$.content[*].key")).contains(github);
+    }
+
+    @Test
+    @WithAdminUser
     void shouldMarkAnAccountAsAutomatedAndTakeOnlyThatMarkBack() {
         var script = persistUser("script");
         var bot = persistUser("bot");
