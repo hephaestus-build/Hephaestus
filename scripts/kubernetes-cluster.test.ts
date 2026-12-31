@@ -935,22 +935,17 @@ await test("a failed Slack reply names each call and the outbox row, never a tex
 	assert.equal(still, `turn roll: the reply's delivery status: ${stored}`);
 });
 
-await test("the drill's wait returns once the fake accepted the post and the owner's page shows its delivery", async () => {
+await test("the drill's wait returns once the fake accepted the post and the server committed its ts", async () => {
 	const { watch, waits } = clocked(
 		0,
-		[[], [accepted], [], []],
-		[
-			turn("RUNNING", null),
-			turn("DONE", "PENDING", null),
-			turn("DONE", "PENDING", accepted.ts),
-			turn("DONE", "DELIVERED", accepted.ts),
-		],
+		[[], [accepted], []],
+		[turn("RUNNING", null), turn("DONE", "DONE", null), turn("DONE", "DONE", accepted.ts)],
 	);
 	const settled = await awaitSlackReply(300_000, watch);
 	assert.deepEqual(settled.reply, accepted);
 	assert.equal(settled.turn.replyTs, accepted.ts);
-	// Five seconds while no post has arrived, then short waits for the commit and for the page.
-	assert.deepEqual(waits, [5000, 5000, 500, 500]);
+	// Five seconds while no post has arrived, then a short wait for the commit.
+	assert.deepEqual(waits, [5000, 5000, 500]);
 });
 
 await test("no wait of the drill outlasts its deadline", async () => {

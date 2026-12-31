@@ -163,8 +163,8 @@ function summary(calls: readonly ReceivedCall[]): string {
 const isPost = (call: ReceivedCall) => call.method === "chat.postMessage";
 
 /**
- * Waits until the fake accepted the reply's `chat.postMessage`, the outbox committed that post's `ts` for the answer
- * of this turn, and the owner's page shows the delivery. The fake answers the moment a call arrives. After each wait the server's record is read, so a
+ * Waits until the fake accepted the reply's `chat.postMessage` and the outbox committed that post's `ts` for the
+ * answer of this turn. The fake answers the moment a call arrives. After each wait the server's record is read, so a
  * failed turn, a failed, cancelled or uncertain post, and a post that the fake refused, each end the wait at once,
  * before and after the fake accepted a post.
  *
@@ -229,11 +229,7 @@ export async function awaitSlackReply(
 			if (failure !== null) {
 				throw new Error(`turn roll: the Slack reply failed: ${failure}`);
 			}
-			// The receipt is in the outbox before the owner's page says that the post is there.
-			const replyTs =
-				state?.status === "DONE" && (state.post === "DONE" || state.post === "DELIVERED")
-					? state.replyTs
-					: null;
+			const replyTs = state?.status === "DONE" ? state.replyTs : null;
 			const mine = replyTs === null ? undefined : posts.find((post) => post.ts === replyTs);
 			if (state !== null && mine !== undefined) {
 				return { reply: mine, turn: state };
