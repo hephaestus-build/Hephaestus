@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.practices.version.RuntimePackages;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewMemberAiPolicy;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewMethodVerifier;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;
 import de.tum.cit.aet.hephaestus.reviews.spi.CapturedTextProbe;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
@@ -41,6 +42,7 @@ class ReviewOperations {
     private static final int PART = 524_288;
 
     private final RunAuthority authority;
+    private final ReviewRequestTransactions transactions;
     private final RuntimePackages packages;
     private final PinnedEvidence evidence;
     private final StepDetails details;
@@ -99,15 +101,22 @@ class ReviewOperations {
     }
 
     private <T> T held(RuntimeBinding binding, Function<RunAuthority.Locked, T> action) {
-        return authority.held(binding.workspace(), binding.run(), locked -> {
+        var answer = authority.held(binding.workspace(), binding.run(), locked -> {
             require(binding.equals(locked.binding()), "denied");
             var pin = locked.review().getRuntimePin();
-            require(
-                    pin != null
-                            && evidence.permits(locked.access(), locked.review().getId(), binding.run(), pin),
-                    "denied");
-            return action.apply(locked);
+            require(pin != null, "denied");
+            return evidence.permits(locked.access(), locked.review().getId(), binding.run(), pin)
+                    ? Optional.of(action.apply(locked))
+                    : Optional.<T>empty();
         });
+        if (answer.isPresent()) return answer.orElseThrow();
+        // Each later call of the run is refused too, also the one that tells why it ended. So the reason is stored
+        // here.
+        transactions.writeOfWorkspace(binding.workspace(), () -> {
+            outcomes.fail(binding.workspace(), binding.run(), "WITHHELD");
+            return true;
+        });
+        throw new IllegalArgumentException("denied");
     }
 
     private static final String ATTEMPT = "owner call attempt inputDigest ";
