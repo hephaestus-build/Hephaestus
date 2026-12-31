@@ -132,14 +132,13 @@ public class GitLabMergeRequestReadiness {
         if (facts.projectNativeId() != project.getNativeId()) return;
         mergeRequests
                 .lock(project.getId(), iid)
-                .filter(mergeRequest -> fillMissingDiffBase(
+                .ifPresent(mergeRequest -> fillMissingDiffBase(
                         mergeRequest,
                         facts.mergeRequestNativeId(),
                         facts.state(),
                         facts.updatedAt(),
                         facts.diffRefs(),
-                        context))
-                .ifPresent(this::refresh);
+                        context));
     }
 
     /**
