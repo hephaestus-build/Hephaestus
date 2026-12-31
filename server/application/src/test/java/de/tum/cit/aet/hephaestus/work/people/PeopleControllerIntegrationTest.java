@@ -213,6 +213,33 @@ class PeopleControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     @Test
+    void shouldListWhoWroteStoredWorkAlsoWhenItIsClosedAndNobodyFromADeletedIssue() {
+        var author = persistUser("closed-author");
+        var commenter = persistUser("closed-commenter");
+        var assignee = persistUser("closed-assignee");
+        var deleted = persistUser("deleted-author");
+        openIssue(readable, author, 1);
+        openIssue(readable, deleted, 2);
+        long closed = Objects.requireNonNull(jdbc.queryForObject(
+                "UPDATE issue SET state = 'CLOSED' WHERE repository_id = ? AND number = 1 RETURNING id",
+                Long.class,
+                readable.getId()));
+        jdbc.update("UPDATE issue SET deleted_at = now() WHERE repository_id = ? AND number = 2", readable.getId());
+        jdbc.update(
+                "INSERT INTO issue_comment (native_id, provider_id, issue_id, author_id, body) VALUES (?, ?, ?, ?, 'Done')",
+                nativeIds.incrementAndGet(),
+                readable.getProviderId(),
+                closed,
+                commenter.getId());
+        jdbc.update("INSERT INTO issue_assignee (issue_id, user_id) VALUES (?, ?)", closed, assignee.getId());
+
+        // An assignee stands on open work only. What somebody wrote stays theirs after the issue closed.
+        assertThat(keys(read("/people", as(reader)), "$.content[*].key"))
+                .contains("github.account." + author.getId(), "github.account." + commenter.getId())
+                .doesNotContain("github.account." + assignee.getId(), "github.account." + deleted.getId());
+    }
+
+    @Test
     @WithAdminUser
     void shouldHideAPersonFromTheMembersUntilAnAdminShowsThemAgain() {
         var visitor = persistUser("visitor");
