@@ -1,6 +1,6 @@
 # ADR 0201: The overview shows the work first and gives nobody a position
 
-**Status:** Accepted
+**Status:** Superseded by [0205](0205-work-shows-the-work-and-puts-no-number-beside-a-person.md)
 **Date:** 2026-12-24
 **Authors:** Hephaestus maintainers
 

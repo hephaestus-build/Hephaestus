@@ -92,8 +92,10 @@ BEGIN
     WHERE s.id = ANY (shown) AND i.id = s.id AND (i.title, i.reference, i.url, i.status, i.checks, i.opened_at, i.ended_at, i.last_event_at)
         IS DISTINCT FROM (f.title, f.reference::varchar, f.url::text, f.status, f.checks, f.opened_at, f.ended_at, f.last_event_at);
 
+    -- OFFSET 0 keeps PostgreSQL from turning this into a join that reads the people of all work at each commit.
     WITH people AS (
-        SELECT i.id AS item_id, i.workspace_id, who.user_id, who.role, who.since FROM public.item i JOIN public.item_people who ON who.source_id = i.source_id
+        SELECT i.id AS item_id, i.workspace_id, who.user_id, who.role, who.since FROM public.item i
+            CROSS JOIN LATERAL (SELECT * FROM public.item_people n WHERE n.source_id = i.source_id OFFSET 0) who
         WHERE i.id = ANY (shown)
     ), gone AS (
         DELETE FROM public.item_person p WHERE p.item_id = ANY (shown) AND NOT EXISTS (SELECT FROM people n
@@ -201,21 +203,22 @@ CREATE VIEW public.item_reader WITH (security_invoker = true) AS
     SELECT i.id AS item_id, i.workspace_id, x.connection_id, x.ended_at
     FROM public.item i LEFT JOIN public.item p ON p.id = i.parent_id LEFT JOIN public.item g ON g.id = p.parent_id
         JOIN public.item_connection x ON x.item_id = coalesce(g.id, p.id, i.id) AND x.source_tool = i.source_tool;
--- The connection that an admin chose to act on a repository. Each tool answers it after its move.
+-- The connections that read a repository now, and the one that an admin chose to act on it. Each tool answers it after its move.
 CREATE VIEW public.item_actor WITH (security_invoker = true) AS
-    SELECT m.workspace_id, r.id AS source_id, m.connection_id FROM public.repository_to_monitor m
+    SELECT m.workspace_id, r.id AS source_id, m.connection_id, m.chosen_to_act FROM public.repository_to_monitor m
         JOIN public.repository r ON r.provider_id = m.provider_id AND r.native_id = m.native_id
-    WHERE m.chosen_to_act AND m.workspace_id = coalesce(public.current_owner_workspace(), m.workspace_id);
+    WHERE m.workspace_id = coalesce(public.current_owner_workspace(), m.workspace_id);
 -- The connection through which Hephaestus reads an item and acts on it: one of its connections. A connection that reads comes before one that read,
--- an active one before another, then the one that an admin chose to act, then the oldest. An ended import names the connection that read it last.
+-- an active one before another, then the one that an admin chose to act, then one that still reads this repository, then the oldest.
+-- An ended import names the connection that read it last.
 -- Who may open an item is another question: any active connection that reads its import can give that.
 CREATE VIEW public.item_source WITH (security_invoker = true) AS
     SELECT DISTINCT ON (i.id) i.id AS item_id, i.workspace_id, x.connection_id
     FROM public.item i LEFT JOIN public.item p ON p.id = i.parent_id LEFT JOIN public.item g ON g.id = p.parent_id
         JOIN public.item_connection x ON x.item_id = coalesce(g.id, p.id, i.id) AND x.source_tool = i.source_tool JOIN public.connection c ON c.id = x.connection_id
-    ORDER BY i.id, x.ended_at DESC NULLS FIRST, c.state = 'ACTIVE' DESC, EXISTS (SELECT FROM public.item_actor a
+    ORDER BY i.id, x.ended_at DESC NULLS FIRST, c.state = 'ACTIVE' DESC, (SELECT max(CASE WHEN a.chosen_to_act THEN 2 ELSE 1 END) FROM public.item_actor a
         WHERE coalesce(g.kind, p.kind, i.kind) = 'scm.repository' AND a.workspace_id = i.workspace_id AND a.connection_id = x.connection_id
-          AND a.source_id = CASE WHEN g.id IS NOT NULL THEN g.source_id WHEN p.id IS NOT NULL THEN p.source_id ELSE i.source_id END) DESC, x.connection_id;
+          AND a.source_id = CASE WHEN g.id IS NOT NULL THEN g.source_id WHEN p.id IS NOT NULL THEN p.source_id ELSE i.source_id END) DESC NULLS LAST, x.connection_id;
 REVOKE ALL ON public.item_reader, public.item_actor, public.item_source FROM PUBLIC, hephaestus_app;
 GRANT SELECT ON public.item_reader, public.item_actor, public.item_source TO hephaestus_app;
 

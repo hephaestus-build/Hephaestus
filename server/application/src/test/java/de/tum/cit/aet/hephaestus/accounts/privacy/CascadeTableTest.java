@@ -549,6 +549,7 @@ class CascadeTableTest extends BaseUnitTest {
             "PostgreSQL GitHub work",
             "PostgreSQL GitHub repository readers",
             "PostgreSQL GitLab project readers",
+            "PostgreSQL Slack channel members",
             "PostgreSQL Slack mirror",
             "PostgreSQL Slack personal context grants",
             "PostgreSQL `agent_run`",

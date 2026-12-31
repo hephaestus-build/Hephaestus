@@ -33,6 +33,7 @@ class WorkAdmission {
     private final ItemOrigins.References words;
     private final List<ItemReferenceSource> readers;
 
+    /** @param ref the item, with the connection that admits this reader. Another connection may import it for others */
     record Admitted(
             ItemRef ref,
             AdmittedWorkItemDTO item,
@@ -77,16 +78,16 @@ class WorkAdmission {
             var batch = List.copyOf(imports);
             for (var reader : readers) {
                 if (reader instanceof ItemReferenceSource.Local) {
-                    merge(batch, previews, reader.preview(workspaceId, accountId, batch));
+                    merge(batch, previews, reader.preview(workspaceId, accountId, batch), false);
                 } else if (proofs == null && reader instanceof ItemReferenceSource.Live source) {
                     var proof = source.authorize(workspaceId, accountId, batch);
                     var found = proof.recheck();
-                    merge(batch, previews, found);
+                    merge(batch, previews, found, true);
                     found.keySet().forEach(id -> live.put(id, proof));
                 }
             }
             if (proofs != null) {
-                for (var proof : proofs) merge(batch, previews, proof.recheck());
+                for (var proof : proofs) merge(batch, previews, proof.recheck(), true);
             }
         }
         var result = new ArrayList<Admitted>();
@@ -104,19 +105,33 @@ class WorkAdmission {
                     visible,
                     preview.lastActivityAt(),
                     preview.lastActivityAt() == null ? null : preview.lastActivityKind());
-            result.add(new Admitted(row.ref(), item, preview.revision(), live.get(row.id())));
+            result.add(new Admitted(readBy(row.ref(), visible), item, preview.revision(), live.get(row.id())));
         }
         return result;
     }
 
-    private static void merge(List<ItemRef> batch, Map<Long, Preview> previews, Map<Long, Preview> found) {
+    private static ItemRef readBy(ItemRef ref, ProviderReference.Visible visible) {
+        if (ref.sourceTool() == null) return ref;
+        return new ItemRef(
+                ref.workspaceId(),
+                ref.itemId(),
+                ref.kind(),
+                ref.sourceId(),
+                ref.parentId(),
+                Long.valueOf(visible.origin().sourceKey()),
+                ref.sourceTool());
+    }
+
+    /** A local reader names the connection that admits the reader. A live proof belongs to the connection it asked. */
+    private static void merge(
+            List<ItemRef> batch, Map<Long, Preview> previews, Map<Long, Preview> found, boolean ownConnection) {
         for (var ref : batch) {
             var value = found.get(ref.itemId());
             if (value != null
                     && value.reference() instanceof ProviderReference.Visible visible
                     && visible.kind().equals(ref.kind().value())
                     && visible.origin().provider().equals(ref.sourceTool())
-                    && visible.origin().sourceKey().equals(String.valueOf(ref.connectionId()))) {
+                    && (!ownConnection || visible.origin().sourceKey().equals(String.valueOf(ref.connectionId())))) {
                 previews.merge(
                         ref.itemId(), value, (left, right) -> new Preview(ProviderReference.UNAVAILABLE, null, null));
             }

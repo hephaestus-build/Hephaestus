@@ -8,14 +8,13 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredSlackParticipants;
 import de.tum.cit.aet.hephaestus.actions.action.AgentActions;
 import de.tum.cit.aet.hephaestus.mentoring.conversation.ConversationContextFence;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.conversation.SlackConversationIdentityResolver;
-import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackChannelConsentEventRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackChannelMembers;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackDependencies;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackParticipantConsentRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.events.SlackChannelEvents;
-import de.tum.cit.aet.hephaestus.mentoring.runtime.ToolDisconnects;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.events.SlackLooks;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.spi.ConversationFeedbackErasure;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceErased;
@@ -47,8 +46,7 @@ class SlackParticipantRecoveryAdapter implements RestoredSlackParticipants {
     private final GitProviderRegistry providers;
     private final AgentActions actions;
     private final ConversationContextFence contextFence;
-    private final SlackChannelConsentEventRepository consentEvents;
-    private final ToolDisconnects mentors;
+    private final SlackLooks looks;
 
     @Override
     @Transactional
@@ -77,8 +75,7 @@ class SlackParticipantRecoveryAdapter implements RestoredSlackParticipants {
             threads.pruneParticipant(workspaceId, slackTeamId, accountId);
         }
         // As the live opt-out. Every look in a restored session is from before now.
-        if (erased > 0)
-            consentEvents.findFirstActiveTime(workspaceId).ifPresent(since -> mentors.forgetLooks(workspaceId, since));
+        if (erased > 0) looks.forgetLooks(workspaceId);
         feedback.eraseConversationFeedbackAboutUser(
                 workspaceId,
                 account.orElse(null),

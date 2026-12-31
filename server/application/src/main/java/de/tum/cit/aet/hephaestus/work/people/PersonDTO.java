@@ -9,7 +9,9 @@ import java.time.Instant;
 import java.util.List;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
+import org.springframework.modulith.NamedInterface;
 
+@NamedInterface("people")
 @Schema(description = "A workspace member with the accounts they linked, or an account in a tool that no member linked")
 public record PersonDTO(
         @NonNull @Schema(description = "Stable for one person. Actors in work and activity carry the same key")

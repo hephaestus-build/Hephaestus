@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.work.integrations.figma.adapter;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.spi.FigJamSectionDTO;
-import de.tum.cit.aet.hephaestus.work.spi.FigJamSectionDTO.Bounds;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.SnapshotBoard;
 import de.tum.cit.aet.hephaestus.work.spi.SnapshotIndex;
@@ -109,9 +108,9 @@ public class FigmaSelectionIndexer implements SnapshotIndexer {
         return checked(normalized).index();
     }
 
-    private record Checked(JsonNode root, SnapshotIndex index) {}
+    record Checked(JsonNode root, SnapshotIndex index) {}
 
-    private static Checked checked(byte[] normalized) {
+    static Checked checked(byte[] normalized) {
         if (normalized.length > MAX_BYTES) throw refused(SnapshotRefusal.TOO_LARGE);
         JsonNode root = readTree(normalized);
         if (!root.isObject()) throw refused(SnapshotRefusal.MALFORMED);
@@ -159,35 +158,6 @@ public class FigmaSelectionIndexer implements SnapshotIndexer {
 
     public List<FigJamSectionDTO> sections(byte[] normalized) {
         return FigJamLayout.sections(checked(normalized).root().path("elements"));
-    }
-
-    /** How much a board holds. */
-    public record Size(int sections, int stickies) {}
-
-    public Size size(byte[] normalized) {
-        int sections = 0;
-        int stickies = 0;
-        for (var element : checked(normalized).root().path("elements")) {
-            var kind = string(element, "kind");
-            if ("section".equals(kind)) sections++;
-            if ("sticky".equals(kind)) stickies++;
-        }
-        return new Size(sections, stickies);
-    }
-
-    /** What only the sender sees of an element. The plugin sends no box for a table, a cell or a connector. */
-    public record Look(
-            @Nullable Bounds bounds,
-            @Nullable String color,
-            @Nullable String author) {}
-
-    /** The whole board, with a look for each element by its id. */
-    public record Layout(SnapshotBoard board, Map<String, Look> looks) {}
-
-    public Layout layout(byte[] normalized) {
-        var checked = checked(normalized);
-        var elements = checked.root().path("elements");
-        return new Layout(FigmaBoard.of(elements, checked.index().limitations()), FigJamLayout.looks(elements));
     }
 
     /** Absent breakdowns stay absent. An omission code is not a count of all nodes of that type. */
