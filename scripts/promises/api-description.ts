@@ -179,6 +179,9 @@ const TEXTS = [
 	"0".repeat(64),
 	`0-${"0".repeat(64)}`,
 	"a".repeat(32),
+	"write",
+	"manual",
+	"full",
 ];
 
 function textFor(schema: Schema, name: string): string {
