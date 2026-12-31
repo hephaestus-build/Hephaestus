@@ -12,17 +12,17 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.monitoring.AvailableRe
 import de.tum.cit.aet.hephaestus.work.integrations.github.monitoring.ConnectionRepositoryDetailDTO.RepositoryEndingDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.github.monitoring.IncludeRepositoriesRequestDTO.RepositoryToIncludeDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.github.monitoring.IncludedRepositoriesDTO.IncludedRepositoryDTO;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.ConnectedRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.ConnectedRepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.GitHubRepositoryIdentityLookup;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.RepositoryAlreadyMonitoredException;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.RepositoryExcludedFromWorkspacesException;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.RepositorySelectionChangedException;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.SharedRepositories;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.SharedRepositories.SharedRepository;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService;
-import de.tum.cit.aet.hephaestus.work.spi.WorkspaceRepositoryMonitors;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import java.util.Comparator;
 import java.util.List;
@@ -48,7 +48,7 @@ public class ConnectionRepositoryService {
     private final RecordedConnections connections;
     private final ActiveConnections active;
     private final GitHubRepositoryIdentityLookup lookup;
-    private final WorkspaceRepositoryMonitors monitors;
+    private final ConnectedRepositoryRepository connected;
     private final WorkspaceRepositoryMonitorService monitoring;
     private final RepositoryRepository repositories;
     private final SharedRepositories sharing;
@@ -60,10 +60,9 @@ public class ConnectionRepositoryService {
         var shared = sharing.list(workspaceId).stream()
                 .collect(Collectors.toMap(SharedRepository::repositoryId, Function.identity()));
         return new ConnectionRepositoryListDTO(
-                monitors.monitors(workspaceId).stream()
-                        .filter(monitor -> monitor.getConnectionId() == connectionId)
+                connected.findByWorkspaceIdAndConnectionId(workspaceId, connectionId).stream()
                         .sorted(Comparator.comparing(
-                                RepositoryToMonitor::getNameWithOwner, String.CASE_INSENSITIVE_ORDER))
+                                ConnectedRepository::getNameWithOwner, String.CASE_INSENSITIVE_ORDER))
                         .map(monitor -> {
                             var repository = imported.get(monitor.getNativeId());
                             return ConnectionRepositoryDTO.from(
@@ -79,13 +78,13 @@ public class ConnectionRepositoryService {
     public ConnectionRepositoryDetailDTO one(long workspaceId, long connectionId, String nativeId) {
         var connection = connection(workspaceId, connectionId);
         var monitor = number(nativeId)
-                .flatMap(id -> monitors.monitorOf(workspaceId, connectionId, id))
+                .flatMap(id -> connected.findOneByWorkspaceIdAndConnectionIdAndNativeId(workspaceId, connectionId, id))
                 .orElseThrow(() -> new EntityNotFoundException(REPOSITORY, nativeId));
         return new ConnectionRepositoryDetailDTO(row(connection, monitor), ending(monitor));
     }
 
-    private RepositoryEndingDTO ending(RepositoryToMonitor monitor) {
-        boolean readElsewhere = monitors.monitors(monitor.getWorkspaceId()).stream()
+    private RepositoryEndingDTO ending(ConnectedRepository monitor) {
+        boolean readElsewhere = connected.findByWorkspaceId(monitor.getWorkspaceId()).stream()
                 .anyMatch(other -> other.getConnectionId() != monitor.getConnectionId()
                         && other.getProviderId() == monitor.getProviderId()
                         && other.getNativeId().equals(monitor.getNativeId()));
@@ -105,7 +104,9 @@ public class ConnectionRepositoryService {
         return new AvailableRepositoriesDTO(active
                 .findForRequests(workspaceId, connectionId)
                 .flatMap(source -> lookup.resolve(workspaceId, source.fencingToken(), fullName.strip()))
-                .filter(repository -> monitors.monitorOf(workspaceId, connectionId, repository.nativeId())
+                .filter(repository -> connected
+                        .findOneByWorkspaceIdAndConnectionIdAndNativeId(
+                                workspaceId, connectionId, repository.nativeId())
                         .isEmpty())
                 .map(repository ->
                         new AvailableRepositoryDTO(Long.toString(repository.nativeId()), repository.fullPath()))
@@ -171,7 +172,8 @@ public class ConnectionRepositoryService {
     public void end(WorkspaceContext workspace, long connectionId, String nativeId, String version) {
         requireChoosable(workspace.id(), connectionId);
         var monitor = number(nativeId)
-                .flatMap(id -> monitors.monitorOf(workspace.id(), connectionId, id))
+                .flatMap(id ->
+                        connected.findOneByWorkspaceIdAndConnectionIdAndNativeId(workspace.id(), connectionId, id))
                 .orElse(null);
         if (monitor == null) return;
         if (!ConnectionRepositoryDTO.version(monitor).equals(version)) throw new RepositorySelectionChangedException();
@@ -180,18 +182,20 @@ public class ConnectionRepositoryService {
                     workspace.slug(), connectionId, monitor.getNameWithOwner(), monitor.getId());
         } catch (EntityNotFoundException gone) {
             // Another request can have ended it. A repository with a new name is still there.
-            if (monitors.monitorOf(workspace.id(), connectionId, monitor.getNativeId())
+            if (connected
+                    .findOneByWorkspaceIdAndConnectionIdAndNativeId(workspace.id(), connectionId, monitor.getNativeId())
                     .isPresent()) throw new RepositorySelectionChangedException(gone);
         }
     }
 
     private Optional<ConnectionRepositoryDTO> find(long workspaceId, RecordedConnection connection, String nativeId) {
         return number(nativeId)
-                .flatMap(id -> monitors.monitorOf(workspaceId, connection.connectionId(), id))
+                .flatMap(id -> connected.findOneByWorkspaceIdAndConnectionIdAndNativeId(
+                        workspaceId, connection.connectionId(), id))
                 .map(monitor -> row(connection, monitor));
     }
 
-    private ConnectionRepositoryDTO row(RecordedConnection connection, RepositoryToMonitor monitor) {
+    private ConnectionRepositoryDTO row(RecordedConnection connection, ConnectedRepository monitor) {
         var imported =
                 repositories.findMonitoredOnConnection(monitor.getWorkspaceId(), monitor.getConnectionId()).stream()
                         .filter(repository -> monitor.getNativeId().equals(repository.getNativeId()))

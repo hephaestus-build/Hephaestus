@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.integrations.github.sync.backfill;
 
+import static de.tum.cit.aet.hephaestus.work.integrations.github.ConnectedRepositoryFixtures.connectedRepository;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -35,12 +36,12 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullReques
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreview.GitHubPullRequestReviewProcessor;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreview.GitHubPullRequestReviewSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreviewcomment.GitHubPullRequestReviewCommentSyncService;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.ConnectedRepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.CheckState;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetTestBuilder;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
@@ -90,7 +91,7 @@ class GitHubIssueBackfillReplayIntegrationTest extends BaseIntegrationTest {
     private ConnectionRepository connections;
 
     @Autowired
-    private RepositoryToMonitorRepository monitors;
+    private ConnectedRepositoryRepository monitors;
 
     private final GitHubGraphQlClientProvider clients = mock(GitHubGraphQlClientProvider.class);
     private final GitHubBackfillRepair repair = mock(GitHubBackfillRepair.class);
@@ -256,8 +257,7 @@ class GitHubIssueBackfillReplayIntegrationTest extends BaseIntegrationTest {
                 WorkspaceTestFixtures.installationWorkspace(installation, "backfill-" + UUID.randomUUID()),
                 installation);
         var repository = repositories.saveAndFlush(repository(Objects.requireNonNull(workspace.getAccountLogin())));
-        monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
-                workspace, repository.getNameWithOwner(), repository.getNativeId()));
+        monitors.saveAndFlush(connectedRepository(workspace, repository.getNameWithOwner(), repository.getNativeId()));
         var target = SyncTargetTestBuilder.syncTarget()
                 .id(repository.getId())
                 .scopeId(workspace.getId())
@@ -289,7 +289,8 @@ class GitHubIssueBackfillReplayIntegrationTest extends BaseIntegrationTest {
         assertThat(PostgreSQLTestContainer.ownerJdbc().queryForList("""
                         SELECT w.number || ' ' || e.name || ' ' || (e.state = 'EXPIRED') FROM review_occasion e
                         JOIN item i ON i.workspace_id = e.workspace_id AND i.id = e.item_id
-                        JOIN issue w ON w.id = i.source_id
+                        JOIN (SELECT id, number FROM github.issue UNION ALL SELECT id, number FROM github.pull_request) w
+                            ON w.id = i.source_id
                         WHERE e.workspace_id = ?
                         """, String.class, workspace.getId()))
                 .containsExactlyInAnyOrder(

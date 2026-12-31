@@ -3,9 +3,9 @@ package de.tum.cit.aet.hephaestus.work.integrations.github.monitoring;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnection;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.ConnectedRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.SharedRepositories.SharedRepository;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -54,7 +54,7 @@ public record ConnectionRepositoryDTO(
      * @param shared how the connections share the repository, or null if no other one reads it
      */
     static ConnectionRepositoryDTO from(
-            RepositoryToMonitor monitor,
+            ConnectedRepository monitor,
             @Nullable Repository imported,
             @Nullable SharedRepository shared,
             RecordedConnection connection) {
@@ -87,12 +87,12 @@ public record ConnectionRepositoryDTO(
                 version(monitor));
     }
 
-    static String version(RepositoryToMonitor monitor) {
+    static String version(ConnectedRepository monitor) {
         return Long.toString(monitor.getId());
     }
 
     /** The older of both, so that one of them that stopped shows. */
-    private static @Nullable Instant readUpTo(RepositoryToMonitor monitor) {
+    private static @Nullable Instant readUpTo(ConnectedRepository monitor) {
         Instant issues = monitor.getIssuesSyncedAt();
         Instant pullRequests = monitor.getPullRequestsSyncedAt();
         if (issues == null || pullRequests == null) return null;
@@ -114,7 +114,7 @@ public record ConnectionRepositoryDTO(
         @JsonProperty("not_found")
         NOT_FOUND;
 
-        private static GitHubRepositoryReading of(RepositoryToMonitor monitor, @Nullable Repository imported) {
+        private static GitHubRepositoryReading of(ConnectedRepository monitor, @Nullable Repository imported) {
             if (monitor.getUnavailableSince() != null) return NOT_FOUND;
             if (monitor.getSyncErrorSummary() != null) return FAILED;
             if (readUpTo(monitor) == null) return IMPORTING;

@@ -14,7 +14,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ReplaceToken;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryObservationStore;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReaders.ReaderListing;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReaders.ReadersRead;
 import de.tum.cit.aet.hephaestus.work.workspace.metrics.MonitoredRepositoryMetrics;

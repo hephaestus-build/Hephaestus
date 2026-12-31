@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.integrations.github.sync;
 
+import static de.tum.cit.aet.hephaestus.work.integrations.github.ConnectedRepositoryFixtures.connectedRepository;
 import static de.tum.cit.aet.hephaestus.work.integrations.github.common.listing.GitHubRepositoryPagesFixture.answer;
 import static de.tum.cit.aet.hephaestus.work.scm.GraphQlResponseStubValidator.Vendor.GITHUB;
 import static de.tum.cit.aet.hephaestus.work.scm.GraphQlResponseStubValidator.assertVendorCouldReturn;
@@ -80,6 +81,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreview.GitH
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreviewcomment.GitHubPullRequestReviewCommentProcessor;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreviewcomment.GitHubPullRequestReviewCommentSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreviewthread.PullRequestReviewThreadRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.ConnectedRepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.sync.backfill.BackfillPageObserver;
 import de.tum.cit.aet.hephaestus.work.integrations.github.sync.backfill.GitHubBackfillRepair;
@@ -99,7 +101,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.item.IssueEvidenceVersion;
 import de.tum.cit.aet.hephaestus.work.spi.SyncContextProvider;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetTestBuilder;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
@@ -193,7 +194,7 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
     private ConnectionRepository connections;
 
     @Autowired
-    private RepositoryToMonitorRepository monitors;
+    private ConnectedRepositoryRepository monitors;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -259,10 +260,10 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
         String name = "partial/" + unique;
         repositoryName = name;
         repositoryId = Objects.requireNonNull(jdbc.queryForObject("""
-                INSERT INTO repository(native_id,provider_id,name,name_with_owner,is_private,is_archived,is_disabled,html_url,visibility)
+                INSERT INTO github.repository(native_id,provider_id,name,name_with_owner,is_private,is_archived,is_disabled,html_url,visibility)
                 VALUES (?,?,'repo',?,false,false,false,'https://example.com/repo','PUBLIC') RETURNING id
                 """, Long.class, base, providerId, name));
-        var monitor = WorkspaceTestFixtures.repositoryMonitor(workspace, name, base);
+        var monitor = connectedRepository(workspace, name, base);
         monitorId = Objects.requireNonNull(monitors.saveAndFlush(monitor).getId());
 
         when(clients.forScope(eq(workspaceId), any())).thenReturn(client);
@@ -370,9 +371,9 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldStoreClosingLinksBeyondTheEmbeddedFiftyReferences() {
         jdbc.update("""
-                INSERT INTO issue(issue_type,native_id,provider_id,repository_id,number,title,state,comments_count,is_locked,created_at,updated_at)
-                SELECT 'ISSUE',? + n,r.provider_id,r.id,n,'Closing target','OPEN',0,false,now(),now()
-                FROM repository r CROSS JOIN generate_series(101,151) AS numbers(n) WHERE r.id=?
+                INSERT INTO github.issue(native_id,provider_id,repository_id,number,title,state,comments_count,is_locked,created_at,updated_at)
+                SELECT ? + n,r.provider_id,r.id,n,'Closing target','OPEN',0,false,now(),now()
+                FROM github.repository r CROSS JOIN generate_series(101,151) AS numbers(n) WHERE r.id=?
                 """, base + 10000, repositoryId);
         stubPage("GetRepositoryPullRequests", pullRequestWithClosingReferences());
         when(content.read(any(), eq("GetPullRequestClosingIssues"), any(), any()))
@@ -479,7 +480,8 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
                 .findByRepositoryIdAndNumber(repositoryId, NUMBER)
                 .orElseThrow()
                 .getId();
-        assertThat(jdbc.queryForObject("SELECT discussion_read_whole FROM issue WHERE id = ?", Boolean.class, id))
+        assertThat(jdbc.queryForObject(
+                        "SELECT discussion_read_whole FROM github.pull_request WHERE id = ?", Boolean.class, id))
                 .isFalse();
     }
 
@@ -618,7 +620,9 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
             assertThat(reader.read(workspaceId, integration().connectionId(), target))
                     .isEqualTo(incomplete.getKey());
             assertThat(jdbc.queryForObject(
-                            "SELECT discussion_read_whole IS TRUE FROM issue WHERE id = ?", Boolean.class, id))
+                            "SELECT discussion_read_whole IS TRUE FROM github.pull_request WHERE id = ?",
+                            Boolean.class,
+                            id))
                     .isFalse();
         }
 
@@ -628,7 +632,9 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
                         .outcome())
                 .isEqualTo(Outcome.WHOLE);
         assertThat(jdbc.queryForObject(
-                        "SELECT discussion_read_whole IS TRUE FROM issue WHERE id = ?", Boolean.class, id))
+                        "SELECT discussion_read_whole IS TRUE FROM github.pull_request WHERE id = ?",
+                        Boolean.class,
+                        id))
                 .isTrue();
         assertThat(threadCapture(id).completeness())
                 .containsEntry(ReviewThreadContentSource.KIND, SourceCompleteness.COMPLETE);
@@ -662,12 +668,12 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
 
         assertThat(read.outcome()).isEqualTo(Outcome.WHOLE);
         assertThat(jdbc.queryForList(
-                        "SELECT body FROM issue_comment WHERE issue_id=? ORDER BY native_id",
+                        "SELECT body FROM github.comment WHERE pull_request_id=? ORDER BY native_id",
                         String.class,
                         pull.getId()))
                 .containsExactly("First page", "Second page");
         assertThat(jdbc.queryForList(
-                        "SELECT body FROM pull_request_review_comment WHERE pull_request_id=? ORDER BY native_id",
+                        "SELECT body FROM github.review_comment WHERE pull_request_id=? ORDER BY native_id",
                         String.class,
                         pull.getId()))
                 .containsExactly("Inline comment 3", "Inline comment 4", "Inline comment 6");
@@ -686,7 +692,9 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
         assertThat(asked.get(2).path("threadsAfter").asString()).isEqualTo("threads-1");
         assertThat(asked.get(2).path("withReviews").asBoolean(true)).isFalse();
         assertThat(jdbc.queryForObject(
-                        "SELECT discussion_read_whole FROM issue WHERE id = ?", Boolean.class, pull.getId()))
+                        "SELECT discussion_read_whole FROM github.pull_request WHERE id = ?",
+                        Boolean.class,
+                        pull.getId()))
                 .isTrue();
     }
 
@@ -707,7 +715,9 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
                         .outcome())
                 .isEqualTo(Outcome.COUNT_MISMATCH);
         assertThat(jdbc.queryForObject(
-                        "SELECT discussion_read_whole IS TRUE FROM issue WHERE id = ?", Boolean.class, pull.getId()))
+                        "SELECT discussion_read_whole IS TRUE FROM github.pull_request WHERE id = ?",
+                        Boolean.class,
+                        pull.getId()))
                 .isFalse();
     }
 
@@ -737,7 +747,7 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(Outcome.WHOLE);
 
         assertThat(jdbc.queryForList(
-                        "SELECT body FROM pull_request_review_comment WHERE pull_request_id=? ORDER BY native_id",
+                        "SELECT body FROM github.review_comment WHERE pull_request_id=? ORDER BY native_id",
                         String.class,
                         pull.getId()))
                 .containsExactly("Inline comment 3", "Inline comment 4");
@@ -759,10 +769,10 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(Outcome.WHOLE);
         // An earlier release made the second comment the root when a webhook had stored the first one.
         assertThat(jdbc.update("""
-                UPDATE pull_request_review_thread t SET root_comment_id = c.id FROM pull_request_review_comment c
+                UPDATE github.review_thread t SET root_comment_id = c.id FROM github.review_comment c
                 WHERE c.thread_id = t.id AND t.native_id = ? AND c.native_id = ?
                 """, base + 3, base + 4)).isOne();
-        assertThat(jdbc.update("DELETE FROM pull_request_review_comment WHERE native_id = ?", base + 3))
+        assertThat(jdbc.update("DELETE FROM github.review_comment WHERE native_id = ?", base + 3))
                 .isOne();
         var second = inlineComment(4);
         second.put("replyTo", null);
@@ -777,8 +787,8 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(Outcome.WHOLE);
 
         assertThat(jdbc.queryForList("""
-                SELECT t.native_id FROM pull_request_review_thread t
-                JOIN pull_request_review_comment c ON c.id = t.root_comment_id WHERE t.pull_request_id = ?
+                SELECT t.native_id FROM github.review_thread t
+                JOIN github.review_comment c ON c.id = t.root_comment_id WHERE t.pull_request_id = ?
                 """, Long.class, pull.getId())).containsExactly(base + 3);
     }
 
@@ -988,21 +998,23 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
         if (expected == Outcome.NOTE_NOT_STORED)
             assertThat(storedPull.getDiscussionReadWhole()).isFalse();
         assertThat(jdbc.queryForObject(
-                        "SELECT discussion_read_whole IS TRUE FROM issue WHERE id = ?", Boolean.class, id))
+                        "SELECT discussion_read_whole IS TRUE FROM github.pull_request WHERE id = ?",
+                        Boolean.class,
+                        id))
                 .isEqualTo(complete);
-        assertThat(jdbc.queryForList("SELECT body FROM issue_comment WHERE issue_id=?", String.class, id))
+        assertThat(jdbc.queryForList("SELECT body FROM github.comment WHERE pull_request_id=?", String.class, id))
                 .containsExactlyElementsOf(storedComments == 1 ? List.of("Run both examples") : List.of());
-        assertThat(jdbc.queryForList("SELECT body FROM pull_request_review WHERE pull_request_id=?", String.class, id))
+        assertThat(jdbc.queryForList("SELECT body FROM github.review WHERE pull_request_id=?", String.class, id))
                 .containsExactlyElementsOf(storedReviews == 1 ? List.of("Ready to merge") : List.of());
         assertThat(threads.findRecentIdsByPullRequestId(id, Pageable.unpaged())).hasSize(storedInline > 0 ? 1 : 0);
         assertThat(jdbc.queryForList(
-                        "SELECT body FROM pull_request_review_comment WHERE pull_request_id=? ORDER BY native_id",
+                        "SELECT body FROM github.review_comment WHERE pull_request_id=? ORDER BY native_id",
                         String.class,
                         id))
                 .containsExactlyElementsOf(List.of("Inline comment 3", "Inline comment 4", "Inline comment 5")
                         .subList(0, storedInline));
         assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM pull_request_review_comment WHERE pull_request_id=?"
+                        "SELECT count(*) FROM github.review_comment WHERE pull_request_id=?"
                                 + " AND in_reply_to_id IS NOT NULL",
                         Long.class,
                         id))
@@ -1065,7 +1077,7 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
                 .outcome();
 
         assertThat(outcome).isEqualTo(expected);
-        assertThat(jdbc.queryForList("SELECT body FROM issue_comment WHERE issue_id=?", String.class, id))
+        assertThat(jdbc.queryForList("SELECT body FROM github.comment WHERE issue_id=?", String.class, id))
                 .containsExactlyElementsOf(complete && listed == 1 ? List.of("Run both examples") : List.of());
         new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
             var stored = issues.findByIdWithRepository(id).orElseThrow();
@@ -1108,7 +1120,11 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
         var sync = HeldTransaction.holdIn(
                 new TransactionTemplate(transactionManager),
                 jdbc,
-                () -> pullRequests.lockById(id),
+                () -> {
+                    if (pullRequest) pullRequests.lockById(id);
+                    else
+                        jdbc.queryForList("SELECT id FROM github.issue WHERE id = ? FOR NO KEY UPDATE", Long.class, id);
+                },
                 () -> context.getBean(GitHubIssueCommentProcessor.class)
                         .process(
                                 synced,
@@ -1123,7 +1139,11 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
                 () -> assertThat(reading).as("the reader waits for the work").isNotDone());
 
         assertThat(reading.get(20, TimeUnit.SECONDS).outcome()).isEqualTo(Outcome.WHOLE);
-        assertThat(jdbc.queryForList("SELECT body FROM issue_comment WHERE issue_id=?", String.class, id))
+        assertThat(jdbc.queryForList(
+                        "SELECT body FROM github.comment WHERE " + (pullRequest ? "pull_request_id" : "issue_id")
+                                + "=?",
+                        String.class,
+                        id))
                 .containsExactly("Run both examples");
     }
 
@@ -1191,7 +1211,7 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
                         failure -> assertThat(failure.getInstallationId()).isEqualTo(17L));
         verifyRequests(reviews ? "GetPullRequestReviews" : "GetPullRequestComments", 2);
         assertThat(jdbc.queryForList(
-                        "SELECT discussion_read_whole FROM issue WHERE repository_id = ? ORDER BY number",
+                        "SELECT discussion_read_whole FROM github.pull_request WHERE repository_id = ? ORDER BY number",
                         Boolean.class,
                         repositoryId))
                 .containsExactly(true, false);
@@ -1289,7 +1309,7 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
 
         assertThat(storedPull().getDiscussionReadWhole()).isTrue();
         assertThat(jdbc.queryForList(
-                        "SELECT review_id FROM pull_request_review_comment WHERE pull_request_id = ?",
+                        "SELECT review_id FROM github.review_comment WHERE pull_request_id = ?",
                         Long.class,
                         storedPull().getId()))
                 .hasSize(1)
@@ -1518,7 +1538,7 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
     private void assertRepaired() {
         var pull = storedPull();
         assertThat(jdbc.queryForList(
-                        "SELECT body FROM pull_request_review WHERE pull_request_id=?", String.class, pull.getId()))
+                        "SELECT body FROM github.review WHERE pull_request_id=?", String.class, pull.getId()))
                 .containsExactly("Approved");
         assertThat(threads.findRecentIdsByPullRequestId(pull.getId(), Pageable.unpaged()))
                 .hasSize(1);
@@ -1750,7 +1770,7 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
 
     private long issueComments(long nativeId) {
         return Objects.requireNonNull(
-                jdbc.queryForObject("SELECT count(*) FROM issue_comment WHERE native_id = ?", Long.class, nativeId));
+                jdbc.queryForObject("SELECT count(*) FROM github.comment WHERE native_id = ?", Long.class, nativeId));
     }
 
     /** The conversation continues past the embedded page; each request answers with the next of the given pages. */
@@ -1792,7 +1812,7 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
                         + " open")
                 .containsExactly(false, false);
         assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM pull_request_review_comment WHERE native_id = ?", Long.class, base + 100))
+                        "SELECT count(*) FROM github.review_comment WHERE native_id = ?", Long.class, base + 100))
                 .as("the comment from the second page is stored")
                 .isEqualTo(1L);
     }

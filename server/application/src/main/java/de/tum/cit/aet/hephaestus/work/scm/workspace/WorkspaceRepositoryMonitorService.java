@@ -16,10 +16,10 @@ import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.work.integrations.github.installation.InstallationRepositoryListing;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryObservationStore;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryObservationStore.Observation;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.ActiveGitLabStops;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore.Observation;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.events.RepositoryDeletedInToolEvent;
 import de.tum.cit.aet.hephaestus.work.spi.MonitoredRepositoriesConfirmedEvent;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitor;
@@ -502,11 +502,7 @@ public class WorkspaceRepositoryMonitorService {
 
     // An upgrade can leave an exclusion even when the original monitor had no provable owner.
     private Set<Long> stoppedInstallationRepositories(long workspaceId, long connectionId) {
-        return stoppedRepositories
-                .stopped(workspaceId, connectionId, IdentityProviderType.GITHUB, GITHUB_SERVER_URL)
-                .stream()
-                .map(StoppedRepositories.Stop::nativeId)
-                .collect(Collectors.toSet());
+        return stoppedRepositories.stopped(workspaceId, connectionId);
     }
 
     private void reconcileInstallationRepositories(

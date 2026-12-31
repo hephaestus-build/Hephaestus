@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest;
 
+import static de.tum.cit.aet.hephaestus.work.integrations.github.ConnectedRepositoryFixtures.connectedRepository;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -35,6 +36,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.GitHubGraphQlC
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubWork;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.dto.GitHubBranchRefDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.dto.GitHubPullRequestDTO;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.ConnectedRepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
@@ -52,7 +54,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.SourceReadAudience;
 import de.tum.cit.aet.hephaestus.work.spi.StartedReviews;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
@@ -165,7 +166,7 @@ class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest {
     private ScmItemSourceAccess access;
 
     @Autowired
-    private RepositoryToMonitorRepository monitors;
+    private ConnectedRepositoryRepository monitors;
 
     @Autowired
     private GitHubPullRequestProcessor processor;
@@ -227,7 +228,7 @@ class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest {
         repository.setHtmlUrl("https://github.com/" + fullName);
         repository.setVisibility(Repository.Visibility.PRIVATE);
         repository = repositories.save(repository);
-        monitors.save(WorkspaceTestFixtures.repositoryMonitor(workspace, fullName, repository.getNativeId()));
+        monitors.save(connectedRepository(workspace, fullName, repository.getNativeId()));
 
         HttpGraphQlClient gitHub = gitHub();
         HttpGraphQlClient client = mock(HttpGraphQlClient.class);
@@ -395,7 +396,7 @@ class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest {
     @ParameterizedTest
     @ValueSource(
             strings = {
-                "head_ref_oid = 'newer'",
+                "head_sha = 'newer'",
                 "base_ref_name = 'release'",
                 "deleted_at = now()",
                 "deleted_at = now(), retired = true"
@@ -403,7 +404,8 @@ class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest {
     void shouldStoreNothingWhenThePullRequestIsAnotherOneByThen(String change) {
         PullRequest changing = pullRequest(1, GitHubWork.State.OPEN, NOW);
         lists(changing, commit("a"));
-        whileGitHubAnswers = () -> jdbc.update("UPDATE issue SET " + change + " WHERE id = ?", changing.getId());
+        whileGitHubAnswers =
+                () -> jdbc.update("UPDATE github.pull_request SET " + change + " WHERE id = ?", changing.getId());
 
         sync();
 
@@ -472,7 +474,7 @@ class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest {
         long elsewhere = Objects.requireNonNull(workspace(id + 4).getId());
         event(item(elsewhere, reviewedElsewhere), "STARTED");
         event(item(deleted), "STARTED");
-        jdbc.update("UPDATE issue SET deleted_at = now() WHERE id = ?", deleted.getId());
+        jdbc.update("UPDATE github.pull_request SET deleted_at = now() WHERE id = ?", deleted.getId());
         long events = ofTheWorkspace("item_event");
 
         sync();
@@ -826,7 +828,7 @@ class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest {
 
     private void push(PullRequest pullRequest, String head) {
         pullRequest.setHeadRefOid(sha(head));
-        jdbc.update("UPDATE issue SET head_ref_oid = ? WHERE id = ?", sha(head), pullRequest.getId());
+        jdbc.update("UPDATE github.pull_request SET head_sha = ? WHERE id = ?", sha(head), pullRequest.getId());
     }
 
     /** What the sync stores of the pull request itself, with a merge commit if it has one. */
@@ -915,7 +917,7 @@ class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest {
         if (commits.length > 0) {
             String head = commits[commits.length - 1].sha();
             pullRequest.setHeadRefOid(head);
-            jdbc.update("UPDATE issue SET head_ref_oid = ? WHERE id = ?", head, pullRequest.getId());
+            jdbc.update("UPDATE github.pull_request SET head_sha = ? WHERE id = ?", head, pullRequest.getId());
         }
         lists.put(pullRequest.getNumber(), new Listed(head(pullRequest), "main", commits.length, List.of(commits)));
     }
@@ -1006,14 +1008,14 @@ class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest {
 
     private List<@Nullable String> linked(PullRequest pullRequest) {
         return jdbc.queryForList("""
-                SELECT c.sha FROM commit_pull_request cp JOIN git_commit c ON c.id = cp.commit_id
+                SELECT c.sha FROM github.pull_request_commit cp JOIN git_commit c ON c.id = cp.commit_id
                 WHERE cp.pull_request_id = ? ORDER BY c.sha
                 """, String.class, pullRequest.getId());
     }
 
     private @Nullable String sign(PullRequest pullRequest) {
         return jdbc.queryForObject(
-                "SELECT commits_read_head FROM issue WHERE id = ?", String.class, pullRequest.getId());
+                "SELECT commits_read_head FROM github.pull_request WHERE id = ?", String.class, pullRequest.getId());
     }
 
     private List<@Nullable String> contributors(String sha) {

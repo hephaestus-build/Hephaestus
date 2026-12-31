@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreview;
 
+import static de.tum.cit.aet.hephaestus.work.integrations.github.ConnectedRepositoryFixtures.connectedRepository;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
@@ -24,10 +25,9 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullReques
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.dto.GitHubPullRequestDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.dto.GitHubPullRequestEventDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreview.dto.GitHubPullRequestReviewEventDTO;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.ConnectedRepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -76,7 +76,7 @@ class GitHubPullRequestReviewEventHandlerIntegrationTest extends BaseIntegration
     private ObjectMapper objectMapper;
 
     @Autowired
-    private RepositoryToMonitorRepository monitors;
+    private ConnectedRepositoryRepository monitors;
 
     @Autowired
     private ConnectionRepository connections;
@@ -151,12 +151,11 @@ class GitHubPullRequestReviewEventHandlerIntegrationTest extends BaseIntegration
         workspaceId = workspace.getId();
         WorkspaceTestFixtures.connectGitHubApp(connections, workspace, 4711L);
         WorkspaceTestFixtures.linkOrganization(workspace, org.getId());
-        RepositoryToMonitor monitor = new RepositoryToMonitor();
-        monitor.setNativeId(testRepository.getNativeId());
-        monitor.setNameWithOwner(testRepository.getNameWithOwner());
-        monitor.setWorkspaceId(workspace.getId());
-        WorkspaceTestFixtures.bindMonitor(monitor, WorkspaceTestFixtures.sourceId(workspace.getId()));
-        monitors.save(monitor);
+        monitors.save(connectedRepository(
+                workspace,
+                WorkspaceTestFixtures.sourceId(workspace.getId()),
+                testRepository.getNameWithOwner(),
+                testRepository.getNativeId()));
     }
 
     private void createTestPullRequest(Long prId, int number) {
@@ -415,7 +414,7 @@ class GitHubPullRequestReviewEventHandlerIntegrationTest extends BaseIntegration
         storePullRequestThroughAComment("2025-10-28T21:36:00Z");
         long pullRequestId = storedPullRequest().getId();
         jdbc.update(
-                "UPDATE issue SET author_id = NULL, authored_text_erased = true, title = 'Erased work', body = NULL"
+                "UPDATE github.pull_request SET author_id = NULL, authored_text_erased = true, title = 'Erased work', body = NULL"
                         + " WHERE id = ?",
                 pullRequestId);
         ObjectNode submitted = json("pull_request_review.submitted");
@@ -475,7 +474,7 @@ class GitHubPullRequestReviewEventHandlerIntegrationTest extends BaseIntegration
                 transactions,
                 jdbc,
                 () -> jdbc.update(
-                        "UPDATE issue SET head_ref_oid = ?, updated_at = now() WHERE id = ?",
+                        "UPDATE github.pull_request SET head_sha = ?, updated_at = now() WHERE id = ?",
                         newerHead,
                         pullRequestId));
 

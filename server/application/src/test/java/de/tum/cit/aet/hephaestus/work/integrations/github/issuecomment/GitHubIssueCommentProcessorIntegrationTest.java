@@ -497,7 +497,8 @@ class GitHubIssueCommentProcessorIntegrationTest extends BaseIntegrationTest {
             });
 
             assertThat(assigned).as("the session's stub names no assignee").isZero();
-            assertThat(jdbc.queryForObject("SELECT count(*) FROM issue_assignee WHERE user_id = ?", Long.class, erased))
+            assertThat(jdbc.queryForObject(
+                            "SELECT count(*) FROM github.issue_assignee WHERE user_id = ?", Long.class, erased))
                     .isZero();
         }
 

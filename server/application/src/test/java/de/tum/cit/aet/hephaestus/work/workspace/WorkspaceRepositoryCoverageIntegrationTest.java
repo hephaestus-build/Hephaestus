@@ -229,7 +229,7 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
         // An earlier release wrote it. Nothing writes a stop of a GitHub repository now.
         var owner = PostgreSQLTestContainer.ownerJdbc();
         owner.update("""
-                INSERT INTO stopped_repository (workspace_id,provider_id,native_id)
+                INSERT INTO github.stopped_repository (workspace_id,provider_id,native_id)
                 SELECT ?,id,92 FROM identity_provider WHERE type='GITHUB' AND server_url='https://github.com'
                 """, id);
         workspaceRepositoryMonitorService.ensureRepositoryAndMonitorFromSnapshot(
@@ -239,7 +239,7 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
         workspaceRepositoryMonitorService.ensureAllInstallationRepositoriesCovered(INSTALLATION_ID, null, true);
         assertThat(repositoryToMonitorRepository.findByWorkspaceId(id)).isEmpty();
 
-        owner.update("DELETE FROM stopped_repository WHERE workspace_id=? AND native_id=92", id);
+        owner.update("DELETE FROM github.stopped_repository WHERE workspace_id=? AND native_id=92", id);
         workspaceRepositoryMonitorService.ensureAllInstallationRepositoriesCovered(INSTALLATION_ID, null, true);
         assertThat(repositoryToMonitorRepository.findByWorkspaceId(id))
                 .extracting(RepositoryToMonitor::getNativeId)

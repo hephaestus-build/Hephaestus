@@ -184,7 +184,9 @@ class GitHubPullRequestReviewCommentEventHandlerIntegrationTest extends BaseInte
         handleIn(workspaceId, handler, event);
 
         assertThat(jdbc.queryForObject(
-                        "SELECT discussion_read_whole FROM issue WHERE id = ?", Boolean.class, testPullRequest.getId()))
+                        "SELECT discussion_read_whole FROM github.pull_request WHERE id = ?",
+                        Boolean.class,
+                        testPullRequest.getId()))
                 .isFalse();
         assertThat(visibleReplies(required(event.comment().id()))).isZero();
         // Then - verify comment is created with required fields
@@ -309,7 +311,7 @@ class GitHubPullRequestReviewCommentEventHandlerIntegrationTest extends BaseInte
 
     private long storedThreads() {
         return required(jdbc.queryForObject(
-                "SELECT count(*) FROM pull_request_review_thread t JOIN issue i ON i.id = t.pull_request_id"
+                "SELECT count(*) FROM github.review_thread t JOIN github.pull_request i ON i.id = t.pull_request_id"
                         + " WHERE i.repository_id = ?",
                 Long.class,
                 testRepository.getId()));
@@ -451,7 +453,7 @@ class GitHubPullRequestReviewCommentEventHandlerIntegrationTest extends BaseInte
 
     private long storedReplies(long replyId) {
         return required(jdbc.queryForObject(
-                "SELECT count(*) FROM pull_request_review_comment WHERE native_id = ? AND provider_id = ?",
+                "SELECT count(*) FROM github.review_comment WHERE native_id = ? AND provider_id = ?",
                 Long.class,
                 replyId,
                 testRepository.getProviderId()));
@@ -485,7 +487,7 @@ class GitHubPullRequestReviewCommentEventHandlerIntegrationTest extends BaseInte
     void shouldClearBothOptionalLinksWhenTheDatabaseDeletesTheRoot() throws Exception {
         var thread = persistThreadWithRootAndReply();
 
-        assertThat(jdbc.update("DELETE FROM pull_request_review_comment WHERE id = ?", thread.rootId()))
+        assertThat(jdbc.update("DELETE FROM github.review_comment WHERE id = ?", thread.rootId()))
                 .isEqualTo(1);
 
         assertRootDeletedAndReplyKept(thread);

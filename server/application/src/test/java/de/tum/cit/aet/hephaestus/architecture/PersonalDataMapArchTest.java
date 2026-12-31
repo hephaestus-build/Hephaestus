@@ -211,7 +211,6 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             "github.repository",
             "github.stopped_repository",
             "github.team",
-            "github.team_repository",
             "github.webhook_redelivery_position",
             "github.workspace_organization",
             "github.workspace_team",

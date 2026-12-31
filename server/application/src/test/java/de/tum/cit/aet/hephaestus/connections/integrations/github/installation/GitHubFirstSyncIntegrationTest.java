@@ -501,7 +501,9 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     private List<@Nullable String> monitored() {
         return jdbc.queryForList(
-                "SELECT name_with_owner FROM repository_to_monitor WHERE workspace_id = ?", String.class, connected());
+                "SELECT name_with_owner FROM github.connected_repository WHERE workspace_id = ?",
+                String.class,
+                connected());
     }
 
     private void gitHubHasTheInstallation() {

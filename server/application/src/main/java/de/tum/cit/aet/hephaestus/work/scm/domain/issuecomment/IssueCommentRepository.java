@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment;
 
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.NoteIdProjection;
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.RepositoryItemCountProjection;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredMessage;
 import jakarta.persistence.LockModeType;
 import java.time.Instant;
@@ -118,30 +117,6 @@ public interface IssueCommentRepository extends JpaRepository<IssueComment, Long
     @Query("SELECT c FROM IssueComment c WHERE c.nativeId = :nativeId AND c.providerId = :providerId")
     Optional<IssueComment> findForUpdateByNativeIdAndProviderId(
             @Param("nativeId") Long nativeId, @Param("providerId") Long providerId);
-
-    /**
-     * Per-repository comment count for the sync-observability breakdown, batched over every repository
-     * of a connection in one grouped join. Counts comments on pull requests as well as on pure issues —
-     * both are {@code Issue} rows under single-table inheritance, and the sync path that fetches them is
-     * the same one, so splitting them here would imply a distinction the sync doesn't make.
-     *
-     * <p>Comments of a tombstoned parent ({@code c.issue.deletedAt IS NOT NULL}) are excluded, matching
-     * how the issue and pull-request counts already drop tombstoned rows. A comment has no tombstone of
-     * its own: it goes away with the issue it hangs off, so the parent's tombstone is the only signal
-     * there is. Counting them would reintroduce on the child row exactly the permanent inflation the
-     * deletion sweep removes from the parent — the admin would see an issue count fall while its
-     * comment count stayed put.
-     *
-     * <p>The predicate rides the {@code c.issue} join that the grouping already needs, so this stays one
-     * grouped query for the whole connection.
-     */
-    @WorkspaceAgnostic(
-            "Counts the shared mirror rows of repositories that the caller resolved through the workspace's monitors")
-    @Query("SELECT c.issue.repository.id AS repositoryId, COUNT(c) AS itemCount FROM IssueComment c "
-            + "WHERE c.issue.repository.id IN :repositoryIds AND c.issue.deletedAt IS NULL "
-            + "GROUP BY c.issue.repository.id")
-    List<RepositoryItemCountProjection> countGroupedByRepositoryIds(
-            @Param("repositoryIds") Collection<Long> repositoryIds);
 
     @Query("SELECT ic FROM IssueComment ic LEFT JOIN FETCH ic.author "
             + "WHERE ic.issue.id = :issueId ORDER BY ic.createdAt DESC, ic.id DESC")

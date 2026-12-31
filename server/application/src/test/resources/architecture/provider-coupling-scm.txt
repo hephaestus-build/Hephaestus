@@ -11,8 +11,6 @@ de/tum/cit/aet/hephaestus/actions/scm/feedback/ScmDeliveryMarkers.java GITLAB | 
 # Owner: Work
 de/tum/cit/aet/hephaestus/work/scm/SharedToolStoredDiscussions.java GITLAB | It answers for both tools until each has its own tables.
 de/tum/cit/aet/hephaestus/work/scm/SharedToolStoredWork.java GITLAB | It answers for both tools until each has its own tables.
-de/tum/cit/aet/hephaestus/work/scm/context/ConversationContextQueryRepository.java GITLAB | A developer needs a grant also for their own work on GitLab.
-de/tum/cit/aet/hephaestus/work/scm/context/SharedToolOwnWork.java GITLAB | It answers for both tools until each has its own tables.
 de/tum/cit/aet/hephaestus/work/scm/domain/capture/ScmDiscussionSource.java GITHUB | Only GitLab reports notes that we could not store.
 de/tum/cit/aet/hephaestus/work/scm/domain/commit/Commit.java GITHUB | Only GitHub says that it signed a commit itself. The column has that name.
 de/tum/cit/aet/hephaestus/work/scm/domain/commit/CommitAuthorResolver.java GITHUB | A GitHub no-reply address carries the numeric ID of its author.
