@@ -200,7 +200,7 @@ public class ChangeDiscussion {
                 var body = comment.body();
                 var author = comment.author();
                 var writer = admit(author, provider);
-                if (at == null || body == null || comment.authoredTextErased() || writer == null) {
+                if (at == null || body == null || comment.authoredTextErased() || author == null || writer == null) {
                     leftOut++;
                     continue;
                 }
@@ -231,7 +231,7 @@ public class ChangeDiscussion {
                 var body = comment.body();
                 var author = comment.author();
                 var writer = admit(author, provider);
-                if (at == null || body == null || comment.authoredTextErased() || writer == null) {
+                if (at == null || body == null || comment.authoredTextErased() || author == null || writer == null) {
                     leftOut++;
                     continue;
                 }
