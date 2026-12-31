@@ -7,7 +7,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.McpWorkspaceDirectory;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataBundles;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
-import de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageEventRepository;
+import de.tum.cit.aet.hephaestus.ai.usage.LlmUsageEventRepository;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.adapter.WorkspacePersonDataCatalog;
@@ -18,7 +18,6 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -219,7 +218,6 @@ class PersonalSpaceIntegrationTest extends AbstractWorkspaceIntegrationTest {
      */
     @Test
     void shouldEndThePersonalSpaceAndKeepOnlyATokenOfItsAddressWhenTheAccountIsErased() {
-        UUID conversation = PersonalSpaceFixtures.insertFinishedTurn(jdbc, spaceId, ownerId);
         var team = WorkspaceTestFixtures.saveWithSettings(
                 workspaces, jdbc, WorkspaceTestFixtures.activeWorkspace("team-beside-the-space"));
         String teamSlug = team.getWorkspaceSlug();
@@ -232,13 +230,7 @@ class PersonalSpaceIntegrationTest extends AbstractWorkspaceIntegrationTest {
         personDataService.eraseForAccount(ownerId);
 
         assertThat(workspaces.findById(spaceId)).isEmpty();
-        for (String table :
-                List.of("membership", "conversation", "conversation_turn", "conversation_entry", "agent_run"))
-            assertThat(jdbc.queryForObject(
-                            "SELECT count(*) FROM " + table + " WHERE workspace_id = ?", Long.class, spaceId))
-                    .as(table)
-                    .isZero();
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM conversation WHERE id = ?", Long.class, conversation))
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM membership WHERE workspace_id = ?", Long.class, spaceId))
                 .isZero();
         for (String settings : List.of("practice_settings", "feedback_settings", "review_settings"))
             assertThat(databaseOwner.queryForList("SELECT workspace_id FROM " + settings, Long.class))

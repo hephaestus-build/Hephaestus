@@ -5,7 +5,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.practices.practice.Practice;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersion;
-import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.Commit;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
@@ -120,10 +119,6 @@ public final class TestEntities {
         provider.setId(id);
         provider.setType(type);
         return provider;
-    }
-
-    public static ReviewJob reviewJob() {
-        return new ReviewJob();
     }
 
     public static PracticeVersion practiceVersion() {

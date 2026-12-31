@@ -67,9 +67,6 @@ final class TableUses {
             "artifact_dependency",
             "captured_version",
             "captured_work",
-            "conversation",
-            "conversation_entry",
-            "conversation_turn",
             "feedback_copy_location",
             "feedback_preference",
             "learning_goal",
@@ -83,8 +80,7 @@ final class TableUses {
      * as every other call. {@link #wrongContracts} proves that a function here belongs to its module, uses only the tables
      * of that module and calls no other function.
      */
-    static final Map<String, String> CONTRACTS =
-            Map.of("scm_credential_is_active", "Connections", "forget_feedback_calls", "Reviews");
+    static final Map<String, String> CONTRACTS = Map.of("scm_credential_is_active", "Connections");
 
     /**
      * Each class that uses a table across the border of the platform, and the table, by kind. The platform is below every module and

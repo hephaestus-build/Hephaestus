@@ -51,6 +51,7 @@ class EventPublicationMigrationIntegrationTest extends BaseIntegrationTest {
     private static final String CONNECTIONS_FINAL_NAMES = "1797973201000-1";
     private static final String WORKSPACE_RESUMED_EVENT = "1798511286000-1";
     private static final String INTEGRATIONS_FOLDERS = "1798657524000-1";
+    private static final String MODULE_NAMES = "1798761540000-1";
     /** Every move after the upgrade floor, in the order in which a database runs them. A later move can rename a class again. */
     private static final List<String> MOVES = List.of(
             "all",
@@ -59,7 +60,8 @@ class EventPublicationMigrationIntegrationTest extends BaseIntegrationTest {
             "connections-final-names",
             "reviewed-item",
             "workspace-resumed-event",
-            "integrations-folders");
+            "integrations-folders",
+            "module-names");
 
     private static final Identity READBACK_LISTENER = Identity.of(
             "mentor.job" + ".FeedbackRepairWake.observed", "delivery.spi" + ".FeedbackReadbackObservedEvent");
@@ -247,6 +249,11 @@ class EventPublicationMigrationIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldResolveEveryPublicationWhenTheModulesGetTheirNames() throws Exception {
+        verifyMove("module-names", MODULE_NAMES, 17, 14, "moved", UnaryOperator.identity());
+    }
+
+    @Test
     void shouldDeliverAWaitingCredentialEventToItsNewListener() throws Exception {
         verifyListener(
                 "refactor-removal-connection-id",
@@ -344,7 +351,7 @@ class EventPublicationMigrationIntegrationTest extends BaseIntegrationTest {
             migration.execute(log, liquibase.getDatabase());
 
             assertThat(waiting.read(jdbc)).isEqualTo(change.after());
-            assertCurrent(waiting.read(jdbc), registeredHandlers());
+            assertCurrent(today(waiting.read(jdbc), "integrations-folders"), registeredHandlers());
             assertThat(untouched.read(jdbc)).isEqualTo(other);
 
             if (change.after().equals(COMMAND_ANSWER.after())) {
@@ -502,7 +509,7 @@ class EventPublicationMigrationIntegrationTest extends BaseIntegrationTest {
             }
         }
         for (var moved : List.of(CREDENTIAL_LISTENER, ACTIVATION_LISTENER, COMMAND_ANSWER)) {
-            if (moved.before().equals(current)) return moved.after();
+            if (moved.before().equals(current)) return today(moved.after(), "integrations-folders");
         }
         return current;
     }

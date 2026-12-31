@@ -19,11 +19,9 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
-import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -148,111 +146,8 @@ public class ReviewAssignmentQueryService implements ReviewAssignmentQuery {
     }
 
     /**
-     * Reads only the review, its rows and the workspace's items: the attribution is the developer the review wrote on
-     * its row when it listed the item, never the job's own input. Recorded keys are read in one scoped query and each
-     * item once. The selection is all or nothing: a key of another review, a recorded key without its row, or any
-     * selected row without a readable item or attribution leaves the whole run unattributed.
-     */
-    @Override
-    public List<Retained> retained(long workspaceId, UUID reviewId, UUID jobId, Collection<ReviewAssignmentId> ids) {
-        return retained(workspaceId, List.of(new RetainedRun(reviewId, jobId, ids)))
-                .getOrDefault(jobId, List.of());
-    }
-
-    @Override
-    public Map<UUID, List<Retained>> retained(long workspaceId, Collection<RetainedRun> runs) {
-        var readable = runs.stream()
-                .filter(run -> run.ids().stream().allMatch(id -> id.reviewId().equals(run.reviewId())))
-                .toList();
-        if (readable.isEmpty()) return Map.of();
-        // A board review's run stays unattributed: this reader feeds a person's conversation, which reads no board
-        // review
-        // (ADR 0167 decision 3).
-        var reviewById = reviews
-                .findByWorkspaceIdAndIdIn(
-                        workspaceId,
-                        readable.stream().map(RetainedRun::reviewId).distinct().toList())
-                .stream()
-                .filter(BoardAudience::shown)
-                .collect(Collectors.toMap(Review::getId, Function.identity()));
-        var known = readable.stream()
-                .filter(run -> reviewById.containsKey(run.reviewId()))
-                .toList();
-        Map<ReviewItem.Id, ReviewItem> selected = new LinkedHashMap<>();
-        var keyed = known.stream()
-                .flatMap(run -> run.ids().stream())
-                .map(id -> new ReviewedItem(id.reviewId(), id.itemId()))
-                .distinct()
-                .toList();
-        if (!keyed.isEmpty())
-            items.findByWorkspaceIdAndReviewedItems(
-                            workspaceId,
-                            keyed.stream().map(ReviewedItem::reviewId).toArray(UUID[]::new),
-                            keyed.stream().map(ReviewedItem::itemId).toArray(Long[]::new))
-                    .forEach(row -> selected.put(
-                            new ReviewItem.Id(row.getReviewId(), row.getPracticeId(), row.getItemId()), row));
-        var bound = known.stream()
-                .filter(run -> run.ids().isEmpty())
-                .map(RetainedRun::jobId)
-                .toList();
-        if (!bound.isEmpty())
-            items.findByWorkspaceIdAndJobIdIn(workspaceId, bound)
-                    .forEach(row -> selected.put(
-                            new ReviewItem.Id(row.getReviewId(), row.getPracticeId(), row.getItemId()), row));
-        Map<UUID, List<ReviewItem>> rowsByReview =
-                selected.values().stream().collect(Collectors.groupingBy(ReviewItem::getReviewId));
-        var refs = itemQuery.findAll(
-                workspaceId,
-                rowsByReview.values().stream()
-                        .flatMap(List::stream)
-                        .map(ReviewItem::getItemId)
-                        .distinct()
-                        .toList());
-        Map<UUID, List<Retained>> retained = new HashMap<>();
-        var people = holders(workspaceId, reviewById.keySet());
-        for (var run : known) {
-            var reviewRows = rowsByReview.getOrDefault(run.reviewId(), List.of());
-            List<ReviewItem> rows;
-            if (run.ids().isEmpty()) {
-                rows = reviewRows.stream()
-                        .filter(row -> run.jobId().equals(row.getJobId()))
-                        .sorted(BY_ASSIGNMENT)
-                        .toList();
-            } else {
-                var wanted = Set.copyOf(run.ids());
-                rows = reviewRows.stream()
-                        .filter(row -> wanted.contains(
-                                new ReviewAssignmentId(run.reviewId(), row.getPracticeId(), row.getItemId())))
-                        .sorted(BY_ASSIGNMENT)
-                        .toList();
-                if (rows.size() != wanted.size()) continue;
-            }
-            attributed(run.reviewId(), people, rows, refs).ifPresent(list -> retained.put(run.jobId(), list));
-        }
-        return retained;
-    }
-
-    private static final Comparator<ReviewItem> BY_ASSIGNMENT =
-            Comparator.comparingLong(ReviewItem::getPracticeId).thenComparingLong(ReviewItem::getItemId);
-
-    /** The run's rows as retained assignments, or empty when a row's item or attribution cannot be read. */
-    private Optional<List<Retained>> attributed(
-            UUID reviewId, Map<Key, List<Long>> people, List<ReviewItem> rows, Map<Long, ItemRef> refs) {
-        var retained = new ArrayList<Retained>();
-        for (var row : rows) {
-            var ref = refs.get(row.getItemId());
-            if (ref == null) return Optional.empty();
-            retained.add(new Retained(
-                    new ReviewAssignmentId(reviewId, row.getPracticeId(), row.getItemId()),
-                    ref,
-                    people.getOrDefault(new Key(reviewId, row.getPracticeId()), List.of())));
-        }
-        return Optional.of(List.copyOf(retained));
-    }
-
-    /**
      * Reads the asked reviews and the rows of exactly the asked pairs, in one scoped query each. A pair is answered only
-     * where its review has a row for its item. Rows are attributed as {@link #retained} reads them.
+     * where its review has a row for its item.
      */
     @Override
     public Map<ReviewedItem, Recorded> recorded(long workspaceId, long developerId, Collection<ReviewedItem> reviewed) {

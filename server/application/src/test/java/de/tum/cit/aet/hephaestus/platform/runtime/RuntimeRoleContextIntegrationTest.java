@@ -34,16 +34,15 @@ import de.tum.cit.aet.hephaestus.connections.integrations.slack.connection.Slack
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.webhook.SlackEventsApiSignatureVerifier;
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.webhook.SlackSignatureVerifier;
 import de.tum.cit.aet.hephaestus.connections.webhook.WebhookPayloadSizeFilter;
-import de.tum.cit.aet.hephaestus.mentor.integrations.slack.channel.SlackConsentBlocks;
-import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackParticipantConsent;
-import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackParticipantConsentRepository;
-import de.tum.cit.aet.hephaestus.mentor.integrations.slack.interactivity.SlackInteractivityHandler;
-import de.tum.cit.aet.hephaestus.mentor.integrations.slack.retention.SlackDataEraser;
-import de.tum.cit.aet.hephaestus.mentor.integrations.slack.retention.SlackPurgeContributor;
-import de.tum.cit.aet.hephaestus.mentor.integrations.slack.retention.SlackRetentionPurger;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.channel.SlackConsentBlocks;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackParticipantConsent;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackParticipantConsentRepository;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.interactivity.SlackInteractivityHandler;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.retention.SlackDataEraser;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.retention.SlackPurgeContributor;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.retention.SlackRetentionPurger;
 import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceDeliveryAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.context.CitedSourceAccess;
-import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRetentionService;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultMarkService;
 import de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewCoverageService;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStart;
@@ -93,7 +92,6 @@ import org.springframework.test.context.BootstrapUtils;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
-import org.springframework.util.ClassUtils;
 
 /** Refreshes the complete application graph without running image pulls or opening worker sessions. */
 @Tag("integration")
@@ -172,7 +170,6 @@ class RuntimeRoleContextIntegrationTest {
             assertThat(RuntimeRole.enabled(application.getEnvironment())).containsExactly(RuntimeRole.SERVER);
             assertPrivacyJobsStartAtZero(application.getBean(MeterRegistry.class));
             assertThat(application).hasSingleBean(ScmRepositoryItemLifecycle.class);
-            assertThat(application).hasSingleBean(ReviewJobRetentionService.class);
             assertThat(application.getBeansWithAnnotation(WorkspaceScopedController.class))
                     .isNotEmpty();
             assertThat(application).hasSingleBean(AuditLog.class);
@@ -208,8 +205,6 @@ class RuntimeRoleContextIntegrationTest {
                 "board_result_cleanup",
                 "captured_work_expiry",
                 "connection_erasure",
-                "conversation_copy_retention",
-                "conversation_retention",
                 "export_generation",
                 "export_retention",
                 "llm_usage_retention",
@@ -227,20 +222,12 @@ class RuntimeRoleContextIntegrationTest {
     }
 
     /**
-     * The components that keep one dedicated connection outside Hikari to {@code LISTEN}. Each opens it on first use, so
-     * how many are connected at a given moment depends on timing.
-     */
-    private static final List<String> LISTENERS =
-            List.of("de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLedgerNotifications");
-
-    /**
-     * While the server holds its entire configured pool, the pool's connections are all live and every other session
-     * of the server is one of its listeners. Only client sessions count: an autovacuum worker on the database is not
+     * While the server holds its entire configured pool, the pool's connections are all live and it has no other session. Only client sessions count: an autovacuum worker on the database is not
      * the server's.
      */
     private static void assertDatabaseConnections(
             AssertableWebApplicationContext application, PostgreSQLTestContainer.TestDatabase database, int maximum)
-            throws SQLException, ClassNotFoundException {
+            throws SQLException {
         var borrowed = new ArrayList<java.sql.Connection>();
         try {
             var pool = application.getBean(HikariDataSource.class);
@@ -253,12 +240,6 @@ class RuntimeRoleContextIntegrationTest {
                 pooled.add(backendPid(connection));
             }
             assertThat(pooled).hasSize(maximum);
-            int listeners = 0;
-            for (String type : LISTENERS) {
-                listeners += application.getBeanNamesForType(
-                                ClassUtils.forName(type, RuntimeRoleContextIntegrationTest.class.getClassLoader()))
-                        .length;
-            }
             var sessions = new HashSet<Integer>();
             try (var observer =
                             DriverManager.getConnection(database.jdbcUrl(), database.username(), database.password());
@@ -272,7 +253,7 @@ class RuntimeRoleContextIntegrationTest {
             }
             assertThat(sessions).containsAll(pooled);
             sessions.removeAll(pooled);
-            assertThat(sessions).as("sessions outside the pool").hasSizeLessThanOrEqualTo(listeners);
+            assertThat(sessions).as("sessions outside the pool").isEmpty();
         } finally {
             for (var connection : borrowed) {
                 connection.close();

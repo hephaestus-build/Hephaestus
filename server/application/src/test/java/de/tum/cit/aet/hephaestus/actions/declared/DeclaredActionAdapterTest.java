@@ -30,7 +30,6 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -62,7 +61,7 @@ class DeclaredActionAdapterTest {
 
     @BeforeEach
     void setUp() {
-        catalog = new DeclaredActionCatalog(List.of(StampIntegration.actions(tool)), Set.of(), kind -> true);
+        catalog = new DeclaredActionCatalog(List.of(StampIntegration.actions(tool)));
         stamp = adapter(StampIntegration.STAMP);
         unstamp = adapter(StampIntegration.UNSTAMP);
         when(settings.enabled(anyLong(), any(), any())).thenReturn(true);

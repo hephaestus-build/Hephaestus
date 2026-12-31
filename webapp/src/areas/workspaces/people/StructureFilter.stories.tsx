@@ -56,3 +56,18 @@ export const Phone = meta.story({
 		await expect(args.onChange).toHaveBeenLastCalledWith("second");
 	},
 });
+export const LongNames = meta.story({
+	args: {
+		structures: [
+			{
+				...org,
+				name: "OpenResearchInfrastructureAndSharedScientificComputing",
+			},
+			{
+				key: "second",
+				name: "Field studies of collaborative software development in teaching laboratories",
+				icon: FolderIcon,
+			},
+		],
+	},
+});

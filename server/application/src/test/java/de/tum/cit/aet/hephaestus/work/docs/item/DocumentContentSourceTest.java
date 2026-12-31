@@ -2,8 +2,8 @@ package de.tum.cit.aet.hephaestus.work.docs.item;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.agentruns.runtime.ProvenanceDigest;
-import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
+import de.tum.cit.aet.hephaestus.ai.runtime.ProvenanceDigest;
+import de.tum.cit.aet.hephaestus.ai.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.practices.contract.ReadNeed;
 import de.tum.cit.aet.hephaestus.reviews.context.JobFolderIndexBuilder;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;

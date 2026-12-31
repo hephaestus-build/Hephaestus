@@ -22,9 +22,7 @@ import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.inbox.InboxArrivals;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventConsumer;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryService;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLedgerFixtures;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationService;
+import de.tum.cit.aet.hephaestus.platform.evaluation.EvaluationObservations;
 import de.tum.cit.aet.hephaestus.platform.time.ControlledClock;
 import de.tum.cit.aet.hephaestus.testconfig.ApiWebTestClient;
 import de.tum.cit.aet.hephaestus.testconfig.OccasionHistory;
@@ -139,10 +137,7 @@ class EvaluationIntegrationTest {
     private RevocationAwareJwtDecoder decoder;
 
     @Autowired
-    private ConversationService conversations;
-
-    @Autowired
-    private ConversationEntryService entries;
+    private EvaluationObservations observations;
 
     @Autowired
     private ProviderEventStore events;
@@ -376,18 +371,14 @@ class EvaluationIntegrationTest {
     }
 
     @Test
-    void shouldOnlySendTheRecordIdWhenTheRecordContainsACanary() throws Exception {
+    void shouldWaitForTheObserverAndSendItTheIdOfARecordThatWasRead() throws Exception {
         long workspace = newWorkspace();
-        long account = EvaluationFixtures.developer(accounts, identities, providers);
-        var conversation = conversations.findOrCreateMain(workspace, account);
-        String canary = "private-" + UUID.randomUUID();
-        var record = entries.append(workspace, conversation.getId(), ConversationLedgerFixtures.hephaestus(canary));
+        UUID record = UUID.randomUUID();
 
         var ack = new CountDownLatch(1);
         COLLECTOR_ACK.set(ack);
         try {
-            assertThat(entries.find(workspace, record.getId()))
-                    .hasValueSatisfying(read -> assertThat(read.getText()).isEqualTo(canary));
+            observations.record(new EvaluationObservations.RecordRead(workspace, record));
             settle(500)
                     .expectStatus()
                     .isOk()
@@ -409,9 +400,7 @@ class EvaluationIntegrationTest {
             var request = Objects.requireNonNull(COLLECTOR.takeRequest(1, TimeUnit.SECONDS));
             bodies.add(Objects.requireNonNull(request.getBody()).utf8());
         }
-        assertThat(bodies)
-                .noneMatch(body -> body.contains(canary))
-                .anyMatch(body -> body.contains(record.getId().toString()) && body.contains("RecordRead"));
+        assertThat(bodies).anyMatch(body -> body.contains(record.toString()) && body.contains("RecordRead"));
     }
 
     @Test
@@ -471,8 +460,8 @@ class EvaluationIntegrationTest {
                 .expectBody()
                 .jsonPath("$.settled")
                 .isEqualTo(true)
-                .jsonPath("$.future[?(@.queue == 'review_occasion')].id")
-                .isEqualTo(List.of(id.toString()));
+                .jsonPath("$.future[?(@.id == '" + id + "')].queue")
+                .isEqualTo(List.of("review_occasion"));
 
         setClock(recordedAt.plus(Duration.ofDays(8)));
 

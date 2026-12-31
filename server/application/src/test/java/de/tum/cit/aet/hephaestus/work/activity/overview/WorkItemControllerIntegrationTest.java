@@ -108,8 +108,18 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         listed(workspace, open, reader);
         listed(workspace, closed);
         String shown = pull(workspace, open, reader, 7, "Restore the route");
-        pull(workspace, closed, reader, 8, "Rotate the key");
+        String hidden = pull(workspace, closed, reader, 8, "Rotate the key");
 
+        get(workspace, "/items/" + shown)
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.item.id")
+                .isEqualTo(shown)
+                .jsonPath("$.github")
+                .exists();
+        get(workspace, "/items/" + hidden).expectStatus().isNotFound();
+        get(other, "/items/" + shown).expectStatus().isNotFound();
         get(workspace, "/items?type=github.pull_request")
                 .expectStatus()
                 .isOk()
@@ -539,11 +549,7 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             work.setHeadRefOid("a".repeat(40));
             work.observeHeadChecks("a".repeat(40), CheckState.FAILURE, true, Instant.parse("2026-12-22T09:30:00Z"));
         });
-        long account = accountId(reader);
-        // An account from an import opens nothing until its person signs in.
-        var signedIn = accountRepository.findById(account).orElseThrow();
-        signedIn.claim();
-        accountRepository.saveAndFlush(signedIn);
+        long account = signedIn(reader);
 
         access(project, "PRIVATE", "PRIVATE", "PRIVATE");
         assertThat(only(workspace, account)).containsEntry("status", "failed");
@@ -863,6 +869,77 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 .satisfies(row -> assertThat(asMap(row)).containsEntry("id", second));
     }
 
+    @Test
+    void shouldTellNothingOfAHiddenPersonWhoIsAskedTogetherWithAVisibleOne() {
+        provider = ensureGitHubProvider();
+        User reader = persistUser("testuser");
+        User guest = persistUser("guest");
+        User withheld = persistUser("quiet-peer");
+        Workspace workspace = createWorkspace("work-mixed", "Work mixed", "work-mixed", AccountType.ORG, reader);
+        connectActivitySource(workspace, provider);
+        Repository open = repository();
+        monitors.saveAndFlush(
+                WorkspaceTestFixtures.repositoryMonitor(workspace, open.getNameWithOwner(), open.getNativeId()));
+        imported(open);
+        listed(workspace, open, reader);
+        var membership = ensureMembership(workspace, withheld, WorkspaceRole.MEMBER);
+        // The hidden person has work of their own in both periods, and the latest act on the work of the reader.
+        pull(workspace, open, reader, 1, "Mine before", "2026-12-15T09:00:00Z", work -> {});
+        pull(workspace, open, withheld, 2, "Theirs before", "2026-12-16T09:00:00Z", work -> {});
+        String mine = pull(workspace, open, reader, 3, "Mine", "2026-12-22T09:00:00Z", work -> {});
+        pull(workspace, open, withheld, 4, "Theirs", "2026-12-23T09:00:00Z", work -> {});
+        pull(workspace, open, guest, 5, "Guest", "2026-12-24T09:00:00Z", work -> {});
+        review(mine, withheld, "APPROVED", null, "2026-12-25T09:00:00Z");
+
+        String period = "from=2026-12-21&to=2026-12-28";
+        var questions = List.of(
+                "/overview?" + period,
+                "/counts?of=activity&type=github.pull_request&by=event&" + period,
+                "/counts?of=activity&type=github.pull_request&by=day&" + period,
+                "/items?of=activity&type=github.pull_request&" + period,
+                "/counts?type=github.pull_request&by=status",
+                "/counts?type=github.pull_request&by=type&role=reviewer",
+                "/items?type=github.pull_request");
+        String member = "member." + accountId(withheld);
+        // While the member is shown, each of these questions tells more with them than without.
+        for (String question : questions)
+            assertThat(answer(workspace, question, List.of("me", member), member))
+                    .as(question)
+                    .isNotEqualTo(answer(workspace, question, List.of("me"), member));
+
+        membership.setHidden(true);
+        workspaceMembershipRepository.saveAndFlush(membership);
+        var visible = List.of("me", "member." + accountId(reader), "github.account." + guest.getId());
+        for (String absent :
+                List.of(member, "github.account." + withheld.getId(), "member.999999999", "github.account.999999999")) {
+            for (String question : questions) {
+                for (String person : visible) {
+                    String alone = answer(workspace, question, List.of(person), absent);
+                    assertThat(alone).as(question).doesNotContain("quiet-peer", "Theirs");
+                    for (var asked : List.of(List.of(person, absent), List.of(absent, person)))
+                        assertThat(answer(workspace, question, asked, absent))
+                                .as("%s of %s", question, asked)
+                                .isEqualTo(alone);
+                }
+            }
+            get(workspace, "/overview?" + period + "&person=" + absent)
+                    .expectStatus()
+                    .isNotFound()
+                    .expectBody(Void.class);
+        }
+    }
+
+    /** The answer without its time and without the echo of one key, which only the reader told. */
+    private String answer(Workspace workspace, String question, List<String> people, String echo) {
+        String body = Objects.requireNonNull(get(workspace, question + "&person=" + String.join("&person=", people))
+                .expectStatus()
+                .isOk()
+                .expectBody(String.class)
+                .returnResult()
+                .getResponseBody());
+        return body.replaceAll("\"asOf\":\"[^\"]*\"", "").replace("person=" + echo + "&", "");
+    }
+
     /** Stored work, and the activity of a period: both take the same places. */
     private static final List<String> BOTH = List.of("", "of=activity&from=2026-12-14&to=2026-12-28&");
 
@@ -880,7 +957,7 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         connectActivitySource(other, provider);
         ensureMembership(workspace, reader, WorkspaceRole.MEMBER);
         ensureMembership(other, reader, WorkspaceRole.MEMBER);
-        long account = accountId(reader);
+        long account = signedIn(reader);
         Repository app = repository();
         Repository library = repository();
         for (Workspace target : List.of(workspace, other))
@@ -1024,7 +1101,7 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 userRepository.save(TestUserFactory.createUser(nativeIds.incrementAndGet(), "group-reader", provider));
         Workspace workspace = createWorkspace("work-groups", "Work groups", "work-groups", AccountType.ORG, reader);
         connectActivitySource(workspace, provider);
-        long account = accountId(reader);
+        long account = signedIn(reader);
         Repository project = repository();
         Repository elsewhere = repository();
         String day = "2026-12-22T09:00:00Z";
@@ -1364,6 +1441,13 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 as(workspace, account, "/items?type=gitlab.merge_request").get("content"));
         assertThat(content).hasSize(1);
         return asMap(content.getFirst());
+    }
+
+    /** An account from an import opens nothing until its person signs in. */
+    private long signedIn(User user) {
+        var account = accountRepository.findById(accountId(user)).orElseThrow();
+        account.claim();
+        return Objects.requireNonNull(accountRepository.saveAndFlush(account).getId());
     }
 
     private Map<String, Object> as(Workspace workspace, long account, String path) {

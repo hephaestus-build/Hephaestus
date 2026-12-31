@@ -91,3 +91,29 @@ it("asks only for the reader's own documents in Yours", async () => {
 	await screen.findByRole("table", { name: "Documents" }, ROUTE_RENDER_WAIT);
 	expect(lists.at(-1)?.getAll("person")).toStrictEqual(["me"]);
 });
+
+it("keeps the filter for a collection when a failed list is read again", async () => {
+	const lists = serveOutline();
+	server.use(
+		http.get("*/workspaces/acme/work/outline/documents", () =>
+			HttpResponse.json({ status: 500, title: "Internal Server Error" }, { status: 500 }),
+		),
+	);
+	const user = userEvent.setup();
+	renderRouteAtWithRouter("/w/acme/work?view=workspace&tool=outline&collection=field-notes");
+
+	await screen.findByText("We could not load the documents", undefined, ROUTE_RENDER_WAIT);
+	expect(screen.queryByRole("table", { name: "Documents" })).toBeNull();
+	// The numbers have a read of their own, which did not fail.
+	screen.getByRole("table", { name: "Collections" });
+
+	server.use(
+		http.get("*/workspaces/acme/work/outline/documents", ({ request }) => {
+			lists.push(new URL(request.url).searchParams);
+			return HttpResponse.json({ content: documents });
+		}),
+	);
+	await user.click(screen.getByRole("button", { name: /^Retry/u }));
+	await screen.findByRole("table", { name: "Documents" });
+	expect(lists.at(-1)?.getAll("collection")).toStrictEqual(["field-notes"]);
+});

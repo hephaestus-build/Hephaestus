@@ -31,7 +31,6 @@ import de.tum.cit.aet.hephaestus.work.workspace.MemberWorkSources;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -131,7 +130,7 @@ public class WorkReads {
                 workspaceId,
                 accountId,
                 query,
-                activity.read(workspaceId, accountId, happened(accountId, query), start(query), end(query)));
+                activity.read(workspaceId, accountId, happened(accountId, query), query.start(), query.end()));
         var left = WorkActivity.latest(found.rows()).stream()
                 .filter(item ->
                         after == null || WorkActivity.NEWEST.compare(item, new Latest(after.id(), after.at(), "")) > 0)
@@ -210,8 +209,8 @@ public class WorkReads {
                         workspaceId,
                         accountId,
                         happened(accountId, query),
-                        start(earlier == null ? query : earlier),
-                        end(query)));
+                        (earlier == null ? query : earlier).start(),
+                        query.end()));
         var start = query.day("from");
         var asking = persons(accountId, query);
         // Of a person whom this reader cannot see, not even that there is no work is told.
@@ -256,7 +255,7 @@ public class WorkReads {
             return answered.contains(type.tool()) && offers(workspaceId, accountId, type, query);
         });
         var compared = new HashMap<IntegrationKind, Boolean>();
-        var since = start(earlier == null ? query : earlier);
+        var since = (earlier == null ? query : earlier).start();
         Predicate<String> compares = key -> compared.computeIfAbsent(
                 types.require(key).tool(),
                 tool -> activity.historySince(workspaceId, accountId, tool, since) == History.COMPLETE);
@@ -339,7 +338,7 @@ public class WorkReads {
         var found = rows.counts(
                 workspaceId, accountId, filter, earlier == null ? null : filter(accountId, earlier, by), by);
         // Each stage has its own times. All of them together are the latest changes, which an earlier period lacks.
-        boolean known = !staged || !query.has("from") || end(query).isAfter(now);
+        boolean known = !staged || !query.has("from") || query.end().isAfter(now);
         // Of a person whom this reader cannot see, not even that there is no work is told.
         boolean named = filter.persons() == null
                 || (found.total() != null && found.total() > 0)
@@ -520,15 +519,8 @@ public class WorkReads {
     public History history(
             long workspaceId, long accountId, IntegrationKind tool, WorkItemQuery query, boolean before) {
         var earlier = before ? previous(query, false) : query;
-        return activity.historySince(workspaceId, accountId, tool, start(Objects.requireNonNull(earlier)));
-    }
-
-    private static Instant start(WorkItemQuery query) {
-        return query.day("from").atStartOfDay(ZoneOffset.UTC).toInstant();
-    }
-
-    private static Instant end(WorkItemQuery query) {
-        return query.day("to").atStartOfDay(ZoneOffset.UTC).toInstant();
+        return activity.historySince(
+                workspaceId, accountId, tool, Objects.requireNonNull(earlier).start());
     }
 
     private @Nullable Set<WorkTypes.Type> types(WorkItemQuery query) {
@@ -595,7 +587,7 @@ public class WorkReads {
         if (query.has("from")
                 && !query.has("stage")
                 && !by.contains("stage")
-                && !end(query).isAfter(clock.instant()))
+                && !query.end().isAfter(clock.instant()))
             throw new InvalidInputException(
                     "Only the latest change of an item is stored. Ask for an earlier period with of=activity.");
         if (query.ofTeamRequests()
@@ -613,8 +605,8 @@ public class WorkReads {
                 null,
                 null,
                 null,
-                query.has("from") ? start(query) : null,
-                query.has("from") ? end(query) : null,
+                query.has("from") ? query.start() : null,
+                query.has("from") ? query.end() : null,
                 query.has("person") || query.has("team") || query.has("q") || by.contains("person"),
                 query.changesOnly() || by.contains("stage"));
     }

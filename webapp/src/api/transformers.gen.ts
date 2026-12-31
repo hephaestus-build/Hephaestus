@@ -76,7 +76,6 @@ import type {
 	ExchangeClientSignInResponse,
 	GetAccountAiChoiceResponse,
 	GetActivityBySourceResponse,
-	GetActivityPeopleResponse,
 	GetBoardEvidenceResponse,
 	GetConnectionChannelResponse,
 	GetConnectionCollectionResponse,
@@ -104,7 +103,6 @@ import type {
 	GetOutlineDocumentResponse,
 	GetOutlineInsightsResponse,
 	GetOwnActivityBySourceResponse,
-	GetOwnActivityResponse,
 	GetOwnDeliveredWorkFeedbackResponse,
 	GetOwnEvidenceResponse,
 	GetOwnFeedbackResponseResponse,
@@ -213,10 +211,7 @@ import type {
 	ListRunEventsResponse,
 	ListRunsResponse,
 	ListSessionsResponse,
-	ListSlackChannelConsentEventsResponse,
 	ListSlackChannelMembersResponse,
-	ListSlackChannelsResponse,
-	ListSlackOptOutsResponse,
 	ListSlackThreadMessagesResponse,
 	ListSlackThreadsResponse,
 	ListStartedSetupsResponse,
@@ -233,7 +228,6 @@ import type {
 	NoCopyCard,
 	PostConnectionReadersNoticeResponse,
 	PostedCard,
-	PostSlackReadersNoticeResponse,
 	PracticePageCopyOnly,
 	PracticePageFeedback,
 	PreviewMentoringPlanResponse,
@@ -242,7 +236,6 @@ import type {
 	RecheckFeedbackDeliveryResponse,
 	RefreshClientSessionResponse,
 	RefreshHostSessionResponse,
-	RegisterSlackChannelResponse,
 	RemovalCard,
 	RemoveMentoringPlanContactResponse,
 	RemoveResultMarkResponse,
@@ -295,7 +288,6 @@ import type {
 	UpdateProductFeedbackSharingResponse,
 	UpdateReviewBatchStatusResponse,
 	UpdateReviewScheduleResponse,
-	UpdateSlackChannelConsentResponse,
 	UpdateSlackUserPreferencesResponse,
 	UpdateStatusResponse,
 	WithdrawnCard,
@@ -1471,13 +1463,6 @@ const activityPersonDetailSchemaResponseTransformer = (data: any) => {
 	return data;
 };
 
-export const getOwnActivityResponseTransformer = async (
-	data: any,
-): Promise<GetOwnActivityResponse> => {
-	data = activityPersonDetailSchemaResponseTransformer(data);
-	return data;
-};
-
 const teamRefSchemaResponseTransformer = (data: any) => {
 	if (data.requestedAt) {
 		data.requestedAt = new Date(data.requestedAt);
@@ -1536,13 +1521,6 @@ export const getOwnActivityBySourceResponseTransformer = async (
 	data: any,
 ): Promise<GetOwnActivityBySourceResponse> => {
 	data = data.map((item: any) => ownActivitySourceSchemaResponseTransformer(item));
-	return data;
-};
-
-export const getActivityPeopleResponseTransformer = async (
-	data: any,
-): Promise<GetActivityPeopleResponse> => {
-	data = activityPeopleSchemaResponseTransformer(data);
 	return data;
 };
 
@@ -6174,59 +6152,6 @@ export const listRunEventsResponseTransformer = async (
 	data: any,
 ): Promise<ListRunEventsResponse> => {
 	data = cursorPageDtoRunEventSchemaResponseTransformer(data);
-	return data;
-};
-
-const slackMonitoredChannelSchemaResponseTransformer = (data: any) => {
-	if (data.consentAnnouncedAt) {
-		data.consentAnnouncedAt = new Date(data.consentAnnouncedAt);
-	}
-	data.createdAt = new Date(data.createdAt);
-	if (data.readersNoticeAt) {
-		data.readersNoticeAt = new Date(data.readersNoticeAt);
-	}
-	return data;
-};
-
-export const listSlackChannelsResponseTransformer = async (
-	data: any,
-): Promise<ListSlackChannelsResponse> => {
-	data = data.map((item: any) => slackMonitoredChannelSchemaResponseTransformer(item));
-	return data;
-};
-
-export const registerSlackChannelResponseTransformer = async (
-	data: any,
-): Promise<RegisterSlackChannelResponse> => {
-	data = slackMonitoredChannelSchemaResponseTransformer(data);
-	return data;
-};
-
-export const listSlackOptOutsResponseTransformer = async (
-	data: any,
-): Promise<ListSlackOptOutsResponse> => {
-	data = data.map((item: any) => slackOptOutSchemaResponseTransformer(item));
-	return data;
-};
-
-export const postSlackReadersNoticeResponseTransformer = async (
-	data: any,
-): Promise<PostSlackReadersNoticeResponse> => {
-	data = data.map((item: any) => slackMonitoredChannelSchemaResponseTransformer(item));
-	return data;
-};
-
-export const updateSlackChannelConsentResponseTransformer = async (
-	data: any,
-): Promise<UpdateSlackChannelConsentResponse> => {
-	data = slackMonitoredChannelSchemaResponseTransformer(data);
-	return data;
-};
-
-export const listSlackChannelConsentEventsResponseTransformer = async (
-	data: any,
-): Promise<ListSlackChannelConsentEventsResponse> => {
-	data = data.map((item: any) => slackChannelConsentEventSchemaResponseTransformer(item));
 	return data;
 };
 

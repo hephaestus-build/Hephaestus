@@ -72,6 +72,29 @@ it("shows only operational facts for Mentor activity, even when a response conta
 	expect(table.queryByText(/Personal words|Private workflow|Private conversation/u)).toBeNull();
 	expect(table.getByRole("link", { name: "Open Run" }).getAttribute("href")).toBe(route);
 });
+it("offers no other page before the first run", async () => {
+	server.use(
+		http.get("*/workspaces/acme/runs", () =>
+			HttpResponse.json({ page: 0, totalPages: 0, totalElements: 0, content: [] }),
+		),
+		...reviewHandlers(),
+	);
+	renderRouteAtWithRouter(root);
+	await screen.findByText("No runs yet.", undefined, ROUTE_RENDER_WAIT);
+	expect(screen.queryByRole("button", { name: "Next" })).toBeNull();
+});
+it("keeps the way back from a later page that is empty", async () => {
+	server.use(
+		http.get("*/workspaces/acme/runs", () =>
+			HttpResponse.json({ page: 0, totalPages: 2, totalElements: 26, content: [] }),
+		),
+		...reviewHandlers(),
+	);
+	renderRouteAtWithRouter(root);
+	await userEvent.click(await screen.findByRole("button", { name: "Next" }, ROUTE_RENDER_WAIT));
+	await screen.findByText("No runs on this page.");
+	expect(screen.getByRole("button", { name: "Previous" })).toHaveProperty("disabled", false);
+});
 it("loads every page of steps and opens the stored detail from the recorded version", async () => {
 	const step = {
 		position: 1,
@@ -136,11 +159,12 @@ it("loads every page of steps and opens the stored detail from the recorded vers
 	server.use(
 		http.get("*/workspaces/acme/runs/:run/events", ({ request }) => {
 			after = new URL(request.url).searchParams.get("cursor");
-			return new HttpResponse(null, { status: 403 });
+			return HttpResponse.json({ status: 403 }, { status: 403 });
 		}),
 	);
 	stream?.fail();
-	await screen.findByText("Couldn’t load this review", {}, ROUTE_RENDER_WAIT);
+	await screen.findByText("The steps of one run are not available.", {}, ROUTE_RENDER_WAIT);
+	screen.getByRole("region", { name: "Summary" });
 	expect(after).toBe("3");
 	expect(screen.queryByText("Read README.md, lines 3–9.")).toBeNull();
 	await waitFor(() => expect(stream?.closed).toBe(true));
@@ -505,9 +529,6 @@ it("reads personal steps from the member route without an admin request", async 
 		http.get(`*/workspaces/acme/my-reviews/${review.id}`, () => HttpResponse.json(trace)),
 		http.get("*/workspaces/acme/my-reviews", () => HttpResponse.json({ content: [] })),
 		http.get("*/workspaces/acme/practices/items/:item/own-trace", () => HttpResponse.json(trace)),
-		http.get("*/workspaces/acme/my-reviews/:review/calls", () =>
-			HttpResponse.json({ reviewId: review.id, calls: [], workflows: [], contentState: "SHOWN" }),
-		),
 		http.get(`${endpoint}/events`, ({ request }) => {
 			const cursor = new URL(request.url).searchParams.get("cursor");
 			cursors.push(cursor);

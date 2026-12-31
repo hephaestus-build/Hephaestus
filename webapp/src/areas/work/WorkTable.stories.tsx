@@ -5,6 +5,7 @@ import { expectNoPageOverflow } from "@/stories/reflow";
 import {
 	groupOptions,
 	issueGroups,
+	personGroups,
 	statusGroups,
 	typeGroups,
 	weekGroups,
@@ -102,6 +103,24 @@ export const ByWeek = meta.story({
 	},
 });
 
+/** The work of everyone also groups by person. The name opens the person, and no order ranks them. */
+export const ByPerson = meta.story({
+	args: {
+		groupBy: "person",
+		options: groupOptions,
+		state: { status: "ready", groups: personGroups },
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("link", { name: "Person", current: "page" })).toBeVisible();
+		await expect(canvas.getByRole("columnheader", { name: "Person" })).toBeVisible();
+		await expect(canvas.getByRole("link", { name: "Grace Hopper" })).toHaveAttribute(
+			"href",
+			"#person-member.8",
+		);
+		await expect(canvas.getByRole("button", { name: "Grace Hopper" })).toBeVisible();
+	},
+});
+
 /** The work as it is now, of no period. */
 export const Now = meta.story({
 	args: { state: { status: "ready", groups: typeGroups, current: true } },
@@ -146,9 +165,55 @@ export const OneToolNotComplete = meta.story({
 	},
 });
 
-export const Empty = meta.story({ args: { state: { status: "ready", groups: [] } } });
+const filters = <button type="button">Any role</button>;
+const action = <button type="button">Copy as text</button>;
 
-export const Loading = meta.story({ args: { state: { status: "loading" } } });
+export const StillImporting = meta.story({
+	args: { state: { status: "ready", groups: [] }, importing: ["GitHub", "Slack"] },
+	play: async ({ canvas }) => {
+		await expect(
+			canvas.getByText("GitHub and Slack are still importing, so work can be missing."),
+		).toBeVisible();
+	},
+});
+
+/** The list has work already. The line over it says that more can come. */
+export const StillImportingWithWork = meta.story({
+	args: { importing: ["GitHub"] },
+	play: async ({ canvas }) => {
+		await expect(
+			canvas.getByText("GitHub is still importing, so work can be missing."),
+		).toBeVisible();
+		await expect(canvas.getByRole("table", { name: "Work" })).toBeVisible();
+	},
+});
+
+/** The filters of the table and the action on its work stand above it. */
+export const WithFiltersAndAction = meta.story({
+	args: { options: groupOptions, filters, action },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("button", { name: "Any role" })).toBeVisible();
+		await expect(canvas.getByRole("button", { name: "Copy as text" })).toBeVisible();
+	},
+});
+
+export const Empty = meta.story({
+	args: { filters, action, state: { status: "ready", groups: [] } },
+	play: async ({ canvas }) => {
+		// A filter can be why nothing is here, so they stay. There is nothing to act on.
+		await expect(canvas.getByRole("button", { name: "Any role" })).toBeVisible();
+		await expect(canvas.queryByRole("button", { name: "Copy as text" })).toBeNull();
+	},
+});
+
+/** The filters stay under the reader's focus while the work of their choice loads. */
+export const Loading = meta.story({
+	args: { filters, action, state: { status: "loading" } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("button", { name: "Any role" })).toBeVisible();
+		await expect(canvas.queryByRole("button", { name: "Copy as text" })).toBeNull();
+	},
+});
 
 export const ErrorState = meta.story({
 	name: "Error",

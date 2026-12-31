@@ -2,12 +2,13 @@ import type { AccountRef, Person, PersonAccount } from "@/api/types.gen";
 import type { LibraryAdapter } from "@/integrations/define-integration";
 import {
 	allStructures,
-	structuresOf,
 	type MembershipFact,
 	type Structure,
 	type StructurePart,
 } from "@/integrations/people/structure";
-import { byProvider, displayHost } from "@/integrations/registry";
+import { structuresOf } from "@/integrations/people/structure-tree";
+import { byProvider } from "@/integrations/registry";
+import { displayHost } from "@/integrations/tools";
 import { asDate, formatDate } from "@/lib/dates";
 import { address } from "@/lib/external-address";
 import { isAvailableReference } from "@/lib/item-reference";

@@ -27,25 +27,18 @@ import de.tum.cit.aet.hephaestus.connections.integrations.TokenCheck.Question;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabTokenCheck;
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackConfig;
-import de.tum.cit.aet.hephaestus.mentor.conversation.Conversation;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntry;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryRepository;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryService;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLedgerFixtures;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationRepository;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationService;
-import de.tum.cit.aet.hephaestus.mentor.feedback.Feedback;
-import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopy;
-import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyRepository;
-import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
-import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMessageRepository;
-import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMonitoredChannel;
-import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMonitoredChannelRepository;
-import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackParticipantConsentRepository;
-import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackThread;
-import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackThreadRepository;
-import de.tum.cit.aet.hephaestus.mentor.integrations.slack.retention.SlackRetentionSweeper;
-import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
+import de.tum.cit.aet.hephaestus.mentoring.feedback.Feedback;
+import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackCopy;
+import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackCopyRepository;
+import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackRepository;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMessageRepository;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMonitoredChannel;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMonitoredChannelRepository;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackParticipantConsentRepository;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackThread;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackThreadRepository;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.retention.SlackRetentionSweeper;
+import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
@@ -178,18 +171,6 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     private OrganizationRepository organizationRepository;
-
-    @Autowired
-    private ConversationService conversations;
-
-    @Autowired
-    private ConversationRepository conversationRepository;
-
-    @Autowired
-    private ConversationEntryService conversationEntries;
-
-    @Autowired
-    private ConversationEntryRepository conversationEntryRepository;
 
     @Autowired
     private SlackMessageRepository slackMessageRepository;
@@ -581,10 +562,6 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         channel.setConsentState(SlackMonitoredChannel.ConsentState.PENDING);
         slackMonitoredChannelRepository.save(channel);
 
-        User owner = persistUser(channelId + "-conversation-owner");
-        Conversation dm = conversations.findOrCreateMain(workspaceId, accountId(owner));
-        conversations.bindSlackIdentity(workspaceId, dm.getId(), "T1", "U1", "D" + channelId);
-
         slackParticipantConsentRepository.decide(workspaceId, "T1", "U1", true, Instant.now());
     }
 
@@ -964,42 +941,6 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         }
     }
 
-    @Nested
-    class ConversationCleanup {
-
-        @Test
-        void shouldDeleteEveryHephaestusConversationWhenTheWorkspaceIsPurged() {
-            User owner = persistUser("chat-cleanup-owner");
-            Workspace workspace = createGitLabTokenWorkspace(
-                    "chat-cleanup-ws", "Chat Cleanup", "chat-cleanup-group", "glpat-chat-cleanup-token", owner);
-
-            Conversation main = conversations.findOrCreateMain(workspace.getId(), accountId(owner));
-            ConversationEntry question = conversationEntries.append(
-                    workspace.getId(), main.getId(), ConversationLedgerFixtures.hephaestus("Question A"));
-            Conversation thread = conversations.openThread(workspace.getId(), question.getId());
-            ConversationEntry answer = conversationEntries.append(
-                    workspace.getId(), main.getId(), ConversationLedgerFixtures.hephaestus("Answer A"));
-            UUID basis = UUID.randomUUID();
-            jdbcTemplate.update(
-                    "INSERT INTO text_source (basis_id, entry_id, source_kind, source_revision, workspace_id)"
-                            + " VALUES (?, ?, 'ENTRY', 0, ?)",
-                    basis,
-                    question.getId(),
-                    workspace.getId());
-            jdbcTemplate.update("UPDATE conversation_entry SET basis_id = ? WHERE id = ?", basis, answer.getId());
-
-            workspaceLifecycleService.purgeWorkspace(workspace.getWorkspaceSlug());
-
-            assertThat(conversationRepository.findById(main.getId())).isEmpty();
-            assertThat(conversationRepository.findById(thread.getId())).isEmpty();
-            assertThat(conversationEntryRepository.findById(question.getId())).isEmpty();
-            assertThat(conversationEntryRepository.findById(answer.getId())).isEmpty();
-            assertThat(jdbcTemplate.queryForList(
-                            "SELECT entry_id FROM text_source WHERE basis_id = ?", UUID.class, basis))
-                    .isEmpty();
-        }
-    }
-
     @Test
     @WithAdminUser
     void shouldAllowOwnerToPurgeWorkspace() {
@@ -1114,14 +1055,12 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
             assertThat(slackThreadRepository.countByWorkspaceId(a.getId())).isZero();
             assertThat(slackMonitoredChannelRepository.countByWorkspaceId(a.getId()))
                     .isZero();
-            assertThat(slackDmConversations(a)).isZero();
             assertThat(slackOptOuts(a)).isZero();
 
             assertThat(slackMessageRepository.countByWorkspaceId(b.getId())).isEqualTo(1);
             assertThat(slackThreadRepository.countByWorkspaceId(b.getId())).isEqualTo(1);
             assertThat(slackMonitoredChannelRepository.countByWorkspaceId(b.getId()))
                     .isEqualTo(1);
-            assertThat(slackDmConversations(b)).isEqualTo(1);
             assertThat(slackOptOuts(b)).isEqualTo(1);
         }
 
@@ -1139,13 +1078,10 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
             assertDerivedConversationErased(erased);
             assertDerivedConversationExists(retained);
-            assertThat(conversationEntryRepository.findById(erased.messageId())).isEmpty();
-            assertThat(conversationEntryRepository.findById(retained.messageId()))
-                    .isPresent();
         }
 
         private record DerivedConversation(
-                long workspaceId, List<UUID> practiceResultIds, UUID preparedId, UUID deliveredId, UUID messageId) {}
+                long workspaceId, List<UUID> practiceResultIds, UUID preparedId, UUID deliveredId) {}
 
         private void assertDerivedConversationExists(DerivedConversation derived) {
             assertThat(practiceResultRepository.findAllById(derived.practiceResultIds()))
@@ -1162,9 +1098,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
                     .containsExactlyInAnyOrder(derived.preparedId(), derived.deliveredId());
             assertThat(feedbackCopyRepository.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(
                             derived.workspaceId(), derived.deliveredId()))
-                    .singleElement()
-                    .extracting(FeedbackCopy::getConversationEntryId)
-                    .isEqualTo(derived.messageId());
+                    .hasSize(1);
         }
 
         private void assertDerivedConversationErased(DerivedConversation derived) {
@@ -1189,11 +1123,6 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         /** Seed both a never-delivered and a delivered judgment for one conversation. */
         private DerivedConversation seedDerivedConversation(Workspace workspace, long threadId) {
             User owner = persistUser("conv-" + workspace.getId() + "-subject");
-            Conversation conversation = conversations.findOrCreateMain(workspace.getId(), accountId(owner));
-            ConversationEntry message = conversationEntries.append(
-                    workspace.getId(),
-                    conversation.getId(),
-                    ConversationLedgerFixtures.hephaestus("Delivered guidance"));
 
             var work = modelFixtures.work(workspace, "conv-practice-" + workspace.getId(), "chat.thread", threadId);
             var first = modelFixtures.result(work, accountId(owner), "Result title");
@@ -1213,25 +1142,16 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
                     .kind(FeedbackCopyKind.CHAT_TURN)
                     .state(FeedbackCopyState.POSTED)
                     .writeStartedAt(Instant.now())
-                    .conversationEntryId(message.getId())
                     .postedAt(Instant.now())
                     .createdAt(Instant.now())
                     .build());
-            return new DerivedConversation(
-                    workspace.getId(), practiceResultIds, prepared.getId(), delivered.getId(), message.getId());
+            return new DerivedConversation(workspace.getId(), practiceResultIds, prepared.getId(), delivered.getId());
         }
     }
 
     private long slackOptOuts(Workspace workspace) {
         return Objects.requireNonNull(jdbcTemplate.queryForObject(
                 "SELECT count(*) FROM slack_participant_consent WHERE workspace_id = ? AND ingestion_opted_out",
-                Long.class,
-                workspace.getId()));
-    }
-
-    private long slackDmConversations(Workspace workspace) {
-        return Objects.requireNonNull(jdbcTemplate.queryForObject(
-                "SELECT count(*) FROM conversation WHERE workspace_id = ? AND slack_user_id IS NOT NULL",
                 Long.class,
                 workspace.getId()));
     }

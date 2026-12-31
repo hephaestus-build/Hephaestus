@@ -7,10 +7,8 @@ import static org.mockito.Mockito.doReturn;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.mcp.McpAuthorizationFlow;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.McpClientGrants;
-import de.tum.cit.aet.hephaestus.aimodels.runtime.RuntimeClient;
-import de.tum.cit.aet.hephaestus.calibration.review.PracticeTrialService;
-import de.tum.cit.aet.hephaestus.calibration.review.dto.TrialDTO;
-import de.tum.cit.aet.hephaestus.mentor.settings.FeedbackSettingsFixtures;
+import de.tum.cit.aet.hephaestus.ai.runtime.RuntimeClient;
+import de.tum.cit.aet.hephaestus.mentoring.settings.FeedbackSettingsFixtures;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.platform.persistence.PracticeMigrationFixture;
 import de.tum.cit.aet.hephaestus.practices.catalog.CatalogService;
@@ -30,23 +28,23 @@ import de.tum.cit.aet.hephaestus.practices.version.PracticeReleaseChoice;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.version.WorkflowPin;
 import de.tum.cit.aet.hephaestus.practices.version.WorkflowVersionService;
+import de.tum.cit.aet.hephaestus.reviews.calibration.review.PracticeTrialService;
+import de.tum.cit.aet.hephaestus.reviews.calibration.review.dto.TrialDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.MonitoredPullRequestData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewPeopleFixtures;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewSummaryQueryService;
 import de.tum.cit.aet.hephaestus.reviews.review.report.TrialReport;
+import de.tum.cit.aet.hephaestus.reviews.runtime.RunCallFixtures;
 import de.tum.cit.aet.hephaestus.reviews.spi.About;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProblemCandidate;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultCandidate;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultEvidence;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
 import de.tum.cit.aet.hephaestus.reviews.spi.StateBasis;
 import de.tum.cit.aet.hephaestus.reviews.spi.WorkflowFacts;
-import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepFixtures;
-import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepView;
 import de.tum.cit.aet.hephaestus.testconfig.AuditedRequestCheck;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
@@ -471,7 +469,7 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
                 .accessToken();
 
         assertThat(answer(getCall(writeToken, trial, step))
-                        .at("/result/structuredContent/answer")
+                        .at("/result/structuredContent/phase")
                         .asString())
                 .isEqualTo(QUOTE);
         getCall(readToken, trial, step)
@@ -536,17 +534,7 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
     }
 
     private UUID storeCall(UUID trial) {
-        long workspaceId = Objects.requireNonNull(workspace.getId());
-        var assignment = jdbc.queryForObject(
-                """
-                SELECT p.practice_id, r.item_id
-                FROM review_practice p JOIN review r ON r.id = p.review_id AND r.workspace_id = p.workspace_id
-                WHERE p.workspace_id = ? AND p.review_id = ?
-                """, (rs, i) -> new ReviewAssignmentId(trial, rs.getLong(1), rs.getLong(2)), workspaceId, trial);
-        var job = reviewData.job(workspaceId, Objects.requireNonNull(assignment));
-        ReviewStepFixtures.copied(workspaceId, job, "[]", "[]");
-        return ReviewStepFixtures.store(
-                workspaceId, job, "read", ReviewStepView.State.SUCCEEDED, "{\"answer\":\"" + QUOTE + "\"}");
+        return RunCallFixtures.answered(Objects.requireNonNull(workspace.getId()), trial, QUOTE);
     }
 
     private WebTestClient.ResponseSpec getCall(String token, UUID review, UUID step) {

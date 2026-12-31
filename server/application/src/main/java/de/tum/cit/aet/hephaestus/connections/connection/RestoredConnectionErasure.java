@@ -57,15 +57,17 @@ class RestoredConnectionErasure implements RestoredDisconnects {
     }
 
     @Override
-    public boolean disconnectAgain(long workspaceId, long connectionId) {
+    public boolean disconnectAgain(long workspaceId, long connectionId, Instant erasedAt) {
         var connection =
                 connections.findByIdAndWorkspaceId(connectionId, workspaceId).orElse(null);
-        if (connection == null
-                || (connection.getState() == ConnectionState.DISCONNECTED && connection.getEraseAfter() == null))
-            return false;
-        var cause = recovery(connectionId, "Disconnected again after a database restore");
+        if (connection == null) return false;
         var ref = new WorkspaceConnectionRef(
                 connection.getKind(), workspaceId, connection.getProviderAccountId(), connectionId);
+        if (connection.getState() == ConnectionState.DISCONNECTED && connection.getEraseAfter() == null) {
+            erasures.repeatOutside(ref, erasedAt);
+            return false;
+        }
+        var cause = recovery(connectionId, "Disconnected again after a database restore");
         connectionLifecycle.disconnectForErasure(connection, cause, () -> erasures.erase(ref));
         return true;
     }

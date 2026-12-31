@@ -3,11 +3,13 @@ package de.tum.cit.aet.hephaestus.work.item;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.sql.SQLException;
@@ -38,6 +40,9 @@ class ItemIndexServiceIntegrationTest extends BaseIntegrationTest {
     private WorkspaceRepository workspaces;
 
     @Autowired
+    private ConnectionRepository connections;
+
+    @Autowired
     private TransactionTemplate transactions;
 
     @Autowired
@@ -47,7 +52,7 @@ class ItemIndexServiceIntegrationTest extends BaseIntegrationTest {
     void shouldKeepTheItemLockUntilTheCallerCommitsAndRefuseAnotherWorkspace() {
         long workspace = workspace();
         long foreignWorkspace = workspace();
-        var item = writer.upsert(new ItemRegistration(workspace, new ItemKind("scm.repository"), 1L, null));
+        var item = imported(workspace, "scm.repository", 1L);
         assertThatThrownBy(() -> writer.lock(workspace, item.itemId()))
                 .isInstanceOf(IllegalTransactionStateException.class);
         transactions.executeWithoutResult(status -> {
@@ -75,9 +80,9 @@ class ItemIndexServiceIntegrationTest extends BaseIntegrationTest {
     void shouldReadItemsOnlyInTheirWorkspaceAndReportARemovedOne() {
         long workspace = workspace();
         long foreign = workspace();
-        var kept = writer.upsert(new ItemRegistration(workspace, new ItemKind("scm.issue"), 900000101L, null));
-        var removed = writer.upsert(new ItemRegistration(workspace, new ItemKind("scm.issue"), 900000102L, null));
-        var other = writer.upsert(new ItemRegistration(foreign, new ItemKind("scm.issue"), 900000103L, null));
+        var kept = imported(workspace, "scm.issue", 900000101L);
+        var removed = imported(workspace, "scm.issue", 900000102L);
+        var other = imported(foreign, "scm.issue", 900000103L);
         assertThat(writer.remove(workspace, removed.itemId(), Instant.now())).isTrue();
 
         assertThat(reads.items(workspace, Set.of(kept.itemId(), removed.itemId(), other.itemId())))
@@ -99,9 +104,10 @@ class ItemIndexServiceIntegrationTest extends BaseIntegrationTest {
         assertThat(writer.findAll(workspace, List.of(kept.itemId(), removed.itemId(), other.itemId())))
                 .containsOnlyKeys(kept.itemId(), removed.itemId())
                 .containsEntry(kept.itemId(), kept);
-        assertThat(writer.find(workspace, kept.itemId())).contains(new ItemIndexService.IndexedItem(kept, false, null));
+        assertThat(writer.find(workspace, kept.itemId()))
+                .contains(new ItemIndexService.IndexedItem(kept, false, kept.connectionId()));
         assertThat(writer.find(workspace, removed.itemId()))
-                .contains(new ItemIndexService.IndexedItem(removed, true, null));
+                .contains(new ItemIndexService.IndexedItem(removed, true, removed.connectionId()));
         assertThat(writer.find(workspace, other.itemId())).isEmpty();
     }
 
@@ -136,8 +142,8 @@ class ItemIndexServiceIntegrationTest extends BaseIntegrationTest {
         long ofAnotherKind = workspace();
         long first = ThreadLocalRandom.current().nextLong(1_000_000_000_000L, Long.MAX_VALUE / 2);
         var sourceIds = LongStream.range(first, first + 65_536).boxed().toList();
-        writer.upsert(new ItemRegistration(workspace, new ItemKind("scm.repository"), sourceIds.getLast(), null));
-        writer.upsert(new ItemRegistration(ofAnotherKind, new ItemKind("scm.issue"), sourceIds.getLast(), null));
+        imported(workspace, "scm.repository", sourceIds.getLast());
+        imported(ofAnotherKind, "scm.issue", sourceIds.getLast());
 
         assertThat(writer.workspacesWithSources(Set.of("scm.repository"), sourceIds))
                 .containsExactly(workspace);
@@ -145,14 +151,15 @@ class ItemIndexServiceIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldRefuseToRestoreAnImportWithoutItsOriginalConnection() {
+    void shouldRefuseToRestoreAnImportThatNoConnectionReads() {
         long workspace = workspace();
-        for (var kind : List.of("scm.repository", "docs.document")) {
-            var orphan = writer.upsert(new ItemRegistration(workspace, new ItemKind(kind), 1L, null));
-            assertThat(writer.remove(workspace, orphan.itemId(), Instant.now())).isTrue();
-            assertThat(writer.restore(workspace, orphan.itemId())).isFalse();
-            assertThat(writer.findSource(workspace, kind, 1L)).isEmpty();
-        }
+        var item = imported(workspace, "scm.repository", 1L);
+        assertThat(writer.remove(workspace, item.itemId(), Instant.now())).isTrue();
+        assertThat(writer.restore(workspace, item.itemId())).isFalse();
+        assertThat(writer.reconnect(item, WorkspaceTestFixtures.sourceId(workspace)))
+                .isEqualTo(item);
+        assertThat(writer.find(workspace, item.itemId()).orElseThrow().removed())
+                .isFalse();
     }
 
     @Test
@@ -174,7 +181,7 @@ class ItemIndexServiceIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldRejectParentFromAnotherWorkspace() {
         long workspace = workspace();
-        var parent = writer.upsert(new ItemRegistration(workspace, new ItemKind("scm.repository"), 1L, null));
+        var parent = imported(workspace, "scm.repository", 1L);
         long otherWorkspace = workspace();
         assertThatThrownBy(() -> writer.upsert(
                         new ItemRegistration(otherWorkspace, new ItemKind("scm.pull_request"), 2L, parent.itemId())))
@@ -184,8 +191,8 @@ class ItemIndexServiceIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldRejectReparentingAnExistingSourceItem() {
         long workspace = workspace();
-        var first = writer.upsert(new ItemRegistration(workspace, new ItemKind("scm.repository"), 1L, null));
-        var second = writer.upsert(new ItemRegistration(workspace, new ItemKind("scm.repository"), 2L, null));
+        var first = imported(workspace, "scm.repository", 1L);
+        var second = imported(workspace, "scm.repository", 2L);
         var original = writer.upsert(new ItemRegistration(workspace, new ItemKind("scm.issue"), 3L, first.itemId()));
 
         assertThatThrownBy(() ->
@@ -201,7 +208,7 @@ class ItemIndexServiceIntegrationTest extends BaseIntegrationTest {
     void shouldRefuseForeignRemoveAndRestoreWithoutChangingTheItem() {
         long workspace = workspace();
         long foreign = workspace();
-        var item = writer.upsert(new ItemRegistration(workspace, new ItemKind("scm.repository"), 1L, null));
+        var item = imported(workspace, "scm.repository", 1L);
         assertThat(writer.remove(foreign, item.itemId(), Instant.now())).isFalse();
         assertThat(items.findByIdAndWorkspaceId(item.itemId(), workspace))
                 .get()
@@ -216,9 +223,15 @@ class ItemIndexServiceIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(removedAt);
     }
 
+    private ItemRef imported(long workspace, String kind, long source) {
+        return writer.importRoot(
+                new ItemRegistration(workspace, new ItemKind(kind), source, null),
+                WorkspaceTestFixtures.sourceId(workspace));
+    }
+
     private long workspace() {
-        return workspaces
-                .save(WorkspaceTestFixtures.activeWorkspace("item-" + UUID.randomUUID()))
-                .getId();
+        var workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("item-" + UUID.randomUUID()));
+        WorkspaceTestFixtures.connectGitLab(connections, workspace, "https://gitlab.example.com");
+        return workspace.getId();
     }
 }

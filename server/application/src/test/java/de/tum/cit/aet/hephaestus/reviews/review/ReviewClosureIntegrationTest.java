@@ -5,10 +5,9 @@ import static org.mockito.Mockito.doReturn;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
+import de.tum.cit.aet.hephaestus.ai.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
-import de.tum.cit.aet.hephaestus.mentor.settings.FeedbackSettingsFixtures;
-import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
+import de.tum.cit.aet.hephaestus.mentoring.settings.FeedbackSettingsFixtures;
 import de.tum.cit.aet.hephaestus.reviews.metrics.PracticeMetrics;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoundModelSlot;
@@ -383,7 +382,6 @@ class ReviewClosureIntegrationTest extends AbstractResultAdmissionIntegrationTes
         jdbc.update(
                 "UPDATE review_item SET job_id=NULL WHERE review_id=?",
                 pending.review().getId());
-        jdbc.update("DELETE FROM review_job WHERE id=?", pending.jobId());
         jdbc.update(
                 "UPDATE review_practice SET status='QUEUED' WHERE review_id=?",
                 pending.review().getId());
@@ -463,10 +461,6 @@ class ReviewClosureIntegrationTest extends AbstractResultAdmissionIntegrationTes
                 review.getId(),
                 known(data.member(review.getWorkspaceId())),
                 AboutRole.ASSIGNEE);
-        RuntimeJobTestData.updateJobs(
-                jdbc,
-                "UPDATE review_job SET status='COMPLETED',processing_status='DONE',completed_at=now() WHERE id=?",
-                pending.jobId());
         var now = Instant.now();
 
         reviews.complete(

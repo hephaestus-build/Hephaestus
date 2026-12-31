@@ -1,0 +1,109 @@
+package de.tum.cit.aet.hephaestus.mentoring.runtime;
+
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.mentoring.runtime.ToolDisconnects.ForgetLooks;
+import de.tum.cit.aet.hephaestus.mentoring.runtime.ToolDisconnects.ForgetMessage;
+import de.tum.cit.aet.hephaestus.mentoring.runtime.ToolDisconnects.ForgetTool;
+import de.tum.cit.aet.hephaestus.testconfig.IdempotentListenerIntegrationTest;
+import java.time.Clock;
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Tag;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/** A workspace connects a tool twice, and disconnects it twice. */
+@Tag("integration")
+class ToolDisconnectsForgetIntegrationTest implements IdempotentListenerIntegrationTest<ToolDisconnects, ForgetTool> {
+    private final RuntimeRequests requests = new RuntimeRequests("{\"ok\":true,\"value\":{\"position\":1}}");
+    private long subject;
+
+    private static ForgetTool event(long workspace, String at) {
+        return new ForgetTool(UUID.randomUUID(), workspace, "T", Instant.parse(at));
+    }
+
+    @Override
+    public Events<ForgetTool> newEvents() {
+        subject++;
+        return new Events<>(event(subject, "2026-01-01T00:00:00Z"), event(subject, "2026-01-02T00:00:00Z"));
+    }
+
+    /** The workspace has one Mentor. */
+    private ToolDisconnects disconnects(long workspace) {
+        var sessions = mock(SessionRecordRepository.class);
+        when(sessions.findMentors(anyLong())).thenReturn(List.of("mentor:" + workspace + "/7"));
+        when(sessions.findAddresses(anyLong())).thenReturn(List.of("mentor:" + workspace + "/7"));
+        return new ToolDisconnects(
+                requests.runtime(),
+                sessions,
+                mock(OwnerScope.class),
+                new TransactionTemplate(mock(PlatformTransactionManager.class)),
+                mock(ApplicationEventPublisher.class),
+                Clock.systemUTC());
+    }
+
+    @Override
+    public void deliver(ForgetTool event) {
+        disconnects(event.workspaceId()).forget(event);
+    }
+
+    @Override
+    public Object stateAfter(Events<ForgetTool> events) {
+        return requests.takenBy("mentor:" + events.first().workspaceId() + "/7");
+    }
+
+    /** Two messages without a known sender are deleted. */
+    @Nested
+    class Messages implements IdempotentListenerIntegrationTest<ToolDisconnects, ForgetMessage> {
+        private ForgetMessage event(String message) {
+            return new ForgetMessage(UUID.randomUUID(), subject, "T", "D7", message, Instant.EPOCH);
+        }
+
+        @Override
+        public Events<ForgetMessage> newEvents() {
+            subject++;
+            return new Events<>(event("1767225600.000001"), event("1767225600.000002"));
+        }
+
+        @Override
+        public void deliver(ForgetMessage event) {
+            disconnects(event.workspaceId()).forget(event);
+        }
+
+        @Override
+        public Object stateAfter(Events<ForgetMessage> events) {
+            return requests.takenBy("mentor:" + events.first().workspaceId() + "/7");
+        }
+    }
+
+    /** A workspace erases a channel, collects it again, and erases it again. */
+    @Nested
+    class Looks implements IdempotentListenerIntegrationTest<ToolDisconnects, ForgetLooks> {
+        private ForgetLooks event(String at) {
+            return new ForgetLooks(UUID.randomUUID(), subject, Instant.EPOCH, Instant.parse(at));
+        }
+
+        @Override
+        public Events<ForgetLooks> newEvents() {
+            subject++;
+            return new Events<>(event("2026-01-01T00:00:00Z"), event("2026-01-02T00:00:00Z"));
+        }
+
+        @Override
+        public void deliver(ForgetLooks event) {
+            disconnects(event.workspaceId()).forget(event);
+        }
+
+        @Override
+        public Object stateAfter(Events<ForgetLooks> events) {
+            return requests.takenBy("mentor:" + events.first().workspaceId() + "/7");
+        }
+    }
+}

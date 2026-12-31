@@ -2,13 +2,14 @@ import { expect, within } from "storybook/test";
 import preview from "#.storybook/preview";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { ThreadFacts } from "./ThreadFacts";
-import { threadPeople, threadWork } from "./work-example";
+import { threadPage } from "./work-example";
 
-const { discussion } = threadWork;
+const { messages } = threadPage.thread;
+const thread = { messages, incomplete: false, hasEarlier: false };
 const channel = { name: "#route-planning", visibility: "public" } as const;
 const meta = preview.meta({
 	component: ThreadFacts,
-	args: { discussion, actors: threadPeople, channel },
+	args: { thread, channel },
 	render: (args) => (
 		<div className="max-w-64">
 			<ThreadFacts {...args} />
@@ -29,7 +30,7 @@ export const Default = meta.story({
 
 /** Part of a thread proves no reply count, no last reply, and no full list of people. */
 export const PartialThread = meta.story({
-	args: { discussion: { ...discussion, partial: true, messages: discussion.messages.slice(1, 3) } },
+	args: { thread: { ...thread, incomplete: true, messages: messages.slice(1, 3) } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("route-planning")).toBeVisible();
 		await expect(canvas.queryByText("Replies")).toBeNull();
@@ -38,23 +39,19 @@ export const PartialThread = meta.story({
 	},
 });
 
+/** Messages without a name do not say how many people wrote them. */
 export const UnknownAccounts = meta.story({
 	globals: { viewport: { value: "reflow" }, theme: "dark" },
 	args: {
-		actors: [],
 		channel: {
 			name: "#a-channel-with-a-long-name-for-winter-route-planning",
 			visibility: "private",
 		},
-		discussion: {
-			...discussion,
-			messages: discussion.messages.map((message) => ({ ...message, authorName: undefined })),
-		},
+		thread: { ...thread, messages: messages.map((message) => ({ ...message, author: undefined })) },
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("3 unknown accounts")).toBeVisible();
+		await expect(canvas.getByText("Accounts without a name")).toBeVisible();
 		await expect(canvas.getByText("Unknown account")).toBeVisible();
-		await expect(canvas.queryByText(/U07/u)).toBeNull();
 		await expectNoPageOverflow();
 	},
 });
@@ -62,7 +59,7 @@ export const UnknownAccounts = meta.story({
 export const Nothing = meta.story({
 	args: {
 		channel: undefined,
-		discussion: { ...discussion, partial: true, messages: discussion.messages.slice(1, 2) },
+		thread: { ...thread, incomplete: true, messages: messages.slice(1, 2) },
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByLabelText("Thread details")).toBeNull();

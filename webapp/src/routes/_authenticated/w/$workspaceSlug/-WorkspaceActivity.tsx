@@ -1,49 +1,37 @@
-import { useQuery } from "@tanstack/react-query";
 import { getRouteApi } from "@tanstack/react-router";
+import { useState } from "react";
 
-import {
-	getActivityBySourceOptions,
-	getSourceActivitySummaryOptions,
-} from "@/api/@tanstack/react-query.gen";
 import {
 	periodFromSearch,
 	periodLabel,
-	periodQuery,
 	periodUtcDays,
 	previousPeriodLabel,
 } from "@/areas/work/activity/activity-period";
 import { workStack } from "@/areas/work/activity/activity-search";
-import { sourcesOfTools } from "@/areas/work/activity/activity-source";
 import { chartLevelId } from "@/areas/work/chart-level";
 import {
+	allCharts,
 	countedTypes,
 	requestTypesOf,
-	useCodeReviews,
-	useMergeTimes,
-	useOpenWorkCounts,
+	useMergedRequests,
+	usePeriodCounts,
 	useYears,
 } from "@/areas/work/hooks/use-overview-counts";
+import { openWorkOfTypes } from "@/areas/work/overview/open-work";
 import type { OverviewBlock } from "@/areas/work/overview/overview-order";
-import {
-	countsOfSources,
-	groupsOfSources,
-	overviewFromReads,
-	sourcesOf,
-} from "@/areas/work/overview/overview-reads";
+import { overviewFromReads } from "@/areas/work/overview/overview-reads";
 import { WorkCharts } from "@/areas/work/overview/WorkCharts";
 import { narrowsTool, queryOf } from "@/areas/work/work-pages";
 import { useDetailStack } from "@/components/patterns/details/drawer/use-detail-stack";
-import { useActiveWorkspaceSlug } from "@/hooks/use-active-workspace";
 import { useNow } from "@/hooks/use-now";
 import { listLevel } from "@/integrations/levels/level-kinds";
 import { WorkLevelLink } from "@/integrations/levels/WorkLevelLink";
-import { useArtworks, workType } from "@/integrations/registry";
 import { entryLabel, PAGE_LABELS } from "@/lib/navigation-labels";
 import { combineReadFailures } from "@/lib/panel-state";
-import { capitalise } from "@/lib/text";
 import { useWorkspaceTools } from "@/lib/workspace-tools";
 
 import { ToolWork, toolPageOf } from "./-ToolWork";
+import { useWorkConnections } from "./-use-work-connections";
 import { useWorkFrame, type WorkFrameOf } from "./-use-work-frame";
 import { WorkLevels } from "./-WorkLevels";
 import { WorkTablePart } from "./-WorkTablePart";
@@ -93,7 +81,7 @@ export function WorkspaceActivity() {
 function SharedWork({ workspaceSlug, frame }: { workspaceSlug: string; frame: WorkFrameOf }) {
 	const search = Route.useSearch();
 	return frame({
-		// The charts count all work of everyone, not that of a chosen person, repository or project.
+		// The charts count all work of everyone, not that of a chosen person or a part of a tool.
 		insights: queryOf(search).person === undefined && !narrowsTool(search) && (
 			<WorkspaceCharts workspaceSlug={workspaceSlug} />
 		),
@@ -107,59 +95,28 @@ function WorkspaceCharts({ workspaceSlug }: { workspaceSlug: string }) {
 
 function useWorkspaceCharts(workspaceSlug: string) {
 	const search = Route.useSearch();
-	const { workspaces } = useActiveWorkspaceSlug();
-	const sources = sourcesOfTools(
-		workspaces.find((candidate) => candidate.workspaceSlug === workspaceSlug),
-		search.tool,
-	);
 	const period = periodFromSearch(search);
-	const path = { workspaceSlug };
-	const readsCode = sources.code.length > 0;
-	const code = useQuery({
-		...getActivityBySourceOptions({ path, query: periodQuery(period) }),
-		enabled: readsCode,
-		gcTime: 0,
-	});
-	const readsOther = sources.other.length > 0;
-	const other = useQuery({
-		...getSourceActivitySummaryOptions({ path, query: { ...periodQuery(period), own: false } }),
-		enabled: readsOther,
-		gcTime: 0,
-	});
 	const { tools } = useWorkspaceTools();
 	const types = countedTypes(tools, search.tool);
 	const requestTypes = requestTypesOf(types);
 	const today = new Date(useNow());
 	const days = periodUtcDays(period, today);
-	const openWork = useOpenWorkCounts(workspaceSlug, requestTypes);
-	const mergeTimes = useMergeTimes(workspaceSlug, requestTypes, days);
-	const reviews = useCodeReviews(workspaceSlug, requestTypes, days);
-	const years = useYears(workspaceSlug, types, { own: false, today });
-	// Each tool names its own counts, so the charts take the words from the tools.
-	const artwork = useArtworks(sources.providers);
+	const connections = useWorkConnections(workspaceSlug) ?? [];
+	const counts = usePeriodCounts(workspaceSlug, types, days, { own: false, connections });
+	const [open, onOpenChange] = useState(false);
+	const merged = useMergedRequests(workspaceSlug, open ? requestTypes : [], days);
+	const years = useYears(workspaceSlug, open ? types : [], { own: false, today });
 	return {
 		overview: overviewFromReads({
 			period: { label: periodLabel(period), previous: previousPeriodLabel(period) },
-			// A read that is off keeps its last answer, so a tool that left the workspace would stay on the page.
-			summary: readsOther ? countsOfSources(other.data, sources.other) : undefined,
-			activityLabel: (tool, kind) => {
-				const noun = artwork.get(tool)?.activity?.(kind)?.noun.many;
-				return noun === undefined ? undefined : capitalise(noun);
-			},
-			sources: readsCode ? sourcesOf(groupsOfSources(code.data ?? [], sources.code)) : undefined,
-			workType,
-			openWork: openWork.openWork,
-			flows: mergeTimes.flows,
-			reviewing: reviews.reviewing,
+			counts: counts.counts,
+			tools,
+			openWork: openWorkOfTypes(requestTypes, counts.counts),
+			flows: merged.flows,
+			reviewing: merged.reviewing,
 			years: years.years,
 		}),
-		failure: combineReadFailures([
-			readsCode ? code : undefined,
-			readsOther ? other : undefined,
-			...openWork.reads,
-			...mergeTimes.reads,
-			...reviews.reads,
-			...years.reads,
-		]),
+		charts: counts.counts && allCharts({ open, onOpenChange }, [...merged.reads, ...years.reads]),
+		failure: combineReadFailures([...counts.reads, ...merged.reads, ...years.reads]),
 	};
 }

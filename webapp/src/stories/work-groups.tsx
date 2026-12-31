@@ -60,6 +60,7 @@ export const groupOptions = [
 	{ key: "week", label: "Week", link: <a href="?by=week" /> },
 	{ key: "type", label: "Type", link: <a href="?by=type" /> },
 	{ key: "status", label: "Status", link: <a href="?by=status" /> },
+	{ key: "person", label: "Person", link: <a href="?by=person" /> },
 ] satisfies WorkTableProps["options"];
 
 export const typeGroups = groupsOfCounts({ groups: byType }, { by: "type", listLink });
@@ -91,6 +92,24 @@ export const statusGroups = groupsOfCounts(
 	},
 );
 export const weekGroups = groupsOfCounts({ groups: byWeek }, { by: "week", listLink });
+
+/** The reader first, then the others by their latest work. A person has no number. */
+export const personGroups = groupsOfCounts(
+	{
+		groups: [
+			{ key: "member.7", name: "Ada Lovelace", minutes: 240, reference: openPull, count: 2 },
+			{ key: "member.8", name: "Grace Hopper", minutes: 5, reference: apiPull, count: 9 },
+		].map(({ key, name, minutes, reference, count }): WorkCountGroup => ({
+			by: { person: key },
+			person: { key, name, account: reference },
+			query: `of=activity&person=${key}&type=github.pull_request`,
+			count,
+			at: minutesBefore(minutes),
+			latest: [latestOf(reference, minutes)],
+		})),
+	},
+	{ by: "person", listLink, personLink: (key) => <a href={`#person-${key}`} /> },
+);
 
 /** What waits for the reader and the table, as the route places them on a page of Work. */
 export const attentionExample = (

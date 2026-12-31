@@ -10,12 +10,10 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustodyQuery;
-import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
+import de.tum.cit.aet.hephaestus.ai.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoundModelSlot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewBudget;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewModelBindings;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewQueueSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRuntimeQuery;
@@ -58,12 +56,6 @@ class ReviewTimingFactsIntegrationTest extends BaseIntegrationTest {
 
     @MockitoBean
     ReviewModelBindings models;
-
-    @MockitoBean
-    ReviewBudget budget;
-
-    @MockitoBean
-    HistoryCustodyQuery custody;
 
     ReviewIntegrationData.Scenario scenario;
 

@@ -10,9 +10,6 @@ export default (async (kit) => {
 	const evidence: Read[] = [];
 	const missing: Read["receipt"]["omitted"][number][] = [];
 	for (const scope of scopes) {
-		if (scope !== "record" && parse(evidence[0]?.pages[0]?.text ?? "")?.state !== "MERGED") {
-			break;
-		}
 		let cursor: string | undefined;
 		const seen = new Set<string>();
 		for (;;) {

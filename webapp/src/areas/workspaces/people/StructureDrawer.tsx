@@ -10,6 +10,7 @@ import { StructureLevelHeader } from "@/integrations/levels/StructureLevelHeader
 import { StructureRow } from "@/integrations/levels/StructureRow";
 import { WorkLevelLink } from "@/integrations/levels/WorkLevelLink";
 import type { Structure } from "@/integrations/people/structure";
+import { structureView } from "@/integrations/people/structure-tree";
 import { MembersNotVisible } from "./membership-details";
 
 export function StructureContents({
@@ -19,7 +20,7 @@ export function StructureContents({
 	structure: Structure;
 	roster?: ReactNode;
 }) {
-	const definition = structure.tool.people?.structures.get(structure.kind);
+	const definition = structureView(structure);
 	const Held = definition?.holds?.icon;
 	if (
 		structure.membersVisible &&
@@ -114,7 +115,7 @@ export function StructureDrawer({
 		parents.unshift({ key, name, link: <WorkLevelLink level={structureLevel(key)} /> });
 		parent = structures.find((p) => p.children.some((child) => child.key === key));
 	}
-	const kind = structure.tool.people?.structures.get(structure.kind)?.name ?? structure.tool.name;
+	const kind = structureView(structure)?.name ?? structure.tool.name;
 	return (
 		<div className="contents" data-agent-hidden>
 			<StructureLevelHeader

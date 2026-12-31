@@ -13,14 +13,14 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class ResultAccountAbsorptionContributor implements AccountAbsorptionContributor {
     private final PracticesPrivacyRepository rows;
-    private final EvidenceFolderPersonDataCatalog copies;
+    private final CasePersonDataCatalog cases;
 
     @Override
     @Transactional
     public void absorb(long claimedAccountId, long unclaimedAccountId) {
         rows.reassignMembers(claimedAccountId, unclaimedAccountId);
         // Never transfer a private expectation to another account, even after a restore.
-        copies.eraseOwnedCases(unclaimedAccountId);
+        cases.eraseOwnedCases(unclaimedAccountId);
         rows.lockAccountResults(claimedAccountId, unclaimedAccountId);
         rows.reassignResults(claimedAccountId, unclaimedAccountId);
         rows.reassignProblems(claimedAccountId, unclaimedAccountId);
@@ -29,7 +29,7 @@ public class ResultAccountAbsorptionContributor implements AccountAbsorptionCont
 
     @Override
     public void finish(long claimedAccountId, long unclaimedAccountId) {
-        if (copies.hasOwnedCases(unclaimedAccountId))
+        if (cases.hasOwnedCases(unclaimedAccountId))
             throw new IllegalStateException("The unclaimed account still owns saved cases.");
         if (rows.hasAccountResults(unclaimedAccountId))
             throw new IllegalStateException("Product attribution was not fully absorbed.");

@@ -11,7 +11,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredDisconnects;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SourceItems;
-import de.tum.cit.aet.hephaestus.agentruns.contract.PersonalReviews;
+import de.tum.cit.aet.hephaestus.ai.contract.PersonalReviews;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
@@ -135,7 +135,7 @@ class WithdrawnToolIntegrationTest extends BaseIntegrationTest {
         long workspaceId = stored.getWorkspaceId();
         long id = Objects.requireNonNull(stored.getId());
 
-        assertThatThrownBy(() -> restored.disconnectAgain(workspaceId, id))
+        assertThatThrownBy(() -> restored.disconnectAgain(workspaceId, id, Instant.now()))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("owner of its DERIVED rows");
         assertThat(state(stored)).isEqualTo(ConnectionState.ACTIVE);
@@ -158,8 +158,10 @@ class WithdrawnToolIntegrationTest extends BaseIntegrationTest {
         assertThat(strategies.find(stored.getKind())).isEmpty();
         var outline = OutlineTestFixtures.connection(connections, workspace);
         long source = OutlineTestFixtures.document(mirrors, outline).getId();
+        // Within a workspace, a document ID names one document of all tools.
+        long withdrawn = source + 1;
         long ws = stored.getWorkspaceId();
-        var target = data.onOtherWork(scenario, DocumentEvents.DOCUMENT, source, id);
+        var target = data.onOtherWork(scenario, DocumentEvents.DOCUMENT, withdrawn, id);
         var peer = data.onOtherWork(scenario, DocumentEvents.DOCUMENT, source, outline.getId());
         var other = data.scenario();
         var elsewhere = data.onOtherWork(
@@ -167,7 +169,7 @@ class WithdrawnToolIntegrationTest extends BaseIntegrationTest {
                 DocumentEvents.DOCUMENT,
                 source,
                 OutlineTestFixtures.connection(connections, other.workspace()).getId());
-        var item = items.importRoot(new ItemRegistration(ws, DocumentEvents.DOCUMENT, source, null), id);
+        var item = items.importRoot(new ItemRegistration(ws, DocumentEvents.DOCUMENT, withdrawn, null), id);
         assertThat(item.itemId()).isEqualTo(target.item().getId());
         assertThat(item.sourceTool()).isEqualTo(stored.getKind().name());
         var removed = data.result(target, ResultOutcome.NOT_MET, Instant.now()).getId();
@@ -189,7 +191,7 @@ class WithdrawnToolIntegrationTest extends BaseIntegrationTest {
                         ws, List.of(new ItemIndexService.Source(DocumentEvents.DOCUMENT.value(), source))))
                 .isEmpty();
         assertThat(items.idsOfSources(
-                        ws, List.of(new ItemIndexService.Source(DocumentEvents.DOCUMENT.value(), source, id))))
+                        ws, List.of(new ItemIndexService.Source(DocumentEvents.DOCUMENT.value(), withdrawn, id))))
                 .containsOnlyKeys(item.itemId());
         assertThat(copies.find(List.of(), List.of(), List.of(source))).containsExactlyInAnyOrder(exported, part);
         documents.select(item);
@@ -210,13 +212,15 @@ class WithdrawnToolIntegrationTest extends BaseIntegrationTest {
         documents.attest(item, authors);
         assertThat(documents.read(item)).isPresent();
 
-        assertThat(restored.disconnectAgain(stored.getWorkspaceId(), id)).isTrue();
+        assertThat(restored.disconnectAgain(stored.getWorkspaceId(), id, Instant.now()))
+                .isTrue();
         assertThat(state(stored)).isEqualTo(ConnectionState.DISCONNECTED);
         documents.select(item);
         documents.attest(item, authors);
         assertThat(documents.read(item)).isEmpty();
         documents.deselect(item);
-        assertThat(restored.disconnectAgain(stored.getWorkspaceId(), id)).isFalse();
+        assertThat(restored.disconnectAgain(stored.getWorkspaceId(), id, Instant.now()))
+                .isFalse();
         assertThat(results.findByIdAndWorkspaceId(removed, ws)).isEmpty();
         assertThat(results.findByIdAndWorkspaceId(retained, ws)).isPresent();
         assertThat(results.findByIdAndWorkspaceId(isolated, other.workspace().getId()))

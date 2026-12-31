@@ -1,81 +1,44 @@
 import { expect, within } from "storybook/test";
 import preview from "#.storybook/preview";
-import type { FigJamSection } from "@/api/types.gen";
-import { exampleReference } from "@/stories/integrations/test-data";
+import type { FigJamNode, FigJamNoteNode } from "@/api/types.gen";
 import { expectNoPageOverflow } from "@/stories/reflow";
-import { hoursBefore } from "@/stories/story-clock";
-import { boardDetail } from "./work-example";
+import { boardPage } from "./work-example";
 import { WorkContent } from "./WorkContent";
 
-const submittedBy = exampleReference({
-	provider: "FIGMA",
-	kind: "person",
-	id: "32",
-	title: "Mina Park",
-	url: "https://design.example.org/people/mina",
-});
-const submittedAt = hoursBefore(4);
-const sections = [
-	{
-		title: "What readers noticed",
-		elements: [],
-		notes: [
-			"The bars got taller when I hid releases. Did we ship more fixes?",
-			"I lost my place when the chart redrew.",
-		],
-	},
-	{
-		title: "What to try next",
-		elements: [],
-		notes: [
-			"Keep the scale fixed for the dates I picked.",
-			"Show the count beside each series in the legend.",
-			"Try the filters with a keyboard.\nDoes focus stay on the same button?",
-		],
-	},
-];
+const { board } = boardPage;
 
-const plan = {
+const plan: FigJamNode = {
+	kind: "SECTION",
 	id: "s1",
-	title: "Test a change to the filters",
+	name: "Test a change to the filters",
 	bounds: { x: -200, y: 100, width: 860, height: 360 },
-	elements: [
-		{
-			id: "a",
-			kind: "text",
-			text: "When a series disappears",
-			bounds: { x: -160, y: 130, width: 420, height: 48 },
-		},
-		{
-			id: "b",
-			kind: "sticky",
-			authorName: "Eli West",
-			text: "Keep the scale fixed.",
-			color: "#FFE299",
-			bounds: { x: -160, y: 210, width: 210, height: 210 },
-		},
-		{
-			id: "c",
-			kind: "sticky",
-			authorName: "Lin Shah",
-			text: "Try the same filter with the keyboard.",
-			color: "#233642",
-			bounds: { x: 90, y: 210, width: 210, height: 210 },
-		},
-		{
-			id: "d",
-			kind: "shape",
-			text: "Check the legend",
-			bounds: { x: 380, y: 240, width: 240, height: 100 },
-		},
-	],
-	notes: [
-		"When a series disappears",
-		"Keep the scale fixed.",
-		"Try the same filter with the keyboard.",
-		"Check the legend",
-	],
-} satisfies FigJamSection;
+};
+const fixed: FigJamNoteNode = {
+	kind: "NOTE",
+	form: "sticky",
+	id: "b",
+	parentId: plan.id,
+	authorName: "Eli West",
+	text: "Keep the scale fixed.",
+	color: "#FFE299",
+	bounds: { x: -160, y: 210, width: 210, height: 210 },
+};
+const keyboard: FigJamNoteNode = {
+	...fixed,
+	id: "c",
+	authorName: "Lin Shah",
+	text: "Try the same filter with the keyboard.",
+	color: "#233642",
+	bounds: { x: 90, y: 210, width: 210, height: 210 },
+};
+const legend: FigJamNoteNode = {
+	kind: "NOTE",
+	form: "shape",
+	id: "d",
+	parentId: plan.id,
+	text: "Check the legend",
+	bounds: { x: 380, y: 240, width: 240, height: 100 },
+};
 
 const meta = preview.meta({
 	component: WorkContent,
@@ -84,12 +47,11 @@ const meta = preview.meta({
 			<WorkContent {...args} />
 		</div>
 	),
-	args: { level: 2, detail: { submittedBy, submittedAt, sections } },
+	args: { level: 2, board },
 });
 
 /** Each note stands where it is on the board, with its own words and its writer. */
-export const Complete = meta.story({
-	args: { detail: boardDetail },
+export const Default = meta.story({
 	play: async ({ canvas }) => {
 		const heard = within(canvas.getByRole("list", { name: "What riders told us" }));
 		await expect(heard.getAllByRole("listitem")).toHaveLength(6);
@@ -107,37 +69,22 @@ export const Complete = meta.story({
 		await expect(
 			canvas.getByText("Test with three riders on Thursday").closest('[data-kind="other"]'),
 		).not.toBeNull();
-		// No numbers and no legend stand for the notes.
-		await expect(canvas.queryByRole("img")).toBeNull();
-		await expect(canvas.queryByText("1")).toBeNull();
 		await expect(canvas.queryByText(/no position/u)).toBeNull();
 	},
 });
 
-/** A submission of words alone has no positions. Its notes stand in reading order. */
-export const Default = meta.story({
-	play: async ({ canvas }) => {
-		const notes = canvas.getByRole("list", { name: "What to try next" });
-		await expect(notes.closest("[data-agent-hidden]")).not.toBeNull();
-		await expect(within(notes).getAllByRole("listitem")).toHaveLength(3);
-		await expect(notes.querySelector("[data-paper]")).toBeNull();
-		await expect(notes).not.toHaveTextContent("I lost my place");
-		await expect(canvas.queryByText("Mina Park")).toBeNull();
-		await expect(canvas.queryByRole("time")).toBeNull();
-	},
-});
+export const Drawer = meta.story({ args: { level: 3 }, globals: { theme: "dark" } });
 
-export const Drawer = meta.story({
-	args: { level: 3, detail: boardDetail },
-	globals: { theme: "dark" },
-});
-
-export const Untitled = meta.story({
+/** What lies in no section follows the sections, without a name of its own. */
+export const OutsideSections = meta.story({
 	args: {
-		detail: {
-			sections: [
-				{ elements: [], notes: ["<strong>Release</strong>", "Try again", "Try again"] },
-				{ title: "Open questions", elements: [], notes: [] },
+		board: {
+			...board,
+			nodes: [
+				{ kind: "NOTE", form: "sticky", id: "l1", text: "<strong>Release</strong>" },
+				{ kind: "NOTE", form: "sticky", id: "l2", text: "Try again" },
+				{ kind: "NOTE", form: "sticky", id: "l3", text: "Try again" },
+				{ kind: "SECTION", id: "q", name: "Open questions" },
 			],
 		},
 	},
@@ -145,61 +92,98 @@ export const Untitled = meta.story({
 		await expect(canvas.getByText("<strong>Release</strong>")).toBeVisible();
 		await expect(canvas.getAllByText("Try again")).toHaveLength(2);
 		await expect(canvas.getByRole("list")).not.toHaveAccessibleName();
-		await expect(canvas.queryByRole("time")).toBeNull();
+		await expect(canvas.getByText("Open questions")).toAppearBefore(
+			canvas.getByText("<strong>Release</strong>"),
+		);
 	},
 });
 
-export const Empty = meta.story({
-	args: { detail: { submittedBy, submittedAt, sections: [] } },
+/** The plugin found no words. */
+export const NoWords = meta.story({
+	args: { board: { ...board, nodes: [] } },
 	play: async ({ canvas }) => {
-		await expect(canvas.queryByRole("heading")).toBeNull();
+		await expect(canvas.getByText("This submission has no words.")).toBeVisible();
 	},
 });
 
-export const Reflow = meta.story({
-	globals: { viewport: { value: "reflow" }, theme: "dark" },
+/** Connectors name what they connect. A section inside another one stays inside it. */
+export const ConnectorsAndNestedSections = meta.story({
 	args: {
-		detail: {
-			sections: [
+		board: {
+			...board,
+			nodes: [
+				plan,
+				fixed,
+				keyboard,
+				{ kind: "SECTION", id: "s2", parentId: plan.id, name: "After the release" },
+				{ ...legend, parentId: "s2" },
 				{
-					title: "Filter behavior on a phone in portrait mode",
-					elements: [],
-					notes: [
-						"Keep chart_axis_stays_fixed_when_the_release_series_is_hidden_and_restored in the test plan.",
-					],
+					kind: "CONNECTOR",
+					id: "k1",
+					parentId: plan.id,
+					text: "then",
+					from: { kind: "ELEMENT", elementId: fixed.id },
+					to: { kind: "ELEMENT", elementId: legend.id },
+				},
+				{
+					kind: "CONNECTOR",
+					id: "k2",
+					parentId: plan.id,
+					text: "",
+					from: { kind: "ELEMENT", elementId: keyboard.id },
+					to: { kind: "OUTSIDE" },
 				},
 			],
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText(/chart_axis_stays_fixed/u)).toBeVisible();
-		await expectNoPageOverflow();
+		const connectors = within(canvas.getByRole("list", { name: "Connectors" }));
+		await expect(
+			connectors.getByText("Keep the scale fixed. → Check the legend: then"),
+		).toBeVisible();
+		await expect(connectors.getByText(/→ an item that was not sent$/u)).toBeVisible();
+		await expect(canvas.getByText("After the release")).toBeVisible();
 	},
 });
 
-export const Board = meta.story({
-	args: { detail: { submittedBy, submittedAt, sections: [plan] } },
+/** A table keeps its rows and columns, and the notes that lie on its cells. */
+export const TableWithNotes = meta.story({
+	globals: { viewport: { value: "reflow" } },
+	args: {
+		board: {
+			...board,
+			nodes: [
+				plan,
+				{
+					kind: "TABLE",
+					id: "t",
+					parentId: plan.id,
+					rows: 2,
+					columns: 2,
+					headerRow: true,
+					headerColumn: false,
+					cells: [
+						{ id: "t1", row: 0, column: 0, text: "Stop" },
+						{ id: "t2", row: 0, column: 1, text: "Opens again" },
+						{ id: "t3", row: 1, column: 0, text: "Larch Pass" },
+					],
+				},
+				{ ...fixed, cellId: "t3", text: "Ask the operator." },
+			],
+		},
+	},
 	play: async ({ canvas }) => {
-		const entries = within(canvas.getByRole("list", { name: plan.title }));
-		await expect(entries.getAllByRole("listitem")).toHaveLength(4);
-		await expect(entries.getByText("Eli West")).toBeVisible();
-		const fixed = entries.getByText("Keep the scale fixed.").closest("li");
-		const keyboard = entries.getByText("Try the same filter with the keyboard.").closest("li");
-		await expect(fixed).toHaveStyle({ position: "absolute" });
-		// The two notes keep the gap that the board gives them.
-		await expect(keyboard?.getBoundingClientRect().left).toBeGreaterThan(
-			fixed?.getBoundingClientRect().right ?? Infinity,
+		await expect(canvas.getByRole("columnheader", { name: "Opens again" })).toBeVisible();
+		await expect(canvas.getByRole("cell", { name: /Larch Pass/u })).toContainElement(
+			canvas.getByText("Ask the operator."),
 		);
-		await expect(
-			entries.getByText("Check the legend").closest("li")?.getBoundingClientRect().left,
-		).toBeGreaterThan(keyboard?.getBoundingClientRect().right ?? Infinity);
-		await expect(entries.getByText("Check the legend")).toHaveAttribute("data-kind", "shape");
+		canvas.getByRole("cell", { name: "Not sent" });
+		await expectNoPageOverflow();
 	},
 });
 
 /** A phone keeps the layout. The section scrolls inside its frame, and the keyboard can reach it. */
 export const BoardPhone = meta.story({
-	args: { detail: boardDetail },
 	globals: { viewport: { value: "reflow" }, theme: "dark" },
 	play: async ({ canvas }) => {
 		const layout = canvas.getByRole("group", { name: "Layout of What riders told us" });
@@ -213,19 +197,16 @@ export const BoardPhone = meta.story({
 /** A long note makes its section larger. Its words stay inside its own paper. */
 export const LongNote = meta.story({
 	args: {
-		detail: {
-			sections: [
+		board: {
+			...board,
+			nodes: [
+				plan,
 				{
-					...plan,
-					elements: plan.elements.map((element) =>
-						element.id === "b"
-							? {
-									...element,
-									text: "Keep the scale fixed for the dates that the reader picked. When a series is hidden, leave every tick mark where it is, and say in the legend which series is hidden. A reader who compares two weeks must see the same axis in both, or a quiet week looks as busy as the release week.",
-								}
-							: element,
-					),
+					...fixed,
+					text: "Keep the scale fixed for the dates that the reader picked. When a series is hidden, leave every tick mark where it is, and say in the legend which series is hidden. A reader who compares two weeks must see the same axis in both, or a quiet week looks as busy as the release week.",
 				},
+				keyboard,
+				legend,
 			],
 		},
 	},
@@ -239,32 +220,30 @@ export const LongNote = meta.story({
 });
 
 /** Notes without a usable position follow the board, and the page says so. */
-export const PartialSubmission = meta.story({
+export const PartialPositions = meta.story({
 	args: {
-		detail: {
-			sections: [
+		board: {
+			...board,
+			nodes: [
+				plan,
+				fixed,
+				keyboard,
+				legend,
 				{
-					...plan,
-					notes: [...plan.notes, "Ask two more readers."],
-					elements: [
-						...plan.elements,
-						{
-							id: "e",
-							kind: "sticky",
-							text: "Try another browser.",
-							color: "red",
-							bounds: { x: 0, y: 0, width: 0, height: 10 },
-						},
-					],
+					...fixed,
+					id: "e",
+					text: "Try another browser.",
+					color: "red",
+					bounds: { x: 0, y: 0, width: 0, height: 10 },
 				},
 			],
 		},
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("The board gave no position for these notes.")).toBeVisible();
-		const loose = canvas.getByText("Try another browser.").closest("li");
-		await expect(loose).not.toHaveStyle({ position: "absolute" });
-		await expect(canvas.getByText("Ask two more readers.")).toBeVisible();
+		await expect(canvas.getByText("Try another browser.").closest("li")).not.toHaveStyle({
+			position: "absolute",
+		});
 		await expect(canvas.getByText("Keep the scale fixed.").closest("li")).toHaveStyle({
 			position: "absolute",
 		});
@@ -273,11 +252,7 @@ export const PartialSubmission = meta.story({
 
 /** One box without its section says nothing about where the note is. */
 export const OnePositionedNote = meta.story({
-	args: {
-		detail: {
-			sections: [{ notes: [], elements: plan.elements.slice(1, 2) }],
-		},
-	},
+	args: { board: { ...board, nodes: [{ ...fixed, parentId: undefined }] } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Keep the scale fixed.").closest("li")).not.toHaveStyle({
 			position: "absolute",

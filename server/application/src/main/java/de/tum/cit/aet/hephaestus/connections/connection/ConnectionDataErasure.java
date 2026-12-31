@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.integrations.DisconnectEffects.Erased;
 import de.tum.cit.aet.hephaestus.connections.integrations.DisconnectEffects.Kept;
 import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
+import java.time.Instant;
 import java.util.Set;
 import org.springframework.modulith.NamedInterface;
 
@@ -48,4 +49,10 @@ public interface ConnectionDataErasure {
     /** Erases a batch under the exclusive context fence. Return {@link ErasureProgress#MORE} only after reducing the
      * number of rows left. Throw on failure so the transaction rolls back. */
     ErasureProgress erase(WorkspaceConnectionRef ref);
+
+    /**
+     * Repeats what {@link #erase} asked of a store outside this database, up to the time of that erasure. A restore can
+     * bring back an older copy of such a store although the rows here are erased. An owner without one keeps this default.
+     */
+    default void repeatOutside(WorkspaceConnectionRef ref, Instant erasedAt) {}
 }

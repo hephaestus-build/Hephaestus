@@ -58,7 +58,7 @@ public class EmergencyStopAdminController {
     @Operation(
             summary = "Stop reviews, model calls and sends in every workspace",
             description = "Running reviews end and keep the results that they have. Hephaestus never starts them again"
-                    + " by itself.",
+                    + " by itself. Silent mode goes on too.",
             operationId = "adminTurnOnEmergencyStop")
     @EarlierPasskeyCheckSuffices(reason = "the emergency stop protects people and must not wait")
     @RecentSignInExempt(reason = "a sign-in prompt would delay the emergency stop; the release asks for one")
@@ -70,7 +70,9 @@ public class EmergencyStopAdminController {
     @DeleteMapping
     @Operation(
             summary = "Release the emergency stop",
-            description = "Reviews that wait can start. Nothing that the stop ended or held back comes back.",
+            description =
+                    "Reviews that wait can start. Nothing that the stop ended or held back comes back. Silent mode"
+                            + " stays on.",
             operationId = "adminReleaseEmergencyStop")
     @ApiResponse(responseCode = "200", description = "The emergency stop is off")
     @ApiResponse(

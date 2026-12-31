@@ -320,6 +320,44 @@ await test("what rests on a message that ended by its age still goes when the me
 		assert.deepEqual(words(), ["Words of ts-9"], body.kind);
 	}
 });
+await test("a deletion that a restore undid is done again, up to its time", () => {
+	const at = "2026-01-02T00:00:00Z";
+	const cause = { source: "event", id: "e", at } as const;
+	const left = (body: Extract<Envelope["body"], { kind: "deleted" }>) => {
+		const journal = new Journal(store(), "mentor:17/7", standing);
+		const said = (nativeId: string, sender: string, time: string, uses?: number[]) => {
+			journal.post(
+				{
+					conversation: "main",
+					surface: { kind: "app" },
+					revision: "1",
+					attachments: [],
+					nativeId,
+					sender,
+					at: time,
+					text: nativeId,
+				},
+				uses,
+			);
+			return journal.position;
+		};
+		const question = said("one", "7", "2026-01-01T00:00:00Z");
+		said("answer", "hephaestus", "2026-01-01T00:00:01.5Z", [question]);
+		said("two", "7", "2026-01-01T00:00:02Z");
+		said("later", "7", "2026-01-03T00:00:00Z");
+		journal.apply({ at, cause, body }, "again");
+		journal.apply({ at, cause, body }, "again");
+		return journal.messages("main").flatMap(({ text }) => (text === "" ? [] : [text]));
+	};
+	assert.deepEqual(left({ kind: "deleted", conversation: "main", message: "one" }), [
+		"two",
+		"later",
+	]);
+	assert.deepEqual(left({ kind: "deleted", conversation: "main" }), ["later"]);
+	// Only the person's own words were theirs to delete.
+	assert.equal(left({ kind: "deleted", conversation: "main", message: "answer" }).length, 4);
+	assert.equal(left({ kind: "deleted", conversation: "other" }).length, 4);
+});
 await test("each failure in a row waits longer, and a decision ends it", () => {
 	const journal = new Journal(store(), "work:pr1", { ...standing, readers: item, members: [] });
 	wake(journal);

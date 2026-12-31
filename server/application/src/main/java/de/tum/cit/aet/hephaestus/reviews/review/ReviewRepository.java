@@ -230,15 +230,19 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
         """)
     List<TrialReviews.TrialState> findTrialStates(long workspaceId, Collection<Long> practiceIds);
 
-    @Modifying
     @Query(value = """
-        DELETE FROM review WHERE workspace_id = :workspaceId AND origin = 'TRIAL' AND id IN (
-            SELECT r.id FROM review r
-            JOIN review_practice p ON p.workspace_id=r.workspace_id AND p.review_id=r.id
-            WHERE r.workspace_id=:workspaceId AND r.origin='TRIAL' AND p.practice_id=:practiceId
-            ORDER BY r.id FOR UPDATE OF r)
+        SELECT r.id FROM review r
+        JOIN review_practice p ON p.workspace_id=r.workspace_id AND p.review_id=r.id
+        WHERE r.workspace_id=:workspaceId AND r.origin='TRIAL' AND p.practice_id=:practiceId
+        ORDER BY r.id FOR UPDATE OF r
         """, nativeQuery = true)
-    void deleteTrialsOf(long workspaceId, long practiceId);
+    List<UUID> lockTrialsOf(long workspaceId, long practiceId);
+
+    @Modifying
+    @Query(
+            value = "DELETE FROM review WHERE workspace_id = :workspaceId AND origin = 'TRIAL' AND id IN (:trials)",
+            nativeQuery = true)
+    void deleteTrials(long workspaceId, Collection<UUID> trials);
 
     /**
      * The reviews of this kind of item that completed since {@code since} and whose cost shows what a review costs. A

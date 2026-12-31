@@ -71,8 +71,8 @@ import { useReviewTabCounts } from "@/areas/reviews/hooks/use-review-tab-counts"
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { DEFAULT_REVIEW_SECTION } from "@/components/practice-vocabulary/practice-setup-address";
 import { useUpdateWorkspaceFeatures } from "@/hooks/use-update-workspace-features";
+import { refText } from "@/integrations/items/ladder";
 import { RefGroup } from "@/integrations/items/RefGroup";
-import { refText } from "@/integrations/items/sentence";
 import { accountName } from "@/lib/account-name";
 import { ITEM_KIND } from "@/lib/item-kinds";
 import { isVisibleReference } from "@/lib/item-reference";

@@ -1,5 +1,5 @@
 import { cn } from "cn";
-import type { VisibleReference, WorkDiscussion } from "@/api/types.gen";
+import type { SlackThread } from "@/api/types.gen";
 import type { ItemParts } from "@/integrations/define-integration";
 import { ProviderLink } from "@/integrations/items/ProviderLink";
 import { messageState } from "@/integrations/slack/components/states";
@@ -9,14 +9,16 @@ import { isAvailableReference } from "@/lib/item-reference";
 import { firstNonBlank } from "@/lib/text";
 import type { ChannelInfo } from "./Channel";
 import { ChannelName } from "./ChannelName";
-import { replyCount } from "./Message";
+import { openingOf } from "./thread-facts";
 import { ThreadFacts } from "./ThreadFacts";
+import { ThreadMessages } from "./ThreadMessages";
+import { WholeThread } from "./WholeThread";
 import layout from "@/integrations/items/item-page.module.css";
 import s from "@/integrations/slack/foundations/Colors.module.css";
 
 export interface ThreadPageProps extends ItemParts {
-	thread: WorkDiscussion;
-	actors?: readonly VisibleReference[];
+	thread: SlackThread;
+	itemId: string;
 	channel?: ChannelInfo;
 }
 
@@ -26,17 +28,13 @@ export function ThreadPage({
 	level,
 	review,
 	links,
-	history,
-	discussion,
 	open,
 	thread,
-	actors,
+	itemId,
 	channel,
 }: ThreadPageProps) {
 	const Heading = level === 2 ? "h1" : "h2";
-	const replies = thread.messages.filter((message) => message.reply).length;
-	const first = thread.messages.find((message) => !message.reply && message.ts === thread.threadTs);
-	const title = firstNonBlank(reference.title, first?.text.split("\n", 1)[0]);
+	const title = firstNonBlank(reference.title, openingOf(thread)?.text.split("\n", 1)[0]);
 	const place = isAvailableReference(reference.place) ? reference.place : undefined;
 	return (
 		<article className={cn(layout.page, "grid min-w-0 gap-6")}>
@@ -51,7 +49,6 @@ export function ThreadPage({
 							<ChannelName channel={channel} register="compact" />
 						</ProviderLink>
 					)}
-					{!thread.partial && <span>{replyCount(replies)}</span>}
 					{open}
 				</div>
 				<Heading
@@ -63,17 +60,20 @@ export function ThreadPage({
 					{title ?? messageState.thread.label}
 				</Heading>
 			</header>
-			<div className={layout.columns}>
-				<div className={layout.review}>{review}</div>
-				<div className={cn(layout.content, "grid min-w-0 gap-6")}>
-					{discussion}
-					{history}
-				</div>
-				<aside aria-label="Thread details" className="grid min-w-0 gap-6">
-					<ThreadFacts discussion={thread} actors={actors} channel={channel} />
-					{links}
-				</aside>
-			</div>
+			<WholeThread thread={thread} itemId={itemId}>
+				{(shown, earlier) => (
+					<div className={layout.columns}>
+						<div className={layout.review}>{review}</div>
+						<div className={cn(layout.content, "min-w-0")}>
+							<ThreadMessages thread={shown} earlier={earlier} />
+						</div>
+						<aside aria-label="Thread details" className="grid min-w-0 gap-6">
+							<ThreadFacts thread={shown} channel={channel} />
+							{links}
+						</aside>
+					</div>
+				)}
+			</WholeThread>
 		</article>
 	);
 }

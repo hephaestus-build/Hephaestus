@@ -196,6 +196,9 @@ class PracticeReviewCoverageServiceTest extends BaseUnitTest {
 
     @Test
     void shouldCountAChoiceForAnyConnectionThatReadsTheRepository() {
+        when(scope.modes(1L))
+                .thenReturn(
+                        Optional.of(new ReviewSettingsRepository.Modes(ReviewScopeMode.SELECTED, ReviewScopeMode.ALL)));
         when(indexed.itemsByMonitor(1)).thenReturn(Map.of(8L, 2L, 9L, 2L));
         when(targets.findByWorkspaceId(1L))
                 .thenReturn(List.of(

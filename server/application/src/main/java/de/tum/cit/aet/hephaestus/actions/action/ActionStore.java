@@ -225,6 +225,11 @@ class ActionStore {
     }
 
     @Transactional(readOnly = true)
+    public boolean existsDoneInLane(long workspaceId, String laneKey, String keyPart) {
+        return actions.existsDoneInLane(workspaceId, laneKey, keyPart);
+    }
+
+    @Transactional(readOnly = true)
     public Optional<Long> leaseEpoch(long workspaceId, UUID id) {
         return actions.leaseEpoch(workspaceId, id);
     }
@@ -404,11 +409,6 @@ class ActionStore {
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean writeStarted(long workspaceId, UUID id, long epoch) {
         return actions.writeStarted(workspaceId, id, epoch);
-    }
-
-    @Transactional(propagation = Propagation.MANDATORY)
-    public Optional<LaneAction> newestInLane(long workspaceId, String laneKey) {
-        return actions.newestInLane(workspaceId, laneKey).map(this::lane);
     }
 
     Optional<LaneAction> newestWithKeyPrefix(long workspaceId, String prefix) {

@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -17,8 +18,6 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository.FeatureAccess;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository.Visibility;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.collaborator.RepositoryCollaborator.Permission;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.collaborator.RepositoryCollaboratorRepository;
 import de.tum.cit.aet.hephaestus.work.spi.PublicRepositoryVisibility;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitors;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess.Feature;
@@ -74,7 +73,8 @@ class RepositoryReadAccessAdapterTest extends BaseUnitTest {
     @BeforeEach
     void setUp() {
         PublicRepositoryVisibility visibility = mock(PublicRepositoryVisibility.class);
-        when(visibility.maxAgeSeconds()).thenReturn((double) Duration.ofDays(2).toSeconds());
+        lenient().when(visibility.maxAgeSeconds()).thenReturn((double)
+                Duration.ofDays(2).toSeconds());
         access = new RepositoryReadAccessAdapter(
                 new RepositoryMonitors(List.of(new SharedToolRepositories(mock(), repositories, mock()))),
                 List.of(confirmations),
@@ -212,19 +212,6 @@ class RepositoryReadAccessAdapterTest extends BaseUnitTest {
         when(identities.activeLinksForAccounts(Set.of(1L))).thenReturn(Map.of());
 
         assertThat(access.confirmedFor(WORKSPACE, 1L)).isEmpty();
-    }
-
-    /** A role that the sync could not read proves neither that the account reads the repository nor that it does not. */
-    @Test
-    void shouldKnowNothingWhenTheListingNamesTheAccountWithAnUnknownRole() {
-        RepositoryCollaboratorRepository collaborators = mock();
-        when(collaborators.findReadByAll(any(), eq(7L), any(), any(), anyLong()))
-                .thenAnswer(call ->
-                        call.<Set<Permission>>getArgument(3).contains(Permission.UNKNOWN) ? List.of(5L) : List.of());
-        var tool = new SharedToolRepositoryAccess(mock(), mock(), collaborators, mock(), mock());
-
-        assertThat(tool.readByEveryCollaborator(List.of(5L), 7L, IdentityProviderType.GITHUB, Set.of(101L)))
-                .isEmpty();
     }
 
     /**

@@ -10,7 +10,7 @@ import com.tngtech.archunit.core.domain.JavaCodeUnitAccess;
 import com.tngtech.archunit.core.domain.JavaMethodReference;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.lang.ArchRule;
-import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelResolver;
+import de.tum.cit.aet.hephaestus.ai.catalog.LlmModelResolver;
 import java.util.function.Function;
 import okhttp3.OkHttpClient;
 import org.jspecify.annotations.Nullable;
@@ -25,7 +25,7 @@ import reactor.netty.http.client.HttpClient;
  * for its metadata lookups ({@code LlmConnectionProbeService}), which call no model.
  */
 class ModelCallBoundaryArchTest extends HephaestusArchitectureTest {
-    private static final String PROXY = "de.tum.cit.aet.hephaestus.aimodels.proxy..";
+    private static final String PROXY = "de.tum.cit.aet.hephaestus.ai.proxy..";
 
     /** A call and a method reference both count: either hands the key to the caller. */
     static final ArchRule ONLY_THE_PROXY_READS_A_MODEL_KEY = noClasses()

@@ -42,10 +42,10 @@ class RuntimeRoleBoundaryTest extends HephaestusArchitectureTest {
             Map.entry("de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventReceiver", RuntimeRole.SERVER_PROPERTY),
             Map.entry("de.tum.cit.aet.hephaestus.connections.inbox.InboxArrivals", RuntimeRole.SERVER_PROPERTY),
             Map.entry(
-                    "de.tum.cit.aet.hephaestus.mentor.integrations.slack.webhook.SlackMessageAdmission",
+                    "de.tum.cit.aet.hephaestus.mentoring.integrations.slack.webhook.SlackMessageAdmission",
                     RuntimeRole.SERVER_PROPERTY),
             Map.entry(
-                    "de.tum.cit.aet.hephaestus.mentor.integrations.slack.interactivity.SlackInteractivityHandler",
+                    "de.tum.cit.aet.hephaestus.mentoring.integrations.slack.interactivity.SlackInteractivityHandler",
                     RuntimeRole.SERVER_PROPERTY),
             Map.entry("de.tum.cit.aet.hephaestus.platform.runtime.ServerSchedulingConfig", RuntimeRole.SERVER_PROPERTY),
             Map.entry("de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventConsumer", RuntimeRole.SERVER_PROPERTY),
@@ -54,21 +54,17 @@ class RuntimeRoleBoundaryTest extends HephaestusArchitectureTest {
             // Admin surfaces and the services behind them are server-only: a context without the server role does
             // not load accounts.auth, so an admin controller mapped there is a route with no authentication layer under
             // it.
+            Map.entry("de.tum.cit.aet.hephaestus.ai.catalog.LlmConnectionAdminController", RuntimeRole.SERVER_PROPERTY),
+            Map.entry("de.tum.cit.aet.hephaestus.ai.catalog.LlmConnectionService", RuntimeRole.SERVER_PROPERTY),
+            Map.entry("de.tum.cit.aet.hephaestus.ai.catalog.LlmModelAdminController", RuntimeRole.SERVER_PROPERTY),
+            Map.entry("de.tum.cit.aet.hephaestus.ai.catalog.LlmModelService", RuntimeRole.SERVER_PROPERTY),
             Map.entry(
-                    "de.tum.cit.aet.hephaestus.aimodels.catalog.LlmConnectionAdminController",
-                    RuntimeRole.SERVER_PROPERTY),
-            Map.entry("de.tum.cit.aet.hephaestus.aimodels.catalog.LlmConnectionService", RuntimeRole.SERVER_PROPERTY),
-            Map.entry(
-                    "de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelAdminController", RuntimeRole.SERVER_PROPERTY),
-            Map.entry("de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelService", RuntimeRole.SERVER_PROPERTY),
-            Map.entry(
-                    "de.tum.cit.aet.hephaestus.aimodels.catalog.InstanceLlmSettingsController",
-                    RuntimeRole.SERVER_PROPERTY),
+                    "de.tum.cit.aet.hephaestus.ai.catalog.InstanceLlmSettingsController", RuntimeRole.SERVER_PROPERTY),
             // NOT listed: InstanceLlmSettingsService. It is deliberately ungated — the workspace-scoped
             // read of the instance policy goes through it too, and the gate belongs on the admin surface.
-            Map.entry("de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageAdminController", RuntimeRole.SERVER_PROPERTY),
+            Map.entry("de.tum.cit.aet.hephaestus.ai.usage.LlmUsageAdminController", RuntimeRole.SERVER_PROPERTY),
             // This fetcher is the only egress the display-currency feature has.
-            Map.entry("de.tum.cit.aet.hephaestus.aimodels.usage.fx.FxRateFetchScheduler", RuntimeRole.SERVER_PROPERTY),
+            Map.entry("de.tum.cit.aet.hephaestus.ai.usage.fx.FxRateFetchScheduler", RuntimeRole.SERVER_PROPERTY),
             // Email leaves the instance from the server role only: the adapter, the listeners that feed the outbox,
             // the redelivery sweep and the admin verification surface all boot with it.
             Map.entry("de.tum.cit.aet.hephaestus.actions.notification.email.EmailAdapter", RuntimeRole.SERVER_PROPERTY),
@@ -127,7 +123,6 @@ class RuntimeRoleBoundaryTest extends HephaestusArchitectureTest {
             // registers its gauges — permanent zeros in agent.run.* / conversation.in_flight.* from pods that
             // never sample. Gate the bean, not just the tick.
             Map.entry("de.tum.cit.aet.hephaestus.platform.persistence.WalArchiveMonitor", RuntimeRole.SERVER_PROPERTY),
-            Map.entry("de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRetentionService", RuntimeRole.SERVER_PROPERTY),
             Map.entry(
                     "de.tum.cit.aet.hephaestus.work.integrations.github.lifecycle.GitHubInstallationLifecycle",
                     RuntimeRole.SERVER_PROPERTY),
@@ -142,13 +137,13 @@ class RuntimeRoleBoundaryTest extends HephaestusArchitectureTest {
                     "de.tum.cit.aet.hephaestus.connections.integrations.github.installation.GitHubPendingInstallationJob",
                     RuntimeRole.SERVER_PROPERTY),
             Map.entry(
-                    "de.tum.cit.aet.hephaestus.mentor.integrations.slack.retention.SlackDataEraser",
+                    "de.tum.cit.aet.hephaestus.mentoring.integrations.slack.retention.SlackDataEraser",
                     RuntimeRole.SERVER_PROPERTY),
             Map.entry(
-                    "de.tum.cit.aet.hephaestus.mentor.integrations.slack.retention.SlackRetentionPurger",
+                    "de.tum.cit.aet.hephaestus.mentoring.integrations.slack.retention.SlackRetentionPurger",
                     RuntimeRole.SERVER_PROPERTY),
             Map.entry(
-                    "de.tum.cit.aet.hephaestus.mentor.integrations.slack.retention.SlackPurgeContributor",
+                    "de.tum.cit.aet.hephaestus.mentoring.integrations.slack.retention.SlackPurgeContributor",
                     RuntimeRole.SERVER_PROPERTY),
             Map.entry(
                     "de.tum.cit.aet.hephaestus.work.integrations.github.installation.GitHubInstallationTargetEventHandler",
@@ -190,7 +185,7 @@ class RuntimeRoleBoundaryTest extends HephaestusArchitectureTest {
                     "de.tum.cit.aet.hephaestus.accounts.auditlog.internal.web.AdminConfigAuditController",
                     RuntimeRole.SERVER_PROPERTY),
             Map.entry(
-                    "de.tum.cit.aet.hephaestus.mentor.integrations.slack.sync.status.SlackIntegrationSyncRunner",
+                    "de.tum.cit.aet.hephaestus.mentoring.integrations.slack.sync.status.SlackIntegrationSyncRunner",
                     RuntimeRole.SERVER_PROPERTY),
             // WorkspaceContextFilter lives outside accounts.auth, so allAuthStereotypeBeansAreServerGated()
             // doesn't cover it — pin it here. (The accounts.auth beans are covered by that structural test.)
@@ -228,13 +223,10 @@ class RuntimeRoleBoundaryTest extends HephaestusArchitectureTest {
                     "de.tum.cit.aet.hephaestus.connections.integrations.slack.connection.SlackOAuthClient",
                     RuntimeRole.SERVER_PROPERTY),
             Map.entry(
-                    "de.tum.cit.aet.hephaestus.mentor.integrations.slack.channel.SlackChannelAdminController",
+                    "de.tum.cit.aet.hephaestus.mentoring.integrations.slack.channel.ConnectionChannelController",
                     RuntimeRole.SERVER_PROPERTY),
             Map.entry(
-                    "de.tum.cit.aet.hephaestus.mentor.integrations.slack.channel.ConnectionChannelController",
-                    RuntimeRole.SERVER_PROPERTY),
-            Map.entry(
-                    "de.tum.cit.aet.hephaestus.mentor.integrations.slack.channel.ConnectionReadersNoticeController",
+                    "de.tum.cit.aet.hephaestus.mentoring.integrations.slack.channel.ConnectionReadersNoticeController",
                     RuntimeRole.SERVER_PROPERTY),
             // Outline admin/connect surface — server-only, mirroring the Slack entries above.
             Map.entry(
@@ -252,10 +244,8 @@ class RuntimeRoleBoundaryTest extends HephaestusArchitectureTest {
      * offered to every member of an active workspace, and whether it can answer is the workspace's
      * conversation model binding in the DB, not a capability flag.
      */
-    private static final List<String> UNCONDITIONAL_CONVERSATION_BEANS = List.of(
-            "de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationAdmission",
-            "de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnCompletion",
-            "de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnService");
+    private static final List<String> UNCONDITIONAL_CONVERSATION_BEANS =
+            List.of("de.tum.cit.aet.hephaestus.mentoring.conversation.turn.ConversationAdmission");
 
     @Test
     void shouldNameOnlyExistingClassesInUnconditionalConversationBeans() {

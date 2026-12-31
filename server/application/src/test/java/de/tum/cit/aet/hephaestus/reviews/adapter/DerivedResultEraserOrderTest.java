@@ -20,7 +20,6 @@ import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewTermination;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackErasure;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultErasureCause;
-import de.tum.cit.aet.hephaestus.reviews.step.PrivateFeedbackCalls;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.time.Instant;
@@ -43,15 +42,14 @@ class DerivedResultEraserOrderTest {
 
     private final PracticesPrivacyRepository rows = mock(PracticesPrivacyRepository.class);
     private final FeedbackErasure erasure = mock(FeedbackErasure.class);
-    private final PrivateFeedbackCalls calls = mock(PrivateFeedbackCalls.class);
     private final ResultRepository results = mock(ResultRepository.class);
     private final ConversationContextLocks context = mock(ConversationContextLocks.class);
     private final ReviewTermination termination = mock(ReviewTermination.class);
-    private final ReviewCopyCleanup copies = mock(ReviewCopyCleanup.class);
+    private final EndedVersionRepository reviews = mock(EndedVersionRepository.class);
     private final ItemIndexService items = mock(ItemIndexService.class);
     private final List<Object> events = new ArrayList<>();
     private final DerivedResultEraser eraser = new DerivedResultEraser(
-            rows, Optional.empty(), calls, termination, copies, erasure, results, context, items, events::add);
+            rows, Optional.empty(), termination, reviews, erasure, results, context, items, events::add);
 
     @Test
     void shouldNeverExpandAnEmptyImportToAllSavedTrialsOrReviews() {
@@ -84,10 +82,9 @@ class DerivedResultEraserOrderTest {
 
         assertThat(eraser.erase(WORKSPACE, ids, ResultErasureCause.WITHDRAWAL)).isEqualTo(5);
 
-        var order = inOrder(context, results, calls, erasure, rows);
+        var order = inOrder(context, results, erasure, rows);
         order.verify(context).requireExcluded(WORKSPACE);
         order.verify(results).lockInIdOrder(WORKSPACE, selected);
-        order.verify(calls).clearEarlierResults(WORKSPACE, ids);
         order.verify(erasure).eraseBasedOn(WORKSPACE, ids, ResultErasureCause.WITHDRAWAL);
         order.verify(results).keepReplaced(WORKSPACE, selected);
         order.verify(rows).deleteResults(WORKSPACE, selected);
@@ -104,12 +101,12 @@ class DerivedResultEraserOrderTest {
 
         eraser.erase(WORKSPACE, work);
 
-        var order = inOrder(context, rows, termination, copies);
+        var order = inOrder(context, rows, termination, reviews);
         order.verify(context).requireExcluded(WORKSPACE);
         order.verify(rows).lockReviews(WORKSPACE, "docs.%", true, new Long[0], null, null);
         order.verify(termination).cancel(WORKSPACE, open.getId());
         order.verify(rows).resultIds(WORKSPACE, "docs.%", true, new Long[0], null);
-        order.verify(copies).clear(WORKSPACE, List.of(open.getId(), ended.getId()));
+        order.verify(reviews).clearTrialReports(WORKSPACE, new UUID[] {open.getId(), ended.getId()});
         verifyNoMoreInteractions(termination, items);
     }
 

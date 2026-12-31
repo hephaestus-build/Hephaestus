@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.workspaces.context;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.mentor.integrations.slack.channel.SlackChannelAdminController;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.channel.ConnectionChannelController;
 import de.tum.cit.aet.hephaestus.testconfig.ApplicationClasses;
 import java.lang.reflect.Method;
 import java.util.Arrays;
@@ -45,7 +45,7 @@ class WorkspaceRegistryRoutesTest {
         List<Class<?>> types = ApplicationClasses.annotatedWith(Controller.class);
         assertThat(types)
                 .as("controllers found on the classpath, also one that a property turns off")
-                .contains(SlackChannelAdminController.class);
+                .contains(ConnectionChannelController.class);
         return types;
     }
 

@@ -71,6 +71,12 @@ public class AgentActions {
         return store.newestSubjectInLane(workspaceId, laneKey);
     }
 
+    /** Whether an action in this lane is done whose key has {@code keyPart}. */
+    @Transactional(readOnly = true)
+    public boolean existsDoneInLane(long workspaceId, String laneKey, String keyPart) {
+        return store.existsDoneInLane(workspaceId, laneKey, keyPart);
+    }
+
     /** The lease epoch of one action, which each claim raises: a domain proof names the claim that it serves. */
     @Transactional(readOnly = true)
     public Optional<Long> leaseEpoch(long workspaceId, UUID actionId) {
@@ -95,12 +101,6 @@ public class AgentActions {
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean writeStarted(long workspaceId, ActionAttempt attempt) {
         return store.writeStarted(workspaceId, attempt.id(), attempt.epoch());
-    }
-
-    /** The newest action of a workspace's lane, read under the lock of the lane's domain row. */
-    @Transactional(propagation = Propagation.MANDATORY)
-    public Optional<LaneAction> newestInLane(long workspaceId, String laneKey) {
-        return store.newestInLane(workspaceId, laneKey);
     }
 
     /** The newest action of one owner, when multiple owners share an execution lane. */

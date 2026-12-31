@@ -338,7 +338,7 @@ void test("a change to runtime deployment runs the lowest minor and Calico", asy
 
 	// Only the latest k3s runs what these two packages do: the turn drills call the model through the
 	// runtime, and the release history drill reads the revisions of the rollouts.
-	for (const name of ["aimodels/runtime", "operations/release/kubernetes"]) {
+	for (const name of ["ai/runtime", "operations/release/kubernetes"]) {
 		const members = files.filter((file) => file.startsWith(`${java}/${name}/`));
 		assert.ok(members.length > 0, name);
 		for (const file of members) {

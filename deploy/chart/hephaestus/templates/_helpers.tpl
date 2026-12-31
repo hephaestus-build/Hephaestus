@@ -868,9 +868,8 @@ preserves the connection limit of its previous PostgreSQL cluster.
 {{- end -}}
 {{- end -}}
 {{- $pooled := mul $servers $pool -}}
-{{- /* The conversation ledger and the evidence erasure each own one LISTEN connection.
-Four more slots stay free: a lower max_connections stops the WAL replay of a backup from an older chart. */ -}}
-{{- $listeners := mul 6 $servers -}}
+{{- /* Six slots for each server stay free: a lower max_connections stops the WAL replay of a backup from an older chart. */ -}}
+{{- $free := mul 6 $servers -}}
 {{- $migration := int .Values.migration.databasePool.maximumPoolSize -}}
 {{- /* database-monitor.sql bounds the monitor role to two sessions across old and new exporters. */ -}}
 {{- $exporter := 2 -}}
@@ -879,8 +878,8 @@ Four more slots stay free: a lower max_connections stops the WAL replay of a bac
 {{- $maintenance := 3 -}}
 {{- $reserved := 3 -}}
 {{- $margin := 4 -}}
-{{- $ordinary := add $pooled $listeners $migration $exporter $backup $maintenance -}}
-{{- dict "servers" $servers "serverPool" $pool "serverPools" $pooled "listeners" $listeners
+{{- $ordinary := add $pooled $free $migration $exporter $backup $maintenance -}}
+{{- dict "servers" $servers "serverPool" $pool "serverPools" $pooled "free" $free
   "migration" $migration "exporter" $exporter "backup" $backup "maintenance" $maintenance
   "superuserReserved" $reserved "operatorMargin" $margin "ordinary" $ordinary
   "required" (add $ordinary $reserved $margin)
@@ -892,9 +891,9 @@ Four more slots stay free: a lower max_connections stops the WAL replay of a bac
 {{- if hasKey .Values.postgresql.parameters "max_connections" -}}
 {{- $capacity := include "hephaestus.databaseConnectionCapacity" . | fromJson -}}
 {{- if gt (int $capacity.required) (int .Values.postgresql.parameters.max_connections) -}}
-{{- fail (printf "PostgreSQL max_connections needs at least %d: %d servers x pool %d=%d, LISTEN=%d, migration=%d, exporter=%d, backup=%d, probes/setup=%d, superuser reserved=%d, operator margin=%d"
+{{- fail (printf "PostgreSQL max_connections needs at least %d: %d servers x pool %d=%d, free=%d, migration=%d, exporter=%d, backup=%d, probes/setup=%d, superuser reserved=%d, operator margin=%d"
   (int $capacity.required) (int $capacity.servers) (int $capacity.serverPool) (int $capacity.serverPools)
-  (int $capacity.listeners) (int $capacity.migration) (int $capacity.exporter) (int $capacity.backup)
+  (int $capacity.free) (int $capacity.migration) (int $capacity.exporter) (int $capacity.backup)
   (int $capacity.maintenance) (int $capacity.superuserReserved) (int $capacity.operatorMargin)) -}}
 {{- end -}}
 {{- end -}}

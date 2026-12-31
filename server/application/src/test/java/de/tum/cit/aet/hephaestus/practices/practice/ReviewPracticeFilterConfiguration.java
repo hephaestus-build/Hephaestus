@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.practices.practice;
 
 import static org.mockito.Mockito.mock;
 
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
+import de.tum.cit.aet.hephaestus.ai.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.practices.contract.Practices;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewPracticeFilters;
 import org.springframework.boot.test.context.TestConfiguration;

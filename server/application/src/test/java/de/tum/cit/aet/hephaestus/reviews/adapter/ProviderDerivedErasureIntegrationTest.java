@@ -14,7 +14,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackConfig;
-import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
+import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
@@ -253,12 +253,12 @@ class ProviderDerivedErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(exists("feedback", thread.feedback())).isTrue();
     }
 
-    /** Reviews takes the reviews and the results, which come before the Mentor's conversation rows in the lock order. */
+    /** Reviews takes the reviews and the results, which come before the stored dependencies in the lock order. */
     @Test
-    void shouldAskReviewsBeforeTheMentor() {
+    void shouldAskReviewsBeforeTheStoredDependencies() {
         assertThat(modules)
                 .extracting(module -> AopUtils.getTargetClass(module).getSimpleName())
-                .containsExactly("ItemResultErasure", "ConversationSourceErasure", "SourceDependencyErasure");
+                .containsExactly("ItemResultErasure", "SourceDependencyErasure");
     }
 
     /**

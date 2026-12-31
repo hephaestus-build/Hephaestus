@@ -4,15 +4,12 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.agentruns.run.model.FrozenRunModel;
-import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelTarget;
-import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelAdmission;
-import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
+import de.tum.cit.aet.hephaestus.ai.run.model.FrozenRunModel;
+import de.tum.cit.aet.hephaestus.ai.run.model.ModelTarget;
+import de.tum.cit.aet.hephaestus.ai.run.model.RunModelAdmission;
+import de.tum.cit.aet.hephaestus.ai.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.ReviewOn;
-import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
-import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobInput;
-import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoundModelSlot;
 import de.tum.cit.aet.hephaestus.reviews.spi.PinnedPractice;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
@@ -92,19 +89,5 @@ public final class RuntimeReviewTestData {
                         false,
                         timeoutSeconds));
         return models;
-    }
-
-    /** A job that its first attempt took. */
-    public static ReviewJob job() {
-        var job = new ReviewJob();
-        job.setId(UUID.randomUUID());
-        job.setReviewId(REVIEW);
-        job.setWorkspaceId(1);
-        job.setRunId(UUID.randomUUID());
-        job.setInput(new ReviewJobInput(2, List.of(new ReviewAssignmentId(REVIEW, 31, 2))));
-        // As a claim that asked the model pool leaves it.
-        job.setConfigSnapshot(new JsonMapper().createObjectNode().put("reviewSessionLimit", 1));
-        job.prePersist();
-        return RuntimeJobTestData.attempt(job, 0);
     }
 }

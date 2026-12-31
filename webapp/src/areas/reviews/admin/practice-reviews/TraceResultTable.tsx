@@ -8,10 +8,9 @@ import { OUTCOME_DEFS } from "@/components/practice-vocabulary/outcome-defs";
 import { SEVERITY_DEFS } from "@/components/practice-vocabulary/severity-defs";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { hasText } from "@/lib/text";
+import { hasText, countOf } from "@/lib/text";
 
 import {
-	countOf,
 	feedbackOf,
 	type LineageRecords,
 	type LineageResult,
