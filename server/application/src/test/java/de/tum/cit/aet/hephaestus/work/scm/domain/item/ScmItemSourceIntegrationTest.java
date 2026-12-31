@@ -9,9 +9,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.longThat;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
@@ -240,7 +244,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private ItemMergeTimeQuery mergeTimes;
 
-    @Autowired
+    @MockitoSpyBean
     private StoredWorkReader stored;
 
     @Autowired
@@ -1685,6 +1689,67 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         assertThat(sourceAccess.permits(pullRef, SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW))
                 .isTrue();
         assertThat(mergeTimes.mergedAt(pullRef.workspaceId(), List.of(pullRef))).isEmpty();
+    }
+
+    /** The row of a pull request is shared by workspaces, so its real id must open nothing in another workspace. */
+    @ParameterizedTest
+    @EnumSource(
+            value = IdentityProviderType.class,
+            names = {"GITHUB", "GITLAB"})
+    void shouldRefuseAnotherWorkspaceThatNamesTheRealRowBeforeItReadsTheRow(IdentityProviderType type) {
+        var fixture = fixture(type);
+        var pullRef = recordedPullRequest(fixture);
+        long row = pullRef.sourceId();
+        var stranger = fixture(type);
+        long other = stranger.workspace().getId();
+        var own = recordedPullRequest(stranger);
+        var attempts = List.of(
+                new ItemRef(
+                        other,
+                        pullRef.itemId(),
+                        pullRef.kind(),
+                        row,
+                        pullRef.parentId(),
+                        own.connectionId(),
+                        own.sourceTool()),
+                new ItemRef(
+                        other, own.itemId(), own.kind(), row, own.parentId(), own.connectionId(), own.sourceTool()));
+        assertThat(sources.pin(pullRef, null).item()).isEqualTo(pullRef);
+        assertThat(sources.pin(own, null).item()).isEqualTo(own);
+        clearInvocations(stored);
+
+        attempts.forEach(this::assertRefused);
+        assertThat(itemAccess.labels(other, List.of(pullRef.itemId()))).isEmpty();
+        assertRowNotRead(row);
+
+        var connection = connections
+                .findActive(fixture.workspace().getId(), Objects.requireNonNull(IntegrationKind.of(type)))
+                .orElseThrow();
+        ConnectionFixtures.reachState(connection, ConnectionState.DISCONNECTED);
+        connections.saveAndFlush(connection);
+        clearInvocations(stored);
+
+        assertThat(sourceAccess.permits(pullRef, SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW))
+                .isFalse();
+        attempts.forEach(this::assertRefused);
+        assertRowNotRead(row);
+        assertUnavailable(pullRef, ItemCaptureCode.ITEM_NOT_VISIBLE);
+        assertThat(sources.pin(own, null).item()).isEqualTo(own);
+        assertThat(stored.change(row)).isPresent();
+    }
+
+    private void assertRefused(ItemRef item) {
+        assertThat(sourceAccess.permits(item, SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW))
+                .isFalse();
+        assertUnavailable(item, ItemCaptureCode.ITEM_NOT_VISIBLE);
+        assertThatThrownBy(() -> mergeTimes.mergedAt(item.workspaceId(), List.of(item)))
+                .isInstanceOf(ItemCaptureException.class);
+    }
+
+    private void assertRowNotRead(long row) {
+        verify(stored, never()).change(row);
+        verify(stored, never()).revision(row);
+        verify(stored, never()).sources(argThat(ids -> ids != null && ids.contains(row)));
     }
 
     private long comment(ItemRef pullRef, User author, String body, String createdAt) {
