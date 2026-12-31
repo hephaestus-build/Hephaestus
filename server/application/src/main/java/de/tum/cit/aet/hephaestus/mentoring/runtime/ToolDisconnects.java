@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.mentoring.together.SessionWords;
 import de.tum.cit.aet.hephaestus.mentoring.together.Sessions;
 import de.tum.cit.aet.hephaestus.platform.events.ContentFree;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.reviews.contract.AnotherLook;
 import de.tum.cit.aet.hephaestus.reviews.contract.ResultsErased;
 import de.tum.cit.aet.hephaestus.work.evidence.ItemsErased;
 import de.tum.cit.aet.hephaestus.work.evidence.PersonWorkErased;
@@ -50,6 +51,7 @@ public class ToolDisconnects {
     private final Clock clock;
     private final CopyEnds copies;
     private final SessionWords words;
+    private final AnotherLook reviews;
     private final MentorAbsorption absorption;
 
     /** What a person writes after {@code at}, over a later connection to the same tool, stays. */
@@ -240,12 +242,14 @@ public class ToolDisconnects {
 
     /**
      * No session may read the old words on a plan after it has ended its own. A session can write new ones until it is
-     * told, so they go once more at the end.
+     * told, so they go once more at the end. The same holds for the questions that a session asks a new review.
      */
     private void endLooks(long workspace, Instant from, Instant to, @Nullable Set<Long> items) {
         words.forget(workspace);
+        reviews.eraseQuestions(workspace, from, to);
         each(workspace, sessions::findAddresses, address -> copies.end(workspace, address, from, to, items));
         words.forget(workspace);
+        reviews.eraseQuestions(workspace, from, to);
     }
 
     private void each(long workspace, LongFunction<List<String>> addresses, Consumer<String> act) {

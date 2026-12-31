@@ -44,5 +44,8 @@ interface ArtifactIndex {
 
     void retireDetails(long workspaceId, List<UUID> reviews);
 
+    /** Ends every copy of these reviews, also the text of their steps. */
+    void retireReviews(long workspaceId, List<UUID> reviews);
+
     void retireRequests(long workspaceId, List<String> requests);
 }
