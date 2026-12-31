@@ -112,8 +112,7 @@ sequenceDiagram
    The preflight also requires a passing nightly Kubernetes run on `main` ([Two verification tiers](./ci-cd.mdx#two-verification-tiers)).
    That run includes the chart upgrade drill.
    A failed drill blocks the release.
-   For an upgrade from 1.0.0 or later, the drill also proves a claim that the rolling upgrade needs.
-   The previous release must claim a review queued on the new schema ([Claim of a queued review](./database-migration.mdx#claim-of-a-queued-review)).
+   The drill also proves that a release takes a review queued on the new schema ([Start of a queued review](./database-migration.mdx#start-of-a-queued-review)).
 
    Every run on that branch publishes the whole release image set on both architectures.
    An ordinary pull request builds only changed `linux/amd64` candidates and aliases the rest from `main`.
