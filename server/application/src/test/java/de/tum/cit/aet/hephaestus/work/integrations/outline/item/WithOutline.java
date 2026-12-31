@@ -13,4 +13,4 @@ import org.springframework.test.context.TestPropertySource;
             "hephaestus.integration.outline.enabled=true",
             "hephaestus.integration.outline.allowed-origins=https://wiki.example.com,https://docs.example.com"
         })
-@interface WithOutline {}
+public @interface WithOutline {}

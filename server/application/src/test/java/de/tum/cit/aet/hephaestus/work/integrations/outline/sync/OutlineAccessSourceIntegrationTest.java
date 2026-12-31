@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestrictedRowRepair;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline;
@@ -19,6 +20,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineCollect
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineCollectionRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineTestFixtures;
+import de.tum.cit.aet.hephaestus.work.integrations.outline.item.WithOutline;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.sync.OutlineAccessSourceSync.Listed;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
@@ -36,18 +38,13 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
 import org.springframework.http.HttpHeaders;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
 /**
  * Why people can open a collection: what is stored, and who is told. The list explains access. Who may read a
  * document is decided elsewhere, and no test here opens one through the list.
  */
-@TestPropertySource(
-        properties = {
-            "hephaestus.integration.outline.enabled=true",
-            "hephaestus.integration.outline.allowed-origins=https://wiki.example.com"
-        })
+@WithOutline
 class OutlineAccessSourceIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private static final String WRITERS = "group-writers";
 
@@ -80,6 +77,9 @@ class OutlineAccessSourceIntegrationTest extends AbstractWorkspaceIntegrationTes
 
     @Autowired
     private OutlineAccessSourceSync sync;
+
+    @Autowired
+    private List<RestrictedRowRepair> repairs;
 
     private Workspace workspace;
     private Connection connection;
@@ -180,19 +180,29 @@ class OutlineAccessSourceIntegrationTest extends AbstractWorkspaceIntegrationTes
                                 new PersonAccess("gone-subject", "read")),
                         List.of()),
                 Map.of());
-        jdbc.update(
-                "INSERT INTO identity_restriction(id,provider_id,provider_user_key,provider_team_id,kind)"
-                        + " VALUES(?,?,?,?,'ERASED')",
-                UUID.randomUUID(),
-                erased.getProviderId(),
-                "erased-subject",
-                team());
+        restrict(erased, "erased-subject", team());
         accounts.unlinkIdentity(
                 Objects.requireNonNull(gone.getAccount().getId()), Objects.requireNonNull(gone.getId()));
 
         assertThat(store(listed)).isTrue();
 
         assertThat(subjects("$.people[*].subject")).containsExactly(readerSubject);
+    }
+
+    /** A restored list is older than the erasure. The peer is only in a group; the team of the restriction decides. */
+    @Test
+    void shouldTakeAnErasedPersonOutOfARestoredListAndKeepTheSameSubjectOfAnotherTeam() {
+        store(everybody());
+        restrict(peerLink, "peer-subject", "another-team");
+        repairs.forEach(RestrictedRowRepair::repairAll);
+        assertThat(subjects("$.people[*].subject")).containsExactly(readerSubject, "peer-subject", readerSubject);
+
+        restrict(peerLink, "peer-subject", team());
+        jdbc.update("UPDATE connection SET state = 'DISCONNECTED' WHERE id = ?", connection.getId());
+        repairs.forEach(RestrictedRowRepair::repairAll);
+
+        assertThat(subjects("$.people[*].subject")).containsExactly(readerSubject, readerSubject);
+        assertThat(subjects("$.groups[*].id")).containsExactly(WRITERS);
     }
 
     @Test
@@ -236,6 +246,16 @@ class OutlineAccessSourceIntegrationTest extends AbstractWorkspaceIntegrationTes
                                 new PersonAccess("unlinked-one", "read")),
                         List.of(new GroupAccess(WRITERS, "Writers", "read"))),
                 Map.of(WRITERS, List.of("peer-subject", readerSubject, "unlinked-two")));
+    }
+
+    private void restrict(Identity identity, String subject, String team) {
+        jdbc.update(
+                "INSERT INTO identity_restriction(id,provider_id,provider_user_key,provider_team_id,kind)"
+                        + " VALUES(?,?,?,?,'ERASED')",
+                UUID.randomUUID(),
+                identity.getProviderId(),
+                subject,
+                team);
     }
 
     private boolean store(Listed listed) {
