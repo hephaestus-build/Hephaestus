@@ -12,7 +12,7 @@ export async function personalTables(tables: readonly string[]): Promise<string[
 		.filter((line) => line.startsWith("|"))
 		.map((line) => line.split("|")[1]);
 	const named = new Set(
-		[...stores.join("\n").matchAll(/`(?<name>[a-z_]+)`/gu)].map(({ groups }) => groups?.name),
+		[...stores.join("\n").matchAll(/`(?<name>[a-z_.]+)`/gu)].map(({ groups }) => groups?.name),
 	);
 	return tables.filter((table) => named.has(table)).toSorted();
 }
@@ -48,15 +48,15 @@ export const WITHOUT_A_ROW: Reasons = {
 		"commit_file_change",
 		"commit_identity_change",
 		"git_commit",
-		"issue_assignee",
-		"issue_comment",
-		"milestone",
-		"organization_membership",
-		"pull_request_requested_reviewers",
-		"pull_request_review",
-		"pull_request_review_comment",
-		"pull_request_review_thread",
-		"repository_collaborator",
+		"gitlab.approval",
+		"gitlab.discussion",
+		"gitlab.group_member",
+		"gitlab.issue_assignee",
+		"gitlab.merge_request_assignee",
+		"gitlab.milestone",
+		"gitlab.note",
+		"gitlab.project_member",
+		"gitlab.reviewer",
 	],
 	"It needs GitHub, Slack or Outline.": [
 		"github_installation",

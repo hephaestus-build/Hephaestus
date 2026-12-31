@@ -200,6 +200,22 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             "repository_to_monitor",
             "stopped_repository", // Numbers of repositories and the receipts of their stops. It names no person.
             "gitlab_item_retry", // Project and item numbers with the last attempt time. No content or person.
+            // Groups, projects, labels and the links between items of GitLab, and what a workspace follows of them.
+            "gitlab.connected_project",
+            "gitlab.deleted_item",
+            "gitlab.group",
+            "gitlab.issue_blocking",
+            "gitlab.issue_label",
+            "gitlab.item_retry",
+            "gitlab.label",
+            "gitlab.merge_request_closing_issue",
+            "gitlab.merge_request_commit",
+            "gitlab.merge_request_label",
+            "gitlab.project",
+            "gitlab.project_path",
+            "gitlab.stopped_project",
+            "gitlab.workspace_group",
+            "gitlab.workspace_group_settings",
             "workspace_organization", // The exclusive organization key contains no membership data.
             "workspace_sync_state", // The selection of repositories and the times of syncs. It names no person.
             "attempt_public_key",
