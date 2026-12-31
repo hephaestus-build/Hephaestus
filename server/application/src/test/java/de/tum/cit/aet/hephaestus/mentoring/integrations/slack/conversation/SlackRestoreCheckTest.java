@@ -25,6 +25,7 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.channel.SlackChann
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.channel.SlackConsentAnnouncement;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.channel.SlackConsentBlocks;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.messaging.SlackMessageService;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.messaging.SlackSendException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import java.time.Instant;
@@ -109,6 +110,22 @@ class SlackRestoreCheckTest extends BaseUnitTest {
                 new SlackNotice(DM, null, "110.1", "Not available", false, SOURCE_TS),
                 new PersonIdentity(7L, "U1", TEAM));
         assertThat(notices.check(held(edited, 110, offset))).isEqualTo(missing(offset));
+    }
+
+    /** An answer can be on a page that was not read, so it waits. */
+    @Test
+    void shouldKeepANoticePendingWhenTheHistoryHasMorePages() {
+        history(DM, null).thenReturn(new SlackMessageService.Matches(List.of(), true));
+
+        assertThat(notices.check(notice(null))).isEqualTo(new CheckResult.Unknown());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"ratelimited", "no_active_slack_connection"})
+    void shouldKeepANoticePendingWhenSlackCannotBeRead(String error) {
+        history(DM, null).thenThrow(new SlackSendException(WORKSPACE, DM, error));
+
+        assertThat(notices.check(notice(null))).isEqualTo(new CheckResult.Unknown());
     }
 
     @Test

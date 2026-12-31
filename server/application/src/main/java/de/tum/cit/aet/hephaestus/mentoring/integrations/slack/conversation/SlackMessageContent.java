@@ -112,7 +112,9 @@ class SlackMessageContent implements SlackMessageAdapter.Owner {
     private Plan removal(ActionAttempt attempt) {
         var payload = replies.payload(attempt.payload());
         if (payload.erased() != null) return new Finished(removals.erase(attempt, payload.erased()));
-        return new Finished(removals.execute(attempt, Objects.requireNonNull(payload.removal())));
+        // An earlier release put its weekly digest under this kind. Nothing sends one now.
+        if (payload.removal() == null) return new Finished(unavailable(attempt, ActionStopReason.WITHDRAWN));
+        return new Finished(removals.execute(attempt, payload.removal()));
     }
 
     private Plan notice(ActionAttempt attempt) {
