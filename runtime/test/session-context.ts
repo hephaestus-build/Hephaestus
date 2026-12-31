@@ -70,6 +70,7 @@ console.log("ok a model with a large context");
 	world.script = () => ({ name: "reply", arguments: { text: "Yes." } });
 	await accepted(world.say("7", "And now?"));
 	await world.settled("the answer to the next question", world.mentor("7"));
-	assert.equal((await world.answers("7")).at(-1), "Yes.");
+	const answers = await world.answers("7");
+	assert.equal(answers.at(-1), "Yes.");
 }
 console.log("ok a model that never ends its turn");

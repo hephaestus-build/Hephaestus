@@ -382,6 +382,19 @@ function recordEvent(raw: string, body: object) {
 	records.push(raw);
 	return fault !== "wait" || interrupted || !raw.includes('"waiting"');
 }
+async function refused(op: string, res: ServerResponse) {
+	if (await interrupt(`before-${op}`)) {
+		return true;
+	}
+	// Another worker holds the reservation once.
+	if (fault !== "busy" || op !== "dispatch" || interrupted) {
+		return false;
+	}
+	interrupted = true;
+	res.statusCode = 503;
+	res.end();
+	return true;
+}
 async function mock(req: IncomingMessage, res: ServerResponse) {
 	let raw = "";
 	for await (const part of req) {
@@ -407,13 +420,8 @@ async function mock(req: IncomingMessage, res: ServerResponse) {
 		"attempt" in body && "call" in body ? JSON.stringify([slot, body.call, body.attempt]) : slot;
 	const prior = writes.get(receipt);
 	if (paid) {
-		if (await interrupt(`before-${op}`)) {
+		if (await refused(op, res)) {
 			return;
-		}
-		if (fault === "busy" && op === "dispatch" && !interrupted) {
-			interrupted = true;
-			res.statusCode = 503;
-			return res.end();
 		}
 		repeated(receipt, raw, op === "reserve" ? body : undefined);
 	}
