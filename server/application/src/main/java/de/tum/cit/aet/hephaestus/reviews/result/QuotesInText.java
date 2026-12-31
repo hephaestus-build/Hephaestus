@@ -14,6 +14,7 @@ import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.commonmark.node.AbstractVisitor;
 import org.commonmark.node.BlockQuote;
@@ -29,7 +30,7 @@ import org.springframework.stereotype.Component;
 /**
  * The rule of {@link ResultReaders} for the quotes inside a stored text that was written from results, such as
  * feedback. A stored text does not name the source of each quote. So when one source of its results is closed to the
- * reader, every quoted block goes, and each shorter quote that is in a closed source. The prose stays: it is for the
+ * reader, every quoted block goes, and each shorter quote that no open source contains. The prose stays: it is for the
  * reader, whatever their tool access is.
  */
 @Component
@@ -77,28 +78,30 @@ public class QuotesInText {
     /** Asks about every source, so one pass of the reader names all the work that the text needs. */
     private static Words words(ResultFacts result, List<Evidence> quotes, QuoteAccess access) {
         boolean open = access.mayOpen(result.itemId());
-        boolean known = open || !quotes.isEmpty();
+        var opened = new ArrayList<String>();
         var closed = new ArrayList<String>();
         for (var quote : quotes) {
-            if (access.mayOpen(quote.getItemId())) continue;
-            open = false;
-            if (quote.getQuote() == null) known = false;
-            else closed.add(quote.getQuote());
+            boolean mayOpen = access.mayOpen(quote.getItemId());
+            open &= mayOpen;
+            if (quote.getQuote() != null) (mayOpen ? opened : closed).add(quote.getQuote());
         }
-        return new Words(open, known, List.copyOf(closed));
+        return new Words(open, List.copyOf(opened), List.copyOf(closed));
     }
 
     /**
      * @param open whether the reader may open every source
-     * @param known whether {@code closed} has the words of every closed source
+     * @param opened the quotes from sources that the reader may open
+     * @param closed the quotes from the others, as far as they are known
      */
-    public record Words(boolean open, boolean known, List<String> closed) {
-        private static final Words UNKNOWN = new Words(false, false, List.of());
+    public record Words(boolean open, List<String> opened, List<String> closed) {
+        private static final Words UNKNOWN = new Words(false, List.of(), List.of());
 
         private Words and(Words other) {
-            var both = new ArrayList<>(closed);
-            both.addAll(other.closed);
-            return new Words(open && other.open, known && other.known, List.copyOf(both));
+            return new Words(open && other.open, both(opened, other.opened), both(closed, other.closed));
+        }
+
+        private static List<String> both(List<String> one, List<String> other) {
+            return Stream.concat(one.stream(), other.stream()).toList();
         }
 
         /** The Markdown text without the quotes that the reader may not open. */
@@ -107,8 +110,9 @@ public class QuotesInText {
             return withoutLines(withoutQuotations(withoutCode(text.replace("\r\n", "\n"))));
         }
 
-        private boolean isClosed(String quotation) {
-            return !known || closed.stream().anyMatch(quote -> quote.contains(quotation.strip()));
+        /** A text can shorten or change what it quotes, so only the words of an open source prove a quotation. */
+        private boolean isOpen(String quotation) {
+            return opened.stream().anyMatch(quote -> quote.contains(quotation.strip()));
         }
 
         private String withoutCode(String text) {
@@ -131,7 +135,7 @@ public class QuotesInText {
 
                 @Override
                 public void visit(Code code) {
-                    if (isClosed(code.getLiteral())) cut(code);
+                    if (!isOpen(code.getLiteral())) cut(code);
                 }
 
                 private void cut(Node node) {
@@ -150,9 +154,7 @@ public class QuotesInText {
         private String withoutQuotations(String text) {
             return QUOTED.matcher(text)
                     .replaceAll(match -> Matcher.quoteReplacement(
-                            isClosed(match.group(1) != null ? match.group(1) : match.group(2))
-                                    ? HIDDEN
-                                    : match.group()));
+                            isOpen(match.group(1) != null ? match.group(1) : match.group(2)) ? match.group() : HIDDEN));
         }
 
         /** A line of a closed source that the text repeats without any mark of a quote. */
