@@ -5,6 +5,11 @@ import type { Inspection } from "./wire.ts";
 const self = "hephaestus";
 // How often one turn runs. A release can stop the process during one try, and a model can
 // fail in another.
+// The words for the person when an admin, and not the person, stopped the turn.
+export const paused = "paused";
+const stops = new Map<string | undefined, string>([
+	[paused, "Hephaestus is paused on this instance. An instance admin stopped it. Ask again later."],
+]);
 export const tries = 3;
 export type Posted = Said & {
 	id: string;
@@ -168,7 +173,7 @@ export class Timeline {
 			finishedAt: new Date().toISOString(),
 			partialText: undefined,
 			delivery: deliveryState(status),
-			error: failed ? reason : undefined,
+			error: failed ? reason : stops.get(reason),
 		});
 	}
 	settle(id: string, change: number, status: string) {

@@ -201,7 +201,12 @@ export function seat(desk: Desk): Seat {
 }
 // A work session does not end its turn over a serious finding that it neither said nor left
 // out. It is told once for each finding, and again only when a review changes the finding.
-async function unsaidNow({ storage, journal, java }: Desk, callId: string) {
+export async function unsaidNow(
+	{ storage, journal, java }: Desk,
+	callId: string,
+	// Whether the model is told now.
+	tells = true,
+) {
 	const { kind, subject } = parts(java.address);
 	if (kind !== "work") {
 		return [];
@@ -221,6 +226,7 @@ async function unsaidNow({ storage, journal, java }: Desk, callId: string) {
 		journal.remind(
 			open.map((one) => one.key),
 			callId,
+			tells,
 		),
 	);
 	return open.flatMap((one) => (told.includes(one.key) ? [one.entry] : []));

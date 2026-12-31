@@ -20,7 +20,7 @@ import type { Address, Ref } from "#src/together/forms.ts";
 
 import { Memory, refused } from "./memory.ts";
 import { opens } from "./readers.ts";
-import { Timeline, tries, type Link, type Posted, type State } from "./timeline.ts";
+import { Timeline, paused, tries, type Link, type Posted, type State } from "./timeline.ts";
 import type { Inspection } from "./wire.ts";
 
 export const self = "hephaestus";
@@ -69,6 +69,10 @@ export interface Turn {
 	try: number;
 	// The requests to the model that this turn made, and when it made the first one.
 	used?: { steps: number; since: number };
+	// The requests that cost something: those of this turn, and those of earlier turns that read the
+	// same wakes and decided nothing.
+	paid?: number;
+	spent?: number;
 	copied?: Copied;
 	// A text for a person went back to the model once, because it named what is internal.
 	returned?: true;
@@ -83,8 +87,11 @@ export type Owed = Debt & { n: number };
 export type End = Delivery | { state: "quiet" | "stopped" | "superseded"; reason: string };
 // The limits of one turn, over all its tries and every stop of the process. A turn that asks the
 // model this often does not come to an end. One answer of a slow model can take 25 minutes.
+// The requests also count over every turn that reads the same wakes.
 export const steps = 40;
 export const longest = 3_600_000;
+// After a release of the emergency stop, a work session goes on within this time.
+const pause = 300_000;
 const limits = { steps: "The turn used too many steps.", time: "The turn took too long." };
 const key = (prefix: string, n: number) => prefix + String(n).padStart(16, "0");
 function requireState(ok: unknown): asserts ok {
@@ -220,12 +227,32 @@ export class Journal {
 			return false;
 		}
 		const used = turn.used ?? { steps: 0, since: Date.now() };
-		if (used.steps >= steps) {
+		if (used.steps + (turn.spent ?? 0) >= steps) {
 			this.exhaust(turn);
 			return false;
 		}
 		this.save({ ...turn, used: { ...used, steps: used.steps + 1 } });
 		return true;
+	}
+	cost(position: number) {
+		const turn = this.turn(position);
+		if (turn) {
+			this.save({ ...turn, paid: (turn.paid ?? 0) + 1 });
+		}
+	}
+	// An admin stopped the instance. The question of a person is not asked again later. A work
+	// session reads its news again after the release.
+	pause({ position }: Turn) {
+		const turn = this.turn(position);
+		if (!turn) {
+			return;
+		}
+		this.finish(turn, { state: "stopped", reason: paused });
+		if (turn.woke > 0 && turn.asked === undefined && !this.address.startsWith("mentor:")) {
+			this.kv.put("retry", { failures: 0, at: Date.now() + pause, paused });
+		} else if (turn.woke > 0) {
+			this.park();
+		}
 	}
 	// Ends a turn that took too long. A slow model can be faster later, so what it read is tried again.
 	overdue(turn: Turn) {
@@ -235,19 +262,35 @@ export class Journal {
 		this.finish(turn, { state: "failed", reason: limits.time });
 		return true;
 	}
-	// The turn took every step that it has. What it decided stands, and the next turn goes on from
-	// there. If it decided nothing, only something new can change that.
+	// The turn took every step that it has. What it decided stands, and only something new starts
+	// another turn. What it sent brings a receipt, and that is new.
 	private exhaust(turn: Turn) {
 		const news = this.unread;
 		this.finish(turn, { state: "failed", reason: limits.steps });
-		const moved = turn.calls.some(
-			({ op, result }) =>
-				["say", "leave", "take"].includes(op) &&
-				z.object({ ok: z.literal(true) }).safeParse(result).success,
-		);
-		if (turn.woke > 0 && !moved && !news) {
+		if (turn.woke > 0 && !news) {
 			this.park();
 		}
+	}
+	// What the next turn that reads the same wakes may still spend.
+	private spend(turn: Turn, decided: boolean) {
+		if (turn.woke === 0) {
+			return;
+		}
+		const spent = (this.kv.get<number>("spent") ?? 0) + (turn.paid ?? 0);
+		const news = (this.kv.get<number>("woken") ?? 0) > (this.kv.get<number>("read") ?? 0);
+		if (decided || news || spent === 0) {
+			this.kv.delete("spent");
+		} else {
+			this.kv.put("spent", spent);
+		}
+	}
+	// Whether this turn already did something that lasts.
+	acted({ position }: Turn) {
+		return this.turn(position)?.calls.some(
+			({ op, result }) =>
+				["say", "leave"].includes(op) &&
+				z.object({ ok: z.literal(true) }).safeParse(result).success,
+		);
 	}
 	// Starts the turn that reads the inbox, when a wake is unread and no turn will read it.
 	wake(now = Date.now()) {
@@ -290,6 +333,8 @@ export class Journal {
 		if (turn.room === this.standing.id && turn.woke === 0) {
 			turn.woke = (this.kv.get<number>("read") ?? 0) + 1;
 			this.kv.put("read", this.kv.get<number>("woken") ?? 0);
+			// The question of a person is new, whatever the wakes cost before.
+			turn.spent = turn.asked === undefined ? this.kv.get<number>("spent") : undefined;
 		}
 		turn.seen = seen;
 		// An item without news stands at the number that an earlier turn read.
@@ -350,10 +395,10 @@ export class Journal {
 	}
 	// The serious findings that a turn left open, once for each. The call that was told them
 	// is told them again when it runs again.
-	remind(keys: readonly string[], callId: string) {
+	remind(keys: readonly string[], callId: string, tells: boolean) {
 		return keys.filter((name) => {
 			const told = this.kv.get<string>(name);
-			if (told === undefined) {
+			if (told === undefined && tells) {
 				this.kv.put(name, callId);
 			}
 			return told === undefined || told === callId;
@@ -430,6 +475,7 @@ export class Journal {
 		const stands = end.state === "confirmed" || end.state === "pending";
 		this.settle(turn, stands ? text : undefined);
 		this.report(turn, end);
+		this.spend(turn, stands || end.state === "quiet");
 		if (stands || end.state === "quiet") {
 			if (turn.seen.messages.length > 0 || turn.seen.items.length > 0) {
 				this.owe({
@@ -995,6 +1041,11 @@ export class Journal {
 				}
 				this.kv.put("woken", this.record(cause, body, at));
 				this.kv.delete("parked");
+				this.kv.delete("spent");
+				// The instance can go on by now, so this news does not wait for the next look.
+				if (this.kv.get<{ paused?: string }>("retry")?.paused !== undefined) {
+					this.kv.delete("retry");
+				}
 				break;
 			}
 			case "erase": {

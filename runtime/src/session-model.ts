@@ -67,6 +67,17 @@ const prompt = z.looseObject({ messages: z.array(z.unknown()).min(1), stream: z.
 const recorded = z.strictObject({ recorded: z.literal(true) });
 const authorized = z.strictObject({ state: z.literal("send") });
 
+// An admin stopped the instance. Nothing was sent, and the same call is refused until the release.
+export class PausedError extends Error {
+	override readonly name = "PausedError";
+}
+function granted(answer: Awaited<ReturnType<typeof javaRequest>>, what: string): unknown {
+	if (answer.ok) {
+		return answer.value;
+	}
+	throw answer.reason === "paused" ? new PausedError(what) : new Error(`${what} refused`);
+}
+
 export async function waitForGrant(
 	request: () => Promise<unknown>,
 	signal: AbortSignal,
@@ -89,6 +100,8 @@ export function metered(
 	call: string,
 	// What started the turn of this call. Java stores the tokens of each call with it.
 	cause?: object,
+	// Called when the provider did work, so the call costs something.
+	paid?: () => void,
 ) {
 	const key = `payment:${call}`;
 	async function settle(receipt: object) {
@@ -128,10 +141,7 @@ export function metered(
 					role,
 					maxInput,
 				});
-				if (!reservation.ok) {
-					throw new Error("Reservation refused");
-				}
-				return reservation.value;
+				return granted(reservation, "Reservation");
 			}, request.signal);
 			const info = { ...attempt, lease: res.lease };
 			const model = await resolveModel(env.MODELS, binding.workspace, res.binding);
@@ -140,10 +150,11 @@ export function metered(
 				throw new Error("Model unavailable");
 			}
 			const dispatch = await javaRequest(env, binding, "dispatch", call, info);
-			if (!dispatch.ok || !authorized.safeParse(dispatch.value).success) {
-				throw new Error("Dispatch refused");
-			}
+			authorized.parse(granted(dispatch, "Dispatch"));
 			const result = await complete(env, model, input, request.signal, call, res.maxOutput);
+			if (!("cooldownMs" in result.receipt)) {
+				paid?.();
+			}
 			const receipt = { ...info, ...result.receipt };
 			await storage.put(key, receipt);
 			await settle(receipt);
