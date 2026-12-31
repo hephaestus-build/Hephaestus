@@ -60,6 +60,10 @@ public class TestCaseOperations {
         return new EntityNotFoundException("We could not find this test case.");
     }
 
+    private static EntityNotFoundException unknownVersion() {
+        return new EntityNotFoundException("We could not find this version of the practice.");
+    }
+
     /** The test cases that this admin may open now, each with what its practices must find. */
     public CursorPageDTO<TestCaseDTO> listTestCases(long ws, long account, @Nullable String cursor, int size) {
         calibration.authorize(ws, account);
@@ -120,8 +124,7 @@ public class TestCaseOperations {
         if (chosen == null) throw CalibrationOperations.invalid();
         long versionId = Long.parseLong(chosen);
         var version = practices.versions(ws, Set.of(versionId)).get(versionId);
-        if (version == null || !version.practiceSlug().equals(body.practiceSlug()))
-            throw CalibrationOperations.invalid();
+        if (version == null || !version.practiceSlug().equals(body.practiceSlug())) throw unknownVersion();
         var saved = work.saveCase(ws, new SaveCaseRequestDTO(body, null));
         expectations.write(
                 ws,
@@ -161,7 +164,7 @@ public class TestCaseOperations {
         trials.pin(ws, account, id);
         long versionId = Long.parseLong(body.practiceVersion());
         var version = practices.versions(ws, Set.of(versionId)).get(versionId);
-        if (version == null) throw CalibrationOperations.invalid();
+        if (version == null) throw unknownVersion();
         var about = body.about();
         var key = new Expectations.Key(
                 id,
@@ -171,7 +174,7 @@ public class TestCaseOperations {
         // The report offers only the contributions that a test of the case judged.
         if (about != null
                 && !history.tested(ws, id, version.practiceId(), Long.parseLong(about.account()), about.role()))
-            throw CalibrationOperations.invalid();
+            throw new EntityNotFoundException("We could not find a test of this contribution.");
         var written = expectations.write(
                 ws, account, key, new Expectations.Answer(versionId, body.expected(), body.why(), body.revision()));
         var current = written.current();

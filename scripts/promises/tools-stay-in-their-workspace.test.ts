@@ -40,7 +40,8 @@ const NAMES: Readonly<Record<string, string>> = {
 	slug: "practice",
 	trialId: "trial",
 	versionId: "draftVersion",
-	"delete_test_case caseId": "caseRef",
+	// Not the case of `delete_practice_case`: only one of the two would still find it.
+	"delete_test_case caseId": "testCase",
 	"set_expected_answer caseId": "caseRef",
 	"set_expected_answer practiceVersion": "practiceVersion",
 	"get_review_call reviewId": "workReview",
