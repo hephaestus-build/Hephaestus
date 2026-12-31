@@ -531,7 +531,8 @@ async function endReview(
 			reviewId,
 		]);
 		await ask(
-			"UPDATE review SET status = 'COMPLETE', stop_reason = NULL, completed_at = now() WHERE id = $1",
+			// The server can have ended it first, and an ended review keeps its status.
+			"UPDATE review SET status = 'COMPLETE', stop_reason = NULL, completed_at = now() WHERE id = $1 AND completed_at IS NULL",
 			[reviewId],
 		);
 		// One statement, because a result that is not met needs its problem when the transaction ends.

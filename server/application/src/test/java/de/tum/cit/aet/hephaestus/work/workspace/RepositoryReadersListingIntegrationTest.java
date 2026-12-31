@@ -839,6 +839,11 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
         assertThat(monitors.findWorkspaceIdsWithPublicProof(gitHub, repositoryNativeId))
                 .as("the listing gives no new life to the public answer of the earlier access")
                 .isEmpty();
+
+        jdbc.update("UPDATE connection SET version = version + 1 WHERE workspace_id = ?", scope(monitor));
+        assertThat(monitorsListing(monitor, 12L))
+                .as("another write to the connection keeps the access")
+                .containsExactly(monitor.getId());
     }
 
     /** The number of a new connection starts again, so the proof also names its connection. */
