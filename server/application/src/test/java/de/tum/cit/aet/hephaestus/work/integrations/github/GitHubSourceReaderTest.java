@@ -89,8 +89,8 @@ class GitHubSourceReaderTest extends BaseUnitTest {
         var item = new ItemRef(1, 2, ScmItemEvents.ISSUE, 3L, 4L, 5L, "GITHUB");
         var version = new ItemVersion("version", null);
         var writer = new PersonIdentity(9, "42", null);
-        var ticket =
-                new GitHubActivity.Ticket(4, 1, "Title", null, Issue.State.OPEN, null, null, null, List.of(), null);
+        var ticket = new GitHubActivity.Ticket(
+                4, 1, "Title", null, "sam", Issue.State.OPEN, null, null, null, List.of(), null);
         var current = new GitHubActivity.Snapshot(
                 new GitHubActivity.Origin(1, 5, 3, "example/repo", "main"),
                 version,
@@ -293,8 +293,8 @@ class GitHubSourceReaderTest extends BaseUnitTest {
             List<ChangeDiscussion.Inline> inline,
             List<ChangeDiscussion.Comment> comments,
             ChangeDiscussion.Gaps gaps) {
-        var ticket =
-                new GitHubActivity.Ticket(4, 1, "Title", null, Issue.State.OPEN, null, null, null, List.of(), null);
+        var ticket = new GitHubActivity.Ticket(
+                4, 1, "Title", null, "sam", Issue.State.OPEN, null, null, null, List.of(), null);
         return new GitHubActivity.Snapshot(
                 new GitHubActivity.Origin(1, 5, 3, "example/repo", "main"),
                 new ItemVersion("revision", null),
@@ -329,8 +329,8 @@ class GitHubSourceReaderTest extends BaseUnitTest {
         String target = "c".repeat(40);
         var version = ScmVersion.pullRequest(target, head, "Title", null);
         var pinned = new ItemSnapshot(item, version, null, Map.of(), List.of(), mock());
-        var ticket =
-                new GitHubActivity.Ticket(4, 1, "Title", null, Issue.State.OPEN, null, null, null, List.of(), null);
+        var ticket = new GitHubActivity.Ticket(
+                4, 1, "Title", null, "sam", Issue.State.OPEN, null, null, null, List.of(), null);
         var pull = new GitHubActivity.Pull(
                 ticket,
                 target,
@@ -383,7 +383,8 @@ class GitHubSourceReaderTest extends BaseUnitTest {
         assertThat(record.scope()).isEqualTo("record");
         assertThat(record.status()).isEqualTo("complete");
         assertThat(record.entries()).hasSize(1);
-        assertThat(record.entries().getFirst().text()).contains("Title", target, head, "example/repo");
+        assertThat(record.entries().getFirst().text())
+                .contains("Title", "\"author\":\"sam\"", target, head, "example/repo");
         assertThat(sections)
                 .noneMatch(section ->
                         section.scope().equals("issues") && section.status().equals("complete"));
@@ -462,8 +463,8 @@ class GitHubSourceReaderTest extends BaseUnitTest {
 
     @Test
     void requiresAnExactAndExhaustedEmptyConnection() {
-        var ticket =
-                new GitHubActivity.Ticket(4, 1, "Title", null, Issue.State.OPEN, null, null, null, List.of(), null);
+        var ticket = new GitHubActivity.Ticket(
+                4, 1, "Title", null, "sam", Issue.State.OPEN, null, null, null, List.of(), null);
         var pull = new GitHubActivity.Pull(
                 ticket,
                 "base",
