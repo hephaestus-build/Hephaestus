@@ -75,11 +75,12 @@ public class ScmItemReferences implements ItemReferenceSource.Local {
         var result = new HashMap<Long, Preview>();
         for (var row : rows) {
             if (currentOnly && (row.getDeleted() || row.getErased())) continue;
-            var grants = allowed.getOrDefault(
-                    new RepositoryReadAccess.Source(row.getConnectionId(), row.getRepositoryId()), Set.of());
-            if (grants.isEmpty()) continue;
             var kind = new ItemKind(row.getKind());
-            if (!kind.equals(ScmItemEvents.REPOSITORY) && !grants.contains(feature(kind))) continue;
+            // A reader who may read anything in a repository may see its name.
+            var needed = kind.equals(ScmItemEvents.REPOSITORY) ? Feature.ALL : Set.of(feature(kind));
+            if (needed.stream()
+                    .noneMatch(one -> RepositoryReadAccess.permits(allowed, row.getRepositoryId(), Set.of(one))))
+                continue;
             var page = all.onConnection(row.getConnectionId());
             var provider = row.getProviderId();
             var repository = page.repository(provider, row.getRepositoryId(), row.getPath(), row.getRepositoryUrl());
@@ -113,7 +114,9 @@ public class ScmItemReferences implements ItemReferenceSource.Local {
                         ProviderReference.UNAVAILABLE);
             }
             var at = row.getActivityAt();
-            var revision = grants.contains(Feature.FILES) ? row.getRevision() : null;
+            var revision = RepositoryReadAccess.permits(allowed, row.getRepositoryId(), Set.of(Feature.FILES))
+                    ? row.getRevision()
+                    : null;
             if (revision != null && !revision.matches("[0-9a-f]{40}|[0-9a-f]{64}")) revision = null;
             result.put(row.getId(), new Preview(reference, at, revision, at == null ? null : row.getActivityKind()));
         }

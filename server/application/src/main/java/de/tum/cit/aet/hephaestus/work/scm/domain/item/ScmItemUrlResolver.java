@@ -41,15 +41,17 @@ public class ScmItemUrlResolver implements ItemUrlResolver {
             var work = address.get();
             var matches = items.atAddress(workspaceId, connection.connectionId(), kind.name(), server, work);
             if (matches.isEmpty()) continue;
-            if (found != null || matches.size() != 1) return Optional.empty();
+            if (matches.size() != 1) return Optional.empty();
             var match = matches.getFirst();
+            // Several connections can read the repository of this work.
+            if (found != null && found.itemId() != match.getId()) return Optional.empty();
             found = new ItemRef(
                     workspaceId,
                     match.getId(),
                     work.kind(),
                     match.getSourceId(),
                     match.getParentId(),
-                    connection.connectionId(),
+                    match.getConnectionId(),
                     kind.name());
         }
         return Optional.ofNullable(found);

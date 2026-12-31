@@ -142,6 +142,24 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 .jsonPath("$.groups[0].latest[0].id")
                 .isEqualTo(shown);
         // A tool stands for all its types and connections, and a type narrows it.
+        // A repository narrows it too. One that the reader may not read, one that is not there and the id of the other
+        // tool answer alike: nothing, and no number that says so.
+        String ofOpen = "repository=" + open.getId();
+        assertThat(titles(workspace, "/items?" + ofOpen)).containsExactly("Restore the route");
+        var counted = body(workspace, "/counts?type=github.pull_request&by=type&" + ofOpen);
+        assertThat(count(counted.get("total"))).isOne();
+        assertThat(asMap(counted.get("total")).get("query")).isEqualTo(ofOpen + "&type=github.pull_request");
+        opensWhatItCounts(workspace, "/counts?type=github.pull_request&by=type&" + ofOpen);
+        for (String nothing :
+                List.of("repository=" + closed.getId(), "repository=999999999", "project=" + open.getId())) {
+            assertThat(titles(workspace, "/items?" + nothing)).as(nothing).isEmpty();
+            assertThat(body(workspace, "/counts?type=github.pull_request&by=type&" + nothing))
+                    .as(nothing)
+                    .doesNotContainKey("total")
+                    .containsEntry("groups", List.of());
+        }
+        assertThat(titles(workspace, "/items?project=" + open.getId() + "&" + ofOpen))
+                .hasSize(1);
         for (String tool : List.of("tool=github", "tool=GITHUB&type=github.pull_request"))
             get(workspace, "/items?" + tool)
                     .expectStatus()
@@ -362,6 +380,30 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         assertThat(titles(workspace, peerWork + "&role=author")).isEmpty();
         assertThat(titles(workspace, "/items?person=github.account.999999999")).isEmpty();
 
+        // A search reads titles, the repository with the number, and the names of people.
+        for (var search : Map.of(
+                        "earl", List.of("Early"),
+                        "PEER", List.of("Asked", "Early"),
+                        "unreadable", List.<String>of())
+                .entrySet()) {
+            assertThat(titles(workspace, "/items?q=" + search.getKey()))
+                    .as(search.getKey())
+                    .containsExactlyInAnyOrderElementsOf(search.getValue());
+            assertThat(count(body(workspace, "/counts?type=github.pull_request&q=" + search.getKey())
+                            .get("total")))
+                    .as(search.getKey())
+                    .isEqualTo(search.getValue().size());
+        }
+        assertThat(titles(workspace, "/items?q=" + open.getName())).hasSize(4);
+        assertThat(titles(workspace, "/items?q=" + closed.getName())).isEmpty();
+        // The name of a person must not lead to the time that their work waits.
+        assertThat(asMap(asList(body(workspace, "/counts?type=github.pull_request&by=status&q=peer")
+                                .get("groups"))
+                        .getFirst()))
+                .doesNotContainKey("oldest");
+        for (String refused : List.of("/durations?measure=merge&q=peer", "/items?type=slack.thread&q=peer"))
+            get(workspace, refused).expectStatus().isBadRequest().expectBody(Void.class);
+
         get(workspace, "/counts?type=github.pull_request&by=day")
                 .expectStatus()
                 .isBadRequest()
@@ -378,6 +420,7 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 .isEmpty();
         assertThat(body(workspace, "/items?type=github.pull_request").toString())
                 .doesNotContain("peer");
+        assertThat(titles(workspace, "/items?q=peer")).isEmpty();
         assertThat(body(workspace, changes + "&by=person&role=reviewer").toString())
                 .doesNotContain("github.account." + peer.getId());
 
@@ -439,6 +482,19 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         assertThat(count(body(workspace, "/counts?type=github.pull_request").get("total")))
                 .isEqualTo(1);
 
+        // An import whose monitor ended keeps its items, and gives nobody access to them.
+        listed(workspace, one, shared, reader);
+        assertThat(ids(workspace)).containsExactly(first);
+        monitors.delete(monitors.findOneByWorkspaceIdAndConnectionIdAndNativeId(space, one, shared.getNativeId())
+                .orElseThrow());
+        assertThat(ids(workspace)).containsExactly(second);
+
+        // The source is one for both items, so its deletion ends both.
+        jdbc.update("UPDATE issue SET deleted_at=now() WHERE id=?", work);
+        assertThat(ids(workspace)).isEmpty();
+        jdbc.update("UPDATE issue SET deleted_at=NULL WHERE id=?", work);
+        assertThat(ids(workspace)).containsExactly(second);
+
         listed(workspace, two, shared);
         assertThat(ids(workspace)).isEmpty();
     }
@@ -468,6 +524,9 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
 
         access(project, "PRIVATE", "PRIVATE", "PRIVATE");
         assertThat(only(workspace, account)).containsEntry("status", "failed");
+        assertThat(count(as(workspace, account, "/counts?type=gitlab.merge_request&status=failed")
+                        .get("total")))
+                .isEqualTo(1);
         // The reader may read issues and there are none: a true zero.
         assertThat(count(as(workspace, account, "/counts?type=gitlab.issue").get("total")))
                 .isZero();
@@ -480,6 +539,9 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         access(project, "DISABLED", "PRIVATE", "DISABLED");
         assertThat(only(workspace, account)).containsEntry("status", "open");
         assertThat(as(workspace, account, "/counts?type=gitlab.issue")).doesNotContainKey("total");
+        // Without the files it is not known whether checks failed, and that is not zero.
+        assertThat(as(workspace, account, "/counts?type=gitlab.merge_request&status=failed"))
+                .doesNotContainKey("total");
 
         access(project, "PRIVATE", "DISABLED", "DISABLED");
         assertThat(as(workspace, account, "/counts?type=gitlab.merge_request")).doesNotContainKey("total");
@@ -566,6 +628,14 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 .containsExactly(
                         "github.account." + recent.getId(), "member." + member, "github.account." + guest.getId());
         assertThat(groups(counts)).containsEntry("member." + member, 3);
+        for (var group : asList(counts.get("groups")))
+            assertThat(asMap(asMap(group).get("person")))
+                    .containsEntry("key", asMap(asMap(group).get("by")).get("person"))
+                    .containsKeys("name", "account");
+        assertThat(asMap(asList(body(workspace, "/counts?type=github.pull_request&by=type")
+                                .get("groups"))
+                        .getFirst()))
+                .doesNotContainKey("person");
         opensWhatItCounts(workspace, byPerson);
         assertThat(count(body(workspace, "/counts?type=github.pull_request&person=member." + member)
                         .get("total")))
@@ -627,6 +697,8 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 .containsExactly("member." + accountId(reader), "github.account." + peer.getId());
         assertThat(asMap(asList(people.get("groups")).getFirst())).containsEntry("viewer", true);
         assertThat(asMap(asList(people.get("groups")).getLast())).doesNotContainKeys("count", "viewer");
+        assertThat(asMap(asMap(asList(people.get("groups")).getLast()).get("person")))
+                .containsEntry("key", "github.account." + peer.getId());
 
         // Of a hidden person nothing is told, not even zero. A hidden reader still has their own work.
         String ofPerson = "/counts?of=activity&type=github.pull_request&from=2026-12-14&to=2026-12-28&person=";
@@ -646,10 +718,11 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 .isEqualTo(1);
         assertThat(titles(workspace, "/items?type=github.pull_request&person=me"))
                 .containsExactly("First");
-        assertThat(body(
-                        workspace,
-                        "/counts?of=activity&type=github.pull_request&from=2026-11-02&to=2026-11-09&person=me"))
-                .doesNotContainKey("total");
+        assertThat(count(body(
+                                workspace,
+                                "/counts?of=activity&type=github.pull_request&from=2026-11-02&to=2026-11-09&person=me")
+                        .get("total")))
+                .isZero();
         // An account that the hidden member no longer has linked stays without a name too.
         jdbc.update("UPDATE identity SET disabled_at=now() WHERE account_id=?", accountId(peer));
         assertThat(body(workspace, ofPerson + "github.account." + peer.getId())).doesNotContainKey("total");

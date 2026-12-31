@@ -150,8 +150,8 @@ JOIN account a ON (m.owner = 'ext-author' AND a.id = 920002) OR a.primary_email 
 ON CONFLICT DO NOTHING;
 
 -- Items: each workspace has its own rows for the same provider work.
-INSERT INTO item (id, workspace_id, kind, parent_id, source_id, connection_id, source_tool)
-SELECT i.*, c.id, c.kind
+INSERT INTO item (id, workspace_id, kind, parent_id, source_id, source_tool)
+SELECT i.*, 'GITLAB'
 FROM (VALUES
   (920100, 20, 'scm.repository', NULL, 920001),
   (920110, 20, 'scm.pull_request', 920100, 920010),
@@ -163,7 +163,12 @@ FROM (VALUES
   (922101, 21, 'scm.repository', NULL, 922001),
   (922111, 21, 'scm.issue', 922101, 922010)
 ) AS i(id, workspace_id, kind, parent_id, source_id)
+ON CONFLICT DO NOTHING;
+-- The connection of the workspace reads each repository, and the work under it through the repository.
+INSERT INTO item_connection (item_id, workspace_id, connection_id, source_tool)
+SELECT i.id, i.workspace_id, c.id, c.kind FROM item i
 JOIN connection c ON c.workspace_id = i.workspace_id AND c.kind = 'GITLAB' AND c.gitlab_group_id = 920000
+WHERE i.id IN (920100, 922100, 922101)
 ON CONFLICT DO NOTHING;
 
 -- Synthetic practices. They name no event, so no provider event starts a review of them.

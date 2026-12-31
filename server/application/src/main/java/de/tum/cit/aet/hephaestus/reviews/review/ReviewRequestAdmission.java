@@ -7,7 +7,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewModelBindings;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
-import de.tum.cit.aet.hephaestus.work.spi.ActingItems;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
@@ -42,7 +41,6 @@ class ReviewRequestAdmission {
     private final ReviewModelBindings bindings;
     private final WorkspaceQueries workspaces;
     private final ReviewPlanner planner;
-    private final ActingItems acting;
 
     sealed interface Admission {
         record Replay(UUID reviewId) implements Admission {}
@@ -99,16 +97,6 @@ class ReviewRequestAdmission {
                     request.workspaceId(), request.itemId(), Objects.requireNonNull(request.requestDigest()));
             if (same.isPresent()) return new Admission.Replay(same.orElseThrow());
         }
-        // A trial writes nothing to the work, so it can read either import. Under the workspace lock, a change of the
-        // connection that acts comes before or after this check, and a review that started keeps its connection.
-        if (request.kind() != ReviewKind.TRIAL
-                && acting.of(request.workspaceId(), request.itemId())
-                        .filter(item -> item == request.itemId())
-                        .isEmpty())
-            throw new ReviewRequestRejected(
-                    ReviewRequestRejected.Reason.ITEM_INELIGIBLE,
-                    ReviewRefusal.OTHER_CONNECTION,
-                    ReviewRequestReason.CONCURRENT_DUPLICATE);
         // A trial can name a draft. Only its plan knows whether the pinned version needs a model.
         if (request.kind() == ReviewKind.ITEM) requireReadyModel(workspace, request.origin());
         if (request.bySession()) {

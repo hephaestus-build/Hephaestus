@@ -167,10 +167,9 @@ public class WorkReadAccess implements ReadableWork {
 
     /** A result names the reviewed item but can also quote linked issues, so a reader of it can need the issues too. */
     private Decision decide(ItemRef work, ItemRef owner, Map<Source, Set<Feature>> grants, boolean includesEvidence) {
-        var connection = owner.connectionId();
         var repository = owner.sourceId();
         var descriptor = descriptors.descriptorFor(work.kind()).orElse(null);
-        if (connection == null || !(descriptor instanceof ItemDescriptor.RepositoryWork repositoryWork)) {
+        if (repository == null || !(descriptor instanceof ItemDescriptor.RepositoryWork repositoryWork)) {
             return Decision.REFUSED;
         }
         var required = repositoryWork.repositoryFeatures();

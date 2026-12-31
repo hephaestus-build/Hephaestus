@@ -6,15 +6,14 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import de.tum.cit.aet.hephaestus.platform.errors.AccessForbiddenException;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.SharedRepositories.SharedRepository;
-import de.tum.cit.aet.hephaestus.work.spi.ActingItems;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
@@ -35,7 +34,7 @@ class SharedRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private WorkspaceRepository workspaces;
 
     @Autowired
-    private ActingItems acting;
+    private ItemIndexService items;
 
     private final JdbcTemplate jdbc = PostgreSQLTestContainer.ownerJdbc();
     private Workspace workspace;
@@ -45,10 +44,8 @@ class SharedRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private long second;
     private long repository;
     private long issue;
-    private Imported older;
-    private Imported newer;
-
-    private record Imported(long repositoryItem, long issueItem) {}
+    private long repositoryItem;
+    private long issueItem;
 
     @BeforeEach
     void setUp() {
@@ -79,24 +76,28 @@ class SharedRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest {
                     INSERT INTO repository_to_monitor(workspace_id,connection_id,provider_id,native_id,name_with_owner,generated_paths)
                     VALUES (?,?,?,?,?,'[]')
                     """, id, connection, provider, nativeId, slug + "/work");
-        older = imported(first);
-        newer = imported(second);
+        repositoryItem = number("""
+            INSERT INTO item(workspace_id,source_tool,kind,source_id) VALUES (?,'GITHUB','scm.repository',?) RETURNING id
+            """, id, repository);
+        issueItem = number("""
+            INSERT INTO item(workspace_id,source_tool,kind,source_id,parent_id)
+            VALUES (?,'GITHUB','scm.issue',?,?) RETURNING id
+            """, id, issue, repositoryItem);
+        for (long connection : List.of(second, first))
+            jdbc.queryForObject("SELECT item_connect(?,?,?)", Boolean.class, id, repositoryItem, connection);
     }
 
     @Test
     void shouldUseTheFirstConnectionUntilAnAdminChoosesAnother() {
         assertThat(repositories.list(id)).containsExactly(shared(first, false));
-        assertThat(acting.of(id, older.issueItem())).contains(older.issueItem());
-        assertThat(acting.of(id, newer.issueItem())).contains(older.issueItem());
-        assertThat(acting.of(id, newer.repositoryItem())).contains(older.repositoryItem());
-        assertThat(acting.replacedRepositories(id))
-                .containsExactly(Map.entry(newer.repositoryItem(), older.repositoryItem()));
+        assertThat(connectionOf(issueItem)).isEqualTo(first);
+        assertThat(connectionOf(repositoryItem)).isEqualTo(first);
 
         assertThat(choose(second)).isEqualTo(shared(second, true));
         assertThat(choose(second)).isEqualTo(shared(second, true));
 
-        assertThat(acting.of(id, older.issueItem())).contains(newer.issueItem());
-        assertThat(acting.of(id, newer.issueItem())).contains(newer.issueItem());
+        assertThat(connectionOf(issueItem)).isEqualTo(second);
+        assertThat(connectionOf(repositoryItem)).isEqualTo(second);
         assertThat(choose(first)).isEqualTo(shared(first, true));
         assertThat(choose(null)).isEqualTo(shared(first, false));
         assertThat(jdbc.queryForObject(
@@ -112,20 +113,23 @@ class SharedRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest {
         jdbc.update("UPDATE connection SET state='DISCONNECTED' WHERE id=?", second);
 
         assertThat(repositories.list(id)).isEmpty();
-        assertThat(acting.of(id, older.issueItem())).contains(older.issueItem());
-        assertThat(acting.replacedRepositories(id)).isEmpty();
+        assertThat(connectionOf(issueItem)).isEqualTo(first);
         assertThatThrownBy(() -> choose(second)).isInstanceOf(EntityNotFoundException.class);
 
         jdbc.update("UPDATE connection SET state='ACTIVE' WHERE id=?", second);
-        assertThat(acting.of(id, older.issueItem())).contains(newer.issueItem());
+        assertThat(connectionOf(issueItem)).isEqualTo(second);
     }
 
     @Test
-    void shouldNameNoItemWhileTheConnectionThatReviewsHasNotReadTheWork() {
+    void shouldUseAConnectionThatReadsTheRepositoryBeforeTheChosenOne() {
         choose(second);
-        jdbc.update("UPDATE item SET removed_at=now() WHERE id=?", newer.issueItem());
+        jdbc.queryForObject("SELECT item_disconnect(?,?,?,now())", Boolean.class, id, repositoryItem, second);
+        assertThat(connectionOf(issueItem)).isEqualTo(first);
 
-        assertThat(acting.of(id, older.issueItem())).isEmpty();
+        // The work ended, and the connection that read it last still says why nobody reads it.
+        jdbc.queryForObject("SELECT item_disconnect(?,?,?,now())", Boolean.class, id, repositoryItem, first);
+        assertThat(connectionOf(repositoryItem)).isEqualTo(first);
+        assertThat(items.find(id, repositoryItem).orElseThrow().removed()).isTrue();
     }
 
     @Test
@@ -145,7 +149,6 @@ class SharedRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThatThrownBy(() -> repositories.choose(other.getId(), repository, second, owner))
                 .isInstanceOf(EntityNotFoundException.class);
         assertThat(repositories.list(id)).containsExactly(shared(first, false));
-        assertThat(acting.of(other.getId(), newer.issueItem())).contains(newer.issueItem());
     }
 
     private SharedRepository shared(long connection, boolean chosen) {
@@ -153,15 +156,8 @@ class SharedRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 repository, workspace.getWorkspaceSlug() + "/work", connection, chosen, List.of(first, second));
     }
 
-    private Imported imported(long connection) {
-        long root = number("""
-            INSERT INTO item(workspace_id,connection_id,source_tool,kind,source_id)
-            VALUES (?,?,'GITHUB','scm.repository',?) RETURNING id
-            """, id, connection, repository);
-        return new Imported(root, number("""
-            INSERT INTO item(workspace_id,connection_id,source_tool,kind,source_id,parent_id)
-            VALUES (?,?,'GITHUB','scm.issue',?,?) RETURNING id
-            """, id, connection, issue, root));
+    private @Nullable Long connectionOf(long itemId) {
+        return items.find(id, itemId).orElseThrow().ref().connectionId();
     }
 
     private long number(String sql, Object... values) {
