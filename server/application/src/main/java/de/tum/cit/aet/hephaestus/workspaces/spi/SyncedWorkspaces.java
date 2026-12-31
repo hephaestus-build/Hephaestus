@@ -9,10 +9,6 @@ public interface SyncedWorkspaces {
     /** The workspace, unlocked. Unlike {@link WorkspaceLookup#find}, this also returns a personal space. */
     Optional<SyncedWorkspace> find(long workspaceId);
 
-    default Optional<SyncedWorkspace> findTeam(long workspaceId) {
-        return find(workspaceId).filter(workspace -> !workspace.personal());
-    }
-
     /** Every team workspace, in each status. */
     List<SyncedWorkspace> teams();
 
