@@ -18,7 +18,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredCollectionErasures;
-import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
@@ -155,8 +154,6 @@ class RunningReviewErasureIntegrationTest extends AbstractResultAdmissionIntegra
         databaseTestUtils.cleanDatabase();
         base = data.scenario();
         workspace = Objects.requireNonNull(base.workspace().getId());
-        when(custody.find(anyLong(), anyList()))
-                .thenAnswer(call -> new HistoryCustody(true, false, List.of(), List.of(), call.getArgument(1)));
         // The runtime answers from the rows, as in production.
         when(runtime.activeJobIds(anyLong(), any()))
                 .thenAnswer(call -> statistics.activeRunsOf(call.getArgument(0), call.getArgument(1)));
