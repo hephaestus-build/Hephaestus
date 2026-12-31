@@ -33,6 +33,8 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -430,7 +432,6 @@ class ItemPlansIntegrationTest extends AbstractWorkspaceIntegrationTest {
         sends.uncertain(ws, item, "w2");
 
         sends.settle(ws, item, "w1", maya, true);
-        sends.settle(ws, item, "w1", maya, false);
         sends.receipt(ws, item, "w2", "comment-9", List.of());
 
         assertThat(entry(P1, maya, Place.WORK))
@@ -444,6 +445,31 @@ class ItemPlansIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(entry(P2, maya, Place.WORK))
                 .extracting(Entry::state, Entry::unsure, Entry::receipt)
                 .containsExactly(Entry.State.SAID, false, "comment-9");
+    }
+
+    /** An admin says the opposite later. The answer, who gave it and when stay those of the first person. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldKeepTheFirstAnswerWithItsPersonAndTimeWhenSomebodyElseSaysTheOpposite(boolean sent) {
+        var told = key(P1, maya, Place.WORK);
+        review("review-1", "A", open(P1, maya));
+        sends.send(ws, item, tell("w1", n(), List.of(), told));
+        sends.attempt(ws, item, "w1");
+        sends.uncertain(ws, item, "w1");
+        sends.settle(ws, item, "w1", maya, sent);
+        var send = sends.hold(ws, item, "w1").orElseThrow();
+        var plan = plans.picture(ws, item);
+        var settled = sends.settled(ws, item);
+        assertThat(send.state()).isEqualTo(sent ? Intent.State.CONFIRMED : Intent.State.NOT_ATTEMPTED);
+        assertThat(send.receipt()).isEqualTo(sent ? "seen by a person" : null);
+        assertThat(settled).containsOnlyKeys(told);
+        assertThat(settled.values()).extracting(ItemSends.Settled::by).containsExactly(maya);
+
+        sends.settle(ws, item, "w1", jonas, !sent);
+
+        assertThat(sends.settled(ws, item)).isEqualTo(settled);
+        assertThat(sends.hold(ws, item, "w1")).contains(send);
+        assertThat(plans.picture(ws, item)).isEqualTo(plan);
     }
 
     @Test
