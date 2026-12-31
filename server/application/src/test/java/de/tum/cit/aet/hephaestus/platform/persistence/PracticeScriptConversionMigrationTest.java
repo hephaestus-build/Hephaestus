@@ -209,6 +209,7 @@ class PracticeScriptConversionMigrationTest {
     /**
      * The migration stores the packages of the engine before the runtime, and the catalog offers their successors.
      * {@code conversion.test.ts} in {@code runtime/src/converter} converts each of these packages to its successor.
+     * The change to the runtime then gives each copy the successor: {@link StoredWorkMigrationTest}.
      */
     @Test
     void shouldLeaveACopyOfEachShippedPracticeAsAFreshCopyWithItsStoredPackage() throws Exception {
@@ -239,7 +240,7 @@ class PracticeScriptConversionMigrationTest {
                 """.formatted(json.writeValueAsString(offers)));
 
         migrate(db);
-        PostgreSQLTestContainer.migrateDatabase(PostgreSQLTestContainer.asOwner(db), "prod");
+        PracticeMigrationFixture.upgradeBefore(PostgreSQLTestContainer.asOwner(db), "prod", "-feat-runtime.xml");
 
         assertThat(column(db, """
                 SELECT o.slug FROM offer o

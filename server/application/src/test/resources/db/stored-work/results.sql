@@ -24,8 +24,8 @@ INSERT INTO review (id, workspace_id, item_id, item_kind, item_version, origin, 
 VALUES ('00000000-0000-4000-8000-0000000097e6', 9801, 9871, 'scm.pull_request', 'r9', 'EVENT', 'OPERATIONAL', 'ITEM_REVISION', 'RUNNING', '2026-12-20T10:00:00Z');
 INSERT INTO review_item (workspace_id, review_id, practice_id, item_id, item_version, item_kind)
 VALUES (9801, '00000000-0000-4000-8000-0000000097e6', 9851, 9871, 'r9', 'scm.pull_request');
-INSERT INTO review_practice (review_id, practice_id, workspace_id, status, about, practice_version_id)
-SELECT ('00000000-0000-4000-8000-0000000097e' || n)::uuid, 9851, 9801, 'DONE', 'AUTHOR', 9861 FROM unnest(ARRAY[1, 2, 3, 6, 7]) n;
+INSERT INTO review_practice (review_id, practice_id, workspace_id, status, about, practice_version_id, level)
+SELECT ('00000000-0000-4000-8000-0000000097e' || n)::uuid, 9851, 9801, 'DONE', 'AUTHOR', 9861, 'ITEM' FROM unnest(ARRAY[1, 2, 3, 6, 7]) n;
 -- A merge of 9812 into 9811 moves two rows, and one of them is there already.
 INSERT INTO review_person (workspace_id, review_id, account_id, role) VALUES
     (9801, '00000000-0000-4000-8000-0000000097e1', 9812, 'AUTHOR'), (9801, '00000000-0000-4000-8000-0000000097e2', 9812, 'AUTHOR'),

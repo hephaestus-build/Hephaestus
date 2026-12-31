@@ -200,6 +200,39 @@ class RuntimeStartsTest {
     }
 
     @Test
+    void shouldLeaveTheQueueAloneDuringAnEmergencyStopAndReadItAfterTheRelease() {
+        var reviews = mock(ReviewRepository.class);
+        var runs = mock(ReviewRunRepository.class);
+        var tx = mock(ReviewRequestTransactions.class);
+        var outcomes = mock(RunOutcomes.class);
+        var stop = mock(EmergencyStop.class);
+        var starts = new RuntimeStarts(
+                runs,
+                reviews,
+                mock(RunAuthority.class),
+                tx,
+                mock(RuntimePackages.class),
+                mock(ReviewStart.class),
+                mock(PinnedEvidence.class),
+                mock(RuntimeClient.class),
+                outcomes,
+                stop,
+                mock(KnownWork.class),
+                Clock.systemUTC(),
+                JsonMapper.builder().build());
+        when(reviews.unfinishedReviewWorkspaces()).thenReturn(List.of(7L));
+        when(tx.writeOfWorkspace(eq(7L), any()))
+                .thenAnswer(i -> i.<Supplier<?>>getArgument(1).get());
+        when(stop.isOn()).thenReturn(true, false);
+
+        starts.dispatch();
+        verifyNoInteractions(reviews, runs, outcomes);
+
+        starts.dispatch();
+        verify(runs).pending(eq(7L), any());
+    }
+
+    @Test
     void shouldLogTheReasonWhenARunEndsBeforeTheEngineStartsIt() {
         var run = UUID.randomUUID();
         var runs = mock(ReviewRunRepository.class);

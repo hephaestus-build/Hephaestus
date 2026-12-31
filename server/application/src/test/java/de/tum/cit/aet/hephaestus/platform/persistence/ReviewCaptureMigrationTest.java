@@ -87,7 +87,7 @@ class ReviewCaptureMigrationTest {
                 THEN RAISE EXCEPTION 'A sealed review lost its capture time or kept the index';
                 END IF;
             END $$;
-            """.formatted(kind.equals("REVIEW") ? "RUNNING" : "COMPLETED"));
+            """.formatted(kind.equals("REVIEW") ? "CANCELLED" : "COMPLETED"));
     }
 
     @Test
