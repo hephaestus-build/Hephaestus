@@ -282,6 +282,8 @@ class WorkOfTeamsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         index(space, connection, project, rows.gitLabMergeRequest(project, 1, "Inside", stranger, DAY));
         index(space, connection, unreadable, rows.gitLabMergeRequest(unreadable, 1, "Exam", stranger, DAY));
 
+        List<String> shown = JsonPath.read(read(account, "/gitlab/groups"), "$[*].id");
+        assertThat(shown).containsExactlyInAnyOrder(Long.toString(group), Long.toString(subgroup));
         for (String base : BOTH) {
             // Nobody has to be a member: a group stands for its projects, and GitLab shows a group that holds a
             // project which the reader can open.
