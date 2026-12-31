@@ -105,6 +105,7 @@ public class SlackIngestService {
         }
         Long workspaceId = admittedWorkspace(teamId, channelId, ts, authorSlackUserId);
         if (workspaceId == null) {
+            refuseReply(teamId, channelId, ts, message.threadTs());
             return;
         }
         // Firewall stamp: an account in this workspace. Native human lookup failure refuses the message.
@@ -114,15 +115,26 @@ public class SlackIngestService {
                     .displayName(workspaceId, teamId, authorSlackUserId)
                     .orElse(null);
             if (authorName == null) {
+                refuseReply(teamId, channelId, ts, message.threadTs());
                 return;
             }
         }
         String name = authorName;
-        transactionTemplate.executeWithoutResult(
-                status -> store(workspaceId, teamId, channelId, message, name, attempt, checkSync));
+        boolean refused = Boolean.TRUE.equals(transactionTemplate.execute(
+                status -> refuses(workspaceId, teamId, channelId, message, name, attempt, checkSync)));
+        if (refused) refuseReply(teamId, channelId, ts, message.threadTs());
     }
 
-    private void store(
+    /** A reply that is not stored. Its thread keeps only that there is one, so that nobody reads "no reply" there. */
+    public void refuseReply(String teamId, String channelId, String ts, @Nullable String threadTs) {
+        if (threadTs == null || threadTs.isBlank() || threadTs.equals(ts)) return;
+        transactionTemplate.executeWithoutResult(status -> storedWorkspace(teamId)
+                .ifPresent(
+                        workspaceId -> threadRepository.markUnstoredReply(workspaceId, teamId, channelId, threadTs)));
+    }
+
+    /** Stores the message. True if its author must not be stored. */
+    private boolean refuses(
             long workspaceId,
             String teamId,
             String channelId,
@@ -133,17 +145,17 @@ public class SlackIngestService {
         String ts = message.ts();
         String threadTs = message.threadTs();
         String authorSlackUserId = message.authorSlackUserId();
-        if (!stillAdmitted(workspaceId, teamId, channelId, ts, authorSlackUserId)) return;
+        if (!stillAdmitted(workspaceId, teamId, channelId, ts, authorSlackUserId)) return true;
         Long authorAccountId = null;
         if (authorSlackUserId != null && !authorSlackUserId.isBlank()) {
-            if (!participantConsentGate.admitIngestionWrite(workspaceId, teamId, authorSlackUserId, ts)) return;
+            if (!participantConsentGate.admitIngestionWrite(workspaceId, teamId, authorSlackUserId, ts)) return true;
             authorAccountId = identityResolver
                     .humanAccountId(workspaceId, teamId, authorSlackUserId, Objects.requireNonNull(authorName))
                     .orElse(null);
         }
         // Admission can already have stored a membership. A lost job must roll that back even on an early return.
         checkSync.accept(workspaceId);
-        if (authorSlackUserId != null && !authorSlackUserId.isBlank() && authorAccountId == null) return;
+        if (authorSlackUserId != null && !authorSlackUserId.isBlank() && authorAccountId == null) return true;
         // The channel comes after the person and the workspace, and before the stored event: a disconnect and a purge
         // lock the workspace before its channels, and a channel erasure locks its channel before it deletes its events.
         // Each can commit while this write waits, so the gates decide again under the lock.
@@ -151,8 +163,8 @@ public class SlackIngestService {
                 || monitoredChannelRepository
                         .holdForWrite(workspaceId, channelId)
                         .isEmpty()
-                || !stillAdmitted(workspaceId, teamId, channelId, ts, authorSlackUserId)) return;
-        if (!attempt.claim("slack.message.ingest")) return;
+                || !stillAdmitted(workspaceId, teamId, channelId, ts, authorSlackUserId)) return true;
+        if (!attempt.claim("slack.message.ingest")) return false;
 
         int inserted = messageRepository.insertIfAbsent(
                 workspaceId, teamId, channelId, ts, threadTs, authorSlackUserId, authorAccountId, message.text());
@@ -162,6 +174,7 @@ public class SlackIngestService {
             threadRepository.upsertOnMessage(workspaceId, teamId, channelId, aggregateThreadTs, ts, authorAccountId);
             log.debug("Ingested Slack message workspace={} channel={} ts={}", workspaceId, channelId, ts);
         }
+        return false;
     }
 
     /** Whether every consent gate still lets the message into the workspace that Slack answered for. */
