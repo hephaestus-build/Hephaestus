@@ -204,6 +204,11 @@ class PeopleControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
             assertThat(listed.contains(id(secret))).as(role).isEqualTo(owner);
             assertThat(colleagues.contains(id(secret))).as(role).isEqualTo(owner);
         }
+
+        organizationMemberships.deleteByOrganizationIdAndUserIdIn(organization.getId(), List.of(admin.getId()));
+        assertThat(ids(read(TEAMS, TestAuthUtils.withCurrentUser())))
+                .as("who left the organization is no owner of it")
+                .doesNotContain(id(secret));
     }
 
     @Test
@@ -726,13 +731,11 @@ class PeopleControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(keys(first, "$.content[*].person.key")).containsExactly(memberKey(colleague));
         assertThat(keys(second, "$.content[*].person.key")).containsExactly(memberKey(reader));
 
-        jdbc.update(
-                "UPDATE github.team_member SET expires_at = now() - interval '1 day' WHERE team_id = ? AND user_id = ?",
-                team.getId(),
-                reader.getId());
+        teamMemberships.deleteById(new TeamMembership.Id(team.getId(), reader.getId()));
         assertThat(teamsOf(colleague, as(reader)))
-                .as("an ended membership opens nothing before the next sync removes it")
+                .as("who left a team no longer sees who is in it")
                 .isEmpty();
+        refused(members(team), as(reader), 404);
         assertThat(teamsOf(colleague, TestAuthUtils.withCurrentUser())).containsExactly(id(team));
     }
 

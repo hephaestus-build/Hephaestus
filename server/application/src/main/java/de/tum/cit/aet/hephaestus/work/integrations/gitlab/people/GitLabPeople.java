@@ -13,7 +13,6 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.people.GitLabPeopleAns
 import de.tum.cit.aet.hephaestus.work.people.ToolGroups;
 import de.tum.cit.aet.hephaestus.work.people.ToolGroups.MemberQuery;
 import de.tum.cit.aet.hephaestus.work.people.ToolGroups.View;
-import de.tum.cit.aet.hephaestus.work.scm.workspace.place.TeamVisibility;
 import de.tum.cit.aet.hephaestus.work.spi.PlaceReader.Member;
 import de.tum.cit.aet.hephaestus.work.spi.PlaceReader.MembershipOrigin;
 import de.tum.cit.aet.hephaestus.work.spi.PlaceReader.Place;
@@ -33,19 +32,19 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 @Transactional(propagation = Propagation.NEVER)
 class GitLabPeople {
-    private static final String GROUP = "GROUP";
-    private static final String SUBGROUP = "SUBGROUP";
+    static final String GROUP = "GROUP";
+    static final String SUBGROUP = "SUBGROUP";
     private static final String PROJECT = "PROJECT";
 
     private final ToolGroups groups;
-    private final TeamVisibility visibility;
+    private final GitLabPlaces places;
 
     public List<WorkspaceGitLabGroupDTO> groups(long workspaceId) {
         var view = view(workspaceId);
-        Set<String> hidden = view.reader().admin() ? visibility.hidden(workspaceId) : Set.of();
+        Set<String> hidden = view.reader().admin() ? places.hidden(workspaceId) : Set.of();
         return groups(view).stream()
                 .map(place -> new WorkspaceGitLabGroupDTO(
-                        id(place.key()),
+                        ToolGroups.storedId(place.key()),
                         ToolGroups.name(place),
                         path(place),
                         parent(view, place),
@@ -102,7 +101,7 @@ class GitLabPeople {
                         account.memberships().stream()
                                 .filter(membership -> membership.origin() != MembershipOrigin.INHERITED)
                                 .map(membership -> new GitLabMembershipDTO(
-                                        id(membership.placeKey()),
+                                        ToolGroups.storedId(membership.placeKey()),
                                         groups.role(view, membership),
                                         membership.origin(),
                                         from(membership),
@@ -112,7 +111,8 @@ class GitLabPeople {
     }
 
     public void hideGroup(long workspaceId, String id, boolean hidden) {
-        if (!visibility.hide(workspaceId, group(view(workspaceId), id).key(), hidden))
+        var group = group(view(workspaceId), id);
+        if (!places.hide(workspaceId, Long.parseLong(ToolGroups.storedId(group.key())), hidden))
             throw new EntityNotFoundException("Group", id);
     }
 
@@ -126,26 +126,20 @@ class GitLabPeople {
     }
 
     private static Place group(View view, String id) {
-        return view.one("Group", id, groups(view), place -> id(place.key()));
+        return view.one("Group", id, groups(view), place -> ToolGroups.storedId(place.key()));
     }
 
     private static @Nullable String parent(View view, Place place) {
         var parent = view.parent(place);
-        return parent == null ? null : id(parent.key());
+        return parent == null ? null : ToolGroups.storedId(parent.key());
     }
 
     private static @Nullable String from(Member membership) {
         var source = membership.grantedBy();
-        return source == null ? null : id(source);
+        return source == null ? null : ToolGroups.storedId(source);
     }
 
     private static String path(Place place) {
         return Objects.requireNonNullElse(place.reference().path(), "");
-    }
-
-    /** A connected group and a subgroup are rows of two tables, so the same number can stand for one of each. */
-    private static String id(String key) {
-        var stored = ToolGroups.storedId(key);
-        return key.startsWith("gitlab.team.") ? "subgroup-" + stored : stored;
     }
 }

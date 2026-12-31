@@ -175,7 +175,7 @@ export async function teamWorkspace(
 	);
 	const providerId = String(provider?.id);
 	const group = await insert(
-		`INSERT INTO organization (login, name, html_url, native_id, provider_id, created_at, updated_at)
+		`INSERT INTO gitlab."group" (full_path, name, web_url, native_id, provider_id, created_at, updated_at)
 		VALUES ($1::text, $1::text, $2, $3, $4, now(), now())`,
 		[slug, `${gitlab}/${slug}`, native, providerId],
 	);
@@ -186,7 +186,7 @@ export async function teamWorkspace(
 		[id, gitlab, native, slug],
 	);
 	await query(
-		"INSERT INTO workspace_organization (workspace_id, connection_id, organization_id) VALUES ($1, $2, $3)",
+		"INSERT INTO gitlab.workspace_group (workspace_id, connection_id, group_id) VALUES ($1, $2, $3)",
 		[id, connectionId, group],
 	);
 	await query("UPDATE workspace SET membership_connection_id = $2 WHERE id = $1", [
@@ -195,13 +195,13 @@ export async function teamWorkspace(
 	]);
 	const project = `${slug}/project`;
 	const mirrored = await insert(
-		`INSERT INTO repository (created_at, updated_at, html_url, is_archived, is_disabled, is_private, name,
-			name_with_owner, visibility, native_id, provider_id, issues_access, merge_requests_access, repository_access, feature_access_read_at)
-		VALUES (now(), now(), $1, false, false, true, 'project', $2, 'PRIVATE', $3, $4, 'ENABLED', 'ENABLED', 'ENABLED', now())`,
-		[`${gitlab}/${project}`, project, native, providerId],
+		`INSERT INTO gitlab.project (created_at, updated_at, web_url, archived, name, path_with_namespace, visibility,
+			native_id, provider_id, group_id, issues_access, merge_requests_access, repository_access, feature_access_read_at)
+		VALUES (now(), now(), $1, false, 'project', $2, 'PRIVATE', $3, $4, $5, 'ENABLED', 'ENABLED', 'ENABLED', now())`,
+		[`${gitlab}/${project}`, project, native, providerId, group],
 	);
 	await query(
-		`INSERT INTO repository_to_monitor (name_with_owner, workspace_id, connection_id, provider_id, native_id, generated_paths)
+		`INSERT INTO gitlab.connected_project (path_with_namespace, workspace_id, connection_id, provider_id, native_id, generated_paths)
 		VALUES ($1, $2, $3, $4, $5, '[]'::jsonb)`,
 		[project, id, connectionId, providerId, native],
 	);
@@ -250,7 +250,7 @@ export async function listedReaders({
 	people,
 }: Pick<TeamWorkspace, "id" | "people">): Promise<void> {
 	await query(
-		`UPDATE repository_to_monitor m SET visibility_class = 'RESTRICTED', proof_state = 'PROVEN',
+		`UPDATE gitlab.connected_project m SET visibility_class = 'RESTRICTED', proof_state = 'PROVEN',
 			proof_reason = 'READERS_LISTED', readers_synced_at = now(),
 			proof_connection_id = source.connection_id, proof_access_generation = source.repository_access_generation
 		FROM workspace_source_provider source WHERE source.workspace_id = m.workspace_id
@@ -258,12 +258,12 @@ export async function listedReaders({
 		[id],
 	);
 	await query(
-		`INSERT INTO resource_reader (workspace_id, repository_to_monitor_id, provider_id, reader_native_id)
+		`INSERT INTO gitlab.project_access (workspace_id, connected_project_id, provider_id, reader_native_id)
 		SELECT m.workspace_id, m.id, source.provider_id, reader
-		FROM repository_to_monitor m JOIN workspace_source_provider source USING (workspace_id, connection_id, provider_id)
+		FROM gitlab.connected_project m JOIN workspace_source_provider source USING (workspace_id, connection_id, provider_id)
 			CROSS JOIN unnest($2::bigint[]) AS reader
 		WHERE m.workspace_id = $1
-		ON CONFLICT ON CONSTRAINT uk_resource_reader_monitor_reader DO NOTHING`,
+		ON CONFLICT DO NOTHING`,
 		[id, people.map((reader) => reader.id)],
 	);
 }
@@ -272,11 +272,11 @@ export async function listedReaders({
 export async function stoppedProject(workspace: TeamWorkspace): Promise<void> {
 	await query(
 		`WITH project AS (
-			INSERT INTO repository (created_at, updated_at, html_url, is_archived, is_disabled, is_private, name,
-				name_with_owner, visibility, native_id, provider_id)
-			SELECT now(), now(), r.html_url || '-stopped', false, false, true, 'project-stopped',
-				r.name_with_owner || '-stopped', 'PRIVATE', $1::bigint, r.provider_id
-			FROM item i JOIN repository r ON r.id = i.source_id WHERE i.workspace_id = $2 AND i.id = $3
+			INSERT INTO gitlab.project (created_at, updated_at, web_url, archived, name, path_with_namespace, visibility,
+				native_id, provider_id, group_id)
+			SELECT now(), now(), r.web_url || '-stopped', false, 'project-stopped', r.path_with_namespace || '-stopped',
+				'PRIVATE', $1::bigint, r.provider_id, r.group_id
+			FROM item i JOIN gitlab.project r ON r.id = i.source_id WHERE i.workspace_id = $2 AND i.id = $3
 			RETURNING id, native_id, provider_id
 		), kept AS (
 			INSERT INTO item (workspace_id, kind, source_id, source_tool)
@@ -455,13 +455,12 @@ export async function openMergeRequest(
 	const native = String((number - 1) * 100_000_000 + Number(workspace.id));
 	const [base, head] = [commit(), commit()];
 	const [work] = await query(
-		`INSERT INTO issue (issue_type, created_at, updated_at, comments_count, html_url, is_locked, number, state,
-			title, is_draft, is_merged, commits, additions, deletions, changed_files, base_ref_name, base_ref_oid,
-			head_ref_name, head_ref_oid, author_id, repository_id, native_id, provider_id, discussion_read_whole,
-			discussion_unstored_notes)
-		SELECT 'PULL_REQUEST', now(), now(), 0, r.html_url || '/-/merge_requests/' || $1::int, false, $1::int, 'OPEN',
-			'Add the login screen', false, false, 1, 12, 3, 1, 'main', $2, 'login', $3, $4, r.id, $5, r.provider_id, true, 'NONE'
-		FROM repository r JOIN item i ON i.source_id = r.id WHERE i.id = $6
+		`INSERT INTO gitlab.merge_request (created_at, updated_at, user_notes_count, web_url, iid, state, title, draft,
+			commits, additions, deletions, changed_files, target_branch, base_sha, source_branch, head_sha, author_id,
+			project_id, native_id, provider_id, discussions_read_whole, discussions_unstored_notes)
+		SELECT now(), now(), 0, r.web_url || '/-/merge_requests/' || $1::int, $1::int, 'opened', 'Add the login screen',
+			false, 1, 12, 3, 1, 'main', $2, 'login', $3, $4, r.id, $5, r.provider_id, true, 'NONE'
+		FROM gitlab.project r JOIN item i ON i.source_id = r.id WHERE i.id = $6
 		RETURNING id`,
 		[number, base, head, author?.id, native, workspace.repositoryId],
 	);
@@ -474,19 +473,6 @@ export async function openMergeRequest(
 		provider: { id: native, number, head },
 		userId: String(author?.id),
 	};
-}
-
-export async function teamReviewRequest(teamId: string, request: MergeRequest): Promise<void> {
-	await query(
-		`INSERT INTO team_inherited_member (team_id, user_id, native_role)
-		VALUES ($1, $2, 'DEVELOPER')`,
-		[teamId, request.userId],
-	);
-	await query(
-		`INSERT INTO pull_request_requested_team (pull_request_id, team_id, requested_by_id, requested_at)
-		SELECT source_id, $2, $3, now() FROM item WHERE id = $1 AND kind = 'scm.pull_request'`,
-		[request.itemId, teamId, request.userId],
-	);
 }
 
 export interface FinishedReview {
@@ -748,8 +734,8 @@ export async function storedCall(
 	);
 }
 
-/** A team at the provider with `member` and the workspace's repository. */
-export async function teamAtProvider(
+/** A group inside the group of the workspace, with `member` in it. It holds the project of the workspace. */
+export async function groupAtProvider(
 	workspace: TeamWorkspace,
 	member: Person,
 ): Promise<{
@@ -758,27 +744,23 @@ export async function teamAtProvider(
 	provider: { id: string; path: string };
 }> {
 	const name = `team-${workspace.id}`;
-	const native = String(400_000_000 + Number(workspace.id));
+	const provider = {
+		id: String(400_000_000 + Number(workspace.id)),
+		path: `${workspace.slug}/${name}`,
+	};
 	const id = await insert(
-		`INSERT INTO team (name, slug, organization_id, privacy, native_id, provider_id, created_at, updated_at)
-		SELECT $1::text, $1::text, organization_id, 'VISIBLE', $2, $3, now(), now() FROM workspace_organization
-		WHERE workspace_id = $4 AND connection_id = $5`,
-		[name, native, workspace.providerId, workspace.id, workspace.connectionId],
+		`INSERT INTO gitlab."group" (name, full_path, web_url, parent_group_id, native_id, provider_id, created_at, updated_at)
+		SELECT $1::text, $2, parent.web_url || '/' || $1::text, parent.id, $3, parent.provider_id, now(), now()
+		FROM gitlab.workspace_group held JOIN gitlab."group" parent ON parent.id = held.group_id
+		WHERE held.workspace_id = $4 AND held.connection_id = $5`,
+		[name, provider.path, provider.id, workspace.id, workspace.connectionId],
 	);
-	const [repository] = await query("SELECT source_id FROM item WHERE id = $1", [
-		workspace.repositoryId,
-	]);
-	const repositoryId = String(repository?.source_id);
+	await query("UPDATE gitlab.project SET group_id = $1 WHERE id = $2", [id, workspace.projectRow]);
 	await query(
-		"INSERT INTO team_repository_permission (team_id, repository_id, permission) VALUES ($1, $2, 'WRITE')",
-		[id, repositoryId],
-	);
-	await query(
-		`INSERT INTO team_membership (team_id, user_id, role)
-		SELECT $1, id, 'MEMBER' FROM "user" WHERE provider_id = $2 AND login = $3`,
+		`INSERT INTO gitlab.group_member (group_id, user_id, origin, access_level)
+		SELECT $1, id, 'DIRECT', 'DEVELOPER' FROM "user" WHERE provider_id = $2 AND login = $3`,
 		[id, workspace.providerId, member.name],
 	);
-	const provider = { id: native, path: `${workspace.slug}/${name}` };
 	return { id, name, provider };
 }
 

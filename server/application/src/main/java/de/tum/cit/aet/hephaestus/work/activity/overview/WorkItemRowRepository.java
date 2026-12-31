@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.work.people.PersonKeys;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ReadableItems;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemReferences;
+import de.tum.cit.aet.hephaestus.work.scm.workspace.place.ScmPlaces;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.PlaceReader.Person;
@@ -70,25 +71,29 @@ class WorkItemRowRepository {
     /** The repository or project of the work, with its tool: both tools can give it the same number. */
     private static final String PLACE = "(root.source_tool||':'||root.source_id)";
 
-    /** The repository belongs to one of these teams or groups. Both tools store it in one form. */
-    private static final String OF_TEAMS = "EXISTS (SELECT 1 FROM team_repository_permission held"
-            + " WHERE held.repository_id=root.source_id AND held.team_id=ANY(CAST(:%s AS bigint[])))";
+    /** The repository is one of those of the chosen teams or groups. No two tools give a repository the same number. */
+    private static final String OF_TEAMS = "root.source_id=ANY(CAST(:%s AS bigint[]))";
 
     static final int LATEST = 3;
     private static final String PEOPLE = " FROM item_person p WHERE p.item_id=i.id AND p.workspace_id=i.workspace_id";
-    /** The team {@code t} that a request {@code q} asks, if one of the people is in it. A team that is hidden here counts. */
-    private static final String OWN_TEAM = " JOIN team t ON t.id=q.team_id"
-            + " JOIN workspace_organization org ON org.organization_id=t.organization_id AND org.workspace_id=:workspaceId"
-            + " JOIN team_membership held ON held.team_id=t.id AND held.user_id=ANY(CAST(:persons AS bigint[]))"
-            + " AND (held.expires_at IS NULL OR held.expires_at>now())";
+    /**
+     * The team {@code t} that a request {@code q} asks, if one of the people is in it. Two tools can give their work the
+     * same number, but not their repositories, so the request must be of the repository {@code root}.
+     * A team that is hidden here counts.
+     */
+    private static final String OWN_TEAM =
+            " JOIN github.pull_request asked ON asked.id=q.pull_request_id AND asked.repository_id=root.source_id"
+                    + " JOIN github.team t ON t.id=q.team_id"
+                    + " JOIN github.workspace_organization org ON org.organization_id=t.organization_id AND org.workspace_id=:workspaceId"
+                    + " JOIN github.team_member held ON held.team_id=t.id AND held.user_id=ANY(CAST(:persons AS bigint[]))";
     /** Open work that asks a team of these people, and that is not theirs, does not ask them by name and has no verdict of them. */
     private static final String TEAM_REQUESTS =
             " AND i.kind=" + PULL + " AND i.status NOT IN ('draft','merged','closed')"
-                    + " AND EXISTS (SELECT 1 FROM pull_request_requested_team q" + OWN_TEAM
+                    + " AND EXISTS (SELECT 1 FROM github.requested_team q" + OWN_TEAM
                     + " WHERE q.pull_request_id=i.source_id)"
                     + " AND NOT EXISTS (SELECT 1" + PEOPLE + " AND p.role IN ('AUTHOR','REQUESTED','REVIEWER')"
                     + " AND p.user_id=ANY(CAST(:persons AS bigint[])))"
-                    + " AND NOT EXISTS (SELECT 1 FROM pull_request_review v WHERE v.pull_request_id=i.source_id"
+                    + " AND NOT EXISTS (SELECT 1 FROM github.review v WHERE v.pull_request_id=i.source_id"
                     + " AND v.author_id=ANY(CAST(:persons AS bigint[])) AND NOT v.is_dismissed"
                     + " AND v.state IN ('APPROVED','CHANGES_REQUESTED'))";
 
@@ -108,6 +113,7 @@ class WorkItemRowRepository {
     private final ScmItemReferences references;
     private final WorkItemPeople people;
     private final WorkTeams teams;
+    private final ScmPlaces places;
     private final WorkTypes types;
 
     @PersistenceContext
@@ -223,13 +229,16 @@ class WorkItemRowRepository {
                 .collect(Collectors.toMap(row -> Long.valueOf(row.id()), Function.identity()));
     }
 
-    private List<WorkItemRowDTO> withTeams(Statement asked, List<WorkItemRowDTO> content) {
+    /** A hidden team still asks its members, but nobody is told its name. */
+    private List<WorkItemRowDTO> withTeams(Admitted reader, Statement asked, List<WorkItemRowDTO> content) {
+        var shown = places.namedOnWork(reader.workspaceId(), reader.accountId());
         var names = session()
                 .createNativeQuery(
-                        "SELECT DISTINCT i.id,t.name FROM item i JOIN pull_request_requested_team q"
-                                + " ON q.pull_request_id=i.source_id" + OWN_TEAM
+                        "SELECT DISTINCT i.id,t.name,org.connection_id,t.id FROM item i"
+                                + " JOIN item root ON root.workspace_id=i.workspace_id AND root.id=i.parent_id"
+                                + " JOIN github.requested_team q ON q.pull_request_id=i.source_id" + OWN_TEAM
                                 + " WHERE i.workspace_id=:workspaceId AND i.id=ANY(CAST(:items AS bigint[]))"
-                                + " ORDER BY t.name",
+                                + " ORDER BY t.name,t.id",
                         Object[].class)
                 .setParameter("workspaceId", asked.values.get("workspaceId"))
                 .setParameter("persons", asked.numbers.get("persons"), Long[].class)
@@ -239,6 +248,8 @@ class WorkItemRowRepository {
                         Long[].class)
                 .getResultList()
                 .stream()
+                .filter(row -> row[2] != null
+                        && shown.getOrDefault(number(row[2]), Set.of()).contains(number(row[3])))
                 .collect(Collectors.groupingBy(
                         row -> String.valueOf(row[0]),
                         Collectors.mapping(row -> (String) row[1], Collectors.toList())));
@@ -287,7 +298,7 @@ class WorkItemRowRepository {
         boolean more = rows.size() > size;
         if (more) rows = rows.subList(0, size);
         var content = items(reader, rows);
-        if (filter.query().ofTeamRequests()) content = withTeams(statement, content);
+        if (filter.query().ofTeamRequests()) content = withTeams(reader, statement, content);
         TimeIdCursor next = null;
         if (more) {
             var last = rows.getLast();

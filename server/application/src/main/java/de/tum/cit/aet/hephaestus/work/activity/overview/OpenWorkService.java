@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.activity.overview;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderText;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.activity.overview.WorkItemQueryRepository.ReviewRequest;
 import de.tum.cit.aet.hephaestus.work.activity.overview.WorkItemQueryRepository.StandingReview;
 import de.tum.cit.aet.hephaestus.work.activity.overview.WorkItemQueryRepository.TeamReviewRequest;
@@ -17,12 +18,15 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmReferences;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.RequestedReviewer.ReviewState;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReview;
-import de.tum.cit.aet.hephaestus.work.scm.domain.team.Team;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserInfoDTO;
+import de.tum.cit.aet.hephaestus.work.scm.workspace.place.ScmPlaces;
+import java.text.Collator;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -38,6 +42,7 @@ import org.springframework.stereotype.Service;
 
 /** What is open for one member right now. */
 @Service
+@ConditionalOnServerRole
 @RequiredArgsConstructor
 public class OpenWorkService {
 
@@ -53,25 +58,26 @@ public class OpenWorkService {
             .thenComparing(StandingReview::getSubmittedAt, Comparator.nullsLast(Comparator.naturalOrder()))
             .thenComparing(StandingReview::getId);
 
+    private static final Collator NAMES = Collator.getInstance(Locale.ROOT);
+
     static final Comparator<ReviewerDTO> LISTED = Comparator.comparing(ReviewerDTO::state)
-            .thenComparing(reviewer -> reviewer.user().displayName(), ActivityScopeResolver.NAMES)
-            .thenComparing(reviewer -> reviewer.user().login(), ActivityScopeResolver.NAMES);
+            .thenComparing(reviewer -> reviewer.user().displayName(), NAMES)
+            .thenComparing(reviewer -> reviewer.user().login(), NAMES);
 
     private final WorkItemQueryRepository workItems;
-    private final ActivityScopeResolver scopes;
+    private final ScmPlaces places;
     private final IdentityProviderLookup providers;
 
     OpenWorkDTO read(
             long workspaceId,
+            long accountId,
             long connectionId,
             Set<Long> repositoryIds,
             Set<Long> issues,
             long userId,
             ScmReferences.Page page) {
         Pageable first = PageRequest.ofSize(LIMIT);
-        Set<Long> teamIds = scopes.memberTeams(workspaceId, connectionId, userId).stream()
-                .map(Team::getId)
-                .collect(Collectors.toSet());
+        Set<Long> teamIds = places.ownTeams(workspaceId, accountId, connectionId);
         Slice<PullRequest> reviewRequests =
                 workItems.findReviewRequests(workspaceId, connectionId, repositoryIds, userId, first);
         Slice<PullRequest> teamReviewRequests = teamIds.isEmpty()
@@ -84,7 +90,10 @@ public class OpenWorkService {
                 Stream.of(reviewRequests, teamReviewRequests, pullRequests)
                         .flatMap(slice -> slice.getContent().stream())
                         .toList());
-        Map<Long, List<TeamRefDTO>> requestedTeams = requestedTeams(teamReviewRequests.getContent(), teamIds, page);
+        // A hidden team still asks its members, but nobody is told its name.
+        Set<Long> named = new HashSet<>(teamIds);
+        named.retainAll(places.namedOnWork(workspaceId, accountId).getOrDefault(connectionId, Set.of()));
+        Map<Long, List<TeamRefDTO>> requestedTeams = requestedTeams(teamReviewRequests.getContent(), named, page);
         return new OpenWorkDTO(
                 userId,
                 list(page, reviewRequests, reviewers, Map.of()),
@@ -99,7 +108,7 @@ public class OpenWorkService {
 
     private Map<Long, List<TeamRefDTO>> requestedTeams(
             List<PullRequest> pullRequests, Set<Long> teamIds, ScmReferences.Page page) {
-        if (pullRequests.isEmpty()) {
+        if (pullRequests.isEmpty() || teamIds.isEmpty()) {
             return Map.of();
         }
         return workItems
@@ -123,7 +132,7 @@ public class OpenWorkService {
                                 teams -> teams.stream()
                                         .sorted(Comparator.comparing(
                                                 team -> ProviderText.write(team.reference(), ProviderText.Detail.SHORT),
-                                                ActivityScopeResolver.NAMES))
+                                                NAMES))
                                         .toList())));
     }
 

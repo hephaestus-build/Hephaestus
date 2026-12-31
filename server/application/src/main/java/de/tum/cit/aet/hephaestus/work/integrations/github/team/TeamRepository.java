@@ -25,13 +25,6 @@ import org.springframework.stereotype.Repository;
 @Repository
 @WorkspaceAgnostic("SCM mirror rows are shared across workspaces; callers validate the provider or monitored scope")
 public interface TeamRepository extends JpaRepository<Team, Long> {
-    @Query("""
-        SELECT count(s) > 0 FROM WorkspaceTeamSettings s JOIN s.team t
-        WHERE s.id.workspaceId = :workspaceId AND t.organization.id = :organizationId
-          AND t.providerId = :providerId AND t.nativeId = :nativeId AND s.hidden
-        """)
-    boolean isHiddenRoot(long workspaceId, long organizationId, long providerId, long nativeId);
-
     Optional<Team> findByNativeIdAndProviderId(Long nativeId, Long providerId);
 
     /**

@@ -27,14 +27,15 @@ Hidden members and hidden former members are absent from both lists.
 A signed-in member can still read their own detail and work list.
 Every activity endpoint requires sign-in and workspace membership.
 
-Team keys use the provider's team slug.
+A team or group has the key that the pages of People use, such as `github.team.12`.
+Two tools can give the same number, so the key contains the tool.
 `/activity/by-source` gives one answer for each connection.
 Repository keys use the full provider path, such as `ls1intum/Artemis`.
 The full path distinguishes repositories with the same name.
 The response supplies keys and display names.
-The teams endpoint also supplies each team's slug.
-One visible team hierarchy resolves the selected team and its sub-teams.
-An unknown team key is rejected.
+`ScmPlaces` supplies the teams and groups that the reader can see. The selected one includes everything inside it.
+The key of a team that is unknown, hidden or secret from the reader is rejected.
+A team keeps only its own repositories and its own members. On another connection it keeps the linked accounts of these members.
 
 Aggregate, detail and work reads use one repeatable-read snapshot per request.
 Counts, metadata and coverage cannot mix states from concurrent repository changes or backfill commits.
@@ -72,7 +73,7 @@ A reader with no activity in the range has zero counts and empty lists.
 
 `/work/items` with `of=activity` lists the work of a period. It reads the tables of each tool, not this aggregate.
 Workspace views share one current aggregate and at most one previous-period aggregate.
-Team-key resolution reads the teams data, not another activity aggregate.
+The tables of each tool resolve the key of a team, not another activity aggregate.
 
 ## Query structure
 
