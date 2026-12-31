@@ -38,6 +38,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewPracticeStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewVersionKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.WorkflowFacts;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.chat.item.ThreadEvents;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
@@ -205,14 +206,21 @@ public final class SlackThreadTestSupport {
             ReviewRepository reviews,
             ReviewPracticeRepository assignments,
             ReviewItemRepository reviewItems,
-            ItemIndexService items,
+            JdbcTemplate jdbc,
             ResultRepository results,
             long workspaceId,
             Practice practice,
             ItemKind kind,
             long sourceId,
             long developerId) {
-        var item = items.upsert(new ItemRegistration(workspaceId, kind, sourceId, null));
+        long itemId = Objects.requireNonNull(jdbc.queryForObject(
+                "INSERT INTO item(workspace_id, kind, source_tool, source_id) VALUES (?, ?, ?, ?) RETURNING id",
+                Long.class,
+                workspaceId,
+                kind.value(),
+                WorkspaceTestFixtures.toolOf(kind.value()),
+                sourceId));
+        var item = new ItemRef(workspaceId, itemId, kind, sourceId, null);
         return seedResult(reviews, assignments, reviewItems, item, results, workspaceId, practice, developerId);
     }
 
