@@ -14,7 +14,7 @@ import { inputsOf, type Input, type Operation } from "./api-description.ts";
 import { everyRecordWithClient, unknownLike } from "./every-record.ts";
 import { found } from "./reviewed-workspace.ts";
 import { tellsApart, type Pair, type Values } from "./routes.ts";
-import { Person } from "./server.ts";
+import { eventually, Person } from "./server.ts";
 import { join, listedReaders } from "./state.ts";
 
 /** The kind of thing that an argument names, by its last name, or by the tool and this name. */
@@ -401,6 +401,15 @@ void test("an AI client stays in its workspace", async (t) => {
 		review: JSON.stringify(other.values.review),
 		person: JSON.stringify(other.people.colleague.name),
 	};
+	// The server ends the trial on its own, and the comparison below allows no change. The pause saves calls of the owner.
+	await eventually(
+		"the end of all reviews of the other workspace",
+		async () => {
+			const { running, waiting } = await theirs.read("get_review_queue");
+			return running === 0 && waiting === 0 ? true : undefined;
+		},
+		{ pause: 1000 },
+	);
 	const before = await overview(theirs);
 	assert.deepEqual(found(marks, textOf(before)), Object.keys(marks), "a search would not find all");
 

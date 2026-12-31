@@ -25,7 +25,7 @@ type Reasons = Readonly<Record<string, readonly string[]>>;
  * none of the tables of the last five reasons, so each of these names its own test.
  */
 export const WITHOUT_A_ROW: Reasons = {
-	"It needs an agent, and none runs on this server.": [
+	"It needs the work of an agent, and the stand-in for the model gives an agent no answer.": [
 		"agent_action",
 		"agent_run",
 		"board_feedback",
@@ -34,24 +34,22 @@ export const WITHOUT_A_ROW: Reasons = {
 		"feedback_copy_location",
 		"feedback_thread_resolution",
 		"thread_message",
-		"llm_usage_event",
 		"mentor_board_owner",
 		"review_item_copied_identity",
 		"work_copy_generation",
 	],
-	"The runtime writes it when a review or a session of an item ends, and this run has neither.": [
-		"feedback_plan",
-		"feedback_plan_advice",
-		"feedback_plan_ended_session",
-		"feedback_plan_problem",
-		"item_news",
-		"item_news_head",
-		"person_quiet",
-		"send_intent",
-		"send_pass",
-		"session_item_read",
-		"session_person",
-	],
+	"The runtime writes it for a result of a review or for a session of an item, and here it has neither.":
+		[
+			"feedback_plan",
+			"feedback_plan_advice",
+			"feedback_plan_ended_session",
+			"feedback_plan_problem",
+			"person_quiet",
+			"send_intent",
+			"send_pass",
+			"session_item_read",
+			"session_person",
+		],
 	"Only a server without the runtime writes it.": ["calibration_file"],
 	"It needs a complete sync, and the stand-in for GitLab sends single events only.": [
 		"activity_event",
@@ -115,6 +113,9 @@ export const WITHOUT_A_ROW: Reasons = {
 	],
 	"A restore reads the work at a provider again: RestoreReconcileTest.": ["restore_target_read"],
 };
+
+/** The server writes these rows on its own, some time after the start of a trial or a question to the Mentor. */
+export const WRITTEN_LATER = ["item_news", "item_news_head", "llm_usage_event"];
 
 /** The tables whose rows the server deletes again soon, so a row can be there or gone when the test looks. */
 export const SHORT_LIVED = ["event_publication", "host_pairing"];
