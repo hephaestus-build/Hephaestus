@@ -187,7 +187,8 @@ class OutlineAccessSourceIntegrationTest extends AbstractWorkspaceIntegrationTes
                 erased.getProviderId(),
                 "erased-subject",
                 team());
-        accounts.unlinkIdentity(gone.getAccount().getId(), gone.getId());
+        accounts.unlinkIdentity(
+                Objects.requireNonNull(gone.getAccount().getId()), Objects.requireNonNull(gone.getId()));
 
         assertThat(store(listed)).isTrue();
 
@@ -251,8 +252,8 @@ class OutlineAccessSourceIntegrationTest extends AbstractWorkspaceIntegrationTes
     }
 
     private String stored() {
-        return jdbc.queryForObject(
-                "SELECT access_sources::text FROM outline_collection WHERE id = ?", String.class, collection.getId());
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT access_sources::text FROM outline_collection WHERE id = ?", String.class, collection.getId()));
     }
 
     private List<String> subjects(String path) {
