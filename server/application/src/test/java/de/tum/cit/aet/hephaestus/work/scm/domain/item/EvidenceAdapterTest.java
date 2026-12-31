@@ -4,7 +4,9 @@ import static de.tum.cit.aet.hephaestus.work.integrations.github.GitHubStoredWor
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
@@ -24,6 +26,9 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreview.Pull
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreview.PullRequestReviewRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWorkReader;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.ToolStoredRepositories;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
@@ -60,8 +65,8 @@ class EvidenceAdapterTest extends BaseUnitTest {
     private final RepositoryRepository repositories = mock(RepositoryRepository.class);
     private final IdentityProviderLookup providers = mock(IdentityProviderLookup.class);
     private final Repository repository = new Repository();
-    private final EvidenceAdapter evidence = new EvidenceAdapter(
-            items, over(issues, pullRequests, reviews, repositories), providers, ScmLabelFixtures.manifests());
+    private final StoredWorkReader rows = spy(over(issues, pullRequests, reviews, repositories));
+    private final EvidenceAdapter evidence = new EvidenceAdapter(items, rows, providers, ScmLabelFixtures.manifests());
 
     @BeforeEach
     void monitorTheRepository() {
@@ -97,15 +102,16 @@ class EvidenceAdapterTest extends BaseUnitTest {
         assertThat(address)
                 .isEqualTo(new ActionTargets.Address(
                         Objects.requireNonNull(IntegrationKind.of(type)), 5L, "scm.pull_request", "5151#23"));
-        when(repositories.findMonitoredOnConnection(WORKSPACE, 5L, 5151L)).thenReturn(Optional.of(REPOSITORY));
-        when(pullRequests.findByRepositoryIdAndNumber(REPOSITORY, 23))
-                .thenReturn(Optional.of((PullRequest) work(new PullRequest())));
+        var repo = new StoredRepository(REPOSITORY, PROVIDER, 5151L, "group/project", null, null);
+        doReturn(List.of(new ToolStoredRepositories.Monitored(1, 5, repo.path(), repo)))
+                .when(rows).monitored(WORKSPACE);
+        doReturn(Optional.of(WORK)).when(rows).numbered(REPOSITORY, ScmItemEvents.PULL_REQUEST, 23);
         var item = new ItemRef(WORKSPACE, ITEM, ScmItemEvents.PULL_REQUEST, WORK, PARENT, 5L, tool);
         when(index.findOnConnection(WORKSPACE, 5L, "scm.pull_request", WORK)).thenReturn(Optional.of(item));
         assertThat(evidence.locate(WORKSPACE, 5L, address.kind(), address.item()))
                 .contains(new ActionTargets.Located(ITEM, SERVER, subject, 8720));
 
-        when(repositories.isMonitoredOnConnection(WORKSPACE, 5L, REPOSITORY)).thenReturn(false);
+        when(repositories.isConnected(WORKSPACE, 5L, REPOSITORY, true)).thenReturn(false);
         assertThat(evidence.address(WORKSPACE, ITEM)).isEmpty();
         assertThat(evidence.locate(WORKSPACE, 5L, address.kind(), address.item()))
                 .isEmpty();

@@ -93,30 +93,31 @@ class EvidenceAdapter implements Evidence, ActionTargets {
     @Override
     public Optional<ActionTargets.Address> address(long workspaceId, long itemId) {
         return monitored(workspaceId, itemId)
-                .filter(found -> found.work() instanceof PullRequest)
+                .filter(found -> found.item().kind().equals(ScmItemEvents.PULL_REQUEST))
                 .map(found -> new ActionTargets.Address(
                         found.manifest().kind(),
                         Objects.requireNonNull(found.item().connectionId()),
                         ScmItemEvents.PULL_REQUEST.value(),
-                        found.repository().getNativeId() + "#" + found.work().getNumber()));
+                        found.work().repository().nativeId() + "#" + found.work().number()));
     }
 
     @Override
     public Optional<ActionTargets.Located> locate(long workspaceId, long connectionId, String kind, String item) {
         var key = ACTION_ITEM.matcher(item);
         if (!kind.equals(ScmItemEvents.PULL_REQUEST.value()) || !key.matches()) return Optional.empty();
-        return repositories
-                .findMonitoredOnConnection(workspaceId, connectionId, Long.parseLong(key.group(1)))
-                .flatMap(repository ->
-                        pullRequests.findByRepositoryIdAndNumber(repository, Integer.parseInt(key.group(2))))
-                .flatMap(work ->
-                        items.findOnConnection(workspaceId, connectionId, ScmItemEvents.PULL_REQUEST, work.getId()))
+        long nativeId = Long.parseLong(key.group(1));
+        int number = Integer.parseInt(key.group(2));
+        return stored.monitored(workspaceId).stream()
+                .filter(row -> row.connectionId() == connectionId && row.repository().nativeId() == nativeId)
+                .findFirst()
+                .flatMap(row -> stored.numbered(row.repository().id(), ScmItemEvents.PULL_REQUEST, number))
+                .flatMap(id -> items.findOnConnection(workspaceId, connectionId, ScmItemEvents.PULL_REQUEST, id))
                 .flatMap(this::monitored)
                 .map(found -> new ActionTargets.Located(
                         found.item().itemId(),
                         found.serverUrl(),
                         found.subject(),
-                        found.work().getNativeId()));
+                        Objects.requireNonNull(found.work().nativeId())));
     }
 
     private Optional<Monitored> monitored(long workspaceId, long itemId) {
