@@ -241,7 +241,7 @@ public class GitLabIssueSyncService {
                 for (int index = 0; index < nodes.size(); index++) {
                     Map<String, Object> issueNode = nodes.get(index);
                     try {
-                        var write = processIssueNode(
+                        var issueRead = processIssueNode(
                                 response,
                                 "project.issues.nodes[" + index + "]",
                                 issueNode,
@@ -251,7 +251,9 @@ public class GitLabIssueSyncService {
                                 observedAt);
                         // A confidential read also stores its result: it hides an earlier public copy.
                         // A malformed node that the processor skipped proves nothing about its item.
-                        if (write instanceof GitLabItemWrite.Stored<?>
+                        // An issue whose notes GitLab did not give keeps waiting if it waited before.
+                        var write = issueRead.write();
+                        if ((write instanceof GitLabItemWrite.Stored<?> && issueRead.notesEnded())
                                 || (write instanceof GitLabItemWrite.Skipped<?>
                                         && Boolean.TRUE.equals(issueNode.get("confidential"))
                                         && issueNode.get("id") != null)) {
@@ -545,18 +547,21 @@ public class GitLabIssueSyncService {
     }
 
     /**
+     * @param write the outcome, or {@code null} if the project no longer admits the write
+     * @param notesEnded whether no note of the issue is left to read
+     */
+    private record IssueRead(@Nullable GitLabItemWrite<GitLabIssue> write, boolean notesEnded) {}
+
+    /**
      * Extracts data from GraphQL response node and delegates to the processor.
      * <p>
      * Label and assignee data is extracted here and passed to the processor, which
      * handles persistence within its {@code @Transactional} boundary.
      * <p>
      * A label or assignee list that could not be read to its end is handed on as null, which leaves the stored one.
-     *
-     * @return the outcome, or {@code null} if the project no longer admits the write
      */
     @SuppressWarnings("unchecked")
-    @Nullable
-    private GitLabItemWrite<GitLabIssue> processIssueNode(
+    private IssueRead processIssueNode(
             ClientGraphQlResponse response,
             String nodePath,
             Map<String, Object> node,
@@ -646,20 +651,24 @@ public class GitLabIssueSyncService {
         // A refused issue is not synced and has no notes to read: its number holds another issue.
         GitLabIssue issue = write instanceof GitLabItemWrite.Stored<GitLabIssue> stored ? stored.item() : null;
 
+        boolean notesEnded = userNotesCount != null;
         // A whole read can clear a previous gap even when the new count is zero.
         if (issue != null && ((userNotesCount != null && userNotesCount > 0) || issue.hasUnstoredNotes())) {
             try {
-                noteSyncService.syncNotesForIssue(scopeId, repository, issue, read);
+                notesEnded = noteSyncService
+                        .syncNotesForIssue(scopeId, repository, issue, read)
+                        .ended();
             } catch (SyncRunLostException | ConcurrencyFailureException conflict) {
                 throw conflict;
             } catch (CancellationException cancelled) {
                 throw cancelled;
             } catch (Exception e) {
+                notesEnded = false;
                 log.error("Note sync failed for issue: context={}", issueContext, e);
             }
         }
 
-        return write;
+        return new IssueRead(write, notesEnded);
     }
 
     private static <T> GitLabListReader.Query<T> listOf(

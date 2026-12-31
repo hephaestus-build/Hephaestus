@@ -198,6 +198,8 @@ class GitLabMergeRequestSyncServiceTest extends BaseUnitTest {
         when(mergeRequestProcessor.processFromSync(any(), any()))
                 .thenThrow(new IllegalStateException("store failed"))
                 .thenReturn(new GitLabItemWrite.Stored<>(new MergeRequest()));
+        when(discussionSyncService.syncDiscussionsForMergeRequest(anyLong(), any(), any(), any()))
+                .thenReturn(new GitLabDiscussionSyncService.Sync(1, ScmDiscussionRead.of(Outcome.WHOLE)));
 
         assertThat(service.syncMergeRequests(SCOPE_ID, project, null)).isEqualTo(SyncResult.completed(0));
         verify(progress).retryLater(any(), eq(SyncCursorKind.PULL_REQUEST), eq(3));
@@ -207,6 +209,35 @@ class GitLabMergeRequestSyncServiceTest extends BaseUnitTest {
         verify(requestSpec).variable("updatedAfter", since.toString());
         verify(progress).resolved(any(), eq(SyncCursorKind.PULL_REQUEST), eq(Set.of(3)));
         assertThat(scriptedResponses).isEmpty();
+    }
+
+    /** Nothing else asks for the discussions of a merge request that does not change any more. */
+    @Test
+    void shouldKeepAMergeRequestWaitingWhenItsDiscussionsWereNotReadToTheEnd() {
+        when(progress.retryPage(any(), eq(SyncCursorKind.PULL_REQUEST), any(), anyInt()))
+                .thenReturn(List.of(3, 4, 5))
+                .thenReturn(List.of());
+        List<Map<String, Object>> nodes = nullable(List.of(mergeRequest(3), mergeRequest(4), mergeRequest(5)));
+        scriptedResponses.add(GraphQlResponses.of(
+                Map.of(
+                        "project",
+                        Map.of(
+                                "id",
+                                "gid://gitlab/Project/7",
+                                "mergeRequests",
+                                Map.of("nodes", nodes, "count", 3, "pageInfo", Map.of("hasNextPage", false)))),
+                List.of()));
+        scriptedResponses.add(response(List.of()));
+        when(mergeRequestProcessor.processFromSync(any(), any()))
+                .thenReturn(new GitLabItemWrite.Stored<>(new MergeRequest()));
+        when(discussionSyncService.syncDiscussionsForMergeRequest(anyLong(), any(), any(), any()))
+                .thenReturn(new GitLabDiscussionSyncService.Sync(1, ScmDiscussionRead.of(Outcome.PARTIAL_MORE_PAGES)))
+                .thenThrow(new IllegalStateException("ordinary failure"))
+                .thenReturn(new GitLabDiscussionSyncService.Sync(1, ScmDiscussionRead.of(Outcome.INTERNAL_NOTE)));
+
+        assertThat(service.syncMergeRequests(SCOPE_ID, repository(), null)).isEqualTo(SyncResult.completed(3));
+
+        verify(progress).resolved(any(), eq(SyncCursorKind.PULL_REQUEST), eq(Set.of(5)));
     }
 
     @Test

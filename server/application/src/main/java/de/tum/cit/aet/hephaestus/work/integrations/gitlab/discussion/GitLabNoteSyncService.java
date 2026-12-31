@@ -44,15 +44,18 @@ public class GitLabNoteSyncService {
     private final GitLabProjectAdmission admission;
     private final GitLabIssueRepository issues;
 
+    /** @param ended whether GitLab gave every page */
+    public record Sync(int notes, boolean ended) {}
+
     public int syncNotesForIssue(long scopeId, Project project, GitLabIssue parent) {
         return admission
                 .capture(scopeId, project)
-                .map(read -> syncNotesForIssue(scopeId, project, parent, read))
+                .map(read -> syncNotesForIssue(scopeId, project, parent, read).notes())
                 .orElse(0);
     }
 
     @SuppressWarnings("unchecked")
-    public int syncNotesForIssue(
+    public Sync syncNotesForIssue(
             long scopeId, Project project, GitLabIssue parent, GitLabProjectAdmission.ProjectRead read) {
         String projectPath = project.getPathWithNamespace();
         String iidValue = String.valueOf(parent.getIid());
@@ -129,7 +132,7 @@ public class GitLabNoteSyncService {
                 var stored = admission
                         .write(read, () -> writer.store(notes, parent.getId(), scopeId))
                         .orElse(null);
-                if (stored == null) return totalSynced;
+                if (stored == null) return new Sync(totalSynced, false);
                 totalSynced += stored.notes();
                 missed += stored.missed();
                 received += nodes.size();
@@ -192,6 +195,6 @@ public class GitLabNoteSyncService {
                     received,
                     reportedTotalCount);
         if (totalSynced > 0) log.debug("Synced {} notes (missed {}): context={}", totalSynced, missed, safeContext);
-        return totalSynced;
+        return new Sync(totalSynced, reachedEnd);
     }
 }
