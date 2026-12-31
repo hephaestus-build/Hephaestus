@@ -49,6 +49,14 @@ function renderSettingsRoute(
 	catalog: JsonBodyType = [],
 	queryClient = testQueryClient(),
 ) {
+	// The list of marked accounts reads the same address. These tests are about the hidden people.
+	server.use(
+		http.get("*/workspaces/acme/people", ({ request }) =>
+			new URL(request.url).searchParams.has("automated")
+				? HttpResponse.json(peoplePage([]))
+				: undefined,
+		),
+	);
 	server.use(
 		http.get("*/workspaces/:workspaceSlug/members/me", () =>
 			HttpResponse.json(ownMembership("ADMIN")),

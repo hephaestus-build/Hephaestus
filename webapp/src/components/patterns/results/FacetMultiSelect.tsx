@@ -6,7 +6,13 @@ import { cn } from "cn";
 import type { Glyph } from "@/components/patterns/status/status-def";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select";
-import { SelectClear, SelectEmpty, SelectInput, SelectList } from "@/components/ui/select-search";
+import {
+	SelectClear,
+	SelectEmpty,
+	SelectInput,
+	SelectList,
+	SelectStatus,
+} from "@/components/ui/select-search";
 import { Separator } from "@/components/ui/separator";
 import { hasText } from "@/lib/text";
 
@@ -39,7 +45,23 @@ export interface FacetMultiSelectProps<TValue extends string | number> {
 	disabled?: boolean;
 	className?: string;
 	emptyLabel?: string;
+	/** Whether the options are there. Without it, they are. */
+	status?: FacetStatus;
+	/** The server searches the options. Without it, the list searches the ones that it has. */
+	search?: {
+		query: string;
+		onQueryChange: (query: string) => void;
+		/** The next options, asked for at the end of the list. */
+		onLoadMore?: () => void;
+	};
+	/** Called as the list opens, for options that load only then. */
+	onOpen?: () => void;
+	/** What a chosen value is called that no option names. It stays in the list, so the reader can remove it. */
+	unknownLabel?: string;
 }
+
+/** `failure` says in one sentence what could not load. */
+export type FacetStatus = { status: "ready" | "loading" } | { status: "error"; failure: string };
 
 export function toFacetOptions<TValue extends string>(
 	labels: Record<TValue, string>,
@@ -54,10 +76,11 @@ export function toFacetOptions<TValue extends string>(
 }
 
 const MAX_INLINE_CHIPS = 2;
+const READY: FacetStatus = { status: "ready" };
 
 export function FacetMultiSelect<TValue extends string | number>({
 	title,
-	options,
+	options: named,
 	selected,
 	onChange,
 	variant = "toolbar",
@@ -66,7 +89,20 @@ export function FacetMultiSelect<TValue extends string | number>({
 	disabled = false,
 	className,
 	emptyLabel = "No matches. Try a different search.",
+	status = READY,
+	search,
+	onOpen,
+	unknownLabel,
 }: FacetMultiSelectProps<TValue>) {
+	const options =
+		unknownLabel === undefined
+			? named
+			: [
+					...selected
+						.filter((value) => named.every((option) => option.value !== value))
+						.map((value): FacetOption<TValue> => ({ value, label: unknownLabel })),
+					...named,
+				];
 	const selectedOptions = options.filter((option) => selected.includes(option.value));
 	const showLabels = selectedOptions.length <= MAX_INLINE_CHIPS;
 	const count = `${selectedOptions.length} selected`;
@@ -82,6 +118,16 @@ export function FacetMultiSelect<TValue extends string | number>({
 			value={[...selected]}
 			onValueChange={onChange}
 			disabled={disabled}
+			status={status.status === "ready" ? "idle" : status.status}
+			filter={search === undefined ? undefined : false}
+			query={search?.query}
+			onQueryChange={search?.onQueryChange}
+			onLoadMore={search?.onLoadMore}
+			onOpenChange={(open) => {
+				if (open) {
+					onOpen?.();
+				}
+			}}
 		>
 			<div className={cn("flex min-w-0 items-center gap-0.5", variant === "field" && "w-full")}>
 				<SelectTrigger
@@ -153,9 +199,13 @@ export function FacetMultiSelect<TValue extends string | number>({
 				aria-label={`${title} filters`}
 			>
 				<SelectInput placeholder="Search…" aria-label={`Search ${title.toLowerCase()} options`} />
-				<SelectEmpty>
-					{options.length === 0 ? emptyLabel : "No matches. Try a different search."}
-				</SelectEmpty>
+				{status.status === "ready" && (
+					<SelectEmpty>
+						{options.length === 0 && !hasText(search?.query)
+							? emptyLabel
+							: "No matches. Try a different search."}
+					</SelectEmpty>
+				)}
 				<SelectList aria-label={`${title} options`}>
 					{options.map((option) => (
 						<SelectItem key={option.value} value={option.value} label={option.label}>
@@ -176,6 +226,9 @@ export function FacetMultiSelect<TValue extends string | number>({
 						</SelectItem>
 					))}
 				</SelectList>
+				{status.status !== "ready" && (
+					<SelectStatus>{status.status === "error" ? status.failure : "Loading…"}</SelectStatus>
+				)}
 			</SelectContent>
 		</Select>
 	);

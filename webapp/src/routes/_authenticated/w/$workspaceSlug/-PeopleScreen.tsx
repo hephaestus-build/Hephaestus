@@ -66,6 +66,7 @@ import {
 import { connectedReads, listRead, PEOPLE_PAGE, readsOf } from "./-people-read";
 
 const MemberAccess = lazy(async () => import("./-MemberAccess"));
+const PersonAdministration = lazy(async () => import("./-PersonAdministration"));
 
 /** What each tool says about the people on the page: one read per tool for each page of people. */
 function useMemberships(
@@ -97,6 +98,7 @@ function useRows(
 	q: string | undefined,
 	enabled: boolean,
 	extra: readonly Person[] = [],
+	admin = false,
 ) {
 	const read = listRead(workspaceSlug, chosen, q);
 	const query = useInfiniteQuery({ ...read, enabled });
@@ -124,6 +126,7 @@ function useRows(
 		people,
 		[...said, ...memberships.facts],
 		useAuth().getUserId(),
+		admin,
 	);
 	return { state, data, shown, membershipFailure: memberships.failure };
 }
@@ -252,6 +255,7 @@ function Directory({
 		q,
 		person === undefined && readable,
 		extra,
+		adminRole !== undefined,
 	);
 	return (
 		<>
@@ -259,16 +263,19 @@ function Directory({
 				<QueryErrorAlert title="Couldn’t load memberships" {...membershipFailure} />
 			)}
 			<PeopleDirectory
-				memberAccess={
+				adminControls={
 					adminRole &&
-					((accountId) => (
-						<Suspense key={accountId} fallback={<Skeleton className="h-16 w-full" />}>
-							<MemberAccess
-								workspaceSlug={workspaceSlug}
-								accountId={accountId}
-								readerRole={adminRole}
-								hasRoster={hasRoster}
-							/>
+					((subject) => (
+						<Suspense key={subject.id} fallback={<Skeleton className="h-16 w-full" />}>
+							{subject.accountId !== undefined && (
+								<MemberAccess
+									workspaceSlug={workspaceSlug}
+									accountId={subject.accountId}
+									readerRole={adminRole}
+									hasRoster={hasRoster}
+								/>
+							)}
+							<PersonAdministration workspaceSlug={workspaceSlug} person={subject} />
 						</Suspense>
 					))
 				}

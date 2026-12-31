@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { workSearchSchema } from "./activity/activity-search";
-import { groupLink, groupOf, queryOf, toolSearch } from "./work-pages";
+import { groupLink, groupOf, groupsOf, queryOf, toolSearch, typeSearch } from "./work-pages";
 
 const yours = workSearchSchema.parse({ view: "yours", range: "30d" });
 const workspace = workSearchSchema.parse({ view: "workspace" });
@@ -71,8 +71,16 @@ describe("the group of the table", () => {
 		expect(groupOf({})).toBe("type");
 		expect(groupOf(one)).toBe("week");
 		expect(groupOf({ type: ["github.pull_request", "github.issue"] })).toBe("type");
-		// The activity of a period has no status.
+		// The activity of a period has no status and no role.
 		expect(groupOf({ ...one, status: ["open"] })).toBe("type");
+		expect(groupOf({ ...one, role: "reviewed" })).toBe("type");
+	});
+
+	it("can be the status of one type, unless one status is chosen", () => {
+		expect(groupsOf(one)).toStrictEqual(["week", "type", "status"]);
+		expect(groupsOf({ ...one, status: ["open", "draft"] })).toStrictEqual(["type", "status"]);
+		expect(groupsOf({ ...one, status: ["open"] })).toStrictEqual(["type"]);
+		expect(groupOf({ by: "status" })).toBe("type");
 	});
 
 	it("is the one that the address names when its filters offer it", () => {
@@ -100,6 +108,16 @@ describe("the query of an address", () => {
 		});
 	});
 
+	it("names a person only on the view of everyone, and a role only with a person", () => {
+		const about = workSearchSchema.parse({ person: "member.7", role: "author" });
+		expect(queryOf({ ...about, view: "workspace" })).toStrictEqual({
+			person: ["member.7"],
+			role: "author",
+		});
+		expect(queryOf({ ...workspace, role: "author" })).toStrictEqual({});
+		expect(queryOf({ ...about, view: "yours" })).toStrictEqual({ role: "author" });
+	});
+
 	it("is empty for an address without filters", () => {
 		expect(queryOf(yours)).toStrictEqual({});
 	});
@@ -117,6 +135,12 @@ describe("the choice of a tool", () => {
 		});
 	});
 
+	it("keeps a role only under the tool of its type", () => {
+		const chosen = workSearchSchema.parse({ type: "github.issue", role: "assignee" });
+		expect(toolSearch(chosen, "github").role).toBe("assignee");
+		expect(toolSearch(chosen, "slack").role).toBeUndefined();
+	});
+
 	it("clears the filters of the last tool and closes its levels", () => {
 		const outline = workSearchSchema.parse({
 			collection: "3",
@@ -131,6 +155,15 @@ describe("the choice of a tool", () => {
 			detail: undefined,
 		});
 	});
+});
+
+it("a choice of a type leaves the statuses and the group of the last one behind", () => {
+	expect(typeSearch("github.issue")).toStrictEqual({
+		type: ["github.issue"],
+		status: undefined,
+		by: undefined,
+	});
+	expect(typeSearch().type).toBeUndefined();
 });
 
 describe("the links of the Work page", () => {

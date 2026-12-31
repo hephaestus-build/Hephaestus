@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 
+import { workSearchSchema } from "./activity/activity-search";
 import { filtersOf } from "./work-address";
-import { workQuestion } from "./work-question";
+import { tableQuestion, workQuestion } from "./work-question";
 
 const today = new Date("2026-12-31T10:00:00Z");
 const page = { own: false, period: { kind: "preset", preset: "30d" }, today } as const;
@@ -54,10 +55,6 @@ describe("workQuestion", () => {
 			period: { kind: "custom", from: new Date(2026, 11, 7), to: new Date(2026, 11, 13) },
 		});
 		expect(workQuestion({ status: ["open"] }, page)?.period).toBeUndefined();
-		const all = { ...page, period: { kind: "preset", preset: "all" } } as const;
-		const everything = workQuestion({ tool: ["github"] }, all);
-		expect(everything?.filters.of).toBeUndefined();
-		expect(everything?.period).toBeUndefined();
 	});
 
 	it.each(["place=org:17", "team=core", "q=login", "activity=REPLIED", "status=nearly"])(
@@ -66,4 +63,46 @@ describe("workQuestion", () => {
 			expect(workQuestion(filtersOf(`tool=github&${query}`), page)).toBeUndefined();
 		},
 	);
+});
+
+const asked = (search: object) =>
+	tableQuestion(workSearchSchema.parse({ view: "workspace", ...search }), page);
+
+describe("tableQuestion", () => {
+	const type = "github.pull_request";
+	const days = { from: "2026-12-02", to: "2027-01-01" };
+	it("asks for the activity of the period while no filter names a fact of stored work", () => {
+		expect(asked({ type })).toMatchObject({ filters: { of: "activity", ...days } });
+	});
+
+	it("asks for open work as it is now, whatever the period", () => {
+		const question = asked({ type, status: ["draft", "review"] });
+		expect(question?.period).toBeUndefined();
+		expect(question?.filters).toMatchObject({
+			type: [type],
+			status: ["draft", "review"],
+			from: undefined,
+			to: undefined,
+		});
+		expect(question?.filters.of).toBeUndefined();
+	});
+
+	it.each([
+		["a finished status", { status: ["open", "merged"] }],
+		["a role", { person: "member.7", role: "reviewed" }],
+		["the groups of a status", { by: "status" }],
+	])("asks for the work that changed in the period for %s", (_name, search) => {
+		const question = asked({ type, ...search });
+		expect(question?.filters).toMatchObject(days);
+		expect(question?.filters.of).not.toBe("activity");
+		expect(question?.period).toBeDefined();
+	});
+
+	it("asks on the reader's own view for their role", () => {
+		expect(asked({ view: "yours", role: "assignee", status: "open" })?.filters).toMatchObject({
+			person: ["me"],
+			role: "assignee",
+			status: ["open"],
+		});
+	});
 });

@@ -1,4 +1,4 @@
-import type { AccountRef, Person, VisibleReference } from "@/api/types.gen";
+import type { AccountRef, Person, PersonAccount } from "@/api/types.gen";
 import type { LibraryAdapter } from "@/integrations/define-integration";
 import {
 	allPlaces,
@@ -20,11 +20,11 @@ export interface ToolStructure {
 	tool: LibraryAdapter;
 	parts: readonly StructurePart[];
 }
-interface PersonRow extends Pick<Person, "key" | "name" | "avatarUrl"> {
+interface PersonRow extends Pick<Person, "key" | "name" | "avatarUrl" | "hidden"> {
 	/** Only workspace admins get it. */
 	membership?: { role: WorkspaceRole } | null;
 	member?: Pick<AccountRef, "id">;
-	accounts: readonly { key: string; reference: VisibleReference; automated: boolean }[];
+	accounts: readonly Pick<PersonAccount, "key" | "reference" | "automated" | "automatedBy">[];
 }
 
 export function structureTrees(structures: readonly ToolStructure[]): PeoplePlace[] {
@@ -41,6 +41,8 @@ export function directoryData(
 	rows: readonly PersonRow[],
 	memberships: readonly MembershipFact[] = [],
 	readerId?: string,
+	/** A workspace admin reads an automated account too, to count it as a person again. */
+	admin = false,
 ): DirectoryData {
 	const roots = structureTrees(structures);
 	const nodes = new Map(allPlaces(roots).map((node) => [node.key, node]));
@@ -54,9 +56,9 @@ export function directoryData(
 		}
 	}
 	const people: DirectoryEntry[] = [];
-	for (const { key, member, accounts, name, avatarUrl, membership } of rows) {
+	for (const { key, member, accounts, name, avatarUrl, membership, hidden } of rows) {
 		// A direct link reads one person without the directory filters.
-		if (accounts.some((account) => account.automated)) {
+		if (!admin && accounts.some((account) => account.automated)) {
 			continue;
 		}
 		const available = accounts.filter(({ reference }) => isAvailableReference(reference));
@@ -69,6 +71,7 @@ export function directoryData(
 			workspaceRole: member && membership?.role,
 			isYou: readerId !== undefined && member?.id === readerId,
 			avatarUrl,
+			hidden,
 			name: firstNonBlank(name.trim()) ?? (member ? "Unnamed member" : "Unnamed account"),
 			accounts: [],
 		};
@@ -102,6 +105,8 @@ export function directoryData(
 				host: displayHost(tool.provider, reference.origin.host),
 				href: address(reference.url)?.href,
 				places: keys,
+				automated: account.automated,
+				automatedBy: account.automatedBy,
 			});
 		}
 		people.push(entry);
