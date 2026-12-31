@@ -259,12 +259,11 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
             SlackMessageService transport, OutboundEgressGuard guard, Workspaces summaries) {
         var beans = new StaticListableBeanFactory(Map.of("slack", transport));
         return new SlackMessageContent(
-                mock(AgentActions.class),
-                mock(FeedbackCopyLocations.class),
                 beans.getBeanProvider(SlackMessageService.class),
                 replies,
                 messages,
-                completion,
+                new SlackMessageEnds(
+                        mock(AgentActions.class), mock(FeedbackCopyLocations.class), messages, completion, mapper),
                 linkHosts,
                 mapper,
                 summaries,

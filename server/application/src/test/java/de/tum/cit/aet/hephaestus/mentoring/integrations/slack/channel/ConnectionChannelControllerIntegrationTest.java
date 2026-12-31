@@ -471,7 +471,7 @@ class ConnectionChannelControllerIntegrationTest extends AbstractWorkspaceIntegr
                 .jsonPath("$.channels[0].state")
                 .isEqualTo("failed")
                 .jsonPath("$.channels[0].can")
-                .isEqualTo(List.of("pause", "end"))
+                .isEqualTo(List.of("pause", "post_readers_notice", "end"))
                 .jsonPath("$.channels[1].state")
                 .isEqualTo("waiting")
                 .jsonPath("$.channels[1].can")

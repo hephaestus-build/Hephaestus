@@ -196,8 +196,10 @@ class SourceActivityService {
                     .toList();
             for (var root : admission.admit(query.workspaceId(), query.accountId(), candidates)) {
                 var entry = entries.get(root.ref().itemId());
+                var stored = current.get(root.ref().itemId());
                 if (entry != null
-                        && entry.item().equals(root.ref())
+                        && stored != null
+                        && entry.item().equals(stored.ref())
                         && (entry.expectedRevision() == null
                                 || entry.expectedRevision().equals(root.revision()))
                         && (query.source() == null
