@@ -85,6 +85,29 @@ export const Running = meta.story({
 		await expect(canvas.queryByText("Met")).not.toBeInTheDocument();
 	},
 });
+/** A review that stopped says so about the review, and shows no result it did not record. */
+export const Failed = meta.story({
+	args: {
+		reviews: { status: "ready", data: { content: [{ ...row, status: "FAILED" }] } },
+		detail: {
+			status: "ready",
+			data: {
+				...trace,
+				results: [],
+				live: { ...trace.live, status: "FAILED", practices: [] },
+			},
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(
+			canvas.getByText(
+				"The review stopped before it finished. What it recorded up to then still stands.",
+			),
+		).toBeVisible();
+		await expect(canvas.getByText("There is no observation to show.")).toBeVisible();
+		await expect(canvas.queryByText(/Not met/u)).not.toBeInTheDocument();
+	},
+});
 /** The page lists calls while the review is still running. */
 export const RunningWithCalls = meta.story({
 	args: {
