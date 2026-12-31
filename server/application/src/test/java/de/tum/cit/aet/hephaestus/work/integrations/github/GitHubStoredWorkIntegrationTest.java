@@ -359,7 +359,7 @@ class GitHubStoredWorkIntegrationTest extends BaseIntegrationTest {
     }
 
     private CaptureContribution capture(ItemSnapshot pinned, Set<SourceKind> kinds) {
-        return sources.capture(pinned, new CaptureRequest(UUID.randomUUID(), UUID.randomUUID(), 1, kinds, "3.4.0", 3));
+        return sources.capture(pinned, new CaptureRequest(UUID.randomUUID(), UUID.randomUUID(), 1, kinds, "3.5.0", 3));
     }
 
     /** Without the time of the capture, which is the only difference between two captures of one version. */
