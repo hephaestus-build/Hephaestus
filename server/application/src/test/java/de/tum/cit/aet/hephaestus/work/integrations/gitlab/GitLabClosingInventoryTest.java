@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.scm.LinkedIssues;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemQueryRepository;
 import de.tum.cit.aet.hephaestus.work.spi.SourceOperationManifest.Proof;
+import de.tum.cit.aet.hephaestus.work.spi.SourceOperationManifest.Standing;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -145,6 +146,7 @@ class GitLabClosingInventoryTest extends BaseUnitTest {
                 "grant",
                 new GitLabChanges.Life(Issue.State.OPEN, null, null, null, null),
                 TOKEN,
+                new Standing(Instant.MAX, "standing"),
                 null);
     }
 }

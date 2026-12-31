@@ -225,6 +225,8 @@ The output schema of `try_practice` and `get_practice_trial` describes each valu
   For a Slack thread, a call that starts a trial and waits for its result relies on a yes from Slack that is at most 5 seconds old.
   A pull request or merge request can quote linked issues, so its details also need access to the issues of the repository.
   For a saved case from a repository, Hephaestus checks that the owner can still read the repository.
+  A trial on a saved case reads the version of the work that the case holds, also after the work changed.
+  If a person in the work changes their AI choice, save the case again before the next trial.
 - **Withheld detail.** For a live trial with an outcome, `detailWithheld` is `true` if the admin cannot open the work now or the source withholds access.
   For example, this happens while a Slack channel is paused or Slack refuses the token.
   An author can turn off the use of their Slack messages.

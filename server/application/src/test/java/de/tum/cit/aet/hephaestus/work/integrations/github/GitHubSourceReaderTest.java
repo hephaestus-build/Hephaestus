@@ -2,7 +2,10 @@ package de.tum.cit.aet.hephaestus.work.integrations.github;
 
 import static de.tum.cit.aet.hephaestus.work.scm.domain.capture.PullRequestContentSource.DIFF;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -77,11 +80,39 @@ class GitHubSourceReaderTest extends BaseUnitTest {
         for (var access : List.of(
                 new SourceOperations.Access(2, 7, "review", "1", 1, "PERSONAL"),
                 new SourceOperations.Access(1, 0, "review", "1", 1, "PERSONAL"),
-                new SourceOperations.Access(1, 7, "review", "1", 1, "OPERATIONAL"),
+                new SourceOperations.Access(1, 0, "review", "1", 1, "OPERATIONAL"),
                 new SourceOperations.Access(1, 7, "review", "1", 1, "BOARD"))) {
             assertThat(reader.authorize(access, item, "version")).isEmpty();
+            assertThat(reader.standing(access, item)).isEmpty();
         }
         verifyNoInteractions(activity);
+    }
+
+    @Test
+    void readsTheFilesOfASavedCaseAtItsOwnCommitAndThoseOfAReviewAtItsPin() {
+        var item = new ItemRef(1, 2, ScmItemEvents.PULL_REQUEST, 3L, 4L, 5L, "GITHUB");
+        var head = "b".repeat(40);
+        var version = new ItemVersion(
+                ScmVersion.pullRequest("a".repeat(40), head, "Title", null).value(), null);
+        var tree = new SourceOperations.Tree(RepositoryTreeContentSource.KIND, head);
+        SourceOperations.Files saved = mock();
+        when(items.savedFiles(item, version)).thenReturn(saved);
+
+        assertThat(reader.files(
+                        new SourceOperations.Access(1, 7, "calibration", "1", 1, "OPERATIONAL"),
+                        item,
+                        version.value(),
+                        tree))
+                .contains(saved);
+        verify(items, never()).pin(any(), any());
+
+        var pinned = new ItemSnapshot(item, version, null, Map.of(), List.of(), mock());
+        SourceOperations.Files reviewed = mock();
+        when(items.pin(item, version)).thenReturn(pinned);
+        when(items.reviewedFiles(pinned)).thenReturn(reviewed);
+        assertThat(reader.files(
+                        new SourceOperations.Access(1, 7, "run", "1", 1, "OPERATIONAL"), item, version.value(), tree))
+                .contains(reviewed);
     }
 
     @Test
@@ -113,6 +144,9 @@ class GitHubSourceReaderTest extends BaseUnitTest {
 
         assertThat(proof.accounts()).containsExactly(7L);
         assertThat(proof.dependencies()).contains(SourceDependencies.writer(writer));
+        assertThat(reader.authorize(
+                        new SourceOperations.Access(1, 7, "run", "trial", 1, "OPERATIONAL"), item, "version"))
+                .contains(proof);
     }
 
     @Test

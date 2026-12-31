@@ -20,6 +20,7 @@ import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -189,7 +190,10 @@ class EvidenceService implements PinnedEvidence, CaseEvidence {
                 open(access, authority, key, metadata.pin());
                 return metadata.pin();
             }
-            var taken = operations().capture(access.authority(), work, revision).orElseThrow(SecurityException::new);
+            var taken = (saved
+                            ? operations().captureCase(access.authority(), work, Objects.requireNonNull(revision))
+                            : operations().capture(access.authority(), work, revision))
+                    .orElseThrow(SecurityException::new);
             validate(taken, access);
             if ((revision != null && !revision.equals(taken.revision()))
                     || !clock.instant().isBefore(taken.expiresAt())) throw new SecurityException();
@@ -470,12 +474,14 @@ class EvidenceService implements PinnedEvidence, CaseEvidence {
     }
 
     void check(PinnedSources.Access access, ArtifactIndex.Metadata metadata) {
-        if (!operations()
-                .permits(
-                        access.authority(),
-                        EvidenceQuery.text(metadata.pin(), "work"),
-                        EvidenceQuery.text(metadata.pin(), "revision"),
-                        metadata.dependencies())) throw new SecurityException();
+        var authority = access.authority();
+        var work = EvidenceQuery.text(metadata.pin(), "work");
+        var dependencies = metadata.dependencies();
+        if (operations().permits(authority, work, EvidenceQuery.text(metadata.pin(), "revision"), dependencies)) return;
+        // The work of a saved case goes on. The case keeps the version that it was saved with.
+        if (!authority.ownerKind().equals("calibration")
+                || !operations().permitsCase(authority, work, metadata.accounts(), dependencies))
+            throw new SecurityException();
     }
 
     private SourceOperations operations() {
