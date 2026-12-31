@@ -20,6 +20,7 @@ class OutlineConnectConfiguration {
                 Set.of("/webhooks/outline/**"),
                 new ConnectableTool.ScopeWordsDTO("collection", "collections"),
                 false,
+                true,
                 true);
     }
 
