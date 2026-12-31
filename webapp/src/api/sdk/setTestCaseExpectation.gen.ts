@@ -13,7 +13,7 @@ import type {
 /**
  * Set what a practice must find on a test case, and why
  *
- * Send the revision that you read. If another admin wrote first, the state is conflict, the answer carries their expectation, and nothing changed.
+ * Send the revision that you read. If it changed since, the state is conflict, the answer carries the saved expectation, and nothing changed.
  */
 export const setTestCaseExpectation = <ThrowOnError extends boolean = false>(
 	options: Options<SetTestCaseExpectationData, ThrowOnError>,

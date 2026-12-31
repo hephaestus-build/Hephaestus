@@ -15,7 +15,7 @@ export const listTestCasesQueryKey = (options: Options<ListTestCasesData>) =>
 	createQueryKey("listTestCases", options, false, ["Calibration"]);
 
 /**
- * List the test cases of this workspace that you may open
+ * List the test cases that you saved in this workspace
  */
 export const listTestCasesOptions = (options: Options<ListTestCasesData>) =>
 	queryOptions<
@@ -41,7 +41,7 @@ export const listTestCasesInfiniteQueryKey = (
 ): QueryKey<Options<ListTestCasesData>> => createQueryKey("listTestCases", options, true);
 
 /**
- * List the test cases of this workspace that you may open
+ * List the test cases that you saved in this workspace
  */
 export const listTestCasesInfiniteOptions = (options: Options<ListTestCasesData>) => {
 	const opts = infiniteQueryOptions<

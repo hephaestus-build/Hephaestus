@@ -335,7 +335,9 @@ erDiagram
         BIGINT account_id FK
         TEXT state "NOT NULL"
         TIMESTAMPTZ created_at "NOT NULL"
-        TIMESTAMPTZ retention_due
+        TIMESTAMPTZ copies_gone_from
+        TIMESTAMPTZ copies_gone_to
+        ARRAY copies_gone_items
     }
 
     SessionItemRead {

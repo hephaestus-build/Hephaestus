@@ -3485,7 +3485,7 @@ export type ExpectationRequest = {
 export type ExpectationSaved = {
 	expectation?: Expectation;
 	/**
-	 * saved, or conflict with the expectation that another admin wrote first
+	 * saved, or conflict with the expectation that was saved first
 	 */
 	state: string;
 };

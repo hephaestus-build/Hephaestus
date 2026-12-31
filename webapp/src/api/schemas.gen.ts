@@ -4261,7 +4261,7 @@ export const ConversationEntrySlackDeliverySchema = {
 export const ConversationEntrySurfaceSchema = {
 	type: "string",
 	description: "Extensible enum: a client accepts a value that the examples do not name.",
-	examples: ["APP", "SLACK", "SYSTEM"],
+	examples: ["APP", "TOOL", "SYSTEM"],
 } as const;
 
 export const ConversationEntryVoteSchema = {
@@ -6822,7 +6822,7 @@ export const ExpectationSavedSchema = {
 		},
 		state: {
 			type: "string",
-			description: "saved, or conflict with the expectation that another admin wrote first",
+			description: "saved, or conflict with the expectation that was saved first",
 		},
 	},
 	required: ["state"],
