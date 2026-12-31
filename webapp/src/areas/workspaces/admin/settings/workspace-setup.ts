@@ -8,16 +8,15 @@ import type {
 } from "@/api/types.gen";
 import { workSourceSetup } from "@/areas/workspaces/vocabulary/work-source-setup";
 import type { WorkspaceSetupStatus } from "@/areas/workspaces/vocabulary/workspace-setup-status-defs";
-import { refKey } from "@/integrations/items/ladder";
-import { count } from "@/integrations/items/sentence";
 import { workSourceSettings } from "@/integrations/setup";
-import { isAvailableReference, isVisibleReference } from "@/lib/item-reference";
+import { isAvailableReference, isVisibleReference, refKey } from "@/lib/item-reference";
 import {
 	FEEDBACK_MODE_DESCRIPTIONS,
 	FEEDBACK_MODE_LABELS,
 	type FeedbackMode,
 } from "@/lib/practice-feedback-mode";
 import { andList } from "@/lib/text";
+import { count } from "@/lib/work-nouns";
 
 /** A fact whose read failed. Its row says so and never reads as set up. */
 interface Unknown {

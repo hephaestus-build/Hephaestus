@@ -1,6 +1,5 @@
 import { cn } from "cn";
-import type { FigJamDetail } from "@/api/types.gen";
-import { PersonAvatar } from "@/components/ui/avatar";
+import type { FigJamBoard } from "@/api/types.gen";
 import { useNow } from "@/hooks/use-now";
 import type { ItemParts } from "@/integrations/define-integration";
 import { symbolFor } from "@/integrations/figma/artwork";
@@ -8,8 +7,6 @@ import { nativeState } from "@/integrations/figma/components/states";
 import { DevStatus, FigmaPath, State } from "@/integrations/figma/examples/Design";
 import { SymbolIcon } from "@/integrations/figma/foundations/glyphs";
 import { describeRef, emptyScope } from "@/integrations/items/ladder";
-import { asDate } from "@/lib/dates";
-import { address } from "@/lib/external-address";
 import { isAvailableReference } from "@/lib/item-reference";
 import { firstNonBlank } from "@/lib/text";
 import { Timestamp } from "./Timestamp";
@@ -18,7 +15,7 @@ import styles from "@/integrations/figma/foundations/tokens.module.css";
 import layout from "@/integrations/items/item-page.module.css";
 
 export interface WorkPageProps extends ItemParts {
-	detail: FigJamDetail;
+	board: FigJamBoard;
 }
 
 /** The submitted FigJam board groups notes by section and keeps notes outside sections separate. */
@@ -27,20 +24,14 @@ export function WorkPage({
 	level,
 	review,
 	links,
-	history,
 	open,
 	partLink,
-	detail,
+	board,
 }: WorkPageProps) {
 	const now = useNow();
 	const place = isAvailableReference(reference.place) ? reference.place : undefined;
 	const path = firstNonBlank(place?.path, place?.title, place?.nativeLabel);
 	const state = reference.state && nativeState(reference.kind, reference.state.code);
-	const { submittedBy } = detail;
-	const submitter = isAvailableReference(submittedBy)
-		? firstNonBlank(submittedBy.title, submittedBy.nativeLabel)
-		: undefined;
-	const submitted = asDate(detail.submittedAt);
 	const Heading = level === 2 ? "h1" : "h2";
 	return (
 		<article className={cn(layout.page, "grid min-w-0 gap-6")}>
@@ -72,38 +63,19 @@ export function WorkPage({
 					{state?.handoff && <DevStatus handoff={state.handoff} />}
 					{state && !state.handoff && <State value={state} />}
 					{!state && reference.state && <bdi>{reference.state.name}</bdi>}
-					{(submitter !== undefined || submitted) && (
-						<span className={styles.inline}>
-							{submitter === undefined ? (
-								"Submitted"
-							) : (
-								<>
-									Submitted by
-									<PersonAvatar
-										size="sm"
-										person={{
-											name: submittedBy?.title,
-											login: submittedBy?.nativeLabel,
-											avatarUrl: address(submittedBy?.avatarUrl)?.href,
-										}}
-									/>
-									<bdi className="text-(--ink)">{submitter}</bdi>
-								</>
-							)}
-							{submitted && <Timestamp at={submitted} now={now} />}
-						</span>
-					)}
+					<span className={styles.inline}>
+						You submitted this board <Timestamp at={board.submittedAt} now={now} />
+					</span>
 					{open}
 				</div>
 			</header>
 			<div className={layout.columns}>
 				<div className={layout.review}>{review}</div>
-				<div className={cn(layout.content, "grid min-w-0 gap-6")}>
-					<WorkContent detail={detail} level={level} />
-					{history}
+				<div className={cn(layout.content, "min-w-0")}>
+					<WorkContent board={board} level={level} />
 				</div>
 				<aside aria-label="Board details" className="grid min-w-0 gap-6">
-					<BoardFacts detail={detail} partLink={partLink} header />
+					<BoardFacts board={board} partLink={partLink} />
 					{links}
 				</aside>
 			</div>

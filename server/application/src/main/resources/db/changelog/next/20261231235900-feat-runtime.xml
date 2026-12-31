@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
     <changeSet id="1798604671463-0" author="hephaestus">
-        <comment>Before the first change, stop if a row that stays needs a row of a repository review, or if a later step cannot keep a stored review. Print how many repository and file practices the upgrade deletes.</comment>
+        <comment>Before the first change, stop if a Slack reply has not ended, if a row that stays needs a row of a repository review, or if a later step cannot keep a stored review. Print how many repository and file practices the upgrade deletes.</comment>
         <sql splitStatements="false"><![CDATA[
 SET LOCAL row_security = off;
 DO $$
@@ -9,7 +9,16 @@ DECLARE
     blocked text;
     too_large bigint;
     largest integer;
+    replies bigint;
 BEGIN
+    -- A later step keeps the place of each Slack reply. It cannot know the receipt of a reply that has not ended.
+    SELECT count(*) INTO replies FROM public.agent_action
+    WHERE kind = 'SLACK_POST' AND starts_with(idempotency_key, 'slack_reply:')
+        AND (ended_at IS NULL OR restore_outcome = 'PENDING');
+    IF replies > 0 THEN
+        RAISE EXCEPTION 'Some Slack replies still wait to be sent or removed (%). The upgrade changed nothing. Restore the verified database backup from before the upgrade, start the previous release and let the replies end.', replies;
+    END IF;
+
     WITH gone_review AS (
         SELECT id FROM public.review WHERE kind = 'SCAN' OR item_kind IN ('scm.repository', 'scm.file')
     ), gone_run AS (
@@ -1105,15 +1114,6 @@ ALTER TABLE public.feedback_copy_location
     ALTER COLUMN recorded_at DROP NOT NULL,
     ADD CONSTRAINT ck_feedback_copy_location_answer CHECK (
         recorded_at IS NOT NULL OR (person_account_id IS NOT NULL AND starts_with(locator, 'slack:')));
-
--- Refuse a live send. The offline handover cannot know its final receipt or rule out an earlier write.
-DO $$
-BEGIN
-    IF EXISTS (SELECT FROM public.agent_action WHERE kind = 'SLACK_POST' AND starts_with(idempotency_key, 'slack_reply:')
-               AND (ended_at IS NULL OR restore_outcome = 'PENDING')) THEN
-        RAISE EXCEPTION 'A Slack reply is still in progress. Finish the delivery checks before the upgrade.';
-    END IF;
-END $$;
 
 -- A system answer carries its own ID as metadata. A turn can have several answer entries but only
 -- one question. Keep each timestamp and use the first receipt in sequence for the turn's claims.

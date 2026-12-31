@@ -2,19 +2,10 @@ package de.tum.cit.aet.hephaestus.mentor.integrations.slack.events;
 
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
-import de.tum.cit.aet.hephaestus.mentor.conversation.Conversation;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntry;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryService;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationRejectedException;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationService;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTimeline;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurn;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnService;
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationAdmission;
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationRefusal;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.conversation.MentorSlack;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.conversation.SlackConversationIdentityResolver;
-import de.tum.cit.aet.hephaestus.mentor.integrations.slack.conversation.SlackConversationPosts;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.conversation.SlackNotice;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.conversation.SlackNoticeActions;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.EarlierConnection;
@@ -24,12 +15,10 @@ import de.tum.cit.aet.hephaestus.mentor.integrations.slack.messaging.SlackMember
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.messaging.SlackSendException;
 import de.tum.cit.aet.hephaestus.mentor.spi.ConversationReadinessQuery;
-import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.TransientFailures;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.List;
 import java.util.Optional;
-import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -38,13 +27,8 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 
 /**
- * Slack ingress of Hephaestus: what the developer does in their DM with the app becomes a change to their Hephaestus
- * conversation. A top-level DM is a question in the main conversation; a reply in a Slack thread is a question in
- * the Hephaestus thread on the thread's parent message.
- *
- * <p>A top-level question finds the developer's main conversation by the developer. A thread reply, an edit, a
- * deletion and a vote need the conversation that this exact Slack DM (team, member, channel) belongs to in the
- * workspace; a Slack message of another workspace or another member never matches.
+ * What a person does in their direct message with Hephaestus in Slack: a message, an edit or a deletion goes to their
+ * Mentor. What Hephaestus answers without the Mentor, such as a refusal, is a fixed notice.
  */
 @Service
 @ConditionalOnServerRole
@@ -80,10 +64,6 @@ public class SlackConversationService {
     private final SlackConversationInputGuard inputGuard;
     private final ConversationReadinessQuery conversationReadinessQuery;
     private final ConversationAdmission conversationAdmission;
-    private final ConversationService conversations;
-    private final ConversationEntryService entries;
-    private final ConversationTurnService turns;
-    private final ConversationTimeline timeline;
 
     public SlackConversationService(
             SlackConversationWrites writes,
@@ -93,11 +73,7 @@ public class SlackConversationService {
             SlackConversationIdentityResolver identityResolver,
             SlackConversationInputGuard inputGuard,
             ConversationReadinessQuery conversationReadinessQuery,
-            ConversationAdmission conversationAdmission,
-            ConversationService conversations,
-            ConversationEntryService entries,
-            ConversationTurnService turns,
-            ConversationTimeline timeline) {
+            ConversationAdmission conversationAdmission) {
         this.writes = writes;
         this.slack = slack;
         this.interactiveReplies = interactiveReplies;
@@ -106,10 +82,6 @@ public class SlackConversationService {
         this.inputGuard = inputGuard;
         this.conversationReadinessQuery = conversationReadinessQuery;
         this.conversationAdmission = conversationAdmission;
-        this.conversations = conversations;
-        this.entries = entries;
-        this.turns = turns;
-        this.timeline = timeline;
     }
 
     /**
@@ -179,7 +151,8 @@ public class SlackConversationService {
         if (!checkMembership(source, teamId, channelId, slackUserId, attempt)) {
             return;
         }
-        if (!conversationReadinessQuery.isReady(workspaceId)) {
+        var recipient = mentor;
+        if (recipient == null || !conversationReadinessQuery.isReady(workspaceId)) {
             reply(
                     source,
                     teamId,
@@ -218,91 +191,29 @@ public class SlackConversationService {
             reply(source, teamId, slackUserId, channelId, replyTs, messageTs, FILE_ONLY, false, accountId, attempt);
             return;
         }
-        if (mentor != null) {
-            var recipient = mentor;
-            var said = new MentorSlack.Message(teamId, channelId, messageTs);
-            boolean taken = recipient.submit(workspaceId, accountId, said, replyTs, text, message.withFile());
-            if (!taken) log.info("Slack DM not answered: workspace={} reason=refused_for_good", workspaceId);
-            try {
-                if (taken && message.withFile())
-                    reply(
-                            source,
-                            teamId,
-                            slackUserId,
-                            channelId,
-                            replyTs,
-                            messageTs,
-                            FILE_NOT_READ,
-                            false,
-                            accountId,
-                            attempt);
-                else writes.write(source, () -> attempt.claim(SUBMISSION_RECEIPT));
-            } catch (ConnectionEndedException ended) {
-                // The erasure of a disconnect tells the Mentors that it knows. This message can be the first of its
-                // person, and its Mentor can start after that. A new token erases nothing.
-                if (writes.storedWorkspace(teamId).isEmpty())
-                    recipient.revise(workspaceId, said, slackUserId, null, null);
-                throw ended;
-            }
-            return;
-        }
+        var said = new MentorSlack.Message(teamId, channelId, messageTs);
+        boolean taken = recipient.submit(workspaceId, accountId, said, replyTs, text, message.withFile());
+        if (!taken) log.info("Slack DM not answered: workspace={} reason=refused_for_good", workspaceId);
         try {
-            writes.write(source, () -> {
-                if (!attempt.claim(SUBMISSION_RECEIPT)) return false;
-                UUID conversationId = replyTs == null
-                        ? topLevel(workspaceId, accountId, teamId, slackUserId, channelId)
-                        : thread(workspaceId, accountId, teamId, slackUserId, channelId, replyTs);
-                ConversationTurnService.Submission submission = turns.submit(
-                        workspaceId,
-                        conversationId,
-                        new ConversationTurnService.Question(
-                                ConversationTurn.Surface.SLACK,
-                                text,
-                                requestId(teamId, channelId, messageTs),
-                                messageTs,
-                                null,
-                                message.withFile()));
-                log.info(
-                        "Accepted Slack Hephaestus question: workspace={} conversation={} turn={} new={}",
-                        workspaceId,
-                        submission.turn().getConversationId(),
-                        submission.turn().getId(),
-                        submission.created());
-                return true;
-            });
-        } catch (ConversationRejectedException rejected) {
-            reply(
-                    source,
-                    teamId,
-                    slackUserId,
-                    channelId,
-                    replyTs,
-                    messageTs,
-                    rejected.reason().userMessage(),
-                    false,
-                    accountId,
-                    attempt);
+            if (taken && message.withFile())
+                reply(
+                        source,
+                        teamId,
+                        slackUserId,
+                        channelId,
+                        replyTs,
+                        messageTs,
+                        FILE_NOT_READ,
+                        false,
+                        accountId,
+                        attempt);
+            else writes.write(source, () -> attempt.claim(SUBMISSION_RECEIPT));
+        } catch (ConnectionEndedException ended) {
+            // The erasure of a disconnect tells the Mentors that it knows. This message can be the first of its
+            // person, and its Mentor can start after that. A new token erases nothing.
+            if (writes.storedWorkspace(teamId).isEmpty()) recipient.revise(workspaceId, said, slackUserId, null, null);
+            throw ended;
         }
-    }
-
-    private UUID topLevel(long workspaceId, long accountId, String teamId, String slackUserId, String channelId) {
-        Conversation main = conversations.findOrCreateMain(workspaceId, accountId);
-        conversations.bindSlackIdentity(workspaceId, main.getId(), teamId, slackUserId, channelId);
-        return main.getId();
-    }
-
-    /**
-     * The Hephaestus thread on the Slack thread's parent, which must be a message of this DM's conversation. Any other parent
-     * is refused with {@code NOT_A_THREAD_PARENT}.
-     */
-    private UUID thread(
-            long workspaceId, long accountId, String teamId, String slackUserId, String channelId, String parentTs) {
-        ConversationEntry parent = conversations
-                .findMainBySlack(workspaceId, accountId, teamId, slackUserId, channelId)
-                .flatMap(main -> entries.findBySlackTs(workspaceId, main.getId(), parentTs))
-                .orElseThrow(() ->
-                        new ConversationRejectedException(ConversationRejectedException.Reason.NOT_A_THREAD_PARENT));
-        return conversations.openThread(workspaceId, parent.getId()).getId();
     }
 
     /**
@@ -375,100 +286,17 @@ public class SlackConversationService {
         return true;
     }
 
-    /**
-     * The developer edited a DM: the ledger keeps the new text and marks it edited. A message with a file can lose all its
-     * words, and then nothing of it is left to keep, as after a deletion.
-     */
-    public void handleEdit(
-            String teamId, String channelId, String slackUserId, String messageTs, String text, EventSteps attempt) {
-        if (slackUserId.isBlank()) return;
-        originalMessage(teamId, channelId, messageTs).ifPresent(found -> {
-            ConversationEntry entry = found.entry();
-            if (!entry.isRedacted()
-                    && identityResolver
-                            .resolveActiveAccountId(found.workspaceId(), teamId, slackUserId)
-                            .filter(entry.getAccountId()::equals)
-                            .isPresent()
-                    && conversations
-                            .findMainBySlack(found.workspaceId(), entry.getAccountId(), teamId, slackUserId, channelId)
-                            .isPresent()) {
-                writes.changeStored(found.workspaceId(), teamId, () -> {
-                    if (!attempt.claim("slack.conversation.edit")) return;
-                    if (text.isBlank()) entries.deleteMessage(found.workspaceId(), entry.getId());
-                    else entries.editSlackMessage(found.workspaceId(), entry.getConversationId(), messageTs, text);
-                });
-            }
-        });
-    }
-
-    /** The developer deleted a DM: the ledger erases it and stops Hephaestus's work on it. */
+    /** The person deleted a message: what waits of it ends, and their Mentor forgets it. */
     public void handleDelete(
             String teamId, String channelId, String slackUserId, String deletedTs, EventSteps attempt) {
         if (channelId.isBlank() || deletedTs.isBlank()) return;
-        var stored = writes.storedWorkspace(teamId);
-        stored.ifPresent(workspaceId -> writes.endWaiting(workspaceId, channelId, deletedTs, attempt));
-        // The signed deletion identifies the original message even when Slack omits the author or the DM was rebound.
-        originalMessage(teamId, channelId, deletedTs)
-                .filter(found -> slackUserId.isBlank()
-                        || !conversations.hasConflictingSlackSender(
-                                found.workspaceId(), teamId, channelId, slackUserId))
-                .ifPresent(found -> writes.changeStored(found.workspaceId(), teamId, () -> {
-                    if (attempt.claim("slack.conversation.delete")) {
-                        entries.deleteMessage(found.workspaceId(), found.entry().getId());
-                    }
-                }));
         var recipient = mentor;
-        if (recipient != null)
-            stored.ifPresent(workspaceId -> recipient.revise(
-                    workspaceId, new MentorSlack.Message(teamId, channelId, deletedTs), slackUserId, null, null));
-    }
-
-    /** The developer pressed Helpful or Not helpful under one of Hephaestus's answers. */
-    public void handleFeedback(String teamId, String channelId, String slackUserId, String value) {
-        Optional<SlackConversationPosts.Feedback> feedback = SlackConversationPosts.feedback(value);
-        Optional<Source> source = writes.source(teamId);
-        if (feedback.isEmpty() || source.isEmpty()) {
-            return;
-        }
-        long workspaceId = source.get().workspaceId();
-        Optional<Conversation> main = identityResolver
-                .resolveActiveAccountId(workspaceId, teamId, slackUserId)
-                .flatMap(accountId ->
-                        conversations.findMainBySlack(workspaceId, accountId, teamId, slackUserId, channelId));
-        if (main.isEmpty()) {
-            return;
-        }
-        UUID entryId = feedback.get().entryId();
-        try {
-            timeline.requireOwnedEntry(workspaceId, main.get().getAccountId(), entryId);
-            entries.vote(workspaceId, entryId, feedback.get().vote());
-        } catch (EntityNotFoundException | ConversationRejectedException refused) {
-            log.debug(
-                    "Slack feedback on entry {} not recorded: {}",
-                    entryId,
-                    refused instanceof ConversationRejectedException rejected
-                            ? rejected.reason()
-                            : refused.getClass().getSimpleName());
-        }
-    }
-
-    private record OwnMessage(long workspaceId, ConversationEntry entry) {}
-
-    /** The submission key stays fixed even if the account later uses another DM. */
-    private Optional<OwnMessage> originalMessage(String teamId, String channelId, String ts) {
-        Optional<Long> workspaceOpt = writes.storedWorkspace(teamId);
-        if (workspaceOpt.isEmpty() || channelId.isBlank() || ts.isBlank()) {
-            return Optional.empty();
-        }
-        long workspaceId = workspaceOpt.get();
-        return entries.findSlackMessage(workspaceId, requestId(teamId, channelId, ts))
-                .filter(entry -> ts.equals(entry.getSlackTs()))
-                .map(entry -> new OwnMessage(workspaceId, entry));
-    }
-
-    /** The idempotency key of a Slack message: the same message always submits the same question. */
-    static String requestId(String teamId, String channelId, String messageTs) {
-        return "slack:" + teamId + ":" + channelId + ":" + messageTs;
+        writes.storedWorkspace(teamId).ifPresent(workspaceId -> {
+            writes.endWaiting(workspaceId, channelId, deletedTs, attempt);
+            if (recipient != null)
+                recipient.revise(
+                        workspaceId, new MentorSlack.Message(teamId, channelId, deletedTs), slackUserId, null, null);
+        });
     }
 
     private boolean checkMembership(

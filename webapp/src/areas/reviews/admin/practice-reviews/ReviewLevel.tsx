@@ -49,7 +49,7 @@ import { InlineLink } from "@/components/ui/inline-link";
 import { DotSeparator } from "@/components/ui/separator";
 import { useNow } from "@/hooks/use-now";
 import { PracticeTestResult } from "@/integrations/citations/PracticeTestResult";
-import { refText } from "@/integrations/items/sentence";
+import { refText } from "@/integrations/items/ladder";
 import { durationText } from "@/lib/dates";
 import { formatOptionalNumber } from "@/lib/numbers";
 import type { PanelState } from "@/lib/panel-state";

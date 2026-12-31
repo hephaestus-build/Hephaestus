@@ -24,13 +24,13 @@ import de.tum.cit.aet.hephaestus.actions.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.actions.notification.email.EmailAdapter;
 import de.tum.cit.aet.hephaestus.actions.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackReplies;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackSendAdapter;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.channel.SlackChannelJoinActions;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.channel.SlackConsentActions;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.channel.SlackConsentAnnouncement;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.conversation.SlackNotice;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.conversation.SlackNoticeActions;
+import de.tum.cit.aet.hephaestus.mentor.integrations.slack.conversation.SlackReplyRemovals;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackChannelConsentEvent;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackChannelConsentEventRepository;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMonitoredChannel;
@@ -613,7 +613,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
         var providers = mock(GitProviderRegistry.class);
         when(providers.resolveProviderId(anyString(), anyString())).thenReturn(1L);
         var notices = new SlackNoticeActions(
-                actions, revisions, mapper, providers, mock(ConversationSlackReplies.class), event -> {});
+                actions, revisions, mapper, providers, mock(SlackReplyRemovals.class), event -> {});
         String channel = "D" + UUID.randomUUID();
         String ts = SlackTs.ofInstant(heldSince.minusSeconds(1));
 

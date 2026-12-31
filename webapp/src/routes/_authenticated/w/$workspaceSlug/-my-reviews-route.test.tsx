@@ -1,5 +1,5 @@
 import { focusManager } from "@tanstack/react-query";
-import { screen } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
@@ -90,6 +90,15 @@ async function follow(linked = false) {
 		},
 	};
 }
+
+it("has its own title and leads back to Work", async () => {
+	await follow();
+	expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("My reviews");
+	expect(screen.getByRole("link", { name: "Back to Work" }).getAttribute("href")).toBe(
+		"/w/acme/work",
+	);
+	expect(within(screen.getByRole("main")).queryByRole("link", { name: "Workspace" })).toBeNull();
+});
 
 it("reads a running review again until it has ended, and never in a hidden tab", async () => {
 	const { finish } = await follow();

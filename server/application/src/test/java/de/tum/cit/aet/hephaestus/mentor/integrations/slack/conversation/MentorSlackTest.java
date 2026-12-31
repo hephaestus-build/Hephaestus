@@ -23,7 +23,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.Messag
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageUse;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackReplies;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorOperations;
 import de.tum.cit.aet.hephaestus.mentor.runtime.SessionReplies.Reply;
 import de.tum.cit.aet.hephaestus.mentor.runtime.ToolDisconnects;
@@ -67,7 +66,7 @@ class MentorSlackTest {
     private final MessageTeams teams = mock(MessageTeams.class);
     private final ConnectionLocks locks = mock(ConnectionLocks.class);
     private final SlackConversationIdentityResolver identities = mock(SlackConversationIdentityResolver.class);
-    private final ConversationSlackReplies replies = mock(ConversationSlackReplies.class);
+    private final SlackReplyRemovals replies = mock(SlackReplyRemovals.class);
     private final MentorOperations operations = mock(MentorOperations.class);
     private final ToolDisconnects sources = mock(ToolDisconnects.class);
     private final ConnectionFencingToken token = new ConnectionFencingToken(5, IntegrationKind.SLACK, 1, 1);
@@ -144,7 +143,7 @@ class MentorSlackTest {
                         11,
                         7,
                         ANSWER,
-                        new ConversationSlackReplies.Removal("T", "D", null, TS, "1700000050.000001", DELETED_AT));
+                        new SlackReplyRemovals.Removal("T", "D", null, TS, "1700000050.000001", DELETED_AT));
     }
 
     /** Slack can show the answer later, so the removal is asked for although nobody knows where the answer is. */
@@ -167,7 +166,7 @@ class MentorSlackTest {
                         11,
                         7,
                         ANSWER,
-                        new ConversationSlackReplies.Removal("T", "D", "1699999999.000001", TS, null, DELETED_AT));
+                        new SlackReplyRemovals.Removal("T", "D", "1699999999.000001", TS, null, DELETED_AT));
         assertThat(published).isEmpty();
     }
 

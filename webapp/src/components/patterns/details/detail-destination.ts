@@ -1,10 +1,20 @@
 import { useLocation, useRouter } from "@tanstack/react-router";
+import type { ReactNode } from "react";
 
 import { useIsMobile } from "@/hooks/use-mobile";
 
 import type { DetailOptions } from "./detail-link";
-import type { DetailAddress, DetailView } from "./DetailBoundary";
 import { stackInSearch } from "./drawer/detail-stack";
+
+export interface DetailAddress {
+	pathname: string;
+	search: Record<string, unknown>;
+	hash: string;
+}
+export interface DetailView {
+	title: string;
+	content: ReactNode;
+}
 
 declare module "@tanstack/react-router" {
 	interface HistoryState {
@@ -13,10 +23,7 @@ declare module "@tanstack/react-router" {
 	}
 }
 
-/**
- * Search lives above the workspace boundary. The boundary still resolves the masked address before it opens.
- * This module holds the hook, so the search does not load the drawer.
- */
+/** Search lives above the workspace boundary. The boundary still resolves the masked address before it opens. */
 export function useDetailDestination(
 	workspaceSlug: string,
 	resolve?: (address: DetailAddress) => DetailView | undefined,

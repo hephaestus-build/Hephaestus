@@ -1,18 +1,18 @@
 import { millisecondsInDay, millisecondsInWeek } from "date-fns/constants";
 
 import type { OverviewYear } from "@/areas/work/overview/work-overview";
-import { yearOf, yearTypesOf } from "@/areas/work/overview/year-calendars";
+import { yearsOf } from "@/areas/work/overview/year-calendars";
 import type { DateSpan } from "@/components/patterns/metrics/time-buckets";
 
 const dayOf = (at: Date) => Math.floor(at.getTime() / millisecondsInDay) * millisecondsInDay;
 const mondayOf = (at: Date) => dayOf(at) - ((at.getUTCDay() + 6) % 7) * millisecondsInDay;
 
 /**
- * The calendar of one type for a story, from what happened to its pieces of work: the answers of
- * the counts by week and by day, each with every piece of work once, mapped as the page maps them.
+ * The calendar of one type for a story, from what happened to its pieces of work: the answer of
+ * the count by type, with every piece of work once in each day and week, mapped as the page maps it.
  */
 export function yearOfWork(
-	type: Parameters<typeof yearOf>[0]["type"],
+	type: Parameters<typeof yearsOf>[0][number],
 	{ from, to }: DateSpan,
 	events: readonly { itemId: string; at: Date }[],
 ): OverviewYear[] {
@@ -24,21 +24,27 @@ export function yearOfWork(
 		}
 		return items;
 	};
-	const byWeek = itemsBy(mondayOf);
-	const first = mondayOf(from);
-	const last = mondayOf(new Date(to.getTime() - 1));
-	const weeks = Array.from(
-		{ length: (last - first) / millisecondsInWeek + 1 },
-		(_, index) => byWeek.get(first + index * millisecondsInWeek)?.size ?? 0,
-	);
-	const count = new Set(inSpan.map(({ itemId }) => itemId)).size;
-	const group = { latest: [], query: "" };
-	const days = [...itemsBy(dayOf)].map(([day, items]) => ({
-		...group,
-		by: { day: new Date(day).toISOString().slice(0, 10) },
-		count: items.size,
-	}));
-	return yearTypesOf([type], {
-		groups: [{ ...group, by: { type: type.key }, count, weeks }],
-	}).flatMap((active) => yearOf(active, { from, to, groups: days }) ?? []);
+	const countsFrom = (start: (at: Date) => number, step: number) => {
+		const items = itemsBy(start);
+		const first = start(from);
+		const last = start(new Date(to.getTime() - 1));
+		return Array.from(
+			{ length: (last - first) / step + 1 },
+			(_, index) => items.get(first + index * step)?.size ?? 0,
+		);
+	};
+	return yearsOf([type], {
+		from,
+		to,
+		groups: [
+			{
+				by: { type: type.key },
+				count: new Set(inSpan.map(({ itemId }) => itemId)).size,
+				weeks: countsFrom(mondayOf, millisecondsInWeek),
+				days: countsFrom(dayOf, millisecondsInDay),
+				latest: [],
+				query: "",
+			},
+		],
+	});
 }

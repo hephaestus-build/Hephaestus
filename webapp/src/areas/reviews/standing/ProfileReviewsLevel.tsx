@@ -28,7 +28,7 @@ import {
 } from "@/components/practice-vocabulary/review-status-defs";
 import { Button } from "@/components/ui/button";
 import { DrawerBody } from "@/components/ui/drawer";
-import { refText } from "@/integrations/items/sentence";
+import { refText } from "@/integrations/items/ladder";
 import { WorkTypeLabel } from "@/integrations/items/WorkTypeLabel";
 import { workKindFilterLabel } from "@/lib/item-kinds";
 import { type WorkOption, useWorkOptions } from "@/lib/work-options";

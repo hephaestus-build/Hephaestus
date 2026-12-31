@@ -7,7 +7,7 @@ import { hoursBefore, minutesBefore } from "@/stories/story-clock";
 import { exampleReference as ref } from "./test-data";
 
 export interface Sample {
-	prefix: Prefix | "OL";
+	prefix: Prefix | "SL" | "OL" | "FG";
 	to: Visible & { place?: PlaceReference };
 	facts: RefFacts;
 }

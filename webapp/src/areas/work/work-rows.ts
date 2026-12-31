@@ -4,7 +4,8 @@ import type { WorkItem } from "./work-reads";
 
 /** The row of a list for an item of the list of work. */
 export function itemOfRow(row: WorkItemRow): WorkItem {
-	const { id, reference, status, people, openedAt, lastEventAt, waitingSince } = row;
+	const { id, reference, status, people, openedAt, lastEventAt, waitingSince, requestedTeams } =
+		row;
 	return {
 		id,
 		reference,
@@ -16,6 +17,7 @@ export function itemOfRow(row: WorkItemRow): WorkItem {
 		openedAt,
 		lastEventAt,
 		reviewRequestedAt: waitingSince,
+		requestedTeams,
 		reason: waitingSince && "requests",
 	};
 }

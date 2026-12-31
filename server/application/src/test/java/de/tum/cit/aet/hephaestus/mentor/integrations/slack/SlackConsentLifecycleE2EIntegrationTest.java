@@ -32,7 +32,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.Mess
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEvents;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextFence;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryService;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackBasisRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.channel.SlackChannelActivation;
@@ -56,7 +55,6 @@ import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackTs;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.events.SlackChannelConsentGate;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.events.SlackChannelErasure;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.events.SlackChannelEvents;
-import de.tum.cit.aet.hephaestus.mentor.integrations.slack.events.SlackConversationService;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.events.SlackIngestService;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.events.SlackParticipantConsentGate;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.events.SlackParticipantConsentService;
@@ -301,7 +299,6 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest {
                         modules,
                         messageRepository,
                         mock(SlackChannelMembers.class),
-                        mock(ConversationEntryService.class),
                         contextFence,
                         mock(ToolDisconnects.class),
                         event -> {},
@@ -360,8 +357,7 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest {
                 (kind, refs) -> {},
                 mock(PersonDataCopyFence.class),
                 event -> {},
-                new SlackInteractiveReplyAdapter(slackMessageService),
-                mock(SlackConversationService.class));
+                new SlackInteractiveReplyAdapter(slackMessageService));
     }
 
     private SlackParticipantConsentGate consentGate() {

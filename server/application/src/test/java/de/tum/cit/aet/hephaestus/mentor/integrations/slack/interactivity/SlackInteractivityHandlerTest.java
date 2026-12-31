@@ -21,8 +21,6 @@ import de.tum.cit.aet.hephaestus.connections.contract.EventAdmission.Answer;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.SlackEventFixture;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.channel.SlackConsentBlocks;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.conversation.SlackConversationIdentityResolver;
-import de.tum.cit.aet.hephaestus.mentor.integrations.slack.conversation.SlackConversationPosts;
-import de.tum.cit.aet.hephaestus.mentor.integrations.slack.events.SlackConversationService;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.events.SlackParticipantConsentService;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.messaging.SlackInteractiveReplyAdapter;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.messaging.SlackMessageService.EphemeralMessage;
@@ -61,7 +59,6 @@ class SlackInteractivityHandlerTest extends BaseUnitTest {
     private static final String CHANNEL = "D9";
     private static final String MESSAGE_TS = "100.5";
     private static final String TRIGGER = "trig-123";
-    private static final String ANSWER_ID = "0b6f7f6e-4b7e-4b55-9d1e-1f1e8f0c2a11";
     private static final Instant RECEIVED_AT = Instant.parse("2026-10-26T07:33:30Z");
 
     private final JsonMapper mapper = JsonMapper.builder().build();
@@ -87,9 +84,6 @@ class SlackInteractivityHandlerTest extends BaseUnitTest {
     @Mock
     private SlackInteractiveReplyAdapter messageService;
 
-    @Mock
-    private SlackConversationService conversationService;
-
     private SlackInteractivityHandler handler;
 
     @BeforeEach
@@ -103,7 +97,6 @@ class SlackInteractivityHandlerTest extends BaseUnitTest {
                 copyFence,
                 events,
                 messageService,
-                conversationService,
                 directExecutor());
     }
 
@@ -277,13 +270,6 @@ class SlackInteractivityHandlerTest extends BaseUnitTest {
         verify(appHomeService).onHomeOpened(TEAM, USER);
         verify(messageService)
                 .sendEphemeralForWorkspace(eq(WORKSPACE_ID), eq(CHANNEL), eq(USER), anyList(), anyString());
-    }
-
-    @Test
-    void shouldPassTheVoteToHephaestusWhenTheDeveloperPressesAFeedbackButton() {
-        handleBlockActions(blockActions(SlackConversationPosts.FEEDBACK_ACTION, "HELPFUL:" + ANSWER_ID));
-
-        verify(conversationService).handleFeedback(TEAM, CHANNEL, USER, "HELPFUL:" + ANSWER_ID);
     }
 
     @Test

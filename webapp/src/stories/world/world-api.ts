@@ -2,7 +2,6 @@ import type {
 	AdmittedWorkDetail,
 	AdmittedWorkItem,
 	CheckState,
-	FigJamDetail,
 	GitHubDetail,
 	GitLabDetail,
 	LabelInfo,
@@ -12,13 +11,15 @@ import type {
 	ProviderReference,
 	RepositoryInfo,
 	Reviewer,
+	SlackThread,
+	SlackThreadPage,
 	SourceOccurrence,
 	UserInfo,
 	VisibleReference,
 	WorkCheckRuns,
-	WorkDiscussion,
 	WorkDiscussions,
 	WorkItem,
+	WorkItemPage,
 	WorkRelation,
 } from "@/api/types.gen";
 import { exampleReference } from "@/stories/integrations/test-data";
@@ -42,7 +43,7 @@ import {
 } from "./world-model";
 import { MONDAY_POINT, practiceReview } from "./world-practice";
 import { createRandom, type Random } from "./world-random";
-import { CHECK_NAMES, LABELS, STICKY_TEXTS, paragraph, threadReplies } from "./world-text";
+import { CHECK_NAMES, LABELS, paragraph, threadReplies } from "./world-text";
 
 /**
  * The story world in the types of the API, and the selectors that a story starts from:
@@ -612,35 +613,34 @@ function gitLabDetail(world: World, item: WorldItem): GitLabDetail {
 	};
 }
 
-function slackDiscussion(world: World, item: WorldItem): WorkDiscussion {
+function slackThread(world: World, item: WorldItem): SlackThread {
 	const random = createRandom(world.seed).fork(`messages:${item.id}`);
 	const events = eventsOf(world, item.id);
 	const replies = threadReplies(random, events.length);
 	const limit = 50;
 	return {
-		threadTs: (item.createdAt.getTime() / 1000).toFixed(6),
-		partial: events.length > limit,
-		messages: events.slice(0, limit).map((event, index) => {
-			const person = event.actorId === undefined ? undefined : findPerson(world, event.actorId);
-			return {
-				ts: (event.at.getTime() / 1000).toFixed(6),
-				sentAt: event.at,
-				author: person?.handles.SLACK ?? "unknown",
-				authorName: person?.name,
-				text: index === 0 ? item.title : (event.text ?? replies[index] ?? ""),
-				reply: index > 0,
-				edited: random.chance(0.08),
-				details: random.chance(0.25)
-					? {
-							observedAt: item.updatedAt,
-							files: [],
-							reactions: {
-								[random.pick(["eyes", "white_check_mark", "+1", "tada"])]: random.int(1, 6),
-							},
-						}
-					: undefined,
-			};
-		}),
+		channelId: item.placeId,
+		incomplete: events.length > limit,
+		messages: events.slice(0, limit).map((event, index) => ({
+			id: (event.at.getTime() / 1000).toFixed(6),
+			sentAt: event.at,
+			author:
+				event.actorId === undefined
+					? undefined
+					: personReference(findPerson(world, event.actorId), "SLACK"),
+			text: index === 0 ? item.title : (event.text ?? replies[index] ?? ""),
+			reply: index > 0,
+			edited: random.chance(0.08),
+			extras: random.chance(0.25)
+				? {
+						observedAt: item.updatedAt,
+						files: [],
+						reactions: {
+							[random.pick(["eyes", "white_check_mark", "+1", "tada"])]: random.int(1, 6),
+						},
+					}
+				: undefined,
+		})),
 	};
 }
 
@@ -688,48 +688,6 @@ function outlineDocument(world: World, item: WorldItem): OutlineDocument {
 					`## ${random.pick(["Context", "What happened", "Decision", "Steps", "Open questions", "Timeline", "Who does what", "Checklist"])}${index > 7 ? ` ${index}` : ""}\n\n${paragraph(random, random.int(2, 7))}`,
 			),
 		].join("\n\n"),
-	};
-}
-
-function figJamDetail(world: World, item: WorldItem): FigJamDetail {
-	const random = createRandom(world.seed).fork(`board:${item.id}`);
-	// The tool reports no author event for a note, only the name on it.
-	const authors = world.people.filter(
-		(person) => person.kind === "PERSON" && person.handles.FIGMA !== undefined,
-	);
-	const titles = ["Went well", "To improve", "Ideas", "Actions", "Questions"];
-	const sectionCount = Math.min(titles.length, Math.max(1, Math.ceil(item.commentCount / 9)));
-	const notes = Array.from({ length: item.commentCount }, (_, index) => index);
-	return {
-		submittedAt: item.updatedAt,
-		submittedBy:
-			item.authorId === undefined
-				? undefined
-				: personReference(findPerson(world, item.authorId), "FIGMA"),
-		sections: titles.slice(0, sectionCount).map((title, section) => ({
-			id: `${item.id}-s${section + 1}`,
-			title,
-			notes: [],
-			bounds: { x: section * 1300, y: 0, width: 1200, height: 900 },
-			elements: notes
-				.filter((note) => note % sectionCount === section)
-				.map((note, index) => {
-					const author = random.chance(0.9) ? random.pick(authors) : undefined;
-					return {
-						id: `${item.id}-n${note + 1}`,
-						kind: "STICKY",
-						text: random.pick(STICKY_TEXTS),
-						color: random.pick(["yellow", "green", "blue", "pink", "orange"]),
-						authorName: author?.name ?? author?.handles.FIGMA,
-						bounds: {
-							x: section * 1300 + 40 + (index % 5) * 220,
-							y: 80 + Math.floor(index / 5) * 220,
-							width: 200,
-							height: 200,
-						},
-					};
-				}),
-		})),
 	};
 }
 
@@ -796,25 +754,26 @@ export function workDetail(world: World, item: WorldItem): AdmittedWorkDetail {
 		results: review?.results,
 		github: scm && item.tool === "GITHUB" ? scmDetail(world, item) : undefined,
 		gitlab: scm && item.tool === "GITLAB" ? gitLabDetail(world, item) : undefined,
-		discussion: item.kind === "chat.thread" ? slackDiscussion(world, item) : undefined,
-		figma: item.kind === "design.board" ? figJamDetail(world, item) : undefined,
 	};
+}
+
+/** What a tool's own read of one readable item shares with those of the other tools. */
+function workItemPage(world: World, item: WorldItem): WorkItemPage {
+	const { asOf, item: admitted, relations, outcome, results } = workDetail(world, item);
+	return { asOf, item: admitted, relations, outcome, results };
 }
 
 /** The read of one readable document at its tool's own address. */
 export function documentPage(world: World, item: WorldItem): OutlineDocumentPage {
-	const { asOf, item: admitted, relations, outcome, results } = workDetail(world, item);
 	return {
-		work: {
-			asOf,
-			item: admitted,
-			revision: `${item.id}-r${item.commits}`,
-			relations,
-			outcome,
-			results,
-		},
+		work: { ...workItemPage(world, item), revision: `${item.id}-r${item.commits}` },
 		document: outlineDocument(world, item),
 	};
+}
+
+/** The read of one readable thread at its tool's own address. */
+export function threadPage(world: World, item: WorldItem): SlackThreadPage {
+	return { work: workItemPage(world, item), thread: slackThread(world, item) };
 }
 
 // Counts

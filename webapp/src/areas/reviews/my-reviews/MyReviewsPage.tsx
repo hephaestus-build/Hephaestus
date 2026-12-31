@@ -1,7 +1,10 @@
 import { ClipboardList } from "lucide-react";
 import type { ReactNode } from "react";
 import type { FollowedItemTrace, MyReview } from "@/api/types.gen";
-import { feedbackSentence } from "@/areas/reviews/vocabulary/withholding-defs";
+import {
+	feedbackSentence,
+	feedbackSentenceAfterEarlyEnd,
+} from "@/areas/reviews/vocabulary/withholding-defs";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { Section } from "@/components/patterns/page/Section";
@@ -11,6 +14,7 @@ import { definitionFor } from "@/components/patterns/status/status-def";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { OUTCOME_DEFS } from "@/components/practice-vocabulary/outcome-defs";
 import {
+	endedEarly,
 	isActiveReview,
 	OWN_REVIEW_STATUS_DEFS,
 	REVIEW_PRACTICE_STATUS_DEFS,
@@ -30,6 +34,8 @@ import type { PanelState } from "@/lib/panel-state";
 type Read<T> = PanelState<{ data: T }>;
 
 interface Props {
+	/** The way back to Work, for the header. */
+	back: ReactNode;
 	reviews: Read<{ content: MyReview[]; nextCursor?: string }>;
 	selected: string | undefined;
 	onSelect: (key: string | undefined) => void;
@@ -60,6 +66,9 @@ function progress({ detail, runs, profile }: Pick<Props, "detail" | "profile" | 
 	const running = isActiveReview(live.status);
 	const results = running ? [] : trace.results;
 	const feedback = review.feedbackAfterReview;
+	const sentence = endedEarly(live.status) ? feedbackSentenceAfterEarlyEnd : feedbackSentence;
+	const work = sentence(feedback, "work");
+	const personal = sentence(feedback, "personal");
 	const description =
 		live.status === "RUNNING"
 			? "The review is running."
@@ -100,10 +109,10 @@ function progress({ detail, runs, profile }: Pick<Props, "detail" | "profile" | 
 			{!running && results.length === 0 && live.practices.length === 0 && (
 				<p>There is no observation to show.</p>
 			)}
-			{!running && feedback != null && (
+			{!running && (work !== undefined || personal !== undefined) && (
 				<Section level={3} size="sm" title="Feedback">
-					<div>{feedbackSentence(feedback, "work")}</div>
-					<div>{feedbackSentence(feedback, "personal")}</div>
+					<div>{work}</div>
+					<div>{personal}</div>
 				</Section>
 			)}
 			{results.length > 0 && profile}
@@ -113,6 +122,7 @@ function progress({ detail, runs, profile }: Pick<Props, "detail" | "profile" | 
 }
 
 export function MyReviewsPage({
+	back,
 	reviews,
 	selected,
 	onSelect,
@@ -130,6 +140,7 @@ export function MyReviewsPage({
 	return (
 		<PageLayout width="reading">
 			<PageHeader
+				back={back}
 				title="My reviews"
 				description="Open a review to see which practices Hephaestus checked and where your feedback went."
 			/>
@@ -177,8 +188,8 @@ export function MyReviewsPage({
 								return (
 									<AccordionItem key={key} value={key}>
 										<AccordionTrigger headingLevel={2}>
-											<span className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-2">
-												<span className="grid gap-1">
+											<span className="flex min-w-0 flex-1 items-center justify-between gap-2">
+												<span className="grid min-w-0 flex-1 gap-1">
 													<ItemReference to={row.reference} level="placed" interactive={false} />
 													<time
 														className="font-normal text-muted-foreground"

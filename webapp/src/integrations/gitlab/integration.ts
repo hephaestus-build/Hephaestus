@@ -1,12 +1,10 @@
 import type { LibraryAdapter } from "@/integrations/define-integration";
 import { filePartLabel } from "@/integrations/items/file-part";
 import { columns } from "@/integrations/items/work-columns";
-import { people } from "./people";
 import { tool } from "./tool";
 
 export const adapter = {
 	...tool,
-	people,
 	partLabel: (anchor, { gitlab }) =>
 		filePartLabel(anchor, gitlab?.work.type === "PULL_REQUEST" ? gitlab.changes : undefined),
 	activityMeasures: [
@@ -44,5 +42,5 @@ export const adapter = {
 	],
 	scopeKind: "scm.project",
 	places: "Projects",
-	workFilters: ["project"],
+	workFilters: ["project", "group"],
 } satisfies LibraryAdapter;

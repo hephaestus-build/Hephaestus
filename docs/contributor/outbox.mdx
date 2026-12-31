@@ -42,15 +42,12 @@ If no read finds the reply, the action ends `UNCERTAIN` at its last attempt.
 The exception is a [restore check](#the-restore-barrier) that ends `ABSENT`: if the action has no write marker then, the reply is posted.
 GitLab replies stay in the original discussion.
 
-Slack answers use `SLACK_POST`.
-Refusal and account-link notices use `SLACK_NOTICE`.
+The answer of a Mentor in a direct message uses `SLACK_NOTICE`, as refusal and account-link notices do.
+A `SLACK_POST` takes an answer out of Slack. An earlier release also posted its answers with this kind.
+An action of that kind that still wants a post sends nothing: it ends `CANCELLED`, or `UNCERTAIN` if its write started.
 Channel joins use `SLACK_JOIN`, and consent announcements use `SLACK_CONSENT`.
-If the author of a question deletes it, the action of its answer takes the answer back.
-It starts a new revision that wants the answer gone, if Slack posted the answer less than 24 hours before the delete.
-If the outbox no longer has the action, it adds one that wants the answer gone.
-If nobody knows whether the answer arrived, the end of its post counts as its time.
-The adapter then reads the direct message and deletes the answer that it finds.
-Only a complete history proves that the answer is not there.
+If the author of a question deletes it, a `SLACK_POST` takes its answer back if Slack posted the answer less than 24 hours before the delete.
+If the answer is still on its way, the removal waits for its end.
 
 A person's erasure takes Hephaestus's own Slack replies back on the same action.
 Its removal names no account, so it stays when the account goes.
@@ -261,15 +258,14 @@ So a change of the domain that holds its row can cancel, repeat or delete an act
 | `REVIEW_COMMAND_REPLY` | the Mentor still wants the reply (`MessageOwner`): the workspace monitors the work. The connection that the reply was queued under is active (locks the connection) |
 | `EMAIL` | the notice still sends to the address of the composed email (the proof of the write, no lock) |
 | `SLACK_JOIN`, `SLACK_CONSENT` | the channel setup or its activation is still the current one (locks the channel) |
-| `SLACK_POST`, `SLACK_NOTICE` | Silent Mode is off; for a reply to a question, also its question is present and unredacted |
+| `SLACK_NOTICE` | Silent Mode is off; for the answer of a Mentor, also the connection, the person and their direct message are the same (locks the connection) |
 | `WORK_COMMENT` | its own proof holds, which the adapter passes to `beginWrite` |
 | `WORK_THREAD` | the Mentor permits this change and Delivery still wants this generation. The actor and the write marker commit together |
 | `SLACK_POST` that removes the reply to a deleted question | the Slack connection did not become active after the question was erased, because a disconnect also erases questions |
 | `SLACK_POST` that removes a reply for a person's erasure, `FILE_ISSUE` that removes an issue or moves it to private | no check: nothing takes the erasure or the move to private back |
 
 For a new Slack reply, admission runs after credential lookup and connection setup, immediately before the HTTP write.
-The write transaction locks the question and checks that it is still present and unredacted.
-For a Slack post, the same transaction checks Silent Mode after the source check.
+The write transaction checks the source, and after that Silent Mode.
 It checks the remaining lease again before it sets the write marker.
 After that transaction commits, the gateway calls Slack without another settings read.
 If the source check refuses, or the owner withdrew the action, the executor ends the action as `CANCELLED` with `WITHDRAWN`, whatever the adapter returns.
@@ -365,55 +361,22 @@ The `ended` hook also projects the copies of a send that ended without its own s
 It claims and fences the action in the same way as the scheduled executor.
 A lost notification leaves the committed action due for the executor of any replica.
 
-Slack enqueues one `SLACK_POST` when the turn ends, in the transaction that stores its admitted entries.
-Delivery uses `SlackMessageAdapter` for answers, notices and consent announcements.
-The Mentor supplies the text, checks who can read it and records which parts of an answer arrived.
+The session of a Mentor asks for one `SLACK_NOTICE` for its answer. The key names the message that it answers, so a repeated request changes nothing.
+`SlackMessageAdapter` delivers answers, notices and consent announcements.
 [Slack metadata](https://docs.slack.dev/messaging/message-metadata/) carries the delivery key.
-A reply attempt with a write marker reads Slack history with `include_all_metadata=true`.
-It starts at the Slack timestamp of the question in the original DM or thread.
-This includes the first attempt even if the server clock differs from Slack's clock.
+An attempt with a write marker reads Slack history with `include_all_metadata=true`, and starts at the Slack timestamp of the message that it answers.
+A matching post confirms the delivery.
+A complete history without a match ends the action as `UNCERTAIN`: a person can have deleted the post, so nothing sends it again.
+If the history cannot be read or has more pages, the attempt keeps the marker and reads again.
+The session gets the end of each answer: confirmed, uncertain or failed.
 
-| Write marker | History readback | Question still exists | Question was removed |
-| --- | --- | --- | --- |
-| Absent | Skipped | Attempt the post with fresh admission. | Withdraw the reply. |
-| Present | Matching post found | Confirm delivery. | Confirm delivery. |
-| Present | Complete history, no match | For an eligible answer, clear the marker and require fresh admission for one more post. Otherwise end as `UNCERTAIN`. | Withdraw the reply. |
-| Present | Incomplete history, no match | Keep the marker and read again. | Keep the marker and read again. |
-| Present | Unreadable history | Keep the marker and read again. | Keep the marker and read again. |
-
-If Slack or the destination is no longer configured, an attempt with a marker ends as `UNCERTAIN`.
-The attempt limit also ends readback as `UNCERTAIN` if history still does not prove presence or absence.
-Only an answer to a person's question can use an empty history to post again.
-The transaction that clears the marker sets `slack_retry_block` to `REPEATED` and keeps `seen` at `UNKNOWN`.
-Erasure lists the unconfirmed answer while a second post waits or runs, or while a restore check is pending.
-An empty read on the last attempt ends the action as `UNCERTAIN`.
-If the second post stops without a receipt, the first post also stays `UNCERTAIN`, even if Slack refused the second post.
-If Slack confirms the second post, the action ends as `DONE` with that receipt.
-If the first post appears later, Hephaestus has no record of that copy.
-If Slack reports that the bot's answer was deleted, its delivery key blocks the second post.
-When the event cannot identify the answer, this applies to all live answers in that DM that started a write or reserved a second post.
-A deletion before the read finishes sets `REMOVED`. A later deletion stops the second post if it has not started.
-The action then ends as `UNCERTAIN` because the first post is unconfirmed.
-The database guard prevents a second change to this column.
-Live posts with an attempt before the upgrade get `INELIGIBLE` because the previous version did not record this decision.
-The upgrade sets `seen` to `UNKNOWN` for an answer that waits after an earlier attempt.
-It does the same if a later attempt claimed the answer and has no write marker yet.
-The earlier version cleared the marker after an empty read.
-A failure message, a notice and a consent announcement cannot use an empty history to repeat an unknown write.
-An empty history after an unknown notice or announcement leaves it `UNCERTAIN`.
-A workspace admin can still retry the channel activation.
+A kind with `EFFECT_CAN_BE_DELETED` can reserve one more post after a complete read without a match.
+Only `SLACK_POST` has this rule, and no adapter of this release uses it.
 
 ## Retention and erasure
 
 The executor deletes an ended action 30 days after it ended, except a `SLACK_POST` that wants its answer present.
-Slack actions retain their outcome and idempotency key while their question or digest entry remains unredacted.
-The durable ledger change event removes the terminal action, or takes its answer back, after source redaction commits.
-If only the answer is redacted and Slack never confirmed its post, the action stays with the question: a later delete of the question can find the answer by its delivery key.
-If an action is still live then, its settlement removes it after recording any feedback receipts.
-A turn notification never enqueues an action, so a late notification cannot repeat a removed post.
-
-The entry stores only the Slack message reference needed to open a thread. Delivery state has one home in the outbox.
-That is longer than any notice's expiry, so a late redelivery of the event still finds the idempotency key.
+For a notice, 30 days is longer than its expiry, so a late redelivery of the event still finds the idempotency key.
 
 `ActionPersonDataCatalog` deletes actions addressed to the erased account or its exact native provider identities.
 The native recipient stays after payload clearing, so erasure can find an unlinked Slack recipient's ended notice.
@@ -467,7 +430,7 @@ Each kind has one `RestoreTreatment`:
 | `SUPPRESS` | A confirmed send settles the check as `FOUND`. Otherwise the barrier ends the action `UNCERTAIN` with `RESTORE_UNPROVEN`. Only an at-most-once kind has it. | `FOUND` or `SUPPRESSED` |
 
 Some actions of a `CHECK` kind get `REPEATS` instead of a check, because a second time does no harm.
-These are the `RETRACT` of a `WORK_COMMENT` and the removal of a Slack reply.
+These are the `RETRACT` of a `WORK_COMMENT` and the removal of a Slack answer.
 They run again after the lift.
 
 A check holds a 10-minute check lease (`check_token`, `check_leased_until`).
@@ -549,14 +512,13 @@ If the reaper expires an action with a restore outcome, it records `RESTORE_HELD
 
 ### Slack restore checks
 
-For each live Slack reply, notice, or consent announcement, the restore barrier reads the action's
+For each live Slack notice, answer of a Mentor, or consent announcement, the restore barrier reads the action's
 channel or thread for its delivery key.
-A reply check uses the route stored on the action, even if the developer moved to a different DM.
+A `SLACK_POST` of an earlier release that still wants a post ends as `UNPROVEN`: nothing can send it any more.
 The check reads at most 20 pages. The source time is the time of the question, the message or edit that triggered a notice, or the first activation request for the channel setup.
 The history window can start earlier to include a previous notice or to allow for different clocks.
 
 - A matching message from the installed bot ends the action as `FOUND`. It keeps the Slack receipt.
-  A found reply also records its DM on the question, so that an erasure can find the reply later.
 - A complete read with no match gives `ABSENT` if the source dates from the start of the hold or later. The action can run after the lift.
   For an older or unknown source, the check ends as `UNPROVEN` with `SLACK_MESSAGE_NOT_FOUND`.
   Slack can have deleted the post since the backup, even if the action was enqueued after the restore.

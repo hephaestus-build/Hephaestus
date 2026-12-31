@@ -35,9 +35,6 @@ import de.tum.cit.aet.hephaestus.actions.egress.EgressGuards;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageUse;
 import de.tum.cit.aet.hephaestus.connections.contract.ConnectionPurpose;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackMessages;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackReplies;
-import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnCompletion;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyLocations;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.channel.SlackChannelActivation;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.messaging.SlackMessageService;
@@ -104,10 +101,7 @@ class SlackNoticeDeliveryTest extends BaseUnitTest {
                                 workspaces,
                                 beans.getBeanProvider(MentorSlack.class)),
                         beans.getBeanProvider(SlackMessageService.class),
-                        mock(ConversationSlackReplies.class),
-                        mock(ConversationSlackMessages.class),
-                        mock(ConversationTurnCompletion.class),
-                        mock(LinkHosts.class),
+                        mock(SlackReplyRemovals.class),
                         mapper,
                         workspaces,
                         EgressGuards.open(),

@@ -2,11 +2,11 @@ import type { AccountRef, Person, PersonAccount } from "@/api/types.gen";
 import type { LibraryAdapter } from "@/integrations/define-integration";
 import {
 	allStructures,
-	structuresOf,
 	type MembershipFact,
 	type Structure,
 	type StructurePart,
 } from "@/integrations/people/structure";
+import { structuresOf } from "@/integrations/people/structure-tree";
 import { byProvider, displayHost } from "@/integrations/registry";
 import { asDate, formatDate } from "@/lib/dates";
 import { address } from "@/lib/external-address";

@@ -13,8 +13,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.Messag
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableException;
 import de.tum.cit.aet.hephaestus.connections.contract.ConnectionPurpose;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackReplies;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackReplies.Removal;
+import de.tum.cit.aet.hephaestus.mentor.integrations.slack.conversation.SlackReplyRemovals.Removal;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.messaging.SlackSendException;
 import de.tum.cit.aet.hephaestus.mentor.metrics.MentorMetrics;
@@ -68,7 +67,7 @@ class SlackReplyRemoval {
                 .flatMap(answers -> answers
                         .deletedAnswer(
                                 Objects.requireNonNull(attempt.workspaceId()),
-                                ConversationSlackReplies.entryOf(attempt.idempotencyKey()),
+                                SlackReplyRemovals.entryOf(attempt.idempotencyKey()),
                                 removal)
                         .stream())
                 .findFirst()
@@ -122,7 +121,7 @@ class SlackReplyRemoval {
     }
 
     private static ActionResult delete(ActionAttempt attempt, SlackReplyDeletion port, Removal removal, String ts) {
-        UUID question = ConversationSlackReplies.entryOf(attempt.idempotencyKey());
+        UUID question = SlackReplyRemovals.entryOf(attempt.idempotencyKey());
         var outcome = port.delete(
                 Objects.requireNonNull(attempt.workspaceId()),
                 SlackReplyDeletion.locator(removal.team(), removal.channel(), ts, question.toString()),
@@ -200,7 +199,7 @@ class SlackReplyRemoval {
         String known = SlackReplyDeleteCodes.of(code);
         erasures.note(
                 Objects.requireNonNull(attempt.workspaceId()),
-                ConversationSlackReplies.entryOf(attempt.idempotencyKey()),
+                SlackReplyRemovals.entryOf(attempt.idempotencyKey()),
                 known);
         count(outcome, known);
         return result;

@@ -172,7 +172,6 @@ Add it when a transaction takes it together with a lock that is.
 | 1 | The copy fence (`PersonDataCopyFence`) | Shared. The admission and the pass of a person erasure hold it exclusively, one at a time in all runtimes. | Each write that copies a person's data, each registration of a provider namespace, a mentor run, the start and each model call of a review, an erasure |
 | 2 | The keys of the people: native keys, then ownership keys (`ProviderSyncLocks`) | Native keys: shared, or exclusive by an erasure admission. Ownership keys: always exclusive. | A provider sync, a member event, a sign-in, a connect, a claim. An erasure admission takes only native keys. |
 | 3 | The GitHub installation ID, or the practice catalog (`CatalogLock`) | Exclusive | An installation, its OAuth completion, its adoption and its uninstall; each change of the catalog, the adoption of a practice, the save of a workflow package, alone or with its practices, and a new workspace |
-| 4 | The owner's history scope (`ConversationScopeFence`) | Shared, or exclusive by a removal from the history | A turn, its model call, a live frame, a developer's deletion, the retention sweep |
 | 5 | Workspace rows (`WorkspaceLocks`) | `FOR SHARE`, or `FOR UPDATE` to change or to purge | Each writer that needs the workspace to stay active |
 | 6 | Account rows in ascending ID order, and with them the write fence of a person (the holds of `Removals`), then the request row of an erasure | The fence takes the native keys and the account row shared. A change of the account takes its row exclusively from the start. A block or demotion locks the target and the active instance admins together. The start of an erasure locks the admin, if there is one, the person and the unclaimed accounts of that person together. | Each write of a person's own rows, a sync, an erasure, a research dataset release, an admin change |
 | 7 | The connection row | `FOR SHARE`, or `FOR UPDATE` to end it | A sync, a webhook, a connect, a disconnect |
@@ -524,10 +523,7 @@ Each of these takes a pair of locks against the table. Do not add one without it
   The results go before the source rows because review admission locks a review before its item.
   Each `erase` refuses to run without the fence.
 - A change that selects nothing, such as a paused channel, publishes its context change without the fence.
-- To admit a Slack reply, the start of the write locks the feedback rows of successful calls with `FOR SHARE`.
-  An incorrect mark takes a write lock on the same row before `FeedbackMarkListener` withholds the feedback.
-  It then shares the main conversation row and locks the question.
-  It checks for redacted messages and checks each quote against the reader's current access.
+- To admit the answer of a Mentor in Slack, the start of the write shares the lock of the connection and checks the person again.
   It locks the action last, and holds the locks until the transaction commits the start of the write.
 
 ### Advisory locks, waits and queues

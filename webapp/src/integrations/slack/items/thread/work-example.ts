@@ -1,4 +1,4 @@
-import type { GetWorkItemResponse, WorkDiscussion } from "@/api/types.gen";
+import type { SlackMessage, SlackThread, SlackThreadPage, VisibleReference } from "@/api/types.gen";
 import { exampleReference } from "@/stories/integrations/test-data";
 import { minutesBefore } from "@/stories/story-clock";
 
@@ -13,14 +13,19 @@ const stamp = (minutes: number) => (minutesBefore(minutes).getTime() / 1000).toF
 const address = (minutes: number) =>
 	`https://trailhead.slack.com/archives/C07ROUTES/p${stamp(minutes).replace(".", "")}`;
 
-function message(minutes: number, author: { id: string }, text: string, reply = true) {
+function message(
+	minutes: number,
+	author: VisibleReference,
+	text: string,
+	reply = true,
+): SlackMessage {
 	return {
-		ts: stamp(minutes),
+		id: stamp(minutes),
 		sentAt: minutesBefore(minutes),
 		url: address(minutes),
 		reply,
 		edited: false,
-		author: author.id,
+		author,
 		text,
 	};
 }
@@ -37,9 +42,9 @@ const channel = exampleReference({
 
 export const threadStarted = minutesBefore(190);
 
-const discussion: WorkDiscussion = {
-	threadTs: stamp(190),
-	partial: false,
+const thread: SlackThread = {
+	channelId: "routes",
+	incomplete: false,
 	messages: [
 		{
 			...message(
@@ -48,7 +53,7 @@ const discussion: WorkDiscussion = {
 				"Should the route keep a stop that closed for the winter? Riders who saved Larch Pass still see it on their map, and the directions send them to a locked gate.",
 				false,
 			),
-			details: { observedAt: minutesBefore(3), reactions: { eyes: 3 }, files: [] },
+			extras: { observedAt: minutesBefore(3), reactions: { eyes: 3 }, files: [] },
 		},
 		message(
 			172,
@@ -62,10 +67,10 @@ const discussion: WorkDiscussion = {
 				"Agreed. I drew the closed state with the reopening date under the name. The screenshot shows it on a phone.",
 			),
 			edited: true,
-			details: {
+			extras: {
 				observedAt: minutesBefore(3),
 				reactions: { "+1": 2, tada: 1 },
-				files: [{ type: "png", bytes: 184_320 }],
+				files: [{ type: "png", bytes: 184_320, name: "closed-stop.png" }],
 			},
 		},
 		message(
@@ -82,34 +87,39 @@ const discussion: WorkDiscussion = {
 };
 
 /** A complete thread: every message, each author named, with reactions and one file. */
-export const threadWork = {
-	asOf: minutesBefore(2),
-	item: {
-		id: "7301",
-		kind: "chat.thread",
-		lastActivityAt: minutesBefore(41),
-		lastActivityKind: "REPLIED",
-		reference: exampleReference({
-			...origin,
-			kind: "chat.thread",
+export const threadPage: SlackThreadPage = {
+	work: {
+		asOf: minutesBefore(2),
+		item: {
 			id: "7301",
-			itemId: "7301",
-			title: "Should the route keep a stop that closed for the winter?",
-			path: "#route-planning",
-			url: address(190),
-			place: channel,
-		}),
+			kind: "chat.thread",
+			lastActivityAt: minutesBefore(41),
+			lastActivityKind: "REPLIED",
+			reference: exampleReference({
+				...origin,
+				kind: "chat.thread",
+				id: "7301",
+				itemId: "7301",
+				title: "Should the route keep a stop that closed for the winter?",
+				path: "#route-planning",
+				url: address(190),
+				place: channel,
+			}),
+		},
+		relations: [],
 	},
-	discussion,
-	history: [
-		{ kind: "CREATED", occurredAt: minutesBefore(190), actor: maya, url: address(190) },
-		{ kind: "REPLIED", occurredAt: minutesBefore(172), actor: jonas, url: address(172) },
-		{ kind: "REPLIED", occurredAt: minutesBefore(151), actor: priya, url: address(151) },
-		{ kind: "REPLIED", occurredAt: minutesBefore(64), actor: maya, url: address(64) },
-		{ kind: "REPLIED", occurredAt: minutesBefore(41), actor: jonas, url: address(41) },
-	],
-	relations: [],
-} satisfies GetWorkItemResponse;
+	thread,
+};
 
-/** The people that the route passes to the messages. */
-export const threadPeople = [maya, jonas, priya];
+/** Replies between the first message and the newest ones, as the page before them holds them. */
+export const earlierReplies = [
+	message(185, priya, "Three riders wrote to us about Larch Pass this week."),
+	message(180, maya, "I added their messages to the interview notes."),
+];
+
+/** A long thread: its first message, its newest replies, and older ones that wait between them. */
+export const longThread: SlackThread = {
+	...thread,
+	messages: [...thread.messages.slice(0, 1), ...thread.messages.slice(-2)],
+	earlier: stamp(64),
+};

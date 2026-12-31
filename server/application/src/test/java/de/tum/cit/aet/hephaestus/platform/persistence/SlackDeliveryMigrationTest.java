@@ -104,6 +104,7 @@ class SlackDeliveryMigrationTest {
                 VALUES (978001,gen_random_uuid(),?,now(),978007)
                 """, REPLY);
         var upgrade = statement("sql");
+        var check = PracticeMigrationFixture.statement(CHANGELOG, 1);
         var transaction = new TransactionTemplate(new DataSourceTransactionManager(source));
         assertThatThrownBy(() -> transaction.executeWithoutResult(_ -> {
                     jdbc.execute("""
@@ -113,10 +114,10 @@ class SlackDeliveryMigrationTest {
                         '{}'::jsonb,'PRESENT','NOTHING'
                     FROM (VALUES ('slack_reply:00000000-0000-0000-0000-000000978101')) AS post(key)
                     """);
-                    jdbc.execute(upgrade);
+                    jdbc.execute(check);
                 }))
                 .rootCause()
-                .hasMessageContaining("A Slack reply is still in progress");
+                .hasMessageContaining("Some Slack replies still wait to be sent or removed (1)");
         jdbc.execute(upgrade);
         assertThat(jdbc.queryForObject("""
                 SELECT chat_locator || ' ' || chat_earlier FROM feedback_copy

@@ -1,5 +1,5 @@
 import { Fragment, Suspense, type ReactElement, type ReactNode } from "react";
-import type { GetWorkItemResponse, VisibleReference, WorkItem } from "@/api/types.gen";
+import type { VisibleReference, WorkItem } from "@/api/types.gen";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { Section } from "@/components/patterns/page/Section";
@@ -17,7 +17,7 @@ import { describeRef, emptyScope, placeName } from "@/integrations/items/ladder"
 import { usePresentation } from "@/integrations/items/presentation";
 import { ProviderLink } from "@/integrations/items/ProviderLink";
 import { useWorkReference } from "@/integrations/items/work-reference";
-import { byProvider, useArtwork } from "@/integrations/registry";
+import { byProvider } from "@/integrations/registry";
 import { isAvailableReference } from "@/lib/item-reference";
 import type { PanelState } from "@/lib/panel-state";
 import { capitalise, hasText } from "@/lib/text";
@@ -35,8 +35,6 @@ export type WorkItemState = PanelState<{
 	feedback?: ReactElement;
 	reviews?: ReactElement;
 	review?: ItemReviewData;
-	discussionActors?: readonly VisibleReference[];
-	discussion?: GetWorkItemResponse["discussion"];
 }>;
 
 interface WorkItemDetailsProps extends ItemLinks {
@@ -90,7 +88,6 @@ export function WorkItemDetails({
 	...navigation
 }: WorkItemDetailsProps) {
 	const item = state.status === "ready" ? state.reference : undefined;
-	const Discussion = useArtwork(item?.origin.provider)?.discussion;
 	const subject = item && describeRef(item, "named", emptyScope);
 	const title = subject?.text ?? "Work";
 	const tool = item && byProvider.get(item.origin.provider);
@@ -121,11 +118,8 @@ export function WorkItemDetails({
 			break;
 		}
 		case "ready": {
-			const { revision, reference, discussion } = state;
-			const source =
-				subject?.href ??
-				discussion?.messages.find((message) => !message.reply && message.ts === discussion.threadTs)
-					?.url;
+			const { revision, reference } = state;
+			const source = subject?.href;
 			const level = drawer ? 3 : 2;
 			const { review } = state;
 			const feedback = (
@@ -148,10 +142,6 @@ export function WorkItemDetails({
 						Open in {tool?.openIn?.(reference.kind) ?? reference.origin.name}
 					</ProviderLink>
 				);
-			const messages =
-				Discussion && discussion && discussion.messages.length > 0 ? (
-					<Discussion discussion={discussion} actors={state.discussionActors} />
-				) : undefined;
 			if (part !== undefined || state.renderItem) {
 				return (
 					<ItemArrival value={at}>
@@ -179,7 +169,6 @@ export function WorkItemDetails({
 										</PartOnly>
 									),
 								open: openInFrame === true ? undefined : open,
-								discussion: messages,
 								links:
 									state.links.length > 0 ? (
 										<LinkedWork links={state.links} level={level} />
@@ -196,13 +185,6 @@ export function WorkItemDetails({
 			body = (
 				<div className="grid min-w-0 grid-cols-1 gap-6">
 					{feedback}
-					{messages && (
-						<Suspense fallback={null}>
-							<Section title="Thread" level={level} data-agent-hidden>
-								{messages}
-							</Section>
-						</Suspense>
-					)}
 					{state.history && (
 						<Section title="History" level={level} data-agent-hidden>
 							{state.history}

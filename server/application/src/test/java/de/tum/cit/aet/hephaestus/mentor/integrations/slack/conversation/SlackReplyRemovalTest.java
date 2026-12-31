@@ -16,8 +16,10 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion.Outcome;
 import de.tum.cit.aet.hephaestus.actions.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.actions.action.ActionResult;
+import de.tum.cit.aet.hephaestus.actions.action.ActionRevisions;
 import de.tum.cit.aet.hephaestus.actions.action.ActionState;
 import de.tum.cit.aet.hephaestus.actions.action.ActionStopReason;
+import de.tum.cit.aet.hephaestus.actions.action.AgentActions;
 import de.tum.cit.aet.hephaestus.actions.action.DeliveryKeys.SlackKind;
 import de.tum.cit.aet.hephaestus.actions.action.DeliveryKeys.SlackPayload;
 import de.tum.cit.aet.hephaestus.actions.action.InactiveWorkspace;
@@ -27,18 +29,14 @@ import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.Messag
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.contract.ConnectionPurpose;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackMessages;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackReplies;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackReplies.Removal;
-import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnCompletion;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.channel.SlackChannelActivation;
+import de.tum.cit.aet.hephaestus.mentor.integrations.slack.conversation.SlackReplyRemovals.Removal;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.messaging.SlackMessageService.History;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.messaging.SlackMessageService.Matches;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.messaging.SlackSendException;
 import de.tum.cit.aet.hephaestus.mentor.metrics.MentorMetrics;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.workspaces.contract.LinkHosts;
 import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
@@ -84,17 +82,11 @@ class SlackReplyRemovalTest extends BaseUnitTest {
 
     private SlackMessageAdapter adapter(Map<String, Object> slack) {
         var beans = new StaticListableBeanFactory(slack);
-        var replies = mock(ConversationSlackReplies.class);
-        when(replies.payload(any()))
-                .thenAnswer(invocation -> mapper.treeToValue(
-                        invocation.<JsonNode>getArgument(0), ConversationSlackReplies.Payload.class));
+        var replies = new SlackReplyRemovals(mock(AgentActions.class), mock(ActionRevisions.class), mapper);
         return new SlackMessageContent(
                         mock(SlackNoticeContent.class),
                         beans.getBeanProvider(SlackMessageService.class),
                         replies,
-                        mock(ConversationSlackMessages.class),
-                        mock(ConversationTurnCompletion.class),
-                        mock(LinkHosts.class),
                         mapper,
                         mock(Workspaces.class),
                         EgressGuards.open(),
@@ -114,12 +106,12 @@ class SlackReplyRemovalTest extends BaseUnitTest {
     }
 
     private JsonNode payload(@Nullable String ts) {
-        return mapper.valueToTree(new ConversationSlackReplies.Payload(
-                QUESTION, null, null, new Removal("T1", "D9", "90.1", "100.1", ts, DELETED), null));
+        return mapper.valueToTree(
+                new SlackReplyRemovals.Payload(QUESTION, new Removal("T1", "D9", "90.1", "100.1", ts, DELETED), null));
     }
 
     private JsonNode erased() {
-        return mapper.valueToTree(new ConversationSlackReplies.Payload(QUESTION, null, null, null, FROZEN));
+        return mapper.valueToTree(new SlackReplyRemovals.Payload(QUESTION, null, FROZEN));
     }
 
     private ActionResult attempt(SlackMessageAdapter adapter, @Nullable String ts) {
@@ -131,7 +123,7 @@ class SlackReplyRemovalTest extends BaseUnitTest {
                 UUID.randomUUID(),
                 WORKSPACE,
                 SlackMessageAdapter.POST,
-                ConversationSlackReplies.replyKey(QUESTION),
+                SlackReplyRemovals.replyKey(QUESTION),
                 KEY,
                 payload,
                 number,
@@ -298,9 +290,9 @@ class SlackReplyRemovalTest extends BaseUnitTest {
     @Test
     void shouldStillDeleteTheReplyWhileTheWorkspaceIsNotActive() {
         assertThat(Stream.of(payload(TS), erased()))
-                .allSatisfy(payload -> assertThat(
-                                adapter().whileInactive(ConversationSlackReplies.replyKey(QUESTION), payload))
-                        .isEqualTo(InactiveWorkspace.ADAPTER_DECIDES));
+                .allSatisfy(
+                        payload -> assertThat(adapter().whileInactive(SlackReplyRemovals.replyKey(QUESTION), payload))
+                                .isEqualTo(InactiveWorkspace.ADAPTER_DECIDES));
     }
 
     private static Stream<Arguments> erasureAnswers() {
@@ -390,5 +382,38 @@ class SlackReplyRemovalTest extends BaseUnitTest {
     void shouldEraseThroughAnyConnection() {
         assertThat(adapter().sourceIsCurrent(WORKSPACE, erased(), false)).isTrue();
         verifyNoInteractions(teams);
+    }
+
+    /** The payload of an answer that an earlier release wanted to post, with the fields that it had. */
+    @ParameterizedTest
+    @CsvSource({"false", "true"})
+    void shouldPostNothingForAnAnswerOfAnEarlierRelease(boolean started) {
+        var payload = mapper.readTree("""
+                {"entryId":"%s","turnId":"%s","reply":{"team":"T1","channel":"D9","threadTs":null,
+                 "sourceTs":"100.1","kind":"ANSWER"},"removal":null,"erased":null}
+                """.formatted(QUESTION, QUESTION));
+
+        var result = adapter()
+                .execute(new ActionAttempt(
+                        UUID.randomUUID(),
+                        WORKSPACE,
+                        SlackMessageAdapter.POST,
+                        SlackReplyRemovals.replyKey(QUESTION),
+                        KEY,
+                        payload,
+                        1,
+                        1L,
+                        started,
+                        true,
+                        null,
+                        proof -> true,
+                        null));
+
+        assertThat(result)
+                .isEqualTo(
+                        started
+                                ? new ActionResult.Uncertain(ActionStopReason.WRITE_UNCONFIRMED)
+                                : new ActionResult.Cancelled(ActionStopReason.WITHDRAWN));
+        verifyNoInteractions(client, port);
     }
 }

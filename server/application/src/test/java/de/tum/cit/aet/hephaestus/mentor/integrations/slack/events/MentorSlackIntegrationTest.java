@@ -474,7 +474,7 @@ class MentorSlackIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 Cause.byAccount("DISCONNECT", "ADMIN", owner, UUID.randomUUID().toString(), null),
                 strategy);
         assertThat(session.messages(owner(account))).isEmpty();
-        session.held.get(owner(account)).put(ts, QUESTION);
+        Objects.requireNonNull(session.held.get(owner(account))).put(ts, QUESTION);
 
         transactions.executeWithoutResult(
                 status -> assertThat(restored.disconnectAgain(workspace, connection.getId(), Instant.now()))

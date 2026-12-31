@@ -1,5 +1,4 @@
 import { cn } from "cn";
-import type { VisibleReference, WorkDiscussion } from "@/api/types.gen";
 import { useNow } from "@/hooks/use-now";
 import { Avatar } from "@/integrations/slack/components/Avatar";
 import { Timestamp } from "@/integrations/slack/components/Timestamp";
@@ -8,7 +7,7 @@ import { formatNumber } from "@/lib/numbers";
 import type { ChannelInfo } from "./Channel";
 import { ChannelName } from "./ChannelName";
 import type { Person } from "./Person";
-import { threadFacts } from "./thread-facts";
+import { type ShownThread, threadFacts } from "./thread-facts";
 import s from "@/integrations/slack/foundations/Colors.module.css";
 
 function Face({ person }: { person: Person }) {
@@ -21,23 +20,9 @@ function Face({ person }: { person: Person }) {
 }
 
 /** What Slack shows beside a thread: its channel, who started it, and who replied. */
-export function ThreadFacts({
-	discussion,
-	actors,
-	channel,
-}: {
-	discussion: WorkDiscussion;
-	actors?: readonly VisibleReference[];
-	channel?: ChannelInfo;
-}) {
+export function ThreadFacts({ thread, channel }: { thread: ShownThread; channel?: ChannelInfo }) {
 	const now = useNow();
-	const {
-		started,
-		replies,
-		lastReply,
-		people,
-		unknownPeople = 0,
-	} = threadFacts(discussion, actors);
+	const { started, replies, lastReply, people, hasUnnamed } = threadFacts(thread);
 	if (!channel && !started && replies === undefined) {
 		return null;
 	}
@@ -78,29 +63,18 @@ export function ThreadFacts({
 					</dd>
 				</div>
 			)}
-			{people !== undefined && people.length + unknownPeople > 0 && (
+			{people !== undefined && (people.length > 0 || hasUnnamed) && (
 				<div>
 					<dt>In this thread</dt>
 					<dd>
 						<ul className="grid gap-1.5">
-							{people.map((person) => (
-								<li key={person.name + (person.photo ?? "")}>
+							{people.map(({ id, person }) => (
+								<li key={id}>
 									<Face person={person} />
 								</li>
 							))}
-							{unknownPeople > 0 && (
-								<li>
-									<Face
-										person={{
-											unknown: true,
-											name:
-												unknownPeople === 1
-													? "Unknown account"
-													: `${formatNumber(unknownPeople)} unknown accounts`,
-										}}
-									/>
-								</li>
-							)}
+							{/* Messages without a name do not say how many people wrote them. */}
+							{hasUnnamed && <li className={s.meta}>Accounts without a name</li>}
 						</ul>
 					</dd>
 				</div>

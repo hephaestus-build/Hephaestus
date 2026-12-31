@@ -218,7 +218,7 @@ count by (runtime_role, version) (application_build_info{job="hephaestus"})
 | `conversation_context_fence_hold_seconds`  | Histogram | none      | How long an erasure held a workspace's context fence, from its first lock to its commit or rollback. Meanwhile, the workspace's answers wait to write and to call their model. They retry for about two minutes, so a hold over 30 seconds is logged. `_bucket` series at 1, 10, 30 and 60 seconds. `HephaestusConversationContextHeldLong` fires above 60 |
 
 The alert `HephaestusSessionTurnsFailing` reports failed turns of the Mentor and of work sessions.
-Slack delivery uses the [outbox metrics](#outbox-metrics). The kinds are `SLACK_POST` for answers and their removal, `SLACK_NOTICE` for direct-message notices, `SLACK_JOIN` for channel joins, and `SLACK_CONSENT` for consent announcements.
+Slack delivery uses the [outbox metrics](#outbox-metrics). The kinds are `SLACK_POST` for the removal of answers, `SLACK_NOTICE` for answers and notices in a direct message, `SLACK_JOIN` for channel joins, and `SLACK_CONSENT` for consent announcements.
 [Slack replies](/contributor/unified-pi-runtime#slack-replies) describes its metadata readback and unknown outcomes.
 
 The counter `slack_dm_membership_lookups_total` counts each completed check of the sender of a direct message.

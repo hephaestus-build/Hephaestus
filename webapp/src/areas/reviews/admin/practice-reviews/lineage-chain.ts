@@ -13,6 +13,7 @@ import {
 	type BadgeVariant,
 	type StatusDef,
 } from "@/components/patterns/status/status-def";
+import { countOf } from "@/lib/text";
 
 import { deliveryOutcome } from "@/areas/reviews/vocabulary/delivery-state-defs";
 import { FEEDBACK_WITHDRAWN_DEF } from "@/components/practice-vocabulary/feedback-withdrawal-defs";
@@ -302,10 +303,6 @@ export function verdictSummary(results: readonly ReviewBoundResult[]): string {
 		({ outcome, count }) => `${count} ${definitionFor(OUTCOME_DEFS, outcome).label.toLowerCase()}`,
 	);
 	return `${countOf(results.length, "observation", "observations")}: ${parts.join(", ")}`;
-}
-
-export function countOf(count: number, singular: string, plural: string): string {
-	return `${count} ${count === 1 ? singular : plural}`;
 }
 
 export interface NumberedResult {

@@ -42,23 +42,31 @@ export function useWorkAttention(
 	request: WorkAttentionRequest,
 ): PanelState<{ attention: WorkAttentionData }> {
 	const reviews = usePart("reviews", request);
+	const teamReviews = usePart("teamReviews", request);
 	const returned = usePart("returned", request);
 	const approved = usePart("approved", request);
 	const state = combinePanelStates([
 		queryLoadState(reviews),
+		queryLoadState(teamReviews),
 		queryLoadState(returned),
 		queryLoadState(approved),
 	]);
 	if (state.status !== "ready") {
 		return state;
 	}
-	if (reviews.data === undefined || returned.data === undefined || approved.data === undefined) {
+	if (
+		reviews.data === undefined ||
+		teamReviews.data === undefined ||
+		returned.data === undefined ||
+		approved.data === undefined
+	) {
 		return { status: "loading" };
 	}
 	return {
 		status: "ready",
 		attention: attentionOf({
 			reviews: reviews.data,
+			teamReviews: teamReviews.data,
 			returned: returned.data,
 			approved: approved.data,
 		}),

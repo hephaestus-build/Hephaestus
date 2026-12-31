@@ -3,12 +3,12 @@ import { fn, expect, within, screen, waitFor, userEvent } from "storybook/test";
 import preview from "#.storybook/preview";
 import { exampleReference } from "@/stories/integrations/test-data";
 import { expectSettledVisible } from "@/stories/overlay";
+import { expectNoPageOverflow } from "@/stories/reflow";
 import { findPerson, storyWorld } from "@/stories/world/world-api";
 import { selectPeople } from "@/stories/world/world-people-api";
-import { atlas, DirectoryExample, pageSize, rosterFor } from "./people-examples";
+import { atlas, DirectoryExample, longDirectory, pageSize, rosterFor } from "./people-examples";
 import { directoryOf } from "./people-fixtures";
 import { PeopleDirectory } from "./PeopleDirectory";
-import { researchGroup } from "./research-group";
 
 const meta = preview.meta({
 	component: PeopleDirectory,
@@ -280,19 +280,46 @@ export const RefreshFailed = meta.story({
 		view: { q: "no such person" },
 	},
 });
-function longDirectory() {
-	const data = researchGroup();
-	const [first] = data.people;
-	const [root] = data.structures;
-	if (first && root) {
-		first.name = "Alexandra María Rodríguez de la Cruz y Castellanos";
-		root.name = "OpenResearchInfrastructureAndSharedScientificComputing";
-	}
-	return data;
-}
 export const LongNames = meta.story({
 	args: { data: longDirectory() },
 	globals: { viewport: { value: "reflow" } },
+});
+/** A short name beside long accounts: the line under it takes the width of the cell. */
+export const PhoneAccountNames = meta.story({
+	args: {
+		data: directoryOf({}, [
+			{
+				key: "member-7",
+				name: "Li",
+				member: { id: "7" },
+				accounts: (
+					[
+						["GITHUB", "li-wei-research-software"],
+						["GITLAB", "li.wei.distributed-systems-lab"],
+						["SLACK", "Li Wei (Distributed Systems)"],
+					] as const
+				).map(([provider, login]) => ({
+					key: provider,
+					automated: false,
+					reference: exampleReference({
+						provider,
+						kind: "USER",
+						id: "7",
+						title: "Li",
+						nativeLabel: login,
+					}),
+				})),
+			},
+		]),
+	},
+	globals: { viewport: { value: "reflow" } },
+	play: async ({ canvas }) => {
+		const login = canvas
+			.getAllByText("li-wei-research-software")
+			.find((line) => line.checkVisibility());
+		await expect(login?.clientWidth).toBeGreaterThan(100);
+		await expectNoPageOverflow();
+	},
 });
 export const Empty = meta.story({
 	args: { data: { structures: [], people: [] } },
@@ -365,7 +392,7 @@ async function openChild(parent: string, name: string) {
 	await expectSettledVisible(child);
 	return within(child);
 }
-export const PlaceStack = meta.story({
+export const StructureStack = meta.story({
 	args: { view: { q: "Ada" } },
 	play: async ({ canvas }) => {
 		await openPerson("member-1");
@@ -387,7 +414,7 @@ export const PlaceStack = meta.story({
 		await expect(canvas.getByLabelText("Search people")).toHaveValue("Ada");
 	},
 });
-export const PlaceMember = meta.story({
+export const StructureMember = meta.story({
 	parameters: { router: { initialUrl: "/w/atlas/people?detail=github.team:11-2" } },
 	args: { view: { structure: "gitlab.group.21-1" } },
 	play: async () => {
@@ -402,7 +429,7 @@ export const PlaceMember = meta.story({
 		);
 	},
 });
-export const MissingPlace = meta.story({
+export const MissingStructure = meta.story({
 	parameters: {
 		router: { initialUrl: "/w/atlas/people?detail=github.team:gone" },
 	},
@@ -424,7 +451,7 @@ export const SharedAddress = meta.story({
 		await expect(panel).toHaveAttribute("data-detail-depth", "1");
 	},
 });
-export const FromPlace = meta.story({
+export const FromStructure = meta.story({
 	args: { view: { structure: "gitlab.group.21-1" } },
 	play: async () => {
 		const drawer = await openPerson("member-1");

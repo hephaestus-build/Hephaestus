@@ -1,16 +1,14 @@
 import type { LibraryAdapter } from "@/integrations/define-integration";
 import { columns } from "@/integrations/items/work-columns";
-import { formatTime } from "@/lib/dates";
 import { tool } from "./tool";
 import { activityNouns } from "./vocabulary";
 
 export const adapter = {
 	...tool,
-	partLabel(anchor, { discussion }) {
-		const message = discussion?.messages.find(({ ts }) => anchor === `message:${ts}`);
-		return message
-			? [message.authorName, formatTime(message.sentAt)].filter(Boolean).join(" · ")
-			: null;
+	workPage: "threads",
+	item: async (path, signal) => {
+		const { readThread } = await import("./items/thread/read-thread");
+		return readThread(path, signal);
 	},
 	activityMeasures: [
 		{

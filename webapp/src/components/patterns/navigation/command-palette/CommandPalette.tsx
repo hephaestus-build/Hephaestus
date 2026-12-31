@@ -3,6 +3,7 @@ import {
 	BookOpen,
 	BookUser,
 	CircleDollarSign,
+	FolderGit2,
 	Handshake,
 	Inbox,
 	Info,
@@ -101,6 +102,8 @@ const ICONS: Record<string, LucideIcon | Glyph> = {
 /** The icon of the page that lists the records of each heading. */
 const DATA_PAGE_ICONS: Partial<Record<DataPageGroup, LucideIcon>> = {
 	Practices: PracticeIcon,
+	Repositories: FolderGit2,
+	Projects: FolderGit2,
 	"Practice settings": ListChecks,
 	Members: BookUser,
 };
