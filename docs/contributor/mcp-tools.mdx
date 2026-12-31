@@ -142,6 +142,6 @@ Their reasons can come from the load on a review pool that other workspaces shar
 | `get_review_timing` | `ReviewOverviewController.getPracticeReviewTiming` | `days` is 7, 30, or 90. The default is 7. |
 | `list_reviews` | `ReviewSummaryController.listReviews` | The review filters. With `signal`, `reviewId`, `practiceVersionId` or `daily=true`, `ReviewSignals` also requires admin membership and matches the practices that the review requested. |
 | `get_review_feedback` | `FeedbackReviewController.detail` | `feedbackId` and an optional `cursor`. The basis links to results and problems. |
-| `get_review_result` | `PracticeReviewOutputController.result` | `resultId` and an optional `cursor`. Each link in `citationCalls` identifies a retained call that a quote cites on the same captured work. The reader must have access to that call. |
+| `get_review_result` | `PracticeReviewOutputController.result` | `resultId` and an optional `cursor`. |
 | `list_review_calls` | `ReviewTraceController.listCalls` | `reviewId` and `page`, with 12 calls on each page. |
 | `get_review_call` | `ReviewTraceController.getCall` | `reviewId` and `callId`. For repository work outside a trial, the admin needs current repository access. For a trial, Hephaestus checks the `practices:write` grant and the admin role again before it returns the call. |

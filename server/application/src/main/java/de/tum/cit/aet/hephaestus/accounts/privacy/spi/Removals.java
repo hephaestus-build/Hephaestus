@@ -79,8 +79,6 @@ public interface Removals {
 
     /** What a removal can hold. */
     enum Held {
-        /** A review job, also one that only its evidence copy names. */
-        REVIEW_JOB,
         /**
          * A result that the removal deletes, or whose text it clears (#5223). The removal deletes it in a later step
          * than the review items that name whose words it copied, so a read in between cannot check those people.

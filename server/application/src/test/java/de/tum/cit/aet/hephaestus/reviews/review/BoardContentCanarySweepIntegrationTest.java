@@ -26,10 +26,9 @@ import de.tum.cit.aet.hephaestus.practices.contract.PracticeWorkflows;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
+import de.tum.cit.aet.hephaestus.reviews.runtime.RunCallFixtures;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
-import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepFixtures;
-import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepView;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.EmptyMentorHistory;
@@ -274,13 +273,6 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
             Map.entry(
                     W + "/my-reviews/{review}/runs/{run}/steps/{path}",
                     "No review here has a retained runtime step. ReviewRuntimeIntegrationTest opens a retained step as its owner."),
-            Map.entry(
-                    W + "/my-reviews/{reviewId}/calls",
-                    "The names, states and times of the steps of the person's own review, without contents"
-                            + " (ReviewStepsReadIntegrationTest)."),
-            Map.entry(
-                    W + "/my-reviews/{reviewId}/calls/{callId}",
-                    "Only the person can open their own Practice page call. A board review has no Practice page call."),
             Map.entry(
                     "/.well-known/hephaestus-provenance-keys.json",
                     "The public provenance key set (ProvenanceKeys.publicJwkSet)."),
@@ -1154,7 +1146,7 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
                                         twinResult))
                                 .toString(),
                 "feedbackId", twinFeedback.toString(),
-                "callId", step(twinResult, "read", PERSONAL),
+                "callId", RunCallFixtures.answered(ws, twinReview, PERSONAL).toString(),
                 "itemId", Long.toString(Objects.requireNonNull(other.item().getId())));
 
         // A person-data read needs the reader's identity: without one, the practice page answers nothing to anyone.
@@ -1214,7 +1206,8 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
         shared.put("problemId", review.problemId().toString());
         shared.put("feedbackId", boardFeedback.toString());
         shared.put("itemId", Long.toString(review.itemId()));
-        shared.put("callId", step(review.resultId(), "read-board", BOARD));
+        shared.put(
+                "callId", RunCallFixtures.answered(ws, review.reviewId(), BOARD).toString());
         shared.put("comparisonId", UUID.randomUUID().toString());
         shared.put("from", UUID.randomUUID().toString());
         shared.put("to", UUID.randomUUID().toString());
@@ -1283,18 +1276,6 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
                     """, run, person, workspace, result);
         });
         return run;
-    }
-
-    /** A finished step of the result's review that gave {@code marker} back. */
-    private String step(UUID result, String path, String marker) {
-        var basis = results.findById(result).orElseThrow();
-        return ReviewStepFixtures.store(
-                        basis.getWorkspaceId(),
-                        data.job(basis),
-                        path,
-                        ReviewStepView.State.SUCCEEDED,
-                        "{\"label\":\"%s\",\"answer\":\"%s\"}".formatted(marker, marker))
-                .toString();
     }
 
     /** Puts {@code marker} in every text column of the result, its quotes and what it says about its problem. */

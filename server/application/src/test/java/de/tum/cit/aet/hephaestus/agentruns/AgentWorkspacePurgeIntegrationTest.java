@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.agentruns;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.agentruns.catalog.LlmApiProtocol;
 import de.tum.cit.aet.hephaestus.agentruns.spi.UsagePricingState;
@@ -36,7 +35,6 @@ import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspacePurgeContributor;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspacePurgeBlockedException;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -154,26 +152,6 @@ class AgentWorkspacePurgeIntegrationTest extends BaseIntegrationTest {
                 .doesNotContainNull()
                 .isSorted()
                 .doesNotHaveDuplicates();
-    }
-
-    @Test
-    void shouldExplainHowToResolvePendingFeedbackDeliveryBeforePurge() {
-        Workspace workspace = workspaceRepository.save(TestEntities.activeWorkspace("pending-delivery"));
-        ReviewJob job = new ReviewJob();
-        RuntimeJobTestData.initialize(job, workspace.getId());
-
-        ReviewJobFixtures.withStatus(job, ReviewJobStatus.COMPLETED);
-        job.setCompletedAt(Instant.now());
-        job.setProcessingStatus(ProcessingStatus.PENDING);
-        job.setConfigSnapshot(objectMapper.createObjectNode());
-        jobRepository.save(RuntimeJobTestData.persistParent(jdbc, job));
-
-        assertThatThrownBy(() -> lifecycleService.purgeWorkspace(workspace.getWorkspaceSlug()))
-                .isInstanceOf(WorkspacePurgeBlockedException.class)
-                .hasMessage(
-                        "You cannot delete this workspace while AI runs are queued, running, or waiting for feedback"
-                                + " delivery. Cancel queued and running runs, wait for pending feedback delivery to"
-                                + " finish, then try again.");
     }
 
     private int runsOf(Workspace workspace) {

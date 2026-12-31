@@ -34,6 +34,7 @@ final class TableOwners {
             Map.entry("agent_sandbox", "agentruns"),
             Map.entry("person_evidence_copy", "reviews"),
             Map.entry("review_attempt_input", "reviews"),
+            Map.entry("review_step", "reviews"),
             Map.entry("attempt_public_key", "mentor"),
             Map.entry("mentor_attempt", "mentor"),
             Map.entry("mentor_attempt_basis", "mentor"),

@@ -32,7 +32,7 @@ class GetReviewCallTool implements McpTool {
     private static final String INPUT_SCHEMA = """
             {"type": "object", "required": ["reviewId", "callId"], "additionalProperties": false,
              "properties": {"reviewId": {"type": "string", "format": "uuid"},
-                            "callId": {"type": "string", "format": "uuid", "description": "The call ID from list_review_calls or get_review_result"}}}
+                            "callId": {"type": "string", "format": "uuid", "description": "The call ID from list_review_calls"}}}
             """;
 
     private static final String OUTPUT_SCHEMA = ReviewCallSchema.OPENED;

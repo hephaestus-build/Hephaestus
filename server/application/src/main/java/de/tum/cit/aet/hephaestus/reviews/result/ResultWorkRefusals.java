@@ -168,16 +168,6 @@ class ResultWorkRefusals {
         return couldReadPart(owner, result, named, reads);
     }
 
-    /**
-     * Whether some people keep a part of {@code item} from {@code audience}, for a copy that does not tell which part it
-     * read: it counts as one that read the part. The people are those of {@link #readsWithheldPart}.
-     */
-    boolean withholdsPart(ItemRef item, HistoryCustody custody, SourceReadAudience audience, Reads reads) {
-        return owner(item)
-                .map(owner -> withholdsPart(owner, item, custody, audience, reads))
-                .orElse(true);
-    }
-
     private static boolean withholdsPart(
             ItemSourceAccess owner, ItemRef item, HistoryCustody custody, SourceReadAudience audience, Reads reads) {
         return reads.partlyWithheld(owner, item, audience) || recordWithholds(custody, owner, item, audience, reads);

@@ -237,14 +237,6 @@ public interface ReviewItemRepository extends JpaRepository<ReviewItem, ReviewIt
     }
 
     @Query(value = """
-        SELECT count(DISTINCT person)>1 FROM (
-          SELECT account_id AS person FROM public.review_people(:workspaceId,:reviewId)
-          UNION ALL SELECT about_account_id FROM result WHERE workspace_id=:workspaceId AND review_id=:reviewId
-        ) people
-        """, nativeQuery = true)
-    boolean multiplePeople(long workspaceId, UUID reviewId);
-
-    @Query(value = """
         SELECT COUNT(*) AS listed,COUNT(*) FILTER(WHERE state='JUDGED') AS judged,
         COUNT(*) FILTER(WHERE state='WITHHELD') AS withheld
         FROM review_item WHERE workspace_id=:workspaceId AND review_id=:reviewId

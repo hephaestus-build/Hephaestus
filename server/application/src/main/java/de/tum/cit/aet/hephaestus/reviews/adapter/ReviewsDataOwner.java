@@ -61,12 +61,8 @@ final class ReviewsDataOwner implements DataOwner {
     @Override
     public List<Section> export(ExportRequest request) {
         if (!(request instanceof Current current)) return local.records((Frozen) request);
-        return List.of(
-                new Section(
-                        PortableField.BOARD_REVIEW_OBSERVATIONS,
-                        mapper.valueToTree(reviews.observations(current.accountId()))),
-                new Section(
-                        PortableField.FEEDBACK_CALLS,
-                        mapper.valueToTree(evidence.ownFeedbackCalls(current.accountId()))));
+        return List.of(new Section(
+                PortableField.BOARD_REVIEW_OBSERVATIONS,
+                mapper.valueToTree(reviews.observations(current.accountId()))));
     }
 }

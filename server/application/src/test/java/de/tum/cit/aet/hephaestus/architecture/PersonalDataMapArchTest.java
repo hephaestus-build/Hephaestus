@@ -140,6 +140,9 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             // The names and times of the sandboxes of an earlier release, and no content. The table is dropped with the
             // other tables of that engine.
             "agent_sandbox",
+            // The calls of the reviews of an earlier release. No class of the server reads them, and the table is
+            // dropped with the others.
+            "review_step",
             "commit_pull_request",
             "connection",
             "connection_activity",

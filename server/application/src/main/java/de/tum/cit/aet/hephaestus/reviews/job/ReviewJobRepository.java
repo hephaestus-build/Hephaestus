@@ -1,16 +1,12 @@
 package de.tum.cit.aet.hephaestus.reviews.job;
 
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
-import jakarta.persistence.LockModeType;
 import java.time.Instant;
-import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.NativeQuery;
 import org.springframework.data.jpa.repository.Query;
@@ -42,90 +38,12 @@ public interface ReviewJobRepository extends JpaRepository<ReviewJob, UUID> {
             @Param("reviewId") UUID reviewId,
             @Param("accountId") @Nullable Long accountId);
 
-    @Query(
-            "SELECT j.id FROM ReviewJob j WHERE j.reviewId=:reviewId AND j.workspaceId=:workspaceId AND j.status IN :statuses")
-    Optional<UUID> findActiveId(
-            @Param("reviewId") UUID reviewId,
-            @Param("workspaceId") long workspaceId,
-            @Param("statuses") Collection<ReviewJobStatus> statuses);
-
     @Modifying(flushAutomatically = true)
     @Query("DELETE FROM ReviewJob j WHERE j.workspaceId = :workspaceId")
     int deleteAllByWorkspaceId(@Param("workspaceId") Long workspaceId);
 
     @Query("SELECT j FROM ReviewJob j  WHERE j.id = :id AND j.workspaceId = :workspaceId")
     Optional<ReviewJob> findByIdAndWorkspaceId(@Param("id") UUID id, @Param("workspaceId") Long workspaceId);
-
-    /** A job blocks a purge until it ends and settlement marks it DONE or FAILED. */
-    @Query("SELECT CASE WHEN COUNT(j) > 0 THEN true ELSE false END FROM ReviewJob j "
-            + "WHERE j.workspaceId = :workspaceId AND ("
-            + "j.status IN ("
-            + "de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus.QUEUED, "
-            + "de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus.RUNNING) OR "
-            + "j.processingStatus IN ("
-            + "de.tum.cit.aet.hephaestus.reviews.spi.ProcessingStatus.NONE, "
-            + "de.tum.cit.aet.hephaestus.reviews.spi.ProcessingStatus.PENDING))")
-    boolean existsPurgeBlockingWork(@Param("workspaceId") Long workspaceId);
-
-    /** The caller bound the workspace: the steps show no row without it. */
-    @Query("SELECT DISTINCT j.reviewId FROM ReviewJob j"
-            + " WHERE j.workspaceId = :workspaceId AND j.reviewId IN :reviewIds AND (j.output IS NOT NULL"
-            + " OR j.outcome IS NOT NULL"
-            + " OR function('jsonb_exists',j.capture,'unreadIssues') = true"
-            + " OR EXISTS (SELECT 1 FROM ReviewStep s"
-            + " WHERE s.workspaceId = j.workspaceId AND s.jobId = j.id AND s.content IS NOT NULL))")
-    List<UUID> findReviewsHoldingOutput(
-            @Param("workspaceId") long workspaceId, @Param("reviewIds") Collection<UUID> reviewIds);
-
-    /**
-     * Clears the output that can quote work that is gone, with the outcome beside it. No engine runs these jobs any
-     * more, so an open job loses its output too: nothing would settle it later. It leaves the persistence context
-     * alone, because an erasure still writes entities of its own.
-     */
-    @Modifying(flushAutomatically = true)
-    @Query(
-            value = "UPDATE review_job SET capture = capture - 'unreadIssues',"
-                    + " output = NULL, outcome = NULL"
-                    + " WHERE workspace_id = :workspaceId"
-                    + " AND review_id = ANY(CAST(:reviewIds AS uuid[]))"
-                    + " AND (output IS NOT NULL OR outcome IS NOT NULL"
-                    + " OR capture->'unreadIssues' IS NOT NULL)",
-            nativeQuery = true)
-    int clearOutputs(@Param("workspaceId") long workspaceId, @Param("reviewIds") UUID[] reviewIds);
-
-    /**
-     * Deletes the contents of the steps of these reviews, and leaves the steps.
-     *
-     * @return the steps cleared
-     */
-    @Query(value = """
-        SELECT public.clear_review_steps(:workspaceId, ARRAY(SELECT j.id FROM review_job j
-          WHERE j.workspace_id=:workspaceId AND j.review_id=ANY(CAST(:reviewIds AS uuid[]))), CAST(NULL AS uuid))
-        """, nativeQuery = true)
-    long clearSteps(@Param("workspaceId") long workspaceId, @Param("reviewIds") UUID[] reviewIds);
-
-    /** Deletes the copies of the work whose receipt was erased, or whose time is over. */
-    @WorkspaceAgnostic("Cross-workspace retention batch; caller is @WorkspaceAgnostic retention service")
-    @Modifying
-    @Query(value = """
-        DELETE FROM review_attempt_input WHERE id IN (
-          SELECT i.id FROM review_attempt_input i WHERE NOT EXISTS (
-            SELECT 1 FROM person_evidence_copy c
-            WHERE c.id=i.copy_id AND c.workspace_id=i.workspace_id AND c.state='READY'
-              AND CAST(c.payload->'copy'->>'expiresAt' AS timestamptz)>:now)
-          LIMIT :batchSize)
-        """, nativeQuery = true)
-    int deleteExpiredInputs(@Param("now") Instant now, @Param("batchSize") int batchSize);
-
-    /**
-     * Deletes the contents of the steps of jobs that ended before {@code cutoff}, of ended jobs whose copy of the work
-     * has no complete receipt, and of steps of open jobs that began before {@code cutoff} on a copy that expired.
-     *
-     * @return the steps cleared
-     */
-    @WorkspaceAgnostic("Cross-workspace retention batch; caller is @WorkspaceAgnostic retention service")
-    @Query(value = "SELECT public.expire_review_steps(:cutoff, :batchSize)", nativeQuery = true)
-    long expireSteps(@Param("cutoff") Instant cutoff, @Param("batchSize") int batchSize);
 
     /** Settlement reads the capture and the outcome, so only a settled job loses them. */
     @WorkspaceAgnostic("Cross-workspace retention batch; caller is @WorkspaceAgnostic retention service")
@@ -167,16 +85,4 @@ public interface ReviewJobRepository extends JpaRepository<ReviewJob, UUID> {
             return handedOff == null ? List.of(getRunId()) : List.of(getRunId(), handedOff);
         }
     }
-
-    @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("SELECT j FROM ReviewJob j WHERE j.id = :id AND j.workspaceId = :workspaceId")
-    Optional<ReviewJob> findByIdAndWorkspaceIdForUpdate(@Param("id") UUID id, @Param("workspaceId") long workspaceId);
-
-    /** Locks the running job of the attempt without reading its frozen program; empty when the attempt lost it. */
-    @NativeQuery("""
-        SELECT id FROM review_job WHERE id=:id AND workspace_id=:workspaceId AND status='RUNNING'
-          AND attempt=:attempt FOR NO KEY UPDATE
-        """)
-    Optional<UUID> lockRunningAttempt(
-            @Param("id") UUID id, @Param("workspaceId") long workspaceId, @Param("attempt") int attempt);
 }

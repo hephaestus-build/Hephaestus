@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.adapter;
 
+import de.tum.cit.aet.hephaestus.aimodels.runtime.DeletedReviewCalls;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.review.CalibrationCleanup;
 import de.tum.cit.aet.hephaestus.reviews.runtime.RuntimeControls;
@@ -19,6 +20,7 @@ public class PracticesWorkspacePurgeAdapter implements WorkspacePurgeContributor
     private final Optional<CalibrationCleanup> calibration;
     private final FeedbackErasure erasure;
     private final SubmittedVersions submitted;
+    private final DeletedReviewCalls calls;
 
     @Override
     public void deleteWorkspaceData(Long ws) {
@@ -35,7 +37,7 @@ public class PracticesWorkspacePurgeAdapter implements WorkspacePurgeContributor
         // feedback and its copies come after the results, as every eraser takes them.
         submitted.lockWorkspace(ws);
         controls.ifPresent(c -> c.eraseBeforeDeletion(ws, null));
-        rows.lockWorkspaceReviews(ws);
+        calls.settle(ws, rows.lockWorkspaceReviews(ws));
         calibration.ifPresent(c -> c.workspace(ws, true));
         rows.eraseWorkspaceCases(ws);
         rows.lockWorkspaceResults(ws);

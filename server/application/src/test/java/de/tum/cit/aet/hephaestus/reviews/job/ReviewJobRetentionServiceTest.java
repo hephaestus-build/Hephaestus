@@ -23,7 +23,6 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
-import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.IntStream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -87,22 +86,6 @@ class ReviewJobRetentionServiceTest extends BaseUnitTest {
                 .withBean(AgentRuns.class, () -> runs)
                 .withUserConfiguration(ReviewJobRetentionService.class)
                 .run(context -> assertThat(context).hasSingleBean(ReviewJobRetentionService.class));
-    }
-
-    @Test
-    @DisplayName("the contents of review steps go batch by batch after the time of the payloads")
-    void clearsTheContentsOfReviewSteps() {
-        var left = new AtomicLong(BATCH_SIZE + 3);
-        when(jobRepository.expireSteps(NOW.minus(Duration.ofDays(14)), BATCH_SIZE))
-                .thenAnswer(call -> {
-                    long cleared = Math.min(left.get(), BATCH_SIZE);
-                    left.addAndGet(-cleared);
-                    return cleared;
-                });
-
-        service.runRetention();
-
-        assertThat(left).hasValue(0);
     }
 
     @Test

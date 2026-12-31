@@ -4,11 +4,6 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 
-import {
-	callDetails,
-	callJournal,
-	reviewCall,
-} from "@/areas/reviews/admin/practice-reviews/review-call-fixtures";
 import { ACTIVE_REVIEW_POLL_MS } from "@/areas/reviews/admin/practice-reviews/review-search";
 import { ownItemTrace, metOwnResult } from "@/areas/reviews/practice-trace/fixtures";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
@@ -31,16 +26,11 @@ afterEach(() => {
 /** The reads of the open review in this test. */
 let reads = 0;
 
-async function follow(linked = false, privateCall = false) {
+async function follow(linked = false) {
 	const { review, item } = ownItemTrace;
 	let state: "RUNNING" | "COMPLETE" | "lost" = "RUNNING";
 	let feedbackWriting: "FAILED" | undefined;
-	let callReads = 0;
-	const staffRead = vi.fn(() => HttpResponse.json({ status: 403 }, { status: 403 }));
-	const personal = reviewCall("Write practice page feedback", { id: "private-call" });
 	server.use(
-		http.get("*/workspaces/acme/practices/reviews/:review/calls", staffRead),
-		http.get("*/workspaces/acme/practices/reviews/:review/calls/:id", staffRead),
 		http.get("*/workspaces", () =>
 			HttpResponse.json([workspaceListItem("acme", { practicesEnabled: true })]),
 		),
@@ -66,24 +56,6 @@ async function follow(linked = false, privateCall = false) {
 						],
 			}),
 		),
-		http.get("*/workspaces/acme/my-reviews/:review/calls", ({ request }) => {
-			expect(new URL(request.url).searchParams.get("itemId")).toBe(item.id);
-			callReads += 1;
-			return HttpResponse.json(
-				callJournal(review.id, [
-					reviewCall("Read the change", { contentState: "HIDDEN" }),
-					...(privateCall ? [personal] : []),
-					...(callReads > 1 ? [reviewCall("Check the change", { contentState: "HIDDEN" })] : []),
-					...(state === "COMPLETE"
-						? [reviewCall("Return the result", { contentState: "HIDDEN" })]
-						: []),
-				]),
-			);
-		}),
-		http.get("*/workspaces/acme/my-reviews/:review/calls/private-call", ({ request }) => {
-			expect(new URL(request.url).searchParams.get("itemId")).toBe(item.id);
-			return HttpResponse.json({ ...callDetails(personal), answer: { text: "Own feedback text" } });
-		}),
 		http.get("*/workspaces/acme/practices/items/:item/own-trace", () => {
 			reads += 1;
 			return state === "lost"
@@ -112,8 +84,6 @@ async function follow(linked = false, privateCall = false) {
 	await screen.findByText("Waiting practice", {}, ROUTE_RENDER_WAIT);
 	expect(screen.queryByText("Met")).toBeNull();
 	return {
-		staffRead,
-		user,
 		finish: (writing?: "FAILED") => {
 			state = "COMPLETE";
 			feedbackWriting = writing;
@@ -149,40 +119,12 @@ it("keeps observations visible when feedback writing fails", async () => {
 	expect(screen.getByText("Met")).not.toBeNull();
 });
 
-it("opens an own feedback call and removes its content when access ends", async () => {
-	const { staffRead, user, revoke } = await follow(false, true);
-	await user.click(
-		await screen.findByRole("button", { name: "Call details for Write practice page feedback" }),
-	);
-	await screen.findByText(/Own feedback text/u);
-	revoke();
-	await vi.advanceTimersByTimeAsync(ACTIVE_REVIEW_POLL_MS);
-	await screen.findByText(/This review is unavailable/u);
-	expect(screen.queryByText(/Own feedback text/u)).toBeNull();
-	expect(staffRead).not.toHaveBeenCalled();
-});
-
-it("follows the calls while the review runs and reads the last ones at its end", async () => {
-	const { finish, staffRead } = await follow();
-	await screen.findByText("Read the change");
-	expect(screen.queryByText("Check the change")).toBeNull();
-	await vi.advanceTimersByTimeAsync(ACTIVE_REVIEW_POLL_MS);
-	await screen.findByText("Check the change");
-	finish();
-	await vi.advanceTimersByTimeAsync(ACTIVE_REVIEW_POLL_MS);
-	await screen.findByText("Return the result");
-	expect(screen.queryByRole("button", { name: /Call details for/u })).toBeNull();
-	expect(staffRead).not.toHaveBeenCalled();
-});
-
-it("removes the practice and its calls and stops when the read refuses access", async () => {
+it("removes the practice and stops when the read refuses access", async () => {
 	const { revoke } = await follow(true);
-	await screen.findByText("Read the change");
 	revoke();
 	await vi.advanceTimersByTimeAsync(ACTIVE_REVIEW_POLL_MS);
 	await screen.findByText(/This review is unavailable/u);
 	expect(screen.queryByText("Waiting practice")).toBeNull();
-	expect(screen.queryByText("Read the change")).toBeNull();
 	const refused = reads;
 	await vi.advanceTimersByTimeAsync(3 * ACTIVE_REVIEW_POLL_MS);
 	expect(reads).toBe(refused);

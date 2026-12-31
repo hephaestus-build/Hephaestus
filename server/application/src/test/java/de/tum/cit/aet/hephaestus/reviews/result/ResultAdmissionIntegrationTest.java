@@ -93,7 +93,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings;
 import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
-import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.OccasionHistory;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
@@ -292,7 +291,7 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
     }
 
     @Test
-    void shouldExportOnlyOnePersonsResultsAndEraseTheirSharedJournalAndCopyWithoutDeletingOtherAuthors() {
+    void shouldExportOnlyOnePersonsResultsAndEraseThemWithoutDeletingOtherAuthors() {
         long ws = scenario.workspace().getId();
         long bob = Objects.requireNonNull(data.member(ws).getId());
         long clara = Objects.requireNonNull(data.member(ws).getId());
@@ -305,7 +304,6 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                         ResultOutcome.MET))
                 .toArray(ResultCandidate[]::new);
         var review = pending.review().getId();
-        var job = pending.jobId();
         admissions.admit(pending, answers);
         var bobsResult = results
                 .ofAssignment(
@@ -315,17 +313,14 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                 .findFirst()
                 .orElseThrow();
         assertThat(bobsResult.getFacts()).isNotNull();
-        var copy = UUID.randomUUID();
-        ReviewStepFixtures.store(ws, job, copy);
-        assertThat(ReviewStepFixtures.withContents(job)).containsExactly(job);
         var scope = new PersonScope(bob, List.of(), List.of());
         var stores = TestDataOwner.contributors(catalogs).stream()
-                .filter(s -> Set.of("review_person", "result", "review_item", "review_step", "review_job")
+                .filter(s -> Set.of("review_person", "result", "review_item", "review_job")
                         .contains(s.store()))
                 .toList();
         assertThat(stores)
                 .extracting(PersonDataContributor::store)
-                .containsExactlyInAnyOrder("review_person", "result", "review_item", "review_step", "review_job");
+                .containsExactlyInAnyOrder("review_person", "result", "review_item", "review_job");
         new TransactionTemplate(transactions).executeWithoutResult(tx -> {
             owners.ofJob(bob);
             var frozen = stores.stream().map(s -> s.select(scope)).toList();
@@ -346,11 +341,9 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                                             row.path("about_account_id").asLong())
                                     .isEqualTo(bob));
                 }
-                assertThat(rows.toString()).doesNotContain("a quote");
                 contributor.erase(selection, scope);
             }
         });
-        assertThat(ReviewStepFixtures.withContents(job)).isEmpty();
         assertThat(results.findByIdAndWorkspaceId(bobsResult.getId(), ws)).isEmpty();
         assertThat(memberRows.people(ws, review)).containsExactlyInAnyOrder(scenarioAccountId, clara);
         assertThat(results.ofAssignment(
@@ -389,7 +382,7 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                     .extracting(Result::getAboutAccountId)
                     .containsExactlyInAnyOrder(alice, bob);
         }
-        assertThat(memberRows.multiplePeople(ws, review)).isTrue();
+        assertThat(memberRows.people(ws, review)).containsExactlyInAnyOrder(alice, bob);
         var enabled = new Long[] {thread.practice().getId(), second.getId()};
         for (long reader : List.of(alice, bob)) {
             assertThat(results.ownItemAnswers(ws, review, thread.item().getId(), reader, enabled))

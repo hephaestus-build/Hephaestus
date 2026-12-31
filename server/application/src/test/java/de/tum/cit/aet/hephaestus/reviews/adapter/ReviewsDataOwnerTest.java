@@ -32,7 +32,6 @@ class ReviewsDataOwnerTest extends BaseUnitTest {
         var stores = stores(
                 "person_evidence_copy",
                 "review_attempt_input",
-                "review_step",
                 "calibration_capture",
                 "calibration_session",
                 "calibration_file");

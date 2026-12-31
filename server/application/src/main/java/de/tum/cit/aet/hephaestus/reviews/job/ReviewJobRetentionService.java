@@ -68,8 +68,6 @@ public class ReviewJobRetentionService {
     @SchedulerLock(name = "agent-job-retention", lockAtMostFor = "PT40M", lockAtLeastFor = "PT10S")
     public void runRetention() {
         stripPayloads();
-        expireSteps();
-        expireInputs();
         deleteOldRows();
         retireReceiptsOfDeletedJobs();
     }
@@ -90,32 +88,6 @@ public class ReviewJobRetentionService {
                     "Retention: stripped payloads from {} terminal review_job row(s) completed before {}",
                     result.affected(),
                     cutoff);
-        }
-    }
-
-    /**
-     * The contents of a step can quote the work, so they live as long as the payload. In an open job they go when their
-     * step is that old and its copy of the work expired.
-     */
-    private void expireSteps() {
-        Instant cutoff = clock.instant().minus(retention.payloadRetention());
-        BoundedBatchPass.Result result = pass.run(log, "review-steps", () -> {
-            Long cleared = transactionTemplate.execute(status -> jobRepository.expireSteps(cutoff, pass.batchSize()));
-            return cleared != null ? Math.toIntExact(cleared) : 0;
-        });
-        if (result.affected() > 0) {
-            log.info("Retention: deleted the contents of {} review step(s)", result.affected());
-        }
-    }
-
-    private void expireInputs() {
-        BoundedBatchPass.Result result = pass.run(log, "review-inputs", () -> {
-            Integer deleted = transactionTemplate.execute(
-                    status -> jobRepository.deleteExpiredInputs(clock.instant(), pass.batchSize()));
-            return deleted != null ? deleted : 0;
-        });
-        if (result.affected() > 0) {
-            log.info("Retention: deleted {} copied file(s) of review jobs", result.affected());
         }
     }
 

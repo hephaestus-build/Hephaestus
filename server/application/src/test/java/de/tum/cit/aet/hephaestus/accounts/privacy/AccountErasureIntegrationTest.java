@@ -2314,7 +2314,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
     }
 
     @Test
-    void shouldSuppressSelectedJobsAndRevokeCredentialsWhenErasureFinishes() {
+    void shouldHoldTheSelectedFeedbackAndRevokeCredentialsWhenErasureFinishes() {
         var fixture = externalInspectionFixture("https://privacy-gitlab.example.com/team/repo/-/merge_requests/19");
         PostgreSQLTestContainer.ownerJdbc()
                 .update(
@@ -2324,12 +2324,12 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         var preview = personData.preview(
                 fixture.administratorId(), null, List.of(new PersonIdentity(fixture.providerId(), "42", null)));
         personData.requestErasure(preview.request().getId(), fixture.administratorId(), true, false);
-        assertThat(removals.held(Removals.Held.REVIEW_JOB, Set.of(fixture.jobId())))
-                .containsExactly(fixture.jobId());
+        assertThat(removals.held(Removals.Held.FEEDBACK, Set.of(fixture.feedbackId())))
+                .containsExactly(fixture.feedbackId());
         personData.run(preview.request().getId());
         assertThat(personData.get(preview.request().getId()).request().getState())
                 .isEqualTo(PersonDataRequest.State.COMPLETE);
-        assertThat(removals.held(Removals.Held.REVIEW_JOB, Set.of(fixture.jobId())))
+        assertThat(removals.held(Removals.Held.FEEDBACK, Set.of(fixture.feedbackId())))
                 .isEmpty();
         assertThat(agentJobRepository.findById(fixture.jobId())).isEmpty();
     }
@@ -2981,23 +2981,6 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         UUID requestId = preview.request().getId();
         PersonScope frozen =
                 mapper.readValue(Objects.requireNonNull(preview.request().getScopeJson()), PersonScope.class);
-        var journal = TestDataOwner.contributors(catalogs).stream()
-                .filter(store -> store.store().equals("review_step"))
-                .findFirst()
-                .orElseThrow();
-        var jobWithOnlyPrivateCalls = targetDerived.getFirst().jobId().toString();
-        transactions.executeWithoutResult(status -> {
-            ownerScope.ofJob(targetId);
-            var selected = journal.select(frozen).rows().stream()
-                    .filter(row -> jobWithOnlyPrivateCalls.equals(row.columns().get("job_id")))
-                    .toList();
-            assertThat(selected).hasSize(1);
-            assertThat(journal.erase(new PersonDataSelection(selected), frozen)).isOne();
-            assertThat(journal.select(frozen).rows())
-                    .noneMatch(
-                            row -> jobWithOnlyPrivateCalls.equals(row.columns().get("job_id")));
-            status.setRollbackOnly();
-        });
         var export = PersonDataBundles.of(
                 exportRunner, personData, Objects.requireNonNull(transactions.getTransactionManager()), requestId);
         Map<String, Long> counts = mapper.readValue(preview.request().getCountsJson(), new TypeReference<>() {});
@@ -3343,8 +3326,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                 "installation_account",
                 "feedback_decision_actor",
                 "product_feedback_resolver",
-                "review_attempt_input",
-                "review_step")) {
+                "review_attempt_input")) {
             expectedReceipts.put(store, 0L);
         }
         assertThat(completed)
@@ -3915,13 +3897,6 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                 job.getId(),
                 receipt.toString());
         CapturedCopies.storeFile(ownerJdbc, job.getWorkspaceId(), job.getId(), copy);
-        ownerJdbc.update("""
-                INSERT INTO review_step(id,workspace_id,job_id,call_key,kind,model,evidence_copy_id,
-                  job_attempt,run_id,lease_epoch,status,asked_at,content,content_bytes)
-                SELECT gen_random_uuid(),c.workspace_id,c.job_id,repeat('a',64),'AGENT','STRONG',
-                  c.id,0,gen_random_uuid(),1,'RUNNING',now(),'{"answer":"STEP-PROFILE-CANARY"}',32
-                FROM person_evidence_copy c WHERE c.job_id=?
-                """, job.getId());
     }
 
     private record DerivedConversation(

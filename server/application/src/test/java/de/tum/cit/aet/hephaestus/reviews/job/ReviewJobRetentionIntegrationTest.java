@@ -84,37 +84,6 @@ class ReviewJobRetentionIntegrationTest extends BaseIntegrationTest {
                 .containsExactly(keptCopy);
     }
 
-    @Test
-    @Transactional
-    void shouldDeleteTheCopiedFilesOfAnExpiredOrErasedCopyAndKeepTheOthers() {
-        Workspace workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("input-retention"));
-        var kept = oldTerminalJob(workspace);
-        var expired = oldTerminalJob(workspace);
-        var erased = oldTerminalJob(workspace);
-        jobRepository.saveAllAndFlush(List.of(kept, expired, erased));
-        owners.ofWorkspaceJob(workspace.getId());
-        var now = Instant.now();
-        var keptCopy = copyUntil(workspace, kept, now.plus(Duration.ofDays(1)));
-        copyUntil(workspace, expired, now.minus(Duration.ofDays(1)));
-        var erasedCopy = copyUntil(workspace, erased, now.plus(Duration.ofDays(1)));
-        runtimeJdbc.update("UPDATE person_evidence_copy SET state='ERASED' WHERE id=?", erasedCopy);
-
-        jobRepository.deleteExpiredInputs(now, 500);
-
-        assertThat(CapturedCopies.withFiles(runtimeJdbc, kept.getId(), expired.getId(), erased.getId()))
-                .containsExactly(keptCopy);
-    }
-
-    private UUID copyUntil(Workspace workspace, ReviewJob job, Instant expiresAt) {
-        var copy = CapturedCopies.store(runtimeJdbc, workspace.getId(), job.getId());
-        runtimeJdbc.update(
-                "UPDATE person_evidence_copy SET payload=jsonb_build_object('copy',jsonb_build_object('expiresAt',?::text))"
-                        + " WHERE id=?",
-                expiresAt.toString(),
-                copy);
-        return copy;
-    }
-
     private ReviewJob oldTerminalJob(Workspace workspace) {
         return oldJob(workspace, ReviewJobStatus.COMPLETED);
     }
