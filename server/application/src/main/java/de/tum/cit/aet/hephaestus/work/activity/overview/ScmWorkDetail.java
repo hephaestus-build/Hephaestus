@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.work.registry.IntegrationManifestRegistry;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemReferences;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemTransactions;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmLinks;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmManifest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmReferences;
@@ -41,7 +42,7 @@ import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -55,6 +56,7 @@ public class ScmWorkDetail {
     private final WorkspaceOrganizationRepository organizations;
     private final WorkspaceTeamSettingsService teams;
     private final ReviewedDiff diffs;
+    private final ScmItemTransactions transactions;
     private final ScmLinks links;
     private final IntegrationManifestRegistry manifests;
 
@@ -149,8 +151,33 @@ public class ScmWorkDetail {
             @Nullable Boolean mergeable,
             @Nullable String mergeStatus) {}
 
-    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    /** The commits and files of the mirror, with the base that they were read against. */
+    private record Mirror(@Nullable String base, ReviewedDiff.Current current) {}
+
+    /**
+     * Reads the mirror before the snapshot: a read of the mirror waits while a fetch writes it, and a page that waits
+     * must hold no connection of the pool.
+     */
+    @Transactional(propagation = Propagation.NEVER)
     public Optional<Read> read(ItemRef item, long accountId, Visible reference, @Nullable String revision) {
+        var mirror = mirror(item, accountId, reference, revision);
+        return transactions.snapshot(() -> read(item, accountId, reference, revision, mirror));
+    }
+
+    private @Nullable Mirror mirror(ItemRef item, long accountId, Visible reference, @Nullable String revision) {
+        var source = item.sourceId();
+        if (!diffs.isEnabled()
+                || revision == null
+                || source == null
+                || !item.kind().equals(ScmItemEvents.PULL_REQUEST)) return null;
+        var row = rows(item).work(item.kind(), source).orElse(null);
+        if (row == null || !revision.equals(row.sha())) return null;
+        var current = diffs.current(item, accountId, reference, row.repositoryId(), row.baseSha(), revision);
+        return current == null ? null : new Mirror(row.baseSha(), current);
+    }
+
+    private Optional<Read> read(
+            ItemRef item, long accountId, Visible reference, @Nullable String revision, @Nullable Mirror before) {
         boolean pull = item.kind().equals(ScmItemEvents.PULL_REQUEST);
         if (!pull && !item.kind().equals(ScmItemEvents.ISSUE)) return Optional.empty();
         var source = item.sourceId();
@@ -221,8 +248,12 @@ public class ScmWorkDetail {
                 })
                 .toList();
         String pipelineUrl = files ? pipeline(row, reference) : null;
-        var mirror = files && pull && revision != null && revision.equals(row.sha())
-                ? diffs.current(item, accountId, reference, row.repositoryId(), row.baseSha(), revision)
+        var mirror = before != null
+                        && files
+                        && pull
+                        && Objects.equals(revision, row.sha())
+                        && Objects.equals(before.base(), row.baseSha())
+                ? before.current()
                 : null;
         return Optional.of(new Read(
                 work,
