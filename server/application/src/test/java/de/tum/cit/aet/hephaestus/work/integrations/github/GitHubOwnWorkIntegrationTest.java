@@ -291,6 +291,27 @@ class GitHubOwnWorkIntegrationTest extends BaseIntegrationTest {
         assertThat(counts(withGrant)).isEqualTo(new ConversationUserCounts(0L, 0L, 0L, 0L, 0L, 0L, 0L, 0L, 0L));
     }
 
+    @Test
+    void shouldCountOpenThreadsWithAWordAMergeByItsTimeAndNoRequestOnADraft() {
+        long change = pullRequest(3, me);
+        long given = review(change, colleague, "COMMENTED");
+        line(change, given, thread(change, "UNRESOLVED"), colleague, "Open.");
+        line(change, given, thread(change, "RESOLVED"), colleague, "Resolved.");
+        thread(change, "UNRESOLVED");
+        for (int day : List.of(2, 9, 20))
+            jdbc.update(
+                    "UPDATE github.pull_request SET state = 'MERGED', merged_at = now() - make_interval(days => ?)"
+                            + " WHERE id = ?",
+                    day,
+                    pullRequest(10 + day, me));
+        long draft = pullRequest(4, colleague);
+        jdbc.update("UPDATE github.pull_request SET draft = true WHERE id = ?", draft);
+        jdbc.update("INSERT INTO github.requested_reviewer (pull_request_id, user_id) VALUES (?, ?)", draft, me);
+
+        assertThat(counts(withGrant)).isEqualTo(new ConversationUserCounts(1L, 1L, 1L, 0L, 0L, 0L, 1L, 0L, 1L));
+        assertThat(work.pendingReviewRequests(workspaceId, withGrant)).isEmpty();
+    }
+
     private ConversationUserCounts counts(Reader reader) {
         var now = Instant.now().plus(Duration.ofMinutes(1));
         return work.counts(workspaceId, reader, now.minus(Duration.ofDays(14)), now.minus(Duration.ofDays(7)), now);
