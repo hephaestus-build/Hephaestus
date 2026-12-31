@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.workspace;
 
+import static de.tum.cit.aet.hephaestus.work.integrations.github.ConnectedRepositoryFixtures.connectedRepository;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
@@ -23,17 +24,17 @@ import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.activity.adapter.ActivityRepositoryWithdrawal;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.Issue;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.IssueRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.ConnectedRepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.Commit;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService.RepositoryRemoval;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitoringChangedEvent;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -111,7 +112,7 @@ class SharedRepositoryRemovalIntegrationTest extends BaseIntegrationTest {
     private UnusedRepositories unusedRepositories;
 
     @Autowired
-    private RepositoryToMonitorRepository monitors;
+    private ConnectedRepositoryRepository monitors;
 
     @Autowired
     private IssueRepository issues;
@@ -181,12 +182,12 @@ class SharedRepositoryRemovalIntegrationTest extends BaseIntegrationTest {
             """, Long.class, workspaceId, url, url));
         long retired = Objects.requireNonNull(jdbc.queryForObject(
                 """
-                INSERT INTO repository(provider_id,native_id,name,name_with_owner,html_url,is_private,is_archived,is_disabled,visibility)
+                INSERT INTO github.repository(provider_id,native_id,name,name_with_owner,html_url,is_private,is_archived,is_disabled,visibility)
                 VALUES (?,?,'retired','old/retired',?,true,false,false,'PRIVATE') RETURNING id
                 """, Long.class, provider.getId(), current.repository().getNativeId(), url + "/old/retired"));
         jdbc.update(
                 """
-                INSERT INTO repository_to_monitor(workspace_id,connection_id,provider_id,native_id,name_with_owner,generated_paths)
+                INSERT INTO github.connected_repository(workspace_id,connection_id,provider_id,native_id,name_with_owner,generated_paths)
                 VALUES (?,?,?,?,'before/rename','[]')
                 """, workspaceId, ended, provider.getId(), current.repository().getNativeId());
         long keptItem = importWithEvidence(workspaceId, active, stopped.id());
@@ -252,20 +253,20 @@ class SharedRepositoryRemovalIntegrationTest extends BaseIntegrationTest {
     private long linkedTeam(long workspaceId, long connectionId, long providerId) {
         long organizationId = Objects.requireNonNull(
                 jdbc.queryForObject("""
-                    INSERT INTO organization(provider_id,native_id,login) VALUES (?,?,?) RETURNING id
+                    INSERT INTO github.organization(provider_id,native_id,login) VALUES (?,?,?) RETURNING id
                     """, Long.class, providerId, randomId(), "org-" + UUID.randomUUID()));
         WorkspaceTestFixtures.inWorkspace(
                 jdbc, workspaceId, bound -> bound.update("""
-                    INSERT INTO workspace_organization(workspace_id,connection_id,organization_id) VALUES (?,?,?)
+                    INSERT INTO github.workspace_organization(workspace_id,connection_id,organization_id) VALUES (?,?,?)
                     """, workspaceId, connectionId, organizationId));
         return Objects.requireNonNull(jdbc.queryForObject(
                 """
-                INSERT INTO team(provider_id,native_id,organization_id,name,slug) VALUES (?,?,?,'dev',?) RETURNING id
+                INSERT INTO github.team(provider_id,native_id,organization_id,name,slug) VALUES (?,?,?,'dev',?) RETURNING id
                 """, Long.class, providerId, randomId(), organizationId, "dev-" + UUID.randomUUID()));
     }
 
     private List<@Nullable Long> teams(long oldTeam, long keptTeam) {
-        return jdbc.queryForList("SELECT id FROM team WHERE id IN (?,?)", Long.class, oldTeam, keptTeam);
+        return jdbc.queryForList("SELECT id FROM github.team WHERE id IN (?,?)", Long.class, oldTeam, keptTeam);
     }
 
     private List<@Nullable String> activity(long workspaceId) {
@@ -526,7 +527,7 @@ class SharedRepositoryRemovalIntegrationTest extends BaseIntegrationTest {
                         .withSlug(slug),
                 installationId);
         for (Mirror mirror : mirrors) {
-            monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
+            monitors.saveAndFlush(connectedRepository(
                     workspace,
                     mirror.repository().getNameWithOwner(),
                     mirror.repository().getNativeId()));

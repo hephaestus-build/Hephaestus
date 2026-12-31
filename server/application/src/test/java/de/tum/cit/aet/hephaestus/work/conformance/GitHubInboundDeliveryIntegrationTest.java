@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.conformance;
 
+import static de.tum.cit.aet.hephaestus.work.integrations.github.ConnectedRepositoryFixtures.connectedRepository;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
@@ -9,9 +10,8 @@ import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubAppConfig;
-import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.ConnectedRepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -27,7 +27,7 @@ import org.springframework.http.HttpStatus;
 
 class GitHubInboundDeliveryIntegrationTest extends InboundDeliveryContract {
     @Autowired
-    private RepositoryToMonitorRepository monitors;
+    private ConnectedRepositoryRepository monitors;
 
     @Value("${hephaestus.integration.github.webhook-secret}")
     private String presentKey;
@@ -50,7 +50,7 @@ class GitHubInboundDeliveryIntegrationTest extends InboundDeliveryContract {
     Connection connection(Workspace workspace) {
         long installation = Objects.requireNonNull(workspace.getId());
         var source = connections.saveAndFlush(installation(workspace, installation));
-        monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
+        monitors.saveAndFlush(connectedRepository(
                 workspace, Objects.requireNonNull(source.getId()), workspace.getAccountLogin() + "/app", installation));
         return source;
     }

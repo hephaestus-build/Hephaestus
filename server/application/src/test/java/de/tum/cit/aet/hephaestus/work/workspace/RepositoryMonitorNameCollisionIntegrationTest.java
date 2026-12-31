@@ -9,6 +9,8 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.ConnectedRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.ConnectedRepositoryRepository;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -19,7 +21,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 
 class RepositoryMonitorNameCollisionIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Autowired
-    private RepositoryToMonitorRepository monitors;
+    private ConnectedRepositoryRepository monitors;
 
     @Autowired
     private WorkspaceRepository workspaces;
@@ -64,10 +66,11 @@ class RepositoryMonitorNameCollisionIntegrationTest extends AbstractWorkspaceInt
                 .isEqualTo("new/other");
     }
 
-    private RepositoryToMonitor monitor(Workspace workspace, long connectionId, String name, long nativeId) {
-        var monitor = new RepositoryToMonitor();
+    private ConnectedRepository monitor(Workspace workspace, long connectionId, String name, long nativeId) {
+        var monitor = new ConnectedRepository();
         monitor.setWorkspaceId(workspace.getId());
-        WorkspaceTestFixtures.bindMonitor(monitor, connectionId);
+        monitor.setConnectionId(connectionId);
+        monitor.setProviderId(WorkspaceTestFixtures.providerOf(monitor.getWorkspaceId(), connectionId));
         monitor.setNativeId(nativeId);
         monitor.setNameWithOwner(name);
         return monitors.saveAndFlush(monitor);

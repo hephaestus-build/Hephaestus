@@ -34,14 +34,12 @@ import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.ErasedScmPeople;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
-import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
-import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
@@ -67,7 +65,7 @@ class GitHubMemberEventHandlerIntegrationTest extends BaseIntegrationTest {
 
     // The handler reads GitHub's current collaborator access; a plain mock answers for GitHub.
     private final GitHubAccessReader accessReader = mock(GitHubAccessReader.class);
-    private final SyncTargetProvider readers = mock(SyncTargetProvider.class);
+    private final RepositoryAccessRepository readers = mock(RepositoryAccessRepository.class);
 
     @Autowired
     private IdentityProviderLookup providerLookup;
@@ -254,10 +252,10 @@ class GitHubMemberEventHandlerIntegrationTest extends BaseIntegrationTest {
         // Then - the removal reaches the monitors' readers, though the mirror held no collaborator row for the person
         assertThat(removeEvent.action()).isEqualTo("removed");
         verify(readers)
-                .recordReaderRemoved(
+                .forgetReader(
                         Objects.requireNonNull(gitProvider.getId()),
-                        required(removeEvent.member().getDatabaseId()),
-                        List.of(required(removeEvent.repository().id())));
+                        new Long[] {removeEvent.repository().id()},
+                        required(removeEvent.member().getDatabaseId()));
     }
 
     @Test

@@ -27,7 +27,6 @@ import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitH
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.integrations.github.lifecycle.UnclaimedTeamRetentionJob;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubExceptionClassifier;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubGraphQlSyncCoordinator;
@@ -40,6 +39,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.issuetype.IssueTypeRep
 import de.tum.cit.aet.hephaestus.work.integrations.github.label.GitHubLabelProcessor;
 import de.tum.cit.aet.hephaestus.work.integrations.github.label.GitHubLabelSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.label.LabelRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.lifecycle.UnclaimedTeamRetentionJob;
 import de.tum.cit.aet.hephaestus.work.integrations.github.milestone.GitHubMilestoneProcessor;
 import de.tum.cit.aet.hephaestus.work.integrations.github.milestone.GitHubMilestoneSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.milestone.MilestoneRepository;
@@ -275,8 +275,8 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
 
         long providerId = Objects.requireNonNull(
                 IdentityProviderFixtures.gitHub(providers).getId());
-        var metadata = context.getBean(SyncTargetProvider.class)
-                .beginRepositoryReads(workspaceId, providerId, WorkspaceTestFixtures.sourceId(workspaceId))
+        var metadata = context.getBean(RepositoryObservationStore.class)
+                .capture(workspaceId, providerId, WorkspaceTestFixtures.sourceId(workspaceId), null)
                 .forRepository(nativeId);
         var synced = repositories().syncRepository(workspaceId, name, providerId, nativeId, metadata);
 
@@ -387,8 +387,8 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                 {"data":{%s,"repository":{"databaseId":%d,"name":"repo","nameWithOwner":"%s",
                 "url":"https://github.com/%s","isPrivate":false,"isArchived":false,"isDisabled":false}}}
                 """.formatted(RATE_LIMIT, nativeId, path, path));
-        var read = context.getBean(SyncTargetProvider.class)
-                .beginRepositoryReads(workspaceId, providerId, WorkspaceTestFixtures.sourceId(workspaceId))
+        var read = context.getBean(RepositoryObservationStore.class)
+                .capture(workspaceId, providerId, WorkspaceTestFixtures.sourceId(workspaceId), null)
                 .forRepository(nativeId);
 
         var synced = repositories().syncRepository(workspaceId, path, providerId, nativeId, read);

@@ -1,10 +1,12 @@
 package de.tum.cit.aet.hephaestus.work.workspace;
 
+import static de.tum.cit.aet.hephaestus.work.integrations.github.ConnectedRepositoryFixtures.connectedRepository;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.ConnectedRepositoryRepository;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.sql.Timestamp;
 import java.time.Instant;
@@ -23,7 +25,7 @@ class RepositoryBackfillCoverageIntegrationTest extends BaseIntegrationTest {
     private ConnectionRepository connections;
 
     @Autowired
-    private RepositoryToMonitorRepository monitors;
+    private ConnectedRepositoryRepository monitors;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -32,7 +34,7 @@ class RepositoryBackfillCoverageIntegrationTest extends BaseIntegrationTest {
     void shouldRepairIncompleteCoverageDespiteAnEarlierCountGapOnlyForItsCompletedWorkspaceMonitor() {
         var workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("coverage-" + UUID.randomUUID()));
         WorkspaceTestFixtures.connectGitHubApp(connections, workspace, workspace.getId());
-        var monitor = WorkspaceTestFixtures.repositoryMonitor(workspace, "example/repo", 1L);
+        var monitor = connectedRepository(workspace, "example/repo", 1L);
         Instant recentSync = Instant.parse("2026-01-01T00:00:00Z");
         monitor.setIssueBackfillHighWaterMark(900);
         monitor.setIssueBackfillCheckpoint(0);
@@ -52,7 +54,7 @@ class RepositoryBackfillCoverageIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(1);
 
         var stored = jdbc.queryForMap(
-                "SELECT issue_backfill_high_water_mark,issue_backfill_checkpoint,issue_sync_cursor,pull_request_backfill_high_water_mark,pull_request_backfill_checkpoint,pull_request_sync_cursor,pull_requests_synced_at FROM repository_to_monitor WHERE id=?",
+                "SELECT issue_backfill_high_water_mark,issue_backfill_checkpoint,issue_sync_cursor,pull_request_backfill_high_water_mark,pull_request_backfill_checkpoint,pull_request_sync_cursor,pull_requests_synced_at FROM github.connected_repository WHERE id=?",
                 monitor.getId());
         assertThat(stored)
                 .containsEntry("issue_backfill_high_water_mark", null)

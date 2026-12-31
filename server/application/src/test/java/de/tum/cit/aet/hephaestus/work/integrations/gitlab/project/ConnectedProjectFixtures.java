@@ -15,4 +15,16 @@ public final class ConnectedProjectFixtures {
         connected.setNativeId(project.getNativeId());
         return connected;
     }
+
+    /** A project that no row of this server stores yet. */
+    public static ConnectedProject connected(
+            long workspaceId, long connectionId, String pathWithNamespace, long nativeId) {
+        var connected = new ConnectedProject();
+        connected.setWorkspaceId(workspaceId);
+        connected.setConnectionId(connectionId);
+        connected.setProviderId(WorkspaceTestFixtures.providerOf(workspaceId, connectionId));
+        connected.setPathWithNamespace(pathWithNamespace);
+        connected.setNativeId(nativeId);
+        return connected;
+    }
 }

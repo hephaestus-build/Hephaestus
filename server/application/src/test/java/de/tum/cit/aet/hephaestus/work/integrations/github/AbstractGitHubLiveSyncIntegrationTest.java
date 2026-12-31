@@ -14,10 +14,10 @@ import de.tum.cit.aet.hephaestus.connections.integrations.github.client.GitHubCa
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.credential.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.ConnectedRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.ConnectedRepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryObservationStore;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReaders.ReadersRead;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
-import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -55,10 +55,10 @@ public abstract class AbstractGitHubLiveSyncIntegrationTest extends BaseGitHubLi
     protected WorkspaceRepository workspaceRepository;
 
     @Autowired
-    protected RepositoryToMonitorRepository repositoryToMonitorRepository;
+    protected ConnectedRepositoryRepository repositoryToMonitorRepository;
 
     @Autowired
-    private SyncTargetProvider syncTargetProvider;
+    private RepositoryObservationStore observations;
 
     @Autowired
     protected IdentityProviderRepository gitProviderRepository;
@@ -187,8 +187,8 @@ public abstract class AbstractGitHubLiveSyncIntegrationTest extends BaseGitHubLi
         return repository;
     }
 
-    protected RepositoryToMonitor registerRepositoryToMonitor(String fullName) {
-        RepositoryToMonitor monitor = new RepositoryToMonitor();
+    protected ConnectedRepository registerRepositoryToMonitor(String fullName) {
+        ConnectedRepository monitor = new ConnectedRepository();
         monitor.setNameWithOwner(fullName);
         monitor.setNativeId(fixtureService.getRepositoryInfo(fullName).databaseId());
         monitor.setWorkspaceId(workspace.getId());
@@ -196,14 +196,13 @@ public abstract class AbstractGitHubLiveSyncIntegrationTest extends BaseGitHubLi
         return repositoryToMonitorRepository.save(monitor);
     }
 
-    protected RepositoryToMonitor registerRepositoryToMonitor(GitHubTestFixtureService.CreatedRepository repository) {
+    protected ConnectedRepository registerRepositoryToMonitor(GitHubTestFixtureService.CreatedRepository repository) {
         return registerRepositoryToMonitor(repository.fullName());
     }
 
     protected ReadersRead beginRepositoryRead(GitHubTestFixtureService.CreatedRepository repository) {
-        return syncTargetProvider
-                .beginRepositoryReads(
-                        workspace.getId(), githubProviderId, WorkspaceTestFixtures.sourceId(workspace.getId()))
+        return observations
+                .capture(workspace.getId(), githubProviderId, WorkspaceTestFixtures.sourceId(workspace.getId()), null)
                 .forRepository(Objects.requireNonNull(repository.databaseId()));
     }
 
