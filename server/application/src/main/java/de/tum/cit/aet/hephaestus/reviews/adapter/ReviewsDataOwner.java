@@ -40,8 +40,7 @@ final class ReviewsDataOwner implements DataOwner {
     public Found find(Search search) {
         if (!(search instanceof Sources(var person))) return local.find(search);
         return new Person(person.withEvidence(
-                person.derivedJobIds(),
-                union(person.derivedResultIds(), cases.resultsWithoutMakers(person))));
+                person.derivedJobIds(), union(person.derivedResultIds(), cases.resultsWithoutMakers(person))));
     }
 
     private static List<UUID> union(List<UUID> known, Set<UUID> found) {

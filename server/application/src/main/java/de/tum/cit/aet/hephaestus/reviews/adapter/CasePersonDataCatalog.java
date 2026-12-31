@@ -32,11 +32,7 @@ import tools.jackson.databind.node.ObjectNode;
 /** The saved cases of admins and the captured work in them. */
 @Component
 @PersonDataStores(
-        value = {
-            "calibration_capture",
-            "calibration_session",
-            "calibration_file"
-        },
+        value = {"calibration_capture", "calibration_session", "calibration_file"},
         dependents = @PersonDataStores.Dependent(table = "case_expectation", store = "calibration_capture"))
 @ErasesColumns({
     "calibration_session.account_id",
@@ -174,8 +170,8 @@ public class CasePersonDataCatalog implements PersonDataCatalog {
             var selected = selection.rows().stream()
                     .map(key -> UUID.fromString(key.columns().get("id")))
                     .toArray();
-            var locked = CasePersonDataCatalog.this.jdbc.queryForList(
-                    """
+            var locked =
+                    CasePersonDataCatalog.this.jdbc.queryForList("""
                 SELECT r.id FROM review r
                 JOIN public.calibration_reviews(?) c ON r.workspace_id=c.workspace_id AND r.id=c.review_id
                 ORDER BY r.id FOR UPDATE OF r
