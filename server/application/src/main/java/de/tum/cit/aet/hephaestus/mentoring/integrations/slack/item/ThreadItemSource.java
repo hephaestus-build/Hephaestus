@@ -130,7 +130,8 @@ public class ThreadItemSource implements ItemWriterSource, ItemSourceAccess, Ite
 
     @Override
     public boolean supports(ItemRef item) {
-        return IntegrationKind.SLACK.name().equals(item.sourceTool())
+        return item.connectionId() != null
+                && IntegrationKind.SLACK.name().equals(item.sourceTool())
                 && READS.shape(item, ItemReadRule.Kind.THREAD).isEmpty();
     }
 
