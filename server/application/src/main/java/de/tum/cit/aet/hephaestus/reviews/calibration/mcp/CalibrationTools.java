@@ -545,7 +545,7 @@ class CalibrationTools {
         public McpSchema.Tool definition() {
             return tools.describe(
                     "list_test_cases",
-                    "List the test cases of this workspace that you may open, with each expected answer and its revision",
+                    "List the test cases that you saved in this workspace, with each expected answer and its revision",
                     CASES,
                     null);
         }
@@ -573,7 +573,7 @@ class CalibrationTools {
         public McpSchema.Tool definition() {
             return tools.describe(
                     "save_test_case",
-                    "Save work as a test case of this workspace. Give the practice version that chooses its sources, and the item ID or its address. No test starts",
+                    "Save work as a test case in this workspace. Only you can open it. Give the practice version that chooses its sources, and the item ID or its address. No test starts",
                     SAVE_CASE,
                     McpTools.Effect.ADDS);
         }
@@ -629,7 +629,7 @@ class CalibrationTools {
         public McpSchema.Tool definition() {
             return tools.describe(
                     "set_expected_answer",
-                    "Set what a practice must find on a test case, and why. Send the revision that you read, or 0 if there was none. On a conflict nothing changed and the answer carries the other admin's expectation",
+                    "Set what a practice must find on a test case, and why. Send the revision that you read, or 0 if there was none. On a conflict nothing changed and the answer carries the saved expectation",
                     EXPECTATION,
                     McpTools.Effect.CHANGES);
         }

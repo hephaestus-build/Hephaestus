@@ -548,7 +548,7 @@ it("shows the tests of the version beside the version in use and runs them for t
 	expect(requests).toMatchObject([{ workflow: "default", version: "429", cases: [caseId] }]);
 });
 
-it("keeps the draft beside the answer of another admin and saves over it with their revision", async () => {
+it("keeps the draft beside an answer that was saved elsewhere and saves over it with its revision", async () => {
 	const requests: { revision: number; why: string }[] = [];
 	const theirs = { ...expectation, expected: "NOT_MET", why: "Theirs.", revision: 3 };
 	server.use(

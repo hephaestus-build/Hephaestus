@@ -27,7 +27,6 @@ const meta = preview.meta({
 				expected: "NOT_MET",
 				reason: "The description repeats the title and gives no reason.",
 			},
-			sharedWithAdmins: true,
 			onSave: fn(),
 		},
 		version: "Version 4",
@@ -124,9 +123,8 @@ export const Conflict = meta.story({
 				reason: "The description repeats the title and gives no reason.",
 			},
 			conflict: { expected: "MET", reason: "The linked issue gives the reason." },
-			sharedWithAdmins: true,
 			onSave: fn(),
-			onUseTheirs: fn(),
+			onUseSaved: fn(),
 		},
 	},
 });

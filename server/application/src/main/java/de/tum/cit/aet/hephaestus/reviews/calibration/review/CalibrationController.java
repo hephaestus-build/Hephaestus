@@ -99,7 +99,7 @@ public class CalibrationController {
 
     @GetMapping("/test-cases")
     @RateLimited(RateLimit.PROVIDER_CALL)
-    @Operation(operationId = "listTestCases", summary = "List the test cases of this workspace that you may open")
+    @Operation(operationId = "listTestCases", summary = "List the test cases that you saved in this workspace")
     public CursorPageDTO<CalibrationDTO.TestCaseDTO> listTestCases(
             WorkspaceContext workspace,
             @RequestParam(required = false) @Nullable String cursor,
@@ -134,8 +134,8 @@ public class CalibrationController {
     @Operation(
             operationId = "setTestCaseExpectation",
             summary = "Set what a practice must find on a test case, and why",
-            description = "Send the revision that you read. If another admin wrote first, the state is conflict,"
-                    + " the answer carries their expectation, and nothing changed.")
+            description = "Send the revision that you read. If it changed since, the state is conflict,"
+                    + " the answer carries the saved expectation, and nothing changed.")
     public CalibrationDTO.ExpectationSavedDTO setExpectation(
             WorkspaceContext workspace,
             @PathVariable UUID caseId,
