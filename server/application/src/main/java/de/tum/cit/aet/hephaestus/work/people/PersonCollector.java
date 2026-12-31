@@ -200,14 +200,22 @@ class PersonCollector {
                 null);
     }
 
-    /** A member who is here now and whom the list of people leaves out for everybody, for the answer to themselves. */
-    Optional<PersonDTO> hiddenMember(long workspaceId, long accountId) {
-        return keys.managed(workspaceId).stream()
+    /**
+     * The reader, if they are here now and the list of people leaves them out for everybody. Their accounts have the ids
+     * that the places name: a link alone does not know the id in every tool.
+     */
+    Optional<PersonDTO> hiddenMember(WorkPlaces.Seen seen) {
+        long accountId = seen.accountId();
+        return keys.managed(seen.workspaceId()).stream()
                 .filter(row -> row.membership().accountId() == accountId
                         && row.membership().leftAt() == null)
                 .findFirst()
                 .map(row -> {
                     var draft = new Draft(PersonKeys.ofMember(accountId), row.account());
+                    Stream.concat(seen.ownMemberships().stream().map(Member::person), seen.people().stream())
+                            .filter(person -> Objects.equals(person.accountId(), accountId))
+                            .forEach(person ->
+                                    draft.accounts().putIfAbsent(person.key(), new Account(person, List.of())));
                     addLinked(draft, row.account());
                     return person(draft, account -> null);
                 });
