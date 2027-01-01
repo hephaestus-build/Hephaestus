@@ -4,7 +4,6 @@ import de.tum.cit.aet.hephaestus.accounts.people.People;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceElevationContext;
 import de.tum.cit.aet.hephaestus.workspaces.spi.StandingWorkspaceAccess;
-import java.util.Optional;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -30,6 +29,7 @@ class StandingWorkspaceAccessAdapter implements StandingWorkspaceAccess {
     }
 
     private boolean holds(long workspaceId, long accountId, WorkspaceRole required) {
+        if (workspaces.findById(workspaceId).filter(WorkspaceAdmission::serves).isEmpty()) return false;
         var grant = WorkspaceElevationContext.grant(workspaceId);
         if (grant.isPresent()) {
             return required == WorkspaceRole.ADMIN
@@ -37,9 +37,7 @@ class StandingWorkspaceAccessAdapter implements StandingWorkspaceAccess {
                             .currentEmergencyAccess(workspaceId, accountId)
                             .equals(grant);
         }
-        Optional<Boolean> activeInstanceAdmin = instanceRoles.activeInstanceAdmin(accountId);
-        Optional<Workspace> workspace = workspaces.findById(workspaceId).filter(WorkspaceAdmission::serves);
-        if (activeInstanceAdmin.isEmpty() || workspace.isEmpty()) return false;
+        if (instanceRoles.activeInstanceAdmin(accountId).isEmpty()) return false;
 
         Set<WorkspaceRole> roles = memberships
                 .findByWorkspace_IdAndId_AccountId(workspaceId, accountId)

@@ -2,12 +2,11 @@ package de.tum.cit.aet.hephaestus.workspaces;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace.WorkspaceStatus;
+import de.tum.cit.aet.hephaestus.workspaces.context.EmergencyVisits;
 import de.tum.cit.aet.hephaestus.workspaces.spi.StandingWorkspaceAccess;
-import java.time.Instant;
 import java.util.Objects;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -21,9 +20,6 @@ import org.springframework.jdbc.core.JdbcTemplate;
 /** Work that outlives its request, such as an open stream, asks for the access again and finds what is stored now. */
 class StandingWorkspaceAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Autowired
-    private EmergencyAccessRepository grants;
-
-    @Autowired
     private StandingWorkspaceAccess access;
 
     @Autowired
@@ -36,6 +32,7 @@ class StandingWorkspaceAccessIntegrationTest extends AbstractWorkspaceIntegratio
     private Workspace workspace;
     private long admin;
     private long instanceAdmin;
+    private long grant;
 
     @BeforeEach
     void setUpWorkspace() {
@@ -48,10 +45,15 @@ class StandingWorkspaceAccessIntegrationTest extends AbstractWorkspaceIntegratio
                 persistInstanceAdmin("Instance admin " + suffix).getId());
         assertThat(mayAdminister(admin)).isTrue();
         assertThat(mayAdminister(instanceAdmin)).as("without a grant").isFalse();
-        OrganizationJobs.workspace(workspace.getId())
-                .run(() -> grants.saveAndFlush(
-                        new EmergencyAccess(workspace, instanceAdmin, "Restore access", Instant.now())));
-        assertThat(mayAdminister(instanceAdmin)).as("with a grant").isTrue();
+        grantEmergencyAccess(workspace, instanceAdmin);
+        grant = Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT id FROM emergency_access WHERE workspace_id = ?", Long.class, workspace.getId()));
+        assertThat(mayAdminister(instanceAdmin))
+                .as("outside the request that used the grant")
+                .isFalse();
+        assertThat(keepsEmergencyAccess())
+                .as("in the request that used the grant")
+                .isTrue();
     }
 
     @ParameterizedTest
@@ -65,24 +67,24 @@ class StandingWorkspaceAccessIntegrationTest extends AbstractWorkspaceIntegratio
         jdbc.update(loss, admin);
 
         assertThat(mayAdminister(admin)).isFalse();
-        assertThat(mayAdminister(instanceAdmin)).isTrue();
+        assertThat(keepsEmergencyAccess()).isTrue();
     }
 
     @Test
     void shouldRefuseAnInstanceAdminWhoseRoleIsRevoked() {
         jdbc.update("UPDATE account SET app_role = 'USER' WHERE id = ?", instanceAdmin);
 
-        assertThat(mayAdminister(instanceAdmin)).isFalse();
+        assertThat(keepsEmergencyAccess()).isFalse();
         assertThat(mayAdminister(admin)).isTrue();
     }
 
     @Test
     void shouldStopEmergencyAccessAfterRevocationEvenForAMember() {
         workspaceMembershipService.createMembership(workspace, instanceAdmin, WorkspaceRole.MEMBER);
-        assertThat(mayAdminister(instanceAdmin)).isTrue();
+        assertThat(keepsEmergencyAccess()).isTrue();
         jdbc.update(
                 "UPDATE emergency_access SET ended_at = clock_timestamp() WHERE workspace_id = ?", workspace.getId());
-        assertThat(mayAdminister(instanceAdmin)).isFalse();
+        assertThat(keepsEmergencyAccess()).isFalse();
     }
 
     @ParameterizedTest
@@ -94,7 +96,12 @@ class StandingWorkspaceAccessIntegrationTest extends AbstractWorkspaceIntegratio
                 workspaces.findById(workspace.getId()).orElseThrow(), status));
 
         assertThat(mayAdminister(admin)).isFalse();
-        assertThat(mayAdminister(instanceAdmin)).isFalse();
+        assertThat(keepsEmergencyAccess()).isFalse();
+    }
+
+    /** Asks again in the request that the instance admin entered with the grant. */
+    private boolean keepsEmergencyAccess() {
+        return EmergencyVisits.during(workspace.getId(), grant, () -> mayAdminister(instanceAdmin));
     }
 
     private boolean mayAdminister(long account) {

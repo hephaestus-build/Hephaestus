@@ -7,7 +7,6 @@ import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEventRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.clientsession.InstalledClientKind;
 import de.tum.cit.aet.hephaestus.accounts.auth.jwt.JwtSigningKeyService;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.HostSessions;
-import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.platform.web.ApiPath;
 import de.tum.cit.aet.hephaestus.platform.web.RequestReference;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
@@ -48,9 +47,6 @@ import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandl
  * ({@code PersonalSpaceIntegrationTest}).
  */
 class PersonalSpaceElevationRefusalTest extends AbstractWorkspaceIntegrationTest {
-    @Autowired
-    private EmergencyAccessRepository grants;
-
     @Autowired
     private WebTestClient webTestClient;
 
@@ -134,7 +130,7 @@ class PersonalSpaceElevationRefusalTest extends AbstractWorkspaceIntegrationTest
     @Test
     void shouldAnswerTheSameOnEveryEditorHostRouteWithoutAnEditorSignInWhateverTheSlugNames() {
         Workspace team = workspaces.save(WorkspaceTestFixtures.activeWorkspace("team-next-door"));
-        grant(team);
+        grantEmergencyAccess(team, adminId);
         join(team, adminId);
         UUID id = UUID.randomUUID();
 
@@ -159,7 +155,7 @@ class PersonalSpaceElevationRefusalTest extends AbstractWorkspaceIntegrationTest
     @Test
     void shouldAnswerLikeAnUnknownWorkspaceToAnInstanceAdminsEditorOnEveryEditorHostRouteOfAPersonalSpace() {
         Workspace team = workspaces.save(WorkspaceTestFixtures.activeWorkspace("team-next-door"));
-        grant(team);
+        grantEmergencyAccess(team, adminId);
         join(team, adminId);
         UUID id = UUID.randomUUID();
         // The database is cleaned before each test, and an editor session is signed with a key of this instance.
@@ -192,11 +188,11 @@ class PersonalSpaceElevationRefusalTest extends AbstractWorkspaceIntegrationTest
     @Test
     void shouldStillElevateTheInstanceAdminInATeamWorkspace() {
         Workspace team = workspaces.save(WorkspaceTestFixtures.activeWorkspace("team-next-door"));
-        grant(team);
+        grantEmergencyAccess(team, adminId);
 
         var snapshot = webTestClient
                 .get()
-                .uri("/workspaces/{slug}/context-echo", team.getWorkspaceSlug())
+                .uri("/workspaces/{slug}/context-echo", emergencyAddress(team))
                 .headers(headers -> headers.setBearerAuth("mock-jwt-admin-" + adminId))
                 .exchange()
                 .expectStatus()
@@ -333,11 +329,5 @@ class PersonalSpaceElevationRefusalTest extends AbstractWorkspaceIntegrationTest
         });
         assertThat(routes).as("workspace routes").hasSizeGreaterThan(50);
         return routes;
-    }
-
-    private void grant(Workspace team) {
-        OrganizationJobs.workspace(team.getId())
-                .run(() ->
-                        grants.saveAndFlush(new EmergencyAccess(team, adminId, "Investigate the team", Instant.now())));
     }
 }

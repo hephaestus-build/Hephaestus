@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.dto.SupportResourcesDTO;
-import java.time.Instant;
 import java.util.Map;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
@@ -19,9 +18,6 @@ import tools.jackson.databind.json.JsonMapper;
 
 /** Who may set a workspace's own support resources, and what the change records (#4958, rows S1 to S4). */
 class SupportResourcesWriteIntegrationTest extends AbstractWorkspaceIntegrationTest {
-    @Autowired
-    private EmergencyAccessRepository grants;
-
     private static final String TEXT = "Ask the team's trusted contact: https://example.org/team";
     private static final String INSTANCE_TEXT = "Talk to the student counselling service: https://example.org/help";
 
@@ -79,8 +75,11 @@ class SupportResourcesWriteIntegrationTest extends AbstractWorkspaceIntegrationT
         long instanceAdminId =
                 Objects.requireNonNull(persistInstanceAdmin("Instance admin").getId());
 
-        grants.saveAndFlush(new EmergencyAccess(own, instanceAdminId, "Restore support links", Instant.now()));
-        save(own, "mock-jwt-sub-" + instanceAdminId, TEXT);
+        grantEmergencyAccess(own, instanceAdminId);
+        put(emergencyAddress(own), "mock-jwt-sub-" + instanceAdminId, TEXT)
+                .expectStatus()
+                .isOk()
+                .expectBody(Void.class);
 
         assertThat(jdbc.queryForObject(
                         "SELECT elevated_via_instance_admin FROM config_audit_event"
@@ -180,9 +179,13 @@ class SupportResourcesWriteIntegrationTest extends AbstractWorkspaceIntegrationT
     }
 
     private WebTestClient.ResponseSpec put(Workspace workspace, String token, @Nullable String text) {
+        return put(workspace.getWorkspaceSlug(), token, text);
+    }
+
+    private WebTestClient.ResponseSpec put(String address, String token, @Nullable String text) {
         return webTestClient
                 .put()
-                .uri("/workspaces/" + workspace.getWorkspaceSlug() + "/support-resources")
+                .uri("/workspaces/" + address + "/support-resources")
                 .headers(headers -> headers.setBearerAuth(token))
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue(body(text))

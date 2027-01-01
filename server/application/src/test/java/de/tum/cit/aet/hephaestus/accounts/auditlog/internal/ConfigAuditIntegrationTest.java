@@ -47,6 +47,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.reactive.server.WebTestClient;
@@ -110,7 +111,9 @@ class ConfigAuditIntegrationTest extends AbstractWorkspaceIntegrationTest {
         Account admin = persistInstanceAdmin("Elevation operator");
         long adminId = persistedId(admin);
 
-        patchPracticeReviewAs(workspace, token(adminId), scope("SELECTED"));
+        grantEmergencyAccess(workspace, adminId);
+
+        patchPracticeReviewAs(emergencyAddress(workspace), token(adminId), scope("SELECTED"));
 
         ConfigAuditEvent row = reviewSettingsRowFor(workspace);
         assertThat(row.getActorAccountId()).isEqualTo(adminId);
@@ -173,6 +176,7 @@ class ConfigAuditIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @WithAdminUser
     void practiceDefinitionLifecycleIsRecordedWithoutPersistingCriteria() {
         Workspace workspace = setupWorkspace("audit-practice");
+        connectActivitySource(workspace, ensureGitHubProvider());
 
         PracticeDTO practice = webTestClient
                 .post()
@@ -181,7 +185,7 @@ class ConfigAuditIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue(new CreatePracticeRequestDTO(
                         "focused-reviews",
-                        "scm.pull_request",
+                        "change",
                         DefinitionTestFixtures.authoring(definition(
                                 "Focused reviews", "Initial private criteria describe retained review expectations.")),
                         null,
@@ -330,7 +334,7 @@ class ConfigAuditIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Test
     @WithAdminUser
-    void instanceAdminSeesEveryWorkspaceAndCanNarrowToOne() {
+    void shouldShowAnOrganizationAdminEveryWorkspaceAndNarrowToOne() {
         // First and only execution of findForAdmin: its SpEL binds and the CAST(:workspaceId AS
         // bigint)
         // null-branch are compile-clean but runtime-fragile, so nothing else proves they work.
@@ -342,7 +346,7 @@ class ConfigAuditIntegrationTest extends AbstractWorkspaceIntegrationTest {
         webTestClient
                 .get()
                 .uri("/admin/config-audit")
-                .headers(TestAuthUtils.withCurrentUser())
+                .headers(ConfigAuditIntegrationTest::organizationAdmin)
                 .exchange()
                 .expectStatus()
                 .isOk()
@@ -355,7 +359,7 @@ class ConfigAuditIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .uri(uri -> uri.path("/admin/config-audit")
                         .queryParam("workspaceId", b.getId())
                         .build())
-                .headers(TestAuthUtils.withCurrentUser())
+                .headers(ConfigAuditIntegrationTest::organizationAdmin)
                 .exchange()
                 .expectStatus()
                 .isOk()
@@ -395,7 +399,7 @@ class ConfigAuditIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Test
     @WithMentorUser
-    void aNonInstanceAdminIsRefusedTheCrossWorkspaceView() {
+    void shouldRefuseTheCrossWorkspaceViewToAMember() {
         webTestClient
                 .get()
                 .uri("/admin/config-audit")
@@ -565,11 +569,18 @@ class ConfigAuditIntegrationTest extends AbstractWorkspaceIntegrationTest {
         return new JsonMapper().readTree(body);
     }
 
+    private static void organizationAdmin(HttpHeaders headers) {
+        headers.setBearerAuth("mock-jwt-token-for-organization-admin-user");
+    }
+
     private void assertCount(String path, int expected) {
         webTestClient
                 .get()
                 .uri(path)
-                .headers(TestAuthUtils.withCurrentUser())
+                .headers(
+                        path.startsWith("/admin/")
+                                ? ConfigAuditIntegrationTest::organizationAdmin
+                                : TestAuthUtils.withCurrentUser())
                 .exchange()
                 .expectStatus()
                 .isOk()
@@ -618,7 +629,10 @@ class ConfigAuditIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     private void patchPracticeReviewAs(Workspace workspace, String token, Map<String, Object> body) {
-        String slug = workspace.getWorkspaceSlug();
+        patchPracticeReviewAs(workspace.getWorkspaceSlug(), token, body);
+    }
+
+    private void patchPracticeReviewAs(String slug, String token, Map<String, Object> body) {
         String version = webTestClient
                 .get()
                 .uri("/workspaces/{slug}/admin/review-settings", slug)

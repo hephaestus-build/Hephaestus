@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEvent;
 import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEventRepository;
-import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.platform.web.ApiPath;
 import de.tum.cit.aet.hephaestus.platform.web.RequestReference;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
@@ -47,9 +46,6 @@ import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandl
  * passkey nor records an elevation (#6147).
  */
 class ElevationRefusingRouteIntegrationTest extends AbstractWorkspaceIntegrationTest {
-    @Autowired
-    private EmergencyAccessRepository grants;
-
     /** No workspace has this slug, so its answer is the 404 that every non-member gets. */
     private static final String UNKNOWN_SLUG = "no-such-workspace";
 
@@ -76,18 +72,14 @@ class ElevationRefusingRouteIntegrationTest extends AbstractWorkspaceIntegration
         adminId = Objects.requireNonNull(persistInstanceAdmin("Instance admin").getId());
     }
 
-    private void grant(Workspace workspace) {
-        OrganizationJobs.workspace(workspace.getId())
-                .run(() -> grants.saveAndFlush(new EmergencyAccess(workspace, adminId, "Check access", Instant.now())));
-    }
-
     @ParameterizedTest(name = "admin passkey required: {0}")
     @ValueSource(booleans = {false, true})
     void shouldAnswerNotFoundAndRecordNoElevationOnEveryRouteThatRefusesElevation(boolean passkeyRequired) {
         var workspace = WorkspaceTestFixtures.activeWorkspace("refusing-routes-" + passkeyRequired);
         workspace.setAdminPasskeyRequired(passkeyRequired);
-        String slug = workspaces.saveAndFlush(workspace).getWorkspaceSlug();
-        grant(workspace);
+        workspaces.saveAndFlush(workspace);
+        grantEmergencyAccess(workspace, adminId);
+        String slug = emergencyAddress(workspace);
         String csrf = TestAuthUtils.fetchCsrfToken(webTestClient);
 
         var answered = new ArrayList<String>();
@@ -126,8 +118,9 @@ class ElevationRefusingRouteIntegrationTest extends AbstractWorkspaceIntegration
             boolean passkeyRequired) {
         var workspace = WorkspaceTestFixtures.activeWorkspace("refusing-paths-" + passkeyRequired);
         workspace.setAdminPasskeyRequired(passkeyRequired);
-        String slug = workspaces.saveAndFlush(workspace).getWorkspaceSlug();
-        grant(workspace);
+        workspaces.saveAndFlush(workspace);
+        grantEmergencyAccess(workspace, adminId);
+        String slug = emergencyAddress(workspace);
         String csrf = TestAuthUtils.fetchCsrfToken(webTestClient);
 
         var answered = new ArrayList<String>();
@@ -171,8 +164,8 @@ class ElevationRefusingRouteIntegrationTest extends AbstractWorkspaceIntegration
     @Test
     void shouldStillElevateTheInstanceAdminOnARouteThatAcceptsElevation() {
         var team = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("accepting-route"));
-        String slug = team.getWorkspaceSlug();
-        grant(team);
+        grantEmergencyAccess(team, adminId);
+        String slug = emergencyAddress(team);
 
         var snapshot = webTestClient
                 .get()

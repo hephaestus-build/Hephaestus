@@ -28,9 +28,6 @@ import tools.jackson.databind.json.JsonMapper;
 
 class WorkspaceContextFilterIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Autowired
-    private EmergencyAccessRepository grants;
-
-    @Autowired
     private WebTestClient webTestClient;
 
     @Autowired
@@ -177,11 +174,11 @@ class WorkspaceContextFilterIntegrationTest extends AbstractWorkspaceIntegration
         var admin = persistUser("admin");
         User workspaceOwner = persistUser("admin-workspace-owner");
         Workspace workspace = createWorkspace("gamma-space", "Gamma", "gamma", AccountType.ORG, workspaceOwner);
-        grants.saveAndFlush(new EmergencyAccess(workspace, accountId(admin), "Check access", Instant.now()));
+        grantEmergencyAccess(workspace, accountId(admin));
 
-        WorkspaceEchoControllers.WorkspaceContextSnapshot response = requestContextEcho(workspace.getWorkspaceSlug());
+        WorkspaceEchoControllers.WorkspaceContextSnapshot response = requestContextEcho(emergencyAddress(workspace));
 
-        assertThat(response.contextSlug()).isEqualTo(workspace.getWorkspaceSlug());
+        assertThat(response.contextSlug()).isEqualTo(emergencyAddress(workspace));
         assertThat(response.roles()).containsExactly("ADMIN");
     }
 

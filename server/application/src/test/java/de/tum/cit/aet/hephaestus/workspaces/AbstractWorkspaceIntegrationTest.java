@@ -27,6 +27,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.github.installation.Ve
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabServers;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
@@ -49,6 +50,9 @@ import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
 
 public abstract class AbstractWorkspaceIntegrationTest extends BaseIntegrationTest {
+
+    @Autowired
+    private EmergencyAccessRepository emergencyGrants;
 
     @Autowired
     protected UserRepository userRepository;
@@ -305,6 +309,18 @@ public abstract class AbstractWorkspaceIntegrationTest extends BaseIntegrationTe
                         accountId,
                         event))
                 .containsExactly("step_up_required");
+    }
+
+    /** Gives an instance admin emergency access for one hour. It counts only at {@link #emergencyAddress}. */
+    protected void grantEmergencyAccess(Workspace workspace, long instanceAdmin) {
+        OrganizationJobs.workspace(workspace.getId())
+                .run(() -> emergencyGrants.saveAndFlush(
+                        new EmergencyAccess(workspace, instanceAdmin, "Check access", Instant.now())));
+    }
+
+    /** What stands for the slug in an address that an instance admin enters with emergency access. */
+    protected static String emergencyAddress(Workspace workspace) {
+        return "~" + workspace.getId();
     }
 
     protected Membership ensureAdminMembership(Workspace workspace) {
