@@ -68,9 +68,11 @@ class RunAuthority {
 
         /** Whether the run could store no result about anybody. Such a run does not start. */
         boolean withheldWhole() {
-            return !targets.isEmpty()
-                    && targets.stream()
-                            .allMatch(target -> target.getPerson() != null && withheld.contains(target.getPerson()));
+            return !targets.isEmpty() && targets.stream().allMatch(this::withholds);
+        }
+
+        boolean withholds(ReviewTarget target) {
+            return target.getPerson() != null && withheld.contains(target.getPerson());
         }
 
         ReviewTarget target(String id) {

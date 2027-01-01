@@ -350,8 +350,7 @@ class EvidenceServiceTest {
         assertThat(verified.cited()).isEmpty();
         assertThat(verified.reads().opened())
                 .isEqualTo(operation.equals("open") ? Set.of(new SourceKind("scm.record")) : Set.of());
-        var check = UUID.randomUUID();
-        when(index.receipts(7, check)).thenReturn(List.of(receipt.id()));
+        var check = verified.reads().checkId();
         var current = ((ObjectNode) response.required("result")).deepCopy();
         var version = new ItemVersion("a", null);
         when(tools.current(eq(reader), eq(check), eq(4L), eq(version), eq(operation), eq(RECORD)))
@@ -359,6 +358,8 @@ class EvidenceServiceTest {
         var checks = List.of(new ReadVersions.Check(reader, check, 4, version));
         var admission =
                 evidence.prepareAdmission(checks.getFirst(), verified.reads().receipts());
+        verify(index, never()).receipts(7, check);
+        when(index.receipts(7, check)).thenReturn(List.of(receipt.id()));
         var delivery = evidence.prepare(checks);
         TransactionSynchronizationManager.setActualTransactionActive(true);
         try {

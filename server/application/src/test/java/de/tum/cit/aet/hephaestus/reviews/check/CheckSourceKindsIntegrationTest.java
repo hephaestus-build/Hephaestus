@@ -101,7 +101,7 @@ class CheckSourceKindsIntegrationTest extends BaseIntegrationTest {
                 .isInstanceOf(DataAccessException.class);
         assertThat(kinds(workspaceId, id)).containsExactly(KIND, "work.part");
 
-        // A check of an earlier release can have no recorded kinds: a history then names none.
+        // An unknown dependency must stay unknown in history so that disclosure fails closed.
         new TransactionTemplate(transactions).executeWithoutResult(status -> {
             jdbc.execute("SELECT set_config('session_replication_role', 'replica', true)");
             jdbc.update("UPDATE review_check SET source_kinds = NULL WHERE workspace_id=? AND id=?", workspaceId, id);

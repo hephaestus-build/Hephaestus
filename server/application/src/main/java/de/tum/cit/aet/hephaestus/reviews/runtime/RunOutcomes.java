@@ -103,7 +103,7 @@ class RunOutcomes {
             UUID check = null;
             String reason = null;
             var stored = (ObjectNode) body.deepCopy();
-            if (target.getPerson() != null && locked.withheld().contains(target.getPerson())) {
+            if (locked.withholds(target)) {
                 reason = WITHHELD;
                 stored = withoutCheck(target, reason);
             } else if (kind.equals("check") || kind.equals("checked")) {

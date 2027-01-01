@@ -128,7 +128,9 @@ class ReviewOperations {
                                         read.reads()))
                                 .orElseThrow(() -> new IllegalArgumentException("invalid"));
                 Supplier<JsonNode> close = () -> held(binding, locked -> {
-                    check(locked, body, true);
+                    var current = check(locked, body, true);
+                    if (current.admission() != null && !current.equals(id))
+                        throw new IllegalStateException("The check changed during verification");
                     return outcomes.close(locked, body, proof);
                 });
                 var admission = id.admission();
@@ -250,7 +252,7 @@ class ReviewOperations {
                 locked.active();
                 if (review.getKind() == ReviewKind.ITEM
                         && "check".equals(text(body, "kind"))
-                        && (target.getPerson() == null || !locked.withheld().contains(target.getPerson()))) {
+                        && !locked.withholds(target)) {
                     var admission = new Admission(
                             RuntimeBinding.access(review, "review", review.getId()),
                             target.getItemId(),
