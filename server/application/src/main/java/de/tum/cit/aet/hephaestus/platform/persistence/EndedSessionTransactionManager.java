@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.platform.persistence;
 
 import de.tum.cit.aet.hephaestus.platform.tenancy.InstallationWork;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityManagerFactory;
 import java.io.Serial;
@@ -83,7 +84,8 @@ public class EndedSessionTransactionManager extends JpaTransactionManager {
                     try (var statement = connection.prepareStatement("""
                             SELECT pg_catalog.set_config('row_security', 'on', true),
                                    pg_catalog.set_config('hephaestus.organization_id', ?, true),
-                                   pg_catalog.set_config('hephaestus.installation_worker', ?, true)
+                                   pg_catalog.set_config('hephaestus.installation_worker', ?, true),
+                                   pg_catalog.set_config('hephaestus.owner_workspace', ?, true)
                             """)) {
                         statement.setString(
                                 1,
@@ -91,6 +93,8 @@ public class EndedSessionTransactionManager extends JpaTransactionManager {
                                         .map(value -> Long.toString(value.id()))
                                         .orElse(""));
                         statement.setString(2, organization.isPresent() ? "off" : "on");
+                        statement.setString(3, organization.isEmpty() ? "" :
+                                OrganizationJobs.currentWorkspace().map(Object::toString).orElse(""));
                         statement.execute();
                     }
                 });

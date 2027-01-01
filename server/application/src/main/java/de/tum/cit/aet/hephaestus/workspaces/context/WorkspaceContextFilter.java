@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceActorSelector;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceAdmission;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceSlugHistoryRepository;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import jakarta.servlet.Filter;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -265,6 +266,7 @@ public class WorkspaceContextFilter implements Filter {
 
             WorkspaceContextHolder.setContext(context);
 
+            OrganizationJobs.workspace(context.id()).call(() -> {
             var actor = actorSelector.select(
                     workspace.getId(),
                     membership.actors().stream().map(ActorProfile::actorId).toList());
@@ -273,6 +275,12 @@ public class WorkspaceContextFilter implements Filter {
             log.debug("Set workspace context: workspaceId={}, roles={}", context.id(), context.roles());
 
             chain.doFilter(request, response);
+            return null;
+            });
+        } catch (IOException | ServletException | RuntimeException error) {
+            throw error;
+        } catch (Exception error) {
+            throw new ServletException(error);
         } finally {
             WorkspaceContextHolder.clearContext();
             WorkspaceElevationContext.clear();
