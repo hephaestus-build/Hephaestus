@@ -101,7 +101,8 @@ record FigmaMemberAccess(
     void finish(Receiver receiver, long account, String state, String code) {
         var member = member(receiver, account);
         var revision = Objects.requireNonNull(
-                transactions.execute(status -> rows.consume(member, CanonicalDigest.sha256Hex(state))));
+                transactions.execute(status -> rows.consume(member, CanonicalDigest.sha256Hex(state))))
+                .orElseThrow(() -> new InvalidInputException("Start the Figma access check again."));
         var grant = oauth.exchange(registration(member), redirect(), code);
         save(member, revision, grant);
     }
@@ -126,7 +127,8 @@ record FigmaMemberAccess(
     record Grant(Revision revision, OAuthToken token) {}
 
     private Grant access(Member member) {
-        var saved = Objects.requireNonNull(transactions.execute(status -> rows.grant(member)));
+        var saved = Objects.requireNonNull(transactions.execute(status -> rows.grant(member)))
+                .orElseThrow(() -> new InvalidInputException("Allow access to Figma first."));
         if (clock.instant().plusSeconds(60).isBefore(saved.token().expiresAt())) return saved;
         if (!instance.providerChangesAllowed()) throw new FigmaApi.Failure(FigmaApi.Reason.UNAVAILABLE);
         int claims = Objects.requireNonNull(transactions.execute(status -> rows.claim(member, saved.revision())));

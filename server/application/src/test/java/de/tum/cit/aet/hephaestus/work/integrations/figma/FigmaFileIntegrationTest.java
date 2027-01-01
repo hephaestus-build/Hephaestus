@@ -631,7 +631,7 @@ class FigmaFileIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .bodyValue(Map.of("code", "approved", "state", state))
                 .exchange()
                 .expectStatus()
-                .is4xxClientError();
+                .isBadRequest();
         assertThat(get(files, member).path("content").size()).isZero();
         confirm(grant, member);
         var directory = get(files, member);

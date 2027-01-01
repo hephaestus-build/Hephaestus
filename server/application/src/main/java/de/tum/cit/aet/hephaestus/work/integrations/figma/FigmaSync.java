@@ -130,7 +130,8 @@ class FigmaSync implements FigmaScopes, IntegrationSync<File, List<File>> {
         long connection = source.connectionId();
         if (!rows.selected(workspace, connection, selection, file)) return Saved.STALE;
         var item = imports.supply(source, version, new ItemKind(KIND), file.key(), null);
-        var result = rows.store(workspace, connection, item.itemId(), selection, file);
+        var result = rows.store(workspace, connection, item.itemId(), selection, file)
+                .orElseThrow(() -> new InvalidInputException("This file is already included. Remove the other selection first."));
         if (result == Saved.STORED) {
             var self = new FigmaFileLink(file.key(), Optional.empty(), Optional.empty()).uri(file.editor());
             itemText.stored(item, "metadata", file.version(), List.of(self), Map.of("name", file.name()));
