@@ -91,10 +91,13 @@ const comments: Record<string, unknown>[] = [];
 const edits: string[] = [];
 const unknown = new Set<string>();
 
-function graph(raw: string): unknown {
+function graphOperation(raw: string) {
 	const { query } = asRecord(parseJson(raw), "GitHub GraphQL request");
-	const operation =
-		/^\s*query\s+(?<name>\w+)/mu.exec(asString(query, "query"))?.groups?.name ?? "unnamed";
+	return /^\s*query\s+(?<name>\w+)/mu.exec(asString(query, "query"))?.groups?.name ?? "unnamed";
+}
+
+function graph(raw: string): unknown {
+	const operation = graphOperation(raw);
 	const empty = { nodes: [], totalCount: 0, pageInfo: { hasNextPage: false, endCursor: null } };
 	const project = {
 		id: repository.node_id,
@@ -166,6 +169,8 @@ function graph(raw: string): unknown {
 		case "GetRepositoryPullRequestNumbers":
 		case "GetRepositoryIssueCount":
 		case "GetRepositoryIssues":
+		case "GetIssueDependencies":
+		case "GetSubIssuesForRepository":
 		case "GetRepositoryPullRequestLatestUpdate":
 		case "GetRepositoryPullRequests": {
 			return {
