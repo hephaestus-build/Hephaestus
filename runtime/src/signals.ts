@@ -64,7 +64,7 @@ export async function wait(
 	}
 	await record(new Date(until).toISOString());
 	// Java owns the deadline. Engine timeouts renew the listener after an outage.
-	for (let attempt = 0; ; attempt++) {
+	for (let attempt = 0; ; attempt += 1) {
 		try {
 			const wake = await host.step.waitForEvent(`wait-${type}-${attempt}`, {
 				type,
