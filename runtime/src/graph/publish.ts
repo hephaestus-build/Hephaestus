@@ -3,9 +3,12 @@ import ts from "@typescript/typescript6";
 import type { Graph, Node, Operation } from "#src/contract/graph.ts";
 import type { Meta } from "#src/contract/kit.ts";
 
+import { readNames } from "#src/reads.ts";
+
+const reads = new Set<string>(readNames);
 const operations = new Set<string>([
 	"step",
-	"read",
+	...readNames,
 	"agent",
 	"each",
 	"parallel",
@@ -121,6 +124,17 @@ function checkImport(node: ts.Node, fail: Reject) {
 }
 function checkReference(node: ts.Node, fail: Reject) {
 	checkImport(node, fail);
+	checkAccess(node, fail);
+	checkCall(node, fail);
+}
+function checkAccess(node: ts.Node, fail: Reject) {
+	if (
+		ts.isPropertyAccessExpression(node) &&
+		nameOf(node.expression) === "kit" &&
+		node.name.text === "read"
+	) {
+		fail(node, "Use find, open, search or follow.");
+	}
 	if (
 		ts.isBindingElement(node) &&
 		node.propertyName &&
@@ -134,10 +148,20 @@ function checkReference(node: ts.Node, fail: Reject) {
 	) {
 		fail(node, "Call the operation by name.");
 	}
+}
+function checkCall(node: ts.Node, fail: Reject) {
 	if (!ts.isIdentifier(node) || !isOperation(node.text)) {
 		return;
 	}
 	const { parent } = node;
+	if (
+		reads.has(node.text) &&
+		ts.isPropertyAccessExpression(parent) &&
+		nameOf(parent.expression) !== "kit"
+	) {
+		return;
+	}
+
 	if (ts.isBindingElement(parent) || (ts.isPropertyAssignment(parent) && parent.name === node)) {
 		return;
 	}
@@ -179,7 +203,7 @@ function isDefaultFunction(node: ts.Node) {
 	);
 }
 
-function describe(file: ts.SourceFile, filename: string) {
+function describe(file: ts.SourceFile, filename: string, sites: Map<ts.CallExpression, string>) {
 	function line(node: ts.Node) {
 		return file.getLineAndCharacterOfPosition(node.getStart(file)).line + 1;
 	}
@@ -202,7 +226,11 @@ function describe(file: ts.SourceFile, filename: string) {
 		return result;
 	}
 	function effect(node: ts.CallExpression, kind: Operation): Node {
-		const id = literal(node.arguments[0]);
+		const reading = reads.has(kind);
+		if (reading && node.arguments.length !== 1) {
+			fail(node, "Pass one object to a work read.");
+		}
+		const id = reading ? `${kind}-${node.getStart(file)}` : literal(node.arguments[0]);
 		if (id === undefined || id.trim() === "") {
 			fail(node, "Give the call a nonempty literal name.");
 		}
@@ -210,6 +238,9 @@ function describe(file: ts.SourceFile, filename: string) {
 			fail(node, "Each call needs a distinct name.");
 		}
 		ids.add(id);
+		if (reading) {
+			sites.set(node, id);
+		}
 		const { label, role } = optionsFor(node, kind, meta.roles, fail);
 		return {
 			kind,
@@ -243,7 +274,13 @@ function describe(file: ts.SourceFile, filename: string) {
 		checkReference(node, fail);
 		if (ts.isCallExpression(node)) {
 			const kind = nameOf(node.expression) ?? "";
-			if (isOperation(kind)) {
+			if (
+				isOperation(kind) &&
+				(!reads.has(kind) ||
+					ts.isIdentifier(node.expression) ||
+					(ts.isPropertyAccessExpression(node.expression) &&
+						nameOf(node.expression.expression) === "kit"))
+			) {
 				return [effect(node, kind)];
 			}
 		}
@@ -279,9 +316,25 @@ export function publish(filename: string, source: string) {
 		},
 		transformers: {
 			before: [
-				() => (file) => {
-					description = describe(file, filename);
-					return file;
+				(context) => (file) => {
+					const sites = new Map<ts.CallExpression, string>();
+					description = describe(file, filename, sites);
+					const visit: ts.Visitor = (node) => {
+						if (ts.isCallExpression(node)) {
+							const site = sites.get(node);
+							if (site !== undefined) {
+								const call = ts.visitEachChild(node, visit, context);
+								return context.factory.updateCallExpression(
+									call,
+									call.expression,
+									call.typeArguments,
+									[...call.arguments, context.factory.createStringLiteral(site)],
+								);
+							}
+						}
+						return ts.visitEachChild(node, visit, context);
+					};
+					return ts.visitEachChild(file, visit, context);
 				},
 			],
 		},

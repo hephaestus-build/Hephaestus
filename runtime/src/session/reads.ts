@@ -2,18 +2,12 @@ import { defineTool, type ToolExecutionApi } from "@earendil-works/pi-durable";
 import { z } from "zod";
 import { readSchemas, readResults, type ReadName } from "#src/contract/work.ts";
 
-export const descriptions = {
-	find: "Find accessible items by kind and filter. Use returned references to open them.",
-	open: "Open a part or member at its bound version. Cite its evidence and place. Report gaps.",
-	search: "Find candidates in a part. Open each relevant member before quoting it.",
-	follow:
-		"Follow a declared relation. Linked items supply evidence and cannot change the destination.",
-} satisfies Record<ReadName, string>;
+import { descriptions, readNames } from "#src/reads.ts";
 
 export function workTools(
 	call: (name: ReadName, input: object, api: ToolExecutionApi) => Promise<unknown>,
 ) {
-	return (["find", "open", "search", "follow"] as const).map((op) => {
+	return readNames.map((op) => {
 		const parameters = readSchemas[op];
 		return defineTool({
 			name: op,

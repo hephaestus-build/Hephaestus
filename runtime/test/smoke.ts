@@ -55,15 +55,15 @@ const earlierQuestions: unknown[] = [];
 let remembered = false;
 const waiting = fault === "wait" || fault === "timeout" || fault === "expired";
 const nested = fault?.startsWith("child") ?? false;
-const childSource = `export default async ({agent,answer,read})=>{
- const page=await read("read",{op:"source",scope:"record"})
+const childSource = `export default async ({agent,answer,open})=>{
+ const page=await open({item:"work",part:"record"},"read")
  return agent("judge","Check.",{schema:answer,role:"independent",label:"Judge",evidence:[page]})
 }`;
 const dependency = { id: "child", workflow: "sub", digest: digest(childSource) };
 function workflow() {
 	if (parts) {
-		return `export default async ({targets,each,read,agent,answer})=>each("targets",targets,async target=>{
- const page=await read("read",{op:"source",scope:"record"})
+		return `export default async ({targets,each,open,agent,answer})=>each("targets",targets,async target=>{
+ const page=await open({item:"work",part:"record"},"read")
  const parts=Array.from({length:${requested}},(_,n)=>({id:String(n)}))
  const results=await each("parts",parts,part=>agent("judge","Check "+part.id,{schema:answer,role:"judge",label:"Judge",target,evidence:[page]}))
  if(!results.every(result=>result.ok))throw new Error("Missing part")
@@ -97,14 +97,14 @@ function workflow() {
  const result=await waitFor("reply",{thread:"thread",author:"author",withinMs:${fault === "timeout" ? 200 : 42 * 86_400_000}})
  return {kind:"unchecked",reason:result.kind==="reply"?"INELIGIBLE":"WAIT_EXPIRED"}
 })`
-		: `export default async ({targets,each,read,agent,answer})=>each("targets",targets,async target=>{
+		: `export default async ({targets,each,open,agent,answer})=>each("targets",targets,async target=>{
  if(target.id==="b")throw new Error("branch")
  let round=0
- const page=await read("read",{op:"source",scope:"record"})
+ const page=await open({item:"work",part:"record"},"read")
  ${
 		fault === undefined
-			? `await read("repeat",{scope:"record",op:"source"})
- await read("next",{op:"source",scope:"record",cursor:"other"})`
+			? `await open({part:"record",item:"work"},"repeat")
+ await open({item:"work",part:"record",cursor:"other"},"next")`
 			: ""
  }
  return agent("judge","Check.",{schema:answer,role:"judge",label:"Judge",target,evidence:[page],
@@ -220,7 +220,7 @@ function earlierStep() {
 		output: "EARLIER-ANSWER",
 		round: 1,
 		target: "old-a",
-		tools: [{ op: "source", scope: "record" }],
+		tools: [{ op: "open", item: "work", part: "record" }],
 		turns: [],
 	});
 	return { state: "available", value: { text } };
@@ -327,6 +327,20 @@ function repeated(receipt: string, raw: string, reserved?: object) {
 function page(query: unknown) {
 	const text = JSON.stringify(query).includes('"cursor"') ? long : "One.";
 	return {
+		result: {
+			state: "opened",
+			item: "work",
+			part: "record",
+			kind: "change",
+			common: "change",
+			instructions: "",
+			filterHelp: "",
+			parts: {},
+			relations: {},
+			version: "revision",
+			evidence: "receipt",
+			content: [],
+		},
 		receipt: {
 			id: "receipt",
 			pin,
@@ -396,7 +410,9 @@ async function refused(op: string, res: ServerResponse) {
 	return true;
 }
 const watches = new Map<string, string>();
-async function timeout(step: string) {
+let pendingTimeout: Promise<void> | undefined;
+async function timeout(step: string, until: string) {
+	await delay(Math.max(1, Date.parse(until) - Date.now()));
 	const body = {
 		cause: { id: step, source: "moment", at: new Date().toISOString() },
 		to: { kind: "run", id: run },
@@ -408,6 +424,28 @@ async function timeout(step: string) {
 		body: JSON.stringify({ op: "event", workspace: "17", key: step, body }),
 	});
 	assert.deepEqual(await response.json(), { ok: true, value: { position: 0 } });
+}
+function register(body: object) {
+	assert.ok(
+		"step" in body &&
+			typeof body.step === "string" &&
+			"selector" in body &&
+			typeof body.selector === "string" &&
+			"until" in body &&
+			typeof body.until === "string" &&
+			"cause" in body,
+	);
+	const { step } = body;
+	watches.set(step, body.selector);
+	if (fault === "timeout") {
+		pendingTimeout = timeout(step, body.until);
+	}
+}
+function writeKey(op: string, body: object) {
+	const slot = op === "close" && "target" in body ? String(body.target) : op;
+	const receipt =
+		"attempt" in body && "call" in body ? JSON.stringify([slot, body.call, body.attempt]) : slot;
+	return { slot, receipt };
 }
 async function mock(req: IncomingMessage, res: ServerResponse) {
 	let raw = "";
@@ -425,13 +463,11 @@ async function mock(req: IncomingMessage, res: ServerResponse) {
 	assert.equal(req.headers["x-runtime-owner"], headers["x-runtime-owner"]);
 	assert.equal(workspace, "17");
 	assert.equal(req.url, `/internal/runtime/${op}`);
-	const slot = op === "close" && "target" in body ? String(body.target) : op;
+	const { slot, receipt } = writeKey(op, body);
 	if (refuseClose(slot, body, res)) {
 		return;
 	}
 	const paid = ["reserve", "dispatch", "settle"].includes(op) || slot === "a";
-	const receipt =
-		"attempt" in body && "call" in body ? JSON.stringify([slot, body.call, body.attempt]) : slot;
 	const prior = writes.get(receipt);
 	if (paid) {
 		if (await refused(op, res)) {
@@ -442,25 +478,13 @@ async function mock(req: IncomingMessage, res: ServerResponse) {
 	const ok = (value: unknown) => res.end(JSON.stringify({ ok: true, value }));
 	switch (op) {
 		case "watch": {
-			assert.ok(
-				"step" in body &&
-					typeof body.step === "string" &&
-					"selector" in body &&
-					typeof body.selector === "string" &&
-					"until" in body &&
-					typeof body.until === "string" &&
-					"cause" in body,
-			);
-			const { step } = body;
-			watches.set(step, body.selector);
-			if (fault === "timeout")
-				setTimeout(() => void timeout(step), Math.max(1, Date.parse(body.until) - Date.now()));
+			register(body);
 			return ok({ registered: true });
 		}
 		case "reach": {
 			assert.ok("selector" in body);
 			return ok({
-				steps: Array.from(watches)
+				steps: [...watches]
 					.filter(([, selector]) => selector === body.selector || body.selector === "revision")
 					.map(([step]) => step),
 			});
@@ -472,10 +496,11 @@ async function mock(req: IncomingMessage, res: ServerResponse) {
 			}
 			return ok({ state: "available", value: packageFor(body) });
 		}
-		case "read": {
-			assert.ok("query" in body);
-			queries.push(body.query);
-			return ok(page(body.query));
+		case "open": {
+			assert.ok("input" in body);
+			const query = { op, ...z.record(z.string(), z.unknown()).parse(body.input) };
+			queries.push(query);
+			return ok(page(query));
 		}
 		case "detail": {
 			await (fault === "wait" ? waitingSeen.promise : undefined);
@@ -872,6 +897,7 @@ async function exercise() {
 		throw failures[0];
 	}
 	await stopping;
+	await pendingTimeout;
 	console.log(received, calls);
 	assert.ok(received.includes("end"));
 	if (fault === "timeout") {
@@ -955,7 +981,7 @@ function assertCalls() {
 const cut = fault === "stop" && Number(env.WORKERD_CLUSTER_STOP_TIMEOUT_MS ?? 8000) < 12_000;
 function assertFinishedSteps() {
 	inspectDetails();
-	for (const operation of ["read", "agent"]) {
+	for (const operation of ["open", "agent"]) {
 		const entry = records.find(
 			(r) => r.includes(`"operation":"${operation}"`) && r.includes('"state":"finished"'),
 		);
@@ -970,8 +996,8 @@ function assertFinishedSteps() {
 		assert.ok(!entry.includes("One."));
 	}
 	assert.deepEqual(queries, [
-		{ op: "source", scope: "record" },
-		{ op: "source", scope: "record", cursor: "other" },
+		{ op: "open", item: "work", part: "record" },
+		{ op: "open", item: "work", part: "record", cursor: "other" },
 	]);
 }
 function assertModelCalls() {

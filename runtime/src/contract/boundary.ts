@@ -8,7 +8,6 @@ import type {
 	Closure,
 	Detail,
 	Pin,
-	Query,
 	Question,
 	Read,
 	Reason,
@@ -149,7 +148,7 @@ export type Executable = Ref & {
 };
 type WorkCalls = {
 	[K in ReadName]: Pair<
-		{ owner: Owner; input: ReadInput<K>; cause: Cause; pin?: Pin },
+		{ owner: Owner; input: ReadInput<ReadName>; cause: Cause; pin?: Pin },
 		ReadResult<K> | (Read & { result: ReadResult<K> })
 	>;
 };
@@ -159,7 +158,6 @@ export interface Java extends WorkCalls {
 		{ registered: boolean }
 	>;
 	reach: Pair<{ owner: Run; id: string; at: string; selector: string }, { steps: string[] }>;
-	read: Pair<{ owner: Owner; pin: Pin; query: Query; audience: string }, Read>;
 	context: Pair<
 		{
 			owner: Owner;
