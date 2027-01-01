@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemEventName;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -47,7 +48,7 @@ class ObservedChangeTest {
         var name = new ItemEventName("github.pull_request.opened");
         when(reader.currentVersion(ref)).thenReturn(Optional.of(revision));
         when(reader.retain(ref, revision, FoundBy.WEBHOOK)).thenReturn("{}");
-        for (String seen : java.util.List.of("c".repeat(40), head))
+        for (String seen : List.of("c".repeat(40), head))
             index.recordObservation(
                     new Receiver(1, 2),
                     new ItemEventInput(
