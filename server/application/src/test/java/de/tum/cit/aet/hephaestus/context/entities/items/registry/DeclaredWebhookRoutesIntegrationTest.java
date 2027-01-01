@@ -68,7 +68,8 @@ class DeclaredWebhookRoutesIntegrationTest extends BaseIntegrationTest {
                         "/webhooks/gitlab/connections/**",
                         "/webhooks/slack/{app}",
                         SLACK_BUTTONS,
-                        "/webhooks/outline/**");
+                        "/webhooks/outline/**",
+                        "/webhooks/figma/**");
         assertThat(verifiers)
                 .allSatisfy(verifier -> assertThat(matcher)
                         .as("SecurityConfig lets a delivery of %s through", verifier.kind())
@@ -78,14 +79,15 @@ class DeclaredWebhookRoutesIntegrationTest extends BaseIntegrationTest {
                 "/webhooks/gitlab/connections/1/key/route",
                 "/webhooks/slack/{app}",
                 SLACK_BUTTONS,
-                "/webhooks/outline/key/route")) {
+                "/webhooks/outline/key/route",
+                "/webhooks/figma/key/registration")) {
             assertThat(ingress.matches(new MockHttpServletRequest("POST", address)))
                     .as(address)
                     .isTrue();
         }
         for (String address : List.of(
                 "/webhooks",
-                "/webhooks/figma",
+                "/webhooks/quillroom",
                 "/webhooks/gitlab",
                 "/webhooks/gitlab/other",
                 "/webhooks/github/other",
@@ -100,7 +102,7 @@ class DeclaredWebhookRoutesIntegrationTest extends BaseIntegrationTest {
     /** The mapping also serves this address. A post without a session already ends at the check for a forged request. */
     @Test
     void shouldAnswerNothingWithoutASignInAtAnAddressThatNoToolDeclares() {
-        String address = ApiWebTestClient.root(context, "/webhooks/figma");
+        String address = ApiWebTestClient.root(context, "/webhooks/quillroom");
 
         webTestClient
                 .get()

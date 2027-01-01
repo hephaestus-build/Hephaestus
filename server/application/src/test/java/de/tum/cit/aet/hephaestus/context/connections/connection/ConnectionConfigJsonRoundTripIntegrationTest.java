@@ -73,6 +73,8 @@ class ConnectionConfigJsonRoundTripIntegrationTest extends BaseIntegrationTest {
         scanner.addIncludeFilter(new AssignableTypeFilter(ConnectionConfig.class));
         scanner.addExcludeFilter(new AssignableTypeFilter(TestTool.Settings.class));
         scanner.addExcludeFilter(new AssignableTypeFilter(QuillroomConnection.Settings.class));
+        scanner.addExcludeFilter((type, types) ->
+                type.getClassMetadata().getClassName().startsWith(ConnectionConfigTypeTest.class.getName() + "$"));
         var written = scanner.findCandidateComponents("de.tum.cit.aet.hephaestus").stream()
                 .map(BeanDefinition::getBeanClassName)
                 .toList();

@@ -64,7 +64,8 @@ class OutlineSourcesIntegrationTest extends BaseIntegrationTest {
                 ConnectionState.ACTIVE);
         long id = connection.getId();
         var source = sources.recorded(mine.getId(), id).orElseThrow();
-        assertThat(source).isEqualTo(new Server(source.connection(), true, url, url, null, null));
+        assertThat(source.serverId()).isNotNull();
+        assertThat(source).isEqualTo(new Server(source.connection(), true, url, url, null, source.serverId()));
         assertThat(source.toString()).doesNotContain("synthetic-credential");
         assertThat(sources.active(mine.getId())).contains(source);
         assertThat(sources.recorded(mine.getId(), id).filter(Server::active)).contains(source);
@@ -75,7 +76,7 @@ class OutlineSourcesIntegrationTest extends BaseIntegrationTest {
         assertThat(sources.active(mine.getId())).isEmpty();
         assertThat(sources.recorded(mine.getId(), id).filter(Server::active)).isEmpty();
         assertThat(sources.recorded(mine.getId(), id))
-                .contains(new Server(source.connection(), false, url, url, null, null));
+                .contains(new Server(source.connection(), false, url, url, null, source.serverId()));
     }
 
     @Test

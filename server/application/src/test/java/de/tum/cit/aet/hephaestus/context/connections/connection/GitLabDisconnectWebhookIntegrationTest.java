@@ -29,6 +29,7 @@ import de.tum.cit.aet.hephaestus.context.integrations.gitlab.sync.webhooks.ingre
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.sync.webhooks.ingress.GitLabWebhookClient.WebhookInfo;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.RestoredDisconnects;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
@@ -204,8 +205,9 @@ class GitLabDisconnectWebhookIntegrationTest extends BaseIntegrationTest {
         assertThat(gitlab.get(group)).containsKey(31L);
 
         fakeGitLab();
-        removals.on(new ConnectionCredentialsReplacedEvent(
-                connection.getId(), connection.getWorkspaceId(), IntegrationKind.GITLAB, null, null));
+        OrganizationJobs.workspace(connection.getWorkspaceId())
+                .run(() -> removals.on(new ConnectionCredentialsReplacedEvent(
+                        connection.getId(), connection.getWorkspaceId(), IntegrationKind.GITLAB, null, null)));
 
         await().atMost(PATIENCE)
                 .untilAsserted(() -> assertThat(operationStates(connection)).isEmpty());
@@ -227,8 +229,9 @@ class GitLabDisconnectWebhookIntegrationTest extends BaseIntegrationTest {
                 .untilAsserted(() -> assertThat(operationStates(connection)).containsExactly("NEEDS_AUTHORIZATION"));
         long attempts = attempts(connection);
 
-        removals.on(new ConnectionCredentialsReplacedEvent(
-                connection.getId(), connection.getWorkspaceId(), IntegrationKind.GITLAB, null, null));
+        OrganizationJobs.workspace(connection.getWorkspaceId())
+                .run(() -> removals.on(new ConnectionCredentialsReplacedEvent(
+                        connection.getId(), connection.getWorkspaceId(), IntegrationKind.GITLAB, null, null)));
 
         await().atMost(PATIENCE).untilAsserted(() -> {
             assertThat(attempts(connection)).isGreaterThan(attempts);

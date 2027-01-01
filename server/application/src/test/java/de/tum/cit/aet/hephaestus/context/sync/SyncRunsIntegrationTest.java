@@ -498,7 +498,10 @@ class SyncRunsIntegrationTest extends AbstractWorkspaceIntegrationTest {
             for (var tick : ticks) tick.get(30, TimeUnit.SECONDS);
         }
 
-        assertThat(servers).flatExtracting(server -> server.reads).containsExactly(FULL);
+        // A canceled job ends before it reads.
+        assertThat(servers)
+                .flatExtracting(server -> server.reads)
+                .isEqualTo(expected == SyncJobStatus.CANCELLED ? List.of() : List.of(FULL));
         assertThat(onlyJob().getId()).isEqualTo(id);
         assertThat(onlyJob().getLost()).isEqualTo(lost);
         assertThat(onlyJob().getStatus()).isEqualTo(expected);
@@ -624,8 +627,8 @@ class SyncRunsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(server[0].oldestWaitingSeconds(IntegrationKind.OUTLINE)).isZero();
 
         fixtureSql.asCaller(workspaceLifecycle).resumeWorkspace(workspace.getWorkspaceSlug());
-        server[0].runs.tick();
         assertThat(server[0].oldestWaitingSeconds(IntegrationKind.OUTLINE)).isGreaterThanOrEqualTo(3600);
+        server[0].runs.tick();
         assertThat(server[0].reads).hasSize(2);
         assertThat(onlyJob().getStatus()).isEqualTo(SyncJobStatus.SUCCEEDED);
     }
