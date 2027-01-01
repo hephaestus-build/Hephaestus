@@ -53,7 +53,8 @@ class SlackEventMessageHandlerTest extends BaseUnitTest {
         dmHandler = new SlackConversationDmMessageHandler(
                 conversationService,
                 mock(StoredEvents.class),
-                JsonMapper.builder().build());
+                JsonMapper.builder().build(),
+                mock(SlackQuestions.class));
         appHomeHandler = new SlackAppHomeOpenedEventHandler(appHomeService);
         joinHandler = new SlackMemberJoinedChannelEventHandler(joinNoticeHandler);
     }

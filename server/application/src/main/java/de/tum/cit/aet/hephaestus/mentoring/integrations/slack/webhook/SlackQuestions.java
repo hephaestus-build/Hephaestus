@@ -20,11 +20,26 @@ import tools.jackson.databind.JsonNode;
 @ConditionalOnServerRole
 @ConditionalOnProperty(name = "hephaestus.integration.slack.enabled", havingValue = "true")
 @RequiredArgsConstructor
-class SlackQuestions {
+public class SlackQuestions {
     private final Integration<Void, Void, SlackMessageEvents.Delivery, SlackAccess.Scope> integration;
     private final IntegrationEvents.Routing routing;
     private final TransactionTemplate transactions;
     private final SlackAccess access;
+
+    public void direct(Event delivery, String team, JsonNode event, EventSteps steps) {
+        Long workspace = delivery.workspaceId();
+        Long connection = delivery.connectionId();
+        if (workspace == null || connection == null) return;
+        var principal = routing.client(new Receiver(workspace, connection)).principal();
+        if (!principal.team().equals(team)) return;
+        IntegrationEvents.deliver(
+                integration,
+                new SlackMessageEvents.Direct(event, principal.account()),
+                delivery,
+                steps,
+                transactions,
+                routing);
+    }
 
     /** A replay can reach this point after a newer edit, a deletion or a change of consent. */
     void channel(Event delivery, JsonNode envelope, EventSteps steps) {

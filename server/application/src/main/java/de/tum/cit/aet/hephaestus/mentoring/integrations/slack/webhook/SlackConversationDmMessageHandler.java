@@ -13,6 +13,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 /**
  * Routes the developer's DMs with the app from the unified Slack provider inbox: new messages (top level or in a
@@ -26,12 +27,17 @@ public class SlackConversationDmMessageHandler extends MentorEventHandling<JsonN
     private final SlackConversationService conversationService;
     private final StoredEvents events;
     private final ObjectMapper mapper;
+    private final SlackQuestions questions;
 
     public SlackConversationDmMessageHandler(
-            SlackConversationService conversationService, StoredEvents events, ObjectMapper mapper) {
+            SlackConversationService conversationService,
+            StoredEvents events,
+            ObjectMapper mapper,
+            SlackQuestions questions) {
         this.conversationService = conversationService;
         this.events = events;
         this.mapper = mapper;
+        this.questions = questions;
     }
 
     @Override
@@ -72,7 +78,7 @@ public class SlackConversationDmMessageHandler extends MentorEventHandling<JsonN
                 String messageTs = event.path("ts").asString("");
                 // A message that waited can have edits behind it. The answer is to what the developer last wrote.
                 JsonNode latest = newestEdit(later).orElse(event);
-                conversationService.handleDm(
+                if (!conversationService.handleDm(
                         receiver,
                         teamId,
                         channelId,
@@ -82,7 +88,14 @@ public class SlackConversationDmMessageHandler extends MentorEventHandling<JsonN
                                 messageTs,
                                 event.path("thread_ts").asString(messageTs),
                                 SlackMessageEvents.hasFile(latest)),
-                        attempt);
+                        attempt)) return;
+                if (latest != event) {
+                    if (!(event instanceof ObjectNode original)) return;
+                    var updated = original.deepCopy();
+                    updated.put("text", latest.path("text").asString(""));
+                    updated.put("has_files", SlackMessageEvents.hasFile(latest));
+                    questions.direct(delivery, teamId, updated, attempt);
+                } else questions.direct(delivery, teamId, event, attempt);
             }
             case "message_changed" -> {
                 JsonNode message = event.path("message");
@@ -106,6 +119,7 @@ public class SlackConversationDmMessageHandler extends MentorEventHandling<JsonN
                                 message.path("ts").asString(""),
                                 message.path("edited").path("ts").asString("")),
                         attempt);
+                questions.direct(delivery, teamId, event, attempt);
             }
             case "message_deleted" -> {
                 JsonNode previous = event.path("previous_message");
@@ -120,6 +134,7 @@ public class SlackConversationDmMessageHandler extends MentorEventHandling<JsonN
                 }
                 conversationService.handleDelete(
                         receiver, teamId, channelId, previous.path("user").asString(""), deletedTs, attempt);
+                questions.direct(delivery, teamId, event, attempt);
             }
             default -> {
                 // bot_message, channel notices: nothing Hephaestus answers or keeps.

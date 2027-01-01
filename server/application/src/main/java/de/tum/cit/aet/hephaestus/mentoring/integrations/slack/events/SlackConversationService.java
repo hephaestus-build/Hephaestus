@@ -1,11 +1,9 @@
 package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.events;
 
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.mentoring.conversation.turn.ConversationAdmission;
 import de.tum.cit.aet.hephaestus.mentoring.conversation.turn.ConversationRefusal;
-import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.conversation.SlackConversation;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.conversation.SlackConversationIdentityResolver;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.conversation.SlackNotice;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.conversation.SlackNoticeActions;
@@ -23,7 +21,6 @@ import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 
@@ -35,13 +32,6 @@ import org.springframework.stereotype.Service;
 @ConditionalOnServerRole
 @ConditionalOnProperty(name = "hephaestus.integration.slack.enabled", havingValue = "true")
 public class SlackConversationService {
-    private @Nullable SlackConversation personal;
-
-    @Autowired(required = false)
-    void personal(SlackConversation runtime) {
-        this.personal = runtime;
-    }
-
     private static final Logger log = LoggerFactory.getLogger(SlackConversationService.class);
     private static final String SUBMISSION_RECEIPT = "slack.conversation.submit";
     private static final String MEMBERSHIP_REPLY_RECEIPT = "slack.conversation.membership-reply";
@@ -102,7 +92,7 @@ public class SlackConversationService {
     public record EditedMessage(String text, String ts, String editedTs) {}
 
     /** A message the developer wrote in the DM. */
-    public void handleDm(
+    public boolean handleDm(
             Receiver receiver,
             String teamId,
             String channelId,
@@ -113,28 +103,33 @@ public class SlackConversationService {
         String messageTs = message.ts();
         String threadTs = message.threadTs();
         if ((text.isBlank() && !message.withFile()) || slackUserId.isBlank() || attempt.completed(SUBMISSION_RECEIPT)) {
-            return;
+            return false;
         }
         Optional<Source> connected = writes.source(receiver, teamId);
         if (connected.isEmpty()) {
             log.warn("Slack DM for unknown/inactive team {} — no workspace connection", teamId);
-            return;
+            return false;
         }
         Source source = connected.get();
         long workspaceId = source.workspaceId();
-        if (isForEarlierConnection(source, messageTs)) return;
+        if (isForEarlierConnection(source, messageTs)) return false;
         String replyTs = threadTs.equals(messageTs) ? null : threadTs;
+        Optional<Long> account = identityResolver.resolveActiveAccountId(workspaceId, teamId, slackUserId);
+        if (account.isEmpty()) {
+            reply(source, teamId, slackUserId, channelId, replyTs, messageTs, NOT_LINKED, true, null, attempt);
+            return false;
+        }
         // A person who asks for human help gets this one reply also when the message waited for long.
         Optional<String> support = inputGuard.supportReply(text);
         if (support.isPresent()) {
             var notice = new SlackNotice(channelId, replyTs, messageTs, support.get(), false);
             replyOnce(source, teamId, slackUserId, messageTs, notice, attempt);
-            return;
+            return false;
         }
         // The question is not stored either: a person who got no answer for this long asks again.
         if (attempt.isTooLateToRespond()) {
             log.info("Slack DM not answered: workspace={} reason=too_late", workspaceId);
-            return;
+            return false;
         }
         SlackConversationInputGuard.Verdict verdict = inputGuard.decide(text);
         if (!verdict.allowsConversationTurn()) {
@@ -152,13 +147,12 @@ public class SlackConversationService {
                         attempt);
             }
             log.info("Slack DM diverted by input guard: workspace={} action={}", workspaceId, verdict.action());
-            return;
+            return false;
         }
         if (!checkMembership(source, teamId, channelId, slackUserId, attempt)) {
-            return;
+            return false;
         }
-        var recipient = personal;
-        if (recipient == null || !conversationReadinessQuery.isReady(workspaceId)) {
+        if (!conversationReadinessQuery.isReady(workspaceId)) {
             reply(
                     source,
                     teamId,
@@ -170,12 +164,7 @@ public class SlackConversationService {
                     false,
                     null,
                     attempt);
-            return;
-        }
-        Optional<Long> account = identityResolver.resolveActiveAccountId(workspaceId, teamId, slackUserId);
-        if (account.isEmpty()) {
-            reply(source, teamId, slackUserId, channelId, replyTs, messageTs, NOT_LINKED, true, null, attempt);
-            return;
+            return false;
         }
         long accountId = account.get();
         Optional<ConversationRefusal> refusal = conversationAdmission.refusal(workspaceId, accountId);
@@ -191,36 +180,23 @@ public class SlackConversationService {
                     false,
                     accountId,
                     attempt);
-            return;
+            return false;
         }
         if (text.isBlank()) {
             reply(source, teamId, slackUserId, channelId, replyTs, messageTs, FILE_ONLY, false, accountId, attempt);
-            return;
+            return false;
         }
-        var said = new SlackConversation.Message(teamId, channelId, messageTs);
-        boolean taken = recipient.submit(workspaceId, accountId, said, replyTs, text, message.withFile());
-        if (!taken) log.info("Slack DM not answered: workspace={} reason=refused_for_good", workspaceId);
-        try {
-            if (taken && message.withFile())
-                reply(
-                        source,
+        return writes.write(source, () -> {
+            if (message.withFile() && attempt.claim("slack.conversation.file")) {
+                notices.reply(
+                        workspaceId,
                         teamId,
                         slackUserId,
-                        channelId,
-                        replyTs,
-                        messageTs,
-                        FILE_NOT_READ,
-                        false,
                         accountId,
-                        attempt);
-            else writes.write(source, () -> attempt.claim(SUBMISSION_RECEIPT));
-        } catch (ConnectionEndedException ended) {
-            // The erasure of a disconnect tells Hephaestuss that it knows. This message can be the first of its
-            // person, and its personal session can start after that. A new token erases nothing.
-            if (writes.storedWorkspace(receiver, teamId).isEmpty())
-                recipient.revise(workspaceId, said, slackUserId, null, null);
-            throw ended;
-        }
+                        new SlackNotice(channelId, replyTs, messageTs, FILE_NOT_READ, false));
+            }
+            return true;
+        });
     }
 
     /**
@@ -235,16 +211,6 @@ public class SlackConversationService {
             EditedMessage edited,
             EventSteps attempt) {
         pointToHelp(receiver, teamId, channelId, slackUserId, edited, attempt);
-        // The help comes first: it must not wait for a runtime that does not answer.
-        var recipient = personal;
-        if (recipient != null && !slackUserId.isBlank() && !edited.editedTs().isBlank())
-            writes.storedWorkspace(receiver, teamId)
-                    .ifPresent(ws -> recipient.revise(
-                            ws,
-                            new SlackConversation.Message(teamId, channelId, edited.ts()),
-                            slackUserId,
-                            edited.editedTs(),
-                            edited.text()));
     }
 
     private void pointToHelp(
@@ -312,17 +278,8 @@ public class SlackConversationService {
             String deletedTs,
             EventSteps attempt) {
         if (channelId.isBlank() || deletedTs.isBlank()) return;
-        var recipient = personal;
-        writes.storedWorkspace(receiver, teamId).ifPresent(workspaceId -> {
-            writes.endWaiting(workspaceId, channelId, deletedTs, attempt);
-            if (recipient != null)
-                recipient.revise(
-                        workspaceId,
-                        new SlackConversation.Message(teamId, channelId, deletedTs),
-                        slackUserId,
-                        null,
-                        null);
-        });
+        writes.storedWorkspace(receiver, teamId)
+                .ifPresent(workspaceId -> writes.endWaiting(workspaceId, channelId, deletedTs, attempt));
     }
 
     private boolean checkMembership(
