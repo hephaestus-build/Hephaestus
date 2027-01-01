@@ -61,6 +61,7 @@ import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnBackgroundWork;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.reviews.events.BotCommandReceivedEvent;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.ErasureFixtures;
@@ -166,7 +167,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldSayHowToWriteTheRestorePointWhenItIsRefused(CapturedOutput output) throws Exception {
         Path manifest = manifest("""
-                {"version":6,"restorePoint":1767225600,"noLaterFacts":true,"facts":[]}
+                {"version":1,"restorePoint":1767225600,"noLaterFacts":true,"facts":[]}
                 """);
         var processing = new AtomicBoolean();
         try (var context = context(manifest, processing)) {
@@ -181,7 +182,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
     @ValueSource(strings = {"true", ""})
     void shouldRefuseToRecoverBesideBackgroundWork(String backgroundWork, CapturedOutput output) throws Exception {
         Path manifest = manifest("""
-                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":true,"facts":[]}
+                {"version":1,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":true,"facts":[]}
                 """);
         var processing = new AtomicBoolean();
         try (var context = context(manifest, processing, service, backgroundWork)) {
@@ -204,7 +205,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldStartProcessingWhenTheOperatorDeclaresNoLaterFacts() throws Exception {
         Path manifest = manifest(
-                "{\"version\":6,\"restorePoint\":\"2026-01-01T00:00:00Z\",\"noLaterFacts\":true,\"facts\":[]}");
+                "{\"version\":1,\"restorePoint\":\"2026-01-01T00:00:00Z\",\"noLaterFacts\":true,\"facts\":[]}");
         var processing = new AtomicBoolean();
         try (var context = context(manifest, processing)) {
             context.refresh();
@@ -304,7 +305,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         clearRestore();
 
         assertBlocked(manifest("""
-                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[]}
+                {"version":1,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[]}
                 """));
 
         assertThat(fixtureRows.queryForObject("SELECT count(*) FROM database_restore WHERE id = 1", Long.class))
@@ -326,7 +327,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         // The restore holds the profile that a sync stored again after the person's erasure.
         databaseTestUtils.erase(provider, Long.toString(nativeId), null);
         Path manifest = manifest(
-                "{\"version\":6,\"restorePoint\":\"2026-01-01T00:00:00Z\",\"noLaterFacts\":true,\"facts\":[]}");
+                "{\"version\":1,\"restorePoint\":\"2026-01-01T00:00:00Z\",\"noLaterFacts\":true,\"facts\":[]}");
         var processing = new AtomicBoolean();
         var tombstonedAtStart = new AtomicBoolean();
         try (var context = context(manifest, processing)) {
@@ -360,7 +361,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                 """, Long.class, nativeId, provider, "restored-" + nativeId));
         databaseTestUtils.erase(provider, Long.toString(nativeId), null);
         Path manifest = manifest(
-                "{\"version\":6,\"restorePoint\":\"2026-01-01T00:00:00Z\",\"noLaterFacts\":true,\"facts\":[]}");
+                "{\"version\":1,\"restorePoint\":\"2026-01-01T00:00:00Z\",\"noLaterFacts\":true,\"facts\":[]}");
         var processing = new AtomicBoolean();
         try (var _ = new RefusingTrigger("\"user\"", "UPDATE", "id", userId);
                 var context = context(manifest, processing)) {
@@ -381,7 +382,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                 ? "{\"workspaceId\":%d,\"scopeId\":7}".formatted(purged.getId())
                 : "{\"growthPointId\":7}";
         assertBlocked(manifest("""
-                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
+                {"version":1,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
                  {"kind":"WORKSPACE_PURGED","refs":{"workspaceId":%d}},
                  {"kind":"%s","refs":%s}]}
                 """.formatted(purged.getId(), kind, refs)));
@@ -402,7 +403,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                         Instant.parse("2026-01-01T00:00:00Z"),
                         Instant.now().plusSeconds(3600)));
         Path manifest = manifest("""
-                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
+                {"version":1,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
                  {"kind":"ACCOUNT_SUSPENDED","refs":{"accountId":%1$d}},
                  {"kind":"SESSION_REVOKED","refs":{"accountId":%1$d,"through":"2026-01-02T00:00:00Z","target":"ACCOUNT"}}]}
                 """.formatted(blocked));
@@ -426,7 +427,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
     void shouldReplayNothingWhenTheRuntimeRoleCannotMoveAnIdSequence(CapturedOutput output) throws Exception {
         long blocked = account("Blocked after the recovery point, before a sequence that cannot move");
         Path manifest = manifest("""
-                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
+                {"version":1,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
                  {"kind":"ACCOUNT_SUSPENDED","refs":{"accountId":%d}}]}
                 """.formatted(blocked));
         var owner = PostgreSQLTestContainer.ownerJdbc();
@@ -441,12 +442,40 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         assertThat(accounts.findById(blocked).orElseThrow().getStatus()).isEqualTo(Account.Status.ACTIVE);
     }
 
+    @Test
+    void shouldIdentifyAnAbsentOrganizationBeforeApplyingAnyFact(CapturedOutput output) throws Exception {
+        long accountId = account("Still present when the manifest cannot be reconciled");
+        assertBlocked(manifest("""
+                {"version":1,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
+                 {"kind":"ACCOUNT_ERASED","refs":{"accountId":%d}},
+                 {"organizationId":971001,"kind":"ACCOUNT_ERASED","refs":{"accountId":23}}]}
+                """.formatted(accountId)));
+        assertThat(output).contains("ORGANIZATION_MISSING", "971001");
+        assertThat(accounts.findById(accountId).orElseThrow().getStatus()).isEqualTo(Account.Status.ACTIVE);
+    }
+
+    @Test
+    void shouldSettleTheFactsOfAnAlreadyErasedOrganization() throws Exception {
+        long accountId = account("The receipt belongs to a different organization");
+        Path path = manifest("""
+                {"version":1,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
+                 {"organizationId":971001,"kind":"ACCOUNT_ERASED","refs":{"accountId":%d}},
+                 {"organizationId":971001,"kind":"ORGANIZATION_ERASED","refs":{"organizationId":971001}}]}
+                """.formatted(accountId));
+        var processing = new AtomicBoolean();
+        try (var context = context(path, processing)) {
+            context.refresh();
+            assertThat(processing).isTrue();
+        }
+        assertThat(accounts.findById(accountId).orElseThrow().getStatus()).isEqualTo(Account.Status.ACTIVE);
+    }
+
     /** #4968 B1: a self-deletion after the recovery point is erased before the first read, with no administrator. */
     @Test
     void shouldEraseAnAccountAgainWithoutAnAdministrator() throws Exception {
         long person = account("Deleted their own account after the recovery point");
         Path manifest = manifest("""
-                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
+                {"version":1,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
                  {"kind":"PERSON_ERASED","refs":{"accountId":%1$d,"identities":[],"externalCopiesRemoved":false}},
                  {"kind":"ACCOUNT_ERASED","refs":{"accountId":%1$d}}]}
                 """.formatted(person));
@@ -516,7 +545,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                         + " WHERE id = ?",
                 waiting);
         Path manifest = manifest("""
-                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
+                {"version":1,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
                  {"kind":"PERSON_ERASED","refs":{"accountId":%d,"identities":[],"externalCopiesRemoved":false}}]}
                 """.formatted(person));
         var processing = new AtomicBoolean();
@@ -532,7 +561,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldStartWhenTheRestoreLacksTheAccountOrTheProviderOfAnErasure() throws Exception {
         Path manifest = manifest("""
-                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
+                {"version":1,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
                  {"kind":"ACCOUNT_ERASED","refs":{"accountId":%d}},
                  {"kind":"PERSON_ERASED","refs":{"identities":[{"providerType":"GITLAB",
                   "serverUrl":"https://gitlab.added-after-the-restore.example.test","subject":"4242"},
@@ -703,7 +732,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
             inventory.saveAndFlush(new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com"));
         long accountId = accountRestored ? account("Restored account with an unlinked identity") : absentAccount();
         assertBlocked(manifest("""
-                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
+                {"version":1,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
                  {"kind":"PERSON_ERASED","refs":{"accountId":%d,"identities":[
                   {"providerType":"GITHUB","serverUrl":"https://github.com","subject":"%d"}],
                   "externalCopiesRemoved":false}}]}
@@ -754,7 +783,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
 
         // The request is newer than the recovery point, so only the fact reaches it, through the account's admission.
         var events = recover(manifest("""
-                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
+                {"version":1,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
                  {"kind":"PERSON_ERASED","refs":{"accountId":%d,"identities":[],"externalCopiesRemoved":false}}]}
                 """.formatted(stopped.person())), growing);
 
@@ -812,7 +841,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         store.add("delivered after admission", "https://chat.example.test/copy/2");
 
         var events = recover(manifest("""
-                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"administratorAccountId":%d,
+                {"version":1,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"administratorAccountIds":{"ORG_ID":%d},
                  "facts":[{"kind":"PERSON_ERASED","refs":{"accountId":%d,"identities":[],"externalCopiesRemoved":%b}}]}
                 """.formatted(stopped.administrator(), stopped.person(), resolved)), growing);
 
@@ -1001,7 +1030,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
             case NONE -> noFacts();
             case SETTLED ->
                 manifest("""
-                        {"version":6,"restorePoint":"%s","noLaterFacts":false,"administratorAccountId":%d,
+                        {"version":1,"restorePoint":"%s","noLaterFacts":false,"administratorAccountIds":{"ORG_ID":%d},
                          "facts":[%s]}
                         """.formatted(Instant.now().truncatedTo(ChronoUnit.MICROS), stopped.administrator(), settled));
         };
@@ -1310,7 +1339,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         long person = account("Person named next to a fact of an unknown kind");
 
         assertBlocked(manifest("""
-                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
+                {"version":1,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
                  {"kind":"ACCOUNT_ERASED","refs":{"accountId":%d}},
                  {"kind":%s,"refs":{"accountId":%d}}]}
                 """.formatted(person, kind, person)));
@@ -1372,10 +1401,10 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                 request));
     }
 
-    /** A version 6 manifest with these facts, after a recovery point that every test request postdates. */
+    /** A version 1 manifest with these facts, after a recovery point that every test request postdates. */
     private Path factsManifest(long administratorId, String... facts) throws Exception {
         return manifest("""
-                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"administratorAccountId":%d,
+                {"version":1,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"administratorAccountIds":{"ORG_ID":%d},
                  "facts":[%s]}
                 """.formatted(administratorId, String.join(",", facts)));
     }
@@ -1454,7 +1483,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                     provider,
                     subject);
         Path manifest = manifest("""
-                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
+                {"version":1,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
                  {"kind":"PERSON_ERASED","refs":{"accountId":%d,"identities":[
                   {"providerType":"GITHUB","serverUrl":"https://github.com","subject":"%s"}],
                   "externalCopiesRemoved":false}}]}
@@ -1479,7 +1508,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         long administratorId =
                 Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
         Path manifest = manifest("""
-                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"administratorAccountId":%d,
+                {"version":1,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"administratorAccountIds":{"ORG_ID":%d},
                  "facts":[{"kind":"PERSON_ERASED","refs":{"accountId":%d,"identities":[],
                   "externalCopiesRemoved":true}}]}
                 """.formatted(administratorId, absentAccount()));
@@ -1507,7 +1536,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         var journal = new RecordingPrivacyJournal();
         var restartService = advisedService(TestDataOwner.registry(accountStore, laterStore), journal);
         String manifest = """
-                {"version":6,"restorePoint":"%s","noLaterFacts":false,"facts":[
+                {"version":1,"restorePoint":"%s","noLaterFacts":false,"facts":[
                  {"kind":"PERSON_ERASED","refs":{"accountId":%d,"identities":[],"externalCopiesRemoved":false}}]}
                 """;
 
@@ -1589,7 +1618,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                     default -> null;
                 });
         Path manifest = manifest("""
-                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
+                {"version":1,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
                  {"kind":"PERSON_ERASED","refs":{"accountId":%d,"identities":[
                   {"providerType":"GITHUB","serverUrl":"https://github.com","subject":"%s"}],
                   "externalCopiesRemoved":false}}]}
@@ -1629,7 +1658,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         service.requestErasure(begun, administratorId, false, false);
         fixtureRows.update("DELETE FROM identity WHERE account_id = ?", unclaimed);
         Path manifest = manifest("""
-                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
+                {"version":1,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
                  {"kind":"PERSON_ERASED","refs":{"accountId":%d,"identities":[
                   {"providerType":"GITHUB","serverUrl":"https://github.com","subject":"%s"}],
                   "externalCopiesRemoved":false}}]}
@@ -1658,7 +1687,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                 provider,
                 subject);
         assertBlocked(manifest("""
-                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"administratorAccountId":%d,
+                {"version":1,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"administratorAccountIds":{"ORG_ID":%d},
                  "facts":[{"kind":"PERSON_ERASED","refs":{"accountId":%d,"identities":[
                   {"providerType":"GITHUB","serverUrl":"https://github.com","subject":"%s"}],
                   "externalCopiesRemoved":false}}]}
@@ -1928,7 +1957,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                 state,
                 request.getId());
         Path manifest = manifest("""
-                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"administratorAccountId":%d,"facts":[
+                {"version":1,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"administratorAccountIds":{"ORG_ID":%d},"facts":[
                  {"kind":"PERSON_ERASED","refs":{"accountId":%d,"identities":[],"externalCopiesRemoved":false}}]}
                 """.formatted(administratorId, personId));
         var processing = new AtomicBoolean();
@@ -1950,7 +1979,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                 accounts.saveAndFlush(new Account("Restored person")).getId());
         // The removed copies of a restored account need the administrator that the manifest lacks.
         assertBlocked(manifest("""
-                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"administratorAccountId":-1,"facts":[
+                {"version":1,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"administratorAccountIds":{"ORG_ID":-1},"facts":[
                  {"kind":"PERSON_ERASED","refs":{"accountId":%d,"identities":[],"externalCopiesRemoved":true}}]}
                 """.formatted(personId)));
         assertThat(output).contains("MANIFEST_INVALID").doesNotContain("ERASURE_INCOMPLETE");
@@ -1966,7 +1995,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
     void shouldStartWithoutAnAdministratorWhenTheRestoreLacksTheErasedAccount() throws Exception {
         long absentAccountId = absentAccount();
         Path manifest = manifest("""
-                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"administratorAccountId":-1,"facts":[
+                {"version":1,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"administratorAccountIds":{"ORG_ID":-1},"facts":[
                  {"kind":"PERSON_ERASED","refs":{"accountId":%d,"identities":[],"externalCopiesRemoved":false}}]}
                 """.formatted(absentAccountId));
         var processing = new AtomicBoolean();
@@ -1992,7 +2021,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                 .getId());
 
         assertBlocked(manifest("""
-                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"administratorAccountId":%d,"facts":[
+                {"version":1,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"administratorAccountIds":{"ORG_ID":%d},"facts":[
                  {"kind":"PERSON_ERASED",
                   "refs":{"accountId":%d,"identities":[],"externalCopiesRemoved":true,"externalCopiesUnconfirmed":true}}]}
                 """.formatted(administratorId, personId)));
@@ -2009,7 +2038,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldRejectDisplayNamesAndHideManifestContentFromStartupFailures() throws Exception {
         assertBlocked(manifest("""
-                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"administratorAccountId":1,"facts":[
+                {"version":1,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"administratorAccountIds":{"ORG_ID":1},"facts":[
                  {"kind":"PERSON_ERASED","refs":{"identities":[{"providerType":"GITHUB","serverUrl":"https://github.com","subject":"private-display-name-canary"}],"externalCopiesRemoved":false}}]}
                 """));
     }
@@ -2177,7 +2206,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                 };
         var advisedService = advisedService(TestDataOwner.registry(failing), (kind, refs) -> {});
         Path manifest = manifest("""
-                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"administratorAccountId":%d,"facts":[
+                {"version":1,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"administratorAccountIds":{"ORG_ID":%d},"facts":[
                  {"kind":"PERSON_ERASED","refs":{"accountId":%d,"identities":[],"externalCopiesRemoved":false}}]}
                 """.formatted(administratorId, personId));
         var processing = new AtomicBoolean();
@@ -2440,10 +2469,10 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         else assertThat(holder.getFirst()).isNull();
     }
 
-    /** A version 6 manifest whose facts erase the given people, written as the journal writes their references. */
+    /** A version 1 manifest whose facts erase the given people, written as the journal writes their references. */
     private String personFacts(long administratorId, String... refs) {
         return """
-                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"administratorAccountId":%d,
+                {"version":1,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"administratorAccountIds":{"ORG_ID":%d},
                  "facts":[%s]}
                 """.formatted(
                         administratorId,
@@ -2456,7 +2485,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
 
     private Path restoreManifest(String restorePoint) throws Exception {
         return manifest("""
-                {"version":6,"restorePoint":"%s","noLaterFacts":true,"facts":[]}
+                {"version":1,"restorePoint":"%s","noLaterFacts":true,"facts":[]}
                 """.formatted(restorePoint));
     }
 
@@ -2470,7 +2499,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
     }
 
     private Path manifest(String content) throws Exception {
-        return Files.writeString(directory.resolve("recovery.json"), content);
+        return Files.writeString(directory.resolve("recovery.json"), RecoveryTestManifest.owned(mapper, content));
     }
 
     private void assertBlocked(Path manifest) {
@@ -2534,7 +2563,9 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                                 jdbc,
                                 new TransactionTemplate(beans.getBean(PlatformTransactionManager.class)),
                                 beans.getBean(PrivacyJournalShipping.class),
-                                mapper),
+                                mapper,
+                                beans.getBean(OrganizationJobs.class),
+                                beans.getBean(OrganizationErasure.class)),
                         new RestoredPersonErasures(
                                 recoveryService,
                                 beans.getBean(PersonDataRequestRepository.class),

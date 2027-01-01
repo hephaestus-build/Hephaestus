@@ -93,6 +93,7 @@ import de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnBackgroundWork;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.check.CheckRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository;
@@ -100,6 +101,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewPracticeRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.testconfig.BoardRows;
 import de.tum.cit.aet.hephaestus.testconfig.DatabaseTestUtils;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderSyncs;
 import de.tum.cit.aet.hephaestus.testconfig.ReadyExportFence;
@@ -151,6 +153,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -220,6 +223,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     private ProviderEventStore inbox;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     @Autowired
@@ -432,7 +436,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         var saved = restoredCase(List.of());
 
         String manifest = """
-                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
+                {"version":1,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
                  {"kind":"CONNECTION_ERASED","refs":{"workspaceId":%d,"connectionId":%d}}]}
                 """.formatted(workspace.getId(), connection.getId());
         recover(manifest);
@@ -479,7 +483,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         String erased = """
                 {"kind":"CONNECTION_ERASED","refs":{"workspaceId":%d,"connectionId":%d}}""".formatted(workspace.getId(), slackId);
         String manifest = """
-                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[%s]}""";
+                {"version":1,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[%s]}""";
 
         recover(manifest.formatted(removed));
 
@@ -526,7 +530,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         Instant removedAt = Instant.now().minus(2, ChronoUnit.HOURS).truncatedTo(ChronoUnit.MICROS);
 
         recover("""
-                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
+                {"version":1,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
                  {"kind":"CONNECTION_KEPT","recordedAt":"%s","refs":{"workspaceId":%d,"connectionId":%d}},
                  {"kind":"CONNECTION_REMOVED","recordedAt":"%s",
                   "refs":{"workspaceId":%d,"connectionId":%d,"eraseAfter":"%s","providerResourceCleanupOwed":false}}]}
@@ -556,7 +560,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         Instant keptAt = Instant.now().minus(2, ChronoUnit.DAYS).truncatedTo(ChronoUnit.MICROS);
 
         recover("""
-                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
+                {"version":1,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
                  {"kind":"CONNECTION_KEPT","recordedAt":"%s","refs":{"workspaceId":%d,"connectionId":%d}}]}
                 """.formatted(keptAt, workspace.getId(), slackId));
 
@@ -588,7 +592,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                 null));
 
         String manifest = """
-                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
+                {"version":1,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
                  {"kind":"%s","refs":{"workspaceId":%d}}]}
                 """.formatted(kind, workspace.getId());
         recover(manifest);
@@ -704,7 +708,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                 values);
         assertThat(facts).isNotEmpty();
         return """
-                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[%s]}
+                {"version":1,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[%s]}
                 """.formatted(String.join(",", facts));
     }
 
@@ -881,7 +885,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                 .queryForList("SELECT id, status, payload FROM account_export WHERE id = ?", export);
 
         String manifest = """
-                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
+                {"version":1,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
                  {"kind":"RECORD_DELETED","refs":{"recordId":"%s"}}]}
                 """.formatted(goal);
         long journal = journalMark();
@@ -939,7 +943,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         assertThat(slackText(deleted)).isEqualTo("Words before the delete");
 
         String manifest = """
-                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
+                {"version":1,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
                  {"kind":"SLACK_MESSAGE_CHANGED","refs":{"workspaceId":%d,"messageId":%d,"change":"EDITED"}},
                  {"kind":"SLACK_MESSAGE_CHANGED","refs":{"workspaceId":%d,"messageId":%d,"change":"DELETED"}}]}
                 """.formatted(workspace.getId(), edited, workspace.getId(), deleted);
@@ -1001,7 +1005,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         backup.restore();
         held.add(ts);
         recover("""
-                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
+                {"version":1,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
                  {"entryId":"%s","kind":"SLACK_MESSAGE_CHANGED","recordedAt":"%s","refs":%s}]}
                 """.formatted(
                         fact.get("entry_id"),
@@ -1030,7 +1034,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         long other = readyExport(outsider, SessionStores.REPEATED);
 
         recover("""
-                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
+                {"version":1,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
                  {"entryId":"%s","kind":"SLACK_MESSAGE_CHANGED","recordedAt":"%s","refs":{"workspaceId":%d,
                   "slackTeamId":"T-restore","channelId":"D-restore","message":"1700000005.000500","through":"%s",
                   "change":"%s"}}]}
@@ -1046,7 +1050,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         var told = tellTheOwnersSession();
 
         recover("""
-                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
+                {"version":1,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
                  {"kind":"SLACK_MESSAGE_CHANGED","refs":{"workspaceId":%d,"messageId":987654321,"change":"DELETED",
                   "itemId":987654322,"postedAt":"2026-01-02T00:00:00Z",
                   "copiesErasedThrough":"2026-01-03T00:05:00Z"}}]}
@@ -1105,7 +1109,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         assertThat(slackText(stored)).isEqualTo("Words of a reply");
         told.clear();
         recover("""
-                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
+                {"version":1,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
                  {"entryId":"%s","kind":"SLACK_MESSAGE_CHANGED","recordedAt":"%s","refs":%s}]}
                 """.formatted(
                         fact.get("entry_id"),
@@ -1174,7 +1178,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         assertThat(consent("C-erased")).isEqualTo("ACTIVE");
 
         String manifest = """
-                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
+                {"version":1,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
                  {"kind":"SLACK_CHANNEL_ERASED","refs":%s}]}
                 """.formatted(recorded);
         recover(manifest);
@@ -1218,7 +1222,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         Instant through = mapper.treeToValue(mapper.readTree(recorded).get("copiesErasedThrough"), Instant.class);
         assertThat(through).isAfter(looked);
         String manifest = """
-                {"version":6,"restorePoint":"2026-01-03T01:00:00Z","noLaterFacts":false,"facts":[
+                {"version":1,"restorePoint":"2026-01-03T01:00:00Z","noLaterFacts":false,"facts":[
                  {"kind":"SLACK_CHANNEL_ERASED","refs":%s}]}
                 """.formatted(recorded);
 
@@ -1247,7 +1251,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         long earlier = slackMessage("1700000003.000300", "Earlier consent");
         jdbc.update("UPDATE slack.message SET slack_channel_id = 'C-erased' WHERE id = ?", earlier);
         String manifest = """
-                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
+                {"version":1,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
                  {"kind":"SLACK_CHANNEL_ERASED","refs":{"workspaceId":%d,"channelId":"C-erased","erasedAt":"2026-01-02T00:00:00Z"}}]}
                 """.formatted(workspace.getId());
 
@@ -1307,7 +1311,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         UUID entry = UUID.randomUUID();
         Instant recordedAt = Instant.now().minusSeconds(60).truncatedTo(ChronoUnit.MICROS);
         String manifest = """
-                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
+                {"version":1,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
                  {"entryId":"%s","kind":"SLACK_MESSAGE_CHANGED","recordedAt":"%s",
                   "refs":{"workspaceId":%d,"messageId":%d,"change":"DELETED"}}]}
                 """.formatted(entry, recordedAt, workspace.getId(), message);
@@ -1340,7 +1344,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     void shouldReplayAHandFactWithTheSameReferencesAfterALaterRecoveryPoint() throws Exception {
         long message = slackMessage("1700000104.000100", "Words that their author deleted in Slack");
         String manifest = """
-                {"version":6,"restorePoint":"%s","noLaterFacts":false,"facts":[
+                {"version":1,"restorePoint":"%s","noLaterFacts":false,"facts":[
                  {"kind":"SLACK_MESSAGE_CHANGED","refs":{"workspaceId":%d,"messageId":%d,"change":"DELETED"}}]}
                 """;
         recover(manifest.formatted("2026-01-01T00:00:00Z", workspace.getId(), message));
@@ -1370,7 +1374,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         long lost = slackMessage("1700000103.000100", "The restore undid this erasure");
 
         recover("""
-                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
+                {"version":1,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
                  {"kind":"SLACK_MESSAGE_CHANGED","recordedAt":"%s",
                   "refs":{"workspaceId":%d,"messageId":%d,"change":"DELETED"}},
                  {"kind":"SLACK_MESSAGE_CHANGED","recordedAt":"%s",
@@ -1420,7 +1424,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                 .isOne();
 
         String manifest = """
-                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
+                {"version":1,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
                  {"kind":"COLLECTION_ERASED","refs":{"workspaceId":%d,"connectionId":%d,"collectionId":"%s"}}]}
                 """.formatted(workspace.getId(), outlineId, collectionId);
         recover(manifest);
@@ -1454,8 +1458,8 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                 """, workspaceId, workspaceId);
         var backup = Backup.of(jdbc, workspaceId);
         String manifest = """
-                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,
-                 "administratorAccountId":%d,"facts":[{"kind":"PERSON_ERASED","refs":{"externalCopiesRemoved":false,
+                {"version":1,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,
+                 "administratorAccountIds":{"ORG_ID":%d},"facts":[{"kind":"PERSON_ERASED","refs":{"externalCopiesRemoved":false,
                  "identities":[{"providerType":"SLACK","serverUrl":"https://slack.com","teamId":"TA","subject":"U1"}]}}]}
                 """.formatted(administrator.getId());
 
@@ -1496,7 +1500,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                 thread,
                 linked);
         String manifest = """
-                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
+                {"version":1,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
                  {"kind":"SLACK_PARTICIPANT_WITHDRAWN","refs":{"workspaceId":%d,"slackTeamId":"T-restore",
                   "slackUserIds":["U-opted-out","U-also-opted-out"],"scope":"MONITORED_CHANNELS",
                   "decidedAt":"2026-01-02T00:00:00Z"}}]}
@@ -1543,7 +1547,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         long monitorId =
                 monitors.findByWorkspaceId(workspace.getId()).getFirst().getId();
         String manifest = """
-                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
+                {"version":1,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
                  {"kind":"REPOSITORY_REMOVED","refs":{"workspaceId":%d,"monitorId":%d}}]}
                 """.formatted(workspace.getId(), monitorId);
         assertThat(monitors.findById(monitorId))
@@ -1582,7 +1586,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                 thread,
                 linked);
         String manifest = """
-                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
+                {"version":1,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
                  {"kind":"SLACK_PARTICIPANT_WITHDRAWN","refs":{"workspaceId":%d,"slackTeamId":"T-restore",
                   "slackUserIds":["U-disconnected"],"scope":"MONITORED_CHANNELS","decidedAt":"2026-01-02T00:00:00Z"}}]}
                 """.formatted(workspace.getId());
@@ -1599,7 +1603,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     void shouldRemoveAgainTheKeptWorkOfAnExcludedRepository() throws Exception {
         long repositoryId = above(JournalIdSequence.TOOL_ROW);
         String manifest = """
-                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
+                {"version":1,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
                  {"kind":"REPOSITORY_REMOVED","refs":{"workspaceId":%d,"repositoryId":%d}}]}
                 """.formatted(workspace.getId(), repositoryId);
 
@@ -1619,7 +1623,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         long removingMonitor = monitorAndIndex(removing, repository);
         monitorAndIndex(keeping, repository);
         String manifest = """
-                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
+                {"version":1,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
                  {"kind":"REPOSITORY_REMOVED","refs":{"workspaceId":%d,"monitorId":%d}}]}
                 """.formatted(removing.getId(), removingMonitor);
         assertThat(repositoryItemActive(removing, repository)).isTrue();
@@ -1700,7 +1704,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         }
 
         String manifest = """
-                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
+                {"version":1,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
                  {"entryId":"%s","kind":"REPOSITORY_REMOVED",
                   "refs":{"workspaceId":%d,"repositoryId":%d,"itemId":%d,"nativeId":%d,"connectionId":%d}}]}
                 """.formatted(receipt, workspaceId, project.id(), item, project.nativeId(), owner);
@@ -1746,7 +1750,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         long connectionId = gitLabStops(gitLabWorkspace).connectionId();
         long nativeId = ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE);
         String manifest = """
-                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
+                {"version":1,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
                  {"entryId":"%1$s","kind":"REPOSITORY_REMOVED",
                   "refs":{"workspaceId":%2$d,"repositoryId":%3$d,"itemId":%4$d,"nativeId":%5$d,"connectionId":%6$d}},
                  {"kind":"CONNECTION_ERASED","refs":{"workspaceId":%2$d,"connectionId":%6$d}}]}
@@ -1778,7 +1782,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         var gitLabWorkspace = gitLabWorkspace();
         long connectionId = gitLabStops(gitLabWorkspace).connectionId();
         String manifest = """
-                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
+                {"version":1,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
                  {"entryId":"%1$s","kind":"REPOSITORY_REMOVED",
                   "refs":{"workspaceId":%2$d,"repositoryId":%3$d,"itemId":%4$d,"nativeId":987654321}},
                  {"kind":"CONNECTION_ERASED","refs":{"workspaceId":%2$d,"connectionId":%5$d}}]}
@@ -1802,7 +1806,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         var gitLabWorkspace = gitLabWorkspace();
         long absentRepository = above(JournalIdSequence.TOOL_ROW);
         String manifest = """
-                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
+                {"version":1,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
                  {"entryId":"%s","kind":"REPOSITORY_REMOVED",
                   "refs":{"workspaceId":%d,"repositoryId":%d,"itemId":%d}}]}
                 """.formatted(
@@ -1894,7 +1898,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         Instant cloudThenInHouseAt =
                 accountReads.find(cloudThenInHouse).orElseThrow().aiChoiceAt();
         String manifest = """
-                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[%s]}
+                {"version":1,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[%s]}
                 """.formatted(aiChoiceFacts(mark));
 
         restoreJournal(mark);
@@ -2019,7 +2023,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         var named = restoredCase(List.of(identityOf(developer)));
         var unrelated = restoredCase(List.of());
         recover("""
-                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
+                {"version":1,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
                  {"kind":"PERSON_ERASED","recordedAt":"%s","refs":{"accountId":%d,"externalCopiesRemoved":false,
                   "identities":[{"providerType":"GITHUB","serverUrl":"%s","subject":"%d","teamId":null}]}}]}
                 """.formatted(
@@ -2472,7 +2476,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         assertThat(namespace(provider)).isPositive();
 
         var events = recovering("""
-                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
+                {"version":1,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
                  {"kind":"MEMBERSHIP_ENDED","recordedAt":"%s","refs":{"endedBy":"PERSON","workspaceId":%d,
                   "accountId":%d,"identities":%s}}]}
                 """.formatted(
@@ -2629,7 +2633,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         String later = choiceFact(used, "IN_HOUSE_ONLY", "2026-06-01T00:00:00Z", provider, "103");
 
         recover("""
-                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[%s]}
+                {"version":1,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[%s]}
                 """.formatted(inTheBackup ? older : older + "," + later));
 
         assertThat(accountReads.find(unclaimed).orElseThrow().aiChoice())
@@ -2646,7 +2650,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         long after = Objects.requireNonNull(persistAccount("Account after").getId());
 
         recover("""
-                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[%s,%s]}
+                {"version":1,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[%s,%s]}
                 """.formatted(
                         choiceFact(before, "NO_AI", "2026-05-01T00:00:00Z", provider, "115"),
                         choiceFact(after, "IN_HOUSE_ONLY", "2026-06-01T00:00:00Z", provider, "115")));
@@ -2671,7 +2675,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         String identities = identitiesOf(provider, "104");
 
         var events = recovering("""
-                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[%s,
+                {"version":1,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[%s,
                  {"kind":"ACCOUNT_SUSPENDED","recordedAt":"%s","refs":{"accountId":%d,"identities":%s}}]}
                 """.formatted(
                         choiceFact(former, "NO_AI", "2026-05-01T00:00:00Z", provider, "104"),
@@ -2702,8 +2706,8 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         long erased = above(JournalIdSequence.ACCOUNT);
         long back = erased + 1;
         String manifest = """
-                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,
-                 "administratorAccountId":%d,"facts":[%s,
+                {"version":1,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,
+                 "administratorAccountIds":{"ORG_ID":%d},"facts":[%s,
                  {"kind":"PERSON_ERASED","recordedAt":"%s","refs":{"accountId":%d,"externalCopiesRemoved":false,
                   "identities":%s}},%s]}
                 """.formatted(
@@ -2746,8 +2750,8 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                  "identities":%s}},""".formatted(Instant.now().truncatedTo(ChronoUnit.MICROS), erased, identities);
 
         var events = recovering("""
-                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,
-                 "administratorAccountId":%1$d,"facts":[%2$s
+                {"version":1,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,
+                 "administratorAccountIds":{"ORG_ID":%1$d},"facts":[%2$s
                  {"kind":"ACCOUNT_SUSPENDED","recordedAt":"2026-05-01T00:00:00Z",
                   "refs":{"accountId":%3$d,"identities":%4$s}},
                  {"kind":"AI_CHOICE_NARROWED","recordedAt":"2026-05-01T00:00:00Z",
@@ -2774,7 +2778,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         identities.saveAndFlush(second);
 
         assertThatThrownBy(() -> recover("""
-                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
+                {"version":1,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
                  {"kind":"PERSON_ERASED","recordedAt":"%s","refs":{"accountId":%d,"externalCopiesRemoved":false,
                   "identities":%s}}]}
                 """.formatted(
@@ -2836,7 +2840,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         var identity = new PersonIdentity(namespace(provider), "116", null);
 
         var events = recovering("""
-                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
+                {"version":1,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
                  {"kind":"ACCOUNT_SUSPENDED","recordedAt":"2026-05-01T00:00:00Z",
                   "refs":{"accountId":%1$d,"identities":%2$s}},
                  {"kind":"AI_CHOICE_NARROWED","recordedAt":"2026-05-01T00:00:00Z",
@@ -2862,7 +2866,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         long former = above(JournalIdSequence.ACCOUNT);
 
         var events = recovering("""
-                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
+                {"version":1,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
                  {"kind":"ACCOUNT_SUSPENDED","recordedAt":"2026-02-15T00:00:00Z",
                   "refs":{"accountId":%d,"identities":%s}},
                  {"kind":"AI_CHOICE_NARROWED","recordedAt":"2026-05-01T00:00:00Z",
@@ -2891,7 +2895,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         long account = above(JournalIdSequence.ACCOUNT);
 
         var events = recovering("""
-                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
+                {"version":1,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
                  {"kind":"AI_CHOICE_NARROWED","recordedAt":"2026-05-01T00:00:00Z",
                   "refs":{"accountId":%1$d,"decidedAt":"2026-05-01T00:00:00Z","choice":"NO_AI","identities":[
                    {"providerType":"GITLAB","serverUrl":"%3$s/a","subject":"118","linkedAt":"2026-02-01T00:00:00Z"}]}},
@@ -2928,7 +2932,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         String identities = identitiesOf(provider, "112", "2026-02-01T00:00:00Z");
 
         var events = recovering("""
-                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
+                {"version":1,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
                  {"kind":"AI_CHOICE_NARROWED","recordedAt":"2026-05-01T00:00:00Z",
                   "refs":{"accountId":%1$d,"decidedAt":"2026-05-01T00:00:00Z","choice":"NO_AI","identities":%2$s}},
                  {"kind":"ACCOUNT_SUSPENDED","recordedAt":"2026-05-01T00:00:00Z",
@@ -2949,7 +2953,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         long holder = linkedInMarch(people, provider, "113");
 
         assertThatThrownBy(() -> recover("""
-                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
+                {"version":1,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
                  {"kind":"PERSON_ERASED","recordedAt":"%s","refs":{"accountId":%d,"externalCopiesRemoved":false,
                   "identities":%s}}]}
                 """.formatted(
@@ -3049,7 +3053,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     /** The manifest with every fact that the journal recorded after the mark, as the operator copies them. */
     private String manifestAfter(long mark) {
         return """
-                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[%s]}
+                {"version":1,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[%s]}
                 """.formatted(jdbc.queryForObject("""
                 SELECT string_agg(jsonb_build_object(
                     'entryId', entry_id, 'kind', kind, 'recordedAt', recorded_at, 'refs', refs)::text, ',')
@@ -3069,7 +3073,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                 """, Long.class, workspace.getId(), ownerAccount, connectionId));
 
         recover("""
-                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":true,"facts":[]}
+                {"version":1,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":true,"facts":[]}
                 """);
 
         assertThat(jdbc.queryForObject(
@@ -3088,7 +3092,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         jdbc.update("UPDATE account SET ai_personal_scope_at = ai_choice_at WHERE id = ?", confirmed);
 
         recover("""
-                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":true,"facts":[]}
+                {"version":1,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":true,"facts":[]}
                 """);
 
         assertThat(jdbc.queryForMap("SELECT ai_choice, ai_personal_scope_at FROM account WHERE id = ?", confirmed))
@@ -3132,7 +3136,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         long named = above(JournalIdSequence.ACCOUNT);
 
         recover("""
-                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
+                {"version":1,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
                  {"kind":"RESEARCH_DATASET_RELEASED","refs":{"datasetId":"%s","workspaceId":%d,
                   "receiptDigest":"%s","releasedAt":"2026-01-02T00:00:00Z","useUntil":"2026-03-02T00:00:00Z",
                   "subjectLinks":[{"accountId":%d,"rowKey":"row-1","grantId":1}]}}]}
@@ -3193,7 +3197,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         long restored = highest(JournalIdSequence.ACCOUNT);
 
         recover("""
-                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":true,"facts":[]}
+                {"version":1,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":true,"facts":[]}
                 """);
 
         assertThat(member()).isGreaterThan(restored + RecoveryJournal.ID_MARGIN);
@@ -3206,7 +3210,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     @Test
     void shouldGiveEachNewRowAnIdAboveEveryStoredRowOfItsSequence() throws Exception {
         String noFacts = """
-                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":true,"facts":[]}
+                {"version":1,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":true,"facts":[]}
                 """;
         var gitLabWorkspace = gitLabWorkspace();
         connectProject(gitLabWorkspace, gitLabProject(gitLabWorkspace.getAccountLogin() + "/stored-project"));
@@ -3258,7 +3262,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         subject(dataset, ROW_OWED, ownerAccount);
         subject(dataset, ROW_RECORDED, member());
         String manifest = """
-                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
+                {"version":1,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
                  {"kind":"RESEARCH_REMOVAL_OWED","recordedAt":"2026-02-01T00:00:00Z",
                   "refs":{"datasetId":"%1$s","rowKey":"%2$s","reason":"CONSENT_WITHDRAWN"}},
                  {"kind":"RESEARCH_REMOVAL_OWED","recordedAt":"2026-02-01T00:00:00Z",
@@ -3288,7 +3292,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         UUID dataset = disclosure();
         subject(dataset, ROW_OWED, ownerAccount);
         String manifest = """
-                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
+                {"version":1,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
                  {"kind":"RESEARCH_MAPPING_ERASED",
                   "refs":{"datasetId":"%s","closure":"DESTROYED","closedAt":"2026-02-03T00:00:00Z"}}]}
                 """.formatted(dataset);
@@ -3313,7 +3317,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     void shouldKeepOnlyTheMissingReleaseDaysAcrossRepeatedRecovery() throws Exception {
         UUID missing = UUID.randomUUID();
         String manifest = """
-                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
+                {"version":1,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
                  {"kind":"RESEARCH_DATASET_RELEASED","refs":{"datasetId":"%s","workspaceId":%d,
                   "receiptDigest":"%s","releasedAt":"2026-01-09T00:00:00Z","useUntil":"%s",
                   "windowFrom":"2026-01-02T00:00:00Z","windowTo":"2026-01-04T00:00:00Z",
@@ -3354,7 +3358,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         UUID known = disclosure();
         double before = unknownReleases();
         String manifest = """
-                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
+                {"version":1,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
                  {"kind":"RESEARCH_DATASET_RELEASED","refs":{"datasetId":"%1$s","workspaceId":%3$d,
                   "receiptDigest":"%4$s","releasedAt":"2026-01-02T00:00:00Z","useUntil":"2026-03-02T00:00:00Z",
                   "subjectLinks":[{"accountId":1,"rowKey":"row-1","grantId":1}]}},
@@ -3402,7 +3406,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         // A fact whose erasure finds nothing: the channel was never stored.
         String manifest =
                 """
-                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
+                {"version":1,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
                  {"kind":"CONNECTION_ERASED","refs":{"workspaceId":%1$d,"connectionId":%2$d}},
                  {"kind":"COLLECTION_ERASED","refs":{"workspaceId":%1$d,"connectionId":%3$d,"collectionId":"%4$s"}},
                  {"kind":"SLACK_MESSAGE_CHANGED","refs":{"workspaceId":%1$d,"messageId":%5$d,"change":"EDITED"}},
@@ -3636,7 +3640,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     private String stoppedProjectRemoved(
             UUID receipt, Workspace gitLabWorkspace, long repositoryId, long nativeId, long itemId) {
         return """
-                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
+                {"version":1,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
                  {"entryId":"%s","kind":"REPOSITORY_REMOVED",
                   "refs":{"workspaceId":%d,"repositoryId":%d,"itemId":%d,"nativeId":%d}}]}
                 """.formatted(receipt, gitLabWorkspace.getId(), repositoryId, itemId, nativeId);
@@ -3732,7 +3736,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     /** A fact of the journal, as it is recorded, with the field that names who ended the membership or without it. */
     private String membershipEnded(long account, String endedBy) {
         return """
-                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
+                {"version":1,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
                  {"kind":"MEMBERSHIP_ENDED","recordedAt":"%s","refs":{%s"workspaceId":%d,"accountId":%d}}]}
                 """.formatted(Instant.now().truncatedTo(ChronoUnit.MICROS), endedBy, workspace.getId(), account);
     }
@@ -3740,7 +3744,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     /** A membership end with the marks that the journal recorded with it. */
     private String markedFact(long account, Map<String, Long> marks) {
         return """
-                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
+                {"version":1,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
                  {"kind":"MEMBERSHIP_ENDED","recordedAt":"%s","refs":{"workspaceId":%d,"accountId":%d,"endedBy":"PROVIDER"},"idMarks":%s}]}
                 """.formatted(
                         Instant.now().truncatedTo(ChronoUnit.MICROS),
@@ -3763,7 +3767,10 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
 
     /** The higher of the sequence and the highest ID of its rows: other tests leave rows with fixed IDs above it. */
     private long highest(JournalIdSequence sequence) {
-        return Objects.requireNonNull(jdbc.queryForObject("SELECT " + sequence.highest(), Long.class));
+        var high = new EnumMap<JournalIdSequence, Long>(JournalIdSequence.class);
+        JournalIdSequence.includeRows(jdbc, high, false);
+        OrganizationJobs.workspace(workspace.getId()).run(() -> JournalIdSequence.includeRows(jdbc, high, true));
+        return Math.max(lastValue(sequence), high.getOrDefault(sequence, 0L));
     }
 
     /** The ID that the next new row of the sequence's table takes. */
@@ -3835,7 +3842,9 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     }
 
     private void recover(String content) throws Exception {
-        Path manifest = Files.writeString(directory.resolve("recovery-" + UUID.randomUUID() + ".json"), content);
+        Path manifest = Files.writeString(
+                directory.resolve("recovery-" + UUID.randomUUID() + ".json"),
+                RecoveryTestManifest.owned(mapper, content));
         var environment = new MockEnvironment()
                 .withProperty(RuntimeRole.SERVER_PROPERTY, "true")
                 .withProperty(ConditionalOnBackgroundWork.PROPERTY, "false");
@@ -3853,7 +3862,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                                     beans.getBean(RestoredWorkspacePurges.class),
                                     beans.getBean(RestoredCollectionErasures.class),
                                     new RestoredOwnerContent(
-                                            jdbc,
+                                            beans.getBean(JdbcTemplate.class),
                                             beans.getBeanProvider(RestoredRecordDeletions.class).stream()
                                                     .toList()),
                                     beans.getBean(RestoredSessionDeletions.class),
@@ -3874,14 +3883,16 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                             new RecoveryResearchSteps(
                                     beans.getBean(RestoredResearch.class), beans.getBean(MeterRegistry.class)),
                             new RecoveryJournal(
-                                    jdbc,
+                                    beans.getBean(JdbcTemplate.class),
                                     new TransactionTemplate(transactions),
                                     beans.getBean(PrivacyJournalShipping.class),
-                                    mapper),
+                                    mapper,
+                                    beans.getBean(OrganizationJobs.class),
+                                    beans.getBean(OrganizationErasure.class)),
                             new RestoredPersonErasures(
                                     service,
                                     beans.getBean(PersonDataRequestRepository.class),
-                                    jdbc,
+                                    beans.getBean(JdbcTemplate.class),
                                     beans.getBean(AccountDeletion.class),
                                     new TransactionTemplate(transactions),
                                     beans.getBean(PersonDataScopeResolver.class),

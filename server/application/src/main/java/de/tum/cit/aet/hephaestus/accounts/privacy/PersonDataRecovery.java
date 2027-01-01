@@ -34,7 +34,7 @@ import org.springframework.stereotype.Component;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * Reapplies the privacy facts that a database restore undid, from the operator-held manifest (version 6). Facts replay
+ * Reapplies the privacy facts that a database restore undid, from the operator-held manifest (version 1). Facts replay
  * in {@link RecoveryOrder}: disconnects, then workspace purges, then erased documentation collections, deleted
  * records, erased Slack channels and Slack messages changed in Slack, Slack participants who opted out, removed repositories and
  * ended memberships, then people, then erased workspace namespaces, then account blocks, session revocations, deleted
@@ -57,6 +57,7 @@ final class PersonDataRecovery implements SmartLifecycle {
         MANIFEST_VERSION,
         RESTORE_POINT_FORMAT,
         MANIFEST_INVALID,
+        ORGANIZATION_MISSING,
         IDENTITY_INVALID,
         JOURNAL_STEP_MISSING,
         ID_SEQUENCES,
@@ -164,7 +165,32 @@ final class PersonDataRecovery implements SmartLifecycle {
             reason = FailureReason.MANIFEST_INVALID;
             if (size > MAX_MANIFEST_BYTES) throw new IllegalStateException();
             var manifest = RecoveryManifest.read(mapper, Files.readAllBytes(path), Instant.now());
-            List<Replay> declared = manifest.facts();
+            reason = FailureReason.ERASURE_INCOMPLETE;
+            journal.replay(manifest, (host, declared) -> prepare(manifest, host.id(), declared));
+            running = true;
+        } catch (IOException | RuntimeException failure) {
+            String missing = "";
+            if (failure instanceof RecoveryManifest.Refused refused) {
+                reason = refused.reason();
+                if (reason == FailureReason.ORGANIZATION_MISSING)
+                    missing = " Organization " + refused.organizationId() + " is absent from the backup.";
+            }
+            // Parser and provider exceptions can quote identifying input. Never attach their cause.
+            log.atError()
+                    .addKeyValue("event.name", "person_data.recovery.failed")
+                    .addKeyValue("person_data.recovery.reason", reason)
+                    .log("Erasure recovery blocked startup: {}{}", reason, missing);
+            String advice = reason == FailureReason.RESTORE_POINT_FORMAT
+                    ? "Give restorePoint as an ISO 8601 time, to the microsecond at most."
+                    : "Check the private manifest and erasure receipts.";
+            throw new IllegalStateException("Erasure recovery is incomplete (" + reason + ")." + missing
+                    + " Keep all other roles stopped. " + advice);
+        }
+    }
+
+    private Runnable prepare(RecoveryManifest manifest, long organizationId, List<Replay> declared) {
+        FailureReason reason = FailureReason.MANIFEST_INVALID;
+        try {
             List<Replay> replays = journal.unapplied(declared);
             reason = FailureReason.JOURNAL_STEP_MISSING;
             if (replays.stream().anyMatch(replay -> !RecoveryOrder.STEPS.contains(replay.kind())))
@@ -177,70 +203,61 @@ final class PersonDataRecovery implements SmartLifecycle {
             List<Subject> subjects = subjects(replays, skippedIdentities, restrictOnly);
             var reach = steps.reach(replays);
             reason = FailureReason.MANIFEST_INVALID;
-            Long administrator = manifest.administratorAccountId();
+            Long administrator = manifest.administratorAccountIds().get(organizationId);
             if (subjects.stream().anyMatch(Subject::needsAdministrator)
                     && (administrator == null || administrator <= 0)) throw new IllegalStateException();
-            reason = FailureReason.ID_SEQUENCES;
-            journal.reserveIds(declared, manifest.idMarks());
-            reason = FailureReason.ERASURE_INCOMPLETE;
-            List<Replay> departures = reach.forEachAccount(replays);
-            steps.reapply(departures, manifest.restorePoint());
-            int skippedStops = workspaceSteps.reapply(departures, manifest.restorePoint());
-            erasures.restrict(restrictOnly);
-            Erasures people = reapplyPeople(subjects, administrator, manifest.restorePoint(), settled);
-            workspaceSteps.reapplyNamespaces(replays);
-            steps.reapplyAccountFacts(replays, manifest.restorePoint(), reach);
-            int releasesWithoutDisclosure =
-                    researchSteps.reapply(replays, manifest.restorePoint()).size();
-            // A restore can hold data that a sync stored again for an erased identity after its erasure; nothing reads
-            // it before every repair removed it (#6185). A repair leaves rows that an incomplete erasure counts.
-            int reerased = 0;
-            for (var repair : repairs) reerased += repair.repairAll();
-            journal.recordReplayed(replays, manifest.restorePoint());
-            running = true;
-            boolean signInAvailable = steps.hasSignInProvider();
-            log.atInfo()
-                    .addKeyValue("event.name", "person_data.recovery.completed")
-                    .addKeyValue("person_data.recovery.facts.declared", declared.size())
-                    .addKeyValue("person_data.recovery.facts.replayed", replays.size())
-                    .addKeyValue(
-                            "person_data.recovery.erasures.waiting_for_administrator",
-                            people.waitingForAdministrator().size())
-                    .addKeyValue(
-                            "person_data.recovery.erasures.unfinished",
-                            people.unfinished().size())
-                    .addKeyValue("person_data.recovery.identities.skipped", skippedIdentities.get())
-                    // A fact about an account did not reach these, so an operator checks the person by hand.
-                    .addKeyValue("person_data.recovery.identities.not_reached", reach.notReached())
-                    .addKeyValue("person_data.recovery.identities.reerased", reerased)
-                    .addKeyValue("person_data.recovery.releases.without_disclosure", releasesWithoutDisclosure)
-                    // A stop that a fact of an earlier release cannot restore: an operator stops the project by hand.
-                    .addKeyValue("person_data.recovery.repository_stops.skipped", skippedStops)
-                    .addKeyValue("person_data.recovery.login_provider.available", signInAvailable)
-                    // An operator reads the status first: a release that the restore cannot reapply needs a person.
-                    .addKeyValue(
-                            "person_data.recovery.status",
-                            releasesWithoutDisclosure > 0 ? "COMPLETED_WITH_UNKNOWN_RELEASES" : "COMPLETED")
-                    .log("Erasure recovery completed");
-            if (!signInAvailable) {
-                log.atWarn()
-                        .addKeyValue("event.name", "person_data.recovery.no_login_provider")
-                        .log(
-                                "No enabled login provider is left, so nobody can sign in. Configure a login provider before"
-                                        + " you open the instance.");
-            }
-        } catch (IOException | RuntimeException failure) {
-            if (failure instanceof RecoveryManifest.Refused refused) reason = refused.reason();
-            // Parser and provider exceptions can quote identifying input. Never attach their cause.
-            log.atError()
-                    .addKeyValue("event.name", "person_data.recovery.failed")
-                    .addKeyValue("person_data.recovery.reason", reason)
-                    .log("Erasure recovery blocked startup: {}", reason);
-            String advice = reason == FailureReason.RESTORE_POINT_FORMAT
-                    ? "Give restorePoint as an ISO 8601 time, to the microsecond at most."
-                    : "Check the private manifest and erasure receipts.";
-            throw new IllegalStateException(
-                    "Erasure recovery is incomplete (" + reason + "). Keep all other roles stopped. " + advice);
+            return () -> {
+                List<Replay> departures = reach.forEachAccount(replays);
+                steps.reapply(departures, manifest.restorePoint());
+                int skippedStops = workspaceSteps.reapply(departures, manifest.restorePoint());
+                erasures.restrict(restrictOnly);
+                Erasures people = reapplyPeople(subjects, administrator, manifest.restorePoint(), settled);
+                workspaceSteps.reapplyNamespaces(replays);
+                steps.reapplyAccountFacts(replays, manifest.restorePoint(), reach);
+                int releasesWithoutDisclosure =
+                        researchSteps.reapply(replays, manifest.restorePoint()).size();
+                // A restore can hold data that a sync stored again for an erased identity after its erasure; nothing
+                // reads it before every repair removed it (#6185). A repair leaves rows that an incomplete erasure
+                // counts.
+                int reerased = 0;
+                for (var repair : repairs) reerased += repair.repairAll();
+                journal.recordReplayed(replays, manifest.restorePoint());
+                boolean signInAvailable = steps.hasSignInProvider();
+                log.atInfo()
+                        .addKeyValue("event.name", "person_data.recovery.completed")
+                        .addKeyValue("person_data.recovery.organization.id", organizationId)
+                        .addKeyValue("person_data.recovery.facts.declared", declared.size())
+                        .addKeyValue("person_data.recovery.facts.replayed", replays.size())
+                        .addKeyValue(
+                                "person_data.recovery.erasures.waiting_for_administrator",
+                                people.waitingForAdministrator().size())
+                        .addKeyValue(
+                                "person_data.recovery.erasures.unfinished",
+                                people.unfinished().size())
+                        .addKeyValue("person_data.recovery.identities.skipped", skippedIdentities.get())
+                        // A fact about an account did not reach these, so an operator checks the person by hand.
+                        .addKeyValue("person_data.recovery.identities.not_reached", reach.notReached())
+                        .addKeyValue("person_data.recovery.identities.reerased", reerased)
+                        .addKeyValue("person_data.recovery.releases.without_disclosure", releasesWithoutDisclosure)
+                        // A stop that a fact of an earlier release cannot restore: an operator stops the project by
+                        // hand.
+                        .addKeyValue("person_data.recovery.repository_stops.skipped", skippedStops)
+                        .addKeyValue("person_data.recovery.login_provider.available", signInAvailable)
+                        // An operator reads the status first: a release that the restore cannot reapply needs a person.
+                        .addKeyValue(
+                                "person_data.recovery.status",
+                                releasesWithoutDisclosure > 0 ? "COMPLETED_WITH_UNKNOWN_RELEASES" : "COMPLETED")
+                        .log("Erasure recovery completed");
+                if (!signInAvailable) {
+                    log.atWarn()
+                            .addKeyValue("event.name", "person_data.recovery.no_login_provider")
+                            .log(
+                                    "No enabled login provider is left, so nobody can sign in. Configure a login provider before"
+                                            + " you open the instance.");
+                }
+            };
+        } catch (RuntimeException failure) {
+            throw new RecoveryManifest.Refused(reason);
         }
     }
 

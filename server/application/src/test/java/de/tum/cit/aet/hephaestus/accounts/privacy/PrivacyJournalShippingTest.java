@@ -11,6 +11,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.platform.errors.JournalPendingException;
+import de.tum.cit.aet.hephaestus.testconfig.PassThroughTransactionTemplate;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Instant;
 import java.util.List;
@@ -22,7 +23,6 @@ import org.mockito.ArgumentMatchers;
 import org.springframework.dao.TransientDataAccessResourceException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
-import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
 
 @Tag("unit")
@@ -35,7 +35,7 @@ class PrivacyJournalShippingTest {
         var mapper = new ObjectMapper();
         var id = UUID.randomUUID();
         var entry = new PrivacyJournalObject(
-                id, PrivacyJournalKind.RECORD_DELETED, mapper.createObjectNode(), Instant.EPOCH);
+                id, 11L, PrivacyJournalKind.RECORD_DELETED, mapper.createObjectNode(), Instant.EPOCH);
         when(jdbc.query(anyString(), ArgumentMatchers.<RowMapper<PrivacyJournalObject>>any(), eq(id)))
                 .thenReturn(List.of(entry));
         when(bucket.store(eq(entry.relativeKey()), any())).thenReturn(true);
@@ -46,7 +46,7 @@ class PrivacyJournalShippingTest {
         var meters = new SimpleMeterRegistry();
         try {
             var shipping = new PrivacyJournalShipping(
-                    jdbc, mapper, Optional.of(bucket), meters, mock(TransactionTemplate.class));
+                    jdbc, mapper, Optional.of(bucket), meters, new PassThroughTransactionTemplate());
             assertThatThrownBy(() -> shipping.confirm(id)).isInstanceOf(JournalPendingException.class);
             shipping.confirm(id);
         } finally {

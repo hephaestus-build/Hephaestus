@@ -200,7 +200,11 @@ void test("who is removed is gone, also after a stop and after a restore", async
 		);
 
 		const manifest = path.join(folder, "manifest.json");
-		await writeFile(manifest, JSON.stringify({ version: 6, restorePoint, facts }), { mode: 0o600 });
+		await writeFile(
+			manifest,
+			JSON.stringify({ version: 1, restorePoint, noLaterFacts: false, facts }),
+			{ mode: 0o600 },
+		);
 		await start({
 			SPRING_PROFILES_ACTIVE: `${process.env.SPRING_PROFILES_ACTIVE ?? ""},erasure-recovery`,
 			HEPHAESTUS_PRIVACY_RECOVERY_MANIFEST: manifest,

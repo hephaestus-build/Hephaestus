@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.platform.persistence.TransactionCallbacks;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import java.time.Instant;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -77,6 +78,7 @@ class DatabasePrivacyJournal implements PrivacyJournal {
         // entry ID again finds that row, which is the fact: it logs no second event and waits for no second copy.
         if (inserted.isEmpty()) return;
         Instant recordedAt = inserted.getFirst();
+        long organizationId = OrganizationJobs.requireCurrent().id();
         // The marks let a recovery move each ID sequence past the rows that existed when this fact was written, also
         // past the rows that no fact names.
         Map<String, Long> idMarks = JournalIdSequence.marks(jdbc);
@@ -85,6 +87,7 @@ class DatabasePrivacyJournal implements PrivacyJournal {
         TransactionCallbacks.afterCommit(() -> log.atInfo()
                 .addKeyValue("event.name", "privacy.journal.recorded")
                 .addKeyValue("privacy.journal.kind", kind)
+                .addKeyValue("privacy.journal.organization.id", organizationId)
                 .addKeyValue("privacy.journal.entry.id", entryId)
                 .addKeyValue("privacy.journal.recorded.at", recordedAt)
                 .addKeyValue("privacy.journal.target.ids", targetIds)

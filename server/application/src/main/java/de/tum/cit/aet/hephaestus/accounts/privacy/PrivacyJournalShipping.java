@@ -40,17 +40,14 @@ class PrivacyJournalShipping {
                     .description("Whether the journal bucket supports conditional writes and stored SHA-256 checksums")
                     .register(meters);
         }
-        Gauge.builder(CoreMetrics.PRIVACY_JOURNAL_SHIPPING_LAG, this, PrivacyJournalShipping::lagSeconds)
-                .baseUnit("seconds")
-                .description("Age of the oldest privacy fact awaiting its journal bucket copy")
-                .register(meters);
     }
 
-    private double lagSeconds() {
-        return Objects.requireNonNull(jdbc.queryForObject("""
+    double lagSeconds() {
+        return Objects.requireNonNull(
+                transactions.execute(status -> jdbc.queryForObject("""
             SELECT COALESCE(EXTRACT(EPOCH FROM clock_timestamp() - MIN(recorded_at)), 0)
             FROM privacy_journal WHERE shipped_at IS NULL AND (requires_shipping OR ?)
-            """, Double.class, enabled()));
+            """, Double.class, enabled())));
     }
 
     private double bucketVerified() {
@@ -114,10 +111,10 @@ class PrivacyJournalShipping {
     private void confirmCopy(UUID entryId) {
         var store = bucket.orElse(null);
         if (store == null) {
-            if (Boolean.TRUE.equals(jdbc.queryForObject("""
+            if (Boolean.TRUE.equals(transactions.execute(status -> jdbc.queryForObject("""
                     SELECT EXISTS(SELECT 1 FROM privacy_journal
                         WHERE entry_id = ? AND requires_shipping AND shipped_at IS NULL)
-                    """, Boolean.class, entryId))) {
+                    """, Boolean.class, entryId)))) {
                 throw new JournalPendingException();
             }
             return;
@@ -136,41 +133,42 @@ class PrivacyJournalShipping {
     }
 
     private void ship(UUID entryId, PrivacyJournalObjectStore store) {
-        var entries = jdbc.query(
+        var entries = Objects.requireNonNull(transactions.execute(status -> jdbc.query(
                 """
-                SELECT j.kind, j.refs, j.recorded_at
+                SELECT j.kind, j.refs, j.recorded_at, j.organization_id
                 FROM privacy_journal j
                 WHERE j.entry_id = ? AND j.shipped_at IS NULL
                 """,
                 (row, index) -> new PrivacyJournalObject(
                         entryId,
+                        row.getLong(4),
                         PrivacyJournalKind.valueOf(Objects.requireNonNull(row.getString(1))),
                         mapper.readTree(Objects.requireNonNull(row.getString(2))),
                         Objects.requireNonNull(row.getTimestamp(3)).toInstant()),
-                entryId);
+                entryId)));
         if (entries.isEmpty()) return;
         var entry = entries.getFirst();
         if (!store.store(entry.relativeKey(), mapper.writeValueAsBytes(entry))) throw new JournalPendingException();
-        jdbc.update("""
+        transactions.executeWithoutResult(status -> jdbc.update("""
             UPDATE privacy_journal SET shipped_at = clock_timestamp()
             WHERE entry_id = ? AND shipped_at IS NULL
-            """, entryId);
+            """, entryId));
     }
 
     /** Retries committed facts after a timeout or restart. Conditional writes make concurrent retries safe. */
     void retry() {
         var store = bucket.orElse(null);
         if (store == null) return;
-        var pending = jdbc.queryForList("""
+        var pending = Objects.requireNonNull(transactions.execute(status -> jdbc.queryForList("""
             SELECT entry_id FROM privacy_journal WHERE shipped_at IS NULL
             ORDER BY shipping_attempted_at NULLS FIRST, id LIMIT 10
-            """, UUID.class);
+            """, UUID.class)));
         for (UUID entryId : pending) {
             try {
-                jdbc.update("""
+                transactions.executeWithoutResult(status -> jdbc.update("""
                     UPDATE privacy_journal SET shipping_attempted_at = clock_timestamp()
                     WHERE entry_id = ? AND shipped_at IS NULL
-                    """, entryId);
+                    """, entryId));
                 ship(Objects.requireNonNull(entryId), store);
             } catch (JournalPendingException unavailable) {
                 // Keep this fact in the queue and let other entries make progress.

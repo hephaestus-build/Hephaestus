@@ -21,7 +21,9 @@ Each person confirms it again before their next personal conversation.
 
 The server's `erasure-recovery` startup profile turns background work off: no scheduled task, claimer or inbox consumer runs.
 Startup stops if a setting turns background work on beside the profile.
-The profile then reapplies each privacy fact in a manifest, in order.
+The profile checks the organization IDs in the manifest against the restored database.
+It removes the organizations that the journal lists as erased before it processes the other organizations.
+It then applies the facts of each remaining organization in order.
 
 The order is ends of a connection, erasures of its data, workspace purges, erased collections, deleted messages, forgotten goals and workspace departures.
 Then come erased Slack channels, changed Slack messages, Slack opt-outs and removed repositories.
@@ -40,7 +42,7 @@ If a person's erasure is not complete, the memberships, item links and item text
 
 These conditions stop startup before the first step:
 
-- A missing or invalid manifest, or a manifest earlier than version 6
+- A missing or invalid manifest, or a manifest with a version other than 1
 - An unknown provider instance
 - A fact of a kind that this release cannot reapply
 
@@ -59,7 +61,7 @@ A sweep that cannot remove all of that data also stops startup.
 ## Write the manifest
 
 The manifest lists each privacy fact after the recovery point.
-A fact has the shape of a journal object: its kind, its references and, if known, its entry ID and recording time.
+A fact has the shape of a journal object: its organization ID, its kind, its references and, if known, its entry ID and recording time.
 Start with the `privacy.journal.recorded` event.
 Cross-check each fact with the restricted incident record.
 
@@ -72,20 +74,25 @@ Keep any research subject links in protected recovery records for the backup ret
 The journal records a subsequent fact when a research mapping is erased.
 Restrict access to the recovery log and keep it while the oldest retained backup can restore data that a fact removed.
 
-1. Write a JSON manifest with `version` 6, the `restorePoint` and a `facts` list.
+1. Write a JSON manifest with `version` 1, the `restorePoint` and a `facts` list.
    Give `restorePoint` as an ISO 8601 time in a JSON string, to the microsecond at most.
 2. For each fact, give its `kind` and its `refs`, as the table below lists them.
+   Give `organizationId` from the object or from the event's `privacy.journal.organization.id`.
+   Each fact must identify its organization, even if the installation has only one organization.
    Give `entryId` from the object or from the event's `privacy.journal.entry.id`.
    Give `recordedAt` from the fact's object in the journal bucket, or from the event's `privacy.journal.recorded.at`.
    Give `idMarks` from the event's `privacy.journal.id.marks`. The object in the journal bucket does not have it.
-   A fact without `idMarks` is valid: the recovery then uses only the IDs that the facts name.
+   If a fact has no `idMarks`, recovery uses the IDs in its references.
    Events that you do not list as facts also carry marks.
-   Put the highest mark of each sequence over all events after the restore point into the `idMarks` of one listed fact.
+   For each sequence, find the highest mark in all events after the restore point.
+   Put these marks in `idMarks` of one listed fact.
    Recovery keeps the highest mark of each sequence.
    Do not copy the object's `version` field into the fact.
-   Recovery skips a fact whose entry ID the restored journal already holds.
+   Recovery skips a fact whose entry ID the restored journal already holds, except for `ORGANIZATION_ERASED`.
+   A backup can contain this receipt and still contain the organization.
    It also skips a fact recorded before the restored journal's prune boundary: the backup holds its effect.
-   A fact without `entryId` gets an ID from the recovery point, its recording time, its kind and its references.
+   Recovery assigns an ID to a fact without `entryId`.
+   It uses the recovery point, organization ID, recording time, kind and references.
    A restart with the same manifest names the same fact.
    List only facts after the recovery point. An earlier fact can replay against an account or workspace that reused its ID.
    If the recovery point falls inside an earlier recovery, also list the facts of that earlier recovery.
@@ -99,6 +106,7 @@ Restrict access to the recovery log and keep it while the oldest retained backup
 | `CONNECTION_REMOVED` | `workspaceId`, `connectionId`, `eraseAfter`, `providerResourceCleanupOwed` | `connection.removed` |
 | `CONNECTION_KEPT` | `workspaceId`, `connectionId` | the journal event |
 | `CONNECTION_ERASED` | `workspaceId`, `connectionId` | `connection.erased` |
+| `ORGANIZATION_ERASED` | `organizationId` | the journal event |
 | `WORKSPACE_PURGED` | `workspaceId` | `workspace.purged` |
 | `WORKSPACE_DELETION_REQUESTED` | `workspaceId` | the journal event |
 | `COLLECTION_ERASED` | `workspaceId`, `connectionId`, `collectionId` | `outline.collection_erased` |
@@ -145,6 +153,10 @@ Rules for these kinds:
   Recovery does not repeat a removal that a later `CONNECTION_KEPT` of the connection undid.
   If the backup holds the connection as ended, recovery keeps its data for 7 more days. An admin must connect it again in that time.
 - `CONNECTION_ERASED`: include each erasure that followed the end of a connection.
+- For `ORGANIZATION_ERASED`, put the same organization ID in `refs.organizationId` and `organizationId`.
+  Recovery removes the organization if the backup still has it.
+  It skips the other facts of that organization, even if the backup no longer contains the organization.
+  The first organization cannot be erased.
 - `WORKSPACE_DELETION_REQUESTED`: an owner deleted the workspace. Recovery erases the workspace at once, as for `WORKSPACE_PURGED`.
   What Hephaestus installed at a provider can remain there. See **Provider resource cleanup** after the recovery.
   A `WORKSPACE_PURGED` fact of the same workspace also covers this fact.
@@ -288,7 +300,10 @@ For a native identity in `identities`:
    Never use a login, a display name or an email address in place of these IDs.
 2. Give the exact provider type and server URL from the restored provider inventory.
    Copy `linkedAt` from the fact. Leave it out if you do not know the time. A time in the future stops startup.
-3. Set `administratorAccountId` in the manifest to an administrator who is active and has instance-admin rights in the restored database.
+3. For each organization that needs an administrator, add an entry to `administratorAccountIds`.
+   Use the organization ID as the key.
+   For the value, use the account ID of an active administrator in that organization.
+   For example, `{"2": 10}` names account 10 in organization 2.
    A `PERSON_ERASED` fact needs the administrator if it has no `accountId`, or if it resolves the external copies.
    It also needs one for a listed identity that no restored account links.
    For an Outline identity with a team, this includes data of the person at another address of the team.
@@ -315,12 +330,13 @@ The manifest has this structure:
 
 ```json
 {
-  "version": 6,
+  "version": 1,
   "restorePoint": "2026-11-01T00:00:00Z",
-  "administratorAccountId": 10,
+  "administratorAccountIds": {"2": 10},
   "noLaterFacts": false,
   "facts": [
     {
+      "organizationId": 2,
       "entryId": "4b8e2f61-0c3d-4a7e-9b15-6d2f8a1c3e47",
       "kind": "CONNECTION_ERASED",
       "recordedAt": "2026-11-01T02:10:00Z",
@@ -331,16 +347,19 @@ The manifest has this structure:
       }
     },
     {
+      "organizationId": 2,
       "entryId": "0d6c8f2a-5b41-4e93-a7c0-2f9b1d4e6a58",
       "kind": "WORKSPACE_PURGED",
       "refs": {"workspaceId": 5}
     },
     {
+      "organizationId": 2,
       "entryId": "7e3a9c15-8d02-4b64-9f1e-b5a6c0d28f13",
       "kind": "RECORD_DELETED",
       "refs": {"recordId": "00000000-0000-4000-8000-000000000024"}
     },
     {
+      "organizationId": 2,
       "entryId": "c1f5e8a3-92d7-4a06-b3e4-6d0a7f1c9b25",
       "kind": "SLACK_CHANNEL_ERASED",
       "refs": {
@@ -352,17 +371,20 @@ The manifest has this structure:
       }
     },
     {
+      "organizationId": 2,
       "entryId": "e5b2c8d1-6a39-4f07-90c4-1d7a3f8e2b96",
       "kind": "MEMBERSHIP_ENDED",
       "recordedAt": "2026-11-01T04:20:00Z",
       "refs": {"workspaceId": 3, "accountId": 62, "endedBy": "PERSON"}
     },
     {
+      "organizationId": 2,
       "entryId": "93f1a6d4-0b8e-4c52-a7d9-4e2c5b0f8a17",
       "kind": "REPOSITORY_REMOVED",
       "refs": {"workspaceId": 3, "monitorId": 12}
     },
     {
+      "organizationId": 2,
       "entryId": "58d0e3b7-c4a1-4926-8f5d-a1b9c7e20d43",
       "kind": "PERSON_ERASED",
       "refs": {
@@ -504,7 +526,7 @@ If no privacy fact occurred after the recovery point, or you have none to declar
 
 ```json
 {
-  "version": 6,
+  "version": 1,
   "restorePoint": "2026-11-01T00:00:00Z",
   "noLaterFacts": true,
   "facts": []
@@ -533,7 +555,7 @@ The patch does not start the workflow runtime. It stays stopped from the mainten
 Before it replays a fact, the recovery moves each ID sequence past every ID that the journal recorded.
 These are the IDs that the facts name and the `idMarks` of each fact.
 A new row thus never takes an ID that the journal recorded.
-The sequences are those of `account`, `workspace`, `connection`, `item`, `slack.message`, `consent_decision`, `login_provider` and `tool_row`.
+The sequences are those of `organization`, `account`, `workspace`, `connection`, `item`, `slack.message`, `consent_decision`, `login_provider` and `tool_row`.
 In `idMarks`, the sequence of `slack.message` keeps the key `slack_message`.
 
 The rows of GitLab and GitHub take their IDs from `tool_row`.
@@ -741,7 +763,10 @@ It does not quote the manifest or the identities.
 
 1. Keep the other Deployments stopped and external egress denied.
 2. Correct the cause that the reason names:
-   - For `MANIFEST_VERSION`, rebuild the manifest in the version 6 format. See [Write the manifest](#write-the-manifest).
+   - For `ORGANIZATION_MISSING`, check the organization ID in the error against the backup and the journal.
+     If the journal shows that someone erased the organization, include its `ORGANIZATION_ERASED` fact.
+     Otherwise, correct the ID or use a backup that contains the organization.
+   - For `MANIFEST_VERSION`, rebuild the manifest in the version 1 format. See [Write the manifest](#write-the-manifest).
    - For `RESTORE_POINT_FORMAT`, check `restorePoint` against the backup.
      Give it as an ISO 8601 time in a JSON string, to the microsecond at most.
    - For `MANIFEST_INVALID`, check the facts. A fact kind or an `idMarks` sequence that this release does not know also gives this reason.

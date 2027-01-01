@@ -10,6 +10,7 @@ import java.util.function.BiConsumer;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.RowCallbackHandler;
 
 /**
  * The ID sequences behind the whole-number IDs that a privacy fact can name. A restore takes each sequence back to its
@@ -61,11 +62,32 @@ enum JournalIdSequence {
         return sequence;
     }
 
-    /** SQL for the highest ID that the sequence gave out or that a row which a fact can name holds. */
-    String highest() {
-        return tables.stream()
-                .map(table -> "(SELECT COALESCE(max(id), 0) FROM " + table + ")")
-                .collect(Collectors.joining(", ", "GREATEST((SELECT last_value FROM " + sequence() + "), ", ")"));
+    private static boolean workspaceTable(String table) {
+        return switch (table) {
+            case "public.connection",
+                    "public.item",
+                    "slack.message",
+                    "gitlab.connected_project",
+                    "github.connected_repository" -> true;
+            default -> false;
+        };
+    }
+
+    /** One read per scope. The tool sequence covers both shared repositories and their workspace selections. */
+    static void includeRows(JdbcTemplate jdbc, Map<JournalIdSequence, Long> highest, boolean workspace) {
+        var scope = Arrays.stream(values())
+                .filter(sequence -> sequence.tables.stream().anyMatch(table -> workspaceTable(table) == workspace))
+                .toList();
+        String reads = scope.stream()
+                .map(sequence -> sequence.tables.stream()
+                        .filter(table -> workspaceTable(table) == workspace)
+                        .map(table -> "(SELECT max(id) FROM " + table
+                                + (workspace ? " WHERE workspace_id = public.required_workspace()" : "") + ")")
+                        .collect(Collectors.joining(", ", "GREATEST(0, ", ") AS " + sequence.mark)))
+                .collect(Collectors.joining(", "));
+        jdbc.query("SELECT " + reads, (RowCallbackHandler) row -> {
+            for (var sequence : scope) highest.merge(sequence, row.getLong(sequence.mark), Math::max);
+        });
     }
 
     /**

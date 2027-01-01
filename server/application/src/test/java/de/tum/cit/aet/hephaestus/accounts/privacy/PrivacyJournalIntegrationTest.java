@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ResearchSubjectReference;
 import de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
@@ -571,13 +572,20 @@ class PrivacyJournalIntegrationTest extends BaseIntegrationTest {
                             .containsExactly(
                                     "event.name",
                                     "privacy.journal.kind",
+                                    "privacy.journal.organization.id",
                                     "privacy.journal.entry.id",
                                     "privacy.journal.recorded.at",
                                     "privacy.journal.target.ids",
                                     "privacy.journal.id.marks");
                     assertThat(event.getKeyValuePairs())
                             .extracting(pair -> pair.value)
-                            .startsWith("privacy.journal.recorded", kind, id, recordedAt(id), targets);
+                            .startsWith(
+                                    "privacy.journal.recorded",
+                                    kind,
+                                    OrganizationJobs.requireCurrent().id(),
+                                    id,
+                                    recordedAt(id),
+                                    targets);
                     assertThat(event.getFormattedMessage()).isEqualTo("Recorded a privacy fact");
                 });
     }

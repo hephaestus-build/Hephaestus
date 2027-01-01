@@ -1,11 +1,14 @@
 package de.tum.cit.aet.hephaestus.accounts.privacy;
 
 import de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics;
+import de.tum.cit.aet.hephaestus.platform.metrics.StoredGauges;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJob;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Tags;
 import jakarta.annotation.PostConstruct;
 import java.sql.Timestamp;
 import java.time.Clock;
@@ -14,6 +17,7 @@ import java.time.Instant;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -24,7 +28,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-@WorkspaceAgnostic("Journal maintenance applies to instance-wide recovery facts")
+@WorkspaceAgnostic("Journal maintenance covers all workspaces in the selected organization")
 class PrivacyJournalMaintenance {
 
     private static final Duration MAX_OBSERVATION_AGE = Duration.ofHours(30);
@@ -35,6 +39,21 @@ class PrivacyJournalMaintenance {
     private final PrivacyJournalShipping shipping;
     private final MeterRegistry meters;
     private final TransactionTemplate transactions;
+
+    @Autowired
+    void registerShippingLag(StoredGauges gauges, OrganizationJobs organizations) {
+        gauges.read(
+                        CoreMetrics.PRIVACY_JOURNAL_SHIPPING_LAG,
+                        () -> organizations.all().stream()
+                                .mapToDouble(host -> host.bind().call(shipping::lagSeconds))
+                                .max()
+                                .orElse(0))
+                .gauge(
+                        CoreMetrics.PRIVACY_JOURNAL_SHIPPING_LAG,
+                        "Age of the oldest privacy fact awaiting its journal bucket copy",
+                        Tags.empty(),
+                        Double::doubleValue);
+    }
 
     @PostConstruct
     void registerBackupHorizonGauge() {
