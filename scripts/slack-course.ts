@@ -369,7 +369,7 @@ if (import.meta.main) {
 			workspaceSlug: "slack-course",
 			displayName: "Slack Course",
 		});
-		await configureCourseModel(owner, place, port, ["CONVERSATION"]);
+		await configureCourseModel(owner, place, port, ["CONVERSATION", "PRACTICE_REVIEW"]);
 		const { registration, signingSecret: key } = await registerSlackApp(
 			async (method, path, body) => owner.json(method, path, body),
 			place,
