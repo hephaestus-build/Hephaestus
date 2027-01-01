@@ -166,25 +166,25 @@ export function ModelAssignmentsPage({
 				{usage !== undefined &&
 					!usage.organizationLimitReached &&
 					(ownProvider?.paused === true || usage.instancePaused) && (
-					<div className="space-y-3">
-						{ownProvider?.paused === true && (
-							<BudgetExhaustedAlert
-								scope="own"
-								verdict={ownProvider.verdict}
-								context="models"
-								workspaceSlug={workspaceSlug}
-							/>
-						)}
-						{usage.instancePaused && (
-							<BudgetExhaustedAlert
-								scope="shared"
-								verdict={usage.instanceBudgetVerdict}
-								context="models"
-								workspaceSlug={workspaceSlug}
-							/>
-						)}
-					</div>
-				)}
+						<div className="space-y-3">
+							{ownProvider?.paused === true && (
+								<BudgetExhaustedAlert
+									scope="own"
+									verdict={ownProvider.verdict}
+									context="models"
+									workspaceSlug={workspaceSlug}
+								/>
+							)}
+							{usage.instancePaused && (
+								<BudgetExhaustedAlert
+									scope="shared"
+									verdict={usage.instanceBudgetVerdict}
+									context="models"
+									workspaceSlug={workspaceSlug}
+								/>
+							)}
+						</div>
+					)}
 
 				{failure !== undefined && (
 					<QueryErrorAlert

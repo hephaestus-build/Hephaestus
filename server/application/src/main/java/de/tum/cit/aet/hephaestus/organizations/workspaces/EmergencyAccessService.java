@@ -48,7 +48,8 @@ public class EmergencyAccessService {
             @NonNull Long workspaceId,
             @NonNull Long actorId,
 
-            @Schema(description = "Name of the instance admin. Absent if the account is deleted.") @Nullable String actorName,
+            @Schema(description = "Name of the instance admin. Absent if the account is deleted.") @Nullable
+            String actorName,
 
             @NonNull String reason,
             @NonNull Instant startedAt,
@@ -77,13 +78,12 @@ public class EmergencyAccessService {
     }
 
     public List<EmergencyGrantDTO> history(long workspaceId) {
-        return OrganizationJobs.workspace(workspaceId)
-                .call(() -> {
-                    var names = actorNames(workspaceId);
-                    return access.findByWorkspaceIdOrderByStartedAtDesc(workspaceId).stream()
-                            .map(grant -> EmergencyGrantDTO.from(grant, names))
-                            .toList();
-                });
+        return OrganizationJobs.workspace(workspaceId).call(() -> {
+            var names = actorNames(workspaceId);
+            return access.findByWorkspaceIdOrderByStartedAtDesc(workspaceId).stream()
+                    .map(grant -> EmergencyGrantDTO.from(grant, names))
+                    .toList();
+        });
     }
 
     private Map<Long, String> actorNames(long workspaceId) {

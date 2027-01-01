@@ -55,6 +55,7 @@ const detailReport: WorkspaceLlmUsageReport = {
 	ownProviderTotalCostUsd: 1.75,
 	ownProviderBudgetVerdict: "WITHIN",
 	ownProviderPaused: false,
+	organizationLimitReached: false,
 	ownProviderInUse: true,
 	unpricedEventCount: 0,
 	byJobType: [

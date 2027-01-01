@@ -38,10 +38,7 @@ class AppRegistrationsIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     private WebTestClient.ResponseSpec remove(String path) {
-        return http.delete()
-                .uri(path)
-                .headers(TestAuthUtils.withCurrentUser())
-                .exchange();
+        return http.delete().uri(path).headers(TestAuthUtils.withCurrentUser()).exchange();
     }
 
     private static Map<String, String> registration() {

@@ -77,6 +77,7 @@ function report(overrides: Partial<WorkspaceLlmUsageReport> = {}): WorkspaceLlmU
 		instancePaused: false,
 		ownProviderBudgetVerdict: "WITHIN",
 		ownProviderPaused: false,
+		organizationLimitReached: false,
 		ownProviderInUse: true,
 		...overrides,
 	};

@@ -5,7 +5,8 @@ import org.jspecify.annotations.NonNull;
 
 /** The organization admin's view of the public usage page. */
 public record PublicUsagePolicyDTO(
-        @NonNull @Schema(description = "Whether the page is on.") Boolean allowed,
+        @NonNull @Schema(description = "Whether the page is on.")
+        Boolean allowed,
 
         @NonNull
         @Schema(

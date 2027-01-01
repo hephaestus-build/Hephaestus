@@ -18,11 +18,9 @@ public interface EmergencyAccessRepository extends JpaRepository<EmergencyAccess
     }
 
     /** The people who used emergency access to this workspace and still have an account. */
-    @Query(
-            value = """
+    @Query(value = """
             SELECT account_id AS "id", name AS "name" FROM emergency_actors(:workspaceId)
-            """,
-            nativeQuery = true)
+            """, nativeQuery = true)
     List<Actor> actors(long workspaceId);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)

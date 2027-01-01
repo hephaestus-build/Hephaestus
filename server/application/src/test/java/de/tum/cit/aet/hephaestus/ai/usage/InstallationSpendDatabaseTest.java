@@ -73,9 +73,9 @@ class InstallationSpendDatabaseTest {
             assertCents(installation, "open_usd", 6 * batches);
             assertThat(installation).containsEntry("unknown", true);
 
-            // The organization's limit covers both purses of its workspaces and personal calls, not the probes and drafts.
-            var purses = jdbc.getJdbcOperations()
-                    .queryForMap("""
+            // The organization's limit covers both purses of its workspaces and personal calls, not the probes and
+            // drafts.
+            var purses = jdbc.getJdbcOperations().queryForMap("""
                             SELECT sum(c.confirmed) AS confirmed_usd, sum(c.bounded) AS upper_bound_usd
                             FROM llm_usage_event e CROSS JOIN LATERAL public.llm_charge(e) c
                             WHERE c.purse IN ('INSTANCE','WORKSPACE','PERSONAL')

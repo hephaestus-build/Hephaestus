@@ -220,7 +220,9 @@ export const handlers = [
 
 	// The Statistics page is off unless a test or story turns it on.
 	http.get("*/public/usage", () => notFound()),
-	http.get("*/admin/settings/public-usage", () => HttpResponse.json({ allowed: false })),
+	http.get("*/admin/settings/public-usage", () =>
+		HttpResponse.json({ allowed: false, chosen: true }),
+	),
 	// The operator has said nothing yet, and no workspace has its own support resources.
 	http.get("*/operator", () => HttpResponse.json({})),
 	http.get("*/workspaces/:workspaceSlug/support-resources", () => HttpResponse.json({})),

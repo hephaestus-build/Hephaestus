@@ -40,7 +40,9 @@ function choices(row: OrganizationView): OrganizationChangeKind[] {
 			return ["RESUME", "CHANGE_HOST", "REQUEST_ERASURE"];
 		}
 		case "ACTIVE": {
-			return row.first ? ["RENAME", "EMERGENCY"] : ["RENAME", "CHANGE_HOST", "SUSPEND", "EMERGENCY"];
+			return row.first
+				? ["RENAME", "EMERGENCY"]
+				: ["RENAME", "CHANGE_HOST", "SUSPEND", "EMERGENCY"];
 		}
 	}
 }

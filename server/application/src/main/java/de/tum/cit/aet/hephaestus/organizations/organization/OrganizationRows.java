@@ -47,9 +47,6 @@ public class OrganizationRows {
 
     /** Returns how many passkeys the people of the organization had. */
     long forgetPasskeys(long id) {
-        return jdbc.sql("SELECT forget_passkeys(?)")
-                .param(id)
-                .query(Long.class)
-                .single();
+        return jdbc.sql("SELECT forget_passkeys(?)").param(id).query(Long.class).single();
     }
 }

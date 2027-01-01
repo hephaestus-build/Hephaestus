@@ -173,7 +173,8 @@ class OrganizationAdministrationIntegrationTest extends RealAuthIntegrationTest 
         UUID app = app(null, null);
         long server = figma(third);
         long connection = connection(third, server, app);
-        long identity = Objects.requireNonNull(owner.queryForObject("""
+        long identity = Objects.requireNonNull(owner.queryForObject(
+                """
                 INSERT INTO identity(organization_id,account_id,server_id,provider_user_key,linked_via)
                 VALUES (?,?,?,'writer','MANUAL') RETURNING id
                 """, Long.class, third.context().id(), third.project().account(), server));
@@ -270,7 +271,8 @@ class OrganizationAdministrationIntegrationTest extends RealAuthIntegrationTest 
     }
 
     private long connection(Organization organization, long server, UUID app) {
-        return Objects.requireNonNull(owner.queryForObject("""
+        return Objects.requireNonNull(
+                owner.queryForObject("""
                 INSERT INTO connection(workspace_id,server_id,app_id,kind,credentials_associated_data,state,config,origin)
                 VALUES (?,?,?,'FIGMA',gen_random_uuid()::text,'ACTIVE','{"mode":"FIGMA"}','https://www.figma.com')
                 RETURNING id

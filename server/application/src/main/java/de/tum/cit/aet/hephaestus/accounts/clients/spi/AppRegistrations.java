@@ -33,10 +33,13 @@ public interface AppRegistrations {
             @Nullable Instant signingSecretSetAt,
             @NonNull Boolean enabled,
             @NonNull Long version,
-            @NonNull @Schema(description = "Active connections that use the app. The app cannot be removed while one does.")
+
+            @NonNull
+            @Schema(description = "Active connections that use the app. The app cannot be removed while one does.")
             Long connectionCount,
 
-            @NonNull @Schema(description = "Sign-in methods that use the app. The app cannot be removed while one does.")
+            @NonNull
+            @Schema(description = "Sign-in methods that use the app. The app cannot be removed while one does.")
             Long signInCount,
 
             @NonNull @Schema(description = "People whose linked account depends on the app.")

@@ -119,7 +119,8 @@ class ProviderChangesTest extends BaseUnitTest {
 
         new OrganizationContext(2, "second.example.test", false).bind().run(() -> {
             assertThat(adapter.providerChangesAllowed()).isTrue();
-            assertThat(adapter.recognizes("https://second.example.test/webhooks")).isTrue();
+            assertThat(adapter.recognizes("https://second.example.test/webhooks"))
+                    .isTrue();
             assertThat(adapter.recognizes("https://example.org/webhooks")).isFalse();
             adapter.decideBy("https://second.example.test/webhooks");
         });

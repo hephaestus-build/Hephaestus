@@ -125,8 +125,8 @@ export function OrganizationChange({
 						onChange={(event) => setHost(event.target.value)}
 					/>
 					<FieldDescription>
-						Before you change it, point the domain to this installation and add its callback address at
-						each sign-in method.
+						Before you change it, point the domain to this installation and add its callback address
+						at each sign-in method.
 					</FieldDescription>
 				</Field>
 			)}
@@ -180,7 +180,9 @@ export function OrganizationChange({
 					type="submit"
 					disabled={blocked}
 					pending={pending}
-					variant={action === "SUSPEND" || action === "REQUEST_ERASURE" || move ? "destructive" : "default"}
+					variant={
+						action === "SUSPEND" || action === "REQUEST_ERASURE" || move ? "destructive" : "default"
+					}
 				>
 					{emergency ? "Start emergency access" : changeLabels[action]}
 				</Button>

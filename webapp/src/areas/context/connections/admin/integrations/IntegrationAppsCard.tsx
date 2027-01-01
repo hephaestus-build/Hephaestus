@@ -251,7 +251,8 @@ function uses(app: IntegrationApp) {
 	return [
 		count(app.connectionCount, "connection", "connections"),
 		app.signInCount > 0 && count(app.signInCount, "sign-in method", "sign-in methods"),
-		app.linkedAccountCount > 0 && count(app.linkedAccountCount, "linked account", "linked accounts"),
+		app.linkedAccountCount > 0 &&
+			count(app.linkedAccountCount, "linked account", "linked accounts"),
 	]
 		.filter((part) => part !== false)
 		.join(" · ");
@@ -336,7 +337,8 @@ export function IntegrationAppsCard({
 														<p className="text-muted-foreground">{uses(app)}</p>
 														{inUse && (
 															<p className="text-muted-foreground">
-																You can remove this app when no connection or sign-in method uses it.
+																You can remove this app when no connection or sign-in method uses
+																it.
 															</p>
 														)}
 													</div>

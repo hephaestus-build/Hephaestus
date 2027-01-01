@@ -57,6 +57,7 @@ function detail(budgetUsd: number | undefined): WorkspaceLlmUsageReport {
 		ownProviderTotalCostUsd: 0,
 		ownProviderBudgetVerdict: "WITHIN",
 		ownProviderPaused: false,
+		organizationLimitReached: false,
 		ownProviderInUse: false,
 		unpricedEventCount: 0,
 		byJobType: [],

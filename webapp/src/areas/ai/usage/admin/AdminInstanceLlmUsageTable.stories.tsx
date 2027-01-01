@@ -166,6 +166,7 @@ function detailReportFor(row: AdminWorkspaceLlmUsage): WorkspaceLlmUsageReport {
 	};
 	return {
 		...limits,
+		organizationLimitReached: false,
 		month: "2026-07",
 		unpricedEventCount: 0,
 		byJobType: [

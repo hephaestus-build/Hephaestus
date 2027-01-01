@@ -333,8 +333,7 @@ class OrganizationIsolationIntegrationTest extends RealAuthIntegrationTest {
                     "INSERT INTO passkey_credential(id,record_json,account_id) VALUES (?,'{}',?)",
                     "key-" + account,
                     account);
-            owner.update(
-                    "INSERT INTO passkey_recovery_code(hash,account_id) VALUES (?,?)", "code-" + account, account);
+            owner.update("INSERT INTO passkey_recovery_code(hash,account_id) VALUES (?,?)", "code-" + account, account);
         }
 
         move(second, session, target, "moved.example.test").expectStatus().isForbidden();

@@ -28,6 +28,7 @@ const report: WorkspaceLlmUsageReport = {
 	instancePaused: false,
 	ownProviderBudgetVerdict: "WITHIN",
 	ownProviderPaused: false,
+	organizationLimitReached: false,
 	ownProviderInUse: true,
 	unpricedEventCount: 2,
 	byDay: [

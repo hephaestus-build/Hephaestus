@@ -135,8 +135,11 @@ public class OrganizationAdminController {
             @Nullable @Size(max = 255) String name,
 
             @Schema(
-                    description = "The new address. Everyone signs in again there, and the passkeys of the old address are removed.")
-            @Nullable @Size(max = 253) String host) {}
+                    description =
+                            "The new address. Everyone signs in again there, and the passkeys of the old address are removed.")
+            @Nullable
+            @Size(max = 253)
+            String host) {}
 
     @PutMapping("/{id}")
     @RequiresRecentSignIn
