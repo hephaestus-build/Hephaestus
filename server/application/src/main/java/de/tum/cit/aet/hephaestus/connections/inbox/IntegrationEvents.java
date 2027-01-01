@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.connections.inbox;
 
 import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.connections.contract.EventHandler;
+import de.tum.cit.aet.hephaestus.connections.contract.EventHandler.Answer;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.integrations.EventRouter;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration;
@@ -25,7 +26,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 /** The verified inbox owns ordering, retries and the step receipt. A refused route rolls back its claim. */
 @RequiredArgsConstructor
 @NamedInterface(name = "spi", propagate = false)
-public abstract class IntegrationEvents<E> implements EventHandler {
+public final class IntegrationEvents<E> {
     private final Integration<?, ?, E, ?> integration;
     private final Function<Event, E> decode;
     private final TransactionTemplate transactions;
@@ -46,21 +47,20 @@ public abstract class IntegrationEvents<E> implements EventHandler {
 
     /** Apply a verified removal locally even if the workspace cannot open a client.
      * Claim refresh writes with steps.claim(name). Returning empty ends the event without routing. */
-    protected abstract Optional<E> refresh(Receiver receiver, Event delivery, E payload, EventSteps steps);
-
-    @Override
-    public final String tool() {
-        return integration.provider();
+    @FunctionalInterface
+    @NamedInterface(name = "spi", propagate = false)
+    public interface Refresh<E> {
+        Optional<E> apply(Receiver receiver, Event delivery, E payload, EventSteps steps);
     }
 
-    @Override
-    public final Answer handle(Event event, EventSteps steps) {
-        if (!integration.connect().provider().equals(event.tool())
-                || !eventName().equals(event.name()))
+    public Answer handle(EventHandler handler, Event event, EventSteps steps, Refresh<E> refresh) {
+        if (!integration.provider().equals(event.tool())
+                || !handler.tool().equals(event.tool())
+                || !handler.eventName().equals(event.name()))
             throw new IllegalArgumentException("Wrong event for this integration");
         var receiver =
                 new Receiver(Objects.requireNonNull(event.workspaceId()), Objects.requireNonNull(event.connectionId()));
-        var refreshed = refresh(receiver, event, decode.apply(event), steps);
+        var refreshed = refresh.apply(receiver, event, decode.apply(event), steps);
         if (refreshed.isEmpty()) return new Answer.Done();
         return deliver(integration, refreshed.orElseThrow(), event, steps, transactions, routing);
     }
