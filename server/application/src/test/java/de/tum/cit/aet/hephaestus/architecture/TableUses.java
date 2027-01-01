@@ -6,7 +6,6 @@ import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.P
 import com.tngtech.archunit.core.domain.JavaClass;
 import de.tum.cit.aet.hephaestus.accounts.privacy.CorePrivacyPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.architecture.Borders.Use;
-import de.tum.cit.aet.hephaestus.platform.persistence.RowSweepAdmissionKey;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataStores;
 import jakarta.persistence.Entity;
 import java.io.IOException;
@@ -147,13 +146,11 @@ final class TableUses {
             "delete_owned_moment", "Reviews");
 
     /**
-     * Each class that uses a table across the border of the platform, and the table, by kind. The platform is below every module and
-     * only it writes its own tables. The two uses wait for a contract of the owner. A module can read a table of the
-     * platform.
+     * Each class that uses a table across the border of the platform, and the table, by kind. Modules can read the tables of
+     * Platform. Only Platform can write them.
      */
-    static final Map<String, Set<Use>> PLATFORM_USES = Map.of(
-            READS, Set.of(new Use(RowSweepAdmissionKey.class.getName(), "jwt_signing_key")),
-            WRITES, Set.of(new Use(CorePrivacyPersonDataCatalog.class.getName(), "event_publication")));
+    static final Map<String, Set<Use>> PLATFORM_USES =
+            Map.of(WRITES, Set.of(new Use(CorePrivacyPersonDataCatalog.class.getName(), "event_publication")));
 
     private static final Pattern KEYWORD = Pattern.compile(
             "\\b(delete(?: from)?|insert(?: into)?|merge into|truncate(?: table)?|lock table|update(?: versioned)?|from|join|using) ",
