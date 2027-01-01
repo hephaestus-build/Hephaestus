@@ -256,7 +256,7 @@ class FigmaFileIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(frame.at("/image/mimeType").asString()).isEqualTo("image/png");
         assertThat(frame.at("/image/data").asString()).isEqualTo(FigmaCourseTest.PNG);
         assertThat(frame.at("/image/sha256").asString()).hasSize(64);
-        checkPersonalAndCase(workspace.getId(),connection,item,member);
+        checkPersonalAndCase(workspace.getId(),connection,item,admin,member);
         var link = URI.create("https://www.figma.com/design/abc123/Payment?node-id=6-7");
 
         var location = get("/work/links/resolve?url=" + link, member);
@@ -307,8 +307,12 @@ class FigmaFileIntegrationTest extends AbstractWorkspaceIntegrationTest {
         });
     }
 
-    private void checkPersonalAndCase(long workspace,Connection connection,String item,long member) {
+    private void checkPersonalAndCase(long workspace,Connection connection,String item,long admin,long member) {
         linkReader(connection, member);
+        fixtureSql.write(jdbc -> {
+            jdbc.update("UPDATE workspace SET practices_enabled=true WHERE id=?", workspace);
+            jdbc.update("UPDATE account SET ai_choice='CLOUD', ai_choice_at=now() WHERE id IN (?,?)",admin,member);
+        });
         var ref=new ItemRef(workspace,Long.parseLong(item),FigmaFileDescriptor.FILE,connection.getId());
         fixtureSql.write(jdbc -> jdbc.update("""
             UPDATE figma.file SET version_author_subject='reader'
@@ -316,8 +320,9 @@ class FigmaFileIntegrationTest extends AbstractWorkspaceIntegrationTest {
             """,workspace, connection.getId(),ref.itemId()));
         fixtureSql.first().bind().run(() -> {
             var snapshot=source.pin(ref,null);
+            assertThat(cases.authorize(new SourceOperations.Access(workspace,member,"case","case1",1,"OPERATIONAL"),ref,"41")).isEmpty();
             for (var access : List.of(
-                    new SourceOperations.Access(workspace,member,"case","case1",1,"OPERATIONAL"),
+                    new SourceOperations.Access(workspace,admin,"case","case1",1,"OPERATIONAL"),
                     new SourceOperations.Access(workspace,member,"personal","chat1",1,"PERSONAL"))) {
                 assertThat(cases.authorize(access,ref,"40")).isEmpty();
                 assertThat(cases.authorize(access,ref,"41")).isPresent();
