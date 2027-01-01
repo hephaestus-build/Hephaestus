@@ -45,6 +45,10 @@ import org.springframework.web.bind.annotation.ResponseStatus;
         responseCode = "403",
         description = "The member or connection no longer has access",
         content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+@ApiResponse(
+        responseCode = "404",
+        description = "The workspace does not exist, or the account cannot open it",
+        content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
 public class FigmaAccessController {
     private final FigmaMemberAccess access;
 

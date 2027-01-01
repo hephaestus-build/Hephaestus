@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -93,6 +94,12 @@ class ConnectionAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
             write(HttpMethod.POST, CONNECTION + "/sync/jobs", "{\"type\": \"RECONCILIATION\"}"),
             write(HttpMethod.PATCH, CONNECTION + "/sync/jobs/{jobId}", "{\"cancelRequested\": true}"),
             read(CONNECTION + "/provider-resource-cleanup"),
+            read(WORKSPACE + "/integration-apps"),
+            write(
+                    HttpMethod.POST,
+                    WORKSPACE + "/integration-apps",
+                    "{\"kind\": \"NONE\", \"serverUrl\": \"https://example.org\", \"clientId\": \"1\", \"clientSecret\": \"1\"}"),
+            write(HttpMethod.PATCH, WORKSPACE + "/integration-apps/{id}", "{\"version\": 0}"),
             read(WORKSPACE + "/failed-events"),
             write(HttpMethod.POST, WORKSPACE + "/failed-events/{id}/replays", null),
             write(HttpMethod.PATCH, WORKSPACE + "/work/github/teams/{id}", "{\"hidden\": true}"),
@@ -169,6 +176,10 @@ class ConnectionAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
             read(WORKSPACE + "/work/gitlab/issues/{itemId}"),
             read(WORKSPACE + "/work/gitlab/insights"),
             new Operation(HttpMethod.GET, WORKSPACE + "/work/gitlab/memberships", "?person=member.1", null),
+            read(WORKSPACE + "/work/outline/collections/{id}/members"),
+            read(WORKSPACE + "/work/outline/groups"),
+            read(WORKSPACE + "/work/outline/groups/{id}/members"),
+            new Operation(HttpMethod.GET, WORKSPACE + "/work/outline/memberships", "?person=member.1", null),
             read(WORKSPACE + "/work/slack/channels"),
             read(WORKSPACE + "/work/slack/channels/{channelId}/members"),
             new Operation(HttpMethod.GET, WORKSPACE + "/work/slack/memberships", "?person=member.1", null),
@@ -385,11 +396,15 @@ class ConnectionAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 "POST /admin/provider-resource-cleanup/{cleanupId}/release",
                 404);
 
-        assertThat(Stream.concat(WORKSPACE_ADMIN.stream(), INSTANCE_ADMIN.stream())
-                        .filter(operation -> expected.containsKey(operation.name()))
-                        .collect(Collectors.toMap(
-                                Operation::name, operation -> status(bearer(instanceAdminToken), operation))))
-                .isEqualTo(expected);
+        var answers = new HashMap<String, Integer>();
+        // An instance admin who is not in the workspace gets the answer of an unknown workspace.
+        WORKSPACE_ADMIN.stream()
+                .filter(operation -> expected.containsKey(operation.name()))
+                .forEach(operation -> answers.put(operation.name(), status(bearer(workspaceAdminToken), operation)));
+        INSTANCE_ADMIN.stream()
+                .filter(operation -> expected.containsKey(operation.name()))
+                .forEach(operation -> answers.put(operation.name(), status(bearer(instanceAdminToken), operation)));
+        assertThat(answers).isEqualTo(expected);
     }
 
     private void assertAdmitted(String token, List<Operation> operations) {
@@ -418,6 +433,7 @@ class ConnectionAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         .path()
                         .replace("{workspaceSlug}", slug)
                         .replace("{cleanupId}", UNKNOWN_ID)
+                        .replace("/integration-apps/{id}", "/integration-apps/" + UNKNOWN_ID)
                         .replace("{selection}", UNKNOWN_ID)
                         .replace("{slackChannelId}", "C012345678")
                         .replaceAll("\\{[^}]*}", "1")
