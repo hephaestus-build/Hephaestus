@@ -121,10 +121,10 @@
 			"reason": "The file page loads its frames, comments and versions only when a member opens the file."
 		},
 		{
-			"load": "src/integrations/figma/OpenDesign.tsx",
+			"load": "src/integrations/figma/items/file/OpenDesign.tsx",
 			"growthBytes": 2408,
-			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
-			"reason": "The design link loads the controls that open a selected frame in Figma. Other tools do not load these controls."
+			"acceptedBy": "COORD for #8396 (rename)",
+			"reason": "Moved from src/integrations/figma/OpenDesign.tsx. The design link loads the controls that open a selected frame in Figma. Other tools do not load these controls."
 		},
 		{
 			"load": "src/integrations/github/artwork.ts",
