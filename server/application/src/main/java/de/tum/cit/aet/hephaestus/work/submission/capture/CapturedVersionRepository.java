@@ -55,10 +55,10 @@ public interface CapturedVersionRepository extends Repository<CapturedVersion, U
      * The versions that the account holds, without their content, oldest first. One past its expiry date is not
      * available and stays until the next sweep. The caller binds the owner.
      */
-    @WorkspaceAgnostic("The export, the storage limit and the deletion of the account's own work span workspaces")
+    @WorkspaceAgnostic("The export and the deletion of the account's own work span workspaces")
     @NativeQuery("""
             SELECT v.workspace_id, v.work_id, w.source_key, v.id, w.kind, v.title, v.extent, v.captured_at,
-                   v.expires_at, v.expires_at > clock_timestamp(), octet_length(v.content)
+                   v.expires_at, v.expires_at > clock_timestamp()
             FROM captured_version v
             JOIN captured_work w ON w.id = v.work_id AND w.workspace_id = v.workspace_id
             WHERE v.account_id = :accountId
@@ -76,8 +76,7 @@ public interface CapturedVersionRepository extends Repository<CapturedVersion, U
             String extent,
             Instant capturedAt,
             Instant expiresAt,
-            boolean available,
-            int contentBytes) {}
+            boolean available) {}
 
     /** The bytes of one version of the account while it is available. The caller binds the owner. */
     @NativeQuery("""

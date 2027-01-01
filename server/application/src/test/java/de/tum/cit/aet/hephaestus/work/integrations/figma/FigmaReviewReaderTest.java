@@ -38,7 +38,7 @@ class FigmaReviewReaderTest {
     private final UUID id = UUID.randomUUID();
     private final String revision = id.toString();
     private final ItemKind kind = new ItemKind(ItemKind.CAPTURED_BOARD);
-    private final ItemRef item = new ItemRef(1, 2, kind, 3L, null);
+    private final ItemRef item = ItemRef.submission(1, 2, kind, 3L);
     private final Access review = new Access(1, 4, "review", "r", 1, "BOARD");
     private final CapturedVersionFacts.Fact fact = new CapturedVersionFacts.Fact(3, kind.value(), 4, id, 1, true);
     private final ItemSnapshot pinned = new ItemSnapshot(
@@ -59,7 +59,7 @@ class FigmaReviewReaderTest {
             assertThat(reader.authorize(access, item, revision)).isEmpty();
             assertThat(reader.read(access, pinned)).isEmpty();
         }
-        var imported = new ItemRef(1, 2, kind, 3L, null, 7L, "figma");
+        var imported = new ItemRef(1, 2, new ItemKind("figma.file"), "FIGMA", null, 7L, 8L, null);
         assertThat(reader.authorize(review, imported, revision)).isEmpty();
         assertThat(reader.authorize(review, item, "1-1-1-1-1")).isEmpty();
         assertThat(reader.authorize(review, item, "missing")).isEmpty();

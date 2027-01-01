@@ -20,9 +20,9 @@ interface CapturedWorkRepository extends Repository<CapturedWork, Long> {
     String LIVE_SUBMISSIONS = """
             FROM captured_version v
             JOIN captured_work w ON w.workspace_id = v.workspace_id AND w.id = v.work_id
-            JOIN item i ON i.workspace_id = w.workspace_id AND i.source_id = w.id AND i.kind = w.kind
+            JOIN item i ON i.workspace_id = w.workspace_id AND i.submission_id = w.id AND i.kind = w.kind
             WHERE v.workspace_id = :workspaceId AND v.account_id = :accountId AND w.kind = :kind
-              AND i.source_tool IS NULL AND i.parent_id IS NULL AND i.removed_at IS NULL
+              AND i.source_tool IS NULL AND i.removed_at IS NULL
               AND v.expires_at > clock_timestamp()
             """;
 
@@ -235,7 +235,7 @@ interface CapturedWorkRepository extends Repository<CapturedWork, Long> {
             String normalizerId,
             int normalizerVersion,
             String extent,
-            int retentionDays) {}
+            int historyMonths) {}
 
     record Times(Instant capturedAt, Instant expiresAt) {}
 
@@ -246,7 +246,7 @@ interface CapturedWorkRepository extends Repository<CapturedWork, Long> {
             SELECT :#{#row.id()}, :#{#row.workspaceId()}, :#{#row.accountId()}, :#{#row.workId()}, :#{#row.sequence()},
                 :#{#row.requestKey()}, CAST(:#{#row.title()} AS varchar), :#{#row.content()}, :#{#row.contentSha256()},
                 :#{#row.normalizerId()}, :#{#row.normalizerVersion()}, :#{#row.extent()}, now.at,
-                now.at + make_interval(days => :#{#row.retentionDays()})
+                now.at + make_interval(months => :#{#row.historyMonths()})
             FROM (SELECT clock_timestamp() AS at) now
             ON CONFLICT ON CONSTRAINT uk_captured_version_request DO NOTHING
             RETURNING captured_at, expires_at
