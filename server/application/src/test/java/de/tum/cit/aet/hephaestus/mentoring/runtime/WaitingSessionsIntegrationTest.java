@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.ai.runtime.SessionWaits.BudgetChanged;
@@ -13,7 +14,9 @@ import de.tum.cit.aet.hephaestus.testconfig.IdempotentListenerIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspaceFacts;
 import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspaceResumedEvent;
 import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
@@ -33,12 +36,14 @@ class WaitingSessionsIntegrationTest {
             mock(),
             organizations,
             workspaces);
+    private final Map<Long, UUID> ids = new HashMap<>();
     private long next;
 
     private long prepare() {
         long workspace = ++next;
         var row = mock(SessionRecordRepository.Waiting.class);
         var id = UUID.randomUUID();
+        ids.put(workspace, id);
         String address = "shared:" + workspace;
         when(row.getAddress()).thenReturn(address);
         when(row.getModelWait()).thenReturn(id);
@@ -53,8 +58,8 @@ class WaitingSessionsIntegrationTest {
     }
 
     private List<Long> resumed(long first, long second) {
-        assertThat(sessions.waiting(first)).isEmpty();
-        assertThat(sessions.waiting(second)).isEmpty();
+        verify(sessions).resumed(first, "shared:" + first, ids.get(first));
+        verify(sessions).resumed(second, "shared:" + second, ids.get(second));
         var counts = List.of(requests.takenBy("shared:" + first), requests.takenBy("shared:" + second));
         assertThat(counts).containsExactly(1L, 1L);
         return counts;
