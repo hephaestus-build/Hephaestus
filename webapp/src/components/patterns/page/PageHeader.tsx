@@ -111,7 +111,7 @@ export function PageHeader({
 		<div className={cn("@container/page-header flex min-w-0 flex-col gap-4", className)}>
 			<div className="flex min-w-0 flex-col gap-2">
 				{tabs !== undefined && backLine}
-				<HeaderRow actions={section?.actions}>
+				<HeaderRow actions={section?.actions} titleOnly>
 					<TitleLine first={tabs === undefined || !rendersContent(back)}>{heading}</TitleLine>
 				</HeaderRow>
 			</div>
@@ -149,14 +149,19 @@ function TitleLine({
 
 function HeaderRow({
 	actions,
+	titleOnly = false,
 	children,
 }: {
 	actions: ReactElement | undefined;
+	/** The name of a sidebar entry is short, so its actions stay beside it on a phone too. */
+	titleOnly?: boolean;
 	children: ReactNode;
 }) {
 	return (
 		<div className="flex flex-wrap items-start gap-x-5 gap-y-3">
-			<div className="min-w-0 flex-[1_1_22rem] space-y-1.5">{children}</div>
+			<div className={cn("min-w-0 space-y-1.5", titleOnly ? "flex-auto" : "flex-[1_1_22rem]")}>
+				{children}
+			</div>
 			{actions !== undefined && (
 				<div className="flex max-w-full min-w-0 flex-wrap items-center gap-2">{actions}</div>
 			)}
