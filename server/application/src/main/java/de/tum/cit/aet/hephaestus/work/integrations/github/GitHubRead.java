@@ -223,7 +223,8 @@ class GitHubRead implements Integration.Read<Void, Void, Scope>, ItemParts<Scope
     }
 
     private Optional<GitHubSelection.Submission> submission(ItemAccess<Scope> access, Address address) {
-        if (!KINDS.get(GITHUB_PULL_REQUEST_REVIEW).parts().containsKey(address.part())
+        var kind = KINDS.get(address.kind());
+        if (kind == null || !kind.parts().containsKey(address.part())
                 || (address.part().equals("description") && address.member().isPresent())) return Optional.empty();
         return selection.submission(access, address.item());
     }
