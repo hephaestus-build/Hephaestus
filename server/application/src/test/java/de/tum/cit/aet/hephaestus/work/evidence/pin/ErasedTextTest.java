@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.evidence.pin;
 
 import static org.assertj.core.api.Assertions.assertThat;
-
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -50,8 +49,8 @@ class ErasedTextTest {
         var person = new PersonScope(3L, List.of(), List.of(), List.of("mark"));
         service.erase(request, person);
         service.erase(request, person);
-        assertThat(both.get(1L)).isEqualTo(
-                "Mark, mark this ready. [erased] @Mark other@mark.com @mark-two @mark.two. [erased].");
+        assertThat(both.get(1L))
+                .isEqualTo("Mark, mark this ready. [erased] @Mark other@mark.com @mark-two @mark.two. [erased].");
         assertThat(both.get(2L)).isEqualTo(original);
     }
 

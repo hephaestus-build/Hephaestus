@@ -237,7 +237,7 @@ public class ScmItemService implements ItemSource, ModelItemLabels {
     private ItemRef holder(ItemRef item, ScmWorkLookup.Work current) {
         if (current.review() == null) return item;
         var change = items.parent(item, ScmItemEvents.PULL_REQUEST);
-        if (items.rowId(change)!=current.work().id()) throw ScmItemAccess.invisible();
+        if (items.rowId(change) != current.work().id()) throw ScmItemAccess.invisible();
         return change;
     }
 
@@ -593,7 +593,7 @@ public class ScmItemService implements ItemSource, ModelItemLabels {
 
     private WorkspaceConnectionRef authorize(ItemRef workItem, StoredRepository repository) {
         ItemRef holder = items.parent(workItem, ScmItemEvents.REPOSITORY);
-        if (items.rowId(holder)!=repository.id()) throw ScmItemAccess.invisible();
+        if (items.rowId(holder) != repository.id()) throw ScmItemAccess.invisible();
         return repositories.authorize(workItem.workspaceId(), ScmItemAccess.connectionId(workItem), repository);
     }
 }

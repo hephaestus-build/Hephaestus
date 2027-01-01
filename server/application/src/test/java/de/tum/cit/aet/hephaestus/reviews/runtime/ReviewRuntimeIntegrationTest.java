@@ -41,6 +41,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewService;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.trace.OwnItemTraceQueryService;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
+import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceErased;
@@ -219,7 +220,8 @@ class ReviewRuntimeIntegrationTest extends AbstractCheckAdmissionIntegrationTest
                 change.base(),
                 change.head(),
                 change.title(),
-                scenario.item().getSourceId());
+                StoredWorkFixtures.mirrorId(
+                        jdbc, scenario.workspace().getId(), scenario.item().getId()));
         long workspace = scenario.workspace().getId();
         long author = Objects.requireNonNull(scenario.account().getId());
         long item = scenario.item().getId();

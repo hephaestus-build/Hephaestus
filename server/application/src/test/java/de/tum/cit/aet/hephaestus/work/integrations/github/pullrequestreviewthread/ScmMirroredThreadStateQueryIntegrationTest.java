@@ -5,8 +5,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.spi.MirroredThreadStateQuery;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -40,6 +42,9 @@ class ScmMirroredThreadStateQueryIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private WorkspaceRepository workspaces;
+
+    @Autowired
+    private ConnectionRepository connections;
 
     @Test
     void shouldReadGitHubThreadsByTheirNodeIdWhenTheMirrorHoldsThem() {
@@ -99,16 +104,19 @@ class ScmMirroredThreadStateQueryIntegrationTest extends BaseIntegrationTest {
         workspace.setAccountType(AccountType.ORG);
         long workspaceId =
                 Objects.requireNonNull(workspaces.saveAndFlush(workspace).getId());
-        var provider = providers.saveAndFlush(new IdentityProvider(type, "https://" + unique + ".example.com"));
+        var server = type == IdentityProviderType.GITHUB ? "https://github.com" : "https://" + unique + ".example.com";
+        var provider = providers
+                .findByTypeAndServerUrl(type, server)
+                .orElseGet(() -> providers.saveAndFlush(new IdentityProvider(type, server)));
+        if (type == IdentityProviderType.GITHUB)
+            WorkspaceTestFixtures.connectGitHubApp(
+                    connections, workspace, ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
+        else WorkspaceTestFixtures.connectGitLab(connections, workspace, server);
         var place = StoredWorkFixtures.place(jdbc, provider, "threads/" + unique, 1, "PUBLIC");
         var stored = StoredWorkFixtures.work(jdbc, place, true, 1, "Work", null);
-        long itemId = Objects.requireNonNull(jdbc.queryForObject(
-                "INSERT INTO item(workspace_id,kind,source_tool,source_id,created_at)"
-                        + " VALUES (?,'scm.pull_request',?,?,now()) RETURNING id",
-                Long.class,
-                workspaceId,
-                type.name(),
-                stored.id()));
+        long connection = WorkspaceTestFixtures.sourceId(workspaceId);
+        StoredWorkFixtures.connect(jdbc, workspaceId, connection, place);
+        long itemId = stored.select(workspaceId, connection).itemId();
         return new Work(workspaceId, itemId, stored);
     }
 

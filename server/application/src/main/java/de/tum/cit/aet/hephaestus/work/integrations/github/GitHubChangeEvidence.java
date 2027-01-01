@@ -55,9 +55,7 @@ class GitHubChangeEvidence implements ToolChangeEvidence {
 
     @Override
     public List<ThreadState> thread(long workspaceId, long connectionId, long changeId, long threadId) {
-        return rows
-                .findThread(workspaceId, connectionId, ItemKind.GITHUB_PULL_REQUEST, changeId, threadId)
-                .stream()
+        return rows.findThread(workspaceId, connectionId, ItemKind.GITHUB_PULL_REQUEST, changeId, threadId).stream()
                 .map(row -> new ThreadState(
                         row.getId(),
                         row.getState(),

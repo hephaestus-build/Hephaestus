@@ -270,7 +270,6 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
                 "SELECT max(id) FROM consent_decision WHERE account_id = ?", Long.class, accountId));
     }
 
-
     private UUID feedback(ReviewCheck check, String body) {
         UUID id = UUID.randomUUID();
         jdbc.update(

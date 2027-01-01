@@ -1,7 +1,5 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 
-import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
-
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemQueryRepository.Node;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemQueryRepository.Reader;
@@ -10,6 +8,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWorkReader;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.ToolStoredRepositories.Monitored;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workurl.ReviewedWorkUrls.WorkAddress;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;

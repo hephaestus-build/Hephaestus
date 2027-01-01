@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RunningActions;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SourceItems;
 import de.tum.cit.aet.hephaestus.mentoring.adapter.privacy.PersonBindings;
 import de.tum.cit.aet.hephaestus.mentoring.adapter.privacy.PracticesPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackCheckErasure;
@@ -18,7 +19,6 @@ import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackCopyCleanupCustody;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackCopyLocations;
 import de.tum.cit.aet.hephaestus.mentoring.together.ErasedPlanWords;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoardReviewRequesters;
-import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.spi.RecordedScmWork;
 import java.util.List;
 import java.util.Set;
@@ -62,8 +62,7 @@ class ReviewOperationPrivacyDatabaseTest {
                 new PersonBindings(
                         mock(PersonIdentityResolver.class),
                         mock(AccountMembershipWorkspaces.class),
-                        mock(ItemIndexService.class),
-                        List.of(),
+                        mock(SourceItems.class),
                         mock(BoardReviewRequesters.class),
                         mock(RecordedScmWork.class)),
                 mock(FeedbackCheckErasure.class),

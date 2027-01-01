@@ -73,8 +73,7 @@ public class OutlineOperations implements SourceOperationManifest.Reader {
                 || !DocumentEvents.DOCUMENT.equals(item.kind())
                 || !IntegrationKind.OUTLINE.name().equals(item.sourceTool())
                 || mirrorId == null
-                || connection == null
-) return Optional.empty();
+                || connection == null) return Optional.empty();
         var source = sources.recorded(workspace, connection).filter(server -> server.connectionId() == connection);
         if (source.isEmpty()) return Optional.empty();
         var viewer = viewers.viewer(workspace, access.accountId(), source.get());

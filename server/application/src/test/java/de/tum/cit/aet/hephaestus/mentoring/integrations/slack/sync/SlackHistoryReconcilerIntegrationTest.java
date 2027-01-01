@@ -277,7 +277,15 @@ class SlackHistoryReconcilerIntegrationTest extends BaseIntegrationTest {
                 Clock.fixed(NOW, ZoneOffset.UTC),
                 new ObjectMapper());
         var sync = new SlackChannelHistorySyncService(
-                writes, channels, threads, slack, store, new SlackHistory(storedMessages, new Retention(24, 90)), reconciler, properties, Clock.systemUTC());
+                writes,
+                channels,
+                threads,
+                slack,
+                store,
+                new SlackHistory(storedMessages, new Retention(24, 90)),
+                reconciler,
+                properties,
+                Clock.systemUTC());
         runner = new SlackIntegrationSyncRunner(
                 sync,
                 mock(SlackChannelMetadataRefresher.class),

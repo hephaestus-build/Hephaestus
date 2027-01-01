@@ -13,19 +13,16 @@ import de.tum.cit.aet.hephaestus.testconfig.ToolRows;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.activity.overview.ScmWorkDetail;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.TeamRefDTO;
-import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHRepositoryPermission;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.ConnectedRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.ConnectedRepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.collaborator.GitHubReaderRemovals;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemReferences;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserInfoDTO;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
-import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReaders.ReaderListing;
 import de.tum.cit.aet.hephaestus.work.spi.SourceOccurrenceDTO;
@@ -80,9 +77,6 @@ class GitHubReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     private ScmItemReferences references;
-
-    @Autowired
-    private ItemIndexService index;
 
     @Autowired
     private SqlReadMeasurement reads;
@@ -368,11 +362,9 @@ class GitHubReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
     /** The pull request as the reader opens it from a list. */
     private Opened open(StoredWorkFixtures.Work work) {
         long space = id(workspace);
-        var root = index.importRoot(
-                new ItemRegistration(
-                        space, ScmItemEvents.REPOSITORY, work.place().id(), null),
-                WorkspaceTestFixtures.sourceId(space));
-        var item = index.upsert(new ItemRegistration(space, ScmItemEvents.PULL_REQUEST, work.id(), root.itemId()));
+        var root = StoredWorkFixtures.selectPlace(
+                space, WorkspaceTestFixtures.sourceId(space), work.place().id());
+        var item = StoredWorkFixtures.selectWork(space, root.itemId(), work.id());
         // A measured read is read-only, so it cannot create the account.
         long account = accountId(reader);
         var preview = Objects.requireNonNull(

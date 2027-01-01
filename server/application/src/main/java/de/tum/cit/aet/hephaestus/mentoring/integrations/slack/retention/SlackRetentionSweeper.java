@@ -23,9 +23,7 @@ public class SlackRetentionSweeper {
     private final SlackRetentionPurger retentionPurger;
 
     public SlackRetentionSweeper(
-            SlackMessageRepository slackMessageRepository,
-            SlackHistory history,
-            SlackRetentionPurger retentionPurger) {
+            SlackMessageRepository slackMessageRepository, SlackHistory history, SlackRetentionPurger retentionPurger) {
         this.slackMessageRepository = slackMessageRepository;
         this.history = history;
         this.retentionPurger = retentionPurger;

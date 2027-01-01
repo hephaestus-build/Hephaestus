@@ -2,10 +2,10 @@ package de.tum.cit.aet.hephaestus.testconfig;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import java.sql.Timestamp;
-import java.time.Instant;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
+import java.sql.Timestamp;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -27,9 +27,9 @@ public final class StoredWorkFixtures {
             return gitHub ? "github.repository" : "gitlab.project";
         }
 
-        public ItemRef select(long workspaceId,long connectionId) {
+        public ItemRef select(long workspaceId, long connectionId) {
             var kind = new ItemKind(gitHub ? ItemKind.GITHUB_REPOSITORY : ItemKind.GITLAB_PROJECT);
-            return WorkFixtures.supply(workspaceId,connectionId,kind,Long.toString(nativeId),null);
+            return WorkFixtures.supply(workspaceId, connectionId, kind, Long.toString(nativeId), null);
         }
 
         public String connectedTable() {
@@ -44,17 +44,63 @@ public final class StoredWorkFixtures {
 
     /** An issue, or with {@code change} a pull request or merge request. */
     public record Work(Place place, boolean change, long id, long nativeId, int number, String url) {
-        public ItemRef select(long workspaceId,long connectionId) {
-            var root=place.select(workspaceId,connectionId);
-            var kind = new ItemKind(place.gitHub()
-                    ? (change ? ItemKind.GITHUB_PULL_REQUEST : ItemKind.GITHUB_ISSUE)
-                    : (change ? ItemKind.GITLAB_MERGE_REQUEST : ItemKind.GITLAB_WORK_ITEM));
-            return WorkFixtures.supply(workspaceId,connectionId,kind,Long.toString(nativeId),root.itemId());
+        public ItemRef select(long workspaceId, long connectionId) {
+            var root = place.select(workspaceId, connectionId);
+            var kind = new ItemKind(
+                    place.gitHub()
+                            ? (change ? ItemKind.GITHUB_PULL_REQUEST : ItemKind.GITHUB_ISSUE)
+                            : (change ? ItemKind.GITLAB_MERGE_REQUEST : ItemKind.GITLAB_WORK_ITEM));
+            return WorkFixtures.supply(workspaceId, connectionId, kind, Long.toString(nativeId), root.itemId());
         }
 
         public String table() {
             return workTable(place.gitHub(), change);
         }
+    }
+
+    public static ItemRef selectPlace(long workspace, long connection, long rowId) {
+        var jdbc = WorkspaceTestFixtures.monitorJdbc();
+        String tool = jdbc.queryForObject(
+                "SELECT kind FROM connection WHERE workspace_id=? AND id=?", String.class, workspace, connection);
+        var kind = new ItemKind(
+                switch (Objects.requireNonNull(tool)) {
+                    case "GITHUB" -> ItemKind.GITHUB_REPOSITORY;
+                    case "GITLAB" -> ItemKind.GITLAB_PROJECT;
+                    default -> throw new IllegalArgumentException(tool);
+                });
+        String nativeId = Objects.requireNonNull(
+                jdbc.queryForObject("SELECT native_id FROM " + kind.value() + " WHERE id=?", String.class, rowId));
+        return WorkFixtures.supply(workspace, connection, kind, nativeId, null);
+    }
+
+    /** Select a stored issue or change through the acting copy of its parent. */
+    public static ItemRef selectWork(long workspace, long parent, long rowId) {
+        var jdbc = WorkspaceTestFixtures.monitorJdbc();
+        String table = workTable(jdbc, rowId);
+        return selectChild(
+                workspace,
+                parent,
+                rowId,
+                table,
+                new ItemKind(table.equals("gitlab.issue") ? ItemKind.GITLAB_WORK_ITEM : table));
+    }
+
+    public static ItemRef selectReview(long workspace, long parent, long rowId) {
+        return selectChild(
+                workspace, parent, rowId, "github.review", new ItemKind(ItemKind.GITHUB_PULL_REQUEST_REVIEW));
+    }
+
+    private static ItemRef selectChild(long workspace, long parent, long rowId, String table, ItemKind kind) {
+        var jdbc = WorkspaceTestFixtures.monitorJdbc();
+        long connection = Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT acting_connection_id FROM item WHERE workspace_id=? AND id=?", Long.class, workspace, parent));
+        String nativeId = Objects.requireNonNull(
+                jdbc.queryForObject("SELECT native_id FROM " + table + " WHERE id=?", String.class, rowId));
+        return WorkFixtures.supply(workspace, connection, kind, nativeId, parent);
+    }
+
+    public static long mirrorId(ItemRef item) {
+        return mirrorId(WorkspaceTestFixtures.monitorJdbc(), item.workspaceId(), item.itemId());
     }
 
     public static String workTable(boolean gitHub, boolean change) {
@@ -80,6 +126,7 @@ public final class StoredWorkFixtures {
                     UNION ALL SELECT 'github.pull_request', provider_id, native_id, id FROM github.pull_request
                     UNION ALL SELECT 'gitlab.work_item', provider_id, native_id, id FROM gitlab.issue
                     UNION ALL SELECT 'gitlab.merge_request', provider_id, native_id, id FROM gitlab.merge_request
+                    UNION ALL SELECT 'github.pull_request_review', provider_id, native_id, id FROM github.review
                 ) w ON w.kind=i.kind AND w.provider_id=i.server_id AND CAST(w.native_id AS text)=i.native_id
                 WHERE i.workspace_id=? AND i.id=?
                 """, Long.class, workspaceId, itemId));

@@ -29,9 +29,13 @@ class WorkspaceScopedTablesTest extends BaseUnitTest {
         // The full allowlist is asserted as identical to DataIsolationArchitectureTest's
         // GLOBAL_ENTITIES (case-converted) — see WorkspaceScopedTablesParityTest.
         assertThat(WorkspaceScopedTables.GLOBAL_TABLES)
-                .contains("workspace", "user", "integration_server",
-                "integration_app",
-                "organization", "databasechangelog");
+                .contains(
+                        "workspace",
+                        "user",
+                        "integration_server",
+                        "integration_app",
+                        "organization",
+                        "databasechangelog");
     }
 
     @Test

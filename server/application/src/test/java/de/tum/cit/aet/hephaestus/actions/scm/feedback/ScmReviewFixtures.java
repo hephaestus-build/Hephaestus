@@ -12,14 +12,12 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.Issue;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
-import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -37,19 +35,13 @@ import tools.jackson.databind.ObjectMapper;
 
 public final class ScmReviewFixtures {
     private final JdbcTemplate jdbc;
-    private final ItemIndexService items;
     private final PeopleRegistry people;
     private final TransactionTemplate transactions;
     private final ObjectMapper mapper;
 
     public ScmReviewFixtures(
-            JdbcTemplate jdbc,
-            ItemIndexService items,
-            PeopleRegistry people,
-            TransactionTemplate transactions,
-            ObjectMapper mapper) {
+            JdbcTemplate jdbc, PeopleRegistry people, TransactionTemplate transactions, ObjectMapper mapper) {
         this.jdbc = jdbc;
-        this.items = items;
         this.people = people;
         this.transactions = transactions;
         this.mapper = mapper;
@@ -92,10 +84,8 @@ public final class ScmReviewFixtures {
                     workspaceId,
                     developer,
                     Timestamp.from(at));
-            var root = new ItemRegistration(workspaceId, ScmItemEvents.REPOSITORY, issue.repositoryId(), null);
-            var repository = items.importRoot(root, connectionId);
-            var item = items.upsert(
-                    new ItemRegistration(workspaceId, ScmItemEvents.ISSUE, issue.id(), repository.itemId()));
+            var repository = StoredWorkFixtures.selectPlace(workspaceId, connectionId, issue.repositoryId());
+            var item = StoredWorkFixtures.selectWork(workspaceId, repository.itemId(), issue.id());
             long practiceId = sequence("practice");
             long versionId = sequence("practice_version");
             String slug = "fixture-" + UUID.randomUUID();
@@ -328,7 +318,6 @@ public final class ScmReviewFixtures {
         else WorkspaceTestFixtures.connectGitLab(connections, other, provider.getServerUrl());
         var fixtures = new ScmReviewFixtures(
                 context.getBean(JdbcTemplate.class),
-                context.getBean(ItemIndexService.class),
                 context.getBean(PeopleRegistry.class),
                 context.getBean(TransactionTemplate.class),
                 context.getBean(ObjectMapper.class));

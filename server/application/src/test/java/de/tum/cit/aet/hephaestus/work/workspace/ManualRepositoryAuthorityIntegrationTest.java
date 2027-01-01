@@ -265,7 +265,12 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
         verify(gitHubClients, never()).forScope(anyLong(), any());
         verify(gitHubClients, never()).forConnection(anyLong(), any(), any());
         assertThat(followed(onServer, path)).isEmpty();
-        assertThat(items.findSource(onServer.getId(), "scm.repository", mirrored.id()))
+        assertThat(items.nativeItem(
+                        onServer.getId(),
+                        mirrored.providerId(),
+                        mirrored.gitHub() ? "GITHUB" : "GITLAB",
+                        mirrored.table(),
+                        Long.toString(mirrored.nativeId())))
                 .isEmpty();
         assertThat(directoryText(onServer)).doesNotContain(MARKER);
     }
@@ -354,7 +359,12 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
                                     else assertThat(active.getId()).isEqualTo(connectionId);
                                 });
                         softly.assertThat(followed(own, path)).isEmpty();
-                        softly.assertThat(items.findSource(own.getId(), "scm.repository", shared.id()))
+                        softly.assertThat(items.nativeItem(
+                                        own.getId(),
+                                        shared.providerId(),
+                                        shared.gitHub() ? "GITHUB" : "GITLAB",
+                                        shared.table(),
+                                        Long.toString(shared.nativeId())))
                                 .isEmpty();
                         softly.assertThat(listed).doesNotContain(MARKER);
                     });
@@ -441,13 +451,28 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
             softly.assertThat(followedPlaces(refused))
                     .as("no source of the refused workspace")
                     .isEmpty();
-            softly.assertThat(items.findSource(refused.getId(), "scm.repository", shared.id()))
+            softly.assertThat(items.nativeItem(
+                            refused.getId(),
+                            shared.providerId(),
+                            shared.gitHub() ? "GITHUB" : "GITLAB",
+                            shared.table(),
+                            Long.toString(shared.nativeId())))
                     .as("no repository item of the refused workspace")
                     .isEmpty();
-            softly.assertThat(items.findSource(refused.getId(), "scm.issue", issue.id()))
+            softly.assertThat(items.nativeItem(
+                            refused.getId(),
+                            shared.providerId(),
+                            shared.gitHub() ? "GITHUB" : "GITLAB",
+                            issue.table().equals("gitlab.issue") ? "gitlab.work_item" : issue.table(),
+                            Long.toString(issue.nativeId())))
                     .as("no issue item of the refused workspace")
                     .isEmpty();
-            softly.assertThat(items.findSource(refused.getId(), "scm.pull_request", pull.id()))
+            softly.assertThat(items.nativeItem(
+                            refused.getId(),
+                            shared.providerId(),
+                            shared.gitHub() ? "GITHUB" : "GITLAB",
+                            pull.table().equals("gitlab.issue") ? "gitlab.work_item" : pull.table(),
+                            Long.toString(pull.nativeId())))
                     .as("no change item of the refused workspace")
                     .isEmpty();
             softly.assertThat(disclosed)

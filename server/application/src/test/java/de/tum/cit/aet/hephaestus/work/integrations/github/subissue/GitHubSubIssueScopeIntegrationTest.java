@@ -19,9 +19,9 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGitHub;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
+import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventRecorded;
-import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubExceptionClassifier;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.listing.GitHubRepositoryPagesFixture;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubIssueProcessor;
@@ -39,7 +39,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemService;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.work.spi.FoundBy;
-import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.work.spi.WorkspaceSyncStates;
 import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -83,9 +82,6 @@ class GitHubSubIssueScopeIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private SharedEventRecorder publications;
-
-    @Autowired
-    private ItemIndexService itemIndex;
 
     @Autowired
     private ItemEventRepository occasionRows;
@@ -243,11 +239,9 @@ class GitHubSubIssueScopeIntegrationTest extends BaseIntegrationTest {
         var monitor = connectedRepository(workspace, path, repository.getNativeId());
         monitors.saveAndFlush(monitor);
         var parent = issue(repository, nativeId + 2, 7);
-        var holder = itemIndex.importRoot(
-                new ItemRegistration(workspace.getId(), ScmItemEvents.REPOSITORY, repository.getId(), null),
-                WorkspaceTestFixtures.sourceId(workspace.getId()));
-        var item = itemIndex.upsert(
-                new ItemRegistration(workspace.getId(), ScmItemEvents.ISSUE, parent.getId(), holder.itemId()));
+        var holder = StoredWorkFixtures.selectPlace(
+                workspace.getId(), WorkspaceTestFixtures.sourceId(workspace.getId()), repository.getId());
+        var item = StoredWorkFixtures.selectWork(workspace.getId(), holder.itemId(), parent.getId());
         var original = itemSource.pin(item, null).version();
         Map<String, String> pages = new HashMap<>();
         pages.put("target", page(path, nativeId + 1, nativeId + 2, 2));

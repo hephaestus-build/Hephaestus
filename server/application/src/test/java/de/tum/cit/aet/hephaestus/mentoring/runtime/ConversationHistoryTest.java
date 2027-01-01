@@ -112,7 +112,9 @@ class ConversationHistoryTest {
         order.verify(events).publishEvent((Object) new EraseSession(12, "shared:5"));
 
         var done = json.readTree("{\"ok\":true,\"value\":{\"state\":\"canceled\"}}");
-        var personal = PersonalSessionOperations.body("personal:12/8").put("op", "erase").put("generation", 1);
+        var personal = PersonalSessionOperations.body("personal:12/8")
+                .put("op", "erase")
+                .put("generation", 1);
         var work = PersonalSessionOperations.body("shared:5").put("op", "erase").put("generation", 1);
         when(runtime.post("control", 12, "session:personal:12/8", "system", "erase", personal))
                 .thenReturn(done);

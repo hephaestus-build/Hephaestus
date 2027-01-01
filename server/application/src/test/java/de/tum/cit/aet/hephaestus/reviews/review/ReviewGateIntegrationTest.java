@@ -133,7 +133,11 @@ class ReviewGateIntegrationTest extends BaseIntegrationTest {
 
     ItemSnapshot snapshot() {
         return ItemFixtures.snapshot(
-                        new ItemRef(scenario.workspace().getId(), scenario.item().getId(), scenario.item().getKind(), null),
+                        new ItemRef(
+                                scenario.workspace().getId(),
+                                scenario.item().getId(),
+                                scenario.item().getKind(),
+                                null),
                         Map.of())
                 .integration(new WorkspaceConnectionRef(IntegrationKind.GITHUB, 1, "Test", 1L))
                 .label(ItemFixtures.label()

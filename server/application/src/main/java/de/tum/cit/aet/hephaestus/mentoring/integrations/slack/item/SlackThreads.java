@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.item;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference.Visible;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeam;
@@ -155,7 +154,11 @@ public class SlackThreads {
     /** One thread that the reader's proof covered when it was selected. */
     private record Found(MessageTeam team, Row row, SlackMonitoredChannel channel) {
         ItemRef item() {
-            return new ItemRef(team.workspaceId(), row.getItemId(), ThreadEvents.THREAD, team.connection().connectionId());
+            return new ItemRef(
+                    team.workspaceId(),
+                    row.getItemId(),
+                    ThreadEvents.THREAD,
+                    team.connection().connectionId());
         }
     }
 

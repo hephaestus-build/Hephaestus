@@ -65,15 +65,19 @@ public class OutlineReferences implements ItemReferenceSource.Local {
                 .noneMatch(item -> item.workspaceId() == workspaceId
                         && supports(item.kind())
                         && IntegrationKind.OUTLINE.name().equals(item.sourceTool())
-                        && item.connectionId()!=null)) return Map.of();
+                        && item.connectionId() != null)) return Map.of();
         var result = new HashMap<Long, Preview>();
         for (var source : sources.active(workspaceId)) {
-            var requestedItems = items.stream().filter(item -> item.workspaceId()==workspaceId && supports(item.kind())
-                    && Objects.equals(item.connectionId(),source.connectionId())).map(ItemRef::itemId).toArray(Long[]::new);
-            if(requestedItems.length==0) continue;
-            var ids = new HashMap<Long,Long>();
-            for(var binding: documents.bindings(workspaceId,requestedItems)) {
-                if(binding.connectionId()==source.connectionId()) ids.put(binding.id(),binding.itemId());
+            var requestedItems = items.stream()
+                    .filter(item -> item.workspaceId() == workspaceId
+                            && supports(item.kind())
+                            && Objects.equals(item.connectionId(), source.connectionId()))
+                    .map(ItemRef::itemId)
+                    .toArray(Long[]::new);
+            if (requestedItems.length == 0) continue;
+            var ids = new HashMap<Long, Long>();
+            for (var binding : documents.bindings(workspaceId, requestedItems)) {
+                if (binding.connectionId() == source.connectionId()) ids.put(binding.id(), binding.itemId());
             }
             if (ids.isEmpty()) continue;
             var reader = viewers.viewer(workspaceId, accountId, source);

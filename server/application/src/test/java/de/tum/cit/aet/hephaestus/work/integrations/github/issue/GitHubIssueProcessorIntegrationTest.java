@@ -9,8 +9,8 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
+import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.dto.GitHubIssueDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.dto.GitHubIssueTypeDTO;
@@ -28,11 +28,9 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.user.dto.GitHubUserDTO;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.IssueEvidenceVersion;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
-import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -99,9 +97,6 @@ class GitHubIssueProcessorIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private SharedEventRecorder eventListener;
-
-    @Autowired
-    private ItemIndexService items;
 
     @Autowired
     private IssueEvidenceVersion issueVersions;
@@ -398,11 +393,11 @@ class GitHubIssueProcessorIntegrationTest extends BaseIntegrationTest {
             var issue = issueRepository
                     .findByRepositoryIdAndNumber(testRepository.getId(), 42)
                     .orElseThrow();
-            var holder = items.importRoot(
-                    new ItemRegistration(testWorkspace.getId(), ScmItemEvents.REPOSITORY, testRepository.getId(), null),
-                    WorkspaceTestFixtures.sourceId(testWorkspace.getId()));
-            var item = items.upsert(
-                    new ItemRegistration(testWorkspace.getId(), ScmItemEvents.ISSUE, issue.getId(), holder.itemId()));
+            var holder = StoredWorkFixtures.selectPlace(
+                    testWorkspace.getId(),
+                    WorkspaceTestFixtures.sourceId(testWorkspace.getId()),
+                    testRepository.getId());
+            var item = StoredWorkFixtures.selectWork(testWorkspace.getId(), holder.itemId(), issue.getId());
             jdbc.update("""
                     INSERT INTO github.comment(native_id,provider_id,issue_id,body,html_url,created_at)
                     VALUES (9104,?,?,'Discussion before deletion','https://github.com/comment/9104',now())

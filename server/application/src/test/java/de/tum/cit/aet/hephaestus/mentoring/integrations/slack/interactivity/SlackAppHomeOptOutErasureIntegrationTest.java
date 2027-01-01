@@ -64,6 +64,7 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -739,7 +740,7 @@ class SlackAppHomeOptOutErasureIntegrationTest extends BaseIntegrationTest {
                         threadTs,
                         "1700000000.000000",
                         1,
-                        java.util.Arrays.toString(members).replace('[', '{').replace(']', '}'));
+                        Arrays.toString(members).replace('[', '{').replace(']', '}'));
         return Objects.requireNonNull(threadRepository.threadId(item));
     }
 

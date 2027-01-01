@@ -9,7 +9,8 @@ import java.util.Optional;
 import java.util.Set;
 
 /** One authorized reader and origin per connection. Never follow a redirect or fetch a supplied URL. */
-record ItemLinks<A extends AccessParameters>(URI origin, ItemContent.Links<A> links, ItemReads<ItemContent, ItemContent, A> reads, PartReads<A> reader) {
+record ItemLinks<A extends AccessParameters>(
+        URI origin, ItemContent.Links<A> links, ItemReads<ItemContent, ItemContent, A> reads, PartReads<A> reader) {
     private boolean matches(URI url) {
         return url.getHost() != null
                 && url.getRawUserInfo() == null
@@ -31,8 +32,10 @@ record ItemLinks<A extends AccessParameters>(URI origin, ItemContent.Links<A> li
             var address = target.address();
             if (!(reader.open(address) instanceof Content opened)) return Optional.empty();
             var content = opened.value();
-            var place = target.place().flatMap(id -> links.locate(id, content))
-                    .filter(id -> content.parts().stream().anyMatch(part -> part.place().equals(id)));
+            var place = target.place()
+                    .flatMap(id -> links.locate(id, content))
+                    .filter(id -> content.parts().stream()
+                            .anyMatch(part -> part.place().equals(id)));
             if (target.place().isPresent() && place.isEmpty()) return Optional.empty();
             var exact = address.at(content.version());
             if (!reader.covers(exact)) return Optional.empty();
@@ -46,8 +49,10 @@ record ItemLinks<A extends AccessParameters>(URI origin, ItemContent.Links<A> li
         var request = new Request(reader.purpose(), Set.of(address.part()));
         var uri = reads.read(request, access -> links.link(access, origin, target));
         return resolve(uri)
-                .filter(found -> address.at(found.address().version().orElseThrow()).equals(found.address())
-                        && (address.version().isEmpty() || address.version().equals(found.address().version()))
+                .filter(found -> address.at(found.address().version().orElseThrow())
+                                .equals(found.address())
+                        && (address.version().isEmpty()
+                                || address.version().equals(found.address().version()))
                         && target.place().equals(found.place()))
                 .map(ignored -> uri);
     }

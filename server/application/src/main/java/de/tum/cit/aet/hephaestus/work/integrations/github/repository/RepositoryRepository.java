@@ -213,7 +213,7 @@ public interface RepositoryRepository extends JpaRepository<Repository, Long> {
             WHERE i.workspace_id=:workspaceId AND c.connection_id=:connectionId AND i.id=:itemId
               AND i.removed_at IS NULL AND c.parent_item_id IS NULL
             """)
-    Optional<Long> selected(long workspaceId,long connectionId,long itemId);
+    Optional<Long> selected(long workspaceId, long connectionId, long itemId);
 
     @NativeQuery("""
             SELECT w.id FROM item i JOIN item_connection c ON c.workspace_id=i.workspace_id AND c.item_id=i.id
@@ -224,7 +224,7 @@ public interface RepositoryRepository extends JpaRepository<Repository, Long> {
             WHERE i.workspace_id=:workspaceId AND i.id=:itemId AND c.connection_id=:connectionId
               AND i.kind=:kind AND i.removed_at IS NULL
             """)
-    Optional<Long> workId(long workspaceId,long connectionId,long itemId,String kind);
+    Optional<Long> workId(long workspaceId, long connectionId, long itemId, String kind);
 
     /**
      * Whether the workspace connects the repository through this connection.

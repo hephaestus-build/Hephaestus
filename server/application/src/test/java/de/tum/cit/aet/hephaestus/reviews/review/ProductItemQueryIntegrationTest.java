@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.SqlReadMeasurement;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.chat.item.ThreadEvents;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
@@ -13,8 +14,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemSourceAccess;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
-import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
-import java.time.Instant;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -97,15 +97,16 @@ class ProductItemQueryIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldRejectTheAddressWhenWorkIsRemovedDeletedOrNoLongerMonitored() {
         var scenario = data.scenario();
-        var target = lookup.work(scenario.workspace(), IdentityProviderType.GITLAB, false);
+        var mirrored = lookup.mirror(scenario.workspace(), IdentityProviderType.GITLAB, false);
+        var target = lookup.register(scenario.workspace(), mirrored);
         String url = lookup.url(target);
         assertThat(items.atUrl(target.workspaceId(), url)).contains(target);
-        index.remove(target.workspaceId(), target.itemId(), Instant.now());
+        WorkFixtures.withdraw(target.workspaceId(), Objects.requireNonNull(target.connectionId()), target.itemId());
         assertThat(items.atUrl(target.workspaceId(), url)).isEmpty();
-        index.restore(target.workspaceId(), target.itemId());
-        jdbc.update("UPDATE gitlab.issue SET deleted_at = now() WHERE id = ?", target.sourceId());
+        mirrored.work().select(target.workspaceId(), target.connectionId());
+        jdbc.update("UPDATE gitlab.issue SET deleted_at = now() WHERE id = ?", StoredWorkFixtures.mirrorId(target));
         assertThat(items.atUrl(target.workspaceId(), url)).isEmpty();
-        jdbc.update("UPDATE gitlab.issue SET deleted_at = NULL WHERE id = ?", target.sourceId());
+        jdbc.update("UPDATE gitlab.issue SET deleted_at = NULL WHERE id = ?", StoredWorkFixtures.mirrorId(target));
         assertThat(items.atUrl(target.workspaceId(), url)).contains(target);
         jdbc.update("DELETE FROM gitlab.connected_project WHERE workspace_id = ?", target.workspaceId());
         assertThat(items.atUrl(target.workspaceId(), url)).isEmpty();
@@ -117,7 +118,7 @@ class ProductItemQueryIntegrationTest extends BaseIntegrationTest {
             names = {"GITHUB", "GITLAB"})
     void shouldKnowTheStoredRevisionWhenOnlyFieldsOutsideItAreMissing(IdentityProviderType provider) {
         var target = lookup.work(data.scenario().workspace(), provider, true);
-        long source = Objects.requireNonNull(target.sourceId());
+        long source = StoredWorkFixtures.mirrorId(target);
         String recorded = items.pin(target, null).version().value();
         assertThat(recorded)
                 .isEqualTo(ScmVersion.pullRequest("a".repeat(40), "b".repeat(40), "Reviewed work", "Description")
@@ -148,7 +149,7 @@ class ProductItemQueryIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldLeaveAPullRequestWithoutAStoredRevisionUnknownAndItsReadUsable() {
         var target = lookup.work(data.scenario().workspace(), IdentityProviderType.GITHUB, true);
-        long source = Objects.requireNonNull(target.sourceId());
+        long source = StoredWorkFixtures.mirrorId(target);
         var legacy = outsideTheRevision(IdentityProviderType.GITHUB);
         legacy.addAll(List.of("base_sha", "head_sha", "draft", "merged"));
         clear(source, legacy);
@@ -167,28 +168,32 @@ class ProductItemQueryIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldKeepEverySourceAccessFenceWhenOnlyFieldsOutsideTheRevisionAreMissing() {
-        var target = lookup.work(data.scenario().workspace(), IdentityProviderType.GITLAB, true);
-        long source = Objects.requireNonNull(target.sourceId());
-        var repository = items.find(target.workspaceId(), Objects.requireNonNull(target.parentId()))
+        var workspace = data.scenario().workspace();
+        var mirrored = lookup.mirror(workspace, IdentityProviderType.GITLAB, true);
+        var target = lookup.register(workspace, mirrored);
+        long source = StoredWorkFixtures.mirrorId(target);
+        var repository = items.find(target.workspaceId(), index.parentId(target).orElseThrow())
                 .orElseThrow();
         clear(source, outsideTheRevision(IdentityProviderType.GITLAB));
         var purpose = SourceUsePurpose.CONVERSATIONAL_MENTORING;
         assertThat(sourceAccess.permits(target, purpose)).isTrue();
 
         var elsewhere = data.scenario();
-        var foreignRepository = data.onOtherWork(
-                        elsewhere, ScmItemEvents.REPOSITORY, Objects.requireNonNull(repository.sourceId()))
-                .item();
-        var foreign = index.upsert(new ItemRegistration(
-                elsewhere.workspace().getId(), ScmItemEvents.PULL_REQUEST, source, foreignRepository.getId()));
+        long otherId = elsewhere.workspace().getId();
+        long otherConnection = WorkFixtures.active(otherId, repository.kind());
+        var foreign = mirrored.work().select(otherId, otherConnection);
         assertThat(sourceAccess.permits(foreign, purpose)).isFalse();
-        var forged = index.upsert(
-                new ItemRegistration(target.workspaceId(), ScmItemEvents.ISSUE, source, repository.itemId()));
+        var forged = WorkFixtures.supply(
+                target.workspaceId(),
+                Objects.requireNonNull(target.connectionId()),
+                new ItemKind(ItemKind.GITLAB_WORK_ITEM),
+                Long.toString(mirrored.work().nativeId()),
+                repository.itemId());
         assertThat(sourceAccess.permits(forged, purpose)).isFalse();
 
-        index.remove(target.workspaceId(), target.itemId(), Instant.now());
+        WorkFixtures.withdraw(target.workspaceId(), target.connectionId(), target.itemId());
         assertThat(sourceAccess.permits(target, purpose)).isFalse();
-        index.restore(target.workspaceId(), target.itemId());
+        mirrored.work().select(target.workspaceId(), target.connectionId());
         jdbc.update("UPDATE gitlab.merge_request SET deleted_at=now() WHERE id=?", source);
         assertThat(sourceAccess.permits(target, purpose)).isFalse();
         jdbc.update("UPDATE gitlab.merge_request SET deleted_at=NULL WHERE id=?", source);

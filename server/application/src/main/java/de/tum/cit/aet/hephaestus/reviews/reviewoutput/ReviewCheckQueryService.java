@@ -3,17 +3,6 @@ package de.tum.cit.aet.hephaestus.reviews.reviewoutput;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.practice.dto.GroupRefDTO;
-import de.tum.cit.aet.hephaestus.reviews.feedback.dto.ReviewFeedbackCountsDTO;
-import de.tum.cit.aet.hephaestus.reviews.model.Evidence;
-import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
-import de.tum.cit.aet.hephaestus.reviews.model.CheckMark;
-import de.tum.cit.aet.hephaestus.reviews.model.Finding;
-import de.tum.cit.aet.hephaestus.reviews.problem.ProblemRecords;
-import de.tum.cit.aet.hephaestus.reviews.problem.FindingRepository;
-import de.tum.cit.aet.hephaestus.reviews.check.EvidenceRepository;
-import de.tum.cit.aet.hephaestus.reviews.check.PageReadSnapshot;
-import de.tum.cit.aet.hephaestus.reviews.check.ProblemQueryFilter;
-import de.tum.cit.aet.hephaestus.reviews.check.QuoteAccess;
 import de.tum.cit.aet.hephaestus.reviews.check.CheckMarkService;
 import de.tum.cit.aet.hephaestus.reviews.check.CheckPresentation;
 import de.tum.cit.aet.hephaestus.reviews.check.CheckQueryFilter;
@@ -152,8 +141,7 @@ public class ReviewCheckQueryService {
                                         row -> new ProblemSummaryDTO(
                                                 row.id(),
                                                 row.severity(),
-                                                Objects.requireNonNullElse(
-                                                        row.statement(), "Erased text")),
+                                                Objects.requireNonNullElse(row.statement(), "Erased text")),
                                         Collectors.toList())));
         var feedback = feedbackCounts.byCheck(workspaceId, ids);
         var severities = problemRecords.worstSeen(workspaceId, ids);

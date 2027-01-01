@@ -386,7 +386,8 @@ await test("the review of an item: what each session gets, and what stays with o
 
 	// Only the personal session of the person takes it, and gets the evidence.
 	assert.equal(
-		db.call("take", { item: "pr-7", personal: mayas, token: "t0", entries: ["P2|jonas|private"] }).ok,
+		db.call("take", { item: "pr-7", personal: mayas, token: "t0", entries: ["P2|jonas|private"] })
+			.ok,
 		false,
 	);
 	const taken = db.call("take", {

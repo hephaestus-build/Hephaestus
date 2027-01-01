@@ -7,8 +7,11 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.errors.AccessForbiddenException;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.SharedRepositories.SharedRepository;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
@@ -88,15 +91,12 @@ class SharedRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest {
                     INSERT INTO github.connected_repository(workspace_id,connection_id,provider_id,native_id,name_with_owner,generated_paths)
                     VALUES (?,?,?,?,?,'[]')
                     """, id, connection, provider, nativeId, slug + "/work");
-        repositoryItem = number("""
-            INSERT INTO item(workspace_id,source_tool,kind,source_id) VALUES (?,'GITHUB','scm.repository',?) RETURNING id
-            """, id, repository);
-        issueItem = number("""
-            INSERT INTO item(workspace_id,source_tool,kind,source_id,parent_id)
-            VALUES (?,'GITHUB','scm.issue',?,?) RETURNING id
-            """, id, issue, repositoryItem);
-        for (long connection : List.of(second, first))
-            jdbc.queryForObject("SELECT item_connect(?,?,?)", Boolean.class, id, repositoryItem, connection);
+        repositoryItem = StoredWorkFixtures.selectPlace(id, first, repository).itemId();
+        issueItem = StoredWorkFixtures.selectWork(id, repositoryItem, issue).itemId();
+        StoredWorkFixtures.selectPlace(id, second, repository);
+        var copy = WorkFixtures.supply(
+                id, second, new ItemKind(ItemKind.GITHUB_ISSUE), Long.toString(nativeId), repositoryItem);
+        assertThat(copy.itemId()).isEqualTo(issueItem);
     }
 
     @Test
@@ -135,12 +135,11 @@ class SharedRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Test
     void shouldUseAConnectionThatReadsTheRepositoryBeforeTheChosenOne() {
         choose(second);
-        jdbc.queryForObject("SELECT item_disconnect(?,?,?,now())", Boolean.class, id, repositoryItem, second);
+        WorkFixtures.withdraw(id, second, repositoryItem);
         assertThat(connectionOf(issueItem)).isEqualTo(first);
 
-        // The work ended, and the connection that read it last still says why nobody reads it.
-        jdbc.queryForObject("SELECT item_disconnect(?,?,?,now())", Boolean.class, id, repositoryItem, first);
-        assertThat(connectionOf(repositoryItem)).isEqualTo(first);
+        WorkFixtures.withdraw(id, first, repositoryItem);
+        assertThat(connectionOf(repositoryItem)).isNull();
         assertThat(items.find(id, repositoryItem).orElseThrow().removed()).isTrue();
     }
 
@@ -164,41 +163,29 @@ class SharedRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     @Test
-    void shouldLetTheServerEndAnItemOnlyThroughTheFunctionsAndOnlyInItsWorkspace() {
-        for (String write : List.of(
-                "INSERT INTO item(workspace_id,source_tool,kind,source_id,removed_at) VALUES (" + id
-                        + ",'GITHUB','scm.repository',1,now())",
-                "UPDATE item SET removed_at=now() WHERE id=" + issueItem))
-            assertThatThrownBy(() -> server.update(write))
-                    .as(write)
-                    .hasMessageContaining("permission denied for table item");
-
+    void shouldOnlyWithdrawAndSupplyCopiesInTheBoundWorkspace() {
         String slug = "other-" + UUID.randomUUID().toString().substring(0, 8);
         long other = workspaces
                 .save(Workspace.create(slug, "Other", slug, AccountType.ORG))
                 .getId();
-        String end = "SELECT item_end(" + id + "," + issueItem + ",now())";
-        String restore = "SELECT item_restore(" + id + "," + issueItem + ")";
-        assertRefused(other, end);
-        assertThat(items.find(id, issueItem).orElseThrow().removed()).isFalse();
-        assertThat(bound(id, end)).isTrue();
-        assertRefused(other, restore);
-        assertThat(items.find(id, issueItem).orElseThrow().removed()).isTrue();
-        assertThat(bound(id, restore)).isTrue();
+        String withdraw = "DELETE FROM item_connection WHERE workspace_id=" + id + " AND connection_id=" + second
+                + " AND item_id=" + issueItem;
+        assertThat(bound(other, withdraw)).isZero();
+        assertThat(bound(id, withdraw)).isOne();
+        String restore =
+                "INSERT INTO item_connection(workspace_id,connection_id,item_id,server_id,source_tool,parent_item_id)"
+                        + " SELECT workspace_id," + second + ",id,server_id,source_tool," + repositoryItem
+                        + " FROM item WHERE workspace_id=" + id + " AND id=" + issueItem;
+        assertThat(bound(other, restore)).isZero();
+        assertThat(bound(id, restore)).isOne();
         assertThat(items.find(id, issueItem).orElseThrow().removed()).isFalse();
     }
 
-    private void assertRefused(long workspaceId, String call) {
-        assertThatThrownBy(() -> bound(workspaceId, call))
-                .as(call)
-                .hasMessageContaining("a transaction of one workspace ends only its own items");
-    }
-
-    private @Nullable Boolean bound(long workspaceId, String call) {
-        return transactions.execute(status -> {
+    private int bound(long workspaceId, String call) {
+        return Objects.requireNonNull(transactions.execute(status -> {
             owners.ofWorkspaceJob(workspaceId);
-            return server.queryForObject(call, Boolean.class);
-        });
+            return server.update(call);
+        }));
     }
 
     private SharedRepository shared(long connection, boolean chosen) {

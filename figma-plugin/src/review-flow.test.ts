@@ -626,7 +626,9 @@ await test("a refusal shows the server's reason, and a server fault gets a gener
 	const h = setup();
 	await ready(h);
 	h.session.submitBoard.mock.mockImplementationOnce(async () =>
-		refused(documented(409, "board-reviews-off", "This workspace does not take board reviews now.")),
+		refused(
+			documented(409, "board-reviews-off", "This workspace does not take board reviews now."),
+		),
 	);
 	await h.flow.submit();
 	assert.equal(h.flow.view().message, "This workspace does not take board reviews now.");

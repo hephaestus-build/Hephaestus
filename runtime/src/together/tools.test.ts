@@ -316,7 +316,10 @@ await test("a personal session passes on the day of the quiet and nothing else",
 		await personal.quiet.run({ until: "until her mother is out of hospital" }, withMaya),
 		/^Refused: give the day/u,
 	);
-	assert.match(await personal.quiet.run({ until: "2027-01-04" }, withMaya), /holds back until 2027/u);
+	assert.match(
+		await personal.quiet.run({ until: "2027-01-04" }, withMaya),
+		/holds back until 2027/u,
+	);
 	const quiet = () =>
 		db.call("person", { session: work7, item: "pr-7", person: "maya" }).quietUntil;
 	assert.equal(quiet(), "2027-01-04");

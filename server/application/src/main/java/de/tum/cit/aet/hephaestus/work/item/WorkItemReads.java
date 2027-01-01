@@ -229,7 +229,13 @@ interface WorkItemReads extends Repository<Item, Long>, WorkItems, WorkEvents {
     default List<Stored> items(long workspaceId, Set<Long> itemIds) {
         if (itemIds.isEmpty()) return List.of();
         return readItems(workspaceId, itemIds.toArray(Long[]::new)).stream()
-                .map(row -> new Stored(row.getId(), row.getKind(), row.getRemovedAt(),row.getConnectionId(),row.getParentId(),row.getSubmissionId()))
+                .map(row -> new Stored(
+                        row.getId(),
+                        row.getKind(),
+                        row.getRemovedAt(),
+                        row.getConnectionId(),
+                        row.getParentId(),
+                        row.getSubmissionId()))
                 .toList();
     }
 
@@ -249,11 +255,14 @@ interface WorkItemReads extends Repository<Item, Long>, WorkItems, WorkEvents {
         @Nullable
         Instant getRemovedAt();
 
-        @Nullable Long getConnectionId();
+        @Nullable
+        Long getConnectionId();
 
-        @Nullable Long getParentId();
+        @Nullable
+        Long getParentId();
 
-        @Nullable Long getSubmissionId();
+        @Nullable
+        Long getSubmissionId();
     }
 
     @Override

@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.testconfig.OwnSchemas;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.TestDatabaseCleanup;
 import java.util.List;
+import java.util.Objects;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -16,7 +17,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 class OrganizationPolicyDatabaseTest {
     @Test
     void shouldProtectEachOrganizationAccountWorkspaceAndConnectionTable() {
-        var owner = PostgreSQLTestContainer.ownerJdbc(TestDatabaseCleanup.createMigratedDatabase("organization_tables"));
+        var owner =
+                PostgreSQLTestContainer.ownerJdbc(TestDatabaseCleanup.createMigratedDatabase("organization_tables"));
         assertThat(unprotected(owner)).isEmpty();
 
         owner.execute("""
@@ -59,6 +61,8 @@ class OrganizationPolicyDatabaseTest {
                       AND (NOT p.polpermissive OR NOT EXISTS (
                           SELECT FROM pg_policy other WHERE other.polrelid=c.oid AND other.oid<>p.oid
                           AND other.polpermissive)))
-                """, String.class);
+                """, String.class).stream()
+                .map(Objects::requireNonNull)
+                .toList();
     }
 }

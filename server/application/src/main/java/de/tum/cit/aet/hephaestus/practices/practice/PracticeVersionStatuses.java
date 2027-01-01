@@ -111,9 +111,7 @@ public class PracticeVersionStatuses {
                 false,
                 !versions.canReview(practice.getKind(), version)
                         ? whyItCannotRun(version)
-                                : change == PracticeChange.NONE
-                                        ? "This version is the same as the version in use."
-                                        : null);
+                        : change == PracticeChange.NONE ? "This version is the same as the version in use." : null);
     }
 
     /** What an admin reads about a version that this release cannot check work with. */
