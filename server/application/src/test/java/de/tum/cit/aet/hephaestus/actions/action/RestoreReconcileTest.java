@@ -383,15 +383,23 @@ class RestoreReconcileTest extends BaseIntegrationTest {
         transactions.executeWithoutResult(_ -> {
             jdbc.update("DELETE FROM agent_action WHERE workspace_id = ?", backup.workspaceId());
             jdbc.update("DELETE FROM tool_action WHERE workspace_id = ?", backup.workspaceId());
-            jdbc.update(
-                    "INSERT INTO agent_action SELECT * FROM jsonb_populate_record(NULL::agent_action, ?::jsonb)",
-                    backup.outbox());
-            jdbc.update(
-                    "INSERT INTO tool_action SELECT * FROM jsonb_populate_record(NULL::tool_action, ?::jsonb)",
-                    backup.action());
+            putBack("agent_action", backup.outbox());
+            putBack("tool_action", backup.action());
         });
         raise(List.of(backup.id()));
         scheduled(List.copyOf(context.getBean(ActionKinds.class).adapters())).runDue();
+    }
+
+    /** As pg_restore does, without the columns that PostgreSQL computes. */
+    private void putBack(String table, String row) {
+        String columns = jdbc.queryForObject("""
+                SELECT string_agg(quote_ident(attname), ',' ORDER BY attnum) FROM pg_attribute
+                WHERE attrelid = ?::regclass AND attnum > 0 AND NOT attisdropped AND attgenerated = ''
+                """, String.class, table);
+        jdbc.update(
+                "INSERT INTO %1$s (%2$s) SELECT %2$s FROM jsonb_populate_record(NULL::%1$s, ?::jsonb)"
+                        .formatted(table, columns),
+                row);
     }
 
     @UnboundEntryPoint

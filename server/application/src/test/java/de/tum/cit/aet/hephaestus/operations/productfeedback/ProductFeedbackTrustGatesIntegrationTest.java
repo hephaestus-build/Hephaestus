@@ -642,7 +642,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
         FilingService target = AopTestUtils.getUltimateTargetObject(filing);
         ReflectionTestUtils.setField(target, "lastWrite", Instant.EPOCH);
 
-        target.fileDue();
+        filing.fileDue();
         ActionTestSupport.drain(executor, jdbc);
 
         assertThat(filings.findById(id).orElseThrow().getState()).isEqualTo(FilingState.SAVED);
@@ -684,7 +684,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
         FilingService target = AopTestUtils.getUltimateTargetObject(filing);
         ReflectionTestUtils.setField(target, "lastWrite", Instant.EPOCH);
 
-        target.fileDue();
+        filing.fileDue();
         ActionTestSupport.drain(executor, jdbc);
 
         var body = ArgumentCaptor.forClass(String.class);
@@ -809,7 +809,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
                 id);
         FilingService target = AopTestUtils.getUltimateTargetObject(filing);
         ReflectionTestUtils.setField(target, "lastWrite", Instant.EPOCH);
-        target.fileDue();
+        filing.fileDue();
         ActionTestSupport.drain(executor, jdbc);
 
         verify(issues).create(eq(PRIVATE_REPOSITORY), anyString(), anyString(), any());
@@ -866,7 +866,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
                 id);
         FilingService target = AopTestUtils.getUltimateTargetObject(filing);
         ReflectionTestUtils.setField(target, "lastWrite", Instant.EPOCH);
-        target.fileDue();
+        filing.fileDue();
         assertThat(filings.findById(id).orElseThrow().getState()).isEqualTo(FilingState.HANDED_OVER);
 
         reports.updateSharing(
@@ -905,7 +905,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
                 id);
         FilingService target = AopTestUtils.getUltimateTargetObject(filing);
         ReflectionTestUtils.setField(target, "lastWrite", Instant.EPOCH);
-        target.fileDue();
+        filing.fileDue();
         assertThat(filings.findById(id).orElseThrow().getState()).isEqualTo(FilingState.HANDED_OVER);
 
         reports.updateSharing(
@@ -1036,7 +1036,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
                 id);
         FilingService target = AopTestUtils.getUltimateTargetObject(filing);
         ReflectionTestUtils.setField(target, "lastWrite", Instant.EPOCH);
-        target.fileDue();
+        filing.fileDue();
         String lane = "file_issue:" + id;
         var late = changesBeforeItsWrite(
                 fileAdapter,
@@ -2164,7 +2164,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
                 id);
         FilingService target = AopTestUtils.getUltimateTargetObject(filing);
         ReflectionTestUtils.setField(target, "lastWrite", Instant.EPOCH);
-        target.fileDue();
+        filing.fileDue();
 
         feedbackErasure.eraseAccount(Objects.requireNonNull(reporter.getId()));
         ActionTestSupport.drain(executor, jdbc);
@@ -2194,7 +2194,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
     private void fileDueAndDrain() {
         FilingService target = AopTestUtils.getUltimateTargetObject(filing);
         ReflectionTestUtils.setField(target, "lastWrite", Instant.EPOCH);
-        target.fileDue();
+        filing.fileDue();
         ActionTestSupport.drain(executor, jdbc);
     }
 
@@ -2699,7 +2699,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
                 id);
         FilingService target = AopTestUtils.getUltimateTargetObject(filing);
         ReflectionTestUtils.setField(target, "lastWrite", Instant.EPOCH);
-        target.fileDue();
+        filing.fileDue();
         ActionTestSupport.drain(executor, jdbc);
     }
 

@@ -133,7 +133,7 @@ public class DisconnectErasureCheck {
                                 "DISCONNECT", "ADMIN", admin, UUID.randomUUID().toString(), null),
                         strategy);
                 Objects.requireNonNull(entities).flush();
-                jdbc.execute("SET CONSTRAINTS ALL IMMEDIATE");
+                fixtureSql.write(rows -> rows.execute("SET CONSTRAINTS ALL IMMEDIATE"));
 
                 assertThat(tablesWithWords())
                         .as("tables that still have a text that must go")
