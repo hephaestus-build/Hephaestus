@@ -8,7 +8,10 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery;
 import de.tum.cit.aet.hephaestus.connections.connection.oauth.OpenConnectAttempts;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventReceiver;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace.WorkspaceStatus;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceProperties;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AccountWorkspaces;
@@ -38,7 +41,31 @@ import org.springframework.web.server.ResponseStatusException;
  */
 @Service
 @ConditionalOnServerRole
-public class GitHubInstallations {
+public class GitHubInstallations implements ProviderEventReceiver.InstallationOwner {
+    private final OrganizationJobs organizations;
+
+    @Override
+    public IntegrationKind kind() {
+        return IntegrationKind.GITHUB;
+    }
+
+    @Override
+    public Optional<OrganizationContext> find(String installationId) {
+        return requests.organization(Long.parseLong(installationId))
+                .map(id -> organizations
+                        .active(id)
+                        .orElseThrow(() -> new IllegalStateException("The installation's organization is inactive")));
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void pending(long id, @Nullable Long accountId, @Nullable String login, GitHubAccountType type) {
+        requests.lock(id);
+        if (requests.organization(id).isPresent())
+            throw new IllegalStateException("The installation was adopted during delivery");
+        // GitHub has not identified the organization whose personal-data rules would apply.
+        boolean personal = type == GitHubAccountType.USER;
+        requests.recordPending(id, personal ? null : accountId, personal ? null : login, type.name());
+    }
 
     private static final Logger log = LoggerFactory.getLogger(GitHubInstallations.class);
     static final String GITHUB_SERVER_URL = "https://github.com";
@@ -66,7 +93,9 @@ public class GitHubInstallations {
             OpenConnectAttempts attempts,
             WorkspaceSummaryQuery workspaces,
             WorkspaceMemberships memberships,
-            AccountIdentityQuery identities) {
+            AccountIdentityQuery identities,
+            OrganizationJobs organizations) {
+        this.organizations = organizations;
         this.requests = requests;
         this.workspaceProperties = workspaceProperties;
         this.providers = providers;

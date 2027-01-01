@@ -18,6 +18,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -53,6 +54,14 @@ public class ProviderEventReceiver {
     private final InboxArrivals inboxArrivals;
     private final ProviderEventHandlerResolver resolver;
     private final ConnectionLookup connections;
+    private final List<InstallationOwner> installations;
+
+    public interface InstallationOwner {
+        IntegrationKind kind();
+
+        Optional<OrganizationContext> find(String installationId);
+    }
+
     private final MeterRegistry meters;
 
     private final EventTraceContext traceContext;
@@ -70,7 +79,9 @@ public class ProviderEventReceiver {
             MeterRegistry meters,
             EventTraceContext traceContext,
             TransactionTemplate transactions,
-            List<EventAdmission> admissions) {
+            List<EventAdmission> admissions,
+            List<InstallationOwner> installations) {
+        this.installations = List.copyOf(installations);
         this.store = store;
         this.inboxArrivals = inboxArrivals;
         this.resolver = resolver;
@@ -121,9 +132,23 @@ public class ProviderEventReceiver {
         traceContext.inject(stored);
         var organization = OrganizationContext.current();
         Future<Integer> pending = stores.submit(() -> {
-            if (event.sender() instanceof VerifiedEvent.Installation installation && installation.work() == null)
-                return InstallationWork.bind().call(() -> store(kind, event, deliveryKey, stored, body));
-            return organization.orElseThrow().bind().call(() -> store(kind, event, deliveryKey, stored, body));
+            var owner = organization;
+            if (event.sender() instanceof VerifiedEvent.Installation installation) {
+                owner = InstallationWork.bind()
+                        .call(() -> installations.stream()
+                                .filter(lookup -> lookup.kind() == kind)
+                                .findFirst()
+                                .orElseThrow()
+                                .find(installation.id()));
+                if (owner.isEmpty()) {
+                    if (installation.work() != null) {
+                        rejected(kind.path(), "unknown-installation");
+                        return 0;
+                    }
+                    return InstallationWork.bind().call(() -> store(kind, event, deliveryKey, stored, body));
+                }
+            }
+            return owner.orElseThrow().bind().call(() -> store(kind, event, deliveryKey, stored, body));
         });
         try {
             return new Reception.Stored(pending.get(DEADLINE.toMillis(), TimeUnit.MILLISECONDS));
