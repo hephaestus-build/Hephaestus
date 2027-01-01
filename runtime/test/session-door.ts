@@ -74,7 +74,12 @@ const timeline = async (section: string, options: object = {}) =>
 		await world.post(maya, "event", "door", said("door", "Hello", {}, "8"), "7"),
 		denied,
 	);
-	const wake = { to: maya, at, cause: cause("w"), body: { kind: "wake" } };
+	const wake = {
+		to: maya,
+		at,
+		cause: { source: "event", id: "w", root: "w", at },
+		body: { kind: "wake", cause: "w", effect: "WAKE" },
+	};
 	assert.deepEqual(await world.post(maya, "event", "w", wake, "7"), denied);
 	const owner = { kind: "session", address: maya };
 	assert.deepEqual(

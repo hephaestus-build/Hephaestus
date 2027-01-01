@@ -25,8 +25,8 @@ async function wake(world: World, key: string) {
 		world.post(work, "event", key, {
 			to: work,
 			at,
-			cause: { source: "event", id: key, at },
-			body: { kind: "wake" },
+			cause: { source: "event", id: key, root: key, at },
+			body: { kind: "wake", cause: key, effect: "WAKE" },
 		}),
 	);
 }
@@ -135,3 +135,39 @@ console.log(
 	assert.equal(calls(world, "answer").length, 1);
 }
 console.log("ok a request that arrives while a turn starts");
+{
+	await using world = await open();
+	const at = new Date().toISOString();
+	const key = crypto.randomUUID();
+	const body = {
+		kind: "wake",
+		cause: "review:11",
+		effect: "TURN",
+		version: "head",
+		message: "review:11",
+		parent: "review:9",
+		thread: "9",
+		findings: [{ check: "a", finding: "b", version: "1" }],
+	};
+	const send = async (changes: object = {}, id: string = key) =>
+		world.post(work, "event", id, {
+			to: work,
+			at,
+			cause: { source: "event", id: key, root: body.cause, at },
+			body: { ...body, ...changes },
+		});
+	for (const changes of [
+		{ cause: "other" },
+		{ effect: "UNKNOWN" },
+		{ findings: undefined },
+		{ version: "a".repeat(513) },
+		{ findings: [{}] },
+	]) {
+		assert.deepEqual(await send(changes), { ok: false, reason: "invalid" });
+	}
+	assert.deepEqual(await send({}, "other"), { ok: false, reason: "invalid" });
+	const acceptedEvent = await send();
+	assert.ok(acceptedEvent.ok);
+	assert.deepEqual(await send(), acceptedEvent);
+	assert.deepEqual(await send({ version: "changed" }), { ok: false, reason: "conflict" });
+}

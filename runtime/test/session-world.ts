@@ -736,8 +736,8 @@ export class World extends AsyncDisposableStack {
 			const sent = await this.post(wake.session, "event", wake.key, {
 				to: wake.session,
 				at,
-				cause: { source: "event", id: wake.key, at },
-				body: { kind: "wake" },
+				cause: { source: "event", id: wake.key, root: wake.key, at },
+				body: { kind: "wake", cause: wake.key, effect: "WAKE" },
 			}).catch(() => undefined);
 			if (sent?.ok === true) {
 				taken.add(wake.key);

@@ -172,6 +172,26 @@ async function rowsOf(turn: Turn, java: Java) {
 	const others = picture.item?.entries.some((one) => one.reason !== undefined) === true;
 	return { text, items: others ? undefined : [subject] };
 }
+function acceptsInput(
+	{ cause, body: input }: Envelope,
+	person: string | undefined,
+	principal: string | null,
+	own: boolean,
+) {
+	if (input.kind === "wake" && input.effect !== "WAKE" && person !== undefined) {
+		return false;
+	}
+	if (!personalInputs.has(input.kind)) {
+		return principal === "system";
+	}
+	// A person acts in their own name and only in their personal session.
+	return (
+		own &&
+		cause.source === "person" &&
+		cause.id === person &&
+		(input.kind !== "said" || input.message.sender === person)
+	);
+}
 function permitted(
 	headers: Headers,
 	workspace: string,
@@ -194,17 +214,7 @@ function permitted(
 	}
 	const own = person !== undefined && principal === `account:${person}`;
 	if ("body" in body) {
-		const { cause, body: input } = body;
-		if (!personalInputs.has(input.kind)) {
-			return principal === "system";
-		}
-		// What a person does reaches only their own personal session, in their own name.
-		return (
-			own &&
-			cause.source === "person" &&
-			cause.id === person &&
-			(input.kind !== "said" || input.message.sender === person)
-		);
+		return acceptsInput(body, person, principal, own);
 	}
 	if ("op" in body && ["erase", "absorb"].includes(body.op)) {
 		return principal === "system";
@@ -238,6 +248,9 @@ export async function receiveSession(
 	const at = { workspace, address };
 	try {
 		if ("to" in body) {
+			if (body.body.kind === "wake" && key !== body.cause.id) {
+				return Response.json(refused("invalid"));
+			}
 			return Response.json(await session.accept(at, key, body));
 		}
 		if ("query" in body) {
