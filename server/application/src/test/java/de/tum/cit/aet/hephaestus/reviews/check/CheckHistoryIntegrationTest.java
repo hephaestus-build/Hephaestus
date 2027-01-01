@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.check;
 
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import static de.tum.cit.aet.hephaestus.reviews.check.CheckTestFixtures.facts;
 import static de.tum.cit.aet.hephaestus.reviews.check.CheckTestFixtures.resultBuilder;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -55,7 +56,6 @@ import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemService;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -609,18 +609,17 @@ class CheckHistoryIntegrationTest extends BaseIntegrationTest {
     void shouldReportADifferentStoredWorkVersionWhenOnlyTheDescriptionChanged() {
         var work = monitoredPullRequest();
         var recorded = data.check(work, CheckOutcome.NOT_MET, Instant.now(), Instant.now(), storedVersion(work));
-        describe(Objects.requireNonNull(work.item().getSourceId()), "Description that now explains why");
+        describe(StoredWorkFixtures.mirrorId(jdbc, work.workspace().getId(), work.item().getId()), "Description that now explains why");
         assertThat(storedVersion(work)).isNotEqualTo(recorded.getRevision());
         assertStoredWorkVersion(recorded, "DIFFERENT");
     }
 
     @Test
     void shouldReportAnUnknownStoredWorkVersionWhenTheKindHasNoComparableVersion() {
-        var ref = index.upsert(new ItemRegistration(
-                scenario.workspace().getId(),
-                new ItemKind("slack.thread"),
-                ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE),
-                null));
+        var kind = new ItemKind("chat.thread");
+        long workspace = scenario.workspace().getId();
+        var ref = WorkFixtures.supply(workspace, WorkFixtures.active(workspace, kind), kind,
+                Long.toString(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE)), null);
         var thread = new ReviewIntegrationData.Scenario(
                 scenario.workspace(),
                 scenario.account(),
@@ -717,7 +716,7 @@ class CheckHistoryIntegrationTest extends BaseIntegrationTest {
         assertOpenProblem(recorded, 1);
 
         var item = itemRows.findById(recorded.getItemId()).orElseThrow();
-        describe(Objects.requireNonNull(item.getSourceId()), "The revised description explains the changed work.");
+        describe(StoredWorkFixtures.mirrorId(jdbc, item.getWorkspaceId(), item.getId()), "The revised description explains the changed work.");
 
         assertCurrentness(recorded, Currentness.STALE);
         assertOpenProblem(recorded, 0);
