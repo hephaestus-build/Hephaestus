@@ -84,6 +84,15 @@ interface ArtifactRepository extends Repository<Artifact, Artifact.Key> {
     @NativeQuery(STORED + " AND a.request_key=:requestKey")
     Optional<StoredRow> find(@Param("workspaceId") long workspaceId, @Param("requestKey") String requestKey);
 
+    @NativeQuery("""
+            SELECT a.id FROM artifact a
+            WHERE a.workspace_id=:workspaceId AND a.metadata->'pin'->>'identity'=:identity
+              AND a.state='ready' AND EXISTS (
+                SELECT FROM artifact_reference r WHERE r.workspace_id=a.workspace_id AND r.artifact_id=a.id)
+            LIMIT 2
+            """)
+    List<UUID> version(long workspaceId, String identity);
+
     @NativeQuery("SELECT request_key FROM artifact WHERE workspace_id=:workspaceId AND id=:id")
     Optional<String> requestKey(@Param("workspaceId") long workspaceId, @Param("id") UUID id);
 

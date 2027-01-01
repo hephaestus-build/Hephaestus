@@ -111,6 +111,14 @@ public class ArtifactRecords implements ArtifactIndex, CopiedItems, EvidenceWrit
     }
 
     @Override
+    public Optional<UUID> version(long workspaceId, String identity) {
+        bind(workspaceId);
+        var matches = rows.version(workspaceId, identity);
+        if (matches.size() > 1) throw new SecurityException();
+        return matches.stream().findFirst();
+    }
+
+    @Override
     public boolean hold(long workspaceId, UUID id) {
         bind(workspaceId);
         return rows.lockReady(workspaceId, id).isPresent();
