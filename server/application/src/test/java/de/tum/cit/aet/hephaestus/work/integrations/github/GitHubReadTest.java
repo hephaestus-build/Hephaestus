@@ -73,9 +73,9 @@ class GitHubReadTest extends BaseUnitTest {
     @Test
     void anEditChangesTheGuardEvenWhenTheCommentIdAndHeadStayTheSame() {
         when(transport.read(GitHubWorkRequests.REVISION, PULL)).thenReturn(revision("node", "same"));
-        var root = new Message(5, new Author(42), "Check the test", null, null);
-        var reply = new Message(6, new Author(7), "Why?", null, 5L);
-        var edit = new Message(6, new Author(7), "Fixed", null, 5L);
+        var root = new Message(5, new Author(42), "Check the test", null, null, Instant.EPOCH);
+        var reply = new Message(6, new Author(7), "Why?", null, 5L, Instant.EPOCH);
+        var edit = new Message(6, new Author(7), "Fixed", null, 5L, Instant.EPOCH);
         when(transport.read(GitHubRequests.MESSAGES, PULL))
                 .thenReturn(List.of(root, reply))
                 .thenReturn(List.of(root, edit))
@@ -114,13 +114,14 @@ class GitHubReadTest extends BaseUnitTest {
         var empty = (ItemParts.Content) provider.open(access, discussion);
         assertThat(empty.gap()).isEmpty();
         assertThat(empty.value().parts()).isEmpty();
-        var root = new Message(5, new Author(42), "Check the test", null, null);
-        var reply = new Message(6, new Author(7), "The description explains the limit.", null, 5L);
-        var edit = new Message(6, new Author(7), "Changed", null, 5L);
+        var root = new Message(5, new Author(42), "Check the test", null, null, Instant.EPOCH);
+        var reply = new Message(6, new Author(7), "The description explains the limit.", null, 5L, Instant.EPOCH);
+        var edit = new Message(6, new Author(7), "Changed", null, 5L, Instant.EPOCH);
         when(transport.read(GitHubRequests.MESSAGES, PULL)).thenReturn(List.of(root, reply))
                 .thenReturn(List.of(root, reply)).thenReturn(List.of(root, reply)).thenReturn(List.of(root, edit));
         var whole = (ItemParts.Content) provider.open(access, discussion);
         assertThat(whole.gap()).isEmpty();
+        assertThat(whole.value().parts()).allMatch(field -> field.byline() != null);
         assertThat(whole.value().parts()).extracting(part -> part.place()).contains("review:5:body", "review:6:body");
         var member = new ItemParts.Address(ItemKind.GITHUB_PULL_REQUEST, "44", "discussion",
                 Optional.of("review:6"), Optional.empty());
