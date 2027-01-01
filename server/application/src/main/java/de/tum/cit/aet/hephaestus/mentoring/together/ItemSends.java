@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -91,6 +92,12 @@ public class ItemSends {
      */
     @Transactional
     public Answer<Intent> send(long workspaceId, long itemId, Send request) {
+        return send(workspaceId, itemId, request, Map.of());
+    }
+
+    /** Pin each shared Finding when its entry is claimed, before any provider write. */
+    @Transactional
+    public Answer<Intent> send(long workspaceId, long itemId, Send request, Map<EntryKey, UUID> findings) {
         PlanLock.Step step = locks.lock(workspaceId, itemId);
         SendIntent known = intentRows.find(workspaceId, itemId, request.key()).orElse(null);
         if (known != null) {
@@ -158,6 +165,8 @@ public class ItemSends {
             PlanEntry entry = Objects.requireNonNull(step.entries.get(key));
             entry.saying(request.key());
             if (request.kind() == Intent.Kind.TELL) {
+                var finding = findings.get(key);
+                if (finding != null && !entry.pin(finding)) throw new IllegalStateException("The Finding changed");
                 step.claim(entry);
             }
         }

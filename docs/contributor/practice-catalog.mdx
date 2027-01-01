@@ -25,7 +25,7 @@ The editor separates Review on, When, About, Reviewed by and Applies when.
 The same definition shape serves both admin consoles.
 Neither console inserts scope-specific fields into shared definition components.
 
-A definition contains reviewOn, appliesWhen, about, reads, reviewedBy, criteria, script, lineNotes and guidance.
+A definition contains reviewOn, appliesWhen, about, reads, reviewedBy, criteria, script, commentAtPlace and guidance.
 The `reads` field lists the sources and the required capture quality for each one.
 Reviewed by retains the human explanation and limits.
 About can be null when no developer is judged.
@@ -103,7 +103,7 @@ It uses no workspace version ID.
 
 The review digest includes the name, `guidance.whyItMatters`, applicability, About, reads, Reviewed by, criteria and script.
 The agent reads the name and the reason with the criteria.
-The digest excludes the rest of the guidance, reviewOn, lineNotes and group organization.
+The digest excludes the rest of the guidance, reviewOn, commentAtPlace and group organization.
 A scheduling change changes the full definition but not what the same evidence establishes.
 A new [source contract](./item-source-contract.mdx) leaves the practice definition and its digest unchanged.
 

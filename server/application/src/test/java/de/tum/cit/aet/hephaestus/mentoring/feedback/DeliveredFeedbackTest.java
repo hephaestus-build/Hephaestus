@@ -140,7 +140,7 @@ class DeliveredFeedbackTest extends BaseUnitTest {
         var check = check();
         var id = UUID.randomUUID();
         var entry = new EntryKey(UUID.randomUUID(), "7", Place.WORK);
-        var point = new Delivery(5, entry, id, "comment-42");
+        var point = new Delivery(5, entry, id, "comment-42", Instant.EPOCH.plusSeconds(60));
         open(List.of(point), List.of(point));
         permit(check);
         when(developer.currentDeveloperId()).thenReturn(Optional.of(7L));
@@ -186,6 +186,7 @@ class DeliveredFeedbackTest extends BaseUnitTest {
                 });
         var card = feedback.read(2, 7).getFirst();
         assertThat(card.removable()).isTrue();
+        assertThat(card.at()).isEqualTo(Instant.EPOCH.plusSeconds(60));
         when(removals.save(eq(2L), eq(5L), anyString(), eq(List.of(entry)))).thenReturn(true);
         feedback.withdraw(2, card);
         verify(comments).withdraw(eq(comment), anyString());
@@ -237,6 +238,6 @@ class DeliveredFeedbackTest extends BaseUnitTest {
     }
 
     private static Delivery delivery(String receipt) {
-        return new Delivery(5, new EntryKey(UUID.randomUUID(), "7", Place.PRIVATE), UUID.randomUUID(), receipt);
+        return new Delivery(5, new EntryKey(UUID.randomUUID(), "7", Place.PRIVATE), UUID.randomUUID(), receipt, Instant.EPOCH);
     }
 }

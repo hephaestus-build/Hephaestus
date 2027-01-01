@@ -64,7 +64,7 @@ class PageSupportWorkDisplayIntegrationTest extends BaseIntegrationTest {
         String connected =
                 provider == IdentityProviderType.GITHUB ? "github.connected_repository" : "gitlab.connected_project";
         fixtureRows.update(
-                "UPDATE " + connected + " SET repository_visibility_confirmed_at=now(), public_check_at=now(), "
+                "UPDATE " + connected + " SET repository_visibility_confirmed_at=now(), public_observation_at=now(), "
                         + WorkspaceTestFixtures.withCurrentAccess(connected)
                         + " WHERE workspace_id=? AND connection_id=?",
                 workspace.getId(),

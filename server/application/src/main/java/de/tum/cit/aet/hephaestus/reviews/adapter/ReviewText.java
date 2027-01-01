@@ -34,7 +34,7 @@ class ReviewText implements TextErasure.Store {
 
     @Override
     public Set<String> tables() {
-        return Set.of("review_check", "finding", "evidence", "check_mark", "feedback_response");
+        return Set.of("review_check", "finding", "evidence", "check_mark", "feedback_response", "case_expectation");
     }
 
     @Override
@@ -68,6 +68,7 @@ class ReviewText implements TextErasure.Store {
         for (var id : affected) reviews.lockByIdAndWorkspaceId(id, ws);
         long removed = checks.isEmpty() ? 0 : eraser.erase(ws, List.copyOf(checks), CheckErasureCause.WITHDRAWAL);
         // An annotation does not support a Finding. Keep the decision and erase only its text.
+        var expectations = new ArrayList<UUID>();
         var reasons = new ArrayList<UUID>();
         var removals = new ArrayList<UUID>();
         var responses = new ArrayList<UUID>();
@@ -76,6 +77,7 @@ class ReviewText implements TextErasure.Store {
                 var words = row.getWords();
                 if (words.equals(redact.apply(words))) return;
                 switch (row.getField()) {
+                    case "expectation" -> expectations.add(row.getId());
                     case "reason" -> reasons.add(row.getId());
                     case "removal" -> removals.add(row.getId());
                     case "response" -> responses.add(row.getId());
@@ -83,6 +85,7 @@ class ReviewText implements TextErasure.Store {
                 }
             });
         }
+        if (!expectations.isEmpty()) removed += rows.eraseExpectations(ws, expectations);
         if (!reasons.isEmpty()) removed += rows.eraseReasons(ws, reasons);
         if (!removals.isEmpty()) removed += rows.eraseRemovalReasons(ws, removals);
         if (!responses.isEmpty()) removed += rows.eraseComments(ws, responses);

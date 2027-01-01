@@ -434,14 +434,14 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
         String connected =
                 type == IdentityProviderType.GITHUB ? "github.connected_repository" : "gitlab.connected_project";
         fixtureRows.update(
-                "UPDATE " + connected + " SET repository_visibility_confirmed_at=now(), public_check_at=now(), "
+                "UPDATE " + connected + " SET repository_visibility_confirmed_at=now(), public_observation_at=now(), "
                         + WorkspaceTestFixtures.withCurrentAccess(connected) + " WHERE workspace_id=?",
                 workspace);
         var trial = trialWithAnAnswer();
         assertThat(Objects.requireNonNull(getTrial(trial).outcome()).summary()).isNotEmpty();
 
         fixtureRows.update(
-                "UPDATE " + connected + " SET repository_visibility_confirmed_at=NULL, public_check_at=NULL"
+                "UPDATE " + connected + " SET repository_visibility_confirmed_at=NULL, public_observation_at=NULL"
                         + " WHERE workspace_id=?",
                 workspace);
 

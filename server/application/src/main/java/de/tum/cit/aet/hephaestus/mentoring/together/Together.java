@@ -17,7 +17,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
-import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -53,9 +52,6 @@ class Together implements TogetherCalls {
 
     private static final Set<String> OPERATIONS =
             Arrays.stream(Operation.values()).map(PlanJson::lower).collect(Collectors.toCollection(TreeSet::new));
-
-    private static final Pattern WEB_MESSAGE =
-            Pattern.compile("[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", Pattern.CASE_INSENSITIVE);
 
     private final OwnerScope owners;
     private final ItemPlans plans;
@@ -269,8 +265,6 @@ class Together implements TogetherCalls {
 
     private ObjectNode removed(long workspaceId, String session, JsonNode request) {
         String message = request.required("message").asString();
-        // Only a message of the web app has a UUID. An answer and a message of a tool have names of their own.
-        if (WEB_MESSAGE.matcher(message).matches()) appearances.forget(workspaceId, UUID.fromString(message));
         if (request.hasNonNull("receipt")) {
             UUID receipt = UUID.fromString(request.required("receipt").asString());
             entries.forgetMessage(workspaceId, person(workspaceId, session), Place.PRIVATE, receipt.toString());
