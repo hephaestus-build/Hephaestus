@@ -55,6 +55,7 @@ class OrganizationPolicyDatabaseTest {
     void eachApplicationTableHasReadAndWritePoliciesOrAnInstanceReason() {
         var owner =
                 PostgreSQLTestContainer.ownerJdbc(TestDatabaseCleanup.createMigratedDatabase("organization_tables"));
+        assertThat(unequalPolicies(owner)).isEmpty();
         assertThat(unprotected(owner)).containsExactlyInAnyOrderElementsOf(INSTANCE_TABLES.keySet());
         assertThat(INSTANCE_TABLES.values()).allMatch(reason -> !reason.isBlank());
 
@@ -63,12 +64,14 @@ class OrganizationPolicyDatabaseTest {
                 CREATE TABLE extra_tool.unknown (value bigint);
                 CREATE TABLE forgotten (workspace_id bigint NOT NULL);
                 ALTER TABLE forgotten ENABLE ROW LEVEL SECURITY;
-                CREATE POLICY too_wide ON forgotten TO hephaestus_app USING (true);
+                CREATE POLICY too_wide ON forgotten TO hephaestus_app USING (workspace_id=1) WITH CHECK (true);
+                CREATE POLICY implicit_check ON forgotten TO hephaestus_app USING (true);
                 CREATE TABLE renamed_owner (tenant bigint REFERENCES organization(id));
                 DROP POLICY organization_scope ON github.repository;
                 DROP POLICY organization_scope ON account_export;
                 CREATE POLICY bypass ON sync_job TO hephaestus_app USING (true);
                 """);
+        assertThat(unequalPolicies(owner)).contains("too_wide", "implicit_check");
         assertThat(unprotected(owner))
                 .contains(
                         "extra_tool.unknown",
@@ -207,6 +210,13 @@ class OrganizationPolicyDatabaseTest {
         }
         assertThatThrownBy(() -> owner.update(insert, Sessions.personal(91, 41), 41))
                 .hasMessageContaining("ck_session_address");
+    }
+
+    private static List<String> unequalPolicies(JdbcTemplate owner) {
+        return owner.queryForList("""
+                SELECT policyname FROM pg_policies
+                WHERE cmd='ALL' AND qual IS DISTINCT FROM with_check
+                """, String.class).stream().map(Objects::requireNonNull).toList();
     }
 
     private static List<String> unprotected(JdbcTemplate owner) {

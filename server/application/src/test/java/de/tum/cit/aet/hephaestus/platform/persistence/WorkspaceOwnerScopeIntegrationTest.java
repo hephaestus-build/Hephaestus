@@ -143,8 +143,8 @@ class WorkspaceOwnerScopeIntegrationTest extends BaseIntegrationTest {
                     INSERT INTO workspace_policy_fixture.notes VALUES (11, 'first'), (12, 'second');
                     ALTER TABLE workspace_policy_fixture.notes ENABLE ROW LEVEL SECURITY;
                     CREATE POLICY workspace_owner ON workspace_policy_fixture.notes TO hephaestus_app
-                        USING (workspace_id = public.current_owner_workspace())
-                        WITH CHECK (workspace_id = public.current_owner_workspace());
+                        USING (workspace_id = public.required_workspace())
+                        WITH CHECK (workspace_id = public.required_workspace());
                     GRANT USAGE ON SCHEMA workspace_policy_fixture TO hephaestus_app;
                     GRANT SELECT, INSERT, UPDATE ON workspace_policy_fixture.notes TO hephaestus_app
                     """);
@@ -162,7 +162,7 @@ class WorkspaceOwnerScopeIntegrationTest extends BaseIntegrationTest {
                                 "UPDATE workspace_policy_fixture.notes SET detail = 'changed' WHERE workspace_id = 12"))
                         .isZero();
             });
-            assertThat(jdbc.queryForList(read, String.class)).isEmpty();
+            assertThatThrownBy(() -> jdbc.queryForList(read, String.class)).hasStackTraceContaining("no workspace is bound");
             assertThatThrownBy(() -> transaction.executeWithoutResult(status -> {
                         scope.ofWorkspaceJob(12);
                         jdbc.update("INSERT INTO workspace_policy_fixture.notes VALUES (11, 'foreign')");
@@ -170,7 +170,7 @@ class WorkspaceOwnerScopeIntegrationTest extends BaseIntegrationTest {
                     .isInstanceOf(DataAccessException.class)
                     .rootCause()
                     .hasMessageContaining("row-level security");
-            assertThat(jdbc.queryForList(read, String.class)).isEmpty();
+            assertThatThrownBy(() -> jdbc.queryForList(read, String.class)).hasStackTraceContaining("no workspace is bound");
             transaction.executeWithoutResult(status -> {
                 scope.ofWorkspaceJob(12);
                 assertThat(jdbc.queryForList(read, String.class)).containsExactly("second");
