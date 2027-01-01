@@ -73,7 +73,8 @@ class OutlineReferencesTest {
         var importing = new Outline.Server(new Connection(7, 21, "outline", "team"), true, url, url, null);
         var other = new Outline.Server(new Connection(7, 22, "outline", "other"), true, url, url, null);
         var now = Instant.parse("2026-12-29T05:00:00Z");
-        var admitted = new OutlineReaders.Reader(List.of("reader"), now.minus(OutlineReaders.MAX_AGE), now, 3, 4);
+        var admitted =
+                new OutlineReaders.Reader(List.of("reader"), List.of(1L), now.minus(OutlineReaders.MAX_AGE), now, 3, 4);
         when(sources.active(7)).thenReturn(List.of(other, importing));
         when(viewers.viewer(7, 5, other)).thenReturn(Optional.of(admitted));
         when(viewers.viewer(7, 5, importing)).thenReturn(Optional.empty());
@@ -88,7 +89,8 @@ class OutlineReferencesTest {
         var url = "https://wiki.example.com";
         var source = new Outline.Server(new Connection(7, 21, "outline", "team"), true, url, url, null);
         var now = Instant.parse("2026-12-29T05:00:00Z");
-        var viewer = new OutlineReaders.Reader(List.of("reader"), now.minus(OutlineReaders.MAX_AGE), now, 3, 4);
+        var viewer =
+                new OutlineReaders.Reader(List.of("reader"), List.of(1L), now.minus(OutlineReaders.MAX_AGE), now, 3, 4);
         var row = mock(OutlineDocumentRepository.Reference.class);
         when(row.getId()).thenReturn(19L);
         when(row.getNativeId()).thenReturn("doc");
@@ -97,6 +99,7 @@ class OutlineReferencesTest {
         when(row.getGeneration()).thenReturn(11L);
         when(row.getRevision()).thenReturn(12L);
         when(row.getTitle()).thenReturn("Guide");
+        when(row.getVisibleCollection()).thenReturn(10L);
         when(row.getCollection()).thenReturn("Docs");
         when(sources.active(7)).thenReturn(List.of(source));
         when(viewers.viewer(7, 5, source)).thenReturn(Optional.of(viewer));

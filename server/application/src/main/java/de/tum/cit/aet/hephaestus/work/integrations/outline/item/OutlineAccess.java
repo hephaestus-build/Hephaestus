@@ -1,11 +1,14 @@
 package de.tum.cit.aet.hephaestus.work.integrations.outline.item;
 
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery.LinkedAccount;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference.Origin;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference.Visible;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Server;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.documentation.OutlineReaders;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.documentation.OutlineReaders.Reader;
@@ -18,6 +21,7 @@ import de.tum.cit.aet.hephaestus.work.spi.SourceOccurrenceDTO;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -49,11 +53,28 @@ class OutlineAccess {
                     server.connectionId(),
                     IntegrationKind.OUTLINE.name());
         }
+    }
+
+    /** Resolve each subject once for a page. An author without a link has a key local to this connection. */
+    record Authors(Origin origin, Map<String, LinkedAccount> links) {
+        static String id(Origin origin, String subject, @Nullable LinkedAccount link) {
+            return link == null
+                    ? "author:" + CanonicalDigest.sha256Hex(origin.sourceKey() + ":" + subject)
+                    : GitProviderRegistry.linkReferenceId(link.identityId());
+        }
+
+        String id(String subject) {
+            return id(origin, subject, links.get(subject));
+        }
+
+        Visible reference(String subject, @Nullable String name) {
+            return origin.person(id(subject), null, name, null);
+        }
 
         @Nullable
         Visible author(Occurrence row) {
             var id = row.creator();
-            return id == null || id.isBlank() ? null : origin.person(id, null, row.creatorName(), null);
+            return id == null || id.isBlank() ? null : reference(id, row.creatorName());
         }
 
         List<SourceOccurrenceDTO> history(List<Occurrence> rows) {
@@ -63,11 +84,18 @@ class OutlineAccess {
                         return new SourceOccurrenceDTO(
                                 row.kind(),
                                 row.occurred(),
-                                actor == null ? null : origin.person(actor, null, row.actorName(), null),
+                                actor == null ? null : reference(actor, row.actorName()),
                                 null);
                     })
                     .toList();
         }
+    }
+
+    Authors authors(Access access, Stream<Occurrence> rows) {
+        var subjects = rows.flatMap(row -> Stream.of(row.creator(), row.actor()))
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        return new Authors(access.origin(), viewers.links(access.server(), subjects));
     }
 
     List<Access> of(long workspace, long account, @Nullable String source) {

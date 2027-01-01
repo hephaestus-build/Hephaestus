@@ -2,13 +2,12 @@ package de.tum.cit.aet.hephaestus.work.integrations.outline.sync;
 
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Access;
-import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Delivery;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Removal;
-import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Resource;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineCollection;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocument;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumentSnapshot;
+import de.tum.cit.aet.hephaestus.work.integrations.outline.sync.OutlineMirrorRetentionService.Cleanup;
 import java.time.Instant;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
@@ -107,8 +106,8 @@ public class OutlineMirrorWriter {
     }
 
     /** See {@link OutlineMirrorTransactions#endEvents}. */
-    public void endEvents(Delivery proof, Resource resource, String id, EventSteps attempt) {
-        transactions.endEvents(proof, resource, id, attempt);
+    public void endEvents(Cleanup cleanup, EventSteps attempt) {
+        transactions.endEvents(cleanup, attempt);
     }
 
     /**
@@ -130,9 +129,8 @@ public class OutlineMirrorWriter {
      *
      * @throws ObjectOptimisticLockingFailureException if the write lost the race twice
      */
-    public boolean markCollectionDeleted(Delivery proof, String collectionId, EventSteps attempt) {
-        return Boolean.TRUE.equals(
-                retryOnce(() -> transactions.markCollectionDeleted(proof, collectionId, attempt), collectionId));
+    public boolean markCollectionDeleted(Cleanup cleanup, EventSteps attempt) {
+        return Boolean.TRUE.equals(retryOnce(() -> transactions.markCollectionDeleted(cleanup, attempt), cleanup.id()));
     }
 
     /** The staleness drop. See {@link OutlineMirrorTransactions#dropStaleTombstones}. */

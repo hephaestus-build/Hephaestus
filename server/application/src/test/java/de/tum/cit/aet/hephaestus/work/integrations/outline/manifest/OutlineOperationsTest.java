@@ -52,12 +52,13 @@ class OutlineOperationsTest {
                 "https://wiki.example.com",
                 null);
         var now = Instant.parse("2026-12-29T05:00:00Z");
-        var viewer = new OutlineReaders.Reader(List.of("reader"), now.minus(OutlineReaders.MAX_AGE), now, 3, 4);
+        var viewer =
+                new OutlineReaders.Reader(List.of("reader"), List.of(1L), now.minus(OutlineReaders.MAX_AGE), now, 3, 4);
         var selection = new OutlineCollection();
         selection.setId(11L);
         selection.setCollectionId("handbook");
-        selection.recordTeamAccess(selection.selection(), now, "read");
-        selection.confirmReader(selection.selection(), "reader", 3, 4);
+        selection.recordAccess(selection.selection(), now, "read");
+        selection.confirmAccess(selection.selection(), 3, 4);
         var doc = new OutlineDocument();
         doc.setId(19L);
         doc.setDocumentId("native");
@@ -73,6 +74,10 @@ class OutlineOperationsTest {
         when(sources.recorded(7, 21)).thenReturn(Optional.of(source));
         when(viewers.viewer(7, 5, source)).thenReturn(Optional.of(viewer));
         when(documents.readableIds(7, source, viewer, List.of(19L))).thenReturn(List.of(19L));
+        var verified = now.minusSeconds(30);
+        when(documents.documentAccess(7, source, viewer, 19, true))
+                .thenReturn(Optional.of(new OutlineDocumentRepository.DocumentAccess(
+                        "native", "handbook", 4, 2, "reader", 1, verified)));
         when(documents.snapshot(7, 21, 19)).thenReturn(Optional.of(snapshot));
         when(viewers.permitted(source, List.of(19L))).thenReturn(Set.of(19L));
         when(permission.identities(7, 19)).thenReturn(List.of(new PersonIdentity(1, "writer", "team")));
@@ -82,7 +87,7 @@ class OutlineOperationsTest {
         var proof = operations.authorize(access, item, version.value()).orElseThrow();
         assertThat(proof.accounts()).containsExactly(5L, 6L);
         assertThat(proof.dependencies()).contains(SourceDependencies.writer(new PersonIdentity(1, "writer", "team")));
-        assertThat(proof.expiresAt()).isEqualTo(now.plus(OutlineReaders.MAX_AGE));
+        assertThat(proof.expiresAt()).isEqualTo(verified.plus(OutlineReaders.MAX_AGE));
         assertThat(operations.authorize(access, item, "earlier")).isEmpty();
         assertThat(operations.authorize(new Access(7, 5, "review", "review", 1, "WORKSPACE"), item, version.value()))
                 .isEmpty();
@@ -118,12 +123,14 @@ class OutlineOperationsTest {
         assertThat(operations.authorize(saved, item, version.value())).isEmpty();
         assertThat(operations.standing(saved, item)).contains(standing);
         when(documents.snapshot(7, 21, 19)).thenReturn(Optional.of(snapshot));
-        selection.recordTeamAccess(selection.selection(), now, "read");
-        selection.confirmReader(selection.selection(), "reader", 3, 5);
+        selection.revokeAccess();
+        selection.recordAccess(selection.selection(), now, "read");
+        selection.confirmAccess(selection.selection(), 3, 5);
         assertThat(operations.authorize(access, item, version.value())).isEmpty();
         assertThat(operations.standing(saved, item)).isEmpty();
-        selection.recordTeamAccess(selection.selection(), viewer.since(), "read");
-        selection.confirmReader(selection.selection(), "reader", 3, 4);
+        selection.revokeAccess();
+        selection.recordAccess(selection.selection(), viewer.since(), "read");
+        selection.confirmAccess(selection.selection(), 3, 4);
         assertThat(operations.authorize(access, item, version.value())).isEmpty();
     }
 }

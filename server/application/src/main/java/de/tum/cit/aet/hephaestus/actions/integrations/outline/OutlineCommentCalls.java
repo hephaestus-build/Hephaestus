@@ -111,7 +111,7 @@ class OutlineCommentCalls {
         var calls = comments.getIfAvailable();
         var reader = content.getIfAvailable();
         if (document == null || access == null || calls == null || reader == null) return null;
-        return reader.reader(access, OutlineContent.Mode.DELIVERY)
+        return reader.apiKeyOwner(access, OutlineContent.Mode.DELIVERY)
                 .map(user -> new Work(access, document, user, calls))
                 .orElse(null);
     }

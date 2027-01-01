@@ -21,6 +21,10 @@ import org.springframework.data.repository.query.Param;
  * predicate the tenancy {@code StatementInspector} requires.
  */
 public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument, Long> {
+    Optional<OutlineDocument> findByWorkspaceIdAndId(Long workspaceId, Long id);
+
+    List<OutlineDocument> findByWorkspaceId(Long workspaceId);
+
     /**
      * AI readers exclude the documents that a person with No AI created, edited or worked on. Mirror writes do not. The
      * choice counts at each address of the person's team. Without a team ID, it counts only at the linked address. The
@@ -34,7 +38,9 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
                 AND p.provider_team_id=:#{#source.providerTeamId()}
                 AND (p.provider_team_id<>'' OR p.outline_origin=:#{#source.origin()})
                 AND (p.provider_user_key=d.created_by_subject OR p.provider_user_key=d.updated_by_subject
-                  OR jsonb_exists(d.collaborator_subjects,p.provider_user_key)))
+                  OR EXISTS (SELECT 1 FROM outline.document_collaborator a
+                    WHERE a.workspace_id=d.workspace_id AND a.connection_id=d.connection_id
+                      AND a.document_id=d.id AND a.collaborator_subject=p.provider_user_key)))
         """;
 
     /** Stamp only the document versions that the same key actually listed. */
@@ -98,7 +104,7 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
                 outline_created_at = NULL, archived_at = NULL, last_materialized_at = NULL,
                 reader_generation = NULL, body_markdown = NULL, content_hash = NULL, created_by_subject = NULL,
                 created_by_name = NULL, updated_by_subject = NULL, updated_by_name = NULL,
-                collaborator_subjects = NULL, updated_at = now(), version = d.version + 1
+                updated_at = now(), version = d.version + 1
             FROM (SELECT id FROM outline.document
                   WHERE workspace_id = :workspaceId AND connection_id = :connectionId
                     AND collection_id = :collectionId AND deleted_at IS NULL
@@ -111,18 +117,43 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
             @Param("connectionId") long connectionId,
             @Param("collectionId") String collectionId);
 
+    String DOCUMENT_USER = """
+        FROM outline.document_user u JOIN public.identity link ON link.id=u.identity_id
+        WHERE u.workspace_id=d.workspace_id AND u.connection_id=d.connection_id AND u.document_id=d.id
+          AND u.revision=d.outline_revision AND u.checked_at > :#{#reader.since()} AND u.checked_at <= :#{#reader.now()}
+          AND link.disabled_at IS NULL AND link.id IN (:#{#reader.links()})
+          AND link.provider_user_key IN (:#{#reader.subjects()})
+        """;
+
     String SELECTED = """
-            AND d.connection_id=:#{#source.connectionId()}
-            AND d.deleted_at IS NULL AND d.outline_revision IS NOT NULL AND d.published_at IS NOT NULL
-            AND EXISTS (SELECT 1 FROM outline.collection c
-                WHERE c.workspace_id=d.workspace_id AND c.connection_id=d.connection_id
-                  AND c.collection_id=d.collection_id AND c.state='ENABLED'
-                  AND c.id=d.reader_registration AND c.proof_generation=d.reader_generation
-                  AND c.visibility_class='PROVIDER_TEAM' AND c.proof_state='PROVEN'
-                  AND c.readers_synced_at > :#{#reader.since()} AND c.readers_synced_at <= :#{#reader.now()}
-                  AND c.reader_lifecycle=:#{#reader.lifecycle()} AND c.reader_credential=:#{#reader.credential()}
-                  AND c.reader_subject IN (:#{#reader.subjects()}))
-            """;
+        AND d.connection_id=:#{#source.connectionId()}
+        AND d.deleted_at IS NULL AND d.outline_revision IS NOT NULL AND d.published_at IS NOT NULL
+        AND d.published_at <= :#{#reader.now()}
+        AND EXISTS (SELECT 1 FROM outline.collection c
+            WHERE c.workspace_id=d.workspace_id AND c.connection_id=d.connection_id
+              AND c.collection_id=d.collection_id AND c.state='ENABLED'
+              AND c.id=d.reader_registration AND c.proof_generation=d.reader_generation
+              AND c.archived_at IS NULL
+              AND c.readers_synced_at > :#{#reader.since()} AND c.readers_synced_at <= :#{#reader.now()}
+              AND c.reader_lifecycle=:#{#reader.lifecycle()} AND c.reader_credential=:#{#reader.credential()})
+        AND EXISTS (SELECT 1
+        """ + DOCUMENT_USER + ") ";
+
+    /** A direct document share discloses neither the collection name nor its members. */
+    String COLLECTION = """
+        ON place.workspace_id=d.workspace_id AND place.connection_id=d.connection_id AND place.id=d.reader_registration
+          AND EXISTS (SELECT 1
+        """ + DOCUMENT_USER + """
+            AND ((place.permission IS NOT NULL AND NOT u.guest)
+              OR (place.memberships_synced_at > :#{#reader.since()} AND place.memberships_synced_at <= :#{#reader.now()}
+              AND (EXISTS (SELECT 1 FROM outline.collection_membership cm
+                WHERE cm.workspace_id=place.workspace_id AND cm.connection_id=place.connection_id
+                  AND cm.collection_id=place.id AND cm.identity_id=u.identity_id)
+              OR EXISTS (SELECT 1 FROM outline.collection_group_membership cg
+                JOIN outline.group_membership gm USING(workspace_id,connection_id,group_id)
+                WHERE cg.workspace_id=place.workspace_id AND cg.connection_id=place.connection_id
+                  AND cg.collection_id=place.id AND gm.identity_id=u.identity_id)))))
+        """;
 
     /** Whether the published document is in a collection that the workspace selected. It asks for no reader. */
     @NativeQuery("""
@@ -144,15 +175,39 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
             @Param("reader") Reader reader,
             @Param("ids") Collection<Long> ids);
 
+    record DocumentAccess(
+            String document,
+            String collection,
+            long revision,
+            long version,
+            String userId,
+            long identityId,
+            Instant checkedAt) {}
+
+    @NativeQuery("""
+        SELECT d.document_id,d.collection_id,d.outline_revision,d.version,access.provider_user_key,access.identity_id,access.checked_at
+        FROM outline.document d CROSS JOIN LATERAL (
+          SELECT link.provider_user_key,u.identity_id,u.checked_at
+        """ + DOCUMENT_USER + """
+          AND (:allowGuests OR NOT u.guest) ORDER BY link.id LIMIT 1
+        ) access WHERE d.workspace_id=:workspaceId AND d.id=:id
+        """ + SELECTED)
+    Optional<DocumentAccess> documentAccess(
+            @Param("workspaceId") long workspaceId,
+            @Param("source") Server source,
+            @Param("reader") Reader reader,
+            @Param("id") long id,
+            @Param("allowGuests") boolean allowGuests);
+
     /** Bound every parent step to the same selection. A parent has to pass the same reader and writer checks. */
     @NativeQuery("""
             WITH RECURSIVE selected AS NOT MATERIALIZED (
                 SELECT d.id,d.connection_id,d.document_id AS native_id,d.parent_document_id AS parent,d.title,d.slug,
                     d.outline_updated_at AS updated,d.archived_at AS archived,d.outline_revision AS revision,
                     d.published_at AS published,d.reader_registration AS registration,
-                    d.reader_generation AS generation,place.name AS collection
-                FROM outline.document d JOIN outline.collection place
-                  ON place.workspace_id=d.workspace_id AND place.id=d.reader_registration
+                    d.reader_generation AS generation,place.name AS collection,place.id AS visible_collection
+                FROM outline.document d LEFT JOIN outline.collection place
+            """ + COLLECTION + """
                 WHERE d.workspace_id=:workspaceId
             """ + SELECTED + """
             ), ancestors AS (
@@ -164,7 +219,7 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
                 WHERE a.depth < 8
             )
             SELECT DISTINCT id,native_id AS "nativeId",parent,title,slug,updated,archived,revision,
-                    published,registration,generation,collection FROM ancestors
+                    published,registration,generation,collection,visible_collection AS "visibleCollection" FROM ancestors
             """)
     List<Reference> references(
             @Param("workspaceId") long workspaceId,
@@ -202,6 +257,9 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
 
         @Nullable
         String getCollection();
+
+        @Nullable
+        Long getVisibleCollection();
     }
 
     @NativeQuery("SELECT d.* FROM outline.document d WHERE d.workspace_id=:workspaceId AND d.id=:id " + SELECTED)
@@ -289,17 +347,19 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
             @Param("source") Server source,
             @Param("documentId") long documentId);
 
-    @Query(
-            "SELECT new de.tum.cit.aet.hephaestus.work.integrations.outline.documentation.OutlineDocumentAccess(d.workspaceId,d.id,d.connectionId,d.createdBySubject,d.updatedBySubject,d.collaboratorSubjects,d.deletedAt) FROM OutlineDocument d WHERE d.workspaceId=:workspaceId AND d.id=:documentId")
+    String AUTHORSHIP = """
+        SELECT d.workspace_id,d.id,d.connection_id,d.created_by_subject,d.updated_by_subject,
+            ARRAY(SELECT a.collaborator_subject::text FROM outline.document_collaborator a
+                WHERE a.workspace_id=d.workspace_id AND a.connection_id=d.connection_id AND a.document_id=d.id
+                ORDER BY a.id),d.deleted_at
+        FROM outline.document d WHERE d.workspace_id=:workspaceId
+        """;
+
+    @NativeQuery(AUTHORSHIP + " AND d.id=:documentId")
     Optional<OutlineDocumentAccess> findAccess(
             @Param("workspaceId") long workspaceId, @Param("documentId") long documentId);
 
-    @Query("""
-            SELECT new de.tum.cit.aet.hephaestus.work.integrations.outline.documentation.OutlineDocumentAccess(
-                d.workspaceId,d.id,d.connectionId,d.createdBySubject,d.updatedBySubject,d.collaboratorSubjects,d.deletedAt)
-            FROM OutlineDocument d WHERE d.workspaceId=:workspaceId AND d.connectionId=:connectionId
-                AND d.id IN (:ids) AND d.deletedAt IS NULL
-            """)
+    @NativeQuery(AUTHORSHIP + " AND d.connection_id=:connectionId AND d.id IN (:ids) AND d.deleted_at IS NULL")
     List<OutlineDocumentAccess> writers(
             @Param("workspaceId") long workspaceId,
             @Param("connectionId") long connectionId,
@@ -377,7 +437,9 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
     @Query(value = """
         SELECT d.id FROM outline.document d
         WHERE d.workspace_id=:workspaceId AND d.connection_id=:connectionId
-          AND (:subject IN (d.created_by_subject,d.updated_by_subject) OR jsonb_exists(d.collaborator_subjects,:subject))
+          AND (:subject IN (d.created_by_subject,d.updated_by_subject) OR EXISTS (SELECT 1 FROM outline.document_collaborator a
+                WHERE a.workspace_id=d.workspace_id AND a.connection_id=d.connection_id
+                  AND a.document_id=d.id AND a.collaborator_subject=:subject))
         """, nativeQuery = true)
     List<Long> findIdsOfPerson(
             @Param("workspaceId") long workspaceId,

@@ -6,11 +6,13 @@ import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Delivery;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Removal;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Resource;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineCollection;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocument;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumentSnapshot;
 import de.tum.cit.aet.hephaestus.work.sync.ProviderStateVersion;
 import java.time.Instant;
 import java.util.Map;
+import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -40,10 +42,20 @@ public class OutlineMirrorRetentionService {
             @Nullable Map<String, OutlineDocumentSnapshot> existing,
             @Nullable Instant sourceUpdatedAt,
             EventSteps attempt) {
-        // A caller that passes a version read Outline first, and it is the version of our own copy. So an equal version
-        // clears here, and only a copy that changed since that read stays.
-        var written =
-                mirrorWriter.updateDocument(grant, documentId, null, doc -> clear(doc, now, sourceUpdatedAt), attempt);
+        // A refusal or an unpublished draft can have no timestamp. A later publication must survive
+        // even if the provider returns no version to compare with the current row.
+        var observed = existing == null ? null : existing.get(documentId);
+        var written = mirrorWriter.updateDocument(
+                grant,
+                documentId,
+                null,
+                doc -> {
+                    if (observed != null
+                            && (!Objects.equals(observed.id(), doc.getId())
+                                    || !Objects.equals(observed.version(), doc.getVersion()))) return;
+                    clear(doc, now, sourceUpdatedAt);
+                },
+                attempt);
         if (written == null) return false;
         if (existing != null) existing.put(documentId, written);
         return written.isDeleted();
@@ -54,21 +66,28 @@ public class OutlineMirrorRetentionService {
      * or Outline refuses the key. A copy of a document that is newer than the deletion of the document stays.
      */
     public void applyDeletion(Removal deletion, EventSteps attempt) {
+        var cleanup = new Cleanup(deletion, deletion.id(), null);
         if (deletion.type() == Resource.DOCUMENT) {
-            mirrorWriter.endEvents(deletion, Resource.DOCUMENT, deletion.id(), attempt);
+            mirrorWriter.endEvents(cleanup, attempt);
             mirrorWriter.clearDocument(deletion, attempt);
             return;
         }
-        clearDeletedCollection(deletion, deletion.id(), attempt);
+        clearDeletedCollection(cleanup, attempt);
     }
 
     /**
      * Clears each document of a collection that Outline deleted. Outline cannot restore a collection, so no copy is too
      * new for this. The mark and the documents are one transaction.
      */
-    public void clearDeletedCollection(Delivery proof, String collectionId, EventSteps attempt) {
-        if (!mirrorWriter.markCollectionDeleted(proof, collectionId, attempt)) return;
-        mirrorWriter.endEvents(proof, Resource.COLLECTION, collectionId, attempt);
+    void clearDeletedCollection(Cleanup cleanup, EventSteps attempt) {
+        if (mirrorWriter.markCollectionDeleted(cleanup, attempt)) mirrorWriter.endEvents(cleanup, attempt);
+    }
+
+    /** A sweep follows one local registration. A proved delivery names the resource in Outline. */
+    record Cleanup(Delivery proof, String id, @Nullable Long registrationId) {
+        Cleanup(Access grant, OutlineCollection row) {
+            this(grant, row.getCollectionId(), Objects.requireNonNull(row.getId()));
+        }
     }
 
     static void clear(OutlineDocument doc, Instant now, @Nullable Instant sourceUpdatedAt) {
@@ -91,6 +110,6 @@ public class OutlineMirrorRetentionService {
         doc.setCreatedByName(null);
         doc.setUpdatedBySubject(null);
         doc.setUpdatedByName(null);
-        doc.setCollaboratorSubjects(null);
+        doc.getCollaboratorSubjects().clear();
     }
 }

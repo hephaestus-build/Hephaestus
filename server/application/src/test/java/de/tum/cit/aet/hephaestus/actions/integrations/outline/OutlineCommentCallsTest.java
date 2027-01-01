@@ -71,7 +71,7 @@ class OutlineCommentCallsTest extends BaseUnitTest {
         lenient().when(outline.access(1L, 5L)).thenReturn(Optional.of(access));
         lenient().when(documents.follows(1L, 5L, DOCUMENT)).thenReturn(true);
         var content = mock(OutlineContent.class);
-        lenient().when(content.reader(any(), any())).thenReturn(Optional.of(BOT));
+        lenient().when(content.apiKeyOwner(any(), any())).thenReturn(Optional.of(BOT));
         actions = new OutlineActions(new OutlineCommentCalls(
                 outline,
                 provider(OutlineClientFixture.comments("key", OutlineClientFixture.client(wiki::answer, SERVER))),

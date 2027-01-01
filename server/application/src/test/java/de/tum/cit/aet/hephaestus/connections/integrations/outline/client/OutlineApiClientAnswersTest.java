@@ -162,10 +162,20 @@ class OutlineApiClientAnswersTest extends BaseUnitTest {
 
     @Test
     void shouldReadTheTeamAndTheUserOfAKey() {
-        var client =
-                answering(200, "{\"data\":{\"team\":{\"id\":\"team-1\",\"name\":\"Acme\"},\"user\":{\"id\":\"u-1\"}}}");
+        var client = answering(
+                200,
+                "{\"data\":{\"team\":{\"id\":\"team-1\",\"name\":\"Acme\"},\"user\":{\"id\":\"u-1\",\"isSuspended\":false}}}");
 
         assertThat(client.validateToken(SERVER_URL + "/", KEY)).isEqualTo(new OutlineIdentity("team-1", "Acme", "u-1"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"true", "null"})
+    void cannotAttributeCommentsToAnUnconfirmedKeyOwner(String suspended) {
+        var client = answering(200, """
+            {"data":{"team":{"id":"team-1"},"user":{"id":"owner","isSuspended":%s}}}
+            """.formatted(suspended));
+        assertThat(client.validateToken(SERVER_URL, KEY).userId()).isNull();
     }
 
     @ParameterizedTest
@@ -183,7 +193,7 @@ class OutlineApiClientAnswersTest extends BaseUnitTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"member", "admin", "viewer", "guest", "unknown", ""})
-    void comparesOnlyForConfirmedNonGuests(String role) {
+    void requiresAnActiveNonGuestKeyOwnerForHistory(String role) {
         var access = OutlineClientFixture.access(
                 42L, "team", SERVER_URL, new ConnectionFencingToken(71L, IntegrationKind.OUTLINE, 2L, 3L));
         var from = UUID.randomUUID();
@@ -194,7 +204,7 @@ class OutlineApiClientAnswersTest extends BaseUnitTest {
         var first = revision.formatted(from, "start");
         var second = revision.formatted(to, "finish");
         var client = answering(200, auth, first, second);
-        var pair = OutlineActivity.compare(client, access, KEY, "reader", "doc", from, to);
+        var pair = OutlineActivity.compare(client, access, KEY, "doc", from, to);
         if (List.of("member", "admin", "viewer").contains(role)) {
             assertThat(pair.orElseThrow().before()).isEqualTo("start");
             assertThat(pair.orElseThrow().after()).isEqualTo("finish");
@@ -206,7 +216,7 @@ class OutlineApiClientAnswersTest extends BaseUnitTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"wrongDocument", "wrongRevision", "wrongReader", "wrongTeam", "suspended"})
+    @ValueSource(strings = {"wrongDocument", "wrongRevision", "wrongTeam", "suspended"})
     void refusesMismatchedHistory(String issue) {
         var access = OutlineClientFixture.access(
                 42L, "team", SERVER_URL, new ConnectionFencingToken(71L, IntegrationKind.OUTLINE, 2L, 3L));
@@ -217,13 +227,11 @@ class OutlineApiClientAnswersTest extends BaseUnitTest {
                 200,
                 "{\"data\":{\"team\":{\"id\":\"%s\"},\"user\":{\"id\":\"%s\",\"isSuspended\":%s,\"role\":\"member\"}}}"
                         .formatted(
-                                issue.equals("wrongTeam") ? "elsewhere" : "team",
-                                issue.equals("wrongReader") ? "peer" : "reader",
-                                issue.equals("suspended")),
+                                issue.equals("wrongTeam") ? "elsewhere" : "team", "owner", issue.equals("suspended")),
                 revision.formatted(from, "doc"),
                 revision.formatted(
                         issue.equals("wrongRevision") ? from : to, issue.equals("wrongDocument") ? "other" : "doc"));
-        assertThat(OutlineActivity.compare(client, access, KEY, "reader", "doc", from, to))
+        assertThat(OutlineActivity.compare(client, access, KEY, "doc", from, to))
                 .isEmpty();
     }
 

@@ -9,7 +9,10 @@ import com.jayway.jsonpath.JsonPath;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.DocumentUser;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.GroupAccess;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.Person;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.PersonAccess;
 import de.tum.cit.aet.hephaestus.connections.integrations.ProviderReply.ThrottleException;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.OutlineApiException;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.client.OutlineApiClient.PageReader;
@@ -23,6 +26,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.BiFunction;
 import java.util.function.IntFunction;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
@@ -521,5 +525,177 @@ class OutlineApiClientPagingTest extends BaseUnitTest {
                     .body("{\"data\":[" + page + "]}")
                     .build();
         }
+    }
+
+    // The lists of who can open a collection. A stored list replaces the one before it, so a list that Outline did not
+    // complete, or that names something else, must fail and not look like a shorter list.
+    private static final String PEOPLE = """
+        {"pagination":{"offset":0,"limit":100,"total":2},"data":{"users":[{"id":"ada","name":"Ada"}],"memberships":[
+          {"id":"m1","userId":"ada","collectionId":"col","permission":"read_write"},
+          {"id":"m2","userId":"bob","collectionId":"col","permission":"admin"}]}}
+        """;
+
+    private static String page(String data, int total) {
+        return "{\"pagination\":{\"offset\":0,\"limit\":100,\"total\":" + total + "}," + data.substring(1);
+    }
+
+    private static final String NO_GROUPS = "{\"data\":{\"groups\":[],\"groupMemberships\":[]}}";
+
+    /** A client that answers each method with {@code body.apply(method, callOfThatMethod)}, and the methods it was asked. */
+    private static OutlineApiClient client(BiFunction<String, Integer, String> body, List<String> asked) {
+        ExchangeFunction exchange = request -> {
+            String method = request.url().getPath().substring("/api/".length());
+            int call = (int) asked.stream().filter(method::equals).count();
+            asked.add(method);
+            return Mono.just(ClientResponse.create(HttpStatus.OK)
+                    .header("Content-Type", "application/json")
+                    .body(body.apply(method, call))
+                    .build());
+        };
+        return OutlineClientFixture.client(exchange, SERVER_URL);
+    }
+
+    private static OutlineApiClient client(String people, String groups) {
+        return client((method, call) -> method.equals("collections.memberships") ? people : groups, new ArrayList<>());
+    }
+
+    @Test
+    void shouldReadThePeopleAndTheGroupsOfACollection() {
+        var access = OutlineMemberships.collectionAccess(client(PEOPLE, """
+                {"pagination":{"offset":0,"limit":100,"total":1},"data":{"groups":[{"id":"g1","name":"Writers"}],
+                  "groupMemberships":[{"id":"gm1","groupId":"g1","collectionId":"col","permission":"read"}]}}
+                """), SERVER_URL, TOKEN, "col", Supplier::get);
+
+        assertThat(access.people())
+                .containsExactly(new PersonAccess("ada", "read_write"), new PersonAccess("bob", "admin"));
+        assertThat(access.groups()).containsExactly(new GroupAccess("g1", "Writers", "read"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                // Of another collection.
+                "{\"data\":{\"memberships\":[{\"id\":\"m\",\"userId\":\"ada\",\"collectionId\":\"other\",\"permission\":\"read\"}]}}",
+                // Without a person.
+                "{\"data\":{\"memberships\":[{\"id\":\"m\",\"collectionId\":\"col\",\"permission\":\"read\"}]}}",
+                // A permission that is no word of Outline.
+                "{\"data\":{\"memberships\":[{\"id\":\"m\",\"userId\":\"ada\",\"permission\":\"Read all\"}]}}",
+                // The same row twice.
+                "{\"data\":{\"memberships\":[{\"id\":\"m\",\"userId\":\"ada\",\"permission\":\"read\"},"
+                        + "{\"id\":\"m\",\"userId\":\"ada\",\"permission\":\"read\"}]}}",
+                // No list at all.
+                "{\"data\":{\"users\":[]}}",
+                "{}"
+            })
+    void shouldFailForAListOfPeopleThatItCannotTrust(String people) {
+        var client = client(page(people, people.contains("},{") ? 2 : 1), page(NO_GROUPS, 0));
+
+        assertThatThrownBy(() -> OutlineMemberships.collectionAccess(client, SERVER_URL, TOKEN, "col", Supplier::get))
+                .isInstanceOf(OutlineApiException.class);
+    }
+
+    @Test
+    void shouldFailForAGroupThatOutlineDoesNotName() {
+        var client = client(PEOPLE, """
+                {"pagination":{"offset":0,"limit":100,"total":1},"data":{"groups":[],"groupMemberships":[{"id":"gm1","groupId":"g1","collectionId":"col","permission":"read"}]}}
+                """);
+
+        assertThatThrownBy(() -> OutlineMemberships.collectionAccess(client, SERVER_URL, TOKEN, "col", Supplier::get))
+                .isInstanceOf(OutlineApiException.class);
+    }
+
+    private static String members(int from, int to) {
+        return "{\"pagination\":{\"offset\":" + from + ",\"limit\":100,\"total\":120},\"data\":{\"groupMemberships\":["
+                + IntStream.range(from, to)
+                        .mapToObj(i -> "{\"id\":\"" + "a".repeat(36) + "-" + "b".repeat(36) + "\",\"userId\":\"user-"
+                                + i + "\",\"groupId\":\"g1\"}")
+                        .collect(Collectors.joining(","))
+                + "]}}";
+    }
+
+    @Test
+    void shouldReadTheMembersOfAGroupOverPagesThatOverlapByOne() {
+        var asked = new ArrayList<String>();
+        var client = client((method, call) -> call == 0 ? members(0, 100) : members(99, 120), asked);
+
+        assertThat(OutlineMemberships.groupMembers(client, SERVER_URL, TOKEN, "g1", Supplier::get))
+                .hasSize(120)
+                .startsWith("user-0")
+                .endsWith("user-119");
+        assertThat(asked).containsExactly("groups.memberships", "groups.memberships");
+    }
+
+    @Test
+    void shouldFailWhenAMemberMovedBetweenTwoPages() {
+        var client = client((method, call) -> call == 0 ? members(0, 100) : members(100, 120), new ArrayList<>());
+
+        assertThatThrownBy(() -> OutlineMemberships.groupMembers(client, SERVER_URL, TOKEN, "g1", Supplier::get))
+                .isInstanceOf(OutlineApiException.class);
+    }
+
+    @Test
+    void shouldFailForAMemberOfAnotherGroup() {
+        var client = client(
+                (method, call) ->
+                        "{\"pagination\":{\"offset\":0,\"limit\":100,\"total\":1},\"data\":{\"groupMemberships\":[{\"id\":\"x\",\"userId\":\"ada\",\"groupId\":\"g2\"}]}}",
+                new ArrayList<>());
+
+        assertThatThrownBy(() -> OutlineMemberships.groupMembers(client, SERVER_URL, TOKEN, "g1", Supplier::get))
+                .isInstanceOf(OutlineApiException.class);
+    }
+
+    @Test
+    void listsOnlyActiveDocumentUsersAndChecksTheRequestedUser() {
+        var requests = new ArrayList<String>();
+        ExchangeFunction exchange = request -> {
+            assertThat(request.url().getPath()).isEqualTo("/api/documents.users");
+            var body = new MockClientHttpRequest(request.method(), request.url());
+            return request.writeTo(body, ExchangeStrategies.withDefaults())
+                    .then(Mono.defer(body::getBodyAsString))
+                    .map(json -> {
+                        requests.add(json);
+                        String rows = requests.size() == 1 ? """
+                            {"data":[{"id":"direct","role":"guest","isSuspended":false},
+                            {"id":"via-group","role":"member","isSuspended":false},
+                            {"id":"suspended","role":"admin","isSuspended":true},
+                            {"id":"deleted","role":"member","isSuspended":false,"deletedAt":"2026-01-01T00:00:00Z"}]}
+                            """ : """
+                            {"data":[{"id":"direct","role":"guest","isSuspended":false}]}
+                            """;
+                        return ClientResponse.create(HttpStatus.OK)
+                                .header("Content-Type", "application/json")
+                                .body(page(rows, requests.size() == 1 ? 4 : 1))
+                                .build();
+                    });
+        };
+        var client = OutlineClientFixture.client(exchange, SERVER_URL);
+        assertThat(OutlineMemberships.documentUsers(client, SERVER_URL, TOKEN, "doc", null, Supplier::get))
+                .containsExactly(new DocumentUser("direct", true), new DocumentUser("via-group", false));
+        assertThat(OutlineMemberships.documentUsers(client, SERVER_URL, TOKEN, "doc", "direct", Supplier::get))
+                .containsExactly(new DocumentUser("direct", true));
+        assertThatThrownBy(() ->
+                        OutlineMemberships.documentUsers(client, SERVER_URL, TOKEN, "doc", "other", Supplier::get))
+                .isInstanceOf(OutlineApiException.class);
+        assertThat(requests)
+                .hasSize(3)
+                .allSatisfy(
+                        json -> assertThat(JsonPath.<String>read(json, "$.id")).isEqualTo("doc"));
+        assertThat(requests.getFirst()).doesNotContain("userId");
+        assertThat(JsonPath.<String>read(requests.get(1), "$.userId")).isEqualTo("direct");
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "{\"data\":[]}",
+                "{\"data\":[{\"id\":\"ada\",\"role\":\"member\"}]}",
+                "{\"data\":[{\"id\":\"ada\",\"role\":\"unknown\",\"isSuspended\":false}]}",
+                "{\"data\":[null]}"
+            })
+    void refusesIncompleteOrInvalidDocumentUsers(String data) {
+        var client = clientAnswering(i -> page(data, 1), new AtomicInteger());
+        assertThatThrownBy(
+                        () -> OutlineMemberships.documentUsers(client, SERVER_URL, TOKEN, "doc", null, Supplier::get))
+                .isInstanceOf(OutlineApiException.class);
     }
 }

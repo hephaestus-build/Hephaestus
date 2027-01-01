@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.integrations.outline.item;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference.Visible;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
@@ -206,7 +205,9 @@ public class OutlineInsights {
 
     private static List<OutlineCollectionDTO> collections(
             Shelf shelf, List<Shelved> documents, LocalDate quietSince, Filter filter) {
-        var inside = documents.stream().collect(Collectors.groupingBy(Shelved::collection));
+        var inside = documents.stream()
+                .filter(doc -> doc.collection() != null)
+                .collect(Collectors.groupingBy(Shelved::collection));
         return shelf.collections().entrySet().stream()
                 .filter(collection -> inside.containsKey(collection.getKey()))
                 .map(collection -> {
@@ -272,14 +273,15 @@ public class OutlineInsights {
     private static List<Match> matches(
             Shelf shelf,
             Filter filter,
-            @Nullable Set<Subject> subjects,
+            @Nullable Set<String> subjects,
             @Nullable LocalDate from,
             @Nullable LocalDate to) {
         var collection = filter.collection();
         var quietSince = filter.quietSince();
         var words = filter.q() == null ? "" : filter.q().strip().toLowerCase(Locale.ROOT);
         return shelf.documents().stream()
-                .filter(document -> collection == null || collection.contains(document.collection()))
+                .filter(document -> collection == null
+                        || (document.collection() != null && collection.contains(document.collection())))
                 .filter(document -> filter.unresolved() == null
                         || filter.unresolved() == !document.open().isEmpty())
                 .filter(document -> quietSince == null || document.updated().isBefore(start(quietSince)))
@@ -293,8 +295,7 @@ public class OutlineInsights {
                                 .filter(row -> from == null || !row.occurred().isBefore(start(from)))
                                 .filter(row -> to == null || row.occurred().isBefore(start(to)))
                                 .filter(row -> subjects == null
-                                        || subjects.contains(
-                                                new Subject(document.origin().sourceKey(), by(row))))
+                                        || subjects.contains(document.authors().id(by(row))))
                                 .toList()))
                 .filter(match -> !match.rows().isEmpty())
                 .toList();
@@ -308,11 +309,8 @@ public class OutlineInsights {
         return day.atStartOfDay(ZoneOffset.UTC).toInstant();
     }
 
-    // Two servers can give the same id to two people.
-    private record Subject(String connection, String id) {}
-
     // A person that the reader may not see answers like one that is not there.
-    private Set<Subject> subjects(long workspaceId, long accountId, List<String> persons) {
+    private Set<String> subjects(long workspaceId, long accountId, List<String> persons) {
         // Only members reach this read, and it shows an admin no more than any other member.
         var reader = new PeopleService.Reader(accountId, true, false);
         var own = PersonKeys.ofMember(accountId);
@@ -324,7 +322,7 @@ public class OutlineInsights {
                 .map(PersonAccountDTO::reference)
                 .filter(account ->
                         IntegrationKind.OUTLINE.name().equals(account.origin().provider()))
-                .map(account -> new Subject(account.origin().sourceKey(), account.id()))
+                .map(account -> account.id())
                 .collect(Collectors.toSet());
     }
 
@@ -365,7 +363,7 @@ public class OutlineInsights {
 
     private static OutlineDocumentRowDTO row(Match match, Visible reference) {
         var document = match.document();
-        var origin = document.origin();
+        var authors = document.authors();
         var newest = document.rows().getFirst();
         var first = document.rows().getLast();
         var editor = newest.actor();
@@ -374,22 +372,17 @@ public class OutlineInsights {
                 reference,
                 document.collection(),
                 document.parent(),
-                person(origin, first.creator(), first.creatorName()),
+                authors.author(first),
                 first.published(),
                 document.updated(),
                 editor == null || !newest.occurred().equals(document.updated())
                         ? null
-                        : person(origin, editor, newest.actorName()),
+                        : authors.reference(editor, newest.actorName()),
                 (int) match.count("REVISED"),
                 document.open().size(),
                 document.open().stream()
                         .map(OpenComment::created)
                         .min(Comparator.naturalOrder())
                         .orElse(null));
-    }
-
-    private static @Nullable Visible person(
-            ProviderReference.Origin origin, @Nullable String subject, @Nullable String name) {
-        return subject == null || subject.isBlank() ? null : origin.person(subject, null, name, null);
     }
 }

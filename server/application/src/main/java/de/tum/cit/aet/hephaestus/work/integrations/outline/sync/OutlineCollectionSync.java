@@ -6,7 +6,8 @@ import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
 import de.tum.cit.aet.hephaestus.work.spi.SyncPhase;
 import de.tum.cit.aet.hephaestus.work.spi.SyncProgress;
 import java.time.Instant;
-import java.util.ArrayList;
+import java.util.ArrayDeque;
+import java.util.HashSet;
 import java.util.List;
 import java.util.function.BooleanSupplier;
 import java.util.function.Function;
@@ -17,6 +18,7 @@ final class OutlineCollectionSync {
 
     enum CollectionOutcome {
         SYNCED,
+        DEFERRED,
         FAILED,
         /** A document lost its write to a lock twice, and a later try in the same pass can store it. */
         LOCKED,
@@ -39,13 +41,19 @@ final class OutlineCollectionSync {
             Function<OutlineCollection, CollectionOutcome> sync) {
         int synced = 0;
         int done = 0;
-        List<OutlineCollection> locked = new ArrayList<>();
-        for (int i = 0; i < collections.size() + locked.size() && !cancelled.getAsBoolean(); i++) {
-            boolean again = i >= collections.size();
-            OutlineCollection collection = again ? locked.get(i - collections.size()) : collections.get(i);
+        var work = new ArrayDeque<>(collections);
+        var deferred = new ArrayDeque<OutlineCollection>();
+        var retried = new HashSet<String>();
+        while ((!work.isEmpty() || !deferred.isEmpty()) && !cancelled.getAsBoolean()) {
+            // Even a retry after lock contention may report a move.
+            var collection = (work.isEmpty() ? deferred : work).removeFirst();
             CollectionOutcome outcome = sync.apply(collection);
-            if (outcome == CollectionOutcome.LOCKED && !again) {
-                locked.add(collection);
+            if (outcome == CollectionOutcome.DEFERRED) {
+                deferred.addLast(collection);
+                continue;
+            }
+            if (outcome == CollectionOutcome.LOCKED && retried.add(collection.getCollectionId())) {
+                work.addLast(collection);
                 continue;
             }
             if (outcome == CollectionOutcome.SYNCED) {

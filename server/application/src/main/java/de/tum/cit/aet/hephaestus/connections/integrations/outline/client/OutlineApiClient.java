@@ -127,8 +127,10 @@ public class OutlineApiClient implements OutlineApiKeyClient, OutlineWebhookClie
         }
         OutlineTeam team = response.data().getTeam();
         OutlineUser user = response.data().getUser();
-        return new OutlineIdentity(
-                Objects.requireNonNull(team.getId()), team.getName(), user == null ? null : user.getId());
+        String owner = user != null && user.getDeletedAt() == null && Boolean.FALSE.equals(user.getIsSuspended())
+                ? user.getId()
+                : null;
+        return new OutlineIdentity(Objects.requireNonNull(team.getId()), team.getName(), owner);
     }
 
     public record OutlineTokenDescription(
@@ -257,7 +259,7 @@ public class OutlineApiClient implements OutlineApiKeyClient, OutlineWebhookClie
                     resolveAndValidateServerUrl(serverUrl),
                     token,
                     "/api/comments.info",
-                    Map.of("id", id.toString()),
+                    Map.of("id", id.toString(), "includeAnchorText", true),
                     COMMENT_INFO);
             if (answer == null
                     || answer.data() == null

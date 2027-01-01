@@ -75,7 +75,7 @@ class DocumentItemSourceTest extends BaseUnitTest {
 
     private void owningDocument() {
         when(documents.findAccess(7L, 19L))
-                .thenReturn(Optional.of(new OutlineDocumentAccess(7L, 19L, 21L, null, null, null, null)));
+                .thenReturn(Optional.of(new OutlineDocumentAccess(7L, 19L, 21L, null, null, new String[0], null)));
     }
 
     @Test

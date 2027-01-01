@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorde
 import de.tum.cit.aet.hephaestus.connections.connection.LockedConnection;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Access;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEvents;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.client.LimitWaits;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.client.OutlineApiClient;
@@ -40,7 +41,8 @@ import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineCollect
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocument;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumentErasure;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumentRepository;
-import de.tum.cit.aet.hephaestus.work.integrations.outline.identity.OutlineRosterIdentityResolver;
+import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineMembershipRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.outline.identity.OutlineAuthors;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.item.OutlineDocumentEventRecorder;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRunFence;
@@ -52,12 +54,14 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
+import org.mockito.Mockito;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -105,11 +109,12 @@ class OutlineDocumentSyncFixtureMappingTest extends BaseUnitTest {
     @Mock
     private OutlineCollectionRepository collectionRepository;
 
+    private final AtomicLong mirrorIds = new AtomicLong();
     private OutlineCollection collection;
 
     private OutlineDocumentSyncService service() {
         OutlineProperties properties = new OutlineProperties(new OutlineProperties.Sync(100), Duration.ofDays(30));
-        OutlineRosterIdentityResolver people = mock(OutlineRosterIdentityResolver.class);
+        OutlineAuthors people = mock(OutlineAuthors.class);
         // Every collection these tests write into is registered.
         lenient()
                 .when(collectionRepository.shareForWrite(anyLong(), anyLong(), anyString(), eq(false)))
@@ -127,20 +132,29 @@ class OutlineDocumentSyncFixtureMappingTest extends BaseUnitTest {
                 collectionRepository,
                 people,
                 mock(OutlineDocumentErasure.class),
-                mock(StoredEvents.class)));
+                mock(StoredEvents.class),
+                mock(OutlineMembershipRepository.class)));
         OutlineMirrorRetentionService retention = new OutlineMirrorRetentionService(mirrorWriter);
+        var content = Mockito.spy(OutlineClientFixture.content(access, outlineApiClient));
+        lenient()
+                .doReturn(Optional.of(new OutlineContent.CollectionAccess(List.of(), List.of())))
+                .when(content)
+                .collectionAccess(any(), anyString(), any());
+        lenient().doReturn(List.of()).when(content).listDocumentUsers(any(), anyString(), any(), any());
+        var memberships = mock(OutlineMembershipSync.class);
+        lenient().when(memberships.store(any(), any(), any(), any(), any())).thenReturn(Optional.of(Set.of()));
         return new OutlineDocumentSyncService(
                 OutlineClientFixture.sources(access),
-                OutlineClientFixture.content(access, outlineApiClient),
-                new OutlineDeletionSweep(
-                        OutlineClientFixture.content(access, outlineApiClient), collectionRepository, retention),
+                content,
+                new OutlineDeletionSweep(content, collectionRepository, retention),
                 documentRepository,
                 collectionRepository,
                 properties,
                 mirrorWriter,
                 retention,
                 mock(OutlineDocumentEventRecorder.class),
-                mock(OutlineReaderSync.class));
+                mock(OutlineDocumentAccessSync.class),
+                memberships);
     }
 
     @BeforeEach
@@ -160,7 +174,11 @@ class OutlineDocumentSyncFixtureMappingTest extends BaseUnitTest {
         lenient()
                 .when(documentRepository.findSnapshotsByWorkspaceIdAndConnectionId(WORKSPACE, CONNECTION))
                 .thenReturn(List.of());
-        lenient().when(documentRepository.saveAndFlush(any())).thenAnswer(inv -> inv.getArgument(0));
+        lenient().when(documentRepository.saveAndFlush(any())).thenAnswer(inv -> {
+            OutlineDocument row = inv.getArgument(0);
+            if (row.getId() == null) row.setId(mirrorIds.incrementAndGet());
+            return row;
+        });
         lenient().when(collectionRepository.saveAndFlush(any())).thenAnswer(inv -> inv.getArgument(0));
 
         collection = new OutlineCollection();
@@ -265,14 +283,14 @@ class OutlineDocumentSyncFixtureMappingTest extends BaseUnitTest {
         var retry = mock(EventSteps.class);
         when(retry.claim(anyString())).thenAnswer(call -> committed.add(call.getArgument(0)));
         sync.refreshCollectionCatalog(REF, retry);
-        assertThat(collection.getReaders().getReadersSyncedAt()).isEqualTo(Instant.parse("2026-02-01T00:00:00Z"));
+        assertThat(collection.getReadersSyncedAt()).isEqualTo(Instant.parse("2026-02-01T00:00:00Z"));
 
         sync.refreshCollectionCatalog(REF, retry);
-        assertThat(collection.getReaders().getReadersSyncedAt()).isNull();
+        assertThat(collection.getReadersSyncedAt()).isNull();
         assertThat(collection.getState()).isEqualTo(MirrorState.ENABLED);
 
         sync.refreshCollectionCatalog(REF, EventSteps.untracked());
-        assertThat(collection.getReaders().getReadersSyncedAt()).isEqualTo(Instant.parse("2026-02-01T00:00:00Z"));
+        assertThat(collection.getReadersSyncedAt()).isEqualTo(Instant.parse("2026-02-01T00:00:00Z"));
     }
 
     @ParameterizedTest
@@ -283,23 +301,25 @@ class OutlineDocumentSyncFixtureMappingTest extends BaseUnitTest {
             """.formatted(COLLECTION_ID, field), OutlineCollectionModel.class);
         assertNotNull(entry.getPermission());
         assertThat(entry.getPermission().getValue()).isEqualTo("read_write");
-        collection.recordTeamAccess(collection.selection(), Instant.EPOCH, "read");
+        collection.recordAccess(collection.selection(), Instant.EPOCH, "read");
         when(outlineApiClient.listCollections(SERVER_URL, "token", LimitWaits.DELIVERY))
                 .thenReturn(List.of(entry));
 
         service().refreshCollectionCatalog(REF, EventSteps.untracked());
 
-        assertThat(collection.getReaders().getReadersSyncedAt()).isNull();
+        assertThat(collection.getReadersSyncedAt()).isNull();
     }
 
     @Test
     void syncWorkspace_refreshesTheCollectionCatalogFieldsFromTheRealCollectionsListFixture() {
-        collection.recordTeamAccess(collection.selection(), Instant.EPOCH, "read");
+        collection.recordAccess(collection.selection(), Instant.EPOCH, "read");
         service().syncWorkspace(REF, null, SyncJobType.RECONCILIATION, EventSteps.untracked());
 
         assertThat(collection.getName()).isEqualTo("Engineering Docs");
         assertThat(collection.getUrlId()).isEqualTo("j4Gxqv1NCn");
-        assertThat(collection.getReaders().getReadersSyncedAt()).isNull();
+        assertThat(collection.getPermission()).isNull();
+        assertThat(collection.getReadersSyncedAt()).isEqualTo(Instant.parse("2026-02-01T00:00:00Z"));
+        assertThat(collection.getReaderLifecycle()).isNull();
     }
 
     private OutlineDocument savedDocument(String documentId) {
