@@ -2287,7 +2287,8 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                     payloads().issue(setup.parent().id()),
                     Set.of(ScmItemEvents.ISSUE_PROGRESS_FIELD),
                     Instant.now().minus(Duration.ofHours(expired ? 7 : 0)),
-                    foundBySync(setup.fixture(), type)));
+                    foundBySync(setup.fixture(), type),
+                    null));
         });
 
         assertThat(PostgreSQLTestContainer.ownerJdbc()

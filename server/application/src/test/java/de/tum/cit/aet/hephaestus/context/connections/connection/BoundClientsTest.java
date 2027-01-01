@@ -127,7 +127,7 @@ class BoundClientsTest {
 
         when(row.getState()).thenReturn(ConnectionState.ACTIVE, ConnectionState.DISCONNECTED);
         assertThatThrownBy(() -> clients.open(receiver)).isExactlyInstanceOf(SecurityException.class);
-        verify(endpoint, never()).bind(any(), anyLong(), any(), any(), any(), any(), any());
+        verify(endpoint, never()).bind(any(), anyLong(), any(), any(), any(), any());
     }
 
     @Test

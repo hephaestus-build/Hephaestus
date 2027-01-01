@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.ScmDomainEven
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.ScmEventIdentity;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.ScmEventPayload.IssueData;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.ScmEventPayload.PullRequestData;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemEventChange;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Instant;
 import java.util.List;
@@ -40,7 +41,7 @@ class ScmEventChangesTest extends BaseUnitTest {
         assertThat(pushed(null)).containsExactly(unknown("head", OLD), unknown("head", NEW));
     }
 
-    private List<?> pushed(@Nullable String key) {
+    private List<ItemEventChange> pushed(@Nullable String key) {
         return ScmEventChanges.of(new ScmDomainEvent.PullRequestSynchronized(pull, CONTEXT.withSourceKey(key)));
     }
 
