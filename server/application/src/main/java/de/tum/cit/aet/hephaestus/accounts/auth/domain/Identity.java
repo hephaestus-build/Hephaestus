@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.accounts.auth.domain;
 
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationOwned;
 import jakarta.persistence.Column;
+import jakarta.persistence.ConstraintMode;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -36,7 +37,7 @@ public class Identity extends OrganizationOwned {
     private Long id;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "account_id", nullable = false, foreignKey = @ForeignKey(name = "sfk_identity_account"))
+    @JoinColumn(name = "account_id", nullable = false, foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
     private Account account;
 
     @Column(name = "server_id", nullable = false)

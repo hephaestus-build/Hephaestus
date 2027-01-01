@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.workspaces;
 
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationOwned;
 import jakarta.persistence.Column;
+import jakarta.persistence.ConstraintMode;
 import jakarta.persistence.Embeddable;
 import jakarta.persistence.EmbeddedId;
 import jakarta.persistence.Entity;
@@ -49,7 +50,7 @@ public class Membership extends OrganizationOwned {
 
     @ManyToOne(fetch = FetchType.LAZY)
     @MapsId("workspaceId")
-    @JoinColumn(name = "workspace_id", nullable = false, foreignKey = @ForeignKey(name = "sfk_membership_workspace"))
+    @JoinColumn(name = "workspace_id", nullable = false, foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
     @ToString.Exclude
     private Workspace workspace;
 

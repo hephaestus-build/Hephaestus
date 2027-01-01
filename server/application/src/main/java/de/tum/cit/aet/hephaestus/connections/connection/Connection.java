@@ -245,7 +245,6 @@ public class Connection {
 
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "allowed_actions", columnDefinition = "jsonb", nullable = false)
-    @ColumnDefault("'[]'::jsonb")
     private Set<Operation> allowedActions = Set.of();
 
     public Set<Operation> getAllowedActions() {

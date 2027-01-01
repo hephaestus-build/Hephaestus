@@ -1088,11 +1088,11 @@ erDiagram
     }
 
     OutlineDocumentCollaborator {
-        BIGINT id PK
-        BIGINT workspace_id FK,UK "NOT NULL"
-        BIGINT connection_id FK,UK "NOT NULL"
-        BIGINT document_id FK,UK "NOT NULL"
-        VARCHAR(64) collaborator_subject UK "NOT NULL"
+        BIGINT id UK "NOT NULL"
+        BIGINT workspace_id PK,FK
+        BIGINT connection_id PK,FK
+        BIGINT document_id PK,FK
+        VARCHAR(64) collaborator_subject PK
     }
 
     Account["Account · Accounts"]
