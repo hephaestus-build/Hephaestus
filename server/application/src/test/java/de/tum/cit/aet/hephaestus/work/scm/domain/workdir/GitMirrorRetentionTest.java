@@ -227,7 +227,7 @@ class GitMirrorRetentionTest extends BaseUnitTest {
             assertThat(OrganizationJobs.currentWorkspace()).contains(2L);
             return false;
         });
-        assertThat(retention().removeUnretainedMirrors(organizations, workspaces))
+        assertThat(retention().removeUnretainedMirrors(organizations, workspaces::allIds))
                 .isOne();
         assertThat(inventory().localRepositories()).containsExactly(OLDEST);
     }

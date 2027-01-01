@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.work.scm.domain.workdir;
 
 import static java.nio.file.LinkOption.NOFOLLOW_LINKS;
 
-import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnBackgroundWork;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
@@ -12,7 +11,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemQueryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager.GitOperationException;
 import de.tum.cit.aet.hephaestus.work.scm.metrics.ScmMetrics;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitors;
-import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -31,6 +29,7 @@ import java.util.List;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BooleanSupplier;
+import java.util.function.Supplier;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import org.eclipse.jgit.util.FileUtils;
@@ -38,10 +37,6 @@ import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Configuration;
-import org.springframework.scheduling.config.FixedDelayTask;
-import org.springframework.scheduling.config.ScheduledTaskRegistrar;
 import org.springframework.stereotype.Component;
 
 /**
@@ -159,15 +154,18 @@ public class GitMirrorRetention {
                 .register(meterRegistry);
     }
 
-    /** @return how many mirrors were deleted */
-    public int removeUnretainedMirrors(OrganizationJobs organizations, Workspaces workspaces) {
+    /**
+     * @param workspaces the ids of every workspace in the bound organization
+     * @return how many mirrors were deleted
+     */
+    public int removeUnretainedMirrors(OrganizationJobs organizations, Supplier<List<Long>> workspaces) {
         if (!mirrors.isEnabled()) return 0;
         var local = localRepositories();
         if (local.isEmpty()) return 0;
         // Discover owners after listing the disk. A workspace created during the sweep may already have a mirror.
         var owners = new HashMap<Long, OrganizationContext>();
         for (var organization : organizations.all()) {
-            for (long id : organization.bind().call(workspaces::allIds)) owners.put(id, organization);
+            for (long id : organization.bind().call(workspaces::get)) owners.put(id, organization);
         }
         int removed = 0;
         for (RepositoryKey repository : local) {
@@ -385,25 +383,6 @@ public class GitMirrorRetention {
             });
         } catch (CancellationException busy) {
             return false;
-        }
-    }
-
-    /** Its own scheduler thread: a sweep must not wait on a {@code @Scheduled} task. */
-    @Configuration(proxyBeanMethods = false)
-    @ConditionalOnServerRole
-    @ConditionalOnBackgroundWork
-    static class ScheduleConfiguration {
-        @Bean
-        ScheduledTaskRegistrar gitMirrorRetentionTasks(
-                GitMirrorRetention retention, OrganizationJobs organizations, Workspaces workspaces) {
-            var tasks = new ScheduledTaskRegistrar();
-            tasks.addFixedDelayTask(new FixedDelayTask(
-                    () -> retention.removeUnretainedMirrors(organizations, workspaces),
-                    Duration.ofMinutes(1),
-                    Duration.ofMinutes(1)));
-            tasks.addFixedDelayTask(new FixedDelayTask(
-                    retention::evictLeastRecentlyUsedMirrors, Duration.ofMinutes(1), Duration.ofMinutes(1)));
-            return tasks;
         }
     }
 }

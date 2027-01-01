@@ -90,7 +90,7 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
     private Workspaces workspaces;
 
     private int sweep(GitMirrorRetention retention) {
-        return CompletableFuture.supplyAsync(() -> retention.removeUnretainedMirrors(organizations, workspaces))
+        return CompletableFuture.supplyAsync(() -> retention.removeUnretainedMirrors(organizations, workspaces::allIds))
                 .join();
     }
 
