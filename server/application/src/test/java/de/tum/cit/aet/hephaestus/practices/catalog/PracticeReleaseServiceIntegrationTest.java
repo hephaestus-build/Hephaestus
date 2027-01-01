@@ -658,7 +658,7 @@ class PracticeReleaseServiceIntegrationTest extends AbstractWorkspaceIntegration
         var definition = DefinitionTestFixtures.definition(check, "Explain the change.");
         var files = DefinitionTestFixtures.workflowFiles(prompt);
         return new CatalogPracticeUpdateDTO(
-                "scm.pull_request",
+                "change",
                 null,
                 DefinitionTestFixtures.authoring(definition),
                 null,

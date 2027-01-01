@@ -231,7 +231,7 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractCheckAdmissionInte
                         .collect(Collectors.toSet()));
         target = new CommentTarget(
                 new CommentTarget.Item(
-                        scenario.workspace().getId(), scenario.item().getId(), "scm.pull_request"),
+                        scenario.workspace().getId(), scenario.item().getId(), "github.pull_request"),
                 new WorkspaceConnectionRef(
                         IntegrationKind.GITHUB, scenario.workspace().getId(), "https://example.test", 1L),
                 new CommentTarget.Version("v1", null));

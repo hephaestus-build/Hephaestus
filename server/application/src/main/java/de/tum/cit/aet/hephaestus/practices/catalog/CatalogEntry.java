@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.practices.catalog;
 
-import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeKind;
 import jakarta.persistence.Column;
 import jakarta.persistence.Embeddable;
 import jakarta.persistence.EmbeddedId;
@@ -35,7 +35,7 @@ public class CatalogEntry {
     private Id id;
 
     @Column(length = 64)
-    private @Nullable ItemKind kind;
+    private @Nullable PracticeKind kind;
 
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(columnDefinition = "jsonb")

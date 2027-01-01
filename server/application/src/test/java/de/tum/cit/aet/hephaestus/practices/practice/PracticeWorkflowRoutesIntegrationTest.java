@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.practices.practice;
 
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeKind;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -41,7 +42,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 /** The routes behind the workflow of a practice: read it, save a draft, publish it, use it and go back. */
 class PracticeWorkflowRoutesIntegrationTest extends BaseIntegrationTest {
-    private static final ItemKind KIND = new ItemKind("scm.pull_request");
+    private static final ItemKind KIND = new ItemKind("github.pull_request");
     private static final PracticeDefinition DEFINITION = DefinitionTestFixtures.definition();
 
     @Autowired
@@ -549,7 +550,7 @@ class PracticeWorkflowRoutesIntegrationTest extends BaseIntegrationTest {
     private Map<String, String> folder(String prompt) {
         return files.write(
                 new CatalogPracticeDocument(
-                        KIND, null, versions.definitionOf(current(slug).getCurrentVersion())),
+                        PracticeKind.of(KIND), null, versions.definitionOf(current(slug).getCurrentVersion())),
                 new FolderWorkflow(slug, slug, DefinitionTestFixtures.workflowFiles(prompt)));
     }
 
@@ -575,7 +576,7 @@ class PracticeWorkflowRoutesIntegrationTest extends BaseIntegrationTest {
     private void share(String practice, String key, String packageKey) {
         long workspace = scenario.workspace().getId();
         var created = versions.create(
-                new PracticeVersionService.NewPractice(workspace, practice, KIND, DEFINITION, null, 1, null));
+                new PracticeVersionService.NewPractice(workspace, practice, PracticeKind.of(KIND), DEFINITION, null, 1, null));
         long workflow = packages.save(workspace, packageKey, DefinitionTestFixtures.workflowFiles("Read once."), null);
         versions.appendWithWorkflow(created, DEFINITION, new WorkflowPin(workflow, key), null);
     }

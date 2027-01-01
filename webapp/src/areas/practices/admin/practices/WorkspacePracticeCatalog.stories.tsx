@@ -89,7 +89,7 @@ const longTextPractice = {
 	groupSlug: longNamedGroup.slug,
 };
 
-const issuePractice = { ...mockUnassignedPractice, kind: "scm.issue" };
+const issuePractice = { ...mockUnassignedPractice, kind: "issue" };
 
 const practices = [
 	longTextPractice,
@@ -232,7 +232,7 @@ export const MixedTools = meta.story({
 			...practices,
 			{
 				...withDefinition(prDescriptionPractice, { name: "Summarize the discussion" }),
-				kind: "chat.thread",
+				kind: "conversation",
 				id: "980",
 				slug: "discussion-summary",
 				position: 2,
@@ -354,7 +354,7 @@ export const WithInstanceCatalog = meta.story({
 					{
 						slug: "explain-change",
 						name: "Explain what changed and why",
-						kind: "scm.pull_request",
+						kind: "change",
 						whyItMatters:
 							"A reviewer who has to reconstruct intent from the diff reviews the code and not the decision.",
 						groupSlug: "review-ready-work",
@@ -401,7 +401,7 @@ export const WithInstanceCatalog = meta.story({
 
 /** At 640 px the filter turns from a select into a segmented control, which must still fit the row. */
 export const At640 = meta.story({
-	args: { ...WithInstanceCatalog.input.args, itemTypes: [{ kind: "docs.document" }] },
+	args: { ...WithInstanceCatalog.input.args, itemTypes: [{ kind: "document" }] },
 	globals: { viewport: { value: "zoom200" } },
 	parameters: { chromatic: { viewports: [640] } },
 	play: async ({ canvas, userEvent }) => {
@@ -464,7 +464,7 @@ export const InstanceCatalogLoading = meta.story({
 });
 
 export const FilteredToNothing = meta.story({
-	args: { focusFilter: "docs.document" },
+	args: { focusFilter: "document" },
 	play: async ({ args, canvas, userEvent }) => {
 		await expect(canvas.getByText("No practices match this filter")).toBeVisible();
 		await userEvent.click(canvas.getByRole("button", { name: "Clear the filter" }));
@@ -508,7 +508,7 @@ export const AtScale = meta.story({
 });
 
 export const Filtered = meta.story({
-	args: { focusFilter: "scm.issue" },
+	args: { focusFilter: "issue" },
 	parameters: { chromatic: { viewports: [1440] } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Clear the filter to reorder practices.")).toBeVisible();

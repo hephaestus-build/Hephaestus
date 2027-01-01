@@ -2,15 +2,12 @@ package de.tum.cit.aet.hephaestus.reviews.spi;
 
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
-import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
 /**
  * @param eventId the occasion an event review was admitted for; null for every other review
- * @param evidenceExpiresAt when the occasion's retained record and every copy of it may no longer be used; it stays
- *     after the record is removed. Null when there is no occasion or it never kept a record
  */
 public record ReviewSnapshot(
         UUID id,
@@ -21,14 +18,11 @@ public record ReviewSnapshot(
         ReviewOrigin origin,
         long rolloutRevision,
         List<PinnedPractice> practices,
-        @Nullable UUID eventId,
-        @Nullable Instant evidenceExpiresAt) {
+        @Nullable UUID eventId) {
     public ReviewSnapshot {
         practices = List.copyOf(practices);
         if (eventId != null && origin != ReviewOrigin.EVENT)
             throw new IllegalArgumentException("Only an event review has an occasion");
-        if (evidenceExpiresAt != null && eventId == null)
-            throw new IllegalArgumentException("Only an occasion retains evidence");
     }
 
     public ReviewSnapshot(
@@ -40,7 +34,7 @@ public record ReviewSnapshot(
             ReviewOrigin origin,
             long rolloutRevision,
             List<PinnedPractice> practices) {
-        this(id, workspaceId, item, kind, version, origin, rolloutRevision, practices, null, null);
+        this(id, workspaceId, item, kind, version, origin, rolloutRevision, practices, null);
     }
 
     /** {@link #occasion(ReviewKind, ReviewOrigin, UUID)} of this review. */

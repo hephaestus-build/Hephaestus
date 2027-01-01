@@ -78,10 +78,6 @@ public final class OccasionHistory {
         return fact.getFoundBy();
     }
 
-    public @Nullable Instant getEvidenceExpiresAt() {
-        return fact.getEvidenceExpiresAt();
-    }
-
     public @Nullable JsonNode getEvidence() {
         return fact.getEvidence();
     }

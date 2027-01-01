@@ -104,13 +104,13 @@ class McpListToolSizeTest {
         String number = "!" + Integer.MAX_VALUE;
         var item = new ItemRefDTO(
                 Long.toString(Long.MAX_VALUE),
-                "scm.pull_request",
+                "github.pull_request",
                 null,
                 null,
                 new ProviderReference.Visible(
                         "AVAILABLE",
                         Long.toString(Long.MAX_VALUE),
-                        "scm.pull_request",
+                        "github.pull_request",
                         ProviderReference.Origin.connection(1L, IntegrationKind.GITLAB, null),
                         new ProviderReference.Noun("work", "work"),
                         number,
@@ -123,7 +123,7 @@ class McpListToolSizeTest {
                         new ProviderReference.VisiblePlace(
                                 "AVAILABLE",
                                 "10",
-                                "scm.repository",
+                                "github.repository",
                                 ProviderReference.Origin.connection(1L, IntegrationKind.GITLAB, null),
                                 new ProviderReference.Noun("repository", "repositories"),
                                 null,
@@ -313,7 +313,7 @@ class McpListToolSizeTest {
                         SLUG + index,
                         "\"" + "a".repeat(64) + "\"",
                         "A practice name that is as long as the longest catalog name gets",
-                        "scm.pull_request_review",
+                        "github.pull_request_review",
                         "a-group-slug-of-some-length",
                         "ACTIVE",
                         Integer.MAX_VALUE,
@@ -405,13 +405,13 @@ class McpListToolSizeTest {
                 ReviewKind.ITEM,
                 new ItemRefDTO(
                         "1234567890",
-                        "scm.pull_request",
+                        "github.pull_request",
                         "1234567889",
                         null,
                         new ProviderReference.Visible(
                                 "AVAILABLE",
                                 "1234567890",
-                                "scm.pull_request",
+                                "github.pull_request",
                                 ProviderReference.Origin.connection(1L, IntegrationKind.GITHUB, null),
                                 new ProviderReference.Noun("work", "work"),
                                 "#5747",
@@ -424,7 +424,7 @@ class McpListToolSizeTest {
                                 new ProviderReference.VisiblePlace(
                                         "AVAILABLE",
                                         "10",
-                                        "scm.repository",
+                                        "github.repository",
                                         ProviderReference.Origin.connection(1L, IntegrationKind.GITHUB, null),
                                         new ProviderReference.Noun("repository", "repositories"),
                                         null,

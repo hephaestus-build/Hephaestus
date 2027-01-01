@@ -13,7 +13,7 @@ const CONTRACTS = path.join(
 	"../../../../server/application/src/main/resources",
 );
 
-const pullRequestRecordSchema = records["scm.pull_request"].schema;
+const pullRequestRecordSchema = records["change"].schema;
 
 const schemaKeywords = new Set([
 	"type",

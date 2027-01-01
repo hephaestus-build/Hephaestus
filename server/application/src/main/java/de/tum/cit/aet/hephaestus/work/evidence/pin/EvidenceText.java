@@ -126,6 +126,6 @@ class EvidenceText implements TextErasure.Store {
                                 .filter(link -> link.toString().equals(redact.apply(link.toString())))
                                 .toList()))
                 .toList();
-        return new ItemEvidence.Body(new ItemContent(old.item(), old.version(), parts), body.gap());
+        return new ItemEvidence.Body(new ItemContent(old.item(), old.version(), parts), body.gap(), body.writers());
     }
 }

@@ -130,7 +130,7 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
     protected long developerId, itemId;
     protected UUID reviewId;
     /** The kind of the reviewed item; a test that reviews another kind sets it before {@link #createReviewOn}. */
-    protected String itemKind = "scm.pull_request";
+    protected String itemKind = "github.pull_request";
 
     protected static final Instant AT = Instant.parse("2026-10-14T00:00:00Z");
 
@@ -144,7 +144,7 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
         developerId = Objects.requireNonNull(ensureAdminMembership(workspace).getAccountId());
         long fixtureItemId = Objects.requireNonNull(jdbc.queryForObject(
                 "INSERT INTO item(workspace_id,kind,source_tool,source_id,created_at) VALUES"
-                        + " (?,'scm.pull_request','GITHUB',42,?) RETURNING id",
+                        + " (?,'github.pull_request','GITHUB',42,?) RETURNING id",
                 Long.class,
                 workspace.getId(),
                 Timestamp.from(AT)));
@@ -278,7 +278,7 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
             jdbc.update(
                     "INSERT INTO"
                             + " practice(id,workspace_id,slug,kind,current_version_id,feedback_mode)"
-                            + " VALUES (?, ?, ?, 'scm.pull_request', ?, 'AUTOMATIC')",
+                            + " VALUES (?, ?, ?, 'github.pull_request', ?, 'AUTOMATIC')",
                     practiceId,
                     workspace.getId(),
                     "test-" + practiceId,
@@ -292,7 +292,7 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
                     practiceId,
                     """
                     {"name":"Regression tests","criteria":"Cover failures.","about":"AUTHOR",
-                     "reviewOn":{"events":["scm.pull_request.updated"],"state":{}},"appliesWhen":null,
+                     "reviewOn":{"events":["github.pull_request.updated"],"state":{}},"appliesWhen":null,
                      "reads":{"sources":[{"source":"scm.pull-request.core","need":"COMPLETE"}]},
                      "reviewedBy":{"by":"HEPHAESTUS","humanReason":null,"limits":[]},
                      "script":null,"lineNotes":false,
@@ -339,7 +339,7 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
     protected ReviewCheck laterCheck(ReviewCheck sibling, CheckOutcome outcome, Instant recordedAt) {
         long work = Objects.requireNonNull(jdbc.queryForObject(
                 "INSERT INTO item(workspace_id,kind,source_tool,source_id,created_at) VALUES"
-                        + " (?,'scm.pull_request','GITHUB',?,?) RETURNING id",
+                        + " (?,'github.pull_request','GITHUB',?,?) RETURNING id",
                 Long.class,
                 workspace.getId(),
                 nextSourceId++,

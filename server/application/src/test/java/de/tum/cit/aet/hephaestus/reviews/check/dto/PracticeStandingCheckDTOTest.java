@@ -18,13 +18,13 @@ class PracticeStandingCheckDTOTest extends BaseUnitTest {
     void wireUsesCanonicalItemIdentityAndOrigin() {
         var item = new ItemRefDTO(
                 "9223372036854775807",
-                "scm.pull_request",
+                "github.pull_request",
                 "1",
                 null,
                 new ProviderReference.Visible(
                         "AVAILABLE",
                         "9223372036854775807",
-                        "scm.pull_request",
+                        "github.pull_request",
                         ProviderReference.Origin.connection(1L, IntegrationKind.GITHUB, null),
                         new ProviderReference.Noun("work", "work"),
                         "#42",

@@ -86,7 +86,7 @@ export const COPY_STATE_TEXT: Record<Exclude<CopyState, "WITHDRAWN" | "UNKNOWN">
 };
 
 /** Follows the unconfirmed copy in the opened section, only when a check is still possible. */
-export const COPY_CHECKABLE_TEXT = "An admin can check it again.";
+export const COPY_CHECKABLE_TEXT = "An admin can review it again.";
 
 /** How far an edit of a posted copy is; a state that this build does not know says nothing. */
 const COPY_EDIT_TEXT = new Map([

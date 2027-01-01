@@ -1,13 +1,13 @@
 ---
 format: hephaestus.practice/1
 name: Say which acceptance criteria are done
-kind: scm.pull_request
+kind: change
 group: review-ready-work
 reviewOn:
   events:
-    - scm.pull_request.merged
-    - scm.pull_request.opened
-    - scm.pull_request.ready
+    - merged
+    - opened
+    - ready_for_review
   state: {}
 about: AUTHOR
 reads:

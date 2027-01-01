@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.operations.research;
 
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeKind;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
@@ -362,7 +363,7 @@ class ResearchDatasetReaderIntegrationTest extends BaseIntegrationTest {
 
     private List<Shipped> shippedForThisWork() {
         return catalog.catalog().practices().stream()
-                .filter(entry -> entry.definition().kind().equals(course.item().getKind()))
+                .filter(entry -> entry.definition().kind().matches(course.item().getKind()))
                 .map(entry -> new Shipped(
                         entry.slug(),
                         entry.definition().definition(),
@@ -379,7 +380,7 @@ class ResearchDatasetReaderIntegrationTest extends BaseIntegrationTest {
         Practice practice = versions.create(new PracticeVersionService.NewPractice(
                 workspace,
                 "research-" + UUID.randomUUID(),
-                course.item().getKind(),
+                PracticeKind.of(course.item().getKind()),
                 definition,
                 null,
                 0,

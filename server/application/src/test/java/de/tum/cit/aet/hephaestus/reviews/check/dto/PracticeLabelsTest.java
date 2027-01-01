@@ -133,7 +133,7 @@ class PracticeLabelsTest {
         var ref = new ReviewRefDTO(
                 UUID.randomUUID(),
                 ReviewKind.ITEM,
-                new ItemRefDTO("1", "scm.pull_request", null, null, ProviderReference.UNAVAILABLE),
+                new ItemRefDTO("1", "github.pull_request", null, null, ProviderReference.UNAVAILABLE),
                 null,
                 ReviewOrigin.REQUEST,
                 ReviewStatus.PARTIAL,

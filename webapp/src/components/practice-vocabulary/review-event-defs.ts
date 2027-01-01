@@ -1,4 +1,4 @@
-import { ITEM_KIND, itemKindNoun } from "@/lib/item-kinds";
+import { itemKindNoun } from "@/lib/item-kinds";
 import type { WorkOption } from "@/lib/work-options";
 
 /**
@@ -6,22 +6,20 @@ import type { WorkOption } from "@/lib/work-options";
  * end of "Hephaestus reviews your work when …".
  */
 const PHRASES: Record<string, (options: readonly WorkOption[]) => string> = {
-	"scm.pull_request.opened": (options) =>
-		`you open a ${itemKindNoun(ITEM_KIND.pullRequest, 1, options)}`,
-	"scm.pull_request.ready": (options) =>
-		`you mark a ${itemKindNoun(ITEM_KIND.pullRequest, 1, options)} ready for review`,
-	"scm.pull_request.synchronized": (options) =>
-		`you push new commits to a ${itemKindNoun(ITEM_KIND.pullRequest, 1, options)}`,
-	"scm.pull_request.merged": (options) =>
-		`a ${itemKindNoun(ITEM_KIND.pullRequest, 1, options)} of yours is merged`,
-	"scm.pull_request_review.submitted": () => "you submit a review",
-	"scm.issue.opened": () => "you open an issue",
-	"scm.issue.updated": () => "you update an issue",
-	"scm.issue.closed": () => "an issue of yours is closed",
-	"chat.thread.settled": (options) =>
-		`a ${itemKindNoun(ITEM_KIND.thread, 1, options)} you took part in goes quiet`,
-	"docs.document.published": () => "you publish a document",
-	"docs.document.updated": () => "you update a document",
+	"change.opened": (options) => `you open a ${itemKindNoun("change", 1, options)}`,
+	"change.ready_for_review": (options) =>
+		`you mark a ${itemKindNoun("change", 1, options)} ready for review`,
+	"change.new_version": (options) =>
+		`you push new commits to a ${itemKindNoun("change", 1, options)}`,
+	"change.merged": (options) => `a ${itemKindNoun("change", 1, options)} of yours is merged`,
+	"review.submitted": () => "you submit a review",
+	"issue.opened": () => "you open an issue",
+	"issue.new_version": () => "you update an issue",
+	"issue.closed": () => "an issue of yours is closed",
+	"conversation.settled": (options) =>
+		`a ${itemKindNoun("conversation", 1, options)} you took part in goes quiet`,
+	"document.published": () => "you publish a document",
+	"document.new_version": () => "you update a document",
 };
 
 /** Unknown events keep their labels where the server supplied them. */
@@ -38,7 +36,14 @@ export function reviewEventPhrases(
 				}
 				const labels = new Set(
 					options.flatMap((option) =>
-						option.events.filter(({ key }) => key === event).map(({ label }) => label),
+						option.events
+							.filter(
+								({ practiceEvent }) =>
+									option.practiceKind &&
+									practiceEvent &&
+									option.practiceKind + "." + practiceEvent === event,
+							)
+							.map(({ label }) => label),
 					),
 				);
 				const [label] = labels;

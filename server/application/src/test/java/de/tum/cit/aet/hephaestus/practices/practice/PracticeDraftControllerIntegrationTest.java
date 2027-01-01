@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.practices.practice;
 
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeKind;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
@@ -23,7 +24,6 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
-import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import java.time.Instant;
 import java.util.Collections;
@@ -113,7 +113,7 @@ class PracticeDraftControllerIntegrationTest extends BaseIntegrationTest {
                 definition.script(),
                 definition.lineNotes(),
                 definition.guidance());
-        return files.write(new CatalogPracticeDocument(new ItemKind("scm.pull_request"), null, changed));
+        return files.write(new CatalogPracticeDocument(new PracticeKind("change"), null, changed));
     }
 
     /** Saves the folder as a client that read the practice just before. */
@@ -167,7 +167,7 @@ class PracticeDraftControllerIntegrationTest extends BaseIntegrationTest {
         assertThat(draft.current()).isTrue();
         assertThat(draftSlugs()).containsExactly("explain-the-change");
         // The query that selection uses names the state, so it leaves the draft out.
-        assertThat(practices.findByWorkspaceIdAndKind(scenario.workspace().getId(), new ItemKind("scm.pull_request")))
+        assertThat(practices.findByWorkspaceIdAndKind(scenario.workspace().getId(), new PracticeKind("change")))
                 .extracting(practice -> practice.getSlug())
                 .doesNotContain("explain-the-change");
         http.get()

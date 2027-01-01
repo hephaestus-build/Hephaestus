@@ -1,12 +1,12 @@
 ---
 format: hephaestus.practice/1
 name: Record the plan before the first commit
-kind: scm.pull_request
+kind: change
 group: issue-traceability-and-lifecycle
 reviewOn:
   events:
-    - scm.pull_request.opened
-    - scm.pull_request.ready
+    - opened
+    - ready_for_review
   state: {}
 about: AUTHOR
 reads:

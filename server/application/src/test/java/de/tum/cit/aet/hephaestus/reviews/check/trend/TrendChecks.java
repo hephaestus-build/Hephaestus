@@ -27,7 +27,7 @@ public final class TrendChecks {
     }
 
     public static CheckView judged(long itemId, UUID reviewId, String at, CheckOutcome outcome) {
-        return check(itemId, reviewId, at, new ItemKind("scm.pull_request"), outcome);
+        return check(itemId, reviewId, at, new ItemKind("github.pull_request"), outcome);
     }
 
     public static CheckView problem(long itemId, String at) {

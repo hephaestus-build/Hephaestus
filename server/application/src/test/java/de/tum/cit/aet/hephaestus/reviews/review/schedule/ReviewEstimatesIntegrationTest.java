@@ -87,7 +87,7 @@ class ReviewEstimatesIntegrationTest extends BaseIntegrationTest {
         assertThat(costs.estimateTotalUsd(
                         scenario.workspace().getId(), scenario.item().getKind().value(), 10))
                 .isEqualByComparingTo("5.00");
-        assertThat(costs.estimateTotalUsd(scenario.workspace().getId(), "scm.issue", 10))
+        assertThat(costs.estimateTotalUsd(scenario.workspace().getId(), "github.issue", 10))
                 .isNull();
     }
 

@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.practices.version;
 
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeKind;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatNoException;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -44,13 +45,14 @@ class PracticeDefinitionValidatorTest extends BaseUnitTest {
         var event = mock(ItemEventDefinition.class);
         lenient().when(sources.current()).thenReturn(catalog);
         lenient()
-                .when(catalog.sourcesFor("scm.pull_request"))
+                .when(catalog.sourcesFor("github.pull_request"))
                 .thenReturn(Set.of(new SourceKind("scm.pull-request.core")));
-        lenient().when(options.require(new ItemKind("scm.pull_request"))).thenReturn(descriptor);
+        lenient().when(options.all()).thenReturn(List.of(descriptor));
+        lenient().when(descriptor.kind()).thenReturn(new ItemKind("github.pull_request"));
         lenient().when(descriptor.reviewable()).thenReturn(true);
         lenient().when(descriptor.roles()).thenReturn(Set.of(AboutRole.AUTHOR));
         lenient().when(descriptor.events()).thenReturn(List.of(event));
-        lenient().when(event.name()).thenReturn(new ItemEventName("scm.pull_request.opened"));
+        lenient().when(event.name()).thenReturn(new ItemEventName("github.pull_request.opened"));
         lenient().when(event.bindableForAuthoring()).thenReturn(true);
         lenient()
                 .when(descriptor.reviewCapabilities())
@@ -72,7 +74,7 @@ class PracticeDefinitionValidatorTest extends BaseUnitTest {
                 null,
                 true,
                 original.guidance());
-        validator.validate(new ItemKind("scm.pull_request"), nobody);
+        validator.validate(new PracticeKind("change"), nobody);
         assertThat(nobody.about()).isNull();
     }
 
@@ -90,7 +92,7 @@ class PracticeDefinitionValidatorTest extends BaseUnitTest {
                 null,
                 true,
                 original.guidance());
-        assertThatThrownBy(() -> validator.validate(new ItemKind("scm.pull_request"), unsupported))
+        assertThatThrownBy(() -> validator.validate(new PracticeKind("change"), unsupported))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
@@ -101,11 +103,11 @@ class PracticeDefinitionValidatorTest extends BaseUnitTest {
                 new ItemDescriptorRegistry(
                         List.of(new PullRequestItemDescriptor(), new PullRequestReviewItemDescriptor())));
         lenient()
-                .when(catalog.sourcesFor("scm.pull_request_review"))
+                .when(catalog.sourcesFor("github.pull_request_review"))
                 .thenReturn(Set.of(new SourceKind("scm.pull-request.core")));
-        var pullRequest = new ItemKind("scm.pull_request");
-        var review = new ItemKind("scm.pull_request_review");
-        var submitted = new ReviewOn(List.of(new ItemEventName("scm.pull_request_review.submitted")), Map.of());
+        var pullRequest = new PracticeKind("change");
+        var review = new PracticeKind("review");
+        var submitted = new ReviewOn(List.of("submitted"), Map.of());
         var author = DefinitionTestFixtures.withReviewOn(DefinitionTestFixtures.definition(), submitted);
 
         // The pull request descriptor does not merge its member kinds' events.
@@ -117,7 +119,7 @@ class PracticeDefinitionValidatorTest extends BaseUnitTest {
                         DefinitionTestFixtures.withReviewOn(
                                 DefinitionTestFixtures.definition(),
                                 new ReviewOn(
-                                        List.of(new ItemEventName("scm.pull_request.linked_issue_updated")),
+                                        List.of("linked_issue_updated"),
                                         Map.of()))))
                 .hasMessage("Choose review events offered for this item kind.");
         assertThatThrownBy(() -> registered.validate(review, author))
@@ -125,7 +127,7 @@ class PracticeDefinitionValidatorTest extends BaseUnitTest {
         registered.validate(review, DefinitionTestFixtures.withAbout(author, AboutRole.REVIEWER));
         assertThat(UnofferedItemCapabilities.of(new PullRequestItemDescriptor(), author))
                 .isEqualTo(new UnofferedItemCapabilities(
-                        List.of(new ItemEventName("scm.pull_request_review.submitted")), null));
+                        List.of("submitted"), null));
         assertThat(UnofferedItemCapabilities.of(
                         new PullRequestItemDescriptor(),
                         DefinitionTestFixtures.withAbout(DefinitionTestFixtures.definition(), null)))
@@ -135,7 +137,7 @@ class PracticeDefinitionValidatorTest extends BaseUnitTest {
     @Test
     void shouldRefuseWhitespaceOnlyCriteria() {
         var invalid = DefinitionTestFixtures.definition("Valid name", " \n");
-        assertThatThrownBy(() -> validator.validate(new ItemKind("scm.pull_request"), invalid))
+        assertThatThrownBy(() -> validator.validate(new PracticeKind("change"), invalid))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
@@ -157,13 +159,13 @@ class PracticeDefinitionValidatorTest extends BaseUnitTest {
                 false,
                 original.guidance());
         // Every reviewer keeps the reads, so choosing Hephaestus again restores them.
-        assertThatNoException().isThrownBy(() -> validator.validate(new ItemKind("scm.pull_request"), people));
+        assertThatNoException().isThrownBy(() -> validator.validate(new PracticeKind("change"), people));
     }
 
     @Test
     void shouldAllowARepositorySource() {
         var checkout = new SourceKind("scm.repository.tree");
-        when(catalog.sourcesFor("scm.pull_request"))
+        when(catalog.sourcesFor("github.pull_request"))
                 .thenReturn(Set.of(new SourceKind("scm.pull-request.core"), checkout));
         when(descriptor.reviewCapabilities())
                 .thenReturn(new ReviewCapabilities(List.of(), List.of(), Set.of(), Set.of()));
@@ -173,12 +175,12 @@ class PracticeDefinitionValidatorTest extends BaseUnitTest {
                         new PracticeReadSource(new SourceKind("scm.pull-request.core"), ReadNeed.REQUIRED),
                         new PracticeReadSource(checkout, ReadNeed.OPTIONAL))));
 
-        assertThatNoException().isThrownBy(() -> validator.validate(new ItemKind("scm.pull_request"), readsCheckout));
+        assertThatNoException().isThrownBy(() -> validator.validate(new PracticeKind("change"), readsCheckout));
     }
 
     @Test
     void shouldRefuseAScriptOnEveryDefinition() {
-        var kind = new ItemKind("scm.pull_request");
+        var kind = new PracticeKind("change");
         var scripted = DefinitionTestFixtures.withScript(DefinitionTestFixtures.definition(), "export default {};");
         assertThatThrownBy(() -> validator.validate(kind, scripted))
                 .isInstanceOf(InvalidInputException.class)

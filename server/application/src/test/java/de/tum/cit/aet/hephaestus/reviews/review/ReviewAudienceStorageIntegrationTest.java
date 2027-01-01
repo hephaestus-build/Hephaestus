@@ -61,7 +61,7 @@ class ReviewAudienceStorageIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldRefuseAnAudienceThatDoesNotPairWithItsKindOfVersion() {
-        long pullRequest = item(course, "scm.pull_request");
+        long pullRequest = item(course, "github.pull_request");
         record Row(
                 String why,
                 String constraint,
@@ -116,7 +116,7 @@ class ReviewAudienceStorageIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldKeepTheAudienceAndTheKindOfVersionThatAReviewWasCreatedWith() {
         UUID boardReview = review(course, boardItem, "ITEM", "SUBMITTED_VERSION", "BOARD");
-        UUID personal = review(course, item(course, "scm.pull_request"), "ITEM", "ITEM_REVISION", "PERSONAL");
+        UUID personal = review(course, item(course, "github.pull_request"), "ITEM", "ITEM_REVISION", "PERSONAL");
         record Change(UUID review, String change, String refusal) {}
         for (var row : List.of(
                 new Change(
@@ -145,7 +145,7 @@ class ReviewAudienceStorageIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldKeepTheFirstSealOnceSetAlsoThroughASaveOfAReviewLoadedBeforeIt() {
-        UUID sealed = review(course, item(course, "scm.pull_request"), "ITEM", "ITEM_REVISION", "PERSONAL");
+        UUID sealed = review(course, item(course, "github.pull_request"), "ITEM", "ITEM_REVISION", "PERSONAL");
         var loaded = load(sealed);
         Instant seal = Instant.parse("2026-11-01T10:00:00Z");
         jdbc.update("UPDATE review SET sealed_at = ? WHERE id = ?", Timestamp.from(seal), sealed);

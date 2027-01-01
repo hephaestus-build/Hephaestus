@@ -59,15 +59,15 @@ const applicabilitySources = [
 ];
 
 export const mockPullRequestItemType = {
-	kind: "scm.pull_request",
+	kind: "change",
 	label: "Pull request",
 	events: [
-		event("scm.pull_request.opened", "Opened", true),
-		event("scm.pull_request.ready", "Marked ready for review", true),
-		event("scm.pull_request.synchronized", "New commits pushed", false),
-		event("scm.pull_request.edited", "Description edited", false),
-		event("scm.pull_request.merged", "Merged", false),
-		event("scm.pull_request.closed", "Closed without merging", false),
+		event("opened", "Opened", true),
+		event("ready_for_review", "Marked ready for review", true),
+		event("new_version", "New commits pushed", false),
+		event("edited", "Description edited", false),
+		event("merged", "Merged", false),
+		event("closed", "Closed without merging", false),
 	],
 	aboutRoles: ["AUTHOR", "ASSIGNEE", "MERGER"],
 	readSources: pullRequestSources,
@@ -87,9 +87,9 @@ export const mockPullRequestItemType = {
 } satisfies PracticeItemTypeOption;
 
 export const mockPullRequestReviewItemType = {
-	kind: "scm.pull_request_review",
+	kind: "review",
 	label: "Pull request review",
-	events: [event("scm.pull_request_review.submitted", "Pull request review submitted", true)],
+	events: [event("submitted", "Pull request review submitted", true)],
 	aboutRoles: ["REVIEWER"],
 	readSources: pullRequestSources,
 	reviewOnStateDimensions: [],
@@ -102,13 +102,15 @@ export const mergeRequestOption = {
 	key: "gitlab.merge_request",
 	statuses: [],
 	provider: "GITLAB",
-	kind: mockPullRequestItemType.kind,
+	kind: "gitlab.merge_request",
+	practiceKind: mockPullRequestItemType.kind,
 	group: "Code",
 	name: { one: "merge request", many: "merge requests" },
 	part: { one: "file", many: "files" },
 	roles: mockPullRequestItemType.aboutRoles,
 	events: mockPullRequestItemType.events.map(({ name, label }) => ({
 		key: name,
+		practiceEvent: name,
 		label,
 		versionScheme: "HEAD_COMMIT" as const,
 	})),
@@ -117,12 +119,12 @@ export const mergeRequestOption = {
 } satisfies WorkOption;
 
 export const mockIssueItemType = {
-	kind: "scm.issue",
+	kind: "issue",
 	label: "Issue",
 	events: [
-		event("scm.issue.opened", "Opened", true),
-		event("scm.issue.updated", "Details changed", true),
-		event("scm.issue.closed", "Closed", false),
+		event("opened", "Opened", true),
+		event("new_version", "Details changed", true),
+		event("closed", "Closed", false),
 	],
 	aboutRoles: ["AUTHOR", "ASSIGNEE"],
 	readSources: [
@@ -145,9 +147,9 @@ export const mockIssueItemType = {
 } satisfies PracticeItemTypeOption;
 
 export const mockThreadItemType = {
-	kind: "chat.thread",
+	kind: "conversation",
 	label: "Conversation",
-	events: [event("chat.thread.settled", "Discussion settled", true, ["SLACK"])],
+	events: [event("settled", "Discussion settled", true, ["SLACK"])],
 	aboutRoles: ["AUTHOR"],
 	readSources: [readSource("slack.conversation.thread", "Slack thread")],
 	reviewOnStateDimensions: [],
@@ -157,12 +159,12 @@ export const mockThreadItemType = {
 } satisfies PracticeItemTypeOption;
 
 export const mockDocumentItemType = {
-	kind: "docs.document",
+	kind: "document",
 	label: "Document",
 	events: [
-		event("docs.document.published", "Published", true, ["OUTLINE"]),
-		event("docs.document.updated", "Content changed", true, ["OUTLINE"]),
-		event("docs.document.archived", "Archived", false, ["OUTLINE"]),
+		event("published", "Published", true, ["OUTLINE"]),
+		event("new_version", "Content changed", true, ["OUTLINE"]),
+		event("archived", "Archived", false, ["OUTLINE"]),
 	],
 	aboutRoles: ["AUTHOR"],
 	readSources: [readSource("docs.document.core", "Document under review")],
@@ -187,7 +189,7 @@ export function practiceValueOf(
 ): PracticeDefinitionValue {
 	return {
 		slug: "keep-the-change-reviewable",
-		kind: "scm.pull_request",
+		kind: "change",
 		groupSlug: null,
 		definition: definitionOf(overrides),
 	};

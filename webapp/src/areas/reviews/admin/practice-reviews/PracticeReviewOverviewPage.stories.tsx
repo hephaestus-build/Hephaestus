@@ -151,7 +151,7 @@ export const Default = meta.story({
 		await expect(resultsLegend).toHaveTextContent(
 			"35 met27 not met10 does not apply6 could not determine",
 		);
-		const checked = canvas.getByRole("list", { name: "Checks checked by an admin" });
+		const checked = canvas.getByRole("list", { name: "Checks reviewed by an admin" });
 		await expect(checked.parentElement).toBe(resultsLegend.parentElement);
 		await expect(checked.querySelector("svg")).toHaveClass("text-muted-foreground");
 		const checkLink = (name: string) =>

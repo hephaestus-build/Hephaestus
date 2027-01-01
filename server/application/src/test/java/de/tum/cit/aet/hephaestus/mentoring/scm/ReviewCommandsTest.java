@@ -77,7 +77,8 @@ class ReviewCommandsTest extends BaseUnitTest {
 
     private void workspaceItem() {
         when(items.find(1L, 8L, 77L))
-                .thenReturn(Optional.of(new ItemRef(1L, 88L, new ItemKind("scm.pull_request"), 8L)));
+                .thenReturn(
+                        Optional.of(new ItemRef(1L, 88L, new ItemKind("github.pull_request"), 8L)));
     }
 
     private static ReviewCommandStored stored() {

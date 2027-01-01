@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.practices.catalog;
 
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeKind;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -48,10 +49,10 @@ class CatalogEntryServiceIntegrationTest extends AbstractWorkspaceIntegrationTes
         var created = customization.createPractice(new CatalogPracticeInputDTO(
                 slug,
                 new CatalogPracticeUpdateDTO(
-                        "scm.pull_request", null, DefinitionTestFixtures.authoring(definition), 2)));
+                        "change", null, DefinitionTestFixtures.authoring(definition), 2)));
         var row = entries.findById(new CatalogEntry.Id(CatalogEntryType.PRACTICE, slug))
                 .orElseThrow();
-        assertThat(row.getKind()).isEqualTo(new ItemKind("scm.pull_request"));
+        assertThat(row.getKind()).isEqualTo(new ItemKind("github.pull_request"));
         assertThat(created.state()).isEqualTo(CatalogEntryState.YOURS);
         assertThat(created.shipped()).isNull();
         assertThat(created.base()).isNull();
@@ -63,14 +64,14 @@ class CatalogEntryServiceIntegrationTest extends AbstractWorkspaceIntegrationTes
         assertThatThrownBy(() -> customization.updatePractice(
                         slug,
                         new CatalogPracticeUpdateDTO(
-                                "scm.issue",
+                                "issue",
                                 null,
                                 DefinitionTestFixtures.authoring(DefinitionTestFixtures.definition(
-                                        new ItemKind("scm.issue"), "Issue practice", "Issue criteria", null)),
+                                        new ItemKind("github.issue"), "Issue practice", "Issue criteria", null)),
                                 2),
                         EntityTagPrecondition.parse(EntityTagPrecondition.format(created.etag()))))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThat(entries.findById(row.getId()).orElseThrow().getKind()).isEqualTo(new ItemKind("scm.pull_request"));
+        assertThat(entries.findById(row.getId()).orElseThrow().getKind()).isEqualTo(new ItemKind("github.pull_request"));
     }
 
     @Test
@@ -80,7 +81,7 @@ class CatalogEntryServiceIntegrationTest extends AbstractWorkspaceIntegrationTes
         assertThatThrownBy(() -> customization.createPractice(new CatalogPracticeInputDTO(
                         slug,
                         new CatalogPracticeUpdateDTO(
-                                "scm.pull_request", null, DefinitionTestFixtures.authoring(definition), 0))))
+                                "change", null, DefinitionTestFixtures.authoring(definition), 0))))
                 .hasMessageContaining("control characters");
         assertThat(entries.findById(new CatalogEntry.Id(CatalogEntryType.PRACTICE, slug)))
                 .isEmpty();
@@ -93,7 +94,7 @@ class CatalogEntryServiceIntegrationTest extends AbstractWorkspaceIntegrationTes
         var created = customization.createPractice(new CatalogPracticeInputDTO(
                 slug,
                 new CatalogPracticeUpdateDTO(
-                        "scm.pull_request", null, DefinitionTestFixtures.authoring(definition), 0)));
+                        "change", null, DefinitionTestFixtures.authoring(definition), 0)));
         customization.setExcluded(
                 CatalogEntryType.PRACTICE,
                 slug,
@@ -163,7 +164,7 @@ class CatalogEntryServiceIntegrationTest extends AbstractWorkspaceIntegrationTes
         String slug = "removed-" + UUID.randomUUID();
         var original = DefinitionTestFixtures.definition();
         var retained = DefinitionTestFixtures.rename(original, "Retained definition");
-        var document = new CatalogPracticeDocument(new ItemKind("scm.pull_request"), null, original);
+        var document = new CatalogPracticeDocument(new PracticeKind("change"), null, original);
         var row = new CatalogEntry(CatalogEntryType.PRACTICE, slug);
         row.setKind(document.kind());
         row.setDefinition(mapper.valueToTree(new CatalogPracticeDocument(document.kind(), null, retained).content()));
@@ -191,7 +192,7 @@ class CatalogEntryServiceIntegrationTest extends AbstractWorkspaceIntegrationTes
         customization.createPractice(new CatalogPracticeInputDTO(
                 slug,
                 new CatalogPracticeUpdateDTO(
-                        "scm.pull_request", groupSlug, DefinitionTestFixtures.authoring(definition), 0)));
+                        "change", groupSlug, DefinitionTestFixtures.authoring(definition), 0)));
         customization.setExcluded(CatalogEntryType.GROUP, groupSlug, true, tag(group.etag()));
         assertThat(catalog.practice(slug).offered()).isFalse();
         assertThat(catalog.effectiveCatalog().installablePractices())
@@ -222,11 +223,11 @@ class CatalogEntryServiceIntegrationTest extends AbstractWorkspaceIntegrationTes
         String otherSlug = "other-practice-" + UUID.randomUUID();
         var definition = DefinitionTestFixtures.authoring(DefinitionTestFixtures.definition());
         customization.createPractice(new CatalogPracticeInputDTO(
-                firstSlug, new CatalogPracticeUpdateDTO("scm.pull_request", groupSlug, definition, null)));
+                firstSlug, new CatalogPracticeUpdateDTO("change", groupSlug, definition, null)));
         customization.createPractice(new CatalogPracticeInputDTO(
-                secondSlug, new CatalogPracticeUpdateDTO("scm.pull_request", groupSlug, definition, null)));
+                secondSlug, new CatalogPracticeUpdateDTO("change", groupSlug, definition, null)));
         customization.createPractice(new CatalogPracticeInputDTO(
-                otherSlug, new CatalogPracticeUpdateDTO("scm.pull_request", otherGroup, definition, null)));
+                otherSlug, new CatalogPracticeUpdateDTO("change", otherGroup, definition, null)));
         assertThat(catalog.practice(firstSlug).position()).isZero();
         assertThat(catalog.practice(secondSlug).position()).isEqualTo(1);
         assertThat(catalog.practice(otherSlug).position()).isZero();
@@ -258,7 +259,7 @@ class CatalogEntryServiceIntegrationTest extends AbstractWorkspaceIntegrationTes
         var current = customization.createPractice(new CatalogPracticeInputDTO(
                 slug,
                 new CatalogPracticeUpdateDTO(
-                        "scm.pull_request",
+                        "change",
                         null,
                         DefinitionTestFixtures.authoring(DefinitionTestFixtures.definition()),
                         0)));
@@ -331,11 +332,11 @@ class CatalogEntryServiceIntegrationTest extends AbstractWorkspaceIntegrationTes
                 .filter(offer -> offer.shipped() != null)
                 .findFirst()
                 .orElseThrow();
-        var kind = new ItemKind("scm.issue");
+        var kind = new ItemKind("github.issue");
         var local = DefinitionTestFixtures.definition(kind, "Local issue practice", "Issue criteria", null);
         var row = new CatalogEntry(CatalogEntryType.PRACTICE, original.slug());
-        row.setKind(kind);
-        row.setDefinition(mapper.valueToTree(new CatalogPracticeDocument(kind, null, local).content()));
+        row.setKind(PracticeKind.of(kind));
+        row.setDefinition(mapper.valueToTree(new CatalogPracticeDocument(PracticeKind.of(kind), null, local).content()));
         row.setBase(mapper.valueToTree(original.shipped()));
         entries.saveAndFlush(row);
         var current = catalog.practice(original.slug());

@@ -1,11 +1,11 @@
 ---
 format: hephaestus.practice/1
 name: Leave specific, actionable review comments
-kind: scm.pull_request_review
+kind: review
 group: constructive-code-review
 reviewOn:
   events:
-    - scm.pull_request_review.submitted
+    - submitted
   state: {}
 about: REVIEWER
 reads:

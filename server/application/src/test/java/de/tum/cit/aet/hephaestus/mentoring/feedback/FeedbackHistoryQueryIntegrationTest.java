@@ -134,7 +134,7 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
                     .id(UUID.randomUUID())
                     .workspaceId(workspace.getId())
                     .reviewId(reviewId)
-                    .itemKind("scm.pull_request")
+                    .itemKind("github.pull_request")
                     .itemId(itemId)
                     .developerId(developerId)
                     .destination(
@@ -806,7 +806,7 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
                 .id(UUID.randomUUID())
                 .workspaceId(workspace.getId())
                 .reviewId(reviewId)
-                .itemKind("scm.pull_request")
+                .itemKind("github.pull_request")
                 .itemId(itemId)
                 .developerId(developerId)
                 .destination(destination)
@@ -844,7 +844,7 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
                 null,
                 1,
                 itemId,
-                "scm.pull_request",
+                "github.pull_request",
                 Objects.requireNonNull(proof.getRevision()),
                 developerId,
                 proof.getOutcome(),
@@ -858,7 +858,7 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
                 List.of(),
                 List.of(),
                 null,
-                new ItemRef(workspace.getId(), itemId, new ItemKind("scm.pull_request"), null),
+                new ItemRef(workspace.getId(), itemId, new ItemKind("github.pull_request"), null),
                 ReviewOrigin.REQUEST,
                 null,
                 null,

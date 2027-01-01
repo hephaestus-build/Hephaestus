@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.work.evidence.PinnedSources;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations;
+import de.tum.cit.aet.hephaestus.work.evidence.WorkTools;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -622,5 +623,70 @@ class PinnedReadTest {
                         .at("/pages/0/text")
                         .asString())
                 .isEqualTo("src/A0.java");
+    }
+
+    @Test
+    void replaysTheAuthorizedBytesAndRequiresTheExactRelationForAnAbsence() {
+        var work = fixture(0, "complete");
+        var opened = JSON.readTree("""
+                {"state":"opened","item":"1","part":"record","version":"head",
+                "content":[{"kind":"text","place":"body","content":"the exact text"}]}
+                """);
+        var absent = JSON.readTree("""
+                {"state":"candidates","items":[],"completeAt":"head"}
+                """);
+        var open = PartReceipt.query(
+                "open", JSON.createObjectNode().put("item", "1").put("part", "record"));
+        var result = PartReceipt.answer(work, open, opened);
+        var step = JSON.createObjectNode().put("step", "verify");
+        var page = result.at("/pages/0");
+        var quote = JSON.createObjectNode()
+                .put("source", page.required("source").asString())
+                .put("revision", "head")
+                .put("from", 1)
+                .put("to", 1)
+                .put("quote", "exact text");
+        step.putArray("read").add(quote);
+        step.putArray("presented").add(quote);
+        step.putArray("omitted");
+        var closure = JSON.createObjectNode().put("kind", "checked");
+        closure.set("pin", PIN);
+        closure.putArray("coverage").add(step);
+        var claim = closure.putArray("evidence")
+                .addObject()
+                .put("kind", "missing")
+                .put("scope", "record")
+                .put("expected", "issue reference");
+        claim.putArray("quotes").add(quote);
+        var input =
+                JSON.createObjectNode().put("item", "1").put("part", "record").put("relation", "issues");
+        for (var args : List.of(
+                input.deepCopy().put("item", "2"),
+                input.deepCopy().put("incoming", true),
+                input.deepCopy().put("member", "subpart"),
+                input.deepCopy().put("relation", "comments"),
+                input)) {
+            var follow = PartReceipt.query("follow", args);
+            var receipt = PartReceipt.answer(work, follow, absent).required("receipt");
+            step.putArray("receipts").add(result.required("receipt")).add(receipt);
+            claim.set("search", receipt);
+            var check = new EvidenceCoverage(
+                    work,
+                    q -> new WorkTools.Answer(
+                            PartReceipt.answer(work, q, q.equals(open) ? opened : absent),
+                            q.equals(open) ? List.of(WRITER) : List.of()));
+            assertThat(check.verifies(closure)).isEqualTo(args.equals(input));
+            if (args.equals(input))
+                assertThat(check.cited().get(page.required("source").asString()).writers())
+                        .containsExactly(WRITER);
+        }
+        quote.put("quote", "never read");
+        assertThat(new EvidenceCoverage(
+                                work,
+                                q -> new WorkTools.Answer(
+                                        PartReceipt.answer(work, q, q.equals(open) ? opened : absent),
+                                        q.equals(open) ? List.of(WRITER) : List.of()))
+                        .verifies(closure))
+                .isFalse();
     }
 }

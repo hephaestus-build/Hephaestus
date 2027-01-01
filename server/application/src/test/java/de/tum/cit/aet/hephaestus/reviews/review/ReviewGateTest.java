@@ -63,13 +63,34 @@ class ReviewGateTest {
     private final Workspace workspace = workspace();
 
     @ParameterizedTest
+    @ValueSource(strings = {"github.pull_request", "gitlab.merge_request"})
+    void selectsTheSamePracticeWhenAChangeBecomesReadyAndAgainOnAPush(String kind) {
+        var definition = DefinitionTestFixtures.withReviewOn(DefinitionTestFixtures.definition(),
+                new ReviewOn(List.of("opened", "ready_for_review", "new_version"), Map.of()));
+        var candidate = new ReviewGate.Candidate(practice(1, definition), definition);
+        var ws = WorkspacePortFixtures.reviewWorkspace(workspace);
+        assertThat(ReviewGate.select(ws, Map.of("draftStatus", "DRAFT"), ReviewOrigin.EVENT,
+                Set.of(new ItemEventName(kind + ".opened")), Set.of(), List.of(candidate)))
+                .isInstanceOf(GateDecision.Skip.class);
+        for (String event : List.of("ready", "synchronized")) {
+            assertThat(ReviewGate.select(ws, Map.of("draftStatus", "NOT_DRAFT"), ReviewOrigin.EVENT,
+                    Set.of(new ItemEventName(kind + "." + event)), Set.of(), List.of(candidate)))
+                    .isInstanceOfSatisfying(GateDecision.Run.class,
+                            run -> assertThat(run.matchedPractices()).containsExactly(candidate.practice()));
+        }
+        assertThat(ReviewGate.select(ws, Map.of(), ReviewOrigin.EVENT,
+                Set.of(new ItemEventName("github.issue.opened")), Set.of(), List.of(candidate)))
+                .isInstanceOf(GateDecision.Skip.class);
+    }
+
+    @ParameterizedTest
     @EnumSource(ReviewOrigin.class)
     void shouldRefuseOnlyTheDisabledWayToStartAReview(ReviewOrigin origin) {
-        when(practices.inUseForKind(1L, new ItemKind("scm.pull_request")))
+        when(practices.inUseForKind(1L, new ItemKind("github.pull_request")))
                 .thenReturn(List.of(practice(1, DefinitionTestFixtures.definition())));
         workspace.getFeatures().setPracticeReviewEventEnabled(origin != ReviewOrigin.EVENT);
         workspace.getFeatures().setPracticeReviewRequestEnabled(origin == ReviewOrigin.EVENT);
-        var event = new ItemEventName("scm.pull_request.opened");
+        var event = new ItemEventName("github.pull_request.opened");
         assertThat(gate.evaluate(
                         WorkspacePortFixtures.reviewWorkspace(workspace),
                         snapshot(Map.of()),
@@ -110,12 +131,12 @@ class ReviewGateTest {
                 original.script(),
                 original.lineNotes(),
                 original.guidance());
-        when(practices.inUseForKind(1L, new ItemKind("scm.pull_request"))).thenReturn(List.of(practice(1, unreadable)));
+        when(practices.inUseForKind(1L, new ItemKind("github.pull_request"))).thenReturn(List.of(practice(1, unreadable)));
         assertThat(gate.evaluate(
                         WorkspacePortFixtures.reviewWorkspace(workspace),
                         snapshot(Map.of()),
                         ReviewOrigin.EVENT,
-                        Set.of(new ItemEventName("scm.pull_request.opened")),
+                        Set.of(new ItemEventName("github.pull_request.opened")),
                         Set.of(),
                         List.of()))
                 .isInstanceOfSatisfying(
@@ -128,7 +149,7 @@ class ReviewGateTest {
         var original = DefinitionTestFixtures.definition();
         var onPush = new PracticeDefinition(
                 original.name(),
-                new ReviewOn(List.of(new ItemEventName("scm.pull_request.synchronized")), Map.of()),
+                new ReviewOn(List.of("new_version"), Map.of()),
                 original.appliesWhen(),
                 original.about(),
                 original.reads(),
@@ -139,12 +160,12 @@ class ReviewGateTest {
                 original.guidance());
         var opened = practice(1, original);
         var pushed = practice(2, onPush);
-        when(practices.inUseForKind(1L, new ItemKind("scm.pull_request"))).thenReturn(List.of(opened, pushed));
+        when(practices.inUseForKind(1L, new ItemKind("github.pull_request"))).thenReturn(List.of(opened, pushed));
         assertThat(gate.evaluate(
                         WorkspacePortFixtures.reviewWorkspace(workspace),
                         snapshot(Map.of()),
                         ReviewOrigin.EVENT,
-                        Set.of(new ItemEventName("scm.pull_request.synchronized")),
+                        Set.of(new ItemEventName("github.pull_request.synchronized")),
                         Set.of(),
                         List.of()))
                 .isInstanceOfSatisfying(
@@ -155,8 +176,8 @@ class ReviewGateTest {
                         snapshot(Map.of()),
                         ReviewOrigin.EVENT,
                         Set.of(
-                                new ItemEventName("scm.pull_request.opened"),
-                                new ItemEventName("scm.pull_request.synchronized")),
+                                new ItemEventName("github.pull_request.opened"),
+                                new ItemEventName("github.pull_request.synchronized")),
                         Set.of(),
                         List.of()))
                 .isInstanceOfSatisfying(
@@ -167,12 +188,12 @@ class ReviewGateTest {
     @Test
     void shouldAdmitAnEventWhenThePracticeMatches() {
         var p = practice(1, DefinitionTestFixtures.definition());
-        when(practices.inUseForKind(1L, new ItemKind("scm.pull_request"))).thenReturn(List.of(p));
+        when(practices.inUseForKind(1L, new ItemKind("github.pull_request"))).thenReturn(List.of(p));
         assertThat(gate.evaluate(
                         WorkspacePortFixtures.reviewWorkspace(workspace),
                         snapshot(Map.of()),
                         ReviewOrigin.EVENT,
-                        Set.of(new ItemEventName("scm.pull_request.opened")),
+                        Set.of(new ItemEventName("github.pull_request.opened")),
                         Set.of(),
                         List.of()))
                 .isInstanceOf(GateDecision.Run.class);
@@ -198,13 +219,13 @@ class ReviewGateTest {
                     null,
                     true,
                     original.guidance());
-            when(practices.inUseForKind(1L, new ItemKind("scm.pull_request")))
+            when(practices.inUseForKind(1L, new ItemKind("github.pull_request")))
                     .thenReturn(List.of(practice(1, definition)));
             assertThat(gate.evaluate(
                             WorkspacePortFixtures.reviewWorkspace(workspace),
                             snapshot(Map.of()),
                             ReviewOrigin.EVENT,
-                            Set.of(new ItemEventName("scm.pull_request.opened")),
+                            Set.of(new ItemEventName("github.pull_request.opened")),
                             Set.of(),
                             List.of()))
                     .isInstanceOf(GateDecision.Skip.class);
@@ -229,12 +250,15 @@ class ReviewGateTest {
             var definition = entry.getValue().definition();
             assertThat(definition.reviewedBy().humanReason()).as(entry.getKey()).isNotNull();
             assertThat(definition.script()).as(entry.getKey()).isNull();
-            var kind = entry.getValue().kind();
+            var descriptor = entry.getValue().kind().descriptors(items.all()).getFirst();
+            var kind = descriptor.kind();
             var practice = ReviewTestData.practice(1, ++id, entry.getKey(), definition, kind);
             when(practices.inUseForKind(1L, kind)).thenReturn(List.of(practice));
             // The practice's own event and an unfiltered state: only who reviews it keeps it from running.
             assertThat(definition.reviewOn().state()).as(entry.getKey()).isEmpty();
-            var event = definition.reviewOn().events().getFirst();
+            var event = descriptor.events().stream().map(option -> option.name())
+                    .filter(name -> definition.reviewOn().events().contains(name.common()))
+                    .findFirst().orElseThrow();
             assertThat(gate.evaluate(
                             WorkspacePortFixtures.reviewWorkspace(workspace),
                             snapshot(kind, Map.of()),
@@ -263,12 +287,12 @@ class ReviewGateTest {
                 null,
                 true,
                 original.guidance());
-        when(practices.inUseForKind(1L, new ItemKind("scm.pull_request"))).thenReturn(List.of(practice(1, d)));
+        when(practices.inUseForKind(1L, new ItemKind("github.pull_request"))).thenReturn(List.of(practice(1, d)));
         assertThat(gate.evaluate(
                         WorkspacePortFixtures.reviewWorkspace(workspace),
                         snapshot(Map.of("state", "closed")),
                         ReviewOrigin.EVENT,
-                        Set.of(new ItemEventName("scm.pull_request.opened")),
+                        Set.of(new ItemEventName("github.pull_request.opened")),
                         Set.of(),
                         List.of()))
                 .isInstanceOf(GateDecision.Skip.class);
@@ -286,7 +310,7 @@ class ReviewGateTest {
     void selectsOnlyRequestedPractices() {
         var first = practice(1, DefinitionTestFixtures.definition());
         var second = practice(2, DefinitionTestFixtures.definition());
-        when(practices.inUseForKind(1L, new ItemKind("scm.pull_request"))).thenReturn(List.of(first, second));
+        when(practices.inUseForKind(1L, new ItemKind("github.pull_request"))).thenReturn(List.of(first, second));
         var result = gate.evaluate(
                 WorkspacePortFixtures.reviewWorkspace(workspace),
                 snapshot(Map.of()),
@@ -304,7 +328,7 @@ class ReviewGateTest {
     void shouldNotSelectAStoppedPracticeForARequestOrABackfill() {
         var active = practice(1, DefinitionTestFixtures.definition());
         var stopped = ReviewTestData.stopped(practice(2, DefinitionTestFixtures.definition()));
-        when(practices.inUseForKind(1L, new ItemKind("scm.pull_request"))).thenReturn(List.of(active, stopped));
+        when(practices.inUseForKind(1L, new ItemKind("github.pull_request"))).thenReturn(List.of(active, stopped));
         for (var origin : List.of(ReviewOrigin.REQUEST, ReviewOrigin.BACKFILL))
             assertThat(gate.evaluate(
                             WorkspacePortFixtures.reviewWorkspace(workspace),
@@ -322,7 +346,7 @@ class ReviewGateTest {
     @Test
     void shouldSelectPracticesBeforeRecipientSpecificModelBinding() {
         var practice = practice(1, DefinitionTestFixtures.definition());
-        when(practices.inUseForKind(1L, new ItemKind("scm.pull_request"))).thenReturn(List.of(practice));
+        when(practices.inUseForKind(1L, new ItemKind("github.pull_request"))).thenReturn(List.of(practice));
         assertThat(gate.evaluate(
                         WorkspacePortFixtures.reviewWorkspace(workspace),
                         snapshot(Map.of()),
@@ -354,15 +378,15 @@ class ReviewGateTest {
                 1,
                 DefinitionTestFixtures.withReviewOn(
                         DefinitionTestFixtures.definition(),
-                        new ReviewOn(List.of(new ItemEventName("scm.pull_request_review.submitted")), Map.of())));
+                        new ReviewOn(List.of("submitted"), Map.of())));
         var runnable = practice(2, DefinitionTestFixtures.definition());
-        when(practices.inUseForKind(1L, new ItemKind("scm.pull_request"))).thenReturn(List.of(unrunnable, runnable));
+        when(practices.inUseForKind(1L, new ItemKind("github.pull_request"))).thenReturn(List.of(unrunnable, runnable));
 
         assertThat(gate.evaluate(
                         WorkspacePortFixtures.reviewWorkspace(workspace),
                         snapshot(Map.of()),
                         origin,
-                        Set.of(new ItemEventName("scm.pull_request.opened")),
+                        Set.of(new ItemEventName("github.pull_request.opened")),
                         Set.of(),
                         List.of()))
                 .isInstanceOfSatisfying(
@@ -408,7 +432,7 @@ class ReviewGateTest {
     }
 
     private static ItemSnapshot snapshot(Map<String, String> state) {
-        return snapshot(new ItemKind("scm.pull_request"), state);
+        return snapshot(new ItemKind("github.pull_request"), state);
     }
 
     private static ItemSnapshot snapshot(ItemKind kind, Map<String, String> state) {

@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.profile;
 
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeKind;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 
@@ -14,7 +15,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemSourceAccess;
-import de.tum.cit.aet.hephaestus.work.spi.ItemEventName;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
 import java.time.Instant;
@@ -63,7 +63,7 @@ class PracticeProfileOverviewIntegrationTest extends BaseIntegrationTest {
         databaseTestUtils.cleanDatabase();
         scenario = data.scenario();
         reader = Objects.requireNonNull(scenario.account().getId());
-        when(source.kinds()).thenReturn(Set.of(new ItemKind("scm.pull_request")));
+        when(source.kinds()).thenReturn(Set.of(new ItemKind("github.pull_request")));
         when(source.permits(any(), any())).thenReturn(true);
     }
 
@@ -264,14 +264,14 @@ class PracticeProfileOverviewIntegrationTest extends BaseIntegrationTest {
     void shouldShowNoAttemptForAnOutOfScopeAuthorWhenOnlyTheReviewerWasReviewed() {
         var ws = scenario.workspace().getId();
         var reviewer = data.member(ws);
-        var kind = new ItemKind("scm.pull_request_review");
+        var kind = new ItemKind("github.pull_request_review");
         when(source.kinds()).thenReturn(Set.of(scenario.item().getKind(), kind));
         var work = data.onOtherWork(scenario, kind, scenario.item().getId()).item();
         var definition = DefinitionTestFixtures.withReviewOn(
                 DefinitionTestFixtures.withAbout(DefinitionTestFixtures.definition(), AboutRole.REVIEWER),
-                new ReviewOn(List.of(new ItemEventName("scm.pull_request_review.submitted")), Map.of()));
+                new ReviewOn(List.of("submitted"), Map.of()));
         var practice = versions.create(
-                new PracticeVersionService.NewPractice(ws, "review-quality", kind, definition, null, 0, reader));
+                new PracticeVersionService.NewPractice(ws, "review-quality", PracticeKind.of(kind), definition, null, 0, reader));
         var check = data.check(
                 new Scenario(scenario.workspace(), reviewer, practice, work), CheckOutcome.MET, Instant.now());
         jdbc.sql("""
@@ -484,7 +484,7 @@ class PracticeProfileOverviewIntegrationTest extends BaseIntegrationTest {
                 .jsonPath("$.reviewReadiness.blocker")
                 .isEqualTo("NO_MODEL")
                 .jsonPath("$.reviewReadiness.events[0]")
-                .isEqualTo("scm.pull_request.opened");
+                .isEqualTo("change.opened");
     }
 
     @Test

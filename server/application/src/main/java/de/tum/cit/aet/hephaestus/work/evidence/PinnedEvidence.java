@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.work.evidence;
 
-import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -9,13 +8,7 @@ import tools.jackson.databind.JsonNode;
 
 /** Operations that may read object storage. The caller checks assignment ownership before calling them. */
 public interface PinnedEvidence {
-    /**
-     * An erasure cannot find the words of a person whom the source does not name, such as a quote or an old line. They
-     * go with the copy, so no grant can keep a copy longer. The text of each step inherits this expiry.
-     */
-    Duration LONGEST = Duration.ofDays(30);
-
-    /** A Mentor or Calibration session requests the current work only with an explicit null revision. */
+    /** A session requests current work only with an explicit null revision. */
     JsonNode resolve(PinnedSources.Access access, String key, JsonNode body);
 
     JsonNode read(PinnedSources.Access access, JsonNode body);
@@ -23,6 +16,10 @@ public interface PinnedEvidence {
     JsonNode pin(PinnedSources.Access access, UUID reviewId, long itemId, String revision);
 
     JsonNode read(PinnedSources.Access access, UUID reviewId, UUID runId, JsonNode body);
+
+    /** The caller authenticates the assignment and supplies the operation separately from its arguments. */
+    JsonNode read(
+            PinnedSources.Access access, UUID reviewId, UUID runId, String operation, JsonNode pin, JsonNode input);
 
     /**
      * @param cited the sources that the closure quotes, by their source

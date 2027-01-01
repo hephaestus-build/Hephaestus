@@ -71,7 +71,7 @@ class PracticeTrialServiceTest {
     private static final long ITEM = 42;
     private static final UUID TRIAL = UUID.randomUUID();
     private static final long REQUESTER = 3;
-    private static final ItemRef WORK = new ItemRef(WORKSPACE, ITEM, new ItemKind("scm.pull_request"), null);
+    private static final ItemRef WORK = new ItemRef(WORKSPACE, ITEM, new ItemKind("github.pull_request"), null);
     private static final ItemCaptureProblemAdvice ADVICE = new ItemCaptureProblemAdvice(new SimpleMeterRegistry());
 
     private final ProductItemQuery items = mock(ProductItemQuery.class);
@@ -204,12 +204,12 @@ class PracticeTrialServiceTest {
 
         // An erasure of a person whom only the source of the work names.
         when(removals.removedAccounts(Set.of(person, colleague))).thenReturn(Set.of());
-        when(sources.isSuppressed(WORKSPACE, "scm.pull_request", 9L)).thenReturn(true);
+        when(sources.isSuppressed(WORKSPACE, "github.pull_request", 9L)).thenReturn(true);
         assertThat(service.forClient(WORKSPACE, loaded, REQUESTER).mayReadDetail())
                 .isFalse();
 
         // An erasure of a person whom only the report still names.
-        when(sources.isSuppressed(WORKSPACE, "scm.pull_request", 9L)).thenReturn(false);
+        when(sources.isSuppressed(WORKSPACE, "github.pull_request", 9L)).thenReturn(false);
         when(removals.held(Removals.Held.TRIAL, Set.of(TRIAL))).thenReturn(Set.of(TRIAL));
         assertThat(service.forClient(WORKSPACE, loaded, REQUESTER).mayReadDetail())
                 .isFalse();

@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Search;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Shared;
 import java.net.URI;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -98,6 +99,47 @@ public final class PartReads<A extends AccessParameters> implements ItemParts.Au
         return shared;
     }
 
+    /** Only the provider selects the ordinary part used to verify a shared destination. */
+    public Address destination(String kind, String item) {
+        if (accountId() != 0 || !purpose.equals("SHARED") || shared.isPresent()) throw new SecurityException();
+        var part = source.sharedPart(kind).orElseThrow(SecurityException::new);
+        var root = new Address(kind, item, part, Optional.empty(), Optional.empty());
+        if (!declared(root)) throw new SecurityException();
+        var current = reads.get(request(root), item)
+                .filter(value -> value.item().equals(item))
+                .orElseThrow(SecurityException::new);
+        var destination = root.at(current.version());
+        return reads.read(request(destination), access -> {
+            if (access.permitted().filter(ids -> !ids.contains(item)).isPresent()
+                    || source.restricted(access, destination)
+                    || source.visibility(access, destination)
+                            .filter(value -> !value.isBlank())
+                            .isEmpty()) throw new SecurityException();
+            return destination;
+        });
+    }
+
+    /** The caller has matched the item and connection. Check the destination and the exact projection again. */
+    public boolean visibleToItemReaders(Address destination, Address target, String projection) {
+        if (accountId() != 0 || !purpose.equals("SHARED") || !declared(destination) || !declared(target)) return false;
+        var kind = kinds.get(target.kind());
+        if (kind == null
+                || destination.version().isEmpty()
+                || (!destination.version().equals(target.version())
+                        && !kind.independentVersions().contains(target.part()))) return false;
+        var fields = Set.copyOf(List.of(destination.part(), target.part()));
+        return reads.read(
+                new Request(purpose, fields),
+                access -> access.permitted()
+                                .map(ids -> ids.contains(destination.item()))
+                                .orElse(true)
+                        && source.visibility(access, destination)
+                                .filter(value -> !value.isBlank())
+                                .isPresent()
+                        && source.visibility(access, target).equals(Optional.of(projection))
+                        && !source.restricted(access, target));
+    }
+
     /** Ask the connection that owns the destination. A channel can have readers outside its members. */
     public Optional<Set<Long>> audience(Address destination) {
         if (!declared(destination) || accountId() != 0) return Optional.empty();
@@ -140,13 +182,23 @@ public final class PartReads<A extends AccessParameters> implements ItemParts.Au
         if (kind == null) return Optional.empty();
         var parts = new HashMap<String, String>();
         kind.parts().forEach((part, description) -> {
+            boolean independent = kind.independentVersions().contains(part)
+                    || kind.independentVersions().contains(address.part());
             var root = part.equals(address.part())
                     ? address
-                    : new Address(address.kind(), address.item(), part, Optional.empty(), Optional.empty());
+                    : new Address(
+                            address.kind(),
+                            address.item(),
+                            part,
+                            Optional.empty(),
+                            independent ? Optional.empty() : address.version());
             if (visibility(root).isPresent()) parts.put(part, description);
         });
         if (parts.isEmpty() || !before.equals(visibility(address))) return Optional.empty();
-        return Optional.of(new Kind(kind.common(), kind.instructions(), kind.filterHelp(), parts, kind.relations()));
+        var independent = new HashSet<>(kind.independentVersions());
+        independent.retainAll(parts.keySet());
+        return Optional.of(
+                new Kind(kind.common(), kind.instructions(), kind.filterHelp(), parts, kind.relations(), independent));
     }
 
     private boolean declared(Address address) {
@@ -165,7 +217,7 @@ public final class PartReads<A extends AccessParameters> implements ItemParts.Au
             if (access.permitted().filter(ids -> !ids.contains(address.item())).isPresent()) return Optional.empty();
             var projection = source.visibility(access, address).filter(value -> !value.isBlank());
             if (accountId() != 0 || purpose.equals("WORK") || projection.isEmpty()) return projection;
-            boolean workspace = source.workspaceVisible(access, address);
+            boolean workspace = !source.restricted(access, address) && source.workspaceVisible(access, address);
             return projection.filter(value -> shared.map(audience ->
                             audience.covers(connectionId(), address, value, workspace, source.shareWithMembers()))
                     .orElse(workspace));

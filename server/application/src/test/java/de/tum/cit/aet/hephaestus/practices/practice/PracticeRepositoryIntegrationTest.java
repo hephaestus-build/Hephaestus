@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.practices.practice;
 
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeKind;
 import static de.tum.cit.aet.hephaestus.practices.version.PracticeContractFixtures.currentPins;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -276,7 +277,7 @@ class PracticeRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest
         assertThat(practices.findMaxPosition(workspace, groupId)).isEqualTo(-1);
         assertThat(practices.findMaxPositionWithDrafts(workspace, groupId)).isEqualTo(5);
         assertThat(queries.inUse(workspace)).extracting(PracticeFacts::id).doesNotContain(id);
-        assertThat(queries.inUseForKind(workspace, draft.getKind()))
+        assertThat(queries.inUseForKind(workspace, new ItemKind("github.pull_request")))
                 .extracting(PracticeFacts::id)
                 .doesNotContain(id);
         assertThat(queries.inUseById(workspace, Set.of(id))).isEmpty();
@@ -571,7 +572,7 @@ class PracticeRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest
 
         transactions.executeWithoutResult(status -> {
             assertThat(locks.holdInUse(workspace, own.getId()))
-                    .contains(new PracticeLocks.HeldPractice(own.getSlug(), "scm.pull_request"));
+                    .contains(new PracticeLocks.HeldPractice(own.getSlug(), "change"));
             assertThat(locks.holdInUse(workspace, stopped.getId()))
                     .as("a stopped practice is still in use")
                     .isPresent();
@@ -586,7 +587,7 @@ class PracticeRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest
 
     private Practice practice(long workspaceId, String slug, PracticeDefinition definition) {
         return versions.create(new PracticeVersionService.NewPractice(
-                workspaceId, slug, new ItemKind("scm.pull_request"), definition, null, 0, null));
+                workspaceId, slug, new PracticeKind("change"), definition, null, 0, null));
     }
 
     private Practice create(String suffix) {
@@ -595,7 +596,7 @@ class PracticeRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest
         return versions.create(new PracticeVersionService.NewPractice(
                 workspace.getId(),
                 "owned-" + suffix,
-                new ItemKind("scm.pull_request"),
+                new PracticeKind("change"),
                 DefinitionTestFixtures.definition(),
                 null,
                 0,
@@ -688,7 +689,7 @@ class PracticeRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest
         practices.saveAndFlush(practice);
         long workspace = practice.getWorkspaceId();
         assertThat(queries.inUse(workspace)).extracting(PracticeFacts::id).contains(practice.getId());
-        assertThat(queries.inUseForKind(workspace, practice.getKind()))
+        assertThat(queries.inUseForKind(workspace, new ItemKind("github.pull_request")))
                 .extracting(PracticeFacts::id)
                 .contains(practice.getId());
         assertThat(practices.findByWorkspaceIdAndKind(practice.getWorkspaceId(), practice.getKind()))
