@@ -21,7 +21,10 @@ import de.tum.cit.aet.hephaestus.connections.integrations.AccessRule.Reader;
 import de.tum.cit.aet.hephaestus.connections.integrations.AccessRule.Request;
 import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionVersion;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Address;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Follow;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Gap;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Located;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Page;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemReads;
 import de.tum.cit.aet.hephaestus.connections.integrations.PartReads;
 import de.tum.cit.aet.hephaestus.connections.integrations.notebook.Note;
@@ -37,6 +40,7 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -52,11 +56,13 @@ import tools.jackson.databind.JsonNode;
 class ItemEvidenceTest {
     private static final Address ADDRESS = new Address("note", "3", "body", Optional.empty(), Optional.empty());
     private final Map<String, ArtifactIndex.Stored> rows = new HashMap<>();
+    private final List<JsonNode> occurrences = new ArrayList<>();
     private final Map<String, JsonNode> receipts = new HashMap<>();
     private final ArtifactRecords index = mock(ArtifactRecords.class);
     private final EvidenceObjects objects = spy(new InMemoryEvidenceObjects());
     private final PersonDataCopyFence fence = mock(PersonDataCopyFence.class);
-    private final ItemEvidence evidence = new ItemEvidence(mock(ItemReaders.class), index, fence, Clock.fixed(Instant.EPOCH, ZoneOffset.UTC), objects);
+    private final ItemReaders bindings = mock(ItemReaders.class);
+    private final ItemEvidence evidence = new ItemEvidence(bindings, index, fence, Clock.fixed(Instant.EPOCH, ZoneOffset.UTC), objects);
     private final NotebookProvider provider = new NotebookProvider(Map.of("3", new Note(
             "3", "book", "author", "The chosen words" + " ".repeat(1100), Instant.EPOCH, "v1", true)), mock(NotebookTables.class));
     private long blocked = -1;
@@ -98,7 +104,10 @@ class ItemEvidenceTest {
                 .anyMatch(row -> row.id().equals(call.getArgument(1)) && row.state().equals("ready")));
         doAnswer(call -> {
             var receipt = EvidenceService.JSON.createObjectNode().put("object", call.<UUID>getArgument(1).toString());
-            receipt.set("address", call.<JsonNode>getArgument(5));
+            receipt.set("address", call.<JsonNode>getArgument(5).path("address"));
+            var occurrence = call.<JsonNode>getArgument(5);
+            if (!occurrence.path("targets").isEmpty())
+                occurrences.add(receipt.deepCopy().put("connectionId", occurrence.path("connectionId").asLong()));
             receipts.put(call.getArgument(4), receipt);
             return null;
         }).when(index).recordRead(eq(1L), any(), anyString(), any(), anyString(), any(), any());
@@ -196,5 +205,48 @@ class ItemEvidenceTest {
             assertThat(pin.toString()).doesNotContain(text);
         }
         verify(objects, times(1)).put(eq(1L), any(), any());
+    }
+
+    private final Set<Long> unavailable = new HashSet<>();
+
+    private Read bound(long connection, String item, String body) {
+        var notes = new NotebookProvider(Map.of(item,
+                new Note(item, "book", "author", body, Instant.EPOCH, "v1", true)), mock(NotebookTables.class));
+        var grants = new ItemReads.Grants() {
+            @Override
+            public Reader check(Request request) {
+                return new Reader(1, connection, 4, "https://notes" + connection + ".example",
+                        new ConnectionVersion(1, 1), Set.of("author"));
+            }
+
+            @Override
+            public Optional<Set<String>> liveRestriction(Reader reader, Request request) {
+                return unavailable.contains(connection) ? Optional.of(Set.of()) : Optional.empty();
+            }
+        };
+        return new Read(new PartReads<>(notes.integration(), grants, "PERSONAL"), UUID.randomUUID(), Owner.TRACE);
+    }
+
+    @Test
+    void followsAStoredLinkAcrossConnectionsOnlyWhileBothEndsAreVisible() {
+        var left = bound(2, "3", "https://notes7.example/9?v1#paragraph");
+        var right = bound(7, "9", "referenced");
+        var readers = List.of(left.reader(), right.reader());
+        when(bindings.linked(any())).thenReturn(readers);
+        when(index.referring(1, "7/9")).thenReturn(occurrences);
+        var page = new Page(0, 10);
+        var destination = new Address("note", "9", "body", Optional.empty(), Optional.of("v1"));
+        var out = new Follow(ADDRESS, "links", false, page);
+        var back = new Follow(destination, "links", true, page);
+        assertThat(evidence.followLinks(left, out).items())
+                .containsExactly(new Located(7, destination, Optional.of("paragraph")));
+        assertThat(evidence.followLinks(right, back).items())
+                .containsExactly(new Located(2, ADDRESS.at("v1"), Optional.of("paragraph")));
+        for (long connection : List.of(2L, 7L)) {
+            unavailable.add(connection);
+            assertThat(evidence.followLinks(left, out).items()).isEmpty();
+            assertThat(evidence.followLinks(right, back).items()).isEmpty();
+            unavailable.remove(connection);
+        }
     }
 }

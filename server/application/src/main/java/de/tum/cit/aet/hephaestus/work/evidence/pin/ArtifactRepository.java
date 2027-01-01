@@ -134,10 +134,10 @@ interface ArtifactRepository extends Repository<Artifact, Artifact.Key> {
     @NativeQuery("""
             INSERT INTO artifact_reference(workspace_id,artifact_id,owner_kind,owner_id,authority,read_at,address,connection_id,item_id)
             VALUES (:workspaceId,:object,:kind,:owner,:authority,now(),CAST(:address AS jsonb),:connectionId,
-                    CASE WHEN :kind='WORK' THEN CAST(CAST(:address AS jsonb)->>'item' AS bigint) END)
+                    CASE WHEN :kind='WORK' THEN CAST(CAST(:address AS jsonb)->'address'->>'item' AS bigint) END)
             ON CONFLICT (workspace_id,artifact_id,owner_kind,owner_id)
-            DO UPDATE SET authority=excluded.authority
-            WHERE artifact_reference.authority=excluded.authority AND artifact_reference.address=excluded.address
+            DO UPDATE SET address=excluded.address
+            WHERE artifact_reference.authority=excluded.authority AND artifact_reference.address->'address'=excluded.address->'address'
             """)
     int recordRead(@Param("workspaceId") long workspaceId, @Param("object") UUID object,
             @Param("kind") String kind, @Param("owner") UUID owner, @Param("authority") String authority,
@@ -168,10 +168,19 @@ interface ArtifactRepository extends Repository<Artifact, Artifact.Key> {
     int unreferenced(@Param("workspaceId") long workspaceId, @Param("ids") UUID[] ids);
 
     @NativeQuery("""
-            SELECT CAST(jsonb_build_object('object',artifact_id,'address',address) AS text)
+            SELECT CAST(jsonb_build_object('object',artifact_id,'address',address->'address') AS text)
             FROM artifact_reference WHERE workspace_id=:workspaceId AND authority=:authority ORDER BY read_at,artifact_id
             """)
     List<String> reads(@Param("workspaceId") long workspaceId, @Param("authority") String authority);
+
+    @NativeQuery("""
+            SELECT DISTINCT CAST(jsonb_build_object('object',artifact_id,'connectionId',address->'connectionId',
+                       'address',address->'address') AS text) AS occurrence
+            FROM artifact_reference WHERE workspace_id=:workspaceId
+              AND address->'targets' @> jsonb_build_array(CAST(:target AS text))
+            ORDER BY occurrence LIMIT 501
+            """)
+    List<String> referring(@Param("workspaceId") long workspaceId, @Param("target") String target);
 
     /** Adds people to the copy whom it does not name yet. */
     @Modifying

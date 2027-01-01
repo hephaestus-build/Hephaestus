@@ -53,6 +53,8 @@ interface ArtifactIndex {
 
     List<JsonNode> reads(long workspaceId, String authority);
 
+    List<JsonNode> referring(long workspaceId, String target);
+
     /** Adds to {@code id} the {@link EvidenceWriters writers} that were added to each of {@code others}. */
     void addPeopleOf(long workspaceId, UUID id, Collection<UUID> others);
 

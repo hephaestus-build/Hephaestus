@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingUse;
 import de.tum.cit.aet.hephaestus.workspaces.spi.StandingWorkspaceAccess;
 import java.time.Clock;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -44,6 +45,21 @@ class ConnectionReaders implements ItemReaders {
         var provider = current(workspaceId, connectionId).kind().path();
         return new PartReads<>(integration(provider), grants(workspaceId, connectionId, accountId, purpose, provider),
                 purpose.name());
+    }
+
+    @Override
+    public List<Authorized> linked(Authorized source) {
+        var result = new ArrayList<Authorized>();
+        var purpose = Purpose.valueOf(source.purpose());
+        for (var row : connections.findActiveOrNamed(source.workspaceId(), null)) {
+            if (!usable(row)) continue;
+            try {
+                result.add(bind(source.workspaceId(), row.id(), source.accountId(), purpose));
+            } catch (SecurityException unavailable) {
+                // Inaccessible connections reveal neither their origin nor the items that they contain.
+            }
+        }
+        return List.copyOf(result);
     }
 
     @Override

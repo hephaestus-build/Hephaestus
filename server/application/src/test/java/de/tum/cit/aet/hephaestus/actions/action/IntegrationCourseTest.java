@@ -19,7 +19,8 @@ import de.tum.cit.aet.hephaestus.connections.integrations.EventRouter;
 import de.tum.cit.aet.hephaestus.connections.integrations.EventRouter.Finding;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent;
-import de.tum.cit.aet.hephaestus.connections.integrations.ItemLinks;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts;
+import de.tum.cit.aet.hephaestus.connections.integrations.PartReads;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemReads;
 import de.tum.cit.aet.hephaestus.connections.integrations.Observation;
 import de.tum.cit.aet.hephaestus.connections.integrations.Observation.Cause;
@@ -235,16 +236,13 @@ class IntegrationCourseTest implements Requests.Transport, IntegrationActions.Au
     @Test
     void shouldFollowTheCommentThroughObjectionCorrectionAndLossOfAccess() {
         open();
-        var request = new AccessRule.Request("read", Set.of("body"));
-        var reads = new ItemReads<>(this, provider, provider);
-        var links = new ItemLinks<>(NotebookProvider.ORIGIN, provider, reads);
-        var target = new ItemContent.Target("7", Optional.of("v1"), Optional.of("paragraph"));
-        var url = links.link(request, target).orElseThrow();
-        assertThat(links.resolve(request, url)).contains(target);
-        assertThat(links.resolve(request, URI.create("https://elsewhere.example/7?v1#paragraph")))
-                .isEmpty();
-        assertThat(links.resolve(request, URI.create("https://notes.example/7?v1#gone")))
-                .isEmpty();
+        var links = new PartReads<>(provider.integration(), this, "read");
+        var target = new ItemContent.Target(new ItemParts.Address("note", "7", "body",
+                Optional.empty(), Optional.of("v1")), Optional.of("paragraph"));
+        var url = links.link(target).orElseThrow();
+        assertThat(links.resolve(url)).contains(target);
+        assertThat(links.resolve(URI.create("https://elsewhere.example/7?v1#paragraph"))).isEmpty();
+        assertThat(links.resolve(URI.create("https://notes.example/7?v1#gone"))).isEmpty();
         assertThat(route("opened").effect()).isEqualTo(EventRouter.Effect.REVIEW);
         String comment = confirmed("comment");
         when(rows.placements(1, 2, "7", "comment")).thenReturn(List.of(comment));
@@ -264,7 +262,7 @@ class IntegrationCourseTest implements Requests.Transport, IntegrationActions.Au
         assertThat(send(source("react", true), false)).isInstanceOf(ActionResult.Done.class);
         assertThat(remote).doesNotContainKey("react");
         readable = false;
-        assertThat(links.resolve(request, url)).isEmpty();
+        assertThatThrownBy(() -> links.resolve(url)).isInstanceOf(SecurityException.class);
         assertThat(send(source("comment", false), false)).isInstanceOf(ActionResult.Abandoned.class);
         assertThat(writes).isEqualTo(6);
         provider.stored().clear();
