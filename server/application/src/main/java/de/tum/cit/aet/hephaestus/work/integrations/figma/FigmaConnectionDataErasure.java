@@ -46,7 +46,7 @@ class FigmaConnectionDataErasure implements ConnectionDataErasure {
 
     private List<Long> files(WorkspaceConnectionRef ref) {
         return jdbc.sql("SELECT item_id FROM figma.file WHERE workspace_id=? AND connection_id=? ORDER BY item_id FOR UPDATE")
-                .params(ref.workspaceId(), ref.connectionId()).query(Long.class).list();
+                .params(ref.workspaceId(), ref.connectionId()).query((rs, row) -> rs.getLong(1)).list();
     }
 
     @Override
