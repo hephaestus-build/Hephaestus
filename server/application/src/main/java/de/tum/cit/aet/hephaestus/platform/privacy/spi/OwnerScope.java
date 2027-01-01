@@ -73,6 +73,10 @@ public class OwnerScope {
      */
     public void inWorkspaceJob(long workspace, Runnable step) {
         requireTransaction();
+        runInWorkspace(workspace, step);
+    }
+
+    private void runInWorkspace(long workspace, Runnable step) {
         Long previous = jdbc.queryForObject(
                 "SELECT NULLIF(pg_catalog.current_setting('hephaestus.owner_workspace', true), '')::bigint",
                 Long.class);
@@ -89,8 +93,9 @@ public class OwnerScope {
 
     /**
      * Runs the erasure of a personal space in the transaction that erases its person. Everything in the space belongs to
-     * that person, so this is the one workspace that a person's erasure can enter. The person is bound again after it.
-     * Write the pending changes of the entities before the erasure and at its end.
+     * that person, so this is the one workspace that a bound person can enter. The person is bound again after it. A
+     * caller without a bound person can enter each personal space, as it can with {@link #inWorkspaceJob}. Write the
+     * pending changes of the entities before the erasure and at its end.
      */
     public void inErasedPersonalSpace(long space, Runnable erasure) {
         requireTransaction();
@@ -108,7 +113,7 @@ public class OwnerScope {
                 space));
         if (!person.own()) throw new IllegalStateException("The workspace is not the personal space of this person.");
         bindPerson("", "");
-        inWorkspaceJob(space, erasure);
+        runInWorkspace(space, erasure);
         bindPerson(person.person(), person.slackUsers());
     }
 

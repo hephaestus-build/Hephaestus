@@ -104,7 +104,9 @@ class WorkspaceOwnerScopeIntegrationTest extends BaseIntegrationTest {
         long account = account();
         long slack = fixtureSql.read(rows -> Objects.requireNonNull(rows.queryForObject("""
                 INSERT INTO integration_server (type, server_url, created_at)
-                VALUES ('SLACK', 'https://slack.com', now()) RETURNING id
+                VALUES ('SLACK', 'https://slack.com', now())
+                ON CONFLICT ON CONSTRAINT uq_integration_server DO UPDATE SET server_url = excluded.server_url
+                RETURNING id
                 """, Long.class)));
         var people = List.of(new PersonIdentity(slack, "U1", "T1"));
         String bound = "SELECT slack_team_id || '/' || slack_user_id FROM public.current_owner_slack_users()";
@@ -149,6 +151,16 @@ class WorkspaceOwnerScopeIntegrationTest extends BaseIntegrationTest {
             for (long refused : new long[] {foreign, 11})
                 assertThatThrownBy(() -> owners.inErasedPersonalSpace(refused, () -> {}))
                         .isInstanceOf(IllegalStateException.class);
+        });
+        new TransactionTemplate(transactions).executeWithoutResult(status -> {
+            owners.ofPerson(null, List.of(new PersonIdentity(1, "identity-without-an-account", null)));
+            assertThatThrownBy(() -> owners.inErasedPersonalSpace(own, () -> {}))
+                    .isInstanceOf(IllegalStateException.class);
+        });
+        new TransactionTemplate(transactions).executeWithoutResult(status -> {
+            owners.ofBoardJob(own, 15);
+            assertThatThrownBy(() -> owners.inErasedPersonalSpace(own, () -> {}))
+                    .isInstanceOf(IllegalStateException.class);
         });
     }
 
