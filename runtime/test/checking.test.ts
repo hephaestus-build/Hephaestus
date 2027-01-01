@@ -353,12 +353,13 @@ void test("a question that a person answered is asked again, with that answer an
 	}
 });
 
+const question = (id: string, key: string): Asked => ({
+	subject: { id, partType: "comment", version: "v", pages: [] },
+	criterion: { ...clarity, key },
+});
+
 void test("questions about one subject stay in one call, and no call has too many", () => {
-	const ask = (id: string, key: string): Asked => ({
-		subject: { id, partType: "comment", version: "v", pages: [] },
-		criterion: { ...clarity, key },
-	});
-	const asked = ["a", "b"].flatMap((key) => ["1", "2", "3"].map((id) => ask(id, key)));
+	const asked = ["a", "b"].flatMap((key) => ["1", "2", "3"].map((id) => question(id, key)));
 	assert.deepEqual(
 		bundles(asked, 1000, 4).map((all) => all.map(({ subject }) => subject.id).join("")),
 		["1122", "33"],
@@ -382,7 +383,7 @@ void test("what could not be read is not checked, so the earlier answer stays, a
 void test("a path that is too long or cannot be read closes no other file", async () => {
 	// Longer than the 512 characters of other identifiers, and exactly as many bytes as the tables hold.
 	const fits = `src/${"ä".repeat(10)}${"x".repeat(1000)}`;
-	assert.equal(Buffer.byteLength(fits), 1024);
+	assert.equal(new TextEncoder().encode(fits).length, 1024);
 	const files = [fits, `${fits}ä`, "secret.bin"];
 	const receipts: PinnedRead["receipt"][] = [];
 	const opened: unknown[] = [];
@@ -437,7 +438,9 @@ void test("a path that is too long or cannot be read closes no other file", asyn
 			},
 		},
 	);
-	await checking.check(step(["comment-clarity"], judge), async () => {});
+	await checking.check(step(["comment-clarity"], judge), async () => {
+		await Promise.resolve();
+	});
 	const { scopes, checks } = checking.result(undefined);
 	assert.deepEqual(
 		checks.map(({ subject, status }) => [subject.partKey, status]),
@@ -470,14 +473,19 @@ void test("a comment that a method leaves out is named as not selected", async (
 	);
 });
 
+const rule = (one: ToldBy) => ({ by: "RULE", told: [one] }) as const;
+
 void test("a rule measures without a model, and cannot answer outside the criterion", async () => {
 	const whole = JSON.stringify({ op: "open", item: pin.work, part: "discussion" });
-	const told = (answer: Partial<Record<"value" | "answer", unknown>>, criterion = "open-threads") =>
-		({ subject: "item", criterion, because: "Counted.", searched: [whole], ...answer }) as ToldBy;
-	const rule = (one: ToldBy) => ({ by: "RULE", told: [one] }) as const;
+	const told = {
+		subject: "item",
+		criterion: "open-threads",
+		because: "Counted.",
+		searched: [whole],
+	};
 	const { checking, check } = world(() => assert.fail("no model"));
 	await checking.subjects("comment", []);
-	const [value] = await check(step(["open-threads"], rule(told({ value: 1 }))));
+	const [value] = await check(step(["open-threads"], rule({ ...told, value: 1 })));
 	assert.equal(value?.value, 1);
 	const [counted] = checking.result(undefined).checks;
 	assert.deepEqual(
@@ -488,11 +496,13 @@ void test("a rule measures without a model, and cannot answer outside the criter
 	const other = world(() => assert.fail("no model"));
 	await other.checking.subjects("comment", []);
 	await assert.rejects(
-		other.check(step(["open-threads"], rule(told({ answer: "few" })))),
+		other.check(step(["open-threads"], rule({ ...told, answer: "few" }))),
 		/WORKFLOW_FAILED/u,
 	);
 	const comment = {
-		...told({ answer: "unclear" }, "comment-clarity"),
+		...told,
+		criterion: "comment-clarity",
+		answer: "unclear",
 		subject: "comment/review:2",
 		searched: [],
 	};
@@ -529,7 +539,11 @@ function large(): PinnedRead {
 	const [page] = read.pages;
 	assert.ok(page);
 	const pages = ["a.ts", "b.ts"].map((file) => {
-		const text = [`start of ${file}`, ..."x".repeat(60_000).match(/.{100}/gu)!, `end of ${file}`];
+		const text = [
+			`start of ${file}`,
+			...Array.from({ length: 600 }, () => "x".repeat(100)),
+			`end of ${file}`,
+		];
 		return {
 			...page,
 			id: file,
@@ -551,22 +565,23 @@ const safe = (option: string, quote: string) => ({
 });
 const none = { subject: 1, question: "input-safe", applies: false, because: "It takes no input." };
 
+const first = (where: string[]) => look(where) === "piece-1";
+const askLarge = async (combine: Step["combine"], said: Parameters<typeof world>[0]) => {
+	const own = world(said, true, { criteria: [decision], reads: [] });
+	await own.check({
+		...step(["input-safe"], judge),
+		evidence: [large()],
+		...(combine ? { combine } : {}),
+	});
+	const { checks, scopes } = own.checking.result(undefined);
+	assert.equal(checks.length, 1);
+	assert.deepEqual(scopes[0].notChecked, []);
+	return { one: checks[0], asked: own.asked };
+};
+
 void test("a question about a large change gets one answer, the weakest or one from a last step", async () => {
-	const pieces = (where: string[]) => look(where) === "piece-1";
-	const ask = async (combine: Step["combine"], said: Parameters<typeof world>[0]) => {
-		const own = world(said, true, { criteria: [decision], reads: [] });
-		await own.check({
-			...step(["input-safe"], judge),
-			evidence: [large()],
-			...(combine ? { combine } : {}),
-		});
-		const { checks, scopes } = own.checking.result(undefined);
-		assert.equal(checks.length, 1);
-		assert.deepEqual(scopes[0].notChecked, []);
-		return { one: checks[0], asked: own.asked };
-	};
-	const weak = await ask("WEAKEST", (_, where) => ({
-		answers: [pieces(where) ? safe("safe", "end of a.ts") : safe("raw", "end of b.ts")],
+	const weak = await askLarge("WEAKEST", (_, where) => ({
+		answers: [first(where) ? safe("safe", "end of a.ts") : safe("raw", "end of b.ts")],
 	}));
 	assert.ok(weak.one?.status === "ANSWERED" && "answer" in weak.one);
 	assert.equal(weak.one.answer, "raw");
@@ -576,21 +591,18 @@ void test("a question about a large change gets one answer, the weakest or one f
 	);
 	assert.equal(weak.one.outputs.length, 2);
 	// A piece without input settles nothing and takes nothing away.
-	const other = await ask("WEAKEST", (_, where) => ({
-		answers: [pieces(where) ? none : safe("safe", "end of b.ts")],
+	const other = await askLarge("WEAKEST", (_, where) => ({
+		answers: [first(where) ? none : safe("safe", "end of b.ts")],
 	}));
 	assert.ok(other.one && "answer" in other.one);
 	assert.equal(other.one.answer, "safe");
 
-	const last = await ask(undefined, (_, where) => ({
-		answers: [
-			pieces(where)
-				? none
-				: look(where) === "last"
-					? { ...safe("raw", "end of b.ts"), because: "It goes into the query." }
-					: safe("raw", "end of b.ts"),
-		],
-	}));
+	const last = await askLarge(undefined, (_, where) => {
+		const raw = safe("raw", "end of b.ts");
+		const because = "It goes into the query.";
+		const given = look(where) === "last" ? { ...raw, because } : raw;
+		return { answers: [first(where) ? none : given] };
+	});
 	assert.ok(last.one && "answer" in last.one);
 	assert.equal(last.one.answer, "raw");
 	assert.equal(last.asked.length, 3);
@@ -600,16 +612,17 @@ void test("a question about a large change gets one answer, the weakest or one f
 	assert.doesNotMatch(content, /start of b\.ts/u);
 });
 
+const about = (page: number, quote: string, option: string) => ({
+	subject: 1,
+	question: "covered",
+	requirement: { page, quote },
+	applies: true,
+	option,
+	quotes: [{ page, quote }],
+});
+
 void test("a question about requirements is answered once for each one that the work states", async () => {
 	const met: Assigned = { ...decision, key: "covered", requirement: "acceptance_criterion" };
-	const about = (page: number, quote: string, option: string) => ({
-		subject: 1,
-		question: "covered",
-		requirement: { page, quote },
-		applies: true,
-		option,
-		quotes: [{ page, quote }],
-	});
 	const all = reply({ op: "open", item: pin.work, part: "discussion" }, true);
 	let form: CheckForm | undefined;
 	const { checking, check } = world(

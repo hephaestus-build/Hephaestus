@@ -95,7 +95,8 @@ export const target = z.strictObject({
 	),
 	earlier: z.strictObject({ run: id, target: id, revision: id, problems: z.array(id) }).optional(),
 });
-const kinds = Object.keys(itemKinds) as [ItemKind, ...ItemKind[]];
+const isKind = (name: string): name is ItemKind => name in itemKinds;
+const kinds = Object.keys(itemKinds).filter(isKind);
 const parts = kinds.flatMap((kind): readonly SubjectType[] => itemKinds[kind].parts);
 const events = kinds.flatMap((kind): readonly ItemEvent[] => itemKinds[kind].events);
 export const subjectType = z.enum(parts);
@@ -222,24 +223,24 @@ const declared = z.union([
 		.refine(justified, unjustified),
 	z.strictObject({ ...measure, ...origin }).refine(justified, unjustified),
 ]);
+const has = (all: readonly string[], one: string) => all.includes(one);
 /** Everything that a question names exists on the kind of work that the Workflow reviews. */
-function possible({ on, reads, criteria }: z.infer<typeof shape>) {
-	const { parts, roles, events } = itemKinds[on.item];
-	const has = (all: readonly string[], one: string) => all.includes(one);
+function possible({ on, reads, criteria }: z.infer<typeof workflowShape>) {
+	const kind = itemKinds[on.item];
 	return (
-		on.events.every((one) => has(events, one)) &&
-		reads.every((one) => !("partType" in one) || has(parts, one.partType)) &&
+		on.events.every((one) => has(kind.events, one)) &&
+		reads.every((one) => !("partType" in one) || has(kind.parts, one.partType)) &&
 		criteria.every(({ subject, responsible }) => {
 			const own = subject === undefined ? [] : (partRoles[subject] ?? []);
 			return (
-				(subject === undefined || has(parts, subject)) &&
+				(subject === undefined || has(kind.parts, subject)) &&
 				(responsible === undefined ||
-					has(responsible.scope === "SUBJECT" ? own : roles, responsible.role))
+					has(responsible.scope === "SUBJECT" ? own : kind.roles, responsible.role))
 			);
 		})
 	);
 }
-const shape = z.strictObject({
+const workflowShape = z.strictObject({
 	name: id,
 	on: z.strictObject({
 		item: z.enum(kinds),
@@ -249,7 +250,7 @@ const shape = z.strictObject({
 	criteria: z.tuple([declared], declared).refine(unique),
 });
 /** A Workflow version without its method. */
-export const workflowData = shape.refine(
+export const workflowData = workflowShape.refine(
 	possible,
 	"This kind of work has no such part, role or event.",
 );
@@ -721,8 +722,8 @@ function claimsOf(value: unknown) {
 	}
 	const judgment = loose.safeParse(top.data.judgment);
 	if (top.data.kind === "check" && judgment.success) {
-		const key = judgment.data.outcome === "NOT_MET" ? "findings" : "evidence";
-		return { top: top.data, holder: judgment.data, key, path: "judgment." } as const;
+		const claims = judgment.data.outcome === "NOT_MET" ? "findings" : "evidence";
+		return { top: top.data, holder: judgment.data, key: claims, path: "judgment." } as const;
 	}
 }
 // One wrong claim does not make the other claims wrong. `kept` is the answer without the
@@ -789,15 +790,14 @@ export function answers(ids: string[], output: unknown, reads: readonly Read[] =
 	const rows = new Map<string, unknown[]>();
 	if (Array.isArray(output)) {
 		for (const item of output) {
-			const key = z.object({ id }).safeParse(item);
-			if (key.success) {
-				const k = key.data.id;
-				rows.set(k, [...(rows.get(k) ?? []), item]);
+			const row = z.object({ id }).safeParse(item);
+			if (row.success) {
+				rows.set(row.data.id, [...(rows.get(row.data.id) ?? []), item]);
 			}
 		}
 	}
-	return ids.map((key): Answer => {
-		const found = rows.get(key);
+	return ids.map((wanted): Answer => {
+		const found = rows.get(wanted);
 		if (!found) {
 			return { kind: "unchecked", reason: "NO_RESULT" };
 		}

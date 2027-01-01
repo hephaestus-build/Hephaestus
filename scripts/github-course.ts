@@ -467,7 +467,7 @@ function workReply(route: string, raw: string): unknown {
 		}
 		case "POST /repos/course/repo/pulls/12/comments": {
 			const id = 900 + comments.length;
-			const comment = {
+			const created = {
 				...asRecord(parseJson(raw), "line comment"),
 				id,
 				node_id: `PRRC_${id}`,
@@ -477,8 +477,8 @@ function workReply(route: string, raw: string): unknown {
 				html_url: `${pull.html_url}#discussion_r${id}`,
 				pull_request_url: pull.url,
 			};
-			comments.push(comment);
-			return comment;
+			comments.push(created);
+			return created;
 		}
 		case "PATCH /repos/course/repo/pulls/comments/900": {
 			const body = asString(asRecord(parseJson(raw), "edit").body, "body");

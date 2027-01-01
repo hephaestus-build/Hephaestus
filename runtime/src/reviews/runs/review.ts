@@ -38,7 +38,7 @@ import type {
 	Query,
 } from "#src/reviews/workflows/contract/kit.ts";
 import { Checking } from "./checking.ts";
-import type { CheckForm, Said } from "./checks.ts";
+import type { CheckForm } from "./checks.ts";
 import { investigate, tools, selectPages, conversation } from "./investigate.ts";
 import { partsOf } from "./parts.ts";
 import { wait, selector } from "./signals.ts";
@@ -120,6 +120,22 @@ const span = ({ source: sourceId, revision, from, to }: Read["pages"][number]) =
 });
 function attemptsOf(op: string, calls: string[]) {
 	return op === "agent" ? { calls } : {};
+}
+/** How a step ended, as the method says it. */
+function endOf(c: Extract<z.infer<typeof command>, { op: "fail" | "finish" | "group" }>) {
+	switch (c.op) {
+		case "fail": {
+			return { state: "failed", reason: c.reason } as const;
+		}
+		case "finish": {
+			return { state: "finished" } as const;
+		}
+		case "group": {
+			const { finished, failed } = c;
+			const counts = { finished, failed, expected: finished + failed, blocked: 0, canceled: 0 };
+			return { state: "finished", counts } as const;
+		}
+	}
 }
 // The isolate takes one message of this size. A larger list goes over without its texts, and the method opens what it needs.
 const handover = 500_000;
@@ -546,10 +562,11 @@ export async function runReview(host: Host, a: ReviewStart | CriteriaStart) {
 				undefined,
 				session,
 			);
-			// The form itself made this value, in this process.
-			const said = value as Said;
-			const detail = await detailOf(["check", ...where], { ...packet, output: said }, session);
-			return { said, detail, calls, call: calls.at(-1) };
+			if (!form.made(value)) {
+				throw new WorkflowError("INVALID_ANSWER");
+			}
+			const detail = await detailOf(["check", ...where], { ...packet, output: value }, session);
+			return { said: value, detail, calls, call: calls.at(-1) };
 		} catch (error) {
 			if (session.turns.length > 0) {
 				const { failure } = session;
@@ -568,6 +585,54 @@ export async function runReview(host: Host, a: ReviewStart | CriteriaStart) {
 					omitted: material.flatMap((r) => r.receipt.omitted),
 				},
 			});
+		}
+	}
+	/** The steps that need neither a model nor another Workflow. */
+	async function plain(
+		c: z.infer<typeof command>,
+		at: { where: string[]; scope: string | undefined; since: string },
+		waiting: Parameters<typeof wait>[5],
+	): Promise<{ value?: unknown; detail?: Awaited<ReturnType<typeof keep>> }> {
+		const { where } = at;
+		if (c.op === "log") {
+			return { detail: await keep(where, c.text) };
+		}
+		if (c.op === "wait") {
+			return { value: await wait(host, where, a.cause.id, at.since, c.event, waiting) };
+		}
+		if ("query" in c) {
+			const output = await collect(where, c.query, at.scope);
+			const read = { kind: "read", input: c.query, output };
+			return { value: output, detail: await detailOf(["read", ...where], read) };
+		}
+		return {};
+	}
+	function declared(wanted: Version) {
+		if (!a.dependencies.some((d) => equal(d, wanted))) {
+			throw new WorkflowError("UNAVAILABLE");
+		}
+		return wanted;
+	}
+	/** What a method asks about the criteria of its version. */
+	async function examine(
+		own: Checking,
+		c: Extract<z.infer<typeof command>, { op: "subjects" | "finding" | "check" }>,
+		at: { node: string; where: string[] },
+		counted: Parameters<Checking["check"]>[1],
+	) {
+		switch (c.op) {
+			case "subjects": {
+				const { subjects } = await own.subjects(c.type, at.where);
+				return handed(subjects);
+			}
+			case "finding": {
+				own.conclude(c.finding);
+				return;
+			}
+			case "check": {
+				const evidence = c.evidence.map((selection) => selectPages(reads(), selection));
+				return own.check({ ...c, ...at, evidence }, counted);
+			}
 		}
 	}
 	function resolveScope(c: z.infer<typeof command>, where: string[], prefix: string[]) {
@@ -654,24 +719,8 @@ export async function runReview(host: Host, a: ReviewStart | CriteriaStart) {
 					at: new Date().toISOString(),
 				};
 
-				if (c.op === "fail") {
-					return progress({ ...base, state: "failed", reason: c.reason });
-				}
-				if (c.op === "finish") {
-					return progress({ ...base, state: "finished" });
-				}
-				if (c.op === "group") {
-					return progress({
-						...base,
-						state: "finished",
-						counts: {
-							finished: c.finished,
-							failed: c.failed,
-							expected: c.finished + c.failed,
-							blocked: 0,
-							canceled: 0,
-						},
-					});
+				if (c.op === "fail" || c.op === "finish" || c.op === "group") {
+					return progress({ ...base, ...endOf(c) });
 				}
 				if (c.op === "expected") {
 					await record({ kind: "expected", path: where, ids: c.ids });
@@ -685,24 +734,9 @@ export async function runReview(host: Host, a: ReviewStart | CriteriaStart) {
 				let detail;
 				try {
 					let value: unknown;
-					if (c.op === "log") {
-						detail = await keep(where, c.text);
-					}
-					if (c.op === "wait") {
-						value = await wait(host, where, a.cause.id, base.at, c.event, async (until) =>
-							progress({ ...base, state: "waiting", why: "reply", until }),
-						);
-					}
-
-					if ("query" in c) {
-						const result = await collect(where, c.query, scope);
-						value = result;
-						detail = await detailOf(["read", ...where], {
-							kind: "read",
-							input: c.query,
-							output: result,
-						});
-					}
+					({ value, detail } = await plain(c, { where, scope, since: base.at }, async (until) =>
+						progress({ ...base, state: "waiting", why: "reply", until }),
+					));
 					if (c.op === "agent") {
 						const response = await agent(c, where, calls, scope, child);
 						if ("error" in response) {
@@ -723,29 +757,18 @@ export async function runReview(host: Host, a: ReviewStart | CriteriaStart) {
 						value = response.value;
 						detail = response.detail;
 					}
-					if (c.op === "subjects" && checking) {
-						value = handed((await checking.subjects(c.type, where)).subjects);
-					}
-					if (c.op === "finding" && checking) {
-						checking.conclude(c.finding);
-					}
-					if (c.op === "check" && checking) {
-						value = await checking.check(
-							{
-								...c,
-								node,
-								where,
-								evidence: c.evidence.map((selection) => selectPages(reads(), selection)),
-							},
-							async (counts) =>
-								progress({ ...base, state: "running", at: new Date().toISOString(), counts }),
+					if ((c.op === "subjects" || c.op === "finding" || c.op === "check") && checking) {
+						value = await examine(checking, c, { node, where }, async (told) =>
+							progress({
+								...base,
+								state: "running",
+								at: new Date().toISOString(),
+								counts: told,
+							}),
 						);
 					}
 					if (c.op === "child") {
-						if (!a.dependencies.some((d) => equal(d, c.version))) {
-							throw new WorkflowError("UNAVAILABLE");
-						}
-						value = await invoke(c.version, where, level + 1, c.input);
+						value = await invoke(declared(c.version), where, level + 1, c.input);
 					}
 					await progress({
 						...base,

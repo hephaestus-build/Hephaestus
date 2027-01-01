@@ -2,7 +2,6 @@ import { answered, pinnedRead, subjects as subjectList } from "#src/platform/run
 import type {
 	ByCode,
 	ByModel,
-	CheckKit,
 	Combine,
 	Conclusion,
 	Criterion,
@@ -159,8 +158,7 @@ export function checksOf({ criteria, reads, names, earlier, item, call, named }:
 			answer,
 		}),
 	};
-	// The criteria of a version give the types of its method. Here they are data, so the two meet in one cast.
-	return own as unknown as Pick<CheckKit, keyof typeof own>;
+	return own;
 }
 async function told(
 	{ by, name, version, answer }: ByCode,
