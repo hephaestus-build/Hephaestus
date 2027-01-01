@@ -43,6 +43,7 @@ import de.tum.cit.aet.hephaestus.operations.productfeedback.adapter.ReportDeleti
 import de.tum.cit.aet.hephaestus.platform.errors.MaintenanceInProgressException;
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.RunningMigration;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
@@ -191,10 +192,29 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
     void setUp() {
         mail.failWith(null);
         mail.sent().clear();
+        callServicesAsTheirCaller();
         rows = new IssueRows(jdbc, actions, reportIssues, transactions);
         var organization = fixtureSql.first().bind();
         admin = organization.call(() -> account(Account.AppRole.APP_ADMIN));
         organization.run(this::prepareReports);
+    }
+
+    /** The sweeps select their own organization. A direct call takes the place of a request, which brings one. */
+    private void callServicesAsTheirCaller() {
+        removal = fixtureSql.asCaller(removal);
+        actions = fixtureSql.asCaller(actions);
+        removals = fixtureSql.asCaller(removals);
+        reportIssues = fixtureSql.asCaller(reportIssues);
+        transactions = fixtureSql.asCaller(transactions);
+        filings = fixtureSql.asCaller(filings);
+        feedbackService = fixtureSql.asCaller(feedbackService);
+        erasure = fixtureSql.asCaller(erasure);
+        workspacePurge = fixtureSql.asCaller(workspacePurge);
+        workspaces = fixtureSql.asCaller(workspaces);
+        accounts = fixtureSql.asCaller(accounts);
+        subscriptions = fixtureSql.asCaller(subscriptions);
+        myReports = fixtureSql.asCaller(myReports);
+        destinationRows = fixtureSql.asCaller(destinationRows);
     }
 
     private void prepareReports() {
@@ -688,7 +708,9 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
         UUID report = makePrivateSetUp(reporter);
         List<IssueAction> before = rows.of(report);
         try (var _ = RunningMigration.start(dataSource);
-                Connection ddl = dataSource.getConnection();
+                Connection ddl = Objects.requireNonNull(
+                                PostgreSQLTestContainer.ownerJdbc().getDataSource())
+                        .getConnection();
                 var statement = ddl.createStatement()) {
             // A change set that rewrites the filings holds their table: the refusal must not wait for it.
             ddl.setAutoCommit(false);
@@ -1113,9 +1135,9 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
         var recovery = new MockEnvironment();
         recovery.setActiveProfiles("erasure-recovery");
         var replay = new IssueErasure(
-                filings,
-                actions,
-                reportIssues,
+                context.getBean(ProductFeedbackFilingRepository.class),
+                context.getBean(IssueActions.class),
+                context.getBean(ReportIssues.class),
                 context.getBean(DestinationSettings.class),
                 context.getBean(ProductFeedbackRepository.class),
                 recovery,

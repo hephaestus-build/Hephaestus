@@ -32,8 +32,10 @@ import de.tum.cit.aet.hephaestus.operations.metrics.ProductFeedbackMetrics;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.FeedbackDTOs.FeedbackRequestDTO;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.FilingDTOs.RepositoryCheck;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.FilingDTOs.UpdateProductFeedbackDestinationsDTO;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
@@ -79,6 +81,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Supplier;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
@@ -222,6 +225,7 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
     @BeforeEach
     void orgWideInstallationsCoverEveryRepository() {
         databaseTestUtils.cleanDatabase();
+        callServicesAsTheirCaller();
         enumerator.reset();
         if (providers
                 .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
@@ -252,14 +256,37 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
                 repository(PUBLIC_ID, PUBLIC, false),
                 repository(PRIVATE_ID, PRIVATE, true),
                 repository(NEXT_PRIVATE_ID, NEXT_PRIVATE, true)));
-        monitors.ensureAllInstallationRepositoriesCovered(
-                workspace.getId(), WorkspaceTestFixtures.sourceId(workspace.getId()), INSTALLATION, null, true);
-        monitors.ensureAllInstallationRepositoriesCovered(
-                otherWorkspace.getId(),
-                WorkspaceTestFixtures.sourceId(otherWorkspace.getId()),
-                OTHER_INSTALLATION,
-                null,
-                true);
+        cover(workspace, INSTALLATION, null);
+        cover(otherWorkspace, OTHER_INSTALLATION, null);
+    }
+
+    /** The repair selects its own organization. A direct call takes the place of a request, which brings one. */
+    private void callServicesAsTheirCaller() {
+        destinations = fixtureSql.asCaller(destinations);
+        feedback = fixtureSql.asCaller(feedback);
+        reports = fixtureSql.asCaller(reports);
+        filings = fixtureSql.asCaller(filings);
+        accounts = fixtureSql.asCaller(accounts);
+        transactions = fixtureSql.asCaller(transactions);
+        actions = fixtureSql.asCaller(actions);
+        reportIssues = fixtureSql.asCaller(reportIssues);
+    }
+
+    /** The sync of an installation runs in its workspace. */
+    private void cover(Workspace holder, long installation, @Nullable List<String> names) {
+        in(
+                holder,
+                () -> monitors.ensureAllInstallationRepositoriesCovered(
+                        holder.getId(),
+                        WorkspaceTestFixtures.sourceId(holder.getId()),
+                        installation,
+                        names,
+                        true));
+    }
+
+    private static <T> T in(Workspace holder, Supplier<T> work) {
+        return OrganizationJobs.workspace(Objects.requireNonNull(holder.getId()))
+                .call(work::get);
     }
 
     @AfterEach
@@ -412,7 +439,9 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
         double before = notWithdrawn();
         // Another transaction holds the workspace's row, so each withdrawal step that locks it waits out the 5 s lock
         // bound of WorkspaceRepository.findByIdForUpdate and fails. The timeout stops a hang if that bound is lost.
-        try (var holder = Objects.requireNonNull(jdbc.getDataSource()).getConnection()) {
+        try (var holder = Objects.requireNonNull(
+                        PostgreSQLTestContainer.ownerJdbc().getDataSource())
+                .getConnection()) {
             holder.setAutoCommit(false);
             try (var lock = holder.prepareStatement("SELECT id FROM workspace WHERE id = ? FOR UPDATE")) {
                 lock.setLong(1, workspace.getId());
@@ -547,8 +576,7 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
         enumerator.returns(
                 List.of(repository(PRIVATE_ID, "acme/renamed", true), repository(PUBLIC_ID, PRIVATE, false)));
 
-        monitors.ensureAllInstallationRepositoriesCovered(
-                workspace.getId(), WorkspaceTestFixtures.sourceId(workspace.getId()), INSTALLATION, null, true);
+        cover(workspace, INSTALLATION, null);
         repair();
 
         assertThat(monitorsOf("acme/renamed")).isZero();
@@ -567,8 +595,7 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
         long another = 8198L;
         enumerator.returns(List.of(repository(PUBLIC_ID, PUBLIC, false), repository(another, PRIVATE, true)));
 
-        monitors.ensureAllInstallationRepositoriesCovered(
-                workspace.getId(), WorkspaceTestFixtures.sourceId(workspace.getId()), INSTALLATION, null, true);
+        cover(workspace, INSTALLATION, null);
 
         assertThat(number("SELECT COUNT(*) FROM github.connected_repository WHERE native_id = ?", another))
                 .isZero();
@@ -583,8 +610,7 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
                 PRIVATE_ID);
         stored(null);
 
-        monitors.ensureAllInstallationRepositoriesCovered(
-                workspace.getId(), WorkspaceTestFixtures.sourceId(workspace.getId()), INSTALLATION, null, true);
+        cover(workspace, INSTALLATION, null);
 
         assertThat(number(
                         "SELECT COUNT(*) FROM github.connected_repository WHERE workspace_id = ? AND native_id = ?"
@@ -732,12 +758,7 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
     void anOrgWideInstallationNeverBringsItBackAndARepositoryInAnyCaseCounts() {
         save("ACME/Reports");
 
-        monitors.ensureAllInstallationRepositoriesCovered(
-                workspace.getId(),
-                WorkspaceTestFixtures.sourceId(workspace.getId()),
-                INSTALLATION,
-                List.of(PRIVATE),
-                true);
+        cover(workspace, INSTALLATION, List.of(PRIVATE));
 
         assertThat(monitorsOf(PRIVATE)).isZero();
         assertThat(number("SELECT COUNT(*) FROM github.repository WHERE native_id = ?", PRIVATE_ID))
@@ -749,8 +770,7 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
         heldIn(workspace, PRIVATE_ID, 91L);
         stored(PRIVATE_ID);
 
-        monitors.ensureAllInstallationRepositoriesCovered(
-                workspace.getId(), WorkspaceTestFixtures.sourceId(workspace.getId()), INSTALLATION, null, true);
+        cover(workspace, INSTALLATION, null);
 
         assertThat(number(
                         "SELECT COUNT(*) FROM github.connected_repository WHERE workspace_id = ? AND name_with_owner = ?",
@@ -775,12 +795,7 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
                 PRIVATE_ID);
         stored(PRIVATE_ID);
 
-        monitors.ensureAllInstallationRepositoriesCovered(
-                workspace.getId(),
-                WorkspaceTestFixtures.sourceId(workspace.getId()),
-                INSTALLATION,
-                List.of("acme/old-reports"),
-                true);
+        cover(workspace, INSTALLATION, List.of("acme/old-reports"));
 
         assertThat(monitorsOf("acme/old-reports")).isZero();
         assertThat(number("SELECT COUNT(*) FROM item WHERE id=? AND removed_at IS NOT NULL", parent))
@@ -796,12 +811,7 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
         // The mirror stays while another workspace monitors the repository, and goes with the last one.
         assertThat(number("SELECT COUNT(*) FROM github.repository WHERE id=?", repository))
                 .isOne();
-        monitors.ensureAllInstallationRepositoriesCovered(
-                otherWorkspace.getId(),
-                WorkspaceTestFixtures.sourceId(otherWorkspace.getId()),
-                OTHER_INSTALLATION,
-                null,
-                true);
+        cover(otherWorkspace, OTHER_INSTALLATION, null);
         assertThat(number("SELECT COUNT(*) FROM github.repository WHERE id=?", repository))
                 .isZero();
     }
@@ -855,11 +865,20 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
                 .orElseThrow();
 
         long serverId = Objects.requireNonNull(provider.getId());
-        var read = observations
-                .capture(workspace.getId(), serverId, WorkspaceTestFixtures.sourceId(workspace.getId()), null)
-                .forRepository(PRIVATE_ID);
-        assertThat(service.syncRepository(workspace.getId(), "acme/old-reports", serverId, PRIVATE_ID, read))
-                .isEmpty();
+        var synced = fixtureSql
+                .first()
+                .bind()
+                .call(() -> in(workspace, () -> {
+                    var read = observations
+                            .capture(
+                                    workspace.getId(),
+                                    serverId,
+                                    WorkspaceTestFixtures.sourceId(workspace.getId()),
+                                    null)
+                            .forRepository(PRIVATE_ID);
+                    return service.syncRepository(workspace.getId(), "acme/old-reports", serverId, PRIVATE_ID, read);
+                }));
+        assertThat(synced).isEmpty();
         assertThat(number(
                         "SELECT COUNT(*) FROM github.repository WHERE native_id = ? AND name_with_owner = 'acme/old-reports'",
                         PRIVATE_ID))
@@ -970,8 +989,7 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
         save(PRIVATE);
 
         save(NEXT_PRIVATE);
-        monitors.ensureAllInstallationRepositoriesCovered(
-                workspace.getId(), WorkspaceTestFixtures.sourceId(workspace.getId()), INSTALLATION, null, true);
+        cover(workspace, INSTALLATION, null);
 
         assertThat(destination().getPrivateRepository()).isEqualTo(NEXT_PRIVATE);
         assertThat(destination().getPrivateRepositoryNativeId()).isEqualTo(NEXT_PRIVATE_ID);
@@ -1000,8 +1018,7 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
     void aStaleWithdrawalLeavesARepositoryThatIsNoLongerTheDestination() {
         save(PRIVATE);
         save(NEXT_PRIVATE);
-        monitors.ensureAllInstallationRepositoriesCovered(
-                workspace.getId(), WorkspaceTestFixtures.sourceId(workspace.getId()), INSTALLATION, null, true);
+        cover(workspace, INSTALLATION, null);
         assertThat(monitorsOf(PRIVATE)).isEqualTo(1);
 
         // A repair that read the old destination before the replacement, and runs after it.
