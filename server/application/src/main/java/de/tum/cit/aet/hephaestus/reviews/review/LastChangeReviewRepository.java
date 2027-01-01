@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewOccasion;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -34,10 +35,10 @@ interface LastChangeReviewRepository extends Repository<ReviewOccasion, UUID> {
         LEFT JOIN review r ON r.workspace_id=e.workspace_id AND r.item_id=e.item_id
           AND r.event_id=e.id AND r.item_version=e.item_version
         WHERE c.workspace_id=:workspaceId AND c.connection_id=:connectionId
-          AND i.removed_at IS NULL AND i.kind IN ('github.pull_request','gitlab.merge_request','outline.document')
+          AND i.removed_at IS NULL AND i.kind IN (:kinds)
           AND e.found_by IN ('WEBHOOK','SYNC')
         ORDER BY e.recorded_at DESC, e.occurred_at DESC, e.id DESC
         LIMIT 1
         """)
-    Optional<Decision> last(long workspaceId, long connectionId);
+    Optional<Decision> last(long workspaceId, long connectionId, List<String> kinds);
 }
