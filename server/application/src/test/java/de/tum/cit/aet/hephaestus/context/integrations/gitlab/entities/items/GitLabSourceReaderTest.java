@@ -313,8 +313,8 @@ class GitLabSourceReaderTest extends BaseUnitTest {
                 head,
                 "/acme/service/-/pipelines/1",
                 List.of(
-                        new HeadPipelineDetails.Job("unit", "test", "SUCCESS", NOW, NOW, "/acme/service/-/jobs/1"),
-                        new HeadPipelineDetails.Job("e2e", "test", "RUNNING", NOW, null, null)),
+                        new HeadPipelineDetails.Job(1, "unit", "test", "SUCCESS", NOW, NOW, "/acme/service/-/jobs/1"),
+                        new HeadPipelineDetails.Job(2, "e2e", "test", "RUNNING", NOW, null, "/acme/service/-/jobs/2")),
                 true,
                 null));
         var author = user(55);

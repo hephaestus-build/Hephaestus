@@ -28,6 +28,8 @@ class GitLabItemTextErasureParityDatabaseTest extends ItemTextErasureParity {
         return new GitLabPersonData(jdbc, mapper);
     }
 
+    private static final String PIPELINE = "/o/r/-/pipelines/31";
+
     @Override
     protected void seed(SchemaRowSeeder rows) {
         var words = Map.of(
@@ -50,8 +52,33 @@ class GitLabItemTextErasureParityDatabaseTest extends ItemTextErasureParity {
                                 1,
                                 "author_id",
                                 AUTHOR,
-                                "head_pipeline",
-                                "{\"testReport\":{\"suites\":[{\"name\":\"unit\"}]}}")));
+                                "head_pipeline_sha",
+                                "a".repeat(40),
+                                "head_pipeline_status",
+                                "failed",
+                                "head_pipeline_path",
+                                PIPELINE,
+                                "head_pipeline_complete",
+                                true)));
+        rows.insert(
+                "gitlab.pipeline_test_suite",
+                Map.of(
+                        "merge_request_id",
+                        WRITTEN,
+                        "position",
+                        0,
+                        "name",
+                        "unit",
+                        "total",
+                        1,
+                        "passed",
+                        0,
+                        "failed",
+                        1,
+                        "skipped",
+                        0,
+                        "errors",
+                        0));
         rows.insert(
                 "gitlab.merge_request",
                 row(MERGED, Map.of("title", "Merged by the person"), Map.of("iid", 2, "merge_user_id", AUTHOR)));
@@ -104,16 +131,22 @@ class GitLabItemTextErasureParityDatabaseTest extends ItemTextErasureParity {
             var store = store(jdbc, "gitlab.merge_request");
             var selection = store.select(scope());
             assertThat(store.export(selection, scope()))
-                    .anySatisfy(row -> assertThat(row.at("/head_pipeline/testReport/suites/0/name")
-                                    .asString())
-                            .isEqualTo("unit"));
+                    .anySatisfy(row -> assertThat(row.path("head_pipeline_path").asString())
+                            .isEqualTo(PIPELINE));
+            var suites = store(jdbc, "gitlab.pipeline_test_suite");
+            assertThat(suites.export(suites.select(scope()), scope()))
+                    .singleElement()
+                    .satisfies(row -> assertThat(row.path("name").asString()).isEqualTo("unit"));
             assertThat(store.erase(selection, scope())).isPositive();
-            jdbc.update("UPDATE gitlab.merge_request SET head_pipeline = '{}'::jsonb WHERE id = ?", WRITTEN);
-            assertThat(jdbc.queryForObject(
-                            "SELECT head_pipeline IS NULL FROM gitlab.merge_request WHERE id = ?",
-                            Boolean.class,
-                            WRITTEN))
-                    .isTrue();
+            jdbc.update(
+                    "UPDATE gitlab.merge_request SET head_pipeline_path = ?, head_pipeline_complete = TRUE WHERE id = ?",
+                    PIPELINE,
+                    WRITTEN);
+            assertThat(jdbc.queryForObject("""
+                            SELECT head_pipeline_path IS NULL AND NOT EXISTS (
+                                SELECT FROM gitlab.pipeline_test_suite s WHERE s.merge_request_id = m.id)
+                            FROM gitlab.merge_request m WHERE id = ?
+                            """, Boolean.class, WRITTEN)).isTrue();
             return row(jdbc, "gitlab.merge_request", WRITTEN);
         });
     }

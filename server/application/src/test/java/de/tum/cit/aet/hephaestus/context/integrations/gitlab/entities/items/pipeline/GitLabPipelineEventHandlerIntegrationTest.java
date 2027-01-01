@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionReposi
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionSettings;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.context.connections.contract.EventSteps;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.pullrequest.HeadPipelineDetails;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.GitLabCalls;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.common.GitLabWebhookContextResolver;
@@ -223,7 +224,7 @@ class GitLabPipelineEventHandlerIntegrationTest extends BaseIntegrationTest impl
         var checked = pullRequestRepository.findById(mr.getId()).orElseThrow();
         assertThat(checked.getHeadPipelineStatus()).isEqualTo("failed");
         assertThat(checked.getHeadPipelineSha()).isEqualTo(PIPELINE_SHA);
-        var jobs = Objects.requireNonNull(checked.getHeadPipeline());
+        var jobs = headPipeline(checked);
         assertThat(jobs.path()).isEqualTo("/hephaestustest/demo-repository/-/pipelines/31");
         assertThat(jobs.jobs()).singleElement().satisfies(job -> {
             assertThat(job.path()).isEqualTo("/hephaestustest/demo-repository/-/jobs/101");
@@ -238,7 +239,7 @@ class GitLabPipelineEventHandlerIntegrationTest extends BaseIntegrationTest impl
         receive(pipeline("failed"));
         var retried = pullRequestRepository.findById(mr.getId()).orElseThrow();
         assertThat(retried.getHeadPipelineStatus()).isEqualTo("success");
-        var latest = Objects.requireNonNull(retried.getHeadPipeline());
+        var latest = headPipeline(retried);
         assertThat(Objects.requireNonNull(latest.testReport()).counts().failed())
                 .isZero();
     }
@@ -281,6 +282,11 @@ class GitLabPipelineEventHandlerIntegrationTest extends BaseIntegrationTest impl
                 new ClassPathResource("integrations/gitlab/pipeline.json").getContentAsString(StandardCharsets.UTF_8));
         ((ObjectNode) payload.get("object_attributes")).put("status", status);
         return objectMapper.treeToValue(payload, GitLabPipelineEventDTO.class);
+    }
+
+    private HeadPipelineDetails headPipeline(MergeRequest change) {
+        return Objects.requireNonNull(transactionTemplate.execute(status -> Objects.requireNonNull(
+                pullRequestRepository.findById(change.getId()).orElseThrow().getHeadPipeline())));
     }
 
     private MergeRequest persistMergeRequest(int iid) {

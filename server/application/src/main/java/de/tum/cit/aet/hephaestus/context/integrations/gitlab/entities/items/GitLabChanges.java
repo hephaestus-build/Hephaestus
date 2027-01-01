@@ -169,7 +169,7 @@ class GitLabChanges {
                         job.stage(),
                         job.status().toLowerCase(Locale.ROOT),
                         ENDED.contains(job.status()),
-                        job.path() == null ? null : origin + job.path(),
+                        origin + job.path(),
                         job.startedAt(),
                         job.finishedAt()))
                 .toList();

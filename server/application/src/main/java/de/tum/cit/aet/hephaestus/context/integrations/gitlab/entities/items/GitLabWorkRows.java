@@ -19,6 +19,7 @@ import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
 
 /** What GitLab's own rows say of its issues and merge requests. */
 @Component
@@ -35,6 +36,7 @@ class GitLabWorkRows implements ToolWorkRows {
     }
 
     @Override
+    @Transactional(readOnly = true)
     public Optional<Work> work(ItemKind kind, long sourceId) {
         return kind.equals(ScmItemEvents.MERGE_REQUEST)
                 ? rows.findChange(sourceId).map(this::work)

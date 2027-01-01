@@ -11,9 +11,11 @@ import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.labe
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.milestone.GitLabMilestone;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.project.Project;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
+import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
 import jakarta.persistence.Convert;
 import jakarta.persistence.Converter;
+import jakarta.persistence.ElementCollection;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -23,21 +25,23 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.JoinTable;
 import jakarta.persistence.ManyToMany;
 import jakarta.persistence.ManyToOne;
+import jakarta.persistence.OrderColumn;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
+import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 import lombok.ToString;
 import org.hibernate.annotations.ColumnDefault;
-import org.hibernate.annotations.JdbcTypeCode;
-import org.hibernate.type.SqlTypes;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -145,9 +149,63 @@ public class MergeRequest extends BaseGitServiceEntity implements GitLabWork {
     @Column(length = 32)
     private @Nullable String headPipelineStatus;
 
-    @JdbcTypeCode(SqlTypes.JSON)
-    @Column(columnDefinition = "jsonb")
-    private @Nullable HeadPipelineDetails headPipeline;
+    /** The pipeline of {@link #headPipelineSha} whose jobs are stored. Null when Hephaestus could not read them. */
+    @Column(length = 512)
+    @Getter(AccessLevel.NONE)
+    @Setter(AccessLevel.NONE)
+    private @Nullable String headPipelinePath;
+
+    @Getter(AccessLevel.NONE)
+    @Setter(AccessLevel.NONE)
+    private @Nullable Boolean headPipelineComplete;
+
+    @ElementCollection
+    @CollectionTable(
+            schema = "gitlab",
+            name = "pipeline_job",
+            joinColumns = @JoinColumn(name = "merge_request_id"),
+            foreignKey = @ForeignKey(name = "fk_pipeline_job_merge_request"))
+    @OrderColumn(name = "position")
+    @ToString.Exclude
+    @Getter(AccessLevel.NONE)
+    @Setter(AccessLevel.NONE)
+    private List<PipelineJob> pipelineJobs = new ArrayList<>();
+
+    @Getter(AccessLevel.NONE)
+    @Setter(AccessLevel.NONE)
+    private @Nullable Integer testsTotal;
+
+    @Getter(AccessLevel.NONE)
+    @Setter(AccessLevel.NONE)
+    private @Nullable Integer testsPassed;
+
+    @Getter(AccessLevel.NONE)
+    @Setter(AccessLevel.NONE)
+    private @Nullable Integer testsFailed;
+
+    @Getter(AccessLevel.NONE)
+    @Setter(AccessLevel.NONE)
+    private @Nullable Integer testsSkipped;
+
+    @Getter(AccessLevel.NONE)
+    @Setter(AccessLevel.NONE)
+    private @Nullable Integer testsErrors;
+
+    @Getter(AccessLevel.NONE)
+    @Setter(AccessLevel.NONE)
+    private @Nullable Boolean testsPartial;
+
+    @ElementCollection
+    @CollectionTable(
+            schema = "gitlab",
+            name = "pipeline_test_suite",
+            joinColumns = @JoinColumn(name = "merge_request_id"),
+            foreignKey = @ForeignKey(name = "fk_pipeline_test_suite_merge_request"))
+    @OrderColumn(name = "position")
+    @ToString.Exclude
+    @Getter(AccessLevel.NONE)
+    @Setter(AccessLevel.NONE)
+    private List<PipelineTestSuite> testSuites = new ArrayList<>();
 
     private @Nullable Instant headPipelineObservedAt;
     private @Nullable Instant reviewersObservedAt;
@@ -256,7 +314,8 @@ public class MergeRequest extends BaseGitServiceEntity implements GitLabWork {
 
     /**
      * Records what GitLab said at {@code observedAt} about the pipeline of {@code sha}. An older answer than the stored
-     * one changes nothing, whichever commit either is about. No status means that the commit has no pipeline.
+     * one changes nothing, whichever commit either is about. No status means that the commit has no pipeline. The jobs
+     * of another commit go.
      *
      * @return whether anything changed
      */
@@ -266,10 +325,57 @@ public class MergeRequest extends BaseGitServiceEntity implements GitLabWork {
         boolean changed = !sha.equals(headPipelineSha)
                 || !Objects.equals(status, headPipelineStatus)
                 || !stored.equals(headPipelineObservedAt);
+        if (!sha.equals(headPipelineSha) || status == null) setHeadPipeline(null);
         headPipelineSha = sha;
         headPipelineStatus = status;
         headPipelineObservedAt = stored;
         return changed;
+    }
+
+    /** The jobs and the test report of the pipeline of {@link #headPipelineSha}. Null when they were not read. */
+    public @Nullable HeadPipelineDetails getHeadPipeline() {
+        String path = headPipelinePath;
+        if (path == null) return null;
+        return new HeadPipelineDetails(
+                Objects.requireNonNull(headPipelineSha),
+                path,
+                pipelineJobs.stream().map(job -> job.job(path)).toList(),
+                Boolean.TRUE.equals(headPipelineComplete),
+                testReport());
+    }
+
+    private HeadPipelineDetails.@Nullable Report testReport() {
+        if (testsTotal == null
+                || testsPassed == null
+                || testsFailed == null
+                || testsSkipped == null
+                || testsErrors == null) return null;
+        return new HeadPipelineDetails.Report(
+                new HeadPipelineDetails.Counts(testsTotal, testsPassed, testsFailed, testsSkipped, testsErrors),
+                Boolean.TRUE.equals(testsPartial),
+                testSuites.stream().map(PipelineTestSuite::suite).toList());
+    }
+
+    /** Stores what one read showed of the pipeline that {@link #observeHeadPipeline} recorded. */
+    public void setHeadPipeline(@Nullable HeadPipelineDetails details) {
+        if (details != null && !details.sha().equals(headPipelineSha))
+            throw new IllegalArgumentException("The pipeline ran for another commit");
+        // An unread list needs no change when nothing is stored.
+        if (details == null && headPipelinePath == null) return;
+        headPipelinePath = details == null ? null : details.path();
+        headPipelineComplete = details == null ? null : details.complete();
+        pipelineJobs.clear();
+        testSuites.clear();
+        var report = details == null ? null : details.testReport();
+        var counts = report == null ? null : report.counts();
+        testsTotal = counts == null ? null : counts.total();
+        testsPassed = counts == null ? null : counts.passed();
+        testsFailed = counts == null ? null : counts.failed();
+        testsSkipped = counts == null ? null : counts.skipped();
+        testsErrors = counts == null ? null : counts.errors();
+        testsPartial = report == null ? null : report.partial();
+        if (details != null) details.jobs().stream().map(PipelineJob::of).forEach(pipelineJobs::add);
+        if (report != null) report.suites().stream().map(PipelineTestSuite::of).forEach(testSuites::add);
     }
 
     /** Count also the issues outside the selection, so the review can detect incomplete coverage. */

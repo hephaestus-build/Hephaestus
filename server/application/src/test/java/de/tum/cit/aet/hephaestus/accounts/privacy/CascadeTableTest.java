@@ -444,6 +444,8 @@ class CascadeTableTest extends BaseUnitTest {
             "gitlab.merge_request_merger",
             "gitlab.milestone",
             "gitlab.note",
+            "gitlab.pipeline_job",
+            "gitlab.pipeline_test_suite",
             "gitlab.project_access",
             "gitlab.project_member",
             "gitlab.reviewer",

@@ -137,6 +137,9 @@ final class ErasureOrder {
             new Step(WORK, "github.issue_closer"),
             new Step(WORK, "github.pull_request_closer"),
             new Step(WORK, "gitlab.issue"),
+            // Before gitlab.merge_request, which names the author of the jobs and the suites.
+            new Step(WORK, "gitlab.pipeline_job"),
+            new Step(WORK, "gitlab.pipeline_test_suite"),
             new Step(WORK, "gitlab.merge_request"),
             new Step(WORK, "gitlab.merge_request_merger"),
             new Step(WORK, "gitlab.merge_request_closer"),

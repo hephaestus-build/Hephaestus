@@ -80,6 +80,8 @@ enum TableScope {
                         "gitlab.merge_request_label",
                         "gitlab.milestone",
                         "gitlab.note",
+                        "gitlab.pipeline_job",
+                        "gitlab.pipeline_test_suite",
                         "gitlab.project",
                         "gitlab.project_member",
                         "gitlab.reviewer",

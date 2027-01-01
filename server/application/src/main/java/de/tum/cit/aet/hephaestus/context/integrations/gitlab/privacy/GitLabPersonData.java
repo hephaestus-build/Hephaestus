@@ -147,13 +147,19 @@ class GitLabPersonData implements IntegrationTables, ToolPersonRows {
                         "id",
                         "author_id=NULL,title='Erased work',description=NULL,web_url=NULL,authored_text_erased=TRUE",
                         true),
+                ofAuthor(
+                        "gitlab.pipeline_job",
+                        "merge_request_id,position,native_id,name,stage,status,started_at,finished_at"),
+                ofAuthor(
+                        "gitlab.pipeline_test_suite",
+                        "merge_request_id,position,name,total,passed,failed,skipped,errors"),
                 store(
                         "gitlab.merge_request",
                         "merge_request",
                         "author_id",
-                        "id,server_id,native_id,project_id,iid,title,description,web_url,state,draft,approved,detailed_merge_status,changes_requested,source_branch,target_branch,head_sha,base_sha,start_sha,merge_commit_sha,author_id,milestone_id,additions,deletions,changed_files,commits,user_notes_count,head_pipeline_sha,head_pipeline_status,head_pipeline,created_at,updated_at,merged_at,closed_at,last_sync_at,deleted_at",
+                        "id,server_id,native_id,project_id,iid,title,description,web_url,state,draft,approved,detailed_merge_status,changes_requested,source_branch,target_branch,head_sha,base_sha,start_sha,merge_commit_sha,author_id,milestone_id,additions,deletions,changed_files,commits,user_notes_count,head_pipeline_sha,head_pipeline_status,head_pipeline_path,head_pipeline_complete,tests_total,tests_passed,tests_failed,tests_skipped,tests_errors,tests_partial,created_at,updated_at,merged_at,closed_at,last_sync_at,deleted_at",
                         "id",
-                        "author_id=NULL,title='Erased work',description=NULL,web_url=NULL,source_branch=NULL,head_pipeline=NULL,authored_text_erased=TRUE",
+                        "author_id=NULL,title='Erased work',description=NULL,web_url=NULL,source_branch=NULL,authored_text_erased=TRUE",
                         true));
     }
 
@@ -338,8 +344,7 @@ class GitLabPersonData implements IntegrationTables, ToolPersonRows {
                                         "title",
                                         "description",
                                         "web_url",
-                                        "source_branch",
-                                        "head_pipeline"),
+                                        "source_branch"),
                                 IntegrationTable.internal(
                                         "additions",
                                         "approved",
@@ -364,6 +369,14 @@ class GitLabPersonData implements IntegrationTables, ToolPersonRows {
                                         "head_pipeline_observed_at",
                                         "head_pipeline_sha",
                                         "head_pipeline_status",
+                                        "head_pipeline_path",
+                                        "head_pipeline_complete",
+                                        "tests_total",
+                                        "tests_passed",
+                                        "tests_failed",
+                                        "tests_skipped",
+                                        "tests_errors",
+                                        "tests_partial",
                                         "head_sha",
                                         "id",
                                         "iid",
@@ -383,6 +396,30 @@ class GitLabPersonData implements IntegrationTables, ToolPersonRows {
                                         "updated_at",
                                         "user_notes_count"))
                         .ownedBy(List.of("id"), List.of("project_id")),
+                // The jobs and the test suites belong to the author of the merge request.
+                IntegrationTable.child(
+                                "gitlab.pipeline_job",
+                                nativeRole(byName, "gitlab.pipeline_job", "name", "stage"),
+                                IntegrationTable.internal(
+                                        "merge_request_id",
+                                        "position",
+                                        "native_id",
+                                        "status",
+                                        "started_at",
+                                        "finished_at"))
+                        .ownedBy(List.of("merge_request_id", "position"), List.of("merge_request_id")),
+                IntegrationTable.child(
+                                "gitlab.pipeline_test_suite",
+                                nativeRole(byName, "gitlab.pipeline_test_suite", "name"),
+                                IntegrationTable.internal(
+                                        "merge_request_id",
+                                        "position",
+                                        "total",
+                                        "passed",
+                                        "failed",
+                                        "skipped",
+                                        "errors"))
+                        .ownedBy(List.of("merge_request_id", "position"), List.of("merge_request_id")),
                 IntegrationTable.child(
                                 "gitlab.note",
                                 nativeRole(byName, "gitlab.note", "author_id", "body"),
@@ -533,6 +570,19 @@ class GitLabPersonData implements IntegrationTables, ToolPersonRows {
                     UNION ALL SELECT 1 FROM gitlab.merge_request m WHERE m.author_id = u.id
                 )
                 """, (rs, row) -> rs.getLong(1), new SqlArrayValue("bigint", userIds.toArray())));
+    }
+
+    /** The rows of a list that belong to the author of their merge request. */
+    private PersonDataCatalog.Store ofAuthor(String table, String columns) {
+        return new StillMatchingJdbcPersonDataStore(
+                jdbc,
+                mapper,
+                table,
+                table,
+                "t.merge_request_id IN (SELECT m.id FROM gitlab.merge_request m WHERE m.author_id = ANY(:users))",
+                columns,
+                "merge_request_id,position",
+                "");
     }
 
     private PersonDataCatalog.Store store(

@@ -851,8 +851,34 @@ CREATE FUNCTION gitlab.merge_request_keeps_authored_text_erased() RETURNS trigge
     AS $$
 BEGIN  -- runs after the rule that all work shares: the name decides the order
     IF NEW.authored_text_erased THEN
-        NEW.head_pipeline := NULL;
+        NEW.head_pipeline_path := NULL;
+        NEW.head_pipeline_complete := NULL;
+        NEW.tests_total := NULL;
+        NEW.tests_passed := NULL;
+        NEW.tests_failed := NULL;
+        NEW.tests_skipped := NULL;
+        NEW.tests_errors := NULL;
+        NEW.tests_partial := NULL;
         NEW.source_branch := NULL;
+    END IF;
+    RETURN NEW;
+END $$;
+
+CREATE FUNCTION gitlab.merge_request_drops_pipeline_parts() RETURNS trigger
+    LANGUAGE plpgsql SET search_path TO 'pg_catalog', 'pg_temp' AS $$
+BEGIN
+    DELETE FROM gitlab.pipeline_job WHERE merge_request_id = NEW.id;
+    DELETE FROM gitlab.pipeline_test_suite WHERE merge_request_id = NEW.id;
+    RETURN NULL;
+END $$;
+
+CREATE FUNCTION gitlab.pipeline_part_needs_pipeline() RETURNS trigger
+    LANGUAGE plpgsql SET search_path TO 'pg_catalog', 'pg_temp' AS $$
+BEGIN
+    PERFORM FROM gitlab.merge_request WHERE id = NEW.merge_request_id AND head_pipeline_path IS NOT NULL FOR SHARE;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'merge request % has no stored pipeline', NEW.merge_request_id
+            USING ERRCODE = 'check_violation', CONSTRAINT = 'ck_' || TG_TABLE_NAME || '_pipeline';
     END IF;
     RETURN NEW;
 END $$;
@@ -5321,7 +5347,14 @@ CREATE TABLE gitlab.merge_request (
     user_notes_count integer,
     head_pipeline_sha character varying(64),
     head_pipeline_status character varying(32),
-    head_pipeline jsonb,
+    head_pipeline_path character varying(512),
+    head_pipeline_complete boolean,
+    tests_total integer,
+    tests_passed integer,
+    tests_failed integer,
+    tests_skipped integer,
+    tests_errors integer,
+    tests_partial boolean,
     head_pipeline_observed_at timestamp with time zone,
     reviewers_observed_at timestamp with time zone,
     discussions_observed_at timestamp with time zone,
@@ -5340,9 +5373,42 @@ CREATE TABLE gitlab.merge_request (
     last_sync_at timestamp with time zone,
     deleted_at timestamp with time zone,
     CONSTRAINT ck_merge_request_discussions_unstored_notes CHECK (((discussions_unstored_notes)::text = ANY ((ARRAY['NONE'::character varying, 'INTERNAL'::character varying, 'REFUSED'::character varying])::text[]))),
-    CONSTRAINT ck_merge_request_head_pipeline CHECK ((jsonb_typeof(head_pipeline) = 'object'::text)),
+    CONSTRAINT ck_merge_request_head_pipeline CHECK ((head_pipeline_path IS NULL) = (head_pipeline_complete IS NULL) AND (head_pipeline_path IS NULL OR num_nonnulls(head_pipeline_sha, head_pipeline_status) = 2)),
+    CONSTRAINT ck_merge_request_tests CHECK (num_nonnulls(tests_total, tests_passed, tests_failed, tests_skipped, tests_errors, tests_partial) = ANY (ARRAY[0, 6]) AND (tests_total IS NULL OR head_pipeline_path IS NOT NULL)),
     CONSTRAINT ck_merge_request_state CHECK (((state)::text = ANY ((ARRAY['opened'::character varying, 'closed'::character varying, 'locked'::character varying, 'merged'::character varying])::text[])))
 );
+
+-- merge_request.head_pipeline_path: The pipeline of head_pipeline_sha whose jobs are in gitlab.pipeline_job. Null when Hephaestus could not read the jobs.
+-- merge_request.head_pipeline_complete: Whether the read listed every job of the pipeline.
+-- merge_request.tests_total: The counts of the test report of the pipeline. Null when Hephaestus has no report.
+
+CREATE TABLE gitlab.pipeline_job (
+    merge_request_id bigint NOT NULL,
+    "position" integer NOT NULL,
+    native_id bigint NOT NULL,
+    name text NOT NULL,
+    stage text,
+    status character varying(255) NOT NULL,
+    started_at timestamp with time zone,
+    finished_at timestamp with time zone,
+    CONSTRAINT ck_pipeline_job_position CHECK ("position" >= 0)
+);
+
+-- pipeline_job: The jobs of the pipeline in gitlab.merge_request.head_pipeline_path, in the order of GitLab.
+
+CREATE TABLE gitlab.pipeline_test_suite (
+    merge_request_id bigint NOT NULL,
+    "position" integer NOT NULL,
+    name text NOT NULL,
+    total integer NOT NULL,
+    passed integer NOT NULL,
+    failed integer NOT NULL,
+    skipped integer NOT NULL,
+    errors integer NOT NULL,
+    CONSTRAINT ck_pipeline_test_suite_position CHECK ("position" >= 0)
+);
+
+-- pipeline_test_suite: The suites of the test report whose counts are in gitlab.merge_request.tests_total and its next columns.
 
 CREATE TABLE gitlab.note (
     id bigint DEFAULT nextval('public.tool_row_id_seq'::regclass) NOT NULL,
@@ -8905,6 +8971,16 @@ ALTER TABLE ONLY gitlab.merge_request_commit
 ALTER TABLE ONLY gitlab.merge_request_label
     ADD CONSTRAINT merge_request_label_pkey PRIMARY KEY (merge_request_id, label_id);
 
+ALTER TABLE ONLY gitlab.pipeline_job
+    ADD CONSTRAINT pipeline_job_pkey PRIMARY KEY (merge_request_id, "position");
+
+-- Hibernate writes a changed list one position at a time, so a job can have two positions until the commit.
+ALTER TABLE ONLY gitlab.pipeline_job
+    ADD CONSTRAINT uq_pipeline_job_native UNIQUE (merge_request_id, native_id) DEFERRABLE INITIALLY DEFERRED;
+
+ALTER TABLE ONLY gitlab.pipeline_test_suite
+    ADD CONSTRAINT pipeline_test_suite_pkey PRIMARY KEY (merge_request_id, "position");
+
 ALTER TABLE ONLY gitlab.merge_request
     ADD CONSTRAINT merge_request_pkey PRIMARY KEY (id);
 
@@ -10819,6 +10895,22 @@ CREATE TRIGGER trg_merge_request_keeps_pipeline_erased BEFORE INSERT OR UPDATE O
 
 ALTER TABLE gitlab.merge_request ENABLE ALWAYS TRIGGER trg_merge_request_keeps_pipeline_erased;
 
+CREATE TRIGGER trg_merge_request_drops_pipeline_parts AFTER UPDATE ON gitlab.merge_request
+    FOR EACH ROW WHEN (old.head_pipeline_path IS NOT NULL AND new.head_pipeline_path IS NULL)
+    EXECUTE FUNCTION gitlab.merge_request_drops_pipeline_parts();
+ALTER TABLE gitlab.merge_request ENABLE ALWAYS TRIGGER trg_merge_request_drops_pipeline_parts;
+REVOKE ALL ON FUNCTION gitlab.merge_request_drops_pipeline_parts() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION gitlab.merge_request_drops_pipeline_parts() TO hephaestus_app;
+
+CREATE TRIGGER trg_pipeline_job_needs_pipeline BEFORE INSERT ON gitlab.pipeline_job
+    FOR EACH ROW EXECUTE FUNCTION gitlab.pipeline_part_needs_pipeline();
+ALTER TABLE gitlab.pipeline_job ENABLE ALWAYS TRIGGER trg_pipeline_job_needs_pipeline;
+CREATE TRIGGER trg_pipeline_test_suite_needs_pipeline BEFORE INSERT ON gitlab.pipeline_test_suite
+    FOR EACH ROW EXECUTE FUNCTION gitlab.pipeline_part_needs_pipeline();
+ALTER TABLE gitlab.pipeline_test_suite ENABLE ALWAYS TRIGGER trg_pipeline_test_suite_needs_pipeline;
+REVOKE ALL ON FUNCTION gitlab.pipeline_part_needs_pipeline() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION gitlab.pipeline_part_needs_pipeline() TO hephaestus_app;
+
 CREATE TRIGGER trg_merge_request_merge_user_skips_erased_user BEFORE INSERT OR UPDATE OF merge_user_id ON gitlab.merge_request FOR EACH ROW EXECUTE FUNCTION gitlab.merge_user_skips_erased_user();
 
 ALTER TABLE gitlab.merge_request ENABLE ALWAYS TRIGGER trg_merge_request_merge_user_skips_erased_user;
@@ -11395,6 +11487,12 @@ ALTER TABLE ONLY gitlab.merge_request_label
 
 ALTER TABLE ONLY gitlab.merge_request_label
     ADD CONSTRAINT fk_merge_request_label_merge_request FOREIGN KEY (merge_request_id) REFERENCES gitlab.merge_request(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY gitlab.pipeline_job
+    ADD CONSTRAINT fk_pipeline_job_merge_request FOREIGN KEY (merge_request_id) REFERENCES gitlab.merge_request(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY gitlab.pipeline_test_suite
+    ADD CONSTRAINT fk_pipeline_test_suite_merge_request FOREIGN KEY (merge_request_id) REFERENCES gitlab.merge_request(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY gitlab.merge_request
     ADD CONSTRAINT fk_merge_request_merge_user FOREIGN KEY (merge_user_id) REFERENCES public.provider_user(id);
@@ -13034,6 +13132,10 @@ GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE gitlab.label TO hephaestus_app;
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE gitlab.merge_request_commit TO hephaestus_app;
 
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE gitlab.merge_request_label TO hephaestus_app;
+
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE gitlab.pipeline_job TO hephaestus_app;
+
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE gitlab.pipeline_test_suite TO hephaestus_app;
 
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE gitlab.milestone TO hephaestus_app;
 

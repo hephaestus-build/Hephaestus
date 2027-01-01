@@ -1395,7 +1395,45 @@ final class PersonErasureAllStoresFixture {
                 "description",
                 CANARY,
                 "web_url",
-                CANARY);
+                CANARY,
+                "head_pipeline_sha",
+                "a".repeat(40),
+                "head_pipeline_status",
+                "failed",
+                "head_pipeline_path",
+                "/maps/-/pipelines/31",
+                "head_pipeline_complete",
+                true);
+        row(
+                "gitlab.pipeline_job",
+                "merge_request_id",
+                base + 4,
+                "position",
+                0,
+                "native_id",
+                base + 9,
+                "name",
+                CANARY,
+                "status",
+                "FAILED");
+        row(
+                "gitlab.pipeline_test_suite",
+                "merge_request_id",
+                base + 4,
+                "position",
+                0,
+                "name",
+                CANARY,
+                "total",
+                1,
+                "passed",
+                0,
+                "failed",
+                1,
+                "skipped",
+                0,
+                "errors",
+                0);
         row("gitlab.issue_assignee", "issue_id", base + 10, "user_id", user);
         row("gitlab.merge_request_assignee", "merge_request_id", base + 4, "user_id", user);
         row("gitlab.reviewer", "merge_request_id", base + 4, "user_id", user, "requested_by_id", user);
