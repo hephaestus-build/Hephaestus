@@ -1477,7 +1477,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         eraseAndComplete(previewErasure());
 
         long connection = installation("other-installation", "taken-over", AccountType.USER);
-        jdbc.update(
+        fixtureRows.update(
                 "UPDATE connection SET root_native_id = 4951, root_type = 'USER',root_path = 'taken-over' WHERE id = ?",
                 connection);
         workspaceLifecycle.purgeWorkspace(String.valueOf(namespace(connection).get("slug")));

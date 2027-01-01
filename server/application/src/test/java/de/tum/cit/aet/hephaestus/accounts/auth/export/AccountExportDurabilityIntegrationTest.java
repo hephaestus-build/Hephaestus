@@ -193,7 +193,7 @@ class AccountExportDurabilityIntegrationTest extends BaseIntegrationTest {
                 owed.get("serialized_event"),
                 Timestamp.from(Instant.now().minus(Duration.ofMinutes(10))));
 
-        new NotificationRedeliveryJob(failedPublications).resubmitFailed();
+        fixtureSql.first().bind().run(() -> new NotificationRedeliveryJob(failedPublications).resubmitFailed());
 
         assertThat(status(exportId[0])).isEqualTo("READY");
         assertThat(fixtureRows.queryForList(

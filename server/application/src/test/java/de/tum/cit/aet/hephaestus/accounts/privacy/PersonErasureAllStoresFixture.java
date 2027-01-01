@@ -43,6 +43,7 @@ final class PersonErasureAllStoresFixture {
             "comment_placement",
             "account_export",
             "github.repository_access",
+            "slack.direct_message_grant",
             "figma.file",
             "figma.member_grant",
             "figma.file_access",

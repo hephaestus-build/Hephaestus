@@ -144,7 +144,7 @@ class PersonRemovalsIntegrationTest extends BaseIntegrationTest {
                 INSERT INTO person_data_request(id, state, created_at, expires_at, version, counts_json, completed_json,
                     selections_json)
                 VALUES (?, 'ERASING', now(), now() + interval '1 day', 0, '{}', '{}',
-                    jsonb_build_object('result', jsonb_build_object('rows', jsonb_build_array(
+                    jsonb_build_object('review_check', jsonb_build_object('rows', jsonb_build_array(
                         jsonb_build_object('columns', jsonb_build_object('id', CAST(? AS text))))))::text)
                 """, request, result);
     }
