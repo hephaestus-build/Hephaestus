@@ -112,7 +112,7 @@ It does not state a time that the server did not measure.
 | Notice in the page                           | The person must know or decide something, but not now                      | `Alert` as a region named by its title, first in the main content, one at a time                                    |
 | Setup list from real facts                   | An admin setting blocks value for members                                  | One row for each fact, with its status and a link to the page that changes it: `WorkspaceSetupSummary` |
 | Example questions                            | The person sees an empty conversation                                      | The conversation greeting. A question fills the composer.                                                           |
-| Example of feedback | A person has no feedback yet and wants to see how feedback leads to its evidence | The public example page (`/example`), opened from the start page and the user guide. Its guidance stands beside the real components |
+| Example of feedback | A person has no feedback yet and wants to see how feedback leads to its evidence | The public example page (`/example`), opened from the start page. Its guidance stands beside the real components |
 
 A legend starts closed when the page shows the meaning that the reader needs.
 After the reader opens or closes it, it stays in that state until the reader changes it ([NN/g accordions](https://www.nngroup.com/articles/accordions-complex-content/)).
@@ -140,7 +140,8 @@ It is a made-up pull request: its feedback card, the review that cites the lines
 It replaces the guided tour, which walked through the page with a spotlight over an inert page.
 
 - **It has its own public page.** The page is `/example`, and each step has its own address. Thus, the browser's Back button steps back through it and then out of it.
-  The start page and the user guide lead to it. It never takes the place of a member's own page.
+  Only the start page links to it. A signed-in member with a workspace does not see the start page. Thus, the app gives that member no link to the example.
+  The user guide shows the same example on a page of its own. The example never takes the place of a member's own page.
   The earlier address `/w/<workspace>/example` leads to it.
 - **Its guidance stands beside the real controls.** Each step has a short line in the page and then the real component: `PracticeFeedbackCard`, then `ReviewCheckRow` with its citations.
   Thus, the example changes when the product changes, and no overlay governs another overlay.
@@ -158,7 +159,8 @@ It replaces the guided tour, which walked through the page with a spotlight over
   The test fails on any request to the server.
 - **It has no loading or error state.** It reads nothing, so nothing can load or fail.
   Its stories show each step, the keyboard path at 320 pixels, and dark mode.
-- **It leads to the start page.** **Leave the example** opens the start page, and Back returns to the page that the person came from.
+- **It leads to the start address.** **Leave the example** opens `/`: the start page for a visitor, and the first workspace for a signed-in member.
+  Back returns to the page that the person came from.
 
 ## Motion and accessibility
 
@@ -188,7 +190,8 @@ Before you add guidance, an empty state, or a first-run step, check these points
 
 | Rule | Test |
 |---|---|
-| A member whose work the workspace cannot match gets one button to the accounts of the workspace | `-practice-profile-route.test.tsx`, "leads a member whose work it cannot match to the accounts of the workspace, and back to this page" |
+| A member whose work the workspace cannot match gets one button to **Connected accounts** in the settings | `-practice-profile-route.test.tsx`, "leads a member whose work it cannot match to Connected accounts in their settings" |
+| A hidden member is not told to connect an account | `-practice-profile-route.test.tsx`, "tells a hidden member that an admin hid them, and offers no account to connect" |
 | The example reads nothing from the server, writes nothing to it, and sends nothing | `-public-example-route.test.tsx`, "lets a signed-out visitor follow the made-up example without an API request" |
 | The earlier address of the example leads to the public example | `w/$workspaceSlug/-route.test.ts`, "leads the earlier address of the example to the public example, on the same step" |
 | Each state has a story | `ProfileFirstRun.stories.tsx`, `FeedbackExamplePage.stories.tsx` |
