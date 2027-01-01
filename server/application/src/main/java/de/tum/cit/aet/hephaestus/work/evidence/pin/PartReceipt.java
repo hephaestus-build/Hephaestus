@@ -57,7 +57,7 @@ final class PartReceipt {
                         .put("text", text)
                         .put("plain", HiddenCharacters.mark(text))
                         .put("from", 1)
-                        .put("to", new Passage(1, text).to());
+                        .put("to", 1 + (int) text.chars().filter(c -> c == '\n').count());
             }
         }
         int count = candidates ? result.required("items").size() : pages.size();

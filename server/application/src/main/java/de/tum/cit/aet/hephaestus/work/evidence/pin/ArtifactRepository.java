@@ -137,6 +137,26 @@ interface ArtifactRepository extends Repository<Artifact, Artifact.Key> {
             """)
     int retain(@Param("workspaceId") long workspaceId, @Param("id") UUID id);
 
+    /** Serialize the decision about a first read, never object I/O. */
+    @NativeQuery("""
+            SELECT true FROM pg_advisory_xact_lock(
+              hashtextextended('part-read:' || CAST(:workspaceId AS text) || ':' || :authority, 0))
+            """)
+    boolean lockReader(@Param("workspaceId") long workspaceId, @Param("authority") String authority);
+
+    @NativeQuery("""
+            SELECT CAST(jsonb_build_object('object',artifact_id,'address',address->'address') AS text)
+            FROM artifact_reference
+            WHERE workspace_id=:workspaceId AND authority=:authority
+              AND CASE WHEN jsonb_typeof(address->'address')='object' THEN
+                     (address->'address') - 'version' = CAST(:address AS jsonb) - 'version' ELSE false END
+            LIMIT 2
+            """)
+    List<String> previous(
+            @Param("workspaceId") long workspaceId,
+            @Param("authority") String authority,
+            @Param("address") String address);
+
     @Modifying
     @NativeQuery("""
             INSERT INTO artifact_reference(workspace_id,artifact_id,owner_kind,owner_id,authority,read_at,address,connection_id,item_id)

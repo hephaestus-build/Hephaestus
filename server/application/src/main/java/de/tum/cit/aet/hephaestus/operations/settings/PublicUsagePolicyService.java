@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIssuanceHolds;
 import de.tum.cit.aet.hephaestus.accounts.auth.web.CurrentAccount;
 import de.tum.cit.aet.hephaestus.operations.settings.spi.PublicUsagePolicy;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJob;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.workspaces.instance.PublicUsageLink;
 import java.util.Optional;
@@ -60,6 +61,7 @@ class PublicUsagePolicyService implements PublicUsagePolicy, PublicUsageLink {
     }
 
     /** Reads the switch for {@link #lastKnownAllowed()}; each replica keeps its own copy in memory. */
+    @OrganizationJob
     @Scheduled(fixedDelayString = "PT30S")
     void refreshLastKnownAllowed() {
         try {

@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.accounts.auth.jwt;
 
 import de.tum.cit.aet.hephaestus.accounts.metrics.AccountsMetrics;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJob;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.platform.time.ControlledClock;
 import io.micrometer.core.instrument.Counter;
@@ -44,6 +45,7 @@ public class IssuedJwtCleanupJob {
     }
 
     /** Runs daily at 03:30 server time. */
+    @OrganizationJob(OrganizationJob.Scope.INCLUDING_SUSPENDED)
     @Scheduled(cron = "0 30 3 * * *")
     @SchedulerLock(name = "issued-jwt-cleanup", lockAtMostFor = "PT10M", lockAtLeastFor = "PT1M")
     @Transactional

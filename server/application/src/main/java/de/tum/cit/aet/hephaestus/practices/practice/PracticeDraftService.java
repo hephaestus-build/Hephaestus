@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersion;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionRepository;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
+import de.tum.cit.aet.hephaestus.practices.version.WorkflowDrafts;
 import de.tum.cit.aet.hephaestus.practices.version.dto.PracticeFileProblemDTO;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
@@ -55,6 +56,7 @@ public class PracticeDraftService {
     private final PracticeService practices;
     private final PracticeVersionService versions;
     private final PracticeDraftRequests requests;
+    private final WorkflowDrafts workflows;
     private final PracticeChanges changes;
     private final Optional<RuntimeClient> runtime;
     private final AuditLog audit;
@@ -114,8 +116,14 @@ public class PracticeDraftService {
             if (source.length() > 262_144)
                 throw new InvalidInputException("Keep workflow.ts within 262,144 characters.");
             long account = PersonAct.fromPrincipal().requireSelf();
+            var kinds = read.drafts().stream()
+                    .map(draft -> draft.document().kind().value())
+                    .collect(Collectors.toSet());
             compiled = new PracticeChanges.Compiled(
-                    account, base, runtime.orElseThrow().compile(ctx.id(), account, folder.key(), source));
+                    account,
+                    base,
+                    runtime.orElseThrow()
+                            .compile(ctx.id(), account, folder.key(), source, workflows.declarations(kinds, source)));
         } else if (base != null) throw new InvalidInputException("Send workflowBase with the files of a workflow.");
         var saved = changes.save(ctx, read.drafts(), compiled);
         return IntStream.range(0, saved.size())

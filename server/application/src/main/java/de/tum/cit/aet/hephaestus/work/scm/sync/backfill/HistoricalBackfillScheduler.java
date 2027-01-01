@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.sync.backfill;
 
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJob;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.work.integrations.github.sync.backfill.GitHubHistoricalBackfillService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.sync.backfill.GitLabHistoricalBackfillService;
@@ -72,6 +73,7 @@ public class HistoricalBackfillScheduler {
      * <p>When all repositories have completed backfill, cycles run silently at TRACE level
      * to avoid log noise while remaining ready for new repositories.
      */
+    @OrganizationJob
     @Scheduled(fixedRateString = "${hephaestus.sync.backfill.interval-seconds:60}", timeUnit = TimeUnit.SECONDS)
     @SchedulerLock(name = "historical-backfill", lockAtMostFor = "PT1H", lockAtLeastFor = "PT30S")
     public void runBackfillCycle() {

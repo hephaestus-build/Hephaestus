@@ -6,6 +6,8 @@ import de.tum.cit.aet.hephaestus.platform.errors.MaintenanceInProgressException;
 import de.tum.cit.aet.hephaestus.platform.evaluation.EvaluationObservations;
 import de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJob;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspaceFacts;
 import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
@@ -155,6 +157,7 @@ public class ActionExecutor implements SmartLifecycle {
     }
 
     /** Ends what can no longer run, then starts due actions in the free slots. The next run starts a second later. */
+    @OrganizationJob
     @Scheduled(fixedDelayString = "PT1S", initialDelayString = "PT10S")
     public void runDue() {
         startDue();
@@ -206,7 +209,7 @@ public class ActionExecutor implements SmartLifecycle {
     private CompletableFuture<ActionResult> launch(ActionStore.Claim claim) {
         CompletableFuture<ActionResult> attempt;
         try {
-            attempt = CompletableFuture.supplyAsync(() -> run(claim), attempts)
+            attempt = CompletableFuture.supplyAsync(OrganizationJobs.captureSupplier(() -> run(claim)), attempts)
                     .orTimeout(lease.toMillis(), TimeUnit.MILLISECONDS);
         } catch (RejectedExecutionException stopping) {
             // The replica stops: the lease runs out, and another replica takes the action again.

@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.Observation;
 import de.tum.cit.aet.hephaestus.connections.integrations.Observation.Observed;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJob;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.reviews.review.AgreedMoment;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
@@ -92,6 +93,7 @@ public class SessionMoments {
                 .ifPresent(this::wake);
     }
 
+    @OrganizationJob
     @Scheduled(fixedDelay = 10000)
     @SchedulerLock(name = "session-moments", lockAtMostFor = "PT2M")
     @WorkspaceAgnostic("Only overdue workspaces are discovered globally. Each agreement belongs to one workspace")

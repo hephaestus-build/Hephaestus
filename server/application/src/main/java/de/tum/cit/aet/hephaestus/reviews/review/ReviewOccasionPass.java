@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJob;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventRecorded;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventTiming;
@@ -39,6 +40,7 @@ public class ReviewOccasionPass {
 
     private record Seen(Instant occurredAt, UUID id) {}
 
+    @OrganizationJob
     @Scheduled(fixedDelay = 10, timeUnit = TimeUnit.SECONDS)
     @WorkspaceAgnostic("Each occasion carries the workspace that the worker binds before claiming it.")
     public void tick() {

@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.workspaces.context;
 
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import java.util.Map;
 import java.util.concurrent.Callable;
 import org.jspecify.annotations.Nullable;
@@ -83,7 +84,7 @@ public final class WorkspaceContextExecutor {
         WorkspaceContext capturedContext = WorkspaceContextHolder.getContext();
         Map<String, String> capturedMdc = MDC.getCopyOfContextMap();
 
-        return () -> {
+        return OrganizationJobs.capture(() -> {
             WorkspaceContext previousContext = WorkspaceContextHolder.getContext();
             Map<String, String> previousMdc = MDC.getCopyOfContextMap();
 
@@ -110,7 +111,7 @@ public final class WorkspaceContextExecutor {
                     MDC.clear();
                 }
             }
-        };
+        });
     }
 
     /**
@@ -132,7 +133,7 @@ public final class WorkspaceContextExecutor {
         WorkspaceContext capturedContext = WorkspaceContextHolder.getContext();
         Map<String, String> capturedMdc = MDC.getCopyOfContextMap();
 
-        return () -> {
+        return OrganizationJobs.captureCall(() -> {
             WorkspaceContext previousContext = WorkspaceContextHolder.getContext();
             Map<String, String> previousMdc = MDC.getCopyOfContextMap();
 
@@ -159,6 +160,6 @@ public final class WorkspaceContextExecutor {
                     MDC.clear();
                 }
             }
-        };
+        });
     }
 }

@@ -214,23 +214,14 @@ class ItemEvidence implements WorkReads {
 
     @Override
     public Optional<Reference> previous(Read read, Address address) {
-        var matches = recorded(read).stream()
-                .filter(ref -> {
-                    var prior = ref.address();
-                    return prior.kind().equals(address.kind())
-                            && prior.item().equals(address.item())
-                            && prior.part().equals(address.part())
-                            && prior.member().equals(address.member());
-                })
-                .limit(2)
-                .toList();
-        if (matches.isEmpty()) return Optional.empty();
-        var prior = matches.getFirst();
-        if (matches.size() != 1
-                || !read.reader().covers(prior.address())
-                || (address.version().isPresent()
-                        && !address.version().equals(prior.address().version()))) throw new SecurityException();
-        return Optional.of(prior);
+        var prior = index.previous(read.reader().workspaceId(), authority(read), JSON.valueToTree(address))
+                .map(node -> JSON.treeToValue(node, Reference.class));
+        if (prior.isEmpty()) return Optional.empty();
+        var original = prior.get().address();
+        if (!read.reader().covers(original)
+                || (address.version().isPresent() && !address.version().equals(original.version())))
+            throw new SecurityException();
+        return prior;
     }
 
     @Override

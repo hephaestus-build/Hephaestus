@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.ai.usage.fx;
 
 import de.tum.cit.aet.hephaestus.ai.usage.fx.EcbFxRateClient.EcbDailyRate;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.tenancy.InstallationJob;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.time.Clock;
 import java.time.Instant;
@@ -43,6 +44,7 @@ public class FxRateFetchScheduler {
     }
 
     /** The ECB publishes at around 16:00 CET on TARGET working days; the extra half hour is headroom. */
+    @InstallationJob("Exchange rates are common to all ledgers.")
     @Scheduled(cron = "0 30 16 * * MON-FRI", zone = "Europe/Berlin")
     @SchedulerLock(name = "fx-rate-fetch", lockAtMostFor = "PT5M", lockAtLeastFor = "PT30S")
     public void fetchDaily() {
@@ -53,6 +55,7 @@ public class FxRateFetchScheduler {
      * Catches everything: an exception thrown from an {@link ApplicationReadyEvent} listener aborts
      * {@code SpringApplication.run}, and a display-only rate must never crash-loop the server.
      */
+    @InstallationJob("Exchange rates are common to all ledgers.")
     @EventListener(ApplicationReadyEvent.class)
     public void fetchOnStartupIfMissing() {
         try {

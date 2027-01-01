@@ -41,7 +41,6 @@ import de.tum.cit.aet.hephaestus.connections.integrations.notebook.NotebookProvi
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.work.evidence.PinnedSources;
-import de.tum.cit.aet.hephaestus.work.evidence.Retention;
 import de.tum.cit.aet.hephaestus.work.evidence.WorkReads.Opened;
 import de.tum.cit.aet.hephaestus.work.evidence.WorkReads.Owner;
 import de.tum.cit.aet.hephaestus.work.evidence.WorkReads.Read;
@@ -157,6 +156,15 @@ class ItemEvidenceTest {
                 })
                 .when(index)
                 .recordRead(eq(1L), any(), anyString(), any(), anyString(), any(), any());
+        when(index.previous(eq(1L), anyString(), any())).thenAnswer(call -> {
+            var requested = call.<JsonNode>getArgument(2);
+            return Optional.ofNullable(receipts.get(call.<String>getArgument(1)))
+                    .filter(row -> {
+                        var saved = row.required("address");
+                        return List.of("item", "kind", "part", "member").stream()
+                                .allMatch(field -> saved.path(field).equals(requested.path(field)));
+                    });
+        });
         when(index.reads(eq(1L), anyString()))
                 .thenAnswer(call -> Optional.ofNullable(receipts.get(call.<String>getArgument(1))).stream()
                         .toList());
@@ -327,7 +335,7 @@ class ItemEvidenceTest {
         var reader = read(3, "personal");
         var original = (Opened) evidence.open(reader, ADDRESS);
         var clock = Clock.fixed(Instant.EPOCH, ZoneOffset.UTC);
-        var service = new EvidenceService(null, index, objects, fence, clock, new Retention(24, 90), mock());
+        var service = new EvidenceService(null, index, objects, fence, clock, mock());
         var scan = new EvidenceText(index, service, clock);
         var author = new TextErasure.Request(
                 UUID.randomUUID(), 1, new PersonScope(null, List.of(new PersonIdentity(1, "author", null)), List.of()));
@@ -662,6 +670,14 @@ class ItemEvidenceTest {
         var input = EvidenceService.JSON.createObjectNode().put("item", token).put("part", "body");
         var opened = tools.personal(1, 3, personal.cause(), "open", input);
         assertThat(opened.required("state").asString()).isEqualTo("opened");
+        assertThat(tools.personal(
+                                1, 3, personal.cause(), "open", input.deepCopy().put("version", "v2"))
+                        .required("reason")
+                        .asString())
+                .isEqualTo("refused");
+        when(bindings.personal(1, 4)).thenThrow(new SecurityException());
+        assertThat(tools.personal(1, 4, personal.cause(), "open", input).has("content"))
+                .isFalse();
         var ask = input.deepCopy().put("item", "3");
         assertThat(tools.shared(1, 3, shared.cause(), "open", ask).required("evidence"))
                 .isEqualTo(opened.required("evidence"));

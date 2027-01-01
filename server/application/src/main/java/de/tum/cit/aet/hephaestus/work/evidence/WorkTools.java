@@ -74,9 +74,26 @@ public class WorkTools {
         var root = selected.get();
         boolean saved = access.savedCase() != null || access.ownerKind().equals("case");
         try {
+            long connection = Objects.requireNonNull(root.connectionId());
+            if (!saved && access.accountId() == 0) {
+                var bound =
+                        readers.review(access.workspaceId(), connection, root.kind(), Long.toString(item), revision);
+                var reader = bound.reader();
+                if (!reader.covers(bound.address())) throw new SecurityException();
+                var answer = atRoot(
+                        new Read(reader, cause, WorkReads.Owner.TRACE),
+                        root.kind(),
+                        Long.toString(item),
+                        revision,
+                        operation,
+                        input);
+                if (!reader.covers(bound.address())
+                        || !selected(access.workspaceId(), item).equals(selected)) throw new SecurityException();
+                return answer;
+            }
             var reader = work.bind(
                     access.workspaceId(),
-                    Objects.requireNonNull(root.connectionId()),
+                    connection,
                     access.accountId(),
                     saved ? ItemReaders.Purpose.CASE : ItemReaders.Purpose.REVIEW);
             return atRoot(
@@ -197,9 +214,7 @@ public class WorkTools {
             }
             var bound = new Read(source, read.cause(), read.owner());
             var requested = new Address(kind, id, part, member, version);
-            var prior = version.isEmpty() || declaration.independentVersions().contains(part)
-                    ? work.previous(bound, requested)
-                    : Optional.<WorkReads.Reference>empty();
+            var prior = work.previous(bound, requested);
             var address = prior.map(WorkReads.Reference::address).orElse(requested);
             if (!source.covers(address)) return gap(Gap.REFUSED);
             return switch (operation) {

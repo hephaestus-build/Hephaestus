@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.actions.notification.reports.ProductFeedbackUpd
 import de.tum.cit.aet.hephaestus.actions.spi.ProductFeedbackIssueUpdates;
 import de.tum.cit.aet.hephaestus.actions.spi.ProductFeedbackIssues;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJob;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.time.Clock;
 import java.time.Duration;
@@ -86,6 +87,7 @@ class FollowService {
         this.clock = clock;
     }
 
+    @OrganizationJob
     @Scheduled(fixedDelayString = "PT1M", initialDelayString = "PT90S")
     @SchedulerLock(name = "product-feedback-follow", lockAtMostFor = "PT10M", lockAtLeastFor = "PT30S")
     void followDue() {
