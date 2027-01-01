@@ -51,6 +51,7 @@ public class SlackParts implements ItemParts<Scope> {
     private static final String KIND = ThreadEvents.THREAD.value();
     private static final String MESSAGES = "messages";
     private static final String FILES = "files";
+    private static final Pattern MENTION = Pattern.compile("<@[A-Z0-9]{1,32}(?:\\|[^<>\\r\\n]*)?>");
     private static final Pattern PERMALINK = Pattern.compile("/archives/([CG][A-Z0-9]{1,31})/p([0-9]{10})([0-9]{6})");
     private static final Pattern URL = Pattern.compile("https://[^<>|\\s]+");
     private final SlackAccess selections;
@@ -77,7 +78,7 @@ public class SlackParts implements ItemParts<Scope> {
         for (var message : thread.discussion().messages()) {
             var url = message.url();
             if (url != null) urls.add(URI.create(url));
-            places.put(message.ts(), message.text());
+            places.put(message.ts(), visibleText(message.text()));
         }
         itemText.stored(item, MESSAGES, thread.version(), urls, places);
     }
@@ -101,7 +102,7 @@ public class SlackParts implements ItemParts<Scope> {
                                 "Read a shared file by message timestamp and file ID."),
                         Map.of("links", "Follow Slack links between threads. Links to other work are on each message."),
                         Set.of(FILES),
-                        Set.of(),
+                        Set.of(MESSAGES, FILES),
                         Set.of(),
                         List.of("File contents")));
     }
@@ -224,22 +225,15 @@ public class SlackParts implements ItemParts<Scope> {
         if (!MESSAGES.equals(address.part())
                 || address.version().filter(v -> !v.equals(view.version())).isPresent()) return Gap.UNAVAILABLE;
         var parts = new ArrayList<Part>();
-        var writers = new LinkedHashSet<PersonIdentity>();
         for (var message : view.discussion().messages()) {
             if (address.member().filter(member -> !member.equals(message.ts())).isPresent()) continue;
-            writers.add(new PersonIdentity(
-                    view.row().server(), message.author(), view.row().team()));
-            String who = message.authorName() == null ? message.author() : message.authorName();
-            parts.add(new Part(
-                    message.ts(),
-                    ItemContent.Kind.TEXT,
-                    who + " (" + message.sentAt() + ")\n" + message.text(),
-                    links(message.text())));
+            String text = visibleText(message.text());
+            parts.add(new Part(message.ts(), ItemContent.Kind.TEXT, text, links(text), byline(view, message)));
         }
         if (parts.isEmpty()) return Gap.UNAVAILABLE;
         return new Content(
                 new ItemContent(address.item(), view.version(), parts),
-                writers,
+                Set.of(),
                 view.discussion().partial() && address.member().isEmpty()
                         ? Optional.of(Gap.INCOMPLETE)
                         : Optional.empty());
@@ -253,6 +247,21 @@ public class SlackParts implements ItemParts<Scope> {
         return checked(access, address.item())
                 .<ImageRead>map(v -> files.image(v, address))
                 .orElse(Gap.REFUSED);
+    }
+
+    static String visibleText(String text) {
+        return MENTION.matcher(text).replaceAll("@someone");
+    }
+
+    static ItemContent.Byline byline(View view, Message message) {
+        var writer = new PersonIdentity(
+                view.row().server(), message.author(), view.row().team());
+        String name = message.authorName();
+        return new ItemContent.Byline(
+                writer,
+                name == null || name.isBlank() || name.strip().equals(message.author()) ? null : visibleText(name),
+                message.sentAt(),
+                view.version());
     }
 
     static List<URI> links(String text) {

@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.item;
 
 import com.slack.api.model.File;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageGrant;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageRequests;
 import de.tum.cit.aet.hephaestus.connections.contract.ConnectionPurpose;
@@ -21,7 +20,6 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
-import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
@@ -35,7 +33,7 @@ class SlackFiles {
     private final SlackMessageService slack;
     private final SlackCalls calls;
 
-    private record Shared(ItemContent.Part part, PersonIdentity writer, File source) {
+    private record Shared(ItemContent.Part part, File source) {
         @Override
         public String toString() {
             return "Slack attachment";
@@ -74,7 +72,7 @@ class SlackFiles {
                 var file = details.files().get(source.getId());
                 if (file == null) continue;
                 String place = turn.ts() + "/" + source.getId();
-                String caption = file.name() == null ? file.type() : file.name();
+                String caption = file.name() == null ? file.type() : SlackParts.visibleText(file.name());
                 digest.add(place)
                         .add(file.type())
                         .add(Long.toString(file.bytes()))
@@ -84,9 +82,7 @@ class SlackFiles {
                 var kind = image ? ItemContent.Kind.IMAGE : ItemContent.Kind.FILE;
                 var links = image || turn.url() == null ? List.<URI>of() : List.of(URI.create(turn.url()));
                 shared.add(new Shared(
-                        new ItemContent.Part(place, kind, caption, links),
-                        new PersonIdentity(row.server(), turn.author(), row.team()),
-                        source));
+                        new ItemContent.Part(place, kind, caption, links, SlackParts.byline(view, turn)), source));
             }
         }
         var version = digest.hex();
@@ -103,9 +99,8 @@ class SlackFiles {
         var listing = listing(view, address).orElse(null);
         if (listing == null) return Gap.UNAVAILABLE;
         var parts = listing.shared().stream().map(Shared::part).toList();
-        var writers = listing.shared().stream().map(Shared::writer).collect(Collectors.toSet());
         return new ItemParts.Content(
-                new ItemContent(address.item(), listing.version(), parts), writers, Optional.empty());
+                new ItemContent(address.item(), listing.version(), parts), Set.of(), Optional.empty());
     }
 
     ItemParts.ImageRead image(View view, Address address) {

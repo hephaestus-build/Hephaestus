@@ -1,0 +1,148 @@
+package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.item;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import com.slack.api.model.File;
+import com.slack.api.model.Message;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageGrant;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageRequests;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeam;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageUse;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
+import de.tum.cit.aet.hephaestus.connections.contract.ConnectionPurpose;
+import de.tum.cit.aet.hephaestus.connections.integrations.AccessRule;
+import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionVersion;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemReads.ItemAccess;
+import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackCalls;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackAccess;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMessageDetails;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackThreadMessages;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.messaging.SlackMessageService;
+import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.api.ItemText;
+import de.tum.cit.aet.hephaestus.work.chat.item.ThreadProjection;
+import de.tum.cit.aet.hephaestus.work.spi.ThreadDiscussion;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.Mock;
+import tools.jackson.databind.ObjectMapper;
+
+class SlackPartsTest extends BaseUnitTest {
+    @Mock
+    private ItemAccess<SlackAccess.Scope> access;
+
+    @Test
+    void shouldKeepNamesAndMentionsOutOfTheFileCaption() {
+        var requests = mock(MessageRequests.class);
+        var grant = mock(MessageGrant.class);
+        when(requests.findWithBot(7, 21, "T1", ConnectionPurpose.WORK)).thenReturn(Optional.of(grant));
+        String ts = "1700000000.000000";
+        var sent = Instant.ofEpochSecond(1700000000);
+        var turn = new ThreadDiscussion.Message(ts, sent, false, false, "UHIDDEN", "Ask <@USECOND>", null, "Ari", null);
+        var view = new SlackParts.View(
+                new MessageTeam(7, "T1", "UBOT", new ConnectionFencingToken(21, IntegrationKind.SLACK, 1, 1), null),
+                new SlackAccess.Selection(5, 9, "T1", "C1", ts, ts, true, true),
+                new ThreadDiscussion.Discussion(ts, List.of(turn), false),
+                "v1");
+        var message = new Message();
+        message.setTs(ts);
+        message.setUser(turn.author());
+        message.setText(turn.text());
+        var file = new File();
+        file.setId("F1");
+        file.setUser(turn.author());
+        file.setUserTeam("T1");
+        file.setChannels(List.of("C1"));
+        file.setFileAccess("visible");
+        file.setMode("hosted");
+        file.setName("diagram for <@USECOND|alias>.png");
+        file.setFiletype("png");
+        file.setSize(195);
+        message.setFiles(List.of(file));
+        var slack = mock(SlackMessageService.class);
+        when(slack.currentPage(grant, "C1", ts, ts, ts))
+                .thenReturn(Optional.of(new SlackMessageService.HistoryPage(
+                        List.of(message), null, new SlackMessageDetails.Scopes(false, true))));
+        var files = new SlackFiles(requests, slack, mock(SlackCalls.class));
+        var address = new ItemParts.Address("slack.thread", "5", "files", Optional.empty(), Optional.empty());
+        var opened = (ItemParts.Content) files.open(view, address);
+        var writer = new PersonIdentity(9, "UHIDDEN", "T1");
+        assertThat(opened.writers()).containsExactly(writer);
+        var part = opened.value().parts().getFirst();
+        assertThat(part.content()).isEqualTo("diagram for @someone.png");
+        assertThat(part.byline()).isEqualTo(new ItemContent.Byline(writer, "Ari", sent, view.version()));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"SHARED", "PERSONAL"})
+    void shouldKeepTheWriterInTheBylineWhenSlackHasNoDisplayName(String purpose) {
+        var reader = new AccessRule.Reader(
+                7,
+                21,
+                purpose.equals("SHARED") ? 0 : 11,
+                "https://slack.com",
+                new ConnectionVersion(1, 1),
+                purpose.equals("SHARED") ? Set.of() : Set.of("UREADER"));
+        when(access.parameters())
+                .thenReturn(new SlackAccess.Scope(reader, new AccessRule.Request(purpose, Set.of("messages"))));
+        var selections = mock(SlackAccess.class);
+        String ts = "1700000000.000000";
+        var selection = new SlackAccess.Selection(5, 9, "T1", "C1", ts, ts, true, true);
+        when(selections.list(access, 5, 0, 1)).thenReturn(List.of(selection));
+        var teams = mock(MessageTeams.class);
+        var team = new MessageTeam(7, "T1", "UBOT", new ConnectionFencingToken(21, IntegrationKind.SLACK, 1, 1), null);
+        when(teams.findUse(7, 21)).thenReturn(new MessageUse(team, false));
+        var projection = mock(ThreadProjection.class);
+        when(projection.threadReadability(7, "T1", "C1", ts)).thenReturn(ThreadProjection.ThreadReadability.READABLE);
+        var json = new ObjectMapper();
+        var payload = json.createObjectNode();
+        payload.putArray("messages")
+                .addObject()
+                .put("ts", ts)
+                .put("author", "UHIDDEN")
+                .put("text", "Ask <@USECOND> about the deadline.");
+        when(projection.threadPayload(7, "T1", "C1", ts)).thenReturn(payload);
+        var sent = Instant.ofEpochSecond(1700000000);
+        var index = mock(ItemText.class);
+        var parts = new SlackParts(
+                selections,
+                teams,
+                projection,
+                json,
+                mock(ChannelReaders.class),
+                Clock.fixed(sent.plusSeconds(5), ZoneOffset.UTC),
+                mock(SlackFiles.class),
+                index);
+        var address = new ItemParts.Address("slack.thread", "5", "messages", Optional.empty(), Optional.empty());
+        var opened = (ItemParts.Content) parts.open(access, address);
+        var writer = new PersonIdentity(9, "UHIDDEN", "T1");
+        assertThat(opened.writers()).containsExactly(writer);
+        var part = opened.value().parts().getFirst();
+        assertThat(part.content()).isEqualTo("Ask @someone about the deadline.");
+        assertThat(part.byline())
+                .isEqualTo(new ItemContent.Byline(
+                        writer, null, sent, opened.value().version()));
+        parts.changed(new SlackThreadMessages.Changed(7, 21, selection));
+        verify(index)
+                .stored(any(), eq("messages"), eq(opened.value().version()), anyList(), eq(Map.of(ts, part.content())));
+    }
+}
