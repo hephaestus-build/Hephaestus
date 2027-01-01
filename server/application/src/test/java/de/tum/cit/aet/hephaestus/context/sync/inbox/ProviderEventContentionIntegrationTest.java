@@ -698,10 +698,11 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
     @ValueSource(booleans = {true, false})
     void shouldHandleTheEventOnceWhenItsStepLosesTheRepositoryOrItsCommitADeadlock(boolean atCommit) throws Exception {
         String unique = UUID.randomUUID().toString();
-        Workspace target = workspaceWithSource("lost-step-" + unique);
+        var target = workspaces.save(WorkspaceTestFixtures.activeWorkspace("lost-step-" + unique));
         var repository = repository("fixture/" + unique);
         long repositoryId = Objects.requireNonNull(repository.getId());
-        long connection = WorkspaceTestFixtures.sourceId(target.getId());
+        // Only an active connection supplies an item.
+        long connection = WorkFixtures.active(target.getId(), new ItemKind(ItemKind.GITHUB_REPOSITORY));
         long itemId = fixtureSql
                 .first()
                 .bind()

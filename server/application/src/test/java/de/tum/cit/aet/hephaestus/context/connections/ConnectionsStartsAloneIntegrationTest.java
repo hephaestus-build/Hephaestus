@@ -45,6 +45,9 @@ import de.tum.cit.aet.hephaestus.platform.privacy.TestDataOwner;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner.Owner;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ErasureReplyRemovals;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCatalog;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataContributor;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataStores;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.RunningActions;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.SlackDeliveries;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.TextErasure;
@@ -346,6 +349,12 @@ class ConnectionsStartsAloneIntegrationTest {
             return new Erasures(new CopyOnWriteArrayList<>());
         }
 
+        /** The folder of the inbox registers these stores as rows of Connections, and it does not start here. */
+        @Bean
+        PersonDataCatalog.ConnectionStores inboxStores() {
+            return new InboxStores();
+        }
+
         /** Connections refuses to start with a tool whose data nobody erases, so this answers for every tool. */
         @Bean
         ConnectionDataErasure derivedRows(Erasures erasures) {
@@ -380,6 +389,20 @@ class ConnectionsStartsAloneIntegrationTest {
                     return Set.of();
                 }
             };
+        }
+    }
+
+    @PersonDataStores({"provider_event", "provider_event_replay"})
+    private static final class InboxStores implements PersonDataCatalog.ConnectionStores {
+        @Override
+        public List<PersonDataContributor> contributors() {
+            return List.of(store("provider_event"), store("provider_event_replay"));
+        }
+
+        private static PersonDataContributor store(String name) {
+            var store = Mockito.mock(PersonDataCatalog.Store.class);
+            Mockito.when(store.store()).thenReturn(name);
+            return store;
         }
     }
 
