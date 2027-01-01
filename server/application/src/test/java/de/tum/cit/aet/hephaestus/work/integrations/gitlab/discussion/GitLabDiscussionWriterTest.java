@@ -24,9 +24,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.MergeRequ
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.CommentRead;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
-import de.tum.cit.aet.hephaestus.work.spi.ReviewThreadChangedEvent;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -57,9 +55,8 @@ class GitLabDiscussionWriterTest extends BaseUnitTest {
     private final NoteRepository storedNotes = mock(NoteRepository.class);
     private final GitLabNoteProcessor notes = mock(GitLabNoteProcessor.class);
     private final GitLabReviewDecisions decisions = mock(GitLabReviewDecisions.class);
-    private final List<Object> events = new ArrayList<>();
     private final GitLabDiscussionWriter writer =
-            new GitLabDiscussionWriter(mergeRequests, issues, discussions, storedNotes, notes, decisions, events::add);
+            new GitLabDiscussionWriter(mergeRequests, issues, discussions, storedNotes, notes, decisions);
 
     private final Project project = new Project();
     private final MergeRequest mergeRequest = new MergeRequest();
@@ -234,19 +231,6 @@ class GitLabDiscussionWriterTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldPublishTheChangeToEveryWorkspaceThatImportsTheMergeRequest() {
-        var item = mock(DiscussionRepository.OnItem.class);
-        when(item.getWorkspaceId()).thenReturn(5L);
-        when(item.getItemId()).thenReturn(6L);
-        when(discussions.findItems(ROW)).thenReturn(List.of(item));
-
-        record(READ_AT, resolved(REVIEWER, RESOLVED_AT));
-
-        assertThat(events)
-                .containsExactly(new ReviewThreadChangedEvent(5L, 6L, DISCUSSION, true, String.valueOf(REVIEWER)));
-    }
-
-    @Test
     void shouldRecordNothingFromAReadThatIsNotNewer() {
         mergeRequest.setDiscussionsObservedAt(READ_AT);
 
@@ -304,7 +288,6 @@ class GitLabDiscussionWriterTest extends BaseUnitTest {
                 .isTrue();
 
         verify(discussions, never()).save(any());
-        assertThat(events).isEmpty();
     }
 
     /** A general discussion has no state that a review reads. */

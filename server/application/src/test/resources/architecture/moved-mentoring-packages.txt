@@ -4,8 +4,6 @@
 # or it follows the rules.
 mentoring.adapter.DefaultConversationReadinessQuery | The module got its new name; the line is as old as the name before it.
 mentoring.adapter.FeedbackExportAdapter | The module got its new name; the line is as old as the name before it.
-mentoring.adapter.FeedbackThreadStateListener | The module got its new name; the line is as old as the name before it.
-mentoring.adapter.FeedbackThreadStateRepository | The module got its new name; the line is as old as the name before it.
 mentoring.adapter.MemberAiReadinessAdapter | The module got its new name; the line is as old as the name before it.
 mentoring.context.providers | The module got its new name; the line is as old as the name before it.
 mentoring.conversation | The module got its new name; the line is as old as the name before it.

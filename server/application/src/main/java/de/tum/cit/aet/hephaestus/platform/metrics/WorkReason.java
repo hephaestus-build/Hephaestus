@@ -116,13 +116,6 @@ public enum WorkReason {
     LINEAGE_CLOSED(Conclusion.WITHHELD),
     WRITTEN_BY_ANOTHER_ACCOUNT(Conclusion.WITHHELD),
     PRACTICE_STOPPED(Conclusion.WITHHELD),
-    HUMAN_CONTROLLED(Conclusion.WITHHELD),
-    GONE(Conclusion.CANCELLED),
-    UNSUPPORTED(Conclusion.WITHHELD),
-    REPLIED(Conclusion.WITHHELD),
-    NOT_PERMITTED(Conclusion.WITHHELD),
-    THREAD_UNAVAILABLE(Conclusion.WITHHELD),
-    THREAD_UNCONFIRMED(Conclusion.UNKNOWN),
 
     // Practice assignments
     ROLE_UNAVAILABLE(Conclusion.WITHHELD),

@@ -1089,12 +1089,11 @@ for ((taskName, command) in
                 // Workspaces offers workspace_standing and member_view to the SQL of other modules.
                 // person_view, account_view, integration_server_view and standing_link_view are the
                 // views that Accounts offers to the SQL of other modules.
-                // Delivery uses thread_actor_receipt for export and erasure.
                 // tool_row_id_seq gives the ids of new rows of a tool. No entity names it.
                 // GitHub writes pull_request_commit and workspace_team with SQL alone, so they
                 // have no entity. Only an upgrade writes stopped_repository, and native queries
                 // read it.
-                "--exclude-objects=view:workspace_source_provider,view:repository_proof,view:project_proof,view:workspace_standing,view:member_view,view:person_view,view:account_view,view:integration_server_view,view:standing_link_view,view:thread_actor_receipt,table:shedlock,table:git_repository,table:restore_barrier,table:review_history,table:review_person,table:artifact,table:artifact_dependency,index:uk_review_target_subject,index:uk_review_target_result,table:account_public_activity_hidden_by_default,table:event_publication,table:card_command,table:auth_rate_limit_bucket,table:auth_event_default,table:auth_event_p\\d+,foreignkey:sfk_.*,index:uq_issued_jwt_live_successor,sequence:tool_row_id_seq,table:channel_member,table:pull_request_commit,table:workspace_team,table:stopped_repository",
+                "--exclude-objects=view:workspace_source_provider,view:repository_proof,view:project_proof,view:workspace_standing,view:member_view,view:person_view,view:account_view,view:integration_server_view,view:standing_link_view,table:shedlock,table:git_repository,table:restore_barrier,table:review_history,table:review_person,table:artifact,table:artifact_dependency,index:uk_review_target_subject,index:uk_review_target_result,table:account_public_activity_hidden_by_default,table:event_publication,table:card_command,table:auth_rate_limit_bucket,table:auth_event_default,table:auth_event_p\\d+,foreignkey:sfk_.*,index:uq_issued_jwt_live_successor,sequence:tool_row_id_seq,table:channel_member,table:pull_request_commit,table:workspace_team,table:stopped_repository",
             )
         }
     }
