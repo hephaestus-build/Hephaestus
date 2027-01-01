@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.integrations;
 
+import org.springframework.modulith.NamedInterface;
+
 /**
  * The phase a sync runner is currently in — the machine token behind {@link SyncProgress#phase()}.
  *
@@ -10,7 +12,7 @@ package de.tum.cit.aet.hephaestus.connections.integrations;
  *
  * <p>Each integration reports only the phases it actually has. Nothing here is mandatory.
  */
-@org.springframework.modulith.NamedInterface(name = "integrations", propagate = false)
+@NamedInterface(name = "integrations", propagate = false)
 public enum SyncPhase {
     /** The connection, its credential and its account at the provider. */
     CONNECTION("connection"),
