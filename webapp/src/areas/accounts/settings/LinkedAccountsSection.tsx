@@ -145,7 +145,11 @@ export function LinkedAccountsSection({
 							description={
 								<>
 									{linkedAt && <p>Connected {formatDate(linkedAt)}</p>}
-									{lastLogin && <p>Last sign-in {formatDate(lastLogin)}</p>}
+									{identity.use === "LINK_ONLY" ? (
+										<p>This account identifies your work. You can’t use it to sign in.</p>
+									) : (
+										lastLogin && <p>Last sign-in {formatDate(lastLogin)}</p>
+									)}
 									{!identity.canDisconnect && (
 										// The server refuses to disconnect it. A disabled button's reason would be out of
 										// reach of the keyboard, so a sentence stands in for the control.
