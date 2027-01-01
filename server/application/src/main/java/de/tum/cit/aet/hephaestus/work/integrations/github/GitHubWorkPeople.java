@@ -119,18 +119,18 @@ class GitHubWorkPeople implements ToolWorkPeople {
     public List<StoredReview> reviews(Collection<Long> reviewIds) {
         return jdbc.query(
                 """
-                SELECT review.id,review.pull_request_id,review.authored_text_erased OR pull.authored_text_erased,
+                SELECT review.id,review.pull_request_id,review.authored_text_erased,pull.authored_text_erased,
                     u.provider_id,u.native_id::text
                 FROM github.review review JOIN github.pull_request pull ON pull.id=review.pull_request_id
                 LEFT JOIN "user" u ON u.id=review.author_id WHERE review.id=ANY(?)
                 """,
                 (rs, row) -> {
-                    @Nullable String author = rs.getString(5);
+                    @Nullable String author = rs.getString(6);
                     return new StoredReview(
                             rs.getLong(1),
                             rs.getLong(2),
-                            rs.getBoolean(3),
-                            author == null ? null : person(rs.getLong(4), author));
+                            rs.getBoolean(3) || rs.getBoolean(4),
+                            author == null ? null : person(rs.getLong(5), author));
                 },
                 bigints(reviewIds));
     }

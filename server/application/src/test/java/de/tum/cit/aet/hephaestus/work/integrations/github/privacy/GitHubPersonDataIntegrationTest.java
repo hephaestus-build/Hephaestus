@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.work.integrations.github.privacy;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.work.scm.privacy.ScmPersonMirrorLookup;
 import de.tum.cit.aet.hephaestus.work.spi.WorkPeople;
 import de.tum.cit.aet.hephaestus.work.spi.RecordedScmWork;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
@@ -60,7 +61,10 @@ class GitHubPersonDataIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void findsThePeopleAndCommitsOnlyOnTheRequestedChange(
-            @Autowired WorkPeople people, @Autowired RecordedScmWork recorded, @Autowired TransactionTemplate transactions) {
+            @Autowired WorkPeople people,
+            @Autowired RecordedScmWork recorded,
+            @Autowired ScmPersonMirrorLookup names,
+            @Autowired TransactionTemplate transactions) {
         long repository = Objects.requireNonNull(jdbc.queryForObject(
                 "SELECT repository_id FROM github.pull_request WHERE id=?", Long.class, authoredChange));
         long commit = id();
@@ -69,8 +73,19 @@ class GitHubPersonDataIntegrationTest extends BaseIntegrationTest {
                     changed_files,author_id) VALUES (?,?,?,'Patch',now(),now(),1,0,1,?)
                 """, commit, repository, "a".repeat(40), other);
         jdbc.update("INSERT INTO github.pull_request_commit (pull_request_id,commit_id) VALUES (?,?)", authoredChange, commit);
+        jdbc.update("""
+                INSERT INTO commit_contributor (commit_id,user_id,role,name,email,ordinal)
+                VALUES (?,?,'AUTHOR','  Patch Writer  ','writer@example.org',0)
+                """, commit, other);
         transactions.executeWithoutResult(status -> {
             var change = List.of(authoredChange);
+            var reviews = people.reviews(people.reviewsOf(change));
+            assertThat(reviews.values()).singleElement().satisfies(review -> {
+                assertThat(review.changeId()).isEqualTo(authoredChange);
+                assertThat(review.authorErased()).isFalse();
+            });
+            assertThat(names.names(List.of(other))).contains("Patch Writer");
+            assertThat(names.names(List.of(person))).doesNotContain("Patch Writer");
             assertThat(recorded.peopleOn(change).get(authoredChange)).containsExactlyInAnyOrder(person, other);
             assertThat(people.itemsNaming(List.of(other))).contains(authoredChange);
             assertThat(people.changesWrittenBy(List.of(other))).containsExactly(authoredChange);
