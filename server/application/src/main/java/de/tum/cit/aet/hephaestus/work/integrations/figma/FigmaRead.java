@@ -48,14 +48,15 @@ record FigmaRead(FigmaFiles files, ConnectionClients clients, FigmaSync refresh,
     @Override public void sync(SyncRun<File,List<File>> run) { refresh.sync(run); }
 
     @Override public Map<String,Kind> kinds() {
-        return Map.of(KIND,new Kind("design","Open a frame by its node ID to read its text, components and picture.",
+        return Map.of(KIND,new Kind("design","Open frame for text and components. Open image with the same node ID and version for its picture.",
                 "Match the file name or use folder: followed by a folder ID.",
                 Map.of("metadata","File name and the latest version seen in Work.",
                         "pages","Pages and top-level frames or sections. Use the node ID to open a subtree.",
-                        "frame","A node and its contents, with a rendered picture.",
+                        "frame","A node and its contents.",
+                        "image","A picture of one frame or section by node ID.",
                         "comments","All comments or one thread by its root comment ID.",
                         "versions","Recent versions with their IDs and dates."),
-                Map.of("frames","Frames and sections on a page.","threads","Threads pinned to this node."),Set.of("comments","versions")));
+                Map.of("frames","Frames and sections on a page.","image","Picture of this frame.","threads","Threads pinned to this node."),Set.of("comments","versions")));
     }
 
     @Override public Optional<String> sharedPart(String kind) {
@@ -94,7 +95,7 @@ record FigmaRead(FigmaFiles files, ConnectionClients clients, FigmaSync refresh,
 
     @Override public URI link(ItemAccess<Access> access,URI origin,Target target) {
         var file = files.item(access,target.address().item()).orElseThrow(SecurityException::new);
-        var node = target.address().part().equals("frame") ? target.address().member() : Optional.<String>empty();
+        var node = Set.of("frame","image").contains(target.address().part()) ? target.address().member() : Optional.<String>empty();
         return new FigmaFileLink(file.key(),node,target.address().version()).uri(file.editor());
     }
 
@@ -149,10 +150,10 @@ record FigmaRead(FigmaFiles files, ConnectionClients clients, FigmaSync refresh,
                             .orElseGet(() -> client.send(FigmaApi.FILE,file.key()));
                     yield new Content(FigmaFileContent.pages(file.item(),pages),Set.of(),Optional.empty());
                 }
-                case "frame" -> {
+                case "frame","image" -> {
                     if (address.member().isEmpty()) yield Gap.UNSUPPORTED;
                     String version = address.version().orElseGet(() -> required(client.send(FigmaApi.META,file.key()).path("file"),"version"));
-                    yield FigmaFileContent.frame(client,file.item(),new FigmaApi.Node(file.key(),address.member().orElseThrow(),version),true);
+                    yield FigmaFileContent.frame(client,file.item(),new FigmaApi.Node(file.key(),address.member().orElseThrow(),version),address.part().equals("image"));
                 }
                 case "comments" -> {
                     var all = FigmaFileComments.read(client,file.key());
@@ -164,6 +165,25 @@ record FigmaRead(FigmaFiles files, ConnectionClients clients, FigmaSync refresh,
             if (result instanceof Content content && address.version().filter(v -> !v.equals(content.value().version())).isPresent())
                 return Gap.UNAVAILABLE;
             return result;
+        } catch (Failure failed) {
+            return FigmaFileContent.gap(failed);
+        } catch (ProviderReply.ThrottleException limited) {
+            return Gap.UNAVAILABLE;
+        } catch (IllegalArgumentException invalid) {
+            return Gap.UNSUPPORTED;
+        }
+    }
+
+    @Override public ImageRead image(ItemAccess<Access> access, Address address) {
+        if (!address.part().equals("image") || address.member().isEmpty() || address.version().isEmpty())
+            return Gap.UNSUPPORTED;
+        var selected = files.item(access,address.item());
+        if (selected.isEmpty() || !stillAllowed(access,selected.orElseThrow())) return Gap.REFUSED;
+        var file = selected.orElseThrow();
+        try {
+            var node = new FigmaApi.Node(file.key(),address.member().orElseThrow(),address.version().orElseThrow());
+            var bytes = client(access).send(FigmaApi.IMAGE,node);
+            return selected.equals(files.item(access,address.item())) ? new Image(bytes) : Gap.REFUSED;
         } catch (Failure failed) {
             return FigmaFileContent.gap(failed);
         } catch (ProviderReply.ThrottleException limited) {
@@ -205,6 +225,11 @@ record FigmaRead(FigmaFiles files, ConnectionClients clients, FigmaSync refresh,
         var answer = open(access,root);
         if (!(answer instanceof Content content)) return gap((Gap)answer);
         var result = content.value();
+        if (query instanceof Follow follow && follow.relation().equals("image")) {
+            if (!root.part().equals("frame") || root.member().isEmpty()) return gap(Gap.UNSUPPORTED);
+            var image = new Address(KIND,root.item(),"image",root.member(),Optional.of(result.version()));
+            return candidates(page.offset()==0 ? List.of(image) : List.of(),page,result.version(),content.gap());
+        }
         var items = new ArrayList<Address>();
         for (var part : result.parts()) {
             if (part.kind() == ItemContent.Kind.IMAGE) continue;

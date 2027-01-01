@@ -56,7 +56,7 @@ class FigmaCourseTest {
             "components":{"8:1":{"name":"Button"}}}}}
             """;
     static final String IMAGE = """
-            {"images":{"6:7":"https://images.example/render"}}
+            {"images":{"6:7":"https://figma-alpha-api.s3.us-west-2.amazonaws.com/images/render"}}
             """;
     static final String PNG =
             "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
@@ -96,6 +96,7 @@ class FigmaCourseTest {
                 .orElseThrow();
         assertThat(link.node()).contains("6:7");
         answer(NODE);
+        answer(NODE);
         answer(IMAGE);
         replies.add(ClientResponse.create(HttpStatus.FORBIDDEN).build());
         answer(IMAGE);
@@ -104,21 +105,39 @@ class FigmaCourseTest {
                         Base64.getDecoder().decode(PNG))))
                 .build());
         var opened = FigmaFileContent.frame(
-                client, "9", new Node(link.key(), link.node().orElseThrow(), "41"), true);
+                client, "9", new Node(link.key(), link.node().orElseThrow(), "41"), false);
         assertThat(opened.gap()).isEmpty();
         assertThat(opened.value().parts())
                 .extracting(part -> part.place())
-                .containsExactly("6:7", "6:8", "6:9", "image:6:7");
+                .containsExactly("6:7", "6:8", "6:9");
         assertThat(opened.value().parts().get(2).content()).contains("Button");
-        assertThat(opened.value().parts().getLast().kind()).isEqualTo(Kind.IMAGE);
-        assertThat(opened.value().parts().getLast().content()).isEqualTo("data:image/png;base64," + PNG);
-        assertThat(calls).hasSize(6);
+        var picture = FigmaFileContent.frame(client, "9", FRAME, true);
+        assertThat(picture.value().parts()).singleElement().satisfies(part -> {
+            assertThat(part.kind()).isEqualTo(Kind.IMAGE);
+            assertThat(part.place()).isEqualTo("6:7");
+            assertThat(part.content()).isEqualTo("FRAME Pay");
+            assertThat(part.links()).isEmpty();
+        });
+        assertThat(client.send(FigmaApi.IMAGE,FRAME)).containsExactly(Base64.getDecoder().decode(PNG));
+        assertThat(calls).hasSize(7);
         for (var call : calls) {
             assertThat(call.method().name()).isEqualTo("GET");
             assertThat(call.headers().containsHeader(HttpHeaders.AUTHORIZATION))
                     .isEqualTo("api.figma.com".equals(call.url().getHost()));
             if (call.url().getQuery() != null) assertThat(call.url().getQuery()).contains("version=41");
         }
+    }
+
+    @Test
+    void refusesForeignRenderHostsAndRedirects() {
+        var client = connected();
+        answer(IMAGE.replace("figma-alpha-api.s3.us-west-2.amazonaws.com","figma.com.example"));
+        assertThatThrownBy(() -> client.send(FigmaApi.IMAGE,FRAME)).isInstanceOf(FigmaApi.Failure.class);
+        assertThat(calls).hasSize(2);
+        answer(IMAGE);
+        replies.add(ClientResponse.create(HttpStatus.FOUND).header("Location","https://other.example/image").build());
+        assertThatThrownBy(() -> client.send(FigmaApi.IMAGE,FRAME)).isInstanceOf(FigmaApi.Failure.class);
+        assertThat(calls).hasSize(4);
     }
 
     @Test
@@ -138,9 +157,9 @@ class FigmaCourseTest {
     @Test
     void shouldNotInferAbsenceFromAnOversizedPictureOrALimit() {
         var client = connected();
-        answer(NODE);
         replies.add(ClientResponse.create(HttpStatus.valueOf(413)).build());
-        assertThat(FigmaFileContent.frame(client, "9", FRAME, true).gap()).contains(Gap.TOO_LARGE);
+        assertThatThrownBy(() -> client.send(FigmaApi.IMAGE, FRAME)).isInstanceOfSatisfying(FigmaApi.Failure.class,
+                failure -> assertThat(FigmaFileContent.gap(failure)).isEqualTo(Gap.TOO_LARGE));
         replies.add(ClientResponse.create(HttpStatus.TOO_MANY_REQUESTS)
                 .header("Retry-After", "90")
                 .build());

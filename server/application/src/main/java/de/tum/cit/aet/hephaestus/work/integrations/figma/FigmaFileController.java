@@ -3,20 +3,13 @@ package de.tum.cit.aet.hephaestus.work.integrations.figma;
 import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
 import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.accounts.auth.web.CurrentAccount;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference.Noun;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference.Origin;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference.Visible;
 import de.tum.cit.aet.hephaestus.connections.connection.ItemReaders.Purpose;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent;
-import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent.Target;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Address;
-import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Authorized;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Content;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Find;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Gap;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Page;
-import de.tum.cit.aet.hephaestus.connections.integrations.figma.FigmaApi;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.api.AdmittedWorkItemDTO;
@@ -34,6 +27,8 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.time.Clock;
 import java.util.ArrayList;
+import java.util.Base64;
+import java.util.UUID;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -65,24 +60,14 @@ public class FigmaFileController {
     public record FigmaFileListDTO(@NonNull List<AdmittedWorkItemDTO> files,@Nullable Integer nextOffset,boolean incomplete) {}
     @Schema(name="FigmaPart")
     public record FigmaPartDTO(@NonNull String place,ItemContent.@NonNull Kind kind,@NonNull String content) {}
-    @Schema(name="FigmaFilePage")
-    public record FigmaFilePageDTO(@NonNull WorkItemPageDTO work,@NonNull List<FigmaPartDTO> parts,@Nullable Gap gap) {}
-
-    private static Optional<AdmittedWorkItemDTO> file(Authorized reader,String item,Address target) {
-        var title = new Address(FigmaSync.KIND,item,"metadata",Optional.empty(),Optional.empty());
-        if (!reader.provider().equals("figma") || !(reader.open(title) instanceof Content content)) return Optional.empty();
-        var link = reader.link(new Target(target,target.member()));
-        if (link.isEmpty()) return Optional.empty();
-        var origin = Origin.connection(reader.connectionId(),IntegrationKind.FIGMA,FigmaApi.ORIGIN.toString());
-        var fields = content.value().parts();
-        var noun = fields.get(1).content().equalsIgnoreCase("figjam")
-                ? new Noun("FigJam board","FigJam boards") : new Noun("Figma design","Figma designs");
-        var scope = fields.get(2).content();
-        String project = scope.startsWith("folder:") ? "Project "+scope.substring(7) : null;
-        var reference = new Visible("AVAILABLE",item,FigmaSync.KIND,origin,noun,null,
-                fields.getFirst().content(),project,link.orElseThrow().toASCIIString(),null,null,null,null,item);
-        return Optional.of(new AdmittedWorkItemDTO(item,FigmaSync.KIND,reference,null,null));
+    @Schema(name="FigmaImage")
+    public record FigmaImageDTO(@NonNull String mimeType,@NonNull String data,@NonNull String sha256) {
+        static FigmaImageDTO from(WorkReads.Image image) {
+            return new FigmaImageDTO(image.mimeType(),Base64.getEncoder().encodeToString(image.data()),image.sha256());
+        }
     }
+    @Schema(name="FigmaFilePage")
+    public record FigmaFilePageDTO(@NonNull WorkItemPageDTO work,@NonNull List<FigmaPartDTO> parts,@Nullable Gap gap,@Nullable FigmaImageDTO image) {}
 
     @GetMapping
     @Operation(operationId="listFigmaFiles",summary="Find Figma files and FigJam boards by name")
@@ -94,7 +79,7 @@ public class FigmaFileController {
         var result = new ArrayList<AdmittedWorkItemDTO>();
         for (var match : matches.items()) {
             var reader = reads.bind(workspace.id(),match.connectionId(),account,Purpose.VIEW);
-            file(reader,match.address().item(),match.address()).ifPresent(result::add);
+            FigmaReferences.file(reader,match.address().item(),match.address()).ifPresent(result::add);
         }
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(new FigmaFileListDTO(result,
                 matches.next().map(Page::offset).orElse(null),matches.gap().isPresent() && matches.next().isEmpty()));
@@ -120,7 +105,7 @@ public class FigmaFileController {
             var reader = reads.bind(workspace.id(),connection,CurrentAccount.requireId(),Purpose.VIEW);
             var projection = reader.visibility(address);
             if (projection.isEmpty()) continue;
-            var file = file(reader,itemId,address);
+            var file = FigmaReferences.file(reader,itemId,address);
             if (file.isEmpty()) continue;
             var answer = reader.open(address);
             if (answer==Gap.REFUSED || !projection.equals(reader.visibility(address))) continue;
@@ -129,8 +114,23 @@ public class FigmaFileController {
                     clock.instant(),List.of(),null,null,null);
             List<FigmaPartDTO> parts = content==null ? List.of() : content.value().parts().stream()
                     .map(value -> new FigmaPartDTO(value.place(),value.kind(),value.content())).toList();
+            Gap gap = content==null ? (Gap)answer : content.gap().orElse(null);
+            FigmaImageDTO image = null;
+            if (content!=null && part.equals("frame")) {
+                var picture = new Address(FigmaSync.KIND,itemId,"image",address.member(),Optional.of(content.value().version()));
+                var read = new WorkReads.Read(reader,UUID.randomUUID(),WorkReads.Owner.WORK);
+                try {
+                    switch (reads.open(read,picture)) {
+                        case WorkReads.Opened opened -> image=opened.image().map(FigmaImageDTO::from).orElse(null);
+                        case WorkReads.Unread unread -> gap=unread.reason();
+                    }
+                } finally {
+                    reads.release(workspace.id(),read.owner(),read.cause());
+                }
+                if (!projection.equals(reader.visibility(address))) continue;
+            }
             return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(
-                    new FigmaFilePageDTO(work,parts,content==null ? (Gap)answer : content.gap().orElse(null)));
+                    new FigmaFilePageDTO(work,parts,gap,image));
         }
         throw new EntityNotFoundException("Figma file",itemId);
     }

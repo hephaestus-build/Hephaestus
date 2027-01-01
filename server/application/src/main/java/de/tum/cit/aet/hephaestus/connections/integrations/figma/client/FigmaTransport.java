@@ -31,7 +31,7 @@ import org.springframework.stereotype.Component;
 import java.net.URI;
 import java.time.Clock;
 import java.util.Arrays;
-import java.util.Base64;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -63,7 +63,9 @@ public class FigmaTransport implements ProviderTransport {
                 .clientConnector(WebClientConnectors.systemDns())
                 .baseUrl("https://api.figma.com")
                 .build();
-        images = bounded.clientConnector(WebClientConnectors.ssrfGuarded()).build();
+        images = bounded.clientConnector(WebClientConnectors.ssrfGuarded())
+                .codecs(c -> c.defaultCodecs().maxInMemorySize(ItemParts.MAX_IMAGE_BYTES))
+                .build();
     }
 
     @Override
@@ -178,7 +180,7 @@ public class FigmaTransport implements ProviderTransport {
         };
     }
 
-    private String image(WebClient client, String limit, Node node) {
+    private byte[] image(WebClient client, String limit, Node node) {
         for (int attempt = 0; attempt < 2; attempt++) {
             var rendered = readJson(
                             client.get()
@@ -199,6 +201,9 @@ public class FigmaTransport implements ProviderTransport {
             }
             if (!"https".equals(uri.getScheme())
                     || uri.getHost() == null
+                    || !(uri.getHost().endsWith(".figma.com")
+                            || uri.getHost().equals("figma-alpha-api.s3.us-west-2.amazonaws.com")
+                            || uri.getHost().equals("figma-alpha-api.s3.amazonaws.com"))
                     || uri.getRawUserInfo() != null
                     || uri.getPort() != -1
                     || uri.getFragment() != null) throw new Failure(REFUSED);
@@ -206,8 +211,8 @@ public class FigmaTransport implements ProviderTransport {
                 byte[] bytes = send(images.get().uri(uri), limit);
                 if (bytes.length <= PNG.length || !Arrays.equals(bytes, 0, PNG.length, PNG, 0, PNG.length))
                     throw new Failure(UNAVAILABLE);
-                if (bytes.length > 12 * 1024 * 1024) throw new Failure(TOO_LARGE);
-                return Base64.getEncoder().encodeToString(bytes);
+                if (bytes.length > ItemParts.MAX_IMAGE_BYTES) throw new Failure(TOO_LARGE);
+                return bytes;
             } catch (Failure expired) {
                 if (expired.reason() != REFUSED && expired.reason() != MISSING) throw expired;
             }

@@ -15,7 +15,7 @@ public final class FigmaApi {
     public static final Read<String, JsonNode> FILE = new Read<>("figma.file");
     public static final Read<Revision, JsonNode> PAGES = new Read<>("figma.pages");
     public static final Read<Node, JsonNode> NODE = new Read<>("figma.node");
-    public static final Read<Node, String> IMAGE = new Read<>("figma.image");
+    public static final Read<Node, byte[]> IMAGE = new Read<>("figma.image");
     public static final Read<String, JsonNode> COMMENTS = new Read<>("figma.comments");
     public static final Read<String, JsonNode> VERSIONS = new Read<>("figma.versions");
     public static final Read<String, JsonNode> FILES = new Read<>("figma.folder.files");

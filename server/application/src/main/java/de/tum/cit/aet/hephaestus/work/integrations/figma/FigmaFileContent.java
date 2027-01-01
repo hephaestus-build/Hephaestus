@@ -45,17 +45,12 @@ final class FigmaFileContent {
         var parts = new ArrayList<Part>();
         var document = found.path("document");
         if (!document.path("visible").asBoolean(true)) throw new Failure(FigmaApi.Reason.REFUSED);
-        describe(document, found.path("components"), parts, 0);
-        Optional<ItemParts.Gap> gap = Optional.empty();
         if (picture) {
-            try {
-                String png = client.send(FigmaApi.IMAGE, requested);
-                parts.add(new Part("image:" + requested.id(), Kind.IMAGE, "data:image/png;base64," + png, List.of()));
-            } catch (Failure unavailable) {
-                gap = Optional.of(gap(unavailable));
-            }
+            parts.add(new Part(requested.id(), Kind.IMAGE, required(document,"type")+" "+text(document,"name"), List.of()));
+        } else {
+            describe(document, found.path("components"), parts, 0);
         }
-        return new ItemParts.Content(new ItemContent(item, requested.version(), parts), Set.of(), gap);
+        return new ItemParts.Content(new ItemContent(item, requested.version(), parts), Set.of(), Optional.empty());
     }
 
     static ItemParts.Gap gap(Failure failure) {
