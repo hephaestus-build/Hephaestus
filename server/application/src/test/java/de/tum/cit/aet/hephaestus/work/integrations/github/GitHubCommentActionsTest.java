@@ -92,10 +92,11 @@ class GitHubCommentActionsTest implements Requests.Transport {
 
     @Test
     void confirmsAReplyByItsMarkerAndEditsAndRemovesOnlyTheSameMessage() {
-        var reply = action("reply", "first", new ActionInput.Reply(thread, "The check failed."));
+        var reply = action("reply", "first", new ActionInput.Reply(thread, "The check failed.", Optional.of("proof")));
         var posted = (ActionHandler.Performed) dispatcher.perform(reply, client, guards::add);
         var location = new ActionHandler.Location("review:8", "org/repo#12");
         assertThat(posted.locations()).containsExactly(location);
+        assertThat(messages.getLast().body()).contains("<!-- hephaestus-provenance:1 proof -->");
         assertThat(dispatcher.find(reply, client)).isEqualTo(new UnconfirmedAction.Resolution.Confirmed(posted));
         receipts.put(
                 "first", new ActionDispatcher.Recorded(principal(), "reply", "first", "4", thread.thread(), posted));

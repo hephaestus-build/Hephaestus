@@ -71,7 +71,9 @@ class SessionCommentsTest {
         when(points.hold(1, List.of())).thenReturn(new PointsOnWork.Points(Map.of(), Map.of()));
         when(sends.notAllowed(eq(1L), eq(4L), eq(send), anyString()))
                 .thenReturn(new Answer.Refused<>(Answer.Reason.NOT_ALLOWED, 4, List.of()));
-        when(signer.sign(any(), anyString(), isNull(), any())).thenReturn(mock(ProvenanceSigner.Signed.class));
+        var signature = mock(ProvenanceSigner.Signed.class);
+        when(signature.jws()).thenReturn("signature");
+        when(signer.sign(any(), anyString(), isNull(), any())).thenReturn(signature);
         when(sends.send(1, 4, send)).thenReturn(new Answer.Done<>(4, mock(Intent.class)));
     }
 
@@ -102,6 +104,8 @@ class SessionCommentsTest {
         assertThat(source.getValue().cause()).isEqualTo(cause);
         assertThat(edit.getValue().originalKey()).isEqualTo("answer");
         assertThat(edit.getValue().message()).isEqualTo(location);
+        assertThat(edit.getValue().text()).isEqualTo(send.text());
+        assertThat(edit.getValue().provenance()).contains("signature");
     }
 
     @Test

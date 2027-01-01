@@ -213,8 +213,7 @@ public class IntegrationActions implements ActionAdapter {
     }
 
     private static String excerpt(String text) {
-        int marker = text.indexOf("<!-- hephaestus");
-        var words = (marker < 0 ? text : text.substring(0, marker)).strip();
+        var words = text.strip();
         return words.substring(0, words.offsetByCodePoints(0, Math.min(120, words.codePointCount(0, words.length()))));
     }
 

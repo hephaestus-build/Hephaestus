@@ -101,9 +101,13 @@ class SessionComments {
                         new Input("text", "The answer.", true));
             case EDIT ->
                 List.of(
+                        new Input("text", "The corrected text.", false),
                         new Input("originalKey", "The key of the comment to correct.", true),
                         new Input("thread", "The original thread.", false));
-            case COMMENT -> List.of(new Input("place", "The place on the reviewed version.", false));
+            case COMMENT ->
+                List.of(
+                        new Input("text", "The comment.", false),
+                        new Input("place", "The place on the reviewed version.", false));
             default -> throw new IllegalArgumentException("Invalid comment action");
         };
     }
@@ -115,6 +119,7 @@ class SessionComments {
         if (current.owner().workspace() != ws
                 || current.item() != item
                 || !Sessions.shared(item).equals(send.by())
+                || !send.text().equals(inputs.getOrDefault("text", send.text()))
                 || !current.thread().equals(Optional.ofNullable(inputs.get("thread")))
                 || !items.holdForAction(current.owner(), item)) return refuse(ws, item, send);
         var offer = current.offers().stream()
@@ -175,8 +180,7 @@ class SessionComments {
             cause = original.source().cause().id();
             at = original.source().cause().at();
         } else if (offer.operation() == Operation.REPLY) {
-            if (!send.key().startsWith("reply:") || !send.text().equals(inputs.get("text")))
-                return refuse(ws, item, send);
+            if (!send.key().startsWith("reply:")) return refuse(ws, item, send);
             UUID event;
             try {
                 event = UUID.fromString(send.key().substring("reply:".length()));
@@ -207,13 +211,13 @@ class SessionComments {
         var proof = provenance
                 .sign(ProvenanceRecord.Kind.FEEDBACK, words, model, now)
                 .jws();
-        var body = words + "\n\n<!-- hephaestus-provenance:1 " + proof + " -->";
+        var signed = Optional.of(proof);
         var address = new ActionInput.Address(Long.toString(item), current.thread());
         ActionInput input;
         if (original != null) {
-            input = new ActionInput.Edit(address, original.source().key(), original.location(), body);
-        } else if (offer.operation() == Operation.REPLY) input = new ActionInput.Reply(address, body);
-        else input = new ActionInput.Comment(address, Optional.ofNullable(inputs.get("place")), body);
+            input = new ActionInput.Edit(address, original.source().key(), original.location(), words, signed);
+        } else if (offer.operation() == Operation.REPLY) input = new ActionInput.Reply(address, words, signed);
+        else input = new ActionInput.Comment(address, Optional.ofNullable(inputs.get("place")), words, signed);
         var source = new IntegrationActions.Source(
                 current.owner(),
                 new Cause(new Receiver(ws, current.owner().connection()), Optional.empty(), cause, at),
