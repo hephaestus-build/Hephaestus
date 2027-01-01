@@ -24,11 +24,19 @@ public final class PracticeDatabase {
     public static synchronized TestDatabase withHistory(String context) throws Exception {
         var template = NATIVE_TEMPLATES.get(context);
         if (template == null) {
-            template =
-                    PostgreSQLTestContainer.copyDatabase("history_" + context, NativePracticeFixture.schema(context));
+            String name = "history_" + context;
+            template = PostgreSQLTestContainer.copyDatabase(name, NativePracticeFixture.schema(context));
             try (var input = Objects.requireNonNull(
                     PracticeDatabase.class.getResourceAsStream("/db/practice-native/history-rows.sql"))) {
+                NativeOrganization.seed(template);
                 execute(template, new String(input.readAllBytes(), StandardCharsets.UTF_8));
+            } catch (Exception failure) {
+                try {
+                    PostgreSQLTestContainer.dropDatabase(name);
+                } catch (java.sql.SQLException cleanup) {
+                    failure.addSuppressed(cleanup);
+                }
+                throw failure;
             }
             NATIVE_TEMPLATES.put(context, template);
         }
