@@ -7,12 +7,12 @@ import {
 import { arr, obj, opt, str } from "@earendil-works/pi-schema";
 import { z } from "zod";
 import type { Conversation } from "#src/contract/session.ts";
-import { numbered } from "#src/investigate.ts";
 import { id } from "#src/schema.ts";
 import type { Together } from "#src/together/contract.ts";
 import type { Source } from "#src/together/forms.ts";
 import { unsaid } from "#src/together/protocol.ts";
 import { internalIds, pictureText, quote, unsaidText } from "#src/together/render.ts";
+import { workTools } from "./reads.ts";
 
 import { sha } from "#src/transport.ts";
 
@@ -406,26 +406,17 @@ export function shared(desk: Desk) {
 				);
 			},
 		}),
-		defineTool({
-			name: "read",
-			description:
-				'Read an item at a revision. Supply JSON such as {"op":"source","scope":"discussion"}, {"op":"range","path":"file","from":1,"to":50}, or {"op":"diff","base":"revision"}.',
-			parameters: obj({ work: str(), revision: opt(str()), request: str() }),
-			replay: "safe",
-			execute: async (a, api) => {
-				const { turn } = placed(desk, api);
-				journal.timeline.progress(turn, journal.next(), "TOOL", "read");
-				const data = await java
-					.read(itemId(a.work), a.revision ?? null, JSON.parse(a.request))
-					.catch(() => undefined);
-				journal.timeline.used(turn, "FILES", data !== undefined && data.pages.length > 0);
-				desk.showed.set(api.callId, [itemId(a.work)]);
-				return report(
-					data
-						? JSON.stringify(numbered(data))
-						: "This cannot be read. Do not try it again in this turn: go on without it.",
-				);
-			},
+		...workTools(async (op, input, api) => {
+			const { turn } = placed(desk, api);
+			journal.timeline.progress(turn, journal.next(), "TOOL", op);
+			const key = await sha(JSON.stringify([java.address, turn.id, api.taskId, api.callId]));
+			const result = await java.call(op, { input, cause: turn.cause }, z.json(), key);
+			const opened = z.object({ state: z.literal("opened"), item: id }).safeParse(result);
+			journal.timeline.used(turn, "FILES", opened.success);
+			if (opened.success) {
+				desk.showed.set(api.callId, [itemId(opened.data.item)]);
+			}
+			return result;
 		}),
 	];
 }

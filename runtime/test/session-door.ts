@@ -554,7 +554,10 @@ console.log("ok a direct message, a closed history and erasure");
 	assert.equal(direct.length, 6);
 	for (const raw of direct) {
 		assert.match(raw, /"name":"practices","description"/u);
-		assert.doesNotMatch(raw, /"name":"(?:look|note|profile|take|read|checks)","description"/u);
+		assert.doesNotMatch(
+			raw,
+			/"name":"(?:look|note|profile|take|find|open|search|follow|checks)","description"/u,
+		);
 		assert.doesNotMatch(raw, /In the app|the audit|Goal of|payments work|Ask one question/u);
 	}
 	const [found, practices, ...refusals] = told.at(-1) ?? [];
@@ -736,7 +739,7 @@ console.log("ok a tool that is disconnected");
 			return script(view, owner);
 		}
 		const [first, second] = [
-			{ name: "read", arguments: { work: "pr1", request: '{"op":"source","scope":"discussion"}' } },
+			{ name: "open", arguments: { item: "pr1", part: "discussion" } },
 			{
 				name: "note",
 				arguments: { text: "Copied into a note", about: [], sources: [] },
@@ -812,7 +815,7 @@ console.log("ok a tool that is disconnected");
 	// and the turn answers again without the look.
 	const [asks, goesOn] = [Promise.withResolvers<undefined>(), Promise.withResolvers<undefined>()];
 	const steps = [
-		{ name: "read", arguments: { work: "pr1", request: '{"op":"source","scope":"discussion"}' } },
+		{ name: "open", arguments: { item: "pr1", part: "discussion" } },
 		{
 			name: "reply",
 			arguments: { text: "Copied into an answer", links: [{ id: "r1", text: "The copy" }] },
@@ -907,7 +910,7 @@ console.log("ok a tool that is disconnected");
 	// The source ends while the session writes a note that rests on it.
 	const [names, writes] = [Promise.withResolvers<undefined>(), Promise.withResolvers<undefined>()];
 	const noting = [
-		{ name: "read", arguments: { work: "pr1", request: '{"op":"source","scope":"discussion"}' } },
+		{ name: "open", arguments: { item: "pr1", part: "discussion" } },
 		{ name: "note", arguments: { text: "Copied into a late note", about: ["7"], sources: [] } },
 	];
 	world.script = (view, owner) => noting[view.results.length] ?? script(view, owner);

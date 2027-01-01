@@ -71,7 +71,23 @@ async function bodyOf(request: IncomingMessage) {
 
 // The calls that Java answers the same each time.
 const always = new Map<string, object>([
-	["resolve", { state: "unavailable" }],
+	[
+		"open",
+		{
+			state: "opened",
+			item: "pr1",
+			kind: "pull_request",
+			common: "change",
+			part: "discussion",
+			instructions: "Read the thread.",
+			filterHelp: "",
+			parts: { discussion: "Threads." },
+			relations: {},
+			version: "A",
+			evidence: "e1",
+			content: [{ place: "comment", kind: "text", content: "Please add a test." }],
+		},
+	],
 	["dispatch", { state: "send" }],
 	["settle", { recorded: true }],
 	[

@@ -8,11 +8,13 @@ import {
 } from "@earendil-works/pi-durable";
 import { obj, str } from "@earendil-works/pi-schema";
 import { z } from "zod";
+import type { ReadName } from "#src/contract/work.ts";
 import { Erasable, forget } from "#src/erasable.ts";
 import { refused } from "#src/registry.ts";
-import { id, query, read } from "#src/schema.ts";
+import { id } from "#src/schema.ts";
 import { metered } from "#src/session-model.ts";
 import { conversation, cx, openSession, sessionModels } from "#src/session/index.ts";
+import { workTools } from "#src/session/reads.ts";
 import { javaRequest, sha, type Env, type SessionBinding } from "#src/transport.ts";
 
 const owner = z.strictObject({ kind: z.literal("case"), id: z.uuid() });
@@ -145,7 +147,7 @@ export class Calibration extends Erasable<Env> {
 	}
 	private async call(
 		binding: SessionBinding,
-		op: "context" | "edit" | "trial" | "read" | "cancel",
+		op: "context" | "edit" | "trial" | ReadName | "cancel",
 		key: string,
 		input: object,
 	) {
@@ -182,10 +184,6 @@ export class Calibration extends Erasable<Env> {
 					"Use {} for the workflow, or {run,path?} to inspect a trial and an agent step. The path is the JSON path string in the report.",
 				],
 				[
-					"read",
-					"Read pinned evidence. Use {query:{op:'source',scope:'change'}} or a list, range, history or search query.",
-				],
-				[
 					"edit",
 					"Use {expectedVersion,draftRevision,practices,op} with the returned draft values. Set op to replace with path, find and replacement, write with files, or restore with version.",
 				],
@@ -202,9 +200,6 @@ export class Calibration extends Erasable<Env> {
 				replay: "safe",
 				execute: async ({ input }, api) => {
 					const args = z.record(z.string(), z.unknown()).parse(JSON.parse(input));
-					if (name === "read") {
-						query.parse(args.query);
-					}
 					const key = await sha(JSON.stringify([binding.owner, api.taskId, api.callId]));
 					const active = kv.get<string>("trial");
 					if (name === "trial" && active !== undefined && kv.get("trialKey") !== key) {
@@ -227,9 +222,6 @@ export class Calibration extends Erasable<Env> {
 						delete args.replace;
 					}
 					const result = await this.call(binding, name, key, args);
-					if (name === "read") {
-						read.parse(result);
-					}
 					if (name === "trial") {
 						const { run } = z.object({ run: z.uuid() }).parse(result);
 						if (kv.get<boolean>("stopped") === true) {
@@ -268,7 +260,15 @@ export class Calibration extends Erasable<Env> {
 				},
 			}),
 		);
-		registry.install(defineExtension({ name: "calibration", tools }));
+		const reads = workTools(async (name, input, api) =>
+			this.call(
+				binding,
+				name,
+				await sha(JSON.stringify([binding.owner, api.taskId, api.callId])),
+				input,
+			),
+		);
+		registry.install(defineExtension({ name: "calibration", tools: [...tools, ...reads] }));
 		const models = sessionModels("calibration", async (request, call) =>
 			metered(this.env, storage, binding, call)(request),
 		);

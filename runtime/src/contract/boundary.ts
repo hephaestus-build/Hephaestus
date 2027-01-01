@@ -27,6 +27,7 @@ import type {
 	SubjectNow,
 	Surface,
 } from "./session.ts";
+import type { ReadName, ReadInput, ReadResult } from "./work.ts";
 
 interface Run {
 	kind: "run";
@@ -146,16 +147,18 @@ export type Executable = Ref & {
 	nodes: readonly string[];
 	roles: readonly string[];
 };
-export interface Java {
+type WorkCalls = {
+	[K in ReadName]: Pair<
+		{ owner: Owner; input: ReadInput<K>; cause: Cause; pin?: Pin },
+		ReadResult<K> | (Read & { result: ReadResult<K> })
+	>;
+};
+export interface Java extends WorkCalls {
 	watch: Pair<
 		{ owner: Run; step: string; cause: string; until: string; selector: string },
 		{ registered: boolean }
 	>;
 	reach: Pair<{ owner: Run; id: string; at: string; selector: string }, { steps: string[] }>;
-	resolve: Pair<
-		{ owner: Durable | Session; work: string; revision: string | null; audience: string },
-		Detail<Pin>
-	>;
 	read: Pair<{ owner: Owner; pin: Pin; query: Query; audience: string }, Read>;
 	context: Pair<
 		{
