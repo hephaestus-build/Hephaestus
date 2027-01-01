@@ -180,6 +180,7 @@ enum TableScope {
                         "item_event",
                         "agreed_moment",
                         "artifact_reference",
+                        "artifact_trace",
                         "emergency_access",
                         "gitlab.group",
                         "item_connection",

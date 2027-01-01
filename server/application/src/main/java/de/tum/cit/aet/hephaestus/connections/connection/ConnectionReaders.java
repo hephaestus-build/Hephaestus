@@ -28,6 +28,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 
 @Service
@@ -35,7 +36,7 @@ import org.springframework.stereotype.Service;
 class ConnectionReaders implements ItemReaders {
     private final ConnectionRepository connections;
     private final IntegrationCatalog catalog;
-    private final List<Integration<?, ?, ?, ?>> integrations;
+    private final ObjectProvider<Integration<?, ?, ?, ?>> integrations;
     private final AccountIdentityQuery accounts;
     private final IdentityProviderLookup providers;
     private final Workspaces workspaces;

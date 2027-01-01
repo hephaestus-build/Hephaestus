@@ -189,7 +189,7 @@ class McpInsightToolsIntegrationTest extends RealAuthIntegrationTest {
     private Scenario readableWork() {
         var scenario = pulls.of(local);
         jdbc.sql(
-                        "UPDATE github.connected_repository SET repository_visibility_confirmed_at=now(), public_check_at=now(), "
+                        "UPDATE github.connected_repository SET repository_visibility_confirmed_at=now(), public_observation_at=now(), "
                                 + WITH_CURRENT_ACCESS + " WHERE workspace_id=:ws")
                 .param("ws", scenario.workspace().getId())
                 .update();
@@ -285,7 +285,7 @@ class McpInsightToolsIntegrationTest extends RealAuthIntegrationTest {
         assertThat(check(CALL, step).path("id").asString()).isEqualTo(call.toString());
 
         jdbc.sql(
-                        "UPDATE github.connected_repository SET repository_visibility_confirmed_at=NULL,public_check_at=NULL WHERE workspace_id=:ws")
+                        "UPDATE github.connected_repository SET repository_visibility_confirmed_at=NULL,public_observation_at=NULL WHERE workspace_id=:ws")
                 .param("ws", ws)
                 .update();
         assertRefused(FEEDBACK, piece);

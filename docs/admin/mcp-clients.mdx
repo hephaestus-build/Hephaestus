@@ -25,7 +25,7 @@ A published version changes no review. `use_practice_version` makes it the one t
 Each of these calls names the version that the client read. If the practice changed since then, the call changes nothing.
 A client without the scope to publish can only save and try a version. An admin then puts it in use in the web app, or a client with the scope to publish does.
 For a practice in use, a change to the name, **Why it matters**, criteria, evidence, applicability, attribution or who reviews it saves the whole edit as a proposal.
-Other guidance, the line notes and when a review starts can change directly.
+Other guidance, the comment position and when a review starts can change directly.
 Pass the returned `proposedVersionId` as `practiceVersionId` to `try_practice`.
 [Review the change in the web app](/user/practice-files#review-a-draft-in-the-web-app).
 `list_practice_proposals` lists each proposal and draft that waits to come into use.
@@ -144,7 +144,7 @@ The policy refuses each of its calls, and the client must be approved again.
 | Scope | The client may |
 |---|---|
 | `practices:read` | Read the practice configuration, review status, review health, the review queue, review timing, results, review calls, feedback and answers open to admins. |
-| `practices:write` | Change practices, stop or resume them, set feedback modes, change the review scope and pause or resume feedback. For a practice in use, edits to line notes, review triggers and guidance can take effect immediately. If any part of the edit needs a proposal, the whole edit becomes a proposal. Also save a draft practice and read what a trial found. Try a practice on a pull request, merge request, issue, Slack thread or document. |
+| `practices:write` | Change practices, stop or resume them, set feedback modes, change the review scope and pause or resume feedback. For a practice in use, edits to comment positions, review triggers and guidance can take effect immediately. If any part of the edit needs a proposal, the whole edit becomes a proposal. Also save a draft practice and read what a trial found. Try a practice on a pull request, merge request, issue, Slack thread or document. |
 | `practices:publish` | Publish a practice version, even without a test, and choose the version for new reviews. Also add practices and groups from the catalog, accept or decline catalog updates, and reset a practice to the catalog. |
 
 The client asks for its scopes. Check the permissions on the consent page before you approve.

@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
 import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AdminPasskeyAccess;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry.ActorProfile;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.platform.web.ApiPath;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -161,7 +162,10 @@ class WorkspaceContextFilterTest extends BaseUnitTest {
         ReflectionTestUtils.setField(team, "id", 701L);
         when(workspaces.findAnyKindByWorkspaceSlug("team")).thenReturn(Optional.of(team));
         signIn(42L);
-        when(memberships.hasEmergencyAccess(701L, 42L)).thenReturn(true);
+        when(memberships.hasEmergencyAccess(701L, 42L)).thenAnswer(call -> {
+            assertThat(OrganizationJobs.currentWorkspace()).contains(701L);
+            return true;
+        });
         var elevation = new RequestElevatedAccess();
 
         var failure = new ServletException();
