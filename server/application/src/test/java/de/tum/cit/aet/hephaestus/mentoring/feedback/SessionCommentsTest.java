@@ -175,16 +175,6 @@ class SessionCommentsTest {
         var entry = new EntryKey(UUID.randomUUID(), "33", Place.WORK);
         var check = UUID.randomUUID();
         var finding = UUID.randomUUID();
-        var review = UUID.randomUUID();
-        var said = new Said(
-                check, finding, review, Instant.EPOCH, 5, 33L, "AUTHOR", true, "MAJOR", "words", null, null, List.of());
-        var target = mock(DeliveryTarget.class);
-        when(target.itemId()).thenReturn(4L);
-        when(target.itemVersion()).thenReturn("head");
-        when(reviews.target(1, review)).thenReturn(Optional.of(target));
-        when(points.hold(1, List.of(entry)))
-                .thenReturn(new PointsOnWork.Points(
-                        Map.of(entry, new PointsOnWork.Point(said, "practice", false)), Map.of()));
         var correction = new ItemSends.Send(
                 "correction",
                 send.by(),
@@ -227,7 +217,18 @@ class SessionCommentsTest {
                 Intent.State.CONFIRMED,
                 null,
                 "t");
-        when(sends.hold(1, 4, "first")).thenReturn(Optional.of(saved));
+        var unrelated = new Intent(
+                "first",
+                send.by(),
+                Intent.Kind.TELL,
+                List.of(new EntryKey(UUID.randomUUID(), "33", Place.WORK)),
+                List.of(),
+                List.of(),
+                2,
+                Intent.State.CONFIRMED,
+                null,
+                "t");
+        when(sends.hold(1, 4, "first")).thenReturn(Optional.of(unrelated)).thenReturn(Optional.of(saved));
         when(actions.confirmedMessage(owner, "4", "reply", "first"))
                 .thenReturn(Optional.of(new IntegrationActions.Original(source, location, covered)))
                 .thenReturn(Optional.of(new IntegrationActions.Original(source, root, Set.of())))
@@ -237,10 +238,14 @@ class SessionCommentsTest {
         assertThat(scope.call(() -> comments.send(1, 4, correction, "correct", inputs, null)))
                 .isInstanceOf(Answer.Refused.class);
         assertThat(scope.call(() -> comments.send(1, 4, correction, "correct", inputs, null)))
+                .isInstanceOf(Answer.Refused.class);
+        assertThat(scope.call(() -> comments.send(1, 4, correction, "correct", inputs, null)))
                 .isInstanceOf(Answer.Done.class);
         var posted = ArgumentCaptor.forClass(IntegrationActions.Source.class);
         var reply = ArgumentCaptor.forClass(ActionInput.Reply.class);
         verify(actions).enqueue(posted.capture(), reply.capture(), isNull(), isNull(), any());
+        verify(points, never()).hold(1, List.of(entry));
+        assertThat(posted.getValue().findings()).containsExactly(covered);
         assertThat(posted.getValue().action()).isEqualTo("reply");
         assertThat(posted.getValue().cause()).isEqualTo(cause);
         assertThat(reply.getValue().address().thread()).contains("t");
