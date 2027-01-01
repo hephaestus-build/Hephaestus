@@ -27,8 +27,8 @@ import org.junit.jupiter.api.Test;
 
 @Tag("unit")
 class PartReadsTest implements ItemReads.Grants {
-    private static final Address A = new Address("note", "1", 11, "body", Optional.empty(), Optional.of("v1"));
-    private static final Address B = new Address("note", "2", 11, "body", Optional.empty(), Optional.of("v1"));
+    private static final Address A = new Address("note", "1", "body", Optional.empty(), Optional.of("v1"));
+    private static final Address B = new Address("note", "2", "body", Optional.empty(), Optional.of("v1"));
     private static final Page PAGE = new Page(0, 10);
     private Set<String> allowed = Set.of("1", "2");
     private int checks;
@@ -73,9 +73,8 @@ class PartReadsTest implements ItemReads.Grants {
         assertEquals(
                 Gap.INCOMPLETE,
                 reads.find(new Find("note", "", new Page(0, 1))).gap().orElseThrow());
-        assertEquals(Gap.UNSUPPORTED, reads.open(new Address("note", "1", 11, "private", Optional.empty(), A.version())));
+        assertEquals(Gap.UNSUPPORTED, reads.open(new Address("note", "1", "private", Optional.empty(), A.version())));
         assertEquals(Gap.REFUSED, reads.open(A.at("v2")));
-        assertEquals(Gap.REFUSED, reads.open(new Address("note", "1", 12, "body", Optional.empty(), A.version())));
         allowed = Set.of("2");
         assertEquals(Gap.REFUSED, reads.open(A));
         assertEquals(List.of(B), reads.find(new Find("note", "", PAGE)).items());

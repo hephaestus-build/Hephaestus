@@ -13,11 +13,6 @@ public final class SourceDependencies {
         return key("item", workspaceId, itemId).hex();
     }
 
-    /** A later import on the same connection cannot keep the earlier one's evidence. */
-    public static String itemImport(long workspaceId, long importId) {
-        return key("import", workspaceId, importId).hex();
-    }
-
     /** Retire an import without enumerating the connection's items. */
     public static String connection(long workspaceId, long connectionId, String tool) {
         if (tool.isBlank()) throw new IllegalArgumentException("Missing source tool");
