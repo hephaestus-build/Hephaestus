@@ -16,6 +16,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 /** The caller supplies the authenticated Review, turn or Case and its retention decision. */
@@ -38,6 +39,9 @@ public interface WorkReads {
     }
 
     record Read(Authorized reader, UUID cause, Owner owner) {}
+
+    /** Verify the projections of saved inputs for both the original audience and the current reader. */
+    void requireVisible(Read original, long viewer, Set<UUID> inputs);
 
     /** Release the references when the owner ends. */
     void release(long workspaceId, Owner kind, UUID ownerId);

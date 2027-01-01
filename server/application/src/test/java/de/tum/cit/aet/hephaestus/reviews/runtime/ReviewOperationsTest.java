@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.reviews.runtime;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -168,13 +169,13 @@ class ReviewOperationsTest {
         run = continuing(source);
         when(history.finishedStep(5, source, ReviewAudience.OPERATIONAL, STEP)).thenReturn(Optional.empty());
         assertThat(invoke(true, "context", earlier(STEP))).isEqualTo(UNAVAILABLE);
-        verify(details, never()).detail(any(), any(), any(), any(), any(), any());
+        verify(details, never()).detail(any(), any(), any(), any(), any(), any(), anyLong());
 
         var before = UUID.randomUUID();
         var access = RuntimeBinding.of(review, source).access("run", source);
         var step = new RunHistory.KeptStep(before, source, access, pin, "d".repeat(64));
         when(history.finishedStep(5, source, ReviewAudience.OPERATIONAL, STEP)).thenReturn(Optional.of(step));
-        when(details.detail(access, before, source, pin, STEP, "d".repeat(64)))
+        when(details.detail(access, before, source, pin, STEP, "d".repeat(64), access.accountId()))
                 .thenReturn(new StepDetails.Detail("available", text));
         var first = invoke(true, "context", earlier(STEP)).required("value");
         var next = invoke(
@@ -191,7 +192,7 @@ class ReviewOperationsTest {
         assertThat(invoke(true, "context", earlier(STEP))).isEqualTo(UNAVAILABLE);
 
         when(history.finishedStep(5, source, ReviewAudience.OPERATIONAL, STEP)).thenReturn(Optional.of(step));
-        when(details.detail(access, before, source, pin, STEP, "d".repeat(64)))
+        when(details.detail(access, before, source, pin, STEP, "d".repeat(64), access.accountId()))
                 .thenReturn(new StepDetails.Detail("expired", null));
         assertThat(invoke(true, "context", earlier(STEP)))
                 .isEqualTo(RuntimeProtocol.object().put("state", "expired"));

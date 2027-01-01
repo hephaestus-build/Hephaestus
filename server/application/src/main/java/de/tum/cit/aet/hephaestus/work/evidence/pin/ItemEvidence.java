@@ -23,9 +23,12 @@ import de.tum.cit.aet.hephaestus.work.evidence.WorkReads;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -99,6 +102,38 @@ class ItemEvidence implements WorkReads {
                 .add(JSON.writeValueAsString(address))
                 .add(visibility)
                 .hex();
+    }
+
+    private record Projection(UUID object, long connectionId, Address address, String identity) {}
+
+    @Override
+    public void requireVisible(Read original, long viewer, Set<UUID> inputs) {
+        var root = original.reader();
+        long workspace = root.workspaceId();
+        var sources = new HashMap<Long, Authorized>();
+        for (var linked : readers.linked(root)) sources.put(linked.connectionId(), linked);
+        sources.put(root.connectionId(), root);
+        var viewers = new HashMap<Long, Authorized>();
+        var missing = new HashSet<>(inputs);
+        for (var row : index.projections(workspace, inputs)) {
+            var part = JSON.treeToValue(row, Projection.class);
+            if (!missing.remove(part.object())) throw new SecurityException();
+            var source = sources.get(part.connectionId());
+            if (source == null || !visible(source, part)) throw new SecurityException();
+            if (viewer != root.accountId()) {
+                var current =
+                        viewers.computeIfAbsent(part.connectionId(), id -> bind(workspace, id, viewer, Purpose.VIEW));
+                if (!visible(current, part)) throw new SecurityException();
+            }
+        }
+        if (!missing.isEmpty()) throw new SecurityException();
+    }
+
+    private static boolean visible(Authorized reader, Projection part) {
+        return reader.visibility(part.address())
+                .map(projection -> identity(reader, part.address(), projection))
+                .filter(part.identity()::equals)
+                .isPresent();
     }
 
     private static String authority(Read read) {
