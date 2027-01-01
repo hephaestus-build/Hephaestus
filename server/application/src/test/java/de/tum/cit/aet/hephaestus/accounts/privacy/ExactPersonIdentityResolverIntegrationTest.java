@@ -17,12 +17,14 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
 import de.tum.cit.aet.hephaestus.testconfig.SqlReadMeasurement;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmCaptureConsent;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.SourcePeople;
 import de.tum.cit.aet.hephaestus.work.spi.SourceSuppressions;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -271,10 +273,13 @@ class ExactPersonIdentityResolverIntegrationTest extends BaseIntegrationTest {
         assertThat(kinds)
                 .doesNotHaveDuplicates()
                 .containsExactlyInAnyOrder(
-                        "scm.issue",
-                        "scm.pull_request",
-                        "scm.pull_request_review",
-                        "scm.repository",
+                        ItemKind.GITHUB_ISSUE,
+                        ItemKind.GITHUB_PULL_REQUEST,
+                        ItemKind.GITHUB_PULL_REQUEST_REVIEW,
+                        ItemKind.GITHUB_REPOSITORY,
+                        ItemKind.GITLAB_PROJECT,
+                        ItemKind.GITLAB_WORK_ITEM,
+                        ItemKind.GITLAB_MERGE_REQUEST,
                         "chat.thread",
                         "docs.document",
                         "design.board");
@@ -338,25 +343,33 @@ class ExactPersonIdentityResolverIntegrationTest extends BaseIntegrationTest {
                         provider.getId(),
                         "connection_id",
                         995207L));
-        for (long sourceId : List.of(995202L, 995203L, 995204L, 995205L, 995208L)) {
+        var root = WorkFixtures.supply(
+                workspaceId, 995207L, new ItemKind(ItemKind.GITHUB_REPOSITORY), Long.toString(repositoryId), null);
+        var pull = new ItemKind(ItemKind.GITHUB_PULL_REQUEST);
+        var items = new HashMap<Long, Long>();
+        for (long nativeId : List.of(995202L, 995203L, 995204L, 995205L, 995208L, 995210L, 995211L)) {
             var source = new HashMap<String, Object>(Map.of(
                     "id",
-                    sourceId,
+                    nativeId,
                     "provider_id",
                     provider.getId(),
                     "native_id",
-                    sourceId,
+                    nativeId,
                     "repository_id",
                     repositoryId,
                     "author_id",
                     other.getId(),
                     "number",
-                    sourceId,
+                    nativeId,
                     "state",
                     "OPEN"));
             source.putAll(Map.of(
                     "draft", false, "merged", false, "commits", 0, "additions", 0, "deletions", 0, "changed_files", 0));
             seed.insert("github.pull_request", source);
+            items.put(
+                    nativeId,
+                    WorkFixtures.supply(workspaceId, 995207L, pull, Long.toString(nativeId), root.itemId())
+                            .itemId());
         }
         jdbc.update(
                 "INSERT INTO github.pull_request_assignee(pull_request_id,user_id) VALUES (?,?)",
@@ -387,6 +400,38 @@ class ExactPersonIdentityResolverIntegrationTest extends BaseIntegrationTest {
                     " " + contributor.getKey() + " In Git ",
                     contributor.getKey() + "@example.com");
         seed.insert(
+                "github.comment",
+                Map.of(
+                        "id",
+                        995212L,
+                        "native_id",
+                        995212L,
+                        "provider_id",
+                        provider.getId(),
+                        "pull_request_id",
+                        995210L,
+                        "author_id",
+                        target.getId(),
+                        "body",
+                        "A comment from the participant"));
+        seed.insert(
+                "github.review",
+                Map.of(
+                        "id",
+                        995213L,
+                        "native_id",
+                        995213L,
+                        "provider_id",
+                        provider.getId(),
+                        "pull_request_id",
+                        995211L,
+                        "author_id",
+                        target.getId(),
+                        "state",
+                        "APPROVED",
+                        "body",
+                        "A review from the participant"));
+        seed.insert(
                 "github.review_thread",
                 Map.of(
                         "id",
@@ -406,36 +451,38 @@ class ExactPersonIdentityResolverIntegrationTest extends BaseIntegrationTest {
         assertThat(scope.names())
                 .as("a review also reads the name that Git records")
                 .containsExactlyInAnyOrder(target.getLogin(), "COMMITTER In Git");
+        long committer = items.get(995204L);
+        long unrelated = items.get(995205L);
         assertThat(scope.scmArtifactIds())
-                .containsExactly(995202L, 995203L, 995204L, 995208L)
-                .doesNotContain(995205L);
+                .containsExactlyInAnyOrder(
+                        items.get(995202L),
+                        items.get(995203L),
+                        committer,
+                        items.get(995208L),
+                        items.get(995210L),
+                        items.get(995211L))
+                .doesNotContain(unrelated);
         assertThat(resolver.resolve(null, List.of(identity(provider, "84", null)))
                         .scmArtifactIds())
-                .contains(995205L);
+                .contains(unrelated);
         var owner = sourceHolders.stream()
-                .filter(candidate -> candidate.itemKinds().contains("scm.pull_request"))
+                .filter(candidate -> candidate.itemKinds().contains(pull.value()))
                 .findFirst()
                 .orElseThrow();
-        var requested = List.of(995204L, 995205L);
-        var visible = owner.identitiesForSources(workspaceId, "scm.pull_request", requested);
-        assertThat(visible).containsOnlyKeys(995204L, 995205L);
-        assertThat(visible.get(995204L))
+        var requested = List.of(committer, unrelated);
+        var visible = owner.identitiesForSources(workspaceId, pull.value(), requested);
+        assertThat(visible).containsOnlyKeys(committer, unrelated);
+        assertThat(visible.get(committer))
                 .containsExactlyInAnyOrder(identity(provider, "42", null), identity(provider, "84", null));
-        assertThat(visible.get(995205L)).containsExactly(identity(provider, "84", null));
+        assertThat(visible.get(unrelated)).containsExactly(identity(provider, "84", null));
 
         var retained = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("retained-source-privacy"));
         long retainedId = Objects.requireNonNull(retained.getId());
-        jdbc.update(
-                "INSERT INTO item(workspace_id,kind,source_tool,source_id) VALUES (?,'scm.pull_request','GITHUB',?)",
-                retainedId,
-                995204L);
-        var retainedSources = owner.identitiesForSources(retainedId, "scm.pull_request", requested);
-        assertThat(retainedSources.get(995204L)).containsExactlyInAnyOrderElementsOf(visible.get(995204L));
-        assertThat(retainedSources.get(995205L)).isEmpty();
-        jdbc.update(
-                "DELETE FROM item WHERE workspace_id=? AND kind='scm.pull_request' AND source_id=?",
-                retainedId,
-                995204L);
+        var retainedItem = WorkFixtures.supply(retainedId, WorkFixtures.active(retainedId, pull), pull, "995204", null);
+        assertThat(retainedItem.itemId()).isNotEqualTo(committer);
+        assertThat(owner.identitiesForSources(retainedId, pull.value(), requested))
+                .containsOnlyKeys(committer, unrelated)
+                .allSatisfy((id, people) -> assertThat(people).isEmpty());
 
         Account administrator = new Account("Administrator");
         administrator.setOrganizationAdmin(true);
@@ -443,13 +490,11 @@ class ExactPersonIdentityResolverIntegrationTest extends BaseIntegrationTest {
                 Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
         var request = personData.preview(administratorId, null, List.of(identity(provider, "42", null)));
         personData.requestErasure(request.request().getId(), administratorId, true, false);
-        for (long sourceId : scope.scmArtifactIds()) {
-            assertThat(sources.isSuppressed(workspaceId, "scm.pull_request", sourceId))
-                    .isTrue();
-            assertThat(sources.isSuppressed(-1, "scm.pull_request", sourceId)).isFalse();
+        for (long itemId : scope.scmArtifactIds()) {
+            assertThat(sources.isSuppressed(workspaceId, pull.value(), itemId)).isTrue();
+            assertThat(sources.isSuppressed(-1, pull.value(), itemId)).isFalse();
         }
-        assertThat(sources.isSuppressed(workspaceId, "scm.pull_request", 995205L))
-                .isFalse();
+        assertThat(sources.isSuppressed(workspaceId, pull.value(), unrelated)).isFalse();
         personData.run(request.request().getId());
         assertThat(personData.get(request.request().getId()).request().getState())
                 .isEqualTo(PersonDataRequest.State.COMPLETE);

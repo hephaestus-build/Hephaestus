@@ -37,6 +37,7 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackPartic
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackThread;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.retention.SlackRetentionSweeper;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.thread.SlackThreadRemoval;
 import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
@@ -53,13 +54,17 @@ import de.tum.cit.aet.hephaestus.testconfig.SharedTestDoubles.LateFailingWorkspa
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.testconfig.WithMentorUser;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.work.chat.item.ThreadEvents;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.group.Group;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.group.GroupRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectedProjectFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectedProjectRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.ActiveGitLabStops;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitors;
 import de.tum.cit.aet.hephaestus.work.spi.WorkspaceSyncStates;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJob;
@@ -524,6 +529,15 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private void seedAggregates(Workspace workspace, String channelId, String threadTs) {
         Long workspaceId = workspace.getId();
         SlackThread thread = new SlackThread();
+        long connectionId = WorkFixtures.active(workspaceId, ThreadEvents.THREAD);
+        thread.setConnectionId(connectionId);
+        thread.setItemId(WorkFixtures.supply(
+                        workspaceId,
+                        connectionId,
+                        ThreadEvents.THREAD,
+                        SlackThreadRemoval.place("T1", channelId, threadTs),
+                        null)
+                .itemId());
         thread.setWorkspaceId(workspaceId);
         thread.setSlackTeamId("T1");
         thread.setSlackChannelId(channelId);
@@ -532,6 +546,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         SlackMonitoredChannel channel = new SlackMonitoredChannel();
         channel.setWorkspaceId(workspaceId);
+        channel.setConnectionId(connectionId);
         channel.setSlackTeamId("T1");
         channel.setSlackChannelId(channelId);
         channel.setConsentState(SlackMonitoredChannel.ConsentState.PENDING);
@@ -609,12 +624,13 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
                     'https://service.example/mcp', 'practices:read', 'challenge', 'ACTIVE', now() + interval '1 hour', now())
                 """, UUID.randomUUID(), ws, accountId);
         queueEmail(ws, accountId);
-        var work = modelFixtures.work(workspace, "history-" + ws, "chat.thread", 1L);
-        // The item foreign key must permit removal of a child and its parent in the same statement.
-        jdbcTemplate.update("""
-                INSERT INTO item(workspace_id, kind, parent_id, source_id)
-                VALUES (?, 'chat.message', ?, 2)
-                """, ws, work.item().getId());
+        var work = modelFixtures.work(workspace, "history-" + ws, ItemKind.GITLAB_MERGE_REQUEST, 1L);
+        WorkFixtures.supply(
+                ws,
+                connection.getId(),
+                new ItemKind(ItemKind.GITLAB_WORK_ITEM),
+                "2",
+                work.item().getId());
         var check = modelFixtures.checkWithProblem(work, accountId, "Review", "Problem");
         modelFixtures.feedback(check, FeedbackDestination.CONVERSATION, FeedbackState.READY, "Guidance");
         PostgreSQLTestContainer.ownerJdbc().update("""
@@ -625,7 +641,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         jdbcTemplate.update("""
                 INSERT INTO item_event(id, workspace_id, item_id, name, item_version, occurred_at, found_by,
                     requested_by_id, evidence)
-                VALUES (?, ?, ?, 'chat.thread.completed', 'v1', now(), 'REQUEST', ?, '{"text":"test"}')
+                VALUES (?, ?, ?, 'gitlab.merge_request.opened', 'v1', now(), 'REQUEST', ?, '{"text":"test"}')
                 """, event, ws, work.item().getId(), accountId);
         OccasionHistory.decide(event, "STARTED", null, null);
         jdbcTemplate.update(
@@ -827,7 +843,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         void shouldRefuseThePurgeWhileACommentOnTheWorkMayStillBeWritten() {
             Workspace workspace = createGitLabWorkspaceWithData("comment-under-way");
             long ws = workspace.getId();
-            var work = modelFixtures.work(workspace, "comment-" + ws, "scm.pull_request", 1L);
+            var work = modelFixtures.work(workspace, "comment-" + ws, ItemKind.GITLAB_MERGE_REQUEST, 1L);
             long developer = accountId(persistUser("comment-author-" + ws));
             var feedback = modelFixtures.feedback(
                     modelFixtures.check(work, developer, "Result"),
@@ -968,6 +984,15 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         private SlackThread insertThread(Long workspaceId, String slackChannelId, String slackThreadTs, String lastTs) {
             SlackThread thread = new SlackThread();
+            long connectionId = WorkFixtures.active(workspaceId, ThreadEvents.THREAD);
+            thread.setConnectionId(connectionId);
+            thread.setItemId(WorkFixtures.supply(
+                            workspaceId,
+                            connectionId,
+                            ThreadEvents.THREAD,
+                            SlackThreadRemoval.place("T1", slackChannelId, slackThreadTs),
+                            null)
+                    .itemId());
             thread.setWorkspaceId(workspaceId);
             thread.setSlackTeamId("T1");
             thread.setSlackChannelId(slackChannelId);
@@ -988,8 +1013,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
             // cover — that the
             // sweep loop enumerates workspaces independently, so A's expired data cannot affect B's
             // recent data.
-            // Neither workspace has a Slack Connection, so both resolve to DEFAULT_RETENTION_DAYS
-            // (30d).
+            // Both connections use the default 30-day retention period.
             Instant now = Instant.now();
             Workspace a = createBareWorkspace("slack-retain-a");
             Workspace b = createBareWorkspace("slack-retain-b");
@@ -1040,8 +1064,8 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
             Workspace retainedWorkspace = createBareWorkspace("delivered-purge-b");
             SlackThread erasedThread = insertThread(erasedWorkspace.getId(), "CA", "700.1", "700.1");
             SlackThread retainedThread = insertThread(retainedWorkspace.getId(), "CB", "800.1", "800.1");
-            DerivedConversation erased = seedDerivedConversation(erasedWorkspace, erasedThread.getId());
-            DerivedConversation retained = seedDerivedConversation(retainedWorkspace, retainedThread.getId());
+            DerivedConversation erased = seedDerivedConversation(erasedWorkspace, erasedThread);
+            DerivedConversation retained = seedDerivedConversation(retainedWorkspace, retainedThread);
             assertDerivedConversationExists(erased);
 
             workspaceLifecycleService.purgeWorkspace(erasedWorkspace.getWorkspaceSlug());
@@ -1091,10 +1115,13 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         }
 
         /** Seed both a never-delivered and a delivered judgment for one conversation. */
-        private DerivedConversation seedDerivedConversation(Workspace workspace, long threadId) {
+        private DerivedConversation seedDerivedConversation(Workspace workspace, SlackThread thread) {
             User owner = persistUser("conv-" + workspace.getId() + "-subject");
 
-            var work = modelFixtures.work(workspace, "conv-practice-" + workspace.getId(), "chat.thread", threadId);
+            var work = modelFixtures.work(
+                    workspace,
+                    "conv-practice-" + workspace.getId(),
+                    new ItemRef(workspace.getId(), thread.getItemId(), ThreadEvents.THREAD, thread.getConnectionId()));
             var first = modelFixtures.check(work, accountId(owner), "Result title");
             var second = modelFixtures.check(work, accountId(owner), "Result title");
             List<UUID> practiceCheckIds = List.of(first.getId(), second.getId());

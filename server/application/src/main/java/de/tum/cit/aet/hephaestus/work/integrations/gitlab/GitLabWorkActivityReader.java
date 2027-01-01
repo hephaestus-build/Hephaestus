@@ -24,44 +24,44 @@ class GitLabWorkActivityReader implements WorkActivityReader {
      */
     private static final String ACTS = """
             SELECT a.item_id,'ISSUE_OPENED' AS kind,w.author_id AS person,w.created_at AS at
-            FROM readable a JOIN gitlab.issue w ON w.id=a.source_id
-            WHERE a.kind='scm.issue' AND w.author_id IS NOT NULL
+            FROM readable a JOIN gitlab.issue w ON w.id=a.work_id
+            WHERE a.kind='gitlab.work_item' AND w.author_id IS NOT NULL
             UNION ALL
             SELECT a.item_id,'ISSUE_CLOSED',w.closed_by_id,w.closed_at
-            FROM readable a JOIN gitlab.issue w ON w.id=a.source_id
-            WHERE a.kind='scm.issue' AND w.state='closed'
+            FROM readable a JOIN gitlab.issue w ON w.id=a.work_id
+            WHERE a.kind='gitlab.work_item' AND w.state='closed'
             UNION ALL
             SELECT a.item_id,'PULL_REQUEST_OPENED',w.author_id,w.created_at
-            FROM readable a JOIN gitlab.merge_request w ON w.id=a.source_id
-            WHERE a.kind='scm.pull_request' AND w.author_id IS NOT NULL
+            FROM readable a JOIN gitlab.merge_request w ON w.id=a.work_id
+            WHERE a.kind='gitlab.merge_request' AND w.author_id IS NOT NULL
             UNION ALL
             SELECT a.item_id,'PULL_REQUEST_MERGED',w.merge_user_id,w.merged_at
-            FROM readable a JOIN gitlab.merge_request w ON w.id=a.source_id
-            WHERE a.kind='scm.pull_request'
+            FROM readable a JOIN gitlab.merge_request w ON w.id=a.work_id
+            WHERE a.kind='gitlab.merge_request'
             UNION ALL
             SELECT a.item_id,'PULL_REQUEST_CLOSED',w.closed_by_id,w.closed_at
-            FROM readable a JOIN gitlab.merge_request w ON w.id=a.source_id
-            WHERE a.kind='scm.pull_request' AND w.state='closed' AND w.merged_at IS NULL
+            FROM readable a JOIN gitlab.merge_request w ON w.id=a.work_id
+            WHERE a.kind='gitlab.merge_request' AND w.state='closed' AND w.merged_at IS NULL
             UNION ALL
             SELECT a.item_id,'COMMENTED',n.author_id,n.created_at
-            FROM readable a JOIN gitlab.note n ON n.issue_id=a.source_id
-            WHERE a.kind='scm.issue' AND n.author_id IS NOT NULL
+            FROM readable a JOIN gitlab.note n ON n.issue_id=a.work_id
+            WHERE a.kind='gitlab.work_item' AND n.author_id IS NOT NULL
             UNION ALL
             SELECT a.item_id,CASE WHEN n.new_path IS NULL AND n.old_path IS NULL THEN 'COMMENTED' ELSE 'CODE_COMMENTED' END,
                 n.author_id,n.created_at
-            FROM readable a JOIN gitlab.note n ON n.merge_request_id=a.source_id
-            WHERE a.kind='scm.pull_request' AND n.author_id IS NOT NULL
+            FROM readable a JOIN gitlab.note n ON n.merge_request_id=a.work_id
+            WHERE a.kind='gitlab.merge_request' AND n.author_id IS NOT NULL
               AND (a.files OR (n.new_path IS NULL AND n.old_path IS NULL))
             UNION ALL
             SELECT a.item_id,'REVIEW_APPROVED',r.user_id,r.approved_at
-            FROM readable a JOIN gitlab.approval r ON r.merge_request_id=a.source_id
-            JOIN gitlab.merge_request w ON w.id=a.source_id
-            WHERE a.kind='scm.pull_request' AND a.files AND r.withdrawn_at IS NULL AND r.user_id IS DISTINCT FROM w.author_id
+            FROM readable a JOIN gitlab.approval r ON r.merge_request_id=a.work_id
+            JOIN gitlab.merge_request w ON w.id=a.work_id
+            WHERE a.kind='gitlab.merge_request' AND a.files AND r.withdrawn_at IS NULL AND r.user_id IS DISTINCT FROM w.author_id
             UNION ALL
             SELECT a.item_id,'REVIEW_CHANGES_REQUESTED',r.user_id,r.state_changed_at
-            FROM readable a JOIN gitlab.reviewer r ON r.merge_request_id=a.source_id
-            JOIN gitlab.merge_request w ON w.id=a.source_id
-            WHERE a.kind='scm.pull_request' AND a.files AND r.state='REQUESTED_CHANGES' AND r.user_id IS DISTINCT FROM w.author_id
+            FROM readable a JOIN gitlab.reviewer r ON r.merge_request_id=a.work_id
+            JOIN gitlab.merge_request w ON w.id=a.work_id
+            WHERE a.kind='gitlab.merge_request' AND a.files AND r.state='REQUESTED_CHANGES' AND r.user_id IS DISTINCT FROM w.author_id
             """;
 
     private final ScmActs acts;

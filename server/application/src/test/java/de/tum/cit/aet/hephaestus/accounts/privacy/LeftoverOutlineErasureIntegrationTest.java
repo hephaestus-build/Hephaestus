@@ -22,8 +22,10 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemCustody;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocument;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumentRepository;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -173,7 +175,9 @@ class LeftoverOutlineErasureIntegrationTest extends BaseIntegrationTest {
         UUID id = preview.getId();
         var scope = json.readValue(Objects.requireNonNull(preview.getScopeJson()), PersonScope.class);
         assertThat(scope.accountId()).isNull();
-        assertThat(scope.outlineDocumentIds()).contains(erasedRows.document());
+        assertThat(scope.outlineDocumentIds())
+                .contains(
+                        documents.findById(erasedRows.document()).orElseThrow().getItemId());
         var counts = counts(preview.getCountsJson());
         for (String store : LEFTOVER_STORES)
             assertThat(counts)
@@ -346,6 +350,13 @@ class LeftoverOutlineErasureIntegrationTest extends BaseIntegrationTest {
         document.setWorkspaceId(workspaceId);
         document.setConnectionId(connection.getId());
         document.setDocumentId(UUID.randomUUID().toString());
+        document.setItemId(WorkFixtures.supply(
+                        document.getWorkspaceId(),
+                        document.getConnectionId(),
+                        new ItemKind(ItemKind.DOCUMENT),
+                        document.getDocumentId(),
+                        null)
+                .itemId());
         document.setCollectionId(UUID.randomUUID().toString());
         document.setTitle(WORDS);
         document.setBodyMarkdown(WORDS);
