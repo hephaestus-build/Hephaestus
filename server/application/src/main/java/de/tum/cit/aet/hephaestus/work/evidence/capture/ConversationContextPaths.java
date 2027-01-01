@@ -9,8 +9,8 @@ public final class ConversationContextPaths {
 
     private ConversationContextPaths() {}
 
-    public static String reviewAttempts(String segment, long sourceId) {
-        return ContentSource.OUTPUT_PREFIX + "review_attempts/" + segment + "/" + sourceId + ".json";
+    public static String reviewAttempts(String segment, long workId) {
+        return ContentSource.OUTPUT_PREFIX + "review_attempts/" + segment + "/" + workId + ".json";
     }
 
     /** One authored pull request read on demand, in any stored state. */

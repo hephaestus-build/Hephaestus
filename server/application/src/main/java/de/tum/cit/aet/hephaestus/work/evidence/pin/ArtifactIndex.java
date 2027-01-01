@@ -49,9 +49,14 @@ interface ArtifactIndex {
 
     Optional<String> requestFor(long workspaceId, UUID id);
 
+    Optional<UUID> version(long workspaceId, String identity);
+
     boolean hold(long workspaceId, UUID id);
 
     boolean begin(long workspaceId, String request, UUID id, @Nullable Instant expires, Metadata metadata);
+
+    /** After publication, retain every part of this manifest in one transaction. */
+    void retainCapture(long workspaceId, UUID manifest, String kind, UUID owner, String authority);
 
     void recordRead(long workspaceId, UUID object, String kind, UUID owner, String authority, JsonNode address, @Nullable Long connectionId);
 

@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataStores;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SourceItems;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.TellsReaders;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.evidence.PersonWorkErased;
@@ -53,7 +54,7 @@ public class SessionLooksPersonDataCatalog implements PersonDataCatalog.WorkStor
     private static final String FIRST_WORK = """
             SELECT min(first) FROM (
                 SELECT min(i.created_at) AS first FROM item i
-                WHERE i.workspace_id=:workspace AND i.kind='docs.document' AND i.source_id=ANY(:documents)
+                WHERE i.workspace_id=:workspace AND i.kind='docs.document' AND i.id=ANY(:documents)
                 UNION ALL SELECT min(e.occurred_at) FROM item_event e
                 WHERE e.workspace_id=:workspace AND e.actor_user_id=ANY(:users)
                 UNION ALL SELECT min(v.captured_at) FROM captured_version v
@@ -69,6 +70,7 @@ public class SessionLooksPersonDataCatalog implements PersonDataCatalog.WorkStor
     private final ArtifactRecords records;
     private final Workspaces spaces;
     private final RecordedScmWork scm;
+    private final SourceItems.DocumentImports documents;
     private final ApplicationEventPublisher events;
 
     @Override
@@ -91,8 +93,9 @@ public class SessionLooksPersonDataCatalog implements PersonDataCatalog.WorkStor
         @Override
         public PersonDataSelection select(PersonScope scope) {
             var rows = new ArrayList<PersonDataSelection.RowKey>();
+            var itemIds = documents.itemIds(scope.outlineDocumentIds());
             for (long workspace : spaces.allIds())
-                records.inWorkspace(workspace, () -> firstWork(workspace, scope))
+                records.inWorkspace(workspace, () -> firstWork(workspace, scope, itemIds))
                         .ifPresent(since -> rows.add(new PersonDataSelection.RowKey(
                                 Map.of("workspace_id", Long.toString(workspace), "since", since.toString()))));
             return new PersonDataSelection(rows);
@@ -142,14 +145,14 @@ public class SessionLooksPersonDataCatalog implements PersonDataCatalog.WorkStor
         }
     }
 
-    private Optional<Instant> firstWork(long workspace, PersonScope scope) {
+    private Optional<Instant> firstWork(long workspace, PersonScope scope, List<Long> itemIds) {
         var other = Optional.ofNullable(jdbc.queryForObject(
                         FIRST_WORK,
                         new MapSqlParameterSource()
                                 .addValue("workspace", workspace)
                                 .addValue("account", scope.accountId(), Types.BIGINT)
                                 .addValue("users", bigints(scope.userIds()))
-                                .addValue("documents", bigints(scope.outlineDocumentIds()))
+                                .addValue("documents", bigints(itemIds))
                                 .addValue(
                                         "writers",
                                         new SqlArrayValue(

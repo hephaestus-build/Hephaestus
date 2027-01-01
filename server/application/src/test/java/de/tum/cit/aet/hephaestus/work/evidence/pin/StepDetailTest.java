@@ -18,6 +18,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.work.evidence.Retention;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.work.evidence.PinnedSources;
@@ -52,7 +53,7 @@ class StepDetailTest {
     private final SourceOperations sources = mock(SourceOperations.class);
     private final PersonDataCopyFence fence = mock(PersonDataCopyFence.class);
     private final EvidenceService evidence =
-            new EvidenceService(sources, index, objects, fence, Clock.fixed(now, ZoneOffset.UTC));
+            new EvidenceService(sources, index, objects, fence, Clock.fixed(now, ZoneOffset.UTC), new Retention(24, 90));
     private final StepDetails details = new StepDetailService(evidence, index, fence, Clock.fixed(now, ZoneOffset.UTC));
     private JsonNode pin;
 
@@ -133,7 +134,7 @@ class StepDetailTest {
         assertThat(open("other")).isEqualTo(new StepDetails.Detail("unavailable", null));
         assertThat(details()).hasSize(2).allSatisfy(row -> {
             var metadata = Objects.requireNonNull(row.metadata());
-            assertThat(row.expiresAt()).isEqualTo(now.plusSeconds(60));
+            assertThat(row.expiresAt()).isNull();
             assertThat(metadata.accounts()).containsExactly(3L, 5L);
             assertThat(metadata.dependencies()).containsExactly("origin");
             assertThat(metadata.reviewId()).isEqualTo(review);
@@ -247,7 +248,7 @@ class StepDetailTest {
                     var kept = Objects.requireNonNull(row.metadata());
                     assertThat(kept.accounts()).containsExactly(3L, 5L, 8L);
                     assertThat(kept.dependencies()).containsExactly("origin", "other");
-                    assertThat(row.expiresAt()).isEqualTo(now.plusSeconds(30));
+                    assertThat(row.expiresAt()).isNull();
                 });
     }
 

@@ -80,11 +80,6 @@ public interface SourceOperations {
         Snapshot dependingOn(List<String> keys) {
             return new Snapshot(revision, asOf, expiresAt, keys, accounts, sections, receipt);
         }
-
-        /** The same copy with another end. */
-        public Snapshot until(Instant end) {
-            return new Snapshot(revision, asOf, end, dependencies, accounts, sections, receipt);
-        }
     }
 
     /**

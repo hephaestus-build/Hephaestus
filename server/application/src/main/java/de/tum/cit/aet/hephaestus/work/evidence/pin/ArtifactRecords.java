@@ -111,9 +111,26 @@ public class ArtifactRecords implements ArtifactIndex, CopiedItems, EvidenceWrit
     }
 
     @Override
+    public Optional<UUID> version(long workspaceId, String identity) {
+        bind(workspaceId);
+        var matches = rows.version(workspaceId, identity);
+        if (matches.size() > 1) throw new SecurityException();
+        return matches.stream().findFirst();
+    }
+
+    @Override
     public boolean hold(long workspaceId, UUID id) {
         bind(workspaceId);
         return rows.lockReady(workspaceId, id).isPresent();
+    }
+
+    @Override
+    public void retainCapture(long workspaceId, UUID manifest, String kind, UUID owner, String authority) {
+        bind(workspaceId);
+        var family = rows.family(workspaceId, manifest);
+        if (family.stream().noneMatch(row -> row.getId().equals(manifest))) throw new SecurityException();
+        var reference = mapper.createObjectNode().put("address", manifest.toString());
+        for (var row : family) recordRead(workspaceId, row.getId(), kind, owner, authority, reference, null);
     }
 
     @Override
@@ -258,7 +275,7 @@ public class ArtifactRecords implements ArtifactIndex, CopiedItems, EvidenceWrit
     public List<Address> due(long workspaceId, int limit) {
         bind(workspaceId);
         // ArtifactExpiry holds the exclusive copy fence until this transaction commits.
-        var candidates = rows.due(workspaceId, DETAIL, limit);
+        var candidates = rows.due(workspaceId, limit);
         retire(workspaceId, candidates, Reason.EXPIRED);
         return candidates.stream()
                 .map(row -> new Address(workspaceId, row.getId()))
