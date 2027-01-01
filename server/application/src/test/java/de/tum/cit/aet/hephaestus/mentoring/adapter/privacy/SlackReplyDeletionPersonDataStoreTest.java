@@ -8,7 +8,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.TestDataOwner;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ExternalDelivery;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RunningActions;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackDeliveries;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.List;
@@ -38,8 +38,10 @@ class SlackReplyDeletionPersonDataStoreTest extends BaseUnitTest {
         var selected = new PersonDataSelection(List.of());
         when(copies.select(person)).thenReturn(selected);
         when(copies.slackReplies(selected)).thenReturn(List.of(new ExternalDelivery(7L, REPLY)));
+        var deliveries = mock(SlackDeliveries.class);
+        when(deliveries.forAccount(42L)).thenReturn(new SlackDeliveries.Status(false, List.of()));
         var store = new SlackReplyDeletionPersonDataStore(
-                copies, places, mock(RunningActions.class), beans.getBeanProvider(SlackReplyDeletion.class));
+                copies, places, deliveries, beans.getBeanProvider(SlackReplyDeletion.class));
 
         var frozen = store.select(person);
 
@@ -74,8 +76,8 @@ class SlackReplyDeletionPersonDataStoreTest extends BaseUnitTest {
                         second,
                         new ExternalDelivery(9L, first.locator()),
                         new ExternalDelivery(8L, "slack:conversation/0b1c2d3e-0000-4000-8000-000000000003")));
-        var actions = mock(RunningActions.class);
-        when(actions.overdueSlackReplies(42L, RunningActions.SLACK_SEND_LIMIT)).thenReturn(List.of(first));
+        var actions = mock(SlackDeliveries.class);
+        when(actions.forAccount(42L)).thenReturn(new SlackDeliveries.Status(false, List.of(first)));
         var store = new SlackReplyDeletionPersonDataStore(
                 copies, stored, actions, beans.getBeanProvider(SlackReplyDeletion.class));
 
@@ -94,9 +96,9 @@ class SlackReplyDeletionPersonDataStoreTest extends BaseUnitTest {
         var selected = new PersonDataSelection(List.of());
         when(copies.select(person)).thenReturn(selected);
         when(copies.slackReplies(selected)).thenReturn(List.of(new ExternalDelivery(7L, REPLY)));
-        var actions = mock(RunningActions.class);
-        when(actions.overdueSlackReplies(42L, RunningActions.SLACK_SEND_LIMIT))
-                .thenReturn(List.of(new ExternalDelivery(7L, line)));
+        var actions = mock(SlackDeliveries.class);
+        when(actions.forAccount(42L))
+                .thenReturn(new SlackDeliveries.Status(false, List.of(new ExternalDelivery(7L, line))));
         var store = new SlackReplyDeletionPersonDataStore(
                 copies, places, actions, new StaticListableBeanFactory().getBeanProvider(SlackReplyDeletion.class));
 
@@ -110,7 +112,7 @@ class SlackReplyDeletionPersonDataStoreTest extends BaseUnitTest {
         var store = new SlackReplyDeletionPersonDataStore(
                 copies,
                 places,
-                mock(RunningActions.class),
+                mock(SlackDeliveries.class),
                 new StaticListableBeanFactory().getBeanProvider(SlackReplyDeletion.class));
 
         assertThat(store.selectionMustStayUnchanged()).isFalse();

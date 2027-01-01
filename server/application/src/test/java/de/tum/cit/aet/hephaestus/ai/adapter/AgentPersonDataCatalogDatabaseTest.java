@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipWorkspaces;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataBundles;
@@ -15,7 +16,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RunningActions;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackDeliveries;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SourceItems;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SourceItems.Match;
@@ -380,6 +381,8 @@ class AgentPersonDataCatalogDatabaseTest {
 
     private static PracticesPersonDataCatalog products(
             NamedParameterJdbcTemplate jdbc, ObjectMapper mapper, FeedbackCheckErasure lateFeedback) {
+        var deliveries = mock(SlackDeliveries.class);
+        when(deliveries.forAccount(992106L)).thenReturn(new SlackDeliveries.Status(false, List.of()));
         return new PracticesPersonDataCatalog(
                 jdbc,
                 mapper,
@@ -392,7 +395,7 @@ class AgentPersonDataCatalogDatabaseTest {
                         mock(BoardReviewRequesters.class),
                         mock(RecordedScmWork.class)),
                 lateFeedback,
-                mock(RunningActions.class),
+                deliveries,
                 new StaticListableBeanFactory().getBeanProvider(SlackReplyDeletion.class),
                 mock(ConversationContextLocks.class),
                 mock(OwnerScope.class),

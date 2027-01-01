@@ -10,7 +10,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataStores;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RunningActions;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackDeliveries;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion;
 import de.tum.cit.aet.hephaestus.mentoring.adapter.CopiedIdentityMatch;
 import de.tum.cit.aet.hephaestus.mentoring.export.ConversationAccountErasure;
@@ -229,7 +229,7 @@ public class PracticesPersonDataCatalog implements PersonDataCatalog.Conversatio
     private final FeedbackCopyLocations locations;
     private final PersonBindings bindings;
     private final FeedbackCheckErasure lateFeedback;
-    private final RunningActions actions;
+    private final SlackDeliveries deliveries;
     private final ObjectProvider<SlackReplyDeletion> slackReplyDeletion;
     private final ConversationContextLocks context;
     private final OwnerScope owners;
@@ -316,7 +316,7 @@ public class PracticesPersonDataCatalog implements PersonDataCatalog.Conversatio
                                 "id,workspace_id,feedback_id,resolution,usefulness,comment,admins_may_read,created_at",
                                 "id,workspace_id",
                                 ""),
-                        new SlackReplyDeletionPersonDataStore(copies, places, actions, slackReplyDeletion),
+                        new SlackReplyDeletionPersonDataStore(copies, places, deliveries, slackReplyDeletion),
                         copies,
                         places,
                         new FeedbackPersonDataStore(

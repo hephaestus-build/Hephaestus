@@ -36,12 +36,12 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.adapter.SlackDirec
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackDirectMessageGrants;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackParticipantConsentRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.retention.SlackDataEraser;
+import de.tum.cit.aet.hephaestus.mentoring.together.PersonalFeedback;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.platform.web.RequestReference;
 import de.tum.cit.aet.hephaestus.testconfig.EmptyConversationHistory;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
-import de.tum.cit.aet.hephaestus.testconfig.ServiceWorkspace;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
@@ -80,7 +80,7 @@ import tools.jackson.databind.ObjectMapper;
 
 /** A person chooses who can start a direct message on the displayed Slack connection. */
 class SlackDirectMessageGrantIntegrationTest extends AbstractWorkspaceIntegrationTest
-        implements EmptyConversationHistory, ServiceWorkspace {
+        implements EmptyConversationHistory {
     private static final AtomicLong TEAMS = new AtomicLong(System.nanoTime() % 1_000_000);
 
     @Autowired
@@ -107,6 +107,9 @@ class SlackDirectMessageGrantIntegrationTest extends AbstractWorkspaceIntegratio
 
     @Autowired
     private SlackDirectMessageGrants grants;
+
+    @Autowired
+    private PersonalFeedback.Delivery delivery;
 
     @Autowired
     private MembershipService memberships;
@@ -176,6 +179,32 @@ class SlackDirectMessageGrantIntegrationTest extends AbstractWorkspaceIntegratio
         ConnectionFixtures.reachState(slack, ConnectionState.ACTIVE);
         connection = Objects.requireNonNull(connections.saveAndFlush(slack).getId());
         link = link("UOWNER", account);
+    }
+
+    @Test
+    void shouldQueueTheConfirmedReviewOnceOnlyWhileTheOwnerWantsDirectMessages() {
+        var receipt = UUID.randomUUID();
+        var now = Instant.now();
+        String firstMessages = """
+                SELECT count(*) FROM agent_action
+                WHERE subject_account_id=? AND workspace_id=? AND kind='INTEGRATION'
+                    AND payload->'source'->>'action'='slack.direct'
+                    AND payload->'target'->>'subject'='UOWNER'
+                """;
+        delivery.startMessage(workspace.getId(), account, receipt, "Review the example.", now);
+        assertThat(count(firstMessages)).isZero();
+
+        directMessage.grant(
+                workspace.getId(),
+                account,
+                preferences.forWorkspace(account, workspace.getWorkspaceSlug()).bindingRevision());
+        delivery.startMessage(workspace.getId(), account, receipt, "Review the example.", now);
+        delivery.startMessage(workspace.getId(), account, receipt, "Review the example.", now);
+        assertThat(count(firstMessages)).isOne();
+
+        directMessage.revoke(workspace.getId(), account);
+        delivery.startMessage(workspace.getId(), account, UUID.randomUUID(), "Another review.", now);
+        assertThat(count(firstMessages)).isOne();
     }
 
     @Test
@@ -330,13 +359,15 @@ class SlackDirectMessageGrantIntegrationTest extends AbstractWorkspaceIntegratio
     void shouldRevokeOnDepartureAndStayRevokedAfterARejoin() {
         put().expectStatus().isOk().expectBody(Void.class);
 
-        transactions.executeWithoutResult(status -> memberships.leave(workspace.getId(), account));
+        OrganizationJobs.workspace(workspace.getId())
+                .run(() -> transactions.executeWithoutResult(status -> memberships.leave(workspace.getId(), account)));
 
         assertThat(rows()).isZero();
-        jdbc.update(
-                "UPDATE membership SET left_at = NULL WHERE workspace_id = ? AND account_id = ?",
-                workspace.getId(),
-                account);
+        OrganizationJobs.workspace(workspace.getId())
+                .run(() -> jdbc.update(
+                        "UPDATE membership SET left_at = NULL WHERE workspace_id = ? AND account_id = ?",
+                        workspace.getId(),
+                        account));
         assertThat(hold("UOWNER")).isFalse();
     }
 
@@ -737,10 +768,5 @@ class SlackDirectMessageGrantIntegrationTest extends AbstractWorkspaceIntegratio
 
     private long count(String sql) {
         return Objects.requireNonNull(jdbc.queryForObject(sql, Long.class, account, workspace.getId()));
-    }
-
-    @Override
-    public long serviceWorkspaceId() {
-        return workspace.getId();
     }
 }

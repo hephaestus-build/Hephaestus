@@ -161,7 +161,7 @@ class PersonalMessagePlacesIntegrationTest extends AbstractWorkspaceIntegrationT
             write.permit().admit(operation);
             assertThat(write.thread()).isEqualTo(new SlackRequests.Direct("D1", null));
             writes.add(operation.operation() + "/" + write.stamp());
-            return new SlackRequests.Result(true, "1790000002.000002");
+            return new SlackRequests.Result(true, "1790000002.000002", "D1");
         });
         OutboundEgressGuard egress = mock();
         when(egress.deliveryAllowed(any())).thenReturn(true);

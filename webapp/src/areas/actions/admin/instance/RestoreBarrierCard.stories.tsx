@@ -45,12 +45,12 @@ const UP: RestoreBarrierView = {
 	someNotListed: false,
 	sends: [
 		send(1, "PENDING", "WORK_COMMENT", { operation: "POST" }),
-		send(2, "PENDING", "SLACK_POST"),
+		send(2, "PENDING", "SLACK_NOTICE"),
 		send(3, "FOUND", "FILE_ISSUE", { workspaceSlug: undefined }),
 		send(4, "REPEATS", "WORK_COMMENT", { operation: "EDIT" }),
 		send(5, "SUPPRESSED", "EMAIL", { workspaceSlug: undefined }),
 		send(6, "LOCATED", "WORK_COMMENT", { operation: "RETRACT" }),
-		send(7, "REPEATS", "SLACK_POST"),
+		send(7, "REPEATS", "SLACK_REMOVE"),
 	],
 };
 
@@ -72,7 +72,7 @@ const LIFTED: RestoreBarrierView = {
 	sends: [
 		send(1, "FOUND", "WORK_COMMENT", { operation: "POST" }),
 		send(2, "ABSENT", "SLACK_NOTICE"),
-		send(3, "UNPROVEN", "SLACK_POST", { reason: "checks-stopped" }),
+		send(3, "UNPROVEN", "SLACK_NOTICE", { reason: "checks-stopped" }),
 	],
 };
 
@@ -164,7 +164,7 @@ export const ManySends = meta.story({
 				counts: [{ outcome: "PENDING", sends: 120 }],
 				sends: Array.from({ length: 50 }, (_, index) =>
 					index % 2 === 0
-						? send(index + 1, "PENDING", "SLACK_POST")
+						? send(index + 1, "PENDING", "SLACK_NOTICE")
 						: send(index + 1, "PENDING", "WORK_COMMENT", { operation: "POST" }),
 				),
 			},

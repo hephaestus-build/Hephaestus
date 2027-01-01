@@ -235,7 +235,7 @@ public final class SlackThreadTestSupport {
                 Severity.MINOR,
                 explanation,
                 explanation,
-                List.of(AdmittedResultFixtures.citation("messages")),
+                List.of(AdmittedResultFixtures.citation("slack.thread.messages")),
                 new DutyBasis("Name the build", 0, explanation),
                 null);
         var check = stored.store(

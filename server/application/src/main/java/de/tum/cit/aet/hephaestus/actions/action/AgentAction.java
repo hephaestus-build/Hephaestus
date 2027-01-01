@@ -94,10 +94,6 @@ public class AgentAction {
     @Column(name = "seen", nullable = false, length = 16)
     private Seen seen;
 
-    /** Why an empty Slack history can no longer authorize another post. */
-    @Column(name = "slack_retry_block", length = 16)
-    private @Nullable String slackRetryBlock;
-
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "payload", columnDefinition = "jsonb")
     private @Nullable JsonNode payload;

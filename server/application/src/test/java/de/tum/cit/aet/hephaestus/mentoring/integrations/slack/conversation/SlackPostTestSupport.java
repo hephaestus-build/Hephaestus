@@ -7,7 +7,6 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion;
 import de.tum.cit.aet.hephaestus.actions.action.ActionAdapter;
 import de.tum.cit.aet.hephaestus.actions.action.SlackMessageAdapter;
 import de.tum.cit.aet.hephaestus.actions.egress.EgressGuards;
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.channel.SlackChannelActivation;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
@@ -33,11 +32,9 @@ public final class SlackPostTestSupport {
                         EgressGuards.open(),
                         new SlackReplyRemoval(
                                 beans.getBeanProvider(SlackReplyDeletion.class),
-                                client,
-                                context.getBean(MessageTeams.class),
                                 context.getBean(ErasureReplyRecord.class),
                                 context.getBean(MeterRegistry.class)),
                         mock(SlackChannelActivation.class))
-                .adapter(SlackMessageAdapter.POST);
+                .adapter(SlackMessageAdapter.REMOVE);
     }
 }

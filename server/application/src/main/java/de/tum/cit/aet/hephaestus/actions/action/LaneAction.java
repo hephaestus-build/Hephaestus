@@ -13,7 +13,6 @@ import org.jspecify.annotations.Nullable;
  * @param wanted whether the action puts something at the provider or removes it
  * @param unproven a write may have reached the provider, and nobody knows whether it did
  * @param earlierWrite a write before the current attempt may have reached the provider
- * @param answerRepeated a second Slack post was allowed for this answer, even if the lane now holds a removal
  * @param receipt the provider's name for the effect of an action that ended {@link ActionState#DONE}
  */
 public record LaneAction(
@@ -31,5 +30,4 @@ public record LaneAction(
         Wanted wanted,
         boolean unproven,
         boolean earlierWrite,
-        boolean answerRepeated,
         @Nullable String receipt) {}

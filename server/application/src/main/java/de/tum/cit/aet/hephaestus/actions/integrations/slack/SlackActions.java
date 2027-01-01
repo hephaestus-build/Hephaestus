@@ -14,13 +14,7 @@ import java.util.List;
 import java.util.Set;
 import org.springframework.stereotype.Component;
 
-/**
- * What Hephaestus does in Slack. The app acts as its bot user, and Hephaestus holds no token of a person. Each scope and
- * event is as the Slack documentation states it. Slack has no resolved state for a thread, so no action sets one.
- *
- * <p>No session writes in a channel: the notice that each monitored channel gets says that Hephaestus will not reply there.
- * A reaction needs the scope {@code reactions:write}, which the app does not ask for.
- */
+/** Server actions that use the installed bot. The integration declares the actions of a session. */
 @Component
 public class SlackActions implements ToolActions {
     private static final String THREAD = "slack.thread";
@@ -37,20 +31,19 @@ public class SlackActions implements ToolActions {
     public List<ActionDeclaration> actions() {
         return List.of(
                 new ActionDeclaration(
-                        new ActionName("SLACK_POST"),
-                        "Message",
-                        "Answers in the direct message or in the thread of the question.",
-                        new On(Set.of(THREAD), "thread", Whose.ANY),
+                        new ActionName("SLACK_REMOVE"),
+                        "Remove a reply",
+                        "Deletes a reply of Hephaestus when a person asks to erase their data.",
+                        new On(Set.of(THREAD), "message", Whose.ANY),
                         Set.of(Account.APP),
-                        new Asked.ByServer("the conversation of a person with Hephaestus"),
+                        new Asked.ByServer("a request to erase personal data"),
                         List.of(),
-                        Set.of("chat:write", "im:write"),
-                        // The same action deletes the answer when its question is deleted or its person is erased.
-                        Change.of(null, "SLACK_POST"),
-                        new Proof.Marker(),
+                        Set.of("chat:write"),
+                        Change.NONE,
+                        new Proof.NativeId(true),
                         null,
                         Set.of("message", "message_im"),
-                        "A message of the app, as a reply in the same thread where the question is in one."),
+                        "The reply is no longer in Slack."),
                 new ActionDeclaration(
                         new ActionName("SLACK_NOTICE"),
                         "Direct message",

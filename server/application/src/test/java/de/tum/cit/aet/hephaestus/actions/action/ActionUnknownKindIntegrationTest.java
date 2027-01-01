@@ -6,7 +6,6 @@ import de.tum.cit.aet.hephaestus.platform.persistence.TimeOrderedIds;
 import de.tum.cit.aet.hephaestus.platform.tenancy.TenancyBypass;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
-import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import jakarta.persistence.EntityManagerFactory;
 import java.sql.Connection;
 import java.sql.DriverManager;
@@ -157,7 +156,7 @@ class ActionUnknownKindIntegrationTest extends BaseIntegrationTest {
                     try (var ignored = TenancyBypass.open("outbox statements of an unknown kind")) {
                         body.accept(new Outbox(
                                 sql,
-                                new ActionStore(repository, kinds, mapper, new SimpleMeterRegistry()),
+                                new ActionStore(repository, kinds, mapper),
                                 repository,
                                 repositories.getRepository(RestoreBarrierRepository.class)));
                     }

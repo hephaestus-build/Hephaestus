@@ -8,7 +8,6 @@ import de.tum.cit.aet.hephaestus.actions.action.ActionState;
 import de.tum.cit.aet.hephaestus.actions.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.actions.action.AgentActions;
 import de.tum.cit.aet.hephaestus.actions.action.LaneAction;
-import de.tum.cit.aet.hephaestus.actions.action.Wanted;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.conversation.SlackReplyRemovals;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.time.Duration;
@@ -25,10 +24,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-/**
- * Takes a reply out of Slack for a person's erasure, on the action of its post, so that each message has one action. Only
- * a removal for an erasure has a last time, which tells it from the removal for a deleted question.
- */
+/** Waits for any live removal and reuses a confirmed deletion across erasure requests. */
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
@@ -66,12 +62,8 @@ class ErasedSlackReplies implements ErasureReplyRemovals {
             @Nullable LaneAction action,
             Map<UUID, ErasureReplyOutcome> outcomes) {
         var next = open.getFirst();
-        if (action != null && action.stopReason() == null) {
-            // Another live action ends first. The next pass asks then.
-            if (action.wanted() != Wanted.GONE || action.expiresAt() != null || action.state() != ActionState.ADMITTED)
-                return;
-            var _ = actions.withdraw(workspaceId, key);
-        } else if (action != null && action.wanted() == Wanted.GONE && action.expiresAt() != null) {
+        if (action != null && action.stopReason() == null) return;
+        if (action != null) {
             var outcome = outcome(action);
             // A deleted message is gone for every erasure. Any other end answers only a request before it.
             if (outcome.removed()) {
@@ -88,7 +80,6 @@ class ErasedSlackReplies implements ErasureReplyRemovals {
                 workspaceId,
                 SlackReplyDeletion.questionOf(next.locator()),
                 next.locator(),
-                action,
                 Instant.now().plus(limit));
     }
 

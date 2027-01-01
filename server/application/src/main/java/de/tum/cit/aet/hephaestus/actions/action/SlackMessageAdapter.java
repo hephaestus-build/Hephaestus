@@ -9,13 +9,8 @@ import tools.jackson.databind.JsonNode;
 
 /** One delivery path for notices, removals and channel announcements. Each stored kind keeps its own payload. */
 public record SlackMessageAdapter(ActionKind kind, Owner owner) implements ActionAdapter {
-    /**
-     * Takes an answer out of Slack ({@link Wanted#GONE}), when the author of the question deletes it or when a person's
-     * erasure does: Slack answers a second delete that the answer is not there. The name and the rules of the kind are
-     * those of the answers that an earlier release posted.
-     */
-    public static final ActionKind POST = ActionKind.readBack("SLACK_POST", "slack", RestoreScopeRule.SOURCE_TIME)
-            .effectCanBeDeleted()
+    /** The outbox can repeat the deletion of a reply for a person's erasure. */
+    public static final ActionKind REMOVE = ActionKind.readBack("SLACK_REMOVE", "slack", RestoreScopeRule.NOT_NEEDED)
             .wantedAgain()
             .removalRepeats();
 
@@ -68,7 +63,7 @@ public record SlackMessageAdapter(ActionKind kind, Owner owner) implements Actio
     @Override
     public InactiveWorkspace whileInactive(String key, JsonNode payload) {
         if (kind.equals(CONSENT)) return InactiveWorkspace.WAITS;
-        if (kind.equals(POST)) return InactiveWorkspace.ADAPTER_DECIDES;
+        if (kind.equals(REMOVE)) return InactiveWorkspace.ADAPTER_DECIDES;
         return InactiveWorkspace.WITHHELD;
     }
 

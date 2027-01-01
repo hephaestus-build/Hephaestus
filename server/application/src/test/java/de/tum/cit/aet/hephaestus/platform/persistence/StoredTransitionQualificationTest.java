@@ -308,7 +308,7 @@ class StoredTransitionQualificationTest {
             new StoredTransition("agent_action EXECUTING PRESENT -> EXECUTING NOT_SENT", """
                     INSERT INTO agent_action(id,workspace_id,kind,lane_key,idempotency_key,delivery_key,state,payload,attempts,
                             max_attempts,lease_epoch,leased_until,created_at,updated_at,next_attempt_at,wanted,seen)
-                        VALUES(gen_random_uuid(),978001,'SLACK_POST','stops','stops','v0:stops','EXECUTING','{}',1,3,1,
+                        VALUES(gen_random_uuid(),978001,'SLACK_NOTICE','stops','stops','v0:stops','EXECUTING','{}',1,3,1,
                             now() + interval '1 minute',now(),now(),now(),'PRESENT','NOTHING')""", """
                     UPDATE agent_action SET wanted='NOT_SENT',updated_at=now() WHERE workspace_id = 978001""", """
                     SELECT state = 'EXECUTING' AND wanted = 'NOT_SENT'
@@ -316,7 +316,7 @@ class StoredTransitionQualificationTest {
             new StoredTransition("agent_action EXECUTING NOT_SENT -> CANCELLED WITHDRAWN", """
                     INSERT INTO agent_action(id,workspace_id,kind,lane_key,idempotency_key,delivery_key,state,payload,attempts,
                             max_attempts,lease_epoch,leased_until,created_at,updated_at,next_attempt_at,wanted,seen)
-                        VALUES(gen_random_uuid(),978001,'SLACK_POST','stopped','stopped','v0:stopped','EXECUTING','{}',1,3,
+                        VALUES(gen_random_uuid(),978001,'SLACK_NOTICE','stopped','stopped','v0:stopped','EXECUTING','{}',1,3,
                             1,now() + interval '1 minute',now(),now(),now(),'NOT_SENT','NOTHING')""", """
                     UPDATE agent_action SET state='CANCELLED',stop_reason='WITHDRAWN',payload=NULL,leased_until=NULL,
                         ended_at=clock_timestamp(),updated_at=clock_timestamp() WHERE workspace_id = 978001""", """
@@ -325,7 +325,7 @@ class StoredTransitionQualificationTest {
             new StoredTransition("agent_action UNCERTAIN -> ADMITTED as a new revision", """
                     INSERT INTO agent_action(id,workspace_id,kind,lane_key,idempotency_key,delivery_key,state,attempts,
                             max_attempts,write_started_at,stop_reason,ended_at,created_at,updated_at,next_attempt_at,wanted,seen)
-                        VALUES(gen_random_uuid(),978001,'SLACK_POST','notice','notice','v0:notice','UNCERTAIN',3,3,
+                        VALUES(gen_random_uuid(),978001,'SLACK_NOTICE','notice','notice','v0:notice','UNCERTAIN',3,3,
                             now(),'WRITE_UNCONFIRMED',now(),now(),now(),now(),'PRESENT','UNKNOWN')""", """
                     UPDATE agent_action SET state='ADMITTED',wanted_revision=wanted_revision+1,payload='{}',attempts=0,
                         write_started_at=NULL,stop_reason=NULL,ended_at=NULL WHERE workspace_id = 978001""", """

@@ -3,8 +3,6 @@ package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.webhook;
 import static de.tum.cit.aet.hephaestus.mentoring.integrations.slack.webhook.SlackMessageEvents.ID;
 import static de.tum.cit.aet.hephaestus.mentoring.integrations.slack.webhook.SlackMessageEvents.text;
 
-import de.tum.cit.aet.hephaestus.actions.action.DeliveryKeys;
-import de.tum.cit.aet.hephaestus.actions.action.SlackAnswerDeletions;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.connections.contract.EventAdmission;
@@ -19,7 +17,6 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Objects;
-import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -33,10 +30,7 @@ import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.JsonNodeFactory;
 import tools.jackson.databind.node.ObjectNode;
 
-/**
- * Applies the choice of the author and the consent of the channel, and records deletions of the app's answers before
- * acknowledgment.
- */
+/** Applies the choice of the author and the consent of the channel. */
 @Component
 @ConditionalOnServerRole
 @ConditionalOnProperty(name = "hephaestus.integration.slack.enabled", havingValue = "true")
@@ -49,12 +43,9 @@ class SlackMessageAdmission implements EventAdmission {
      */
     private static final Duration LOCK_WAIT = Duration.ofMillis(100);
 
-    private static final Pattern ANSWER_KEY = Pattern.compile("slack:v1:[0-9a-f]{40}");
-
     private static final Answer AS_IT_CAME = new Answer.Later(null);
 
     private final ObjectMapper mapper;
-    private final SlackAnswerDeletions deletions;
     private final SlackChannelMembers membership;
     private final MessageTeams slack;
     private final SlackMonitoredChannelRepository channels;
@@ -66,7 +57,6 @@ class SlackMessageAdmission implements EventAdmission {
 
     SlackMessageAdmission(
             ObjectMapper mapper,
-            SlackAnswerDeletions deletions,
             SlackChannelMembers membership,
             MessageTeams slack,
             SlackMonitoredChannelRepository channels,
@@ -76,7 +66,6 @@ class SlackMessageAdmission implements EventAdmission {
             SlackParticipantConsentGate participants,
             @Value("${hephaestus.integration.slack.channel-messages.enabled:true}") boolean conversationIngestEnabled) {
         this.mapper = mapper;
-        this.deletions = deletions;
         this.membership = membership;
         this.slack = slack;
         this.channels = channels;
@@ -160,16 +149,6 @@ class SlackMessageAdmission implements EventAdmission {
             }
             return new Answer.StoreNothing();
         }
-        // A deletion can arrive while a history read is running. Record it before the inbox acknowledges Slack.
-        if (connected != null
-                && connected.botUserId() != null
-                && deletesOwnAnswer(envelope, connected.teamId(), connected.botUserId())) {
-            removedAnswer(
-                    workspaceId,
-                    connected.teamId(),
-                    body.path("channel").asString(""),
-                    body.path("previous_message").path("metadata"));
-        }
         if ("message".equals(type)) {
             String deliveredTeam = envelope.has("team_id")
                     ? text(envelope, "team_id")
@@ -188,55 +167,6 @@ class SlackMessageAdmission implements EventAdmission {
                                     .isEmpty())) return new Answer.StoreNothing();
         }
         return AS_IT_CAME;
-    }
-
-    private static boolean deletesOwnAnswer(JsonNode envelope, String team, String bot) {
-        var event = envelope.path("event");
-        var previous = event.path("previous_message");
-        String deliveredTeam = envelope.has("team_id")
-                ? text(envelope, "team_id")
-                : text(envelope.path("authorizations").path(0), "team_id");
-        String eventId = text(envelope, "event_id");
-        String channel = text(event, "channel");
-        String deletedAt = text(event, "deleted_ts");
-        String revision = text(event, "event_ts");
-        String thread = text(previous, "thread_ts");
-        return "event_callback".equals(text(envelope, "type"))
-                && eventId != null
-                && ID.matcher(eventId).matches()
-                && team.equals(deliveredTeam)
-                && "message".equals(text(event, "type"))
-                && "message_deleted".equals(text(event, "subtype"))
-                && channel != null
-                && channel.startsWith("D")
-                && ID.matcher(channel).matches()
-                && (!event.hasNonNull("channel_type") || "im".equals(text(event, "channel_type")))
-                && (!previous.has("channel") || channel.equals(text(previous, "channel")))
-                && bot.equals(text(previous, "user"))
-                && deletedAt != null
-                && SlackMessageEvents.validTimestamp(deletedAt)
-                && (!previous.has("ts") || deletedAt.equals(text(previous, "ts")))
-                && (!previous.has("thread_ts")
-                        || (thread != null
-                                && SlackMessageEvents.validTimestamp(thread)
-                                && thread.compareTo(deletedAt) <= 0))
-                && revision != null
-                && SlackMessageEvents.validTimestamp(revision)
-                && revision.compareTo(deletedAt) >= 0;
-    }
-
-    private void removedAnswer(long workspace, String team, String channel, JsonNode metadata) {
-        var payload = metadata.path("event_payload");
-        String key = payload.path("key").asString("");
-        // Slack does not guarantee metadata on previous_message. Only a known key narrows the deletion.
-        boolean identified =
-                DeliveryKeys.SLACK_EVENT_TYPE.equals(metadata.path("event_type").asString(""))
-                        && DeliveryKeys.SlackKind.ANSWER
-                                .value()
-                                .equals(payload.path("kind").asString(""))
-                        && payload.path("v").asInt(0) == 1
-                        && ANSWER_KEY.matcher(key).matches();
-        deletions.removed(workspace, team, channel, identified ? key : null);
     }
 
     private Answer channelMessage(long workspaceId, String team, @Nullable String bot, JsonNode event) {

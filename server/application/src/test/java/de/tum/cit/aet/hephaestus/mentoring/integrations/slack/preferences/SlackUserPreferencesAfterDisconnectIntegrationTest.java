@@ -502,8 +502,9 @@ class SlackUserPreferencesAfterDisconnectIntegrationTest extends AbstractWorkspa
 
     private List<Long> participants(long thread) {
         Long[] ids = fixtureRows.queryForObject(
-                "SELECT participant_account_ids FROM slack.thread WHERE id = ?",
+                "SELECT participant_account_ids FROM slack.thread WHERE workspace_id=? AND id=?",
                 (rs, n) -> (Long[]) rs.getArray(1).getArray(),
+                workspace.getId(),
                 thread);
         return List.of(Objects.requireNonNull(ids));
     }

@@ -42,16 +42,13 @@ If no read finds the reply, the action ends `UNCERTAIN` at its last attempt.
 The exception is a [restore check](#the-restore-barrier) that ends `ABSENT`: if the action has no write marker then, the reply is posted.
 GitLab replies stay in the original discussion.
 
-The answer from Hephaestus in a direct message uses `SLACK_NOTICE`, as refusal and account-link notices do.
-A `SLACK_POST` takes an answer out of Slack. An earlier release also posted its answers with this kind. The upgrade starts only after all of them ended.
+A channel answer uses the integration outbox. For a direct answer, `personal_message_delivery` records the claim before the write and the receipt after it.
+`SLACK_NOTICE` sends a fixed notice, such as a request to link an account.
 Channel joins use `SLACK_JOIN`, and consent announcements use `SLACK_CONSENT`.
-If the author of a question deletes it, a `SLACK_POST` takes its answer back if Slack posted the answer less than 24 hours before the delete.
-If the answer is still on its way, the removal waits for its end.
 
-A person's erasure takes Hephaestus's own Slack replies back on the same action.
-Its removal names no account, so it stays when the account goes.
-It has an `expiresAt`, and no delete starts after it.
-A removal of the author that waits gives way to the one of the erasure. An attempt that runs ends first.
+When a person asks to erase their data, `SLACK_REMOVE` deletes a reply that Hephaestus sent.
+The action names no account. It can finish after the account goes.
+No delete starts after `expiresAt`.
 The next pass of the erasure reads the ended action and stores the outcome on its request.
 
 One executor carries out the actions on every server replica.
@@ -88,7 +85,7 @@ Because a lane runs in id order, it can go before an action that waits in its la
 
 A live action, or one that ended in another way, stays as it is.
 `guard_agent_action` refuses a new revision of feedback on the work, whose copies have their own records, and of an email whose arrival is unknown.
-Three callers use it: the notice before the first answer in a Slack direct message, a Slack notice whose message was edited, and the removal of the answer to a deleted Slack question.
+A Slack notice can change when a person edits the message that triggered it. An erasure can request another removal after an attempt failed.
 
 ### Withdraw an effect
 
@@ -100,9 +97,6 @@ If more than one owner uses the lane, call `withdrawWithKeyPrefix`.
 | waits | It ends `CANCELLED` with `WITHDRAWN`. Its adapter is not told. | `NOT_SENT` |
 | runs, without a write marker | `wanted` changes to `NOT_SENT`. Its attempt starts no write, and no other attempt takes it. It ends `CANCELLED` with `WITHDRAWN`, and its adapter is told. | `WILL_STOP` |
 | has a write marker or an open restore check | It stays as it is. | `MAY_HAVE_BEEN_SENT` |
-
-Withdrawal stops a reserved second Slack post before it writes.
-The first post can still be in Slack. The action ends `UNCERTAIN` with `WRITE_UNCONFIRMED`, and withdrawal returns `MAY_HAVE_BEEN_SENT`.
 
 The answer covers each action of the lane or prefix that the database has, also the ended ones.
 It is also `MAY_HAVE_BEEN_SENT` in these cases:
@@ -135,10 +129,10 @@ The trigger `guard_agent_action` refuses every transition that `ActionState` doe
 | `ADMITTED` | `EXECUTING` | A claim takes the action. The epoch and the attempt rise by one. |
 | `ADMITTED` | `CANCELLED` | The action expired before it started, or its owner withdrew it. |
 | `EXECUTING` | `EXECUTING` | A claim takes the action again after its lease expired, before the action expires or to read back a write that may have started. The epoch and the attempt rise by one. |
-| `EXECUTING` | `ADMITTED` | The action waits for its next attempt or for its restore check, and has no write marker. A Slack answer can reserve its second post in this step. |
-| `EXECUTING` | `DONE`, `UNCERTAIN`, `FAILED`, `CANCELLED` | The attempt ended the action, or the reaper ended it. An action that expired after it lost its lease, before any write, ends `CANCELLED` with `EXPIRED`. Withdrawal ends the action as `CANCELLED` with `WITHDRAWN`, except for a reserved second Slack post. That ends as `UNCERTAIN` with `WRITE_UNCONFIRMED`. A restore check that found the effect ends it `DONE` after its lease expired. |
+| `EXECUTING` | `ADMITTED` | The action waits for its next attempt or for its restore check, and has no write marker. |
+| `EXECUTING` | `DONE`, `UNCERTAIN`, `FAILED`, `CANCELLED` | The attempt ended the action, or the reaper ended it. An action that expired after it lost its lease, before any write, ends `CANCELLED` with `EXPIRED`. Withdrawal ends the action as `CANCELLED` with `WITHDRAWN`. A restore check that found the effect ends it `DONE` after its lease expired. |
 | `ADMITTED` | `DONE` | A restore check found the effect ([The restore barrier](#the-restore-barrier)). The trigger allows it only for a check. |
-| `ADMITTED` | `UNCERTAIN` | The restore barrier suppressed it, or its check was unprovable. Both use `RESTORE_UNPROVEN`. A withdrawal of a reserved second Slack post uses `WRITE_UNCONFIRMED`. |
+| `ADMITTED` | `UNCERTAIN` | The restore barrier suppressed it, or its check was unprovable. Both use `RESTORE_UNPROVEN`. |
 
 The table is for one revision. Only a new revision takes an ended action back to `ADMITTED` ([Send an effect again](#send-an-effect-again)).
 
@@ -163,8 +157,6 @@ Every ended action has a `stop_reason`.
 - Without the fence and with `NOTHING`, the attempt writes.
 - Without the fence and with another value, the provider may already hold an effect. `ActionAttempt.lookFirst()` is then true. A removal does not use it. The adapter of a post looks for the earlier effect one time and writes in the same attempt unless it finds it. A look that fails, or that the provider limits, does not hold the write back.
 
-A Slack answer that reserved a second post already had a complete read. It skips the extra look.
-
 The adapter of a conversation's effects reads before every write, so it needs no `lookFirst()`.
 If that read is incomplete or finds more than one post, the effect ends unconfirmed.
 If Slack limits the read or does not answer it, the effect waits for its next attempt while its deadline permits.
@@ -177,7 +169,7 @@ Each adapter answers `whileInactive` for its action. The executor asks before th
 | --- | --- | --- |
 | `WITHHELD` | A Slack post or notice, feedback on the work and its edit, and the reply to a review command | With a write marker, the adapter decides whether it can read back the result. Without a marker, a Slack answer with an unconfirmed first post ends `UNCERTAIN` with `WRITE_UNCONFIRMED`, including when the second post is reserved. Other due actions end `CANCELLED` with `WORKSPACE_INACTIVE`. A later resume does not send them. |
 | `WAITS` | A channel join, a consent announcement, the removal of feedback from the work and a declared action that the server takes back | The action waits for the resume and spends no attempt. If its write may have started, it keeps its fence, and it reads back after the resume. This also holds when a readback found the write. |
-| `ADAPTER_DECIDES` | A deletion for an erasure or for a deleted question, an effect of a conversation, an email, and a private report | The action runs. |
+| `ADAPTER_DECIDES` | A deletion for an erasure, an effect of a conversation, an email, and a private report | The action runs. |
 
 A `WITHHELD` action without a write marker also ends when silent mode was on after the action was queued.
 It ends `CANCELLED` with `SILENCED`, also when it is first due after silent mode went off (`ActionStore.silencedSinceQueued`).
@@ -187,9 +179,9 @@ An email has no such check, because no email carries feedback on work (`EmailKin
 Silent mode ends an email whose attempt comes while it is on.
 If no attempt comes in that time, a retry can send the email later. Each attempt first asks its `EmailNotice` whether the email is still wanted.
 
-A deletion for an erasure or for a deleted question, the confirmation of a consent withdrawal, and a restore check still reach Slack.
+A deletion for an erasure, the confirmation of a consent withdrawal, and a restore check still reach Slack.
 The readback of a started write on the work still reaches GitHub and GitLab (`ConnectionPurpose.STARTED_WRITE`).
-Slack has no such purpose, so a started Slack post or notice of a suspended workspace is not read back and ends `UNCERTAIN`.
+Slack has no such purpose, so a Slack notice that started of a suspended workspace is not read back and ends `UNCERTAIN`.
 An erasure or a purge that stops for such a write queues the readback itself, one time (`UnresolvedCopyChecks`).
 A purge refuses such a write before it ends a connection (`UnresolvedCopyPurgeGuard`), because the readback needs it.
 A purge also refuses while a declared action has a started write without an outcome (`DeclaredActionPurge`). The readback ends that wait.
@@ -268,12 +260,11 @@ So a change of the domain that holds its row can cancel, repeat or delete an act
 | `REVIEW_COMMAND_REPLY` | the Mentor still wants the reply (`MessageOwner`): the workspace monitors the work. The connection that the reply was queued under is active (locks the connection) |
 | `EMAIL` | the notice still sends to the address of the composed email (the proof of the write, no lock) |
 | `SLACK_JOIN`, `SLACK_CONSENT` | the channel setup or its activation is still the current one (locks the channel) |
-| `SLACK_NOTICE` | Silent Mode is off; for the answer from Hephaestus, also the connection, the person and their direct message are the same (locks the connection) |
+| `SLACK_NOTICE` | Silent Mode is off |
 | `WORK_COMMENT` | its own proof holds, which the adapter passes to `beginWrite` |
-| `SLACK_POST` that removes the reply to a deleted question | the Slack connection did not become active after the question was erased, because a disconnect also erases questions |
-| `SLACK_POST` that removes a reply for a person's erasure, `FILE_ISSUE` that removes an issue or moves it to private | no check: nothing takes the erasure or the move to private back |
+| `SLACK_REMOVE`, `FILE_ISSUE` that removes an issue or moves it to private | no check: nothing takes the erasure or the move to private back |
 
-For a new Slack reply, admission runs after credential lookup and connection setup, immediately before the HTTP write.
+For a new Slack notice, admission runs after credential lookup and connection setup, immediately before the HTTP write.
 The write transaction checks the source, and after that Silent Mode.
 It checks the remaining lease again before it sets the write marker.
 After that transaction commits, the gateway calls Slack without another settings read.
@@ -299,7 +290,7 @@ Only `Absent` clears the fence of an earlier attempt.
 | `NotWritten` | The provider refused the one write of this attempt, such as with a rate limit, or the write never left. | `ADMITTED` after the wait. The attempt does not count. | The check stays pending. |
 | `Defer` | Not now: a pace, a workspace that is not active, or a write that can still arrive. Also when a first call went out and a later one was refused. | `ADMITTED` after the wait, or `EXECUTING` if the fence is set. The attempt does not count. An at-most-once kind with its fence set ends `UNCERTAIN`. | The check stays pending. It waits for the lease to end. |
 | `Reread` | The effect may exist, and the provider can be read back. | Still `EXECUTING`, with its fence. The lease ends after the wait, and the next attempt reads back first. At the last attempt, `UNCERTAIN`. | At the last attempt, the check is due now. Otherwise it waits for the lease to end. |
-| `Absent` | A complete read found no match. | A kind whose `absence()` is `PROVES_NO_WRITE` can wait without the fence. A kind whose `absence()` is `EFFECT_CAN_BE_DELETED`, such as a Slack reply, permits one more post of an eligible answer or ends `UNCERTAIN`. Other kinds treat this as `Reread`. | The check stays pending. |
+| `Absent` | A complete read found no match. | A kind whose `absence()` is `PROVES_NO_WRITE` can wait without the fence. Other kinds treat this as `Reread`. | The check stays pending. |
 | `Uncertain` | The effect may exist. | `UNCERTAIN`. Nothing sends it again. | The check is due now. |
 | `Failed` | The provider refused it, or nobody can receive it. | `FAILED`. | The check is due now. |
 | `Cancelled` | Nothing should be written. | `CANCELLED`. | The check is due now. |
@@ -370,21 +361,16 @@ The `ended` hook also projects the copies of a send that ended without its own s
 It claims and fences the action in the same way as the scheduled executor.
 A lost notification leaves the committed action due for the executor of any replica.
 
-The session of a Mentor asks for one `SLACK_NOTICE` for its answer. The key names the message that it answers, so a repeated request changes nothing.
-`SlackMessageAdapter` delivers answers, notices and consent announcements.
+`SlackMessageAdapter` delivers notices and consent announcements. It also deletes replies for an erasure.
 [Slack metadata](https://docs.slack.dev/messaging/message-metadata/) carries the delivery key.
 An attempt with a write marker reads Slack history with `include_all_metadata=true`, and starts at the Slack timestamp of the message that it answers.
 A matching post confirms the delivery.
 A complete history without a match ends the action as `UNCERTAIN`: a person can have deleted the post, so nothing sends it again.
 If the history cannot be read or has more pages, the attempt keeps the marker and reads again.
-The session gets the end of each answer: confirmed, uncertain or failed.
-
-A kind with `EFFECT_CAN_BE_DELETED` can reserve one more post after a complete read without a match.
-Only `SLACK_POST` has this rule, and no adapter of this release uses it.
 
 ## Retention and erasure
 
-The executor deletes an ended action 30 days after it ended, except a `SLACK_POST` that wants its answer present.
+The executor deletes an ended action 30 days after it ended.
 For a notice, 30 days is longer than its expiry, so a late redelivery of the event still finds the idempotency key.
 
 `ActionPersonDataCatalog` deletes actions addressed to the erased account or its exact native provider identities.
@@ -519,9 +505,9 @@ If the reaper expires an action with a restore outcome, it records `RESTORE_HELD
 
 ### Slack restore checks
 
-For each live Slack notice, answer from Hephaestus, or consent announcement, the restore barrier reads the action's
+For each live Slack notice or consent announcement, the restore barrier reads the action's
 channel or thread for its delivery key.
-The check reads at most 20 pages. The source time is the time of the question, the message or edit that triggered a notice, or the first activation request for the channel setup.
+The check reads at most 20 pages. The source time is the time of the message or edit that triggered a notice, or the first activation request for the channel setup.
 The history window can start earlier to include a previous notice or to allow for different clocks.
 
 - A matching message from the installed bot ends the action as `FOUND`. It keeps the Slack receipt.

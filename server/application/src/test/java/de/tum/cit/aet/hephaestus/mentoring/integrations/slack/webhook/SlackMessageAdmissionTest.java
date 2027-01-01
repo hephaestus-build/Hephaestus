@@ -7,8 +7,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.actions.action.DeliveryKeys;
-import de.tum.cit.aet.hephaestus.actions.action.SlackAnswerDeletions;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.connections.contract.EventAdmission.Answer;
@@ -22,13 +20,10 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.events.SlackPartic
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Instant;
 import java.util.Optional;
-import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.MethodSource;
-import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import tools.jackson.databind.json.JsonMapper;
@@ -36,10 +31,6 @@ import tools.jackson.databind.node.ObjectNode;
 
 class SlackMessageAdmissionTest extends BaseUnitTest {
     private static final JsonMapper MAPPER = JsonMapper.builder().build();
-    private static final String KEY = DeliveryKeys.key(DeliveryKeys.Kind.SLACK, 42L, "T1", "D1", "question");
-
-    @Mock
-    private SlackAnswerDeletions deletions;
 
     @Mock
     private MessageTeams slack;
@@ -64,48 +55,6 @@ class SlackMessageAdmissionTest extends BaseUnitTest {
         lenient().when(slack.findActive(42L)).thenReturn(Optional.of(messageTeam("T1", null)));
     }
 
-    @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void shouldStopTheIdentifiedAnswerWhenTheChannelTypeIsAbsentOrNull(boolean explicitNull) {
-        when(slack.findActive(42L)).thenReturn(Optional.of(messageTeam("T1", "UBOT")));
-        var event = deletion(tagged("hephaestus_delivery", "answer", 1, KEY));
-        if (explicitNull) event.putNull("channel_type");
-        else event.remove("channel_type");
-
-        assertThat(receive(event)).isEqualTo(new Answer.StoreNothing());
-        verify(deletions).removed(42L, "T1", "D1", KEY);
-    }
-
-    @ParameterizedTest
-    @MethodSource("unidentified")
-    void shouldStopPendingAnswersInTheDmWhenTheMetadataCannotIdentifyOne(ObjectNode previous) {
-        when(slack.findActive(42L)).thenReturn(Optional.of(messageTeam("T1", "UBOT")));
-
-        assertThat(receive(deletion(previous))).isEqualTo(new Answer.Later(null));
-        verify(deletions).removed(42L, "T1", "D1", null);
-    }
-
-    private static Stream<ObjectNode> unidentified() {
-        return Stream.of(
-                previousMessage(),
-                tagged("another_event", "answer", 1, KEY),
-                tagged("hephaestus_delivery", "failure", 1, KEY),
-                tagged("hephaestus_delivery", "answer", 2, KEY),
-                tagged("hephaestus_delivery", "answer", 1, KEY + "0"));
-    }
-
-    @ParameterizedTest
-    @NullSource
-    @ValueSource(strings = "UOTHER")
-    void shouldIgnoreAnotherAppsDeletionEvenWithAnswerMetadata(@Nullable String installedBot) {
-        when(slack.findActive(42L)).thenReturn(Optional.of(messageTeam("T1", installedBot)));
-
-        var result = receive(deletion(tagged("hephaestus_delivery", "answer", 1, KEY)));
-
-        assertThat(result).isEqualTo(new Answer.Later(null));
-        verifyNoInteractions(deletions);
-    }
-
     @Test
     void shouldKeepOnlyTheChannelDeletionWithoutTheQuotedMessage() {
         when(slack.findActive(42L)).thenReturn(Optional.of(messageTeam("T1", "UBOT")));
@@ -117,7 +66,6 @@ class SlackMessageAdmissionTest extends BaseUnitTest {
              "channel":"C1","deleted_ts":"1790000000.000100"}}
             """);
         assertThat(receive(event)).isEqualTo(new Answer.Later(MAPPER.writeValueAsString(expected)));
-        verifyNoInteractions(deletions);
     }
 
     /** The stored thread can be gone, so the deletion of a reply names its thread. */
@@ -144,7 +92,6 @@ class SlackMessageAdmissionTest extends BaseUnitTest {
         when(slack.findActive(42L)).thenReturn(Optional.empty());
 
         assertThat(receive(deletion(previousMessage()))).isEqualTo(new Answer.Later(null));
-        verifyNoInteractions(deletions);
     }
 
     @Test
@@ -161,7 +108,6 @@ class SlackMessageAdmissionTest extends BaseUnitTest {
                 .put("ts", "1790000000.000100");
 
         assertThat(receive(event)).isEqualTo(new Answer.StoreNothing());
-        verifyNoInteractions(deletions);
     }
 
     @ParameterizedTest
@@ -178,8 +124,6 @@ class SlackMessageAdmissionTest extends BaseUnitTest {
         }
 
         receiveEnvelope(envelope);
-
-        verifyNoInteractions(deletions);
     }
 
     @ParameterizedTest
@@ -271,7 +215,7 @@ class SlackMessageAdmissionTest extends BaseUnitTest {
         assertThat(receiveEnvelope(envelope(direct()).put("team_id", "T2"))).isEqualTo(new Answer.StoreNothing());
         assertThat(receive(direct().put("channel", "C1"))).isEqualTo(new Answer.StoreNothing());
         assertThat(receive(direct().put("thread_ts", "1790000001.000100"))).isEqualTo(new Answer.StoreNothing());
-        verifyNoInteractions(deletions, participants, channels);
+        verifyNoInteractions(participants, channels);
     }
 
     @Test
@@ -292,14 +236,13 @@ class SlackMessageAdmissionTest extends BaseUnitTest {
                         .put("channel_type", "channel")
                         .put("user", "UBOT")))
                 .isEqualTo(new Answer.StoreNothing());
-        verifyNoInteractions(deletions, participants, channels);
+        verifyNoInteractions(participants, channels);
     }
 
     @Test
     void shouldNotApplyAnAnswerDeletionToAReplacedConnection() {
         when(slack.findActive(42L)).thenReturn(Optional.of(messageTeam("T1", "UBOT")));
         assertThat(receiveEnvelope(envelope(deletion(previousMessage())), 2L)).isEqualTo(new Answer.StoreNothing());
-        verifyNoInteractions(deletions);
     }
 
     private Answer receive(ObjectNode event) {
@@ -313,7 +256,6 @@ class SlackMessageAdmissionTest extends BaseUnitTest {
     private Answer receiveEnvelope(ObjectNode envelope, @Nullable Long connection) {
         var handoff = new SlackMessageAdmission(
                 MAPPER,
-                deletions,
                 membership,
                 slack,
                 channels,
@@ -352,16 +294,5 @@ class SlackMessageAdmissionTest extends BaseUnitTest {
                 .put("user", "UBOT")
                 .put("bot_id", "B1")
                 .put("text", "quoted answer");
-    }
-
-    private static ObjectNode tagged(String type, String kind, int version, String key) {
-        var previous = previousMessage();
-        previous.putObject("metadata")
-                .put("event_type", type)
-                .putObject("event_payload")
-                .put("v", version)
-                .put("kind", kind)
-                .put("key", key);
-        return previous;
     }
 }

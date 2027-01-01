@@ -379,11 +379,11 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
     private PersonDataRequest pauseAfterStore(UUID requestId, String store) {
         var shipping = mock(PrivacyJournalShipping.class);
         when(shipping.erasurePending(requestId))
-                .thenAnswer(ignored -> Boolean.TRUE.equals(jdbc.queryForObject(
+                .thenAnswer(ignored -> fixtureSql.read(rows -> Boolean.TRUE.equals(rows.queryForObject(
                         "SELECT jsonb_exists(completed_json::jsonb, ?) FROM person_data_request WHERE id=?",
                         Boolean.class,
                         store,
-                        requestId)));
+                        requestId))));
         erasure(shipping, beans.getBean(AccountDeletion.class)).run(requestId);
 
         var paused = personData.get(requestId).request();
@@ -671,24 +671,27 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         long connection = Objects.requireNonNull(connections
                 .saveAndFlush(ConnectionFixtures.slack(workspace, new SlackConfig("T1", null, null)))
                 .getId());
-        jdbc.update(
-                "INSERT INTO membership (workspace_id, account_id, role, role_source) VALUES (?, ?, 'MEMBER', 'PERSON')",
-                workspace,
-                person);
-        long message = Objects.requireNonNull(jdbc.queryForObject("""
+        long message = fixtureSql.read(rows -> {
+            rows.update(
+                    "INSERT INTO membership (workspace_id, account_id, role, role_source) VALUES (?, ?, 'MEMBER', 'PERSON')",
+                    workspace,
+                    person);
+            long messageId = Objects.requireNonNull(rows.queryForObject("""
                 INSERT INTO slack.message (workspace_id,slack_team_id,slack_channel_id,slack_ts,author_account_id,text)
                 VALUES (?,'T1','C1','1795680000.000001',?,'Own message') RETURNING id
                 """, Long.class, workspace, person));
-        WorkspaceTestFixtures.inWorkspace(
-                jdbc,
-                workspace,
-                rows -> assertThat(rows.update("""
+            WorkspaceTestFixtures.inWorkspace(
+                    rows,
+                    workspace,
+                    bound -> assertThat(bound.update("""
                 INSERT INTO slack.direct_message_grant
                     (workspace_id,account_id,connection_id,slack_user_id,granted_at)
                 VALUES (?,?,?,'UTARGET',now())
                 """, workspace, person, connection))
-                        .isOne());
+                            .isOne());
 
+            return messageId;
+        });
         var id = personData.preview(operator, person, List.of()).request().getId();
         personData.requestErasure(id, operator, true, false);
         var paused = pauseAfterStore(id, "slack_message");
@@ -711,21 +714,23 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         assertThat(Objects.requireNonNull(receipts.get("slack_direct_message_grant"))
                         .count())
                 .isOne();
-        WorkspaceTestFixtures.inWorkspace(
-                jdbc,
-                workspace,
-                rows -> assertThat(rows.queryForObject(
-                                "SELECT count(*) FROM slack.direct_message_grant WHERE workspace_id=? AND account_id=?",
-                                Long.class,
-                                workspace,
-                                person))
-                        .isZero());
-        assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM slack.message WHERE workspace_id=? AND id=?",
-                        Long.class,
-                        workspace,
-                        message))
-                .isZero();
+        fixtureSql.write(db -> {
+            WorkspaceTestFixtures.inWorkspace(
+                    db,
+                    workspace,
+                    rows -> assertThat(rows.queryForObject(
+                                    "SELECT count(*) FROM slack.direct_message_grant WHERE workspace_id=? AND account_id=?",
+                                    Long.class,
+                                    workspace,
+                                    person))
+                            .isZero());
+            assertThat(db.queryForObject(
+                            "SELECT count(*) FROM slack.message WHERE workspace_id=? AND id=?",
+                            Long.class,
+                            workspace,
+                            message))
+                    .isZero();
+        });
     }
 
     @Test

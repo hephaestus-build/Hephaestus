@@ -10,8 +10,8 @@ import org.springframework.context.annotation.Configuration;
 class SlackMessageConfiguration {
 
     @Bean
-    SlackMessageAdapter slackPost(SlackMessageContent owner) {
-        return owner.adapter(SlackMessageAdapter.POST);
+    SlackMessageAdapter slackRemove(SlackMessageContent owner) {
+        return owner.adapter(SlackMessageAdapter.REMOVE);
     }
 
     @Bean
