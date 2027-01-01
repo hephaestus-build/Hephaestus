@@ -7,7 +7,7 @@ import java.util.List;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
-@Schema(description = "What the instance provides for questions that people ask outside a workspace")
+@Schema(description = "What this organization provides for questions that people ask outside a workspace")
 public record PersonalAiSettingsDTO(
         @Nullable @Schema(description = "The in-house model that answers; absent when none is chosen")
         Long inHouseModelId,
@@ -27,7 +27,7 @@ public record PersonalAiSettingsDTO(
                         + " turns them off; 0 pauses them.")
         BigDecimal personMonthlyBudgetUsd,
 
-        @NonNull @Schema(description = "The models that can be chosen, and each chosen one even when it no longer can")
+        @NonNull @Schema(description = "Shared models and the reason a model cannot answer")
         List<ModelDTO> models,
 
         @NonNull @Schema(description = "The revision that a change must name in If-Match")

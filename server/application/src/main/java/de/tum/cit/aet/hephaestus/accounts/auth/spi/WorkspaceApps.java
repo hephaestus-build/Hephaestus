@@ -13,6 +13,9 @@ public interface WorkspaceApps {
     /** A callback or refresh must use the registration recorded at authorization, even if a closer one now exists. */
     Optional<Registration> find(long workspaceId, IntegrationKind kind, UUID appId);
 
+    /** The selected registration must serve this workspace, tool and exact provider origin. */
+    Optional<Long> server(long workspaceId, IntegrationKind kind, UUID appId, String origin);
+
     record Registration(
             UUID appId,
             String clientId,

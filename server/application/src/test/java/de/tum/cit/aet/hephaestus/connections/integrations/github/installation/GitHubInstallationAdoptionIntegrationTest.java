@@ -36,6 +36,7 @@ import de.tum.cit.aet.hephaestus.practices.practice.settings.PracticeSettingsFix
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
+import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.github.organization.OrganizationService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
@@ -204,6 +205,7 @@ class GitHubInstallationAdoptionIntegrationTest extends AbstractWorkspaceIntegra
     }
 
     /** No attempt is open, so only the policy holds the installation back. */
+    @UnboundEntryPoint
     @Test
     void shouldLeaveTheDecisionToTheInstanceAdminWhenTheScheduledPassRuns() {
         installationCreated(GitHubAccountType.ORGANIZATION);
@@ -215,6 +217,7 @@ class GitHubInstallationAdoptionIntegrationTest extends AbstractWorkspaceIntegra
         verify(appTokens, never()).installation(installationId);
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldReopenTheClosedWorkspaceOfAPersonalAccountAfterAConnectAttemptEndedWithoutACallback() {
         Workspace closed = closedWorkspaceOfAPerson(persistInstanceAdmin("Adopting admin"));

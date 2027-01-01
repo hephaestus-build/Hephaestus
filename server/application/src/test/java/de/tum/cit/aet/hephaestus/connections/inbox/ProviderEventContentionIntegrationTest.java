@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.PassThroughTransactionTemplate;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
+import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.ConnectedRepositoryRepository;
@@ -117,6 +118,7 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
         WORKSPACE
     }
 
+    @UnboundEntryPoint
     @ParameterizedTest
     @CsvSource({
         "GITHUB,true,RENEWAL",
@@ -145,6 +147,7 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
         exerciseContention(kind, namedStep, held, false);
     }
 
+    @UnboundEntryPoint
     @ParameterizedTest
     @EnumSource(Hold.class)
     void shouldPropagateRejectedCommitCaptureWithoutAdapterWarnings(Hold held) throws Exception {
@@ -273,6 +276,7 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
         }
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldWriteNothingInAStepWhenAPauseCommitsAfterTheClaimAndHandleTheEventAfterTheResume() throws Exception {
         String unique = UUID.randomUUID().toString();
@@ -320,6 +324,7 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
     }
 
     /** A handler that looks for the connection first finds none in a suspended workspace, and has nothing to write. */
+    @UnboundEntryPoint
     @Test
     void shouldHandleTheEventAfterTheResumeWhenItsHandlerEndedWithoutAWriteBecauseOfAPause() throws Exception {
         String unique = UUID.randomUUID().toString();
@@ -357,6 +362,7 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
         }
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldRunAStepBesideAnUncommittedUpdateOfTheWorkspace() throws Exception {
         String unique = UUID.randomUUID().toString();
@@ -382,6 +388,7 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
         }
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldLetAnotherClaimerTakeTheEventWhenTheOutcomeWriteStalls() throws Exception {
         String unique = UUID.randomUUID().toString();
@@ -437,6 +444,7 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
         }
     }
 
+    @UnboundEntryPoint
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void shouldRenewUntilAnInterruptedHandlerEndsEvenAfterTheStopGrace(boolean shutdown) throws Exception {
@@ -579,6 +587,7 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
         persister.persist(details, new RepositoryRef(42L, "fixture/repo", "main"), origin, attempt);
     }
 
+    @UnboundEntryPoint
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     @SuppressWarnings("try") // The copy fence models an erasure pass while the consumer attempts its write.
@@ -618,6 +627,7 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
         }
     }
 
+    @UnboundEntryPoint
     @ParameterizedTest
     @CsvSource({"true,false", "false,false", "true,true"})
     void shouldRetryLockContentionWithoutAHandlerErrorAndWarnWhenItRecurs(boolean translated, boolean recurring) {
@@ -666,6 +676,7 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
      * write holds that item and wants the repository. Either way the event returns to its queue without a failure, and
      * the next attempt has the whole effect once.
      */
+    @UnboundEntryPoint
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void shouldHandleTheEventOnceWhenItsStepLosesTheRepositoryOrItsCommitADeadlock(boolean atCommit) throws Exception {

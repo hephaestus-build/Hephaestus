@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
+import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.testconfig.WithUser;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
@@ -371,6 +372,7 @@ class FailedEventIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .containsExactly(otherUser);
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldDeleteAnInstallationFailedEventAfterItsRetention() {
         long expired = dead(null, "expired");

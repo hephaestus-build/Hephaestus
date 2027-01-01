@@ -38,7 +38,14 @@ public interface StepDetails {
             List<KeptDetail> continued);
 
     /** The caller has checked the reader. */
-    Detail detail(PinnedSources.Access access, UUID reviewId, UUID runId, JsonNode pin, String id, String digest);
+    Detail detail(
+            PinnedSources.Access access,
+            UUID reviewId,
+            UUID runId,
+            JsonNode pin,
+            String id,
+            String digest,
+            long viewer);
 
     /** The reviews are about to be deleted. The caller holds the transaction of the workspace. */
     void retireDetails(long workspaceId, List<UUID> reviewIds);

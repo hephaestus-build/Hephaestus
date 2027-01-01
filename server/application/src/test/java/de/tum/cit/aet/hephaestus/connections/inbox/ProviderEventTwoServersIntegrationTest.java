@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.integrations.VerifiedEvent;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
+import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.ConnectedRepositoryRepository;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -190,6 +191,7 @@ class ProviderEventTwoServersIntegrationTest extends BaseIntegrationTest {
                 fixtureRows.queryForObject("SELECT display_name FROM workspace WHERE id = ?", String.class, workspace));
     }
 
+    @UnboundEntryPoint
     @ParameterizedTest(name = "lease lost after {0} steps, older server takes over: {1}, late writer first: {2}")
     @CsvSource({
         "0,false,false", "1,false,false", "2,false,false", "3,false,false",
@@ -324,6 +326,7 @@ class ProviderEventTwoServersIntegrationTest extends BaseIntegrationTest {
         }
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldStartQuietWorkWithinTwoRoundsWhenTwoServersWorkThroughABurst() {
         int slots = 8;

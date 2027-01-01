@@ -3,7 +3,6 @@ import type { EvidenceCitation, Place, ProviderReference, TrialCitation } from "
 import {
 	codeCitationLocator,
 	DIFF_SIDE_LABELS,
-	evidenceArtwork,
 	evidenceSourceDef,
 } from "@/components/practice-vocabulary/evidence-source-defs";
 import {
@@ -13,7 +12,7 @@ import {
 	CodeBlockLine,
 } from "@/components/ui/code-block";
 import { CopyButton } from "@/components/ui/copy-button";
-import { useWorkGlyph } from "@/integrations/artwork";
+import { evidenceArtwork, useWorkGlyph } from "@/integrations/artwork";
 import { byProvider } from "@/integrations/registry";
 import { rendersContent } from "@/lib/react-node";
 import { hasText } from "@/lib/text";

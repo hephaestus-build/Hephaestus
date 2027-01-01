@@ -57,7 +57,7 @@ public class LlmUsageAdminController {
 
     @GetMapping("/llm/usage")
     @Operation(
-            summary = "Per-workspace LLM spend rollup for one month (all workspaces)",
+            summary = "Monthly costs of shared models by organization and local workspace costs",
             operationId = "adminGetLlmUsageReport")
     public ResponseEntity<AdminLlmUsageReportDTO> getReport(
             @RequestParam(required = false)
@@ -66,6 +66,26 @@ public class LlmUsageAdminController {
                     String month) {
         YearMonth target = month != null ? YearMonth.parse(month) : YearMonth.now(ZoneOffset.UTC);
         return ResponseEntity.ok(llmUsageAdminService.getReport(target));
+    }
+
+    @PutMapping("/llm/installation-budget")
+    @Operation(
+            summary = "Set the monthly limit for models the installation provides",
+            operationId = "adminUpdateInstallationLlmBudget")
+    @Audited(ledger = AuditLedger.AUTH_EVENT, type = "LLM_SETTINGS_CHANGED")
+    public ResponseEntity<Void> chooseInstallation(@Valid @RequestBody UpdateLlmBudgetRequestDTO request) {
+        llmUsageAdminService.chooseInstallation(request);
+        return ResponseEntity.noContent().build();
+    }
+
+    @DeleteMapping("/llm/installation-budget")
+    @Operation(
+            summary = "Clear the installation limit and keep spending records",
+            operationId = "adminClearInstallationLlmBudget")
+    @Audited(ledger = AuditLedger.AUTH_EVENT, type = "LLM_SETTINGS_CHANGED")
+    public ResponseEntity<Void> clearInstallation() {
+        llmUsageAdminService.clearInstallation();
+        return ResponseEntity.noContent().build();
     }
 
     @PutMapping("/workspaces/{workspaceSlug}/llm/budget")

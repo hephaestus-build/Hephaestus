@@ -108,7 +108,7 @@ class SessionCommentsTest {
         var signature = mock(ProvenanceSigner.Signed.class);
         when(signature.jws()).thenReturn("signature");
         when(signer.sign(any(), anyString(), isNull(), any())).thenReturn(signature);
-        when(sends.send(1, 4, send)).thenReturn(new Answer.Done<>(4, mock(Intent.class)));
+        when(sends.send(1, 4, send, Map.of())).thenReturn(new Answer.Done<>(4, mock(Intent.class)));
     }
 
     private void receipt(Integration.State original, Optional<String> where, String author, Intent.State state) {
@@ -160,7 +160,7 @@ class SessionCommentsTest {
         var placed = ScopedValue.where(OnWork.CURRENT, current)
                 .call(() -> comments.send(1, 4, message, "comment", Map.of("place", "passage"), null));
         assertThat(placed).isInstanceOf(Answer.Refused.class);
-        when(sends.send(1, 4, message)).thenReturn(new Answer.Done<>(4, mock(Intent.class)));
+        when(sends.send(1, 4, message, Map.of(entry, finding))).thenReturn(new Answer.Done<>(4, mock(Intent.class)));
         var answer = ScopedValue.where(OnWork.CURRENT, current)
                 .call(() -> comments.send(1, 4, message, "comment", Map.of(), null));
         assertThat(answer).isInstanceOf(Answer.Done.class);
@@ -187,7 +187,7 @@ class SessionCommentsTest {
                 Map.of(entry, send.text()));
         when(sends.notAllowed(eq(1L), eq(4L), eq(correction), anyString()))
                 .thenReturn(new Answer.Refused<>(Answer.Reason.NOT_ALLOWED, 4, List.of()));
-        when(sends.send(1, 4, correction)).thenReturn(new Answer.Done<>(4, mock(Intent.class)));
+        when(sends.send(1, 4, correction, Map.of(entry, finding))).thenReturn(new Answer.Done<>(4, mock(Intent.class)));
         var covered = Set.of(new Finding(check.toString(), finding.toString(), "head"));
         var source = new IntegrationActions.Source(
                 owner,

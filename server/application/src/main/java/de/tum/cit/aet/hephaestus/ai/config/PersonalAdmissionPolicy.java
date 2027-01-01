@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.CommittedConsentQuery.Consent
 import de.tum.cit.aet.hephaestus.ai.catalog.LlmModel;
 import de.tum.cit.aet.hephaestus.ai.catalog.LlmModelPrice;
 import de.tum.cit.aet.hephaestus.ai.catalog.ModelLimits;
+import de.tum.cit.aet.hephaestus.ai.catalog.ModelVisibility;
 import de.tum.cit.aet.hephaestus.ai.run.personal.PersonalAdmission;
 import de.tum.cit.aet.hephaestus.ai.run.personal.PersonalGrant;
 import de.tum.cit.aet.hephaestus.ai.run.personal.PersonalReadiness;
@@ -47,7 +48,9 @@ final class PersonalAdmissionPolicy {
                     Objects.requireNonNull(model.getId()),
                     Objects.requireNonNull(model.getConnection().getId()),
                     model.getDataHandlingTier(),
-                    model.isEnabled() && model.getConnection().isEnabled(),
+                    model.getVisibility() == ModelVisibility.PUBLIC
+                            && model.isEnabled()
+                            && model.getConnection().isEnabled(),
                     price == null ? null : price.getId(),
                     PersonalAdmissionPolicy.billsEveryRate(price),
                     model.limits());

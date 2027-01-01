@@ -5,6 +5,7 @@ import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.JsonNode;
@@ -67,15 +68,23 @@ interface ArtifactIndex {
             JsonNode address,
             @Nullable Long connectionId);
 
+    void keepFinding(long workspaceId, UUID review, UUID manifest, UUID finding, Set<UUID> inputs);
+
+    void endTrace(long workspaceId, UUID owner);
+
     void release(long workspaceId, String kind, UUID owner);
 
     Optional<JsonNode> previous(long workspaceId, String authority, JsonNode address);
 
     List<JsonNode> reads(long workspaceId, String authority);
 
+    List<UUID> opened(long workspaceId, String kind, UUID owner);
+
+    List<JsonNode> projections(long workspaceId, Collection<UUID> parts);
+
     List<JsonNode> referring(long workspaceId, String target);
 
-    /** Adds to {@code id} the {@link EvidenceWriters writers} that were added to each of {@code others}. */
+    /** Includes the sources of opened parts and the {@link EvidenceWriters writers} of earlier steps. */
     void addPeopleOf(long workspaceId, UUID id, Collection<UUID> others);
 
     boolean publish(long workspaceId, UUID id, String version);

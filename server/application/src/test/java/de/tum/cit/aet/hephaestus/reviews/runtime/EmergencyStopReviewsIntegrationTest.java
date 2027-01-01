@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewTermination;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
+import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.Objects;
@@ -61,6 +62,7 @@ class EmergencyStopReviewsIntegrationTest extends AbstractCheckAdmissionIntegrat
         emergency = new EmergencyStopReviews(stop, reviews, termination, transactions);
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldEndTheRunningReviewsOfEveryWorkspaceAndKeepTheirResultsAndTheQueue() {
         var withCheck = running(scenario);
@@ -85,6 +87,7 @@ class EmergencyStopReviewsIntegrationTest extends AbstractCheckAdmissionIntegrat
     }
 
     /** The server can go down, or an admin can release the stop, before the reviews ended. */
+    @UnboundEntryPoint
     @Test
     void shouldEndOnlyTheReviewsFromBeforeTheStopAlsoAfterItsRelease() {
         var before = running(scenario);
@@ -104,6 +107,7 @@ class EmergencyStopReviewsIntegrationTest extends AbstractCheckAdmissionIntegrat
                 .isEqualTo(2);
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldEndAReviewThatStartedAtTheTimeOfTheStop() {
         var at = Instant.parse("2026-12-31T10:00:00.000001Z");

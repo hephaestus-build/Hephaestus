@@ -117,12 +117,12 @@ class RunHistoryTest {
     }
 
     private void respond(String state, @Nullable String text) {
-        when(details.detail(any(), eq(review), eq(run), any(), eq(STEP), anyString()))
+        when(details.detail(any(), eq(review), eq(run), any(), eq(STEP), anyString(), eq(8L)))
                 .thenReturn(new StepDetails.Detail(state, text));
     }
 
     private void verifyNothingRead() {
-        verify(details, never()).detail(any(), any(), any(), any(), anyString(), anyString());
+        verify(details, never()).detail(any(), any(), any(), any(), anyString(), anyString(), anyLong());
     }
 
     @Test
@@ -150,7 +150,7 @@ class RunHistoryTest {
             respond(state, null);
             assertThat(history.step(reader, run, STEP)).isEqualTo(new RunDetailDTO(state, null));
         }
-        when(details.detail(any(), any(), any(), any(), anyString(), anyString()))
+        when(details.detail(any(), any(), any(), any(), anyString(), anyString(), anyLong()))
                 .thenThrow(new IllegalStateException("bucket"));
         assertThat(history.step(reader, run, STEP)).isEqualTo(new RunDetailDTO("unavailable", null));
     }

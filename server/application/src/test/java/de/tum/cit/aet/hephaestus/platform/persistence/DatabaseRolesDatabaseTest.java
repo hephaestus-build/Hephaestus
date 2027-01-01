@@ -39,7 +39,8 @@ class DatabaseRolesDatabaseTest {
     private static final Pattern COMMENTS_AND_STRINGS =
             Pattern.compile("--[^\\n]*|/\\*.*?\\*/|'(?:''|[^'])*'", Pattern.DOTALL);
     private static final Pattern RELATION_REFERENCE =
-            Pattern.compile("(?i)(?:\\b(?:FROM|JOIN|INTO|UPDATE|USING|TRUNCATE|TABLE)\\s+|,\\s*)"
+            Pattern.compile("(?i)(?:\\b(?:FROM|JOIN|INTO|UPDATE|USING|TRUNCATE|TABLE)\\s+|,\\s*(?!" + IDENTIFIER
+                    + "\\s*(?:=|\\s+text\\s*\\))))"
                     + "(?:ONLY\\s+)?(?:\\(\\s*)*(" + IDENTIFIER + ")(?![\\w$\"]|\\s*\\.)"
                     + "|(?<![.\\w$\"])(" + IDENTIFIER + ")\\s*%\\s*ROWTYPE\\b");
 
@@ -265,10 +266,12 @@ class DatabaseRolesDatabaseTest {
         assertThat(unqualifiedRelations("""
             DECLARE selected review%ROWTYPE; existing public.workspace%ROWTYPE;
             BEGIN
+                UPDATE public.account SET active = true, revision = revision + 1;
+                SELECT * FROM jsonb_to_recordset(details) s(provider bigint, team text);
                 SELECT * FROM ONLY /* comment */ "workspace" w, account a JOIN public.review r ON true;
                 RAISE NOTICE 'from workspace';
             END
-            """, Set.of("workspace", "account", "review")))
+            """, Set.of("workspace", "account", "review", "team", "revision")))
                 .containsExactly("review", "workspace", "account");
     }
 

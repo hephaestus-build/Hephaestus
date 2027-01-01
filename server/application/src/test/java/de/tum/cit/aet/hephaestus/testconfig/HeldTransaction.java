@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.testconfig;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
@@ -41,9 +42,7 @@ public final class HeldTransaction {
             TransactionTemplate transactions, JdbcTemplate jdbc, Runnable work, Runnable last) {
         CountDownLatch release = new CountDownLatch(1);
         CompletableFuture<Integer> holding = new CompletableFuture<>();
-        // A thread of its own: a caller on the common pool would run a task of that pool itself while it waits below,
-        // and
-        // then wait for its own release.
+        // A caller on the common pool could run its own task while waiting for it to release the lock.
         CompletableFuture<Void> done = CompletableFuture.runAsync(
                         () -> transactions.executeWithoutResult(status -> {
                             work.run();
@@ -58,7 +57,7 @@ public final class HeldTransaction {
                             }
                             last.run();
                         }),
-                        Thread::startVirtualThread)
+                        task -> Thread.startVirtualThread(OrganizationJobs.capture(task)))
                 .whenComplete((ignored, failure) -> {
                     // Work that failed holds no locks. Its failure is the answer, not a wait that ends without one.
                     if (failure != null) holding.completeExceptionally(failure);

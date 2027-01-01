@@ -141,6 +141,30 @@ class GitHubReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     @Test
+    void shouldShowNoWorkThatGitHubDeleted() {
+        var repository = repository(Repository.Visibility.PRIVATE);
+        monitor(workspace, repository);
+        var pull = merged(repository, user("merger"));
+        var issue = StoredWorkFixtures.work(jdbc, pull.place(), false, 17, "The route", "The page is missing");
+        long space = id(workspace);
+        long source = WorkspaceTestFixtures.sourceId(space);
+        var root = StoredWorkFixtures.selectPlace(space, source, id(repository));
+        listed(workspace, repository, reader);
+        var view = readers.bind(space, source, accountId(reader), ItemReaders.Purpose.VIEW);
+        for (var row : List.of(issue, pull)) {
+            StoredWorkFixtures.change(jdbc, row, Map.of("node_id", "node-" + row.id()));
+            var item = StoredWorkFixtures.selectWork(space, root.itemId(), row.id());
+            var find = new ItemParts.Find(item.kind().value(), "", new ItemParts.Page(0, 10));
+            var found = view.find(find).items();
+            assertThat(found).hasSize(1);
+            assertThat(view.open(found.getFirst())).isInstanceOf(ItemParts.Content.class);
+            StoredWorkFixtures.change(jdbc, row, Map.of("deleted_at", Timestamp.from(Instant.now())));
+            assertThat(view.find(find).items()).isEmpty();
+            assertThat(view.open(found.getFirst())).isEqualTo(ItemParts.Gap.REFUSED);
+        }
+    }
+
+    @Test
     void shouldFollowTheLastCompleteListingOfAPrivateRepository() {
         Repository repository = repository(Repository.Visibility.PRIVATE);
         monitor(workspace, repository);

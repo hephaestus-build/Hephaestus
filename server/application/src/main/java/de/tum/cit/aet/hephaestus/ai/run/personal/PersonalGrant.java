@@ -34,6 +34,8 @@ public sealed interface PersonalGrant {
          */
         UNKNOWN_SPEND,
         /** The call's bound does not fit under the shared cap or the account's share. */
-        CAPACITY
+        CAPACITY,
+        /** The installation cannot cover the additional cost of this call. */
+        INSTALLATION_CAPACITY
     }
 }

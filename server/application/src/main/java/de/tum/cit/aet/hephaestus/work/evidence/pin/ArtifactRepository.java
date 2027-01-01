@@ -142,6 +142,53 @@ interface ArtifactRepository extends Repository<Artifact, Artifact.Key> {
             """)
     int retain(@Param("workspaceId") long workspaceId, @Param("id") UUID id);
 
+    @Transactional(propagation = Propagation.MANDATORY)
+    @Modifying
+    @NativeQuery("""
+            INSERT INTO artifact_trace(workspace_id,owner_id,ended_at)
+            VALUES (:workspaceId,:owner,now())
+            ON CONFLICT (workspace_id,owner_id) DO NOTHING
+            """)
+    void endTrace(@Param("workspaceId") long workspaceId, @Param("owner") UUID owner);
+
+    /**
+     * A cancellation can precede the first provider response. Keep one end time for the owner, even then.
+     * The sweep holds the exclusive copy fence. Each read holds the shared fence until its reference commits.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    @Modifying
+    @NativeQuery("""
+            WITH due AS (
+                SELECT owner_id FROM artifact_trace
+                WHERE workspace_id=:workspaceId AND ended_at<=:cutoff
+                ORDER BY ended_at,owner_id LIMIT :limit FOR UPDATE
+            ), expired AS (
+                DELETE FROM artifact_trace t USING due
+                WHERE t.workspace_id=:workspaceId AND t.owner_id=due.owner_id
+                RETURNING t.owner_id
+            )
+            DELETE FROM artifact_reference r USING expired
+            WHERE r.workspace_id=:workspaceId AND r.owner_kind='TRACE' AND r.owner_id=expired.owner_id
+            """)
+    void releaseEndedTraces(
+            @Param("workspaceId") long workspaceId, @Param("cutoff") Instant cutoff, @Param("limit") int limit);
+
+    /** Copy only the references of the verified inputs, never the text or the trace deadline. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    @Modifying
+    @NativeQuery("""
+            INSERT INTO artifact_reference(workspace_id,artifact_id,owner_kind,owner_id,authority,read_at,address,finding_id)
+            SELECT workspace_id,artifact_id,'FINDING',:finding,:authority,read_at,address,:finding
+            FROM artifact_reference WHERE workspace_id=:workspaceId AND owner_kind='TRACE' AND owner_id=:review
+              AND artifact_id=ANY(CAST(:parts AS uuid[]))
+            """)
+    int keepFinding(
+            @Param("workspaceId") long workspaceId,
+            @Param("review") UUID review,
+            @Param("finding") UUID finding,
+            @Param("authority") String authority,
+            @Param("parts") UUID[] parts);
+
     /** Serialize the decision about a first read, never object I/O. */
     @NativeQuery("""
             SELECT true FROM pg_advisory_xact_lock(
@@ -165,9 +212,10 @@ interface ArtifactRepository extends Repository<Artifact, Artifact.Key> {
     @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @NativeQuery("""
-            INSERT INTO artifact_reference(workspace_id,artifact_id,owner_kind,owner_id,authority,read_at,address,connection_id,item_id)
+            INSERT INTO artifact_reference(workspace_id,artifact_id,owner_kind,owner_id,authority,read_at,address,connection_id,item_id,finding_id)
             VALUES (:workspaceId,:object,:kind,:owner,:authority,now(),CAST(:address AS jsonb),:connectionId,
-                    CASE WHEN :kind='WORK' THEN CAST(CAST(:address AS jsonb)->'address'->>'item' AS bigint) END)
+                    CASE WHEN :kind='WORK' THEN CAST(CAST(:address AS jsonb)->'address'->>'item' AS bigint) END,
+                    CASE WHEN :kind='FINDING' THEN :owner END)
             ON CONFLICT (workspace_id,artifact_id,owner_kind,owner_id)
             DO UPDATE SET address=excluded.address
             WHERE artifact_reference.authority=excluded.authority AND artifact_reference.address->'address'=excluded.address->'address'
@@ -225,6 +273,22 @@ interface ArtifactRepository extends Repository<Artifact, Artifact.Key> {
             """)
     List<String> referring(@Param("workspaceId") long workspaceId, @Param("target") String target);
 
+    @NativeQuery("""
+            SELECT artifact_id FROM artifact_reference
+            WHERE workspace_id=:workspaceId AND owner_kind=:kind AND owner_id=:owner
+              AND jsonb_typeof(address->'address')='object'
+            """)
+    List<UUID> opened(@Param("workspaceId") long workspaceId, @Param("kind") String kind, @Param("owner") UUID owner);
+
+    @NativeQuery("""
+            SELECT DISTINCT CAST(jsonb_build_object('object',a.id,'connectionId',r.address->'connectionId',
+                       'address',r.address->'address','identity',a.metadata->'pin'->>'identity') AS text)
+            FROM artifact a JOIN artifact_reference r ON r.workspace_id=a.workspace_id AND r.artifact_id=a.id
+            WHERE a.workspace_id=:workspaceId AND a.id=ANY(CAST(:ids AS uuid[]))
+              AND a.state='ready' AND a.metadata->>'authority'='part'
+            """)
+    List<String> projections(@Param("workspaceId") long workspaceId, @Param("ids") UUID[] ids);
+
     /** Adds people to the copy whom it does not name yet. */
     @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
@@ -251,9 +315,10 @@ interface ArtifactRepository extends Repository<Artifact, Artifact.Key> {
             @Param("accounts") Long[] accounts);
 
     @NativeQuery("""
-            SELECT source_key AS sourceKey,account_id AS accountId FROM artifact_dependency
-            WHERE workspace_id=:workspaceId AND artifact_id=ANY(CAST(:ids AS uuid[]))
-              AND ordinal>=""" + ArtifactDependency.FIRST_ADDED)
+            SELECT DISTINCT d.source_key AS sourceKey,d.account_id AS accountId FROM artifact_dependency d
+            JOIN artifact a ON a.workspace_id=d.workspace_id AND a.id=d.artifact_id
+            WHERE d.workspace_id=:workspaceId AND d.artifact_id=ANY(CAST(:ids AS uuid[]))
+              AND (a.metadata->>'authority'='part' OR d.ordinal>=""" + ArtifactDependency.FIRST_ADDED + ")")
     List<AddedRow> added(@Param("workspaceId") long workspaceId, @Param("ids") UUID[] ids);
 
     @Transactional(propagation = Propagation.MANDATORY)

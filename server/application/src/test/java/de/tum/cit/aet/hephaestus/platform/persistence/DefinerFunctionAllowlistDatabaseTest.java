@@ -35,7 +35,8 @@ class DefinerFunctionAllowlistDatabaseTest {
     private static final Set<String> ALLOWED = Set.of(
             "github.any_workspace_awaits_team_sync(workspaces bigint[], since timestamp with time zone, provider bigint)",
             "public.silence_organizations(stop_reason text, stopped_at timestamp with time zone, actor bigint, renew boolean)",
-            "public.bind_github_installation(installation bigint, native_account bigint, account_type text, workspace bigint)",
+            // Only a matching active connection in this organization can adopt a pending installation.
+            "public.bind_github_installation(installation bigint, native_account bigint, account_type text, p_workspace bigint)",
             "public.app_connection_count(p_app uuid)",
             "public.webhook_registration(p_app uuid)",
             "public.audit_first_admin(p_created boolean)",

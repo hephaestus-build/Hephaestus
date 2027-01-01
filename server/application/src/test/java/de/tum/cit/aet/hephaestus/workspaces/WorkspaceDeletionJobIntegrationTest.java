@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.workspaces;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
+import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.sql.Timestamp;
@@ -46,6 +47,7 @@ class WorkspaceDeletionJobIntegrationTest extends AbstractWorkspaceIntegrationTe
                 .isNull();
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldMeasureADeletionThatWaits() {
         workspace(Instant.now().minus(Duration.ofDays(3)));

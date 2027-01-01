@@ -43,6 +43,7 @@ import de.tum.cit.aet.hephaestus.operations.productfeedback.adapter.Productfeedb
 import de.tum.cit.aet.hephaestus.operations.productfeedback.adapter.ReportDeletion;
 import de.tum.cit.aet.hephaestus.testconfig.RunningMigration;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
+import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.sql.Timestamp;
 import java.time.Clock;
@@ -207,6 +208,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
                 .orElseGet(ProductFeedbackDestination::new);
     }
 
+    @UnboundEntryPoint
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void shouldAllowErasureDuringTheRepositoryLookup(boolean whileFiling) {
@@ -231,6 +233,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
         assertThat(fileActions(id)).isZero();
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldKeepAReportPrivateWhenConsentIsWithdrawnDuringTheRoutingLookup() {
         Account reporter = newReporter();
@@ -276,6 +279,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
         filings.deleteById(id);
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldStartNoRepositoryLookupWhileAMigrationRunsAndStartItOnceTheMigrationEnds() throws Exception {
         UUID id = privateReportDue();
@@ -319,6 +323,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
         filings.deleteById(id);
     }
 
+    @UnboundEntryPoint
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void shouldApplyAnAdminDestinationChangeDuringTheFilingLookup(boolean pause) {
@@ -354,6 +359,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
         filings.deleteById(id);
     }
 
+    @UnboundEntryPoint
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void shouldRecoverAnExpiredLookupAndIgnoreItsLateAnswer(boolean whileFiling) throws Exception {
@@ -399,6 +405,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
         filings.deleteById(id);
     }
 
+    @UnboundEntryPoint
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void shouldSendNoPrivateReportToAnotherRepositoryThatTookTheName(boolean whileFiling) {
@@ -416,6 +423,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
         filings.deleteById(id);
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldKeepAReportForAdminsWhenItsRepositoryLostTheNameToAnAcceptedOne() {
         UUID id = privateReportDue();
@@ -439,6 +447,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
         filings.deleteById(id);
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldFileAWaitingReportThroughTheNewInstallationWhenItsRepositoryMovedToAnotherOwner() {
         UUID id = privateReportDue();
@@ -567,6 +576,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
         }
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldDropTheIssueTitlesWhenThePublicRepositoryTurnsPrivate() {
         ProductFeedbackDestination destination = destination();
@@ -589,6 +599,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
         verify(issues, never()).openIssues(any(), anyInt());
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldRouteAReportWithoutADraftWhenNoModelIsChosen() {
         UUID id = report();
@@ -603,6 +614,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
         assertThat(routed.getDraft()).isNotNull();
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldKeepAnUndraftedReportForTheAdminsWhileFilingIsPaused() {
         UUID id = report();
@@ -624,6 +636,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
         verify(issues, never()).create(any(), anyString(), anyString(), any());
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldLinkARelatedIssueInThePublicRepositoryWhenTheIssueIsPrivate() {
         UUID id = report();
@@ -711,6 +724,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
                 .isEqualTo(1);
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldNotMakeAFiledReportPublicWithoutTheReportersChoice() {
         UUID id = savedReport(false);
@@ -740,6 +754,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
                 .isZero();
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldNeverPublishByAnAdminsAction() {
         UUID id = savedReport(true);
@@ -762,6 +777,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
         assertThat(filings.findById(id).orElseThrow().getPromptInput()).isEqualTo("The edited text");
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldFileAPrivateIssueWhenTheReporterKeepsAHeldReportPrivate() {
         Account reporter = newReporter();
@@ -787,6 +803,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
         assertThat(filings.findById(id).orElseThrow().getState()).isEqualTo(FilingState.HANDED_OVER);
     }
 
+    @UnboundEntryPoint
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void shouldMentionTheReporterOfAHeldReportOnlyWhileTheirChoiceIsOn(boolean mention) {
@@ -814,6 +831,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
         assertThat(filings.findById(other).orElseThrow().getMentionLogin()).isEqualTo("other-reporter");
     }
 
+    @UnboundEntryPoint
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void shouldRenderAHandedOverReportAgainWhenTheMentionIsTurnedOffBeforeItsWrite(boolean turnedOnAgain) {
@@ -856,6 +874,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
         assertThat(filings.findById(id).orElseThrow().getMentionLogin()).isNull();
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldFileAHandedOverReportPrivatelyWhenPublicIssuesAreTurnedOffBeforeItsWrite() {
         Account reporter = newReporter();
@@ -902,6 +921,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
         assertThat(filings.findById(id).orElseThrow().getMentionLogin()).isEqualTo("synthetic-reporter");
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldSaveAReportForAdminsWhenThePublicRepositoryIsGone() {
         UUID id = report();
@@ -917,6 +937,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
         verify(issues, never()).create(any(), anyString(), anyString(), any());
     }
 
+    @UnboundEntryPoint
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void shouldKeepTheRiskReasonAndTheReportersChoiceWhenTheDraftChangesBeforeTheWrite(boolean security) {
@@ -943,6 +964,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
         verify(issues, never()).create(any(), anyString(), anyString(), any());
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldWithdrawPermissionWhenTheReporterReachesTheDailyPublicLimit() {
         UUID id = report();
@@ -966,6 +988,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
         assertThat(rerouted.isAllowPublic()).isFalse();
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldRequireTheDraftAtThePublicWrite() {
         UUID id = report();
@@ -983,6 +1006,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
     }
 
     /** The reporter's last change commits after every read of the attempt and before its write starts. */
+    @UnboundEntryPoint
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void shouldNotFilePublicWhenTheChoiceChangesJustBeforeTheWriteStarts(boolean staysPublic) {
@@ -1061,6 +1085,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
         jdbc.update("UPDATE product_feedback_filing SET mention_login = ? WHERE feedback_id = ?", login, id);
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldEndAnExpandedFallbackTitleWithoutBlockingTheNextReport() {
         UUID oversized = privateReportDue();
@@ -1088,6 +1113,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
         assertThat(filings.findById(next).orElseThrow().getState()).isEqualTo(FilingState.HANDED_OVER);
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldFileAReportOnceAfterSilentModeEndsHoweverLongItWaited() {
         UUID id = privateReportDue();
@@ -1114,6 +1140,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
         verify(issues, times(1)).create(any(), anyString(), anyString(), any());
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldKeepAHandedOverReportWaitingWithoutSpendingItsAttemptsWhenSilentModeHoldsTheWrite() {
         UUID id = privateReportDue();
@@ -1135,6 +1162,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
         assertThat(filings.findById(id).orElseThrow().getState()).isEqualTo(FilingState.HANDED_OVER);
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldFileNoSecondIssueWhenALookAfterALostAnswerFindsNothingYet() {
         UUID id = privateReportDue();
@@ -1157,6 +1185,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
         verify(issues, times(1)).create(any(), anyString(), anyString(), any());
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldLookOnceMoreAndThenFileOnceWhenAnAdminRetriesAReportWhoseIssueNeverShowedUp() {
         UUID id = privateReportDue();
@@ -1186,6 +1215,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
         verify(issues, times(1)).create(any(), anyString(), anyString(), any());
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldFileAReportAfterALimitOnTheCreateEnds() {
         UUID id = privateReportDue();
@@ -1208,11 +1238,13 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
                 "limited", new ProviderReply.ThrottleException(Instant.now().plusSeconds(600)));
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldPublishAReportAfterSilentModeHeldTheCommand() {
         shouldPublishAfter(new ProductFeedbackIssues.Held("Silent Mode holds product feedback writes."));
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldPublishAReportAfterALimitOnTheCreateEnds() {
         shouldPublishAfter(limited());
@@ -1259,6 +1291,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
                 .orElseThrow();
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldFindTheIssueByItsMarkerInsteadOfFilingItAgainWhenGitHubsAnswerWasLost() {
         UUID id = privateReportDue();
@@ -1289,6 +1322,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
         assertThat(filed.getIssueText()).isEqualTo(claimedText);
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldAnswerEachPublishOfAReportTheReporterKeptPrivateOnceAndForgetTheCommand() {
         UUID id = filedPrivately();
@@ -1311,6 +1345,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
         verify(issues, never()).create(eq(PUBLIC_REPOSITORY), anyString(), anyString(), any());
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldHoldAPublishWhileFilingIsPausedAndAnswerItAfterTheResume() {
         UUID id = filedPrivately();
@@ -1329,6 +1364,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
         verify(updates, times(1)).comment(eq(PRIVATE_REPOSITORY), eq(92L), anyString());
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldFinishAPublicationDuringPause() {
         UUID id = publishable();
@@ -1357,6 +1393,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
     }
 
     /** The wish waits for the write that may still run, and Pause does not hold it. */
+    @UnboundEntryPoint
     @Test
     void shouldKeepTheReportersWishForAPrivateIssueWhileAPublicationMayStillWrite() {
         UUID id = publishable();
@@ -1404,6 +1441,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
         assertThat(known.getPublishRequestedBy()).isEqualTo("maintainer");
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldHoldBackANewPublicationUntilPauseEnds() {
         UUID id = publishable();
@@ -1425,6 +1463,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
     }
 
     /** Each command has the action of the issue that it publishes, so a move cannot take the command that follows it. */
+    @UnboundEntryPoint
     @Test
     void shouldAnswerAPublishThatComesAfterAMoveWithItsOwnAction() {
         UUID id = publishable();
@@ -1460,6 +1499,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
                 .containsExactly(92L, 88L, 302L);
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldPublishAReportTheReporterAllowedAsOnePublicIssueAndCloseThePrivateOne() {
         UUID id = publishable();
@@ -1483,6 +1523,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
         assertThat(published.getPublishRequestedBy()).isNull();
     }
 
+    @UnboundEntryPoint
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void shouldKnowThePublicIssueWhenGitHubRefusesToChangeThePrivateOne(boolean comment) {
@@ -1508,6 +1549,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
         verify(updates, times(1)).close(any(), eq(92L), eq("completed"));
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldEndAPublishAfterOneAttemptWhenGitHubRefusesThePublicIssue() {
         UUID id = publishable();
@@ -1532,6 +1574,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
                 .isNull();
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldAnswerInsteadOfPublishingWhenTheReporterKeepsTheReportPrivateDuringTheCommand() {
         UUID id = publishable();
@@ -1552,6 +1595,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
         assertThat(kept.getPublishRequestedBy()).isNull();
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldFindThePublicIssueByItsMarkerInsteadOfPublishingItAgainWhenGitHubsAnswerWasLost() {
         UUID id = publishable();
@@ -1590,6 +1634,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
                 .isEqualTo(FilingDTOs.ReportVisibility.UNKNOWN);
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldAllowOnlyWithdrawalWhenARestoreHoldsAPublicationWithoutAPlace() {
         UUID id = publishable();
@@ -1617,6 +1662,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
         assertThatThrownBy(() -> reports.allowPublic(reporter, id, true)).isInstanceOf(ResponseStatusException.class);
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldKeepTheReportPrivateWhenGitHubDidNotConfirmTheRefusalComment() {
         UUID id = publishable();
@@ -1628,6 +1674,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
         assertThat(adminItem(id).visibility()).isEqualTo(FilingDTOs.ReportVisibility.PRIVATE);
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldLookForAnUncertainPublishSinceTheFirstFilingAttemptWhenAMaintainerAsksAgain() {
         UUID id = publishable();
@@ -1674,6 +1721,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
     }
 
     /** The reporter's choice ends the command, also when they allow public again before its next attempt. */
+    @UnboundEntryPoint
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void shouldEndAPublishWhenTheReporterMakesTheIssuePrivateBeforeItsCommentAndClose(boolean allowedAgain) {
@@ -1711,6 +1759,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
         assertThat(publishAction(id)).containsEntry("state", "DONE").containsEntry("stop_reason", "COMPLETED");
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldReleaseThePublishThatCannotConfirmTheCloseOfThePrivateIssue() {
         UUID id = publishable();
@@ -1754,6 +1803,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
         assertThat(adminItem(id).issueNumber()).isEqualTo(301L);
     }
 
+    @UnboundEntryPoint
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void shouldKeepBothIssuesWithinReachWhenTheAccountIsErasedDuringAPublish(boolean recorded) {
@@ -1792,6 +1842,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
         assertThat(rows.place(second).number()).isEqualTo(recorded ? 301L : null);
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldOpenNoRequestWhenAMaintainerCommentsPublishOnAPublicIssue() {
         UUID id = publishable();
@@ -1831,6 +1882,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
         return id;
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldListFiledClosedAndCapacityWaitingReportsInTheirAdminSlices() {
         UUID filed = filedPrivately();
@@ -1859,6 +1911,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
                 .noneMatch(report -> report.id().equals(waiting));
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldShowAPublicRouteAsPrivateUntilTheWriteCanReachGitHub() {
         UUID id = report();
@@ -1891,6 +1944,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
         verify(issues, never()).create(any(), anyString(), anyString(), any());
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldShowTheWholeReportAndItsFiledCopyOnlyToItsReporterAndAdmins() {
         UUID id = filedPrivately();
@@ -1994,6 +2048,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
         follow.followDue();
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldStopWhenGitHubRefusesTheIssue() {
         UUID id = privateReportDue();
@@ -2007,6 +2062,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
         assertThat(stopped.getReason()).isEqualTo(FilingReason.GITHUB_REFUSED);
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldRouteARetriedReportAgainWhenNoEarlierIssueIsOnGitHub() {
         UUID id = privateReportDue();
@@ -2021,6 +2077,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
         assertThat(filings.findById(id).orElseThrow().getState()).isEqualTo(FilingState.QUEUED);
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldSearchThroughTheNewInstallationWhenTheRepositoryOfAStoppedReportMovedToAnotherOwner() {
         UUID id = privateReportDue();
@@ -2052,6 +2109,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
         filings.deleteById(id);
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldSearchTheRepositoryOfAStoppedReportAfterAnAdminChoseAnotherOne() {
         UUID id = privateReportDue();
@@ -2078,6 +2136,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
         filings.deleteById(id);
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldNotFileAReportThatWasErasedWhileItsIssueWaitedInTheOutbox() {
         Account reporter = newReporter();
@@ -2141,6 +2200,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
                 "%" + id + "%"));
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldMoveAnOlderReportToThePrivateRepositoryWithNoModelCall() {
         UUID id = olderReport();
@@ -2161,6 +2221,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
         assertThat(routed.isAllowPublic()).isFalse();
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldFileTheReportersEditWhenNoDraftComes() throws Exception {
         UUID id = olderReport();
@@ -2546,6 +2607,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
         });
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldKeepAReportForTheAdminsEvenWhenTheHourlyGitHubLimitIsFull() {
         for (int i = 0; i < FilingService.HOURLY_LIMIT; i++)
@@ -2560,6 +2622,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
         assertThat(filings.findById(id).orElseThrow().getState()).isEqualTo(FilingState.SAVED);
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldKeepThePageOffEveryPublicRouteWhenNothingWasTicked() {
         UUID id = send(newReporter(), false, "/w/$workspaceSlug/activity");
@@ -2652,6 +2715,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
     }
 
     /** Real services, a seeded GitHub that refuses and loses answers, and the promises {@code FilingLifecycle} makes. */
+    @UnboundEntryPoint
     @Test
     void shouldKeepEveryPromiseThroughRandomEventSequences() {
         var random = new Random(20261107L);

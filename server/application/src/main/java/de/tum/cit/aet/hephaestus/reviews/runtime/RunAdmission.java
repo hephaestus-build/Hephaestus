@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.report.TrialReport;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
+import de.tum.cit.aet.hephaestus.work.evidence.PinnedEvidence;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import java.time.Clock;
 import java.util.List;
@@ -39,6 +40,7 @@ class RunAdmission {
     private final CheckAdmission admission;
     private final JsonMapper json;
     private final Clock clock;
+    private final PinnedEvidence pins;
 
     /** Returns the ID of the official check, or null for a test. The caller holds the locks of the run. */
     @Nullable
@@ -83,6 +85,15 @@ class RunAdmission {
                         evidence.captured()),
                 now);
         var check = admitted.check();
+        require(admitted.findings().size() == evidence.findings().size(), "invalid");
+        for (int i = 0; i < admitted.findings().size(); i++) {
+            pins.keepFinding(
+                    ws,
+                    review.getId(),
+                    Objects.requireNonNull(review.getRuntimeManifestId()),
+                    admitted.findings().get(i),
+                    evidence.findings().get(i));
+        }
         if (item.getState() == ReviewItemState.LISTED) item.judge();
         if (review.getAudience() == ReviewAudience.BOARD
                 && review.getOrigin() != ReviewOrigin.BACKFILL

@@ -35,6 +35,7 @@ import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
+import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
 import java.sql.Timestamp;
 import java.time.Duration;
@@ -200,6 +201,7 @@ class FeedbackCopyLocationIntegrationTest extends BaseIntegrationTest {
         assertThat(places()).isEqualTo(absent ? 0 : 2);
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldEndAPlaceAfterOneMoreRetentionPeriod() {
         commented(deliveredLongAgo(QUOTED), COMMENT);

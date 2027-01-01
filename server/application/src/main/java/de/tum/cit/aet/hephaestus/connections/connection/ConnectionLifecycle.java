@@ -82,6 +82,16 @@ public class ConnectionLifecycle implements ProviderUninstalls {
         this.memberConnections = memberConnections;
     }
 
+    /** The database checks the app and server together, including the first disconnected row. */
+    @Transactional
+    public void bindApp(Connection connection) {
+        if (connection.getAppId() == null) return;
+        long server = sourceNamespaces.appServer(connection);
+        if (connection.getServerId() != null && !Long.valueOf(server).equals(connection.getServerId()))
+            throw new IllegalStateException("The app belongs to a different server.");
+        connection.bindServer(server);
+    }
+
     /**
      * Connects with a credential that the strategy checked. The result of that check is the authority to connect a
      * connection again that ended, so it must be about the account of {@code connection}.
@@ -321,7 +331,9 @@ public class ConnectionLifecycle implements ProviderUninstalls {
             throw ConnectionDataKeptException.erasing();
         requireNothingToErase(connection.getWorkspaceId(), connection.getKind(), connection.getProviderAccountId());
         resourceRegistrations.forgetHooks(connection);
-        connection.bindServer(sourceNamespaces.ensure(connection.getKind(), connection.getConfig()));
+        if (connection.getAppId() == null)
+            connection.bindServer(sourceNamespaces.ensure(connection.getKind(), connection.getConfig()));
+        else bindApp(connection);
         history.record(connection, start.again() ? ConnectionState.DISCONNECTED : null, ConnectionState.ACTIVE, cause);
         if (start.keepsData()) erasures.recordKept(connection.getWorkspaceId(), connection.getId());
         // The column keeps microseconds, and an event is compared with the stored value.

@@ -15,5 +15,8 @@ public enum PersonalReadiness {
      * run the agent runtime that makes the call.
      */
     NOT_SET_UP,
+    PERSONAL_LIMIT,
+    ORGANIZATION_LIMIT,
+    INSTALLATION_LIMIT,
     READY
 }

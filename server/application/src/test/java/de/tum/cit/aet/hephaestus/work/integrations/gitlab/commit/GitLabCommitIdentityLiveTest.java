@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.LiveGitLabTest;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
+import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabUserLookup;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectedProjectFixtures;
@@ -120,6 +121,7 @@ class GitLabCommitIdentityLiveTest extends BaseIntegrationTest {
 
     record Scope(long workspaceId, long repositoryId, long providerId, long wrongUserId, long monitorId) {}
 
+    @UnboundEntryPoint
     @Test
     void shouldResolveARenamedGitLabUserToItsStableProviderIdentity() throws Exception {
         try (var fixture = new GitLabIdentityFixture(mapper)) {
@@ -149,6 +151,7 @@ class GitLabCommitIdentityLiveTest extends BaseIntegrationTest {
         }
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldClearTheRemovedEmailAndResolveTheNewEmailToTheSameGitLabAccount() throws Exception {
         try (var fixture = new GitLabIdentityFixture(mapper)) {
@@ -169,6 +172,7 @@ class GitLabCommitIdentityLiveTest extends BaseIntegrationTest {
         }
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldResolveAfterNormalProjectSyncFollowsATransferByStableProjectId() throws Exception {
         try (var fixture = new GitLabIdentityFixture(mapper)) {

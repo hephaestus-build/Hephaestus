@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.ai.catalog.LlmConnectionRepository;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -54,6 +55,7 @@ class SystemKeyRotationIntegrationTest extends BaseIntegrationTest {
     @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
+    @UnboundEntryPoint
     @Test
     void shouldSealEveryValueWithTheActiveKeyAndChangeNothingOnASecondPass() {
         var connection = LlmCatalogTestFixtures.connection("rotation-" + UUID.randomUUID());

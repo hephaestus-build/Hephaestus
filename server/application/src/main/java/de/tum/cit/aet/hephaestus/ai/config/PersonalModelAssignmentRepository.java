@@ -34,7 +34,7 @@ public interface PersonalModelAssignmentRepository
      */
     @Query(
             value = "SELECT m.id FROM llm_model m JOIN llm_connection c ON c.id = m.connection_id"
-                    + " WHERE m.id = :model AND c.id = :connection FOR SHARE OF m, c",
+                    + " WHERE m.id = :model AND c.id = :connection AND m.visibility = 'PUBLIC' FOR SHARE OF m, c",
             nativeQuery = true)
     Optional<Long> shareModelAndConnection(@Param("model") long model, @Param("connection") long connection);
 }
