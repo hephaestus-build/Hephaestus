@@ -10,6 +10,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.WorkspaceApps;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
@@ -115,8 +116,29 @@ class ConnectionCatalogTest extends BaseUnitTest {
     @Mock
     private MemberConnections memberConnections;
 
+    @Mock
+    private WorkspaceApps apps;
+
     @InjectMocks
     private ConnectionCatalog catalog;
+
+    @Test
+    void shouldResumeTheSameConnectionWhenItsAppIsAvailableAgain() {
+        var row = active(IntegrationKind.FIGMA, false);
+        var app = Objects.requireNonNull(row.config().oauthAppId());
+        offer(IntegrationKind.FIGMA);
+        when(tools.connectableKinds()).thenReturn(Set.of(IntegrationKind.FIGMA));
+        when(connectionRepository.findSummaryRows(eq(7L), anyCollection())).thenReturn(List.of(row));
+        when(apps.available(7L, app)).thenReturn(false, false, true, true);
+
+        var paused = catalog.catalog(7L).getFirst();
+        assertThat(paused.noActionReason()).isEqualTo(IntegrationNoActionReason.APP_UNAVAILABLE);
+        assertThat(paused.nextAction()).isEqualTo(IntegrationNextAction.NONE);
+        assertThat(paused.disconnectEffects()).isNotNull();
+        assertThat(catalog.read(7L, row.id()).noActionReason()).isEqualTo(IntegrationNoActionReason.APP_UNAVAILABLE);
+        assertThat(catalog.catalog(7L).getFirst().nextAction()).isEqualTo(IntegrationNextAction.SYNC);
+        assertThat(catalog.read(7L, row.id()).noActionReason()).isNull();
+    }
 
     @BeforeEach
     void declareTheTools() {

@@ -121,23 +121,32 @@ class WorkspaceAppsDatabaseTest {
         long b = server(owner, 978100);
         var offered = app(owner, null, null, null);
         var id = offered.appId();
-        choose(first, a, id);
-        choose(second, b, id);
+        var firstOffers = new InstallationApps(first);
+        var secondOffers = new InstallationApps(second);
+        assertThat(firstOffers.list().getFirst().allowed()).isFalse();
+        assertThat(firstOffers.allow(a, id)).isTrue();
+        assertThat(secondOffers.list().getFirst().allowed()).isFalse();
+        assertThat(secondOffers.allow(b, id)).isTrue();
+        assertThat(firstOffers.list().getFirst().allowed()).isTrue();
         assertThat(one.available(alpha, id)).isTrue();
         assertThat(two.available(beta, id)).isTrue();
         assertThat(one.available(beta, id)).isFalse();
-        choose(first, a, null);
+        assertThat(firstOffers.withdraw(id)).isTrue();
         assertThat(one.available(alpha, id)).isFalse();
         assertThat(one.find(alpha, FIGMA, id)).isEmpty();
         assertThat(two.find(beta, FIGMA, id)).contains(offered);
-        choose(first, a, id);
+        assertThat(firstOffers.allow(a, id)).isTrue();
         assertThat(one.find(alpha, FIGMA, id)).contains(offered);
         owner.sql("UPDATE integration_app SET disabled_at=now() WHERE id=?")
                 .param(id)
                 .update();
         assertThat(one.available(alpha, id)).isFalse();
         assertThat(two.available(beta, id)).isFalse();
+        assertThat(firstOffers.list().getFirst().enabled()).isFalse();
+        assertThat(firstOffers.list().getFirst().allowed()).isTrue();
         var replacement = app(owner, null, null, null);
+        assertThat(firstOffers.allow(a, replacement.appId())).isFalse();
+        assertThat(firstOffers.withdraw(replacement.appId())).isFalse();
         assertThat(one.select(alpha, FIGMA)).isEmpty();
         assertThat(two.available(beta, replacement.appId())).isFalse();
         owner.sql("UPDATE integration_app SET disabled_at=NULL WHERE id=?")
@@ -152,6 +161,16 @@ class WorkspaceAppsDatabaseTest {
                 .query(Long.class)
                 .single();
         assertThatThrownBy(() -> choose(second, wrong, id)).isInstanceOf(DataAccessException.class);
+        assertThatThrownBy(
+                        () -> owner.sql("UPDATE integration_app SET server_url='https://other.example.test' WHERE id=?")
+                                .param(id)
+                                .update())
+                .isInstanceOf(DataAccessException.class);
+        long privateServer = owner.sql("""
+                INSERT INTO integration_server(organization_id,workspace_id,type,server_url)
+                VALUES (978000,?,'FIGMA','https://www.figma.com') RETURNING id
+                """).param(alpha).query(Long.class).single();
+        assertThatThrownBy(() -> choose(first, privateServer, id)).isInstanceOf(DataAccessException.class);
         owner.sql("DELETE FROM integration_app WHERE id=?").param(id).update();
         assertThat(two.select(beta, FIGMA)).isEmpty();
         assertThat(owner.sql(
