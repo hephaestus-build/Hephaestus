@@ -990,8 +990,23 @@ class ItemEvidenceTest {
             assertThat(evidence.search(review, new Search(revision, "CHOSEN", list.page()))
                             .items())
                     .containsExactly(file);
+            var saved = new Read(read(3, "CASE").reader(), UUID.randomUUID(), Owner.CASE);
+            var held = new Read(saved.reader(), saved.cause(), Owner.CASE, true);
+            assertThat(evidence.search(saved, list).gap()).contains(Gap.UNAVAILABLE);
+            assertThat(evidence.search(held, list).items()).containsExactly(file);
+            assertThat(evidence.references(saved))
+                    .extracting(Reference::address)
+                    .containsExactly(file);
+            when(index.version(eq(1L), anyString())).thenThrow(new AssertionError("Live inventory lookup"));
+            var replay = evidence.search(saved, list);
+            assertThat(replay.items()).containsExactly(file);
+            assertThat(replay.completeAt()).contains("v1");
+            assertThat(evidence.search(saved, new Search(revision, "CHOSEN", list.page()))
+                            .items())
+                    .containsExactly(file);
             verify(provider, times(1)).query(any(), any(Search.class));
             blocked = 3;
+            assertThat(evidence.search(saved, list).gap()).contains(Gap.REFUSED);
             assertThat(evidence.search(review, list).gap()).contains(Gap.REFUSED);
             verify(objects, times(1)).put(eq(1L), any(), any());
         }
