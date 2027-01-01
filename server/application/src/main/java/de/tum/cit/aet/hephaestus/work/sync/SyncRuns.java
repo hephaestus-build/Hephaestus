@@ -3,13 +3,15 @@ package de.tum.cit.aet.hephaestus.work.sync;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionAccessRestoredEvent;
 import de.tum.cit.aet.hephaestus.connections.connection.SyncConnections;
+import de.tum.cit.aet.hephaestus.connections.integrations.IntegrationSync;
+import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.connections.integrations.SyncExecutionHandle;
+import de.tum.cit.aet.hephaestus.connections.integrations.SyncRun;
 import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.MaintenanceInProgressException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
-import de.tum.cit.aet.hephaestus.work.spi.IntegrationSyncRunner;
 import de.tum.cit.aet.hephaestus.work.spi.SyncSourceRequests;
 import de.tum.cit.aet.hephaestus.work.sync.metrics.SyncMetrics;
 import io.micrometer.core.instrument.Gauge;
@@ -42,7 +44,7 @@ import org.springframework.transaction.event.TransactionalEventListener;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * Starts the sync jobs of each tool that names its schedule ({@link IntegrationSyncRunner#schedule}). A PENDING row is a
+ * Starts the sync jobs of each tool that names its schedule ({@link IntegrationSync#schedule}). A PENDING row is a
  * request. Any server takes it, and another server continues it after a stop.
  *
  * <p>Asking and running are two steps. A request only stores the row. {@link #work} is the only place that takes one, on
@@ -71,7 +73,7 @@ public class SyncRuns implements SyncSourceRequests {
     private final SyncRequests requests;
     private final TransactionTemplate transactions;
     private final AsyncTaskExecutor executor;
-    private final Map<IntegrationKind, IntegrationSyncRunner> runners = new HashMap<>();
+    private final SyncSchedules schedules;
     private final Map<IntegrationKind, Semaphore> slots = new HashMap<>();
     private final Map<IntegrationKind, AtomicLong> oldestWaitingSeconds = new HashMap<>();
 
@@ -83,7 +85,7 @@ public class SyncRuns implements SyncSourceRequests {
             SyncRequests requests,
             TransactionTemplate transactions,
             @Qualifier("syncRunExecutor") AsyncTaskExecutor executor,
-            List<IntegrationSyncRunner> runners,
+            SyncSchedules schedules,
             MeterRegistry meters) {
         this.jobs = jobs;
         this.rows = rows;
@@ -92,17 +94,16 @@ public class SyncRuns implements SyncSourceRequests {
         this.requests = requests;
         this.transactions = transactions;
         this.executor = executor;
-        for (var runner : runners) {
-            if (this.runners.putIfAbsent(runner.kind(), runner) != null)
-                throw new IllegalStateException("Duplicate scheduled runner for " + runner.kind());
-            slots.put(runner.kind(), new Semaphore(RUNS_PER_TOOL));
-            String cron = runner.schedule();
+        this.schedules = schedules;
+        for (var kind : schedules.readers().keySet()) {
+            slots.put(kind, new Semaphore(RUNS_PER_TOOL));
+            String cron = runner(kind).schedule();
             // An invalid schedule stops the start, as Spring does for a scheduled method.
             if (!Scheduled.CRON_DISABLED.equals(cron)) CronExpression.parse(cron);
             var age = new AtomicLong();
-            oldestWaitingSeconds.put(runner.kind(), age);
+            oldestWaitingSeconds.put(kind, age);
             Gauge.builder(SyncMetrics.INTEGRATION_SYNC_OLDEST_WAITING_SECONDS, age, AtomicLong::get)
-                    .tag("kind", runner.kind().name())
+                    .tag("kind", kind.name())
                     .description("Seconds that the oldest eligible sync of this tool has waited. Zero when none waits.")
                     .register(meters);
         }
@@ -112,11 +113,11 @@ public class SyncRuns implements SyncSourceRequests {
 
     /** Whether the jobs of this tool are started here. */
     public boolean continues(IntegrationKind kind) {
-        return runners.containsKey(kind);
+        return schedules.readers().containsKey(kind);
     }
 
     public SyncJobType resumeType(IntegrationKind kind) {
-        return runner(kind).resumeType();
+        return runner(kind).initialOnResume() ? SyncJobType.INITIAL : SyncJobType.RECONCILIATION;
     }
 
     /** As {@link SyncRequests#request}, and a free thread takes the job at once. */
@@ -167,9 +168,9 @@ public class SyncRuns implements SyncSourceRequests {
         if (!jobs.isRunning()) return;
         if (!Boolean.TRUE.equals(transactions.execute(status -> jobRows.maintenanceBarrierLifted()))) return;
         takeFromLostServers();
-        if (runners.isEmpty()) return;
+        if (schedules.readers().isEmpty()) return;
         Instant now = rows.databaseNow();
-        for (var connection : connections.findActive(runners.keySet())) askIfDue(connection, now);
+        for (var connection : connections.findActive(schedules.readers().keySet())) askIfDue(connection, now);
         var oldest = new HashMap<IntegrationKind, Long>();
         for (var waiting : rows.findWaiting(kinds())) {
             if (requests.canStart(waiting.getWorkspaceId(), waiting.getConnectionId())) {
@@ -177,7 +178,7 @@ public class SyncRuns implements SyncSourceRequests {
             }
         }
         oldestWaitingSeconds.forEach((kind, age) -> age.set(oldest.getOrDefault(kind, 0L)));
-        runners.keySet().forEach(this::wake);
+        schedules.readers().keySet().forEach(this::wake);
     }
 
     private void takeFromLostServers() {
@@ -237,7 +238,7 @@ public class SyncRuns implements SyncSourceRequests {
             if (last.getStatus() == SyncJobStatus.FAILED
                     || (finishedAt != null && finishedAt.plus(REST).isAfter(now))) return false;
         }
-        return runner(connection.kind()).sourcesWait(connection.workspaceId(), connection.connectionId());
+        return runner(connection.kind()).sourcesWait(new Receiver(connection.workspaceId(), connection.connectionId()));
     }
 
     private static SyncJobRequest waitingSources(long workspaceId, long connectionId, IntegrationKind kind) {
@@ -284,9 +285,10 @@ public class SyncRuns implements SyncSourceRequests {
         SyncJob job = claim.started().job();
         var runner = runner(job.getKind());
         requests.recheckUnavailableRepositories(job);
-        if (job.getType() == SyncJobType.BACKFILL) runner.backfill(claim.source(), handle);
-        else if (job.getTrigger() == SyncJobTrigger.SYSTEM) runner.readWaiting(claim.source(), handle);
-        else runner.reconcile(claim.source(), handle);
+        var pass = job.getType() == SyncJobType.BACKFILL
+                ? SyncRun.Pass.BACKFILL
+                : job.getTrigger() == SyncJobTrigger.SYSTEM ? SyncRun.Pass.WAITING : SyncRun.Pass.FULL;
+        schedules.start(runner, claim.source(), claim.started().generation(), pass, handle);
     }
 
     private @Nullable Claim claimNext(IntegrationKind kind) {
@@ -312,11 +314,11 @@ public class SyncRuns implements SyncSourceRequests {
         return started == null ? null : new Claim(started, source.toRef());
     }
 
-    private IntegrationSyncRunner runner(IntegrationKind kind) {
-        return Objects.requireNonNull(runners.get(kind));
+    private IntegrationSync<?, ?> runner(IntegrationKind kind) {
+        return Objects.requireNonNull(schedules.readers().get(kind));
     }
 
     private List<String> kinds() {
-        return runners.keySet().stream().map(IntegrationKind::name).toList();
+        return schedules.readers().keySet().stream().map(IntegrationKind::name).toList();
     }
 }

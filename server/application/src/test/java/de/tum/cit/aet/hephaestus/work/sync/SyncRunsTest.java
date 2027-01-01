@@ -7,10 +7,10 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.SyncConnections;
+import de.tum.cit.aet.hephaestus.connections.integrations.IntegrationSync;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.spi.IntegrationSyncRunner;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
-import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.task.AsyncTaskExecutor;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -25,8 +25,7 @@ class SyncRunsTest extends BaseUnitTest {
     }
 
     private static SyncRuns runsWith(String cron) {
-        var runner = mock(IntegrationSyncRunner.class);
-        when(runner.kind()).thenReturn(IntegrationKind.OUTLINE);
+        IntegrationSync<?, ?> runner = mock();
         when(runner.schedule()).thenReturn(cron);
         return new SyncRuns(
                 mock(SyncJobService.class),
@@ -36,7 +35,7 @@ class SyncRunsTest extends BaseUnitTest {
                 mock(SyncRequests.class),
                 mock(TransactionTemplate.class),
                 mock(AsyncTaskExecutor.class),
-                List.of(runner),
+                new SyncSchedules(mock(), Map.of(IntegrationKind.OUTLINE, runner)),
                 new SimpleMeterRegistry());
     }
 }
