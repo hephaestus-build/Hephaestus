@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.mentoring.feedback;
 
-import de.tum.cit.aet.hephaestus.reviews.spi.PinnedPractice;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.mentoring.together.EntryKey;
@@ -13,6 +12,7 @@ import de.tum.cit.aet.hephaestus.reviews.contract.AdmittedFindings;
 import de.tum.cit.aet.hephaestus.reviews.contract.AdmittedFindings.Said;
 import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.spi.Checks;
+import de.tum.cit.aet.hephaestus.reviews.spi.PinnedPractice;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery;
 import java.util.ArrayList;
@@ -151,10 +151,12 @@ class PointsOnWork {
                 if (why != null || row == null) refused.put(key, Objects.requireNonNullElse(why, GONE));
                 else {
                     var practice = practice(review, row);
-                    allowed.put(key, new Point(
-                            Objects.requireNonNull(said.get(key.problem())),
-                            practice.name(),
-                            practice.definition().commentAtPlace()));
+                    allowed.put(
+                            key,
+                            new Point(
+                                    Objects.requireNonNull(said.get(key.problem())),
+                                    practice.name(),
+                                    practice.definition().commentAtPlace()));
                 }
             }
         });

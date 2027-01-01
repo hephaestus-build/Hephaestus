@@ -50,7 +50,7 @@ class ResearchDisclosureDatabaseTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"prod", "dev"})
-    void shouldEnforceTheMigratedDisclosureAndRemovalStateChecks(String context) {
+    void shouldEnforceDisclosureAndRemovalStates(String context) {
         var database = NativePracticeFixture.checkParent(context);
         PracticeDatabase.execute(database, disclosure(978001));
         PracticeDatabase.execute(database, subject(978001));
@@ -82,7 +82,7 @@ class ResearchDisclosureDatabaseTest {
                 "window_to=cutoff_at + interval '2 days'",
                 "content_sha256='not-a-digest'",
                 "participant_count=-1",
-                "result_count=-1",
+                "check_count=-1",
                 "problem_count=-1",
                 "feedback_count=-1",
                 "feedback_excluded_count=-1",
@@ -129,7 +129,7 @@ class ResearchDisclosureDatabaseTest {
         return """
                 INSERT INTO research_disclosure(id,workspace_id,purpose,schema_name,schema_version,
                     window_from,window_to,cutoff_at,notice_version,research_organization,created_at,
-                    content_sha256,participant_count,result_count,problem_count,feedback_count,
+                    content_sha256,participant_count,check_count,problem_count,feedback_count,
                     feedback_excluded_count,use_until)
                 VALUES ('%s',%d,'RESEARCH_PARTICIPATION','hephaestus.research-dataset',1,
                     '2026-10-01','2026-10-02','2026-10-02','2026-10-01','Research organisation','2026-10-02',

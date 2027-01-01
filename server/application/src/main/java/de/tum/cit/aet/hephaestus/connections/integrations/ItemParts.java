@@ -153,7 +153,7 @@ public interface ItemParts<A extends AccessParameters> {
         }
     }
 
-    /** Empty text enumerates the members of a fixed revision for capture. Tool input requires a nonblank search. */
+    /** Empty text enumerates the members of a fixed revision for capture or review. */
     @NamedInterface(name = "integrations", propagate = false)
     record Search(Address root, String text, Page page) implements Query {
         public Search {

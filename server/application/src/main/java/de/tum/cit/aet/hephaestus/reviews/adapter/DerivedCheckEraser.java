@@ -95,10 +95,7 @@ class DerivedCheckEraser {
         // A person's erasure uses the copy identities, not every item of that provider.
         if (work.personal()) return;
         calibration.ifPresent(c -> c.workspace(ws, false));
-        rows.eraseCases(
-                ws,
-                work.kinds(),
-                work.everySource() ? null : ids);
+        rows.eraseCases(ws, work.kinds(), work.everySource() ? null : ids);
     }
 
     /** The report of a trial can quote the work before the trial stores its first check. */

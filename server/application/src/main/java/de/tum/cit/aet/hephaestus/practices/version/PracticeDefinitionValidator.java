@@ -62,9 +62,11 @@ public class PracticeDefinitionValidator {
             validate(items.require(declaration.kind()), definition);
         }
         if (definition.about() != null
-                && connected.stream().noneMatch(declaration -> declaration.destinations().contains(CopyCapability.PRACTICE_PAGE)
-                        || (definition.about() == AboutRole.AUTHOR && work.commentsOn(declaration.kind()))))
-            throw new InvalidInputException("Choose a kind of work that can receive feedback on the work or on the private practice page.");
+                && connected.stream()
+                        .noneMatch(declaration -> declaration.destinations().contains(CopyCapability.PRACTICE_PAGE)
+                                || (definition.about() == AboutRole.AUTHOR && work.commentsOn(declaration.kind()))))
+            throw new InvalidInputException(
+                    "Choose a kind of work that can receive feedback on the work or on the private practice page.");
     }
 
     private void validate(ItemDescriptor descriptor, PracticeDefinition definition) {

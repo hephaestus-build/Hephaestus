@@ -232,6 +232,48 @@ class RuntimeStartsTest {
     }
 
     @Test
+    void reportsAnExhaustedStartAndStillVisitsTheNextRun() {
+        var run = UUID.randomUUID();
+        var runs = mock(ReviewRunRepository.class);
+        var authority = mock(RunAuthority.class);
+        var tx = mock(ReviewRequestTransactions.class);
+        var outcomes = mock(RunOutcomes.class);
+        var reviews = mock(ReviewRepository.class);
+        var starts = new RuntimeStarts(
+                runs,
+                reviews,
+                authority,
+                tx,
+                mock(ReviewStart.class),
+                mock(PinnedEvidence.class),
+                mock(RuntimeClient.class),
+                outcomes,
+                EmergencyStops.off(),
+                mock(RuntimeStartBody.class),
+                Clock.systemUTC());
+        when(tx.maintenanceBarrierLifted()).thenReturn(true);
+        when(tx.writeOfWorkspace(eq(7L), any()))
+                .thenAnswer(i -> i.<Supplier<?>>getArgument(1).get());
+        when(runs.rotate(eq(7L), eq(run), any())).thenReturn(1);
+        when(authority.held(eq(7L), eq(run), any())).thenThrow(new IllegalStateException("unavailable"));
+
+        var next = UUID.randomUUID();
+        when(reviews.unfinishedReviewWorkspaces()).thenReturn(List.of(7L));
+        when(runs.pending(eq(7L), any())).thenReturn(List.of(run, next));
+        when(outcomes.fail(7, run, RunOutcomes.START_UNCONFIRMED)).thenReturn(true);
+        try (var logged = new LogCapture(RuntimeStarts.class)) {
+            starts.dispatch();
+            assertThat(logged.events("runtime.start.refused"))
+                    .singleElement()
+                    .satisfies(event -> assertThat(event)
+                            .containsEntry("runtime.run", run.toString())
+                            .containsEntry("runtime.reason", "START_UNCONFIRMED")
+                            .containsEntry("runtime.step", "transport"));
+        }
+        verify(runs).rotate(eq(7L), eq(next), any());
+    }
+
+    @Test
     void shouldLogTheReasonWhenARunEndsBeforeTheEngineStartsIt() {
         var run = UUID.randomUUID();
         var runs = mock(ReviewRunRepository.class);

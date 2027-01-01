@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.integrations.github;
 
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts;
 import de.tum.cit.aet.hephaestus.connections.integrations.Observation;
 import de.tum.cit.aet.hephaestus.connections.integrations.Observation.Actor;
 import de.tum.cit.aet.hephaestus.connections.integrations.Observation.Address;
@@ -25,7 +26,8 @@ public class GitHubObservations implements Integration.Listen<GitHubObservations
             @Nullable String thread,
             @Nullable String message,
             @Nullable String parent,
-            Address address) {}
+            Address address,
+            Optional<ItemParts.Address> messageAddress) {}
 
     @Override
     public Set<Kind> reports() {
@@ -55,6 +57,7 @@ public class GitHubObservations implements Integration.Listen<GitHubObservations
                 actor,
                 subject,
                 Optional.ofNullable(change.at()),
-                change.address()));
+                change.address(),
+                change.messageAddress()));
     }
 }

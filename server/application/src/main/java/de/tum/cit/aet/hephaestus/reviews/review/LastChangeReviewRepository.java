@@ -18,11 +18,14 @@ interface LastChangeReviewRepository extends Repository<ReviewOccasion, UUID> {
             @Nullable String occasion,
             @Nullable String state,
             @Nullable UUID reviewId,
-            @Nullable String status) {}
+            @Nullable String status,
+            boolean startUnconfirmed) {}
 
     /** A change has one acting connection. The event, its decision and the review must describe the same version. */
     @NativeQuery("""
-        SELECT e.item_id, e.recorded_at, e.name, o.reason, o.state, r.id, r.status
+        SELECT e.item_id, e.recorded_at, e.name, o.reason, o.state, r.id, r.status,
+            EXISTS (SELECT 1 FROM review_target t WHERE t.workspace_id=r.workspace_id AND t.review_id=r.id
+                AND t.reason='START_UNCONFIRMED')
         FROM item_connection c
         JOIN item i ON i.workspace_id=c.workspace_id AND i.id=c.item_id AND i.acting_connection_id=c.connection_id
         JOIN item_event e ON e.workspace_id=i.workspace_id AND e.item_id=i.id

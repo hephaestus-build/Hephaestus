@@ -17,8 +17,10 @@ import de.tum.cit.aet.hephaestus.connections.integrations.ActionInput;
 import de.tum.cit.aet.hephaestus.connections.integrations.EventRouter.Finding;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration;
 import de.tum.cit.aet.hephaestus.connections.integrations.Observation.Cause;
+import de.tum.cit.aet.hephaestus.connections.integrations.Requests.ConnectionClient;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Principal;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
+import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Transport;
 import de.tum.cit.aet.hephaestus.mentoring.provenance.ProvenanceSigner;
 import de.tum.cit.aet.hephaestus.mentoring.together.Answer;
 import de.tum.cit.aet.hephaestus.mentoring.together.EntryKey;
@@ -52,16 +54,9 @@ class SessionCommentsTest {
     private final PointsOnWork points = mock();
     private final FeedbackReviews reviews = mock();
     private final ProvenanceSigner signer = mock();
+    private final ConnectionClients clients = mock();
     private final SessionComments comments = new SessionComments(
-            actions,
-            mock(ConnectionClients.class),
-            items,
-            sends,
-            points,
-            reviews,
-            mock(SessionDeliveries.class),
-            signer,
-            Clock.systemUTC());
+            actions, clients, items, sends, points, reviews, mock(SessionDeliveries.class), signer, Clock.systemUTC());
     private final Principal owner = new Principal(1, 2, 3, "notebook", "team", "bot");
     private final Integration.State seen = new Integration.State("head", "readers", "last", "open");
     private final Optional<String> thread = Optional.of("t");
@@ -77,6 +72,28 @@ class SessionCommentsTest {
             "Corrected answer.",
             List.of(),
             Map.of());
+
+    @Test
+    void distinguishesTheDeclaredReplyFromACorrectionUsingTheSameProviderCall() {
+        var receiver = new Receiver(1, 2);
+        var transport = mock(Transport.class);
+        when(transport.principal()).thenReturn(owner);
+        var client = new ConnectionClient(receiver, transport, Set.of());
+        when(clients.open(receiver)).thenReturn(client);
+        when(items.selected(1, 4)).thenReturn(Optional.of(new ObservedItems.Selected("notebook", Optional.of(2L))));
+        when(actions.installed("notebook")).thenReturn(true);
+        when(actions.current(client, "4", Optional.empty())).thenReturn(Optional.of(seen));
+        when(actions.available(client))
+                .thenReturn(List.of(
+                        new IntegrationActions.Offered("note.answer", Integration.Operation.REPLY, "Answer.", true)));
+        when(actions.own(client, "4", "note.answer", seen))
+                .thenReturn(List.of(new IntegrationActions.Own("k", "note.answer", Instant.EPOCH, thread, "Earlier.")));
+        var offered = comments.offers(1, 4);
+        assertThat(offered).extracting(OnWork.Offer::name).containsExactly("note.answer", "correct");
+        assertThat(offered)
+                .extracting(OnWork.Offer::operation)
+                .containsExactly(Optional.of(Integration.Operation.REPLY), Optional.empty());
+    }
 
     @BeforeEach
     void prepare() {
@@ -132,7 +149,8 @@ class SessionCommentsTest {
         when(target.itemVersion()).thenReturn("head");
         when(reviews.target(1, review)).thenReturn(Optional.of(target));
         when(points.hold(1, List.of(entry)))
-                .thenReturn(new PointsOnWork.Points(Map.of(entry, new PointsOnWork.Point(said, "practice", false)), Map.of()));
+                .thenReturn(new PointsOnWork.Points(
+                        Map.of(entry, new PointsOnWork.Point(said, "practice", false)), Map.of()));
         when(sends.notAllowed(eq(1L), eq(4L), eq(message), anyString()))
                 .thenReturn(new Answer.Refused<>(Answer.Reason.NOT_ALLOWED, 4, List.of()));
         var placed = ScopedValue.where(OnWork.CURRENT, current)
@@ -161,7 +179,8 @@ class SessionCommentsTest {
         when(target.itemVersion()).thenReturn("head");
         when(reviews.target(1, review)).thenReturn(Optional.of(target));
         when(points.hold(1, List.of(entry)))
-                .thenReturn(new PointsOnWork.Points(Map.of(entry, new PointsOnWork.Point(said, "practice", false)), Map.of()));
+                .thenReturn(new PointsOnWork.Points(
+                        Map.of(entry, new PointsOnWork.Point(said, "practice", false)), Map.of()));
         var correction = new ItemSends.Send(
                 "correction",
                 send.by(),

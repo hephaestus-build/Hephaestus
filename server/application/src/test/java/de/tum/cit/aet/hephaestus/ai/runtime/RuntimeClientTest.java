@@ -20,6 +20,13 @@ import tools.jackson.databind.node.JsonNodeFactory;
 @Tag("unit")
 class RuntimeClientTest {
     @Test
+    void refusesToStartReviewsWithoutAnEvidenceBucket() {
+        assertThatThrownBy(() -> new RuntimeClient(RestClient.builder(), "http://runtime.test", "t".repeat(32), " "))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("Set hephaestus.evidence.bucket before you start a server that runs Reviews.");
+    }
+
+    @Test
     void shouldSendTheDeclarationsAndReturnTheCompilerLine() throws Exception {
         var json = JsonMapper.builder().build();
         var requests = new LinkedBlockingQueue<String>();
@@ -41,7 +48,7 @@ class RuntimeClientTest {
         server.start();
         try {
             var url = "http://127.0.0.1:" + server.getAddress().getPort();
-            var client = new RuntimeClient(RestClient.builder(), url, "t".repeat(32));
+            var client = new RuntimeClient(RestClient.builder(), url, "t".repeat(32), "evidence");
             assertThatThrownBy(() -> client.compile(11, 7, "default", "source", declarations))
                     .isInstanceOf(InvalidInputException.class)
                     .hasMessage(diagnostic);
@@ -74,7 +81,7 @@ class RuntimeClientTest {
         server.start();
         try {
             var url = "http://127.0.0.1:" + server.getAddress().getPort();
-            var client = new RuntimeClient(RestClient.builder(), url, "t".repeat(32));
+            var client = new RuntimeClient(RestClient.builder(), url, "t".repeat(32), "evidence");
             client.post("event", 11, owner, "system", "key", JsonNodeFactory.instance.objectNode());
         } finally {
             server.stop(0);

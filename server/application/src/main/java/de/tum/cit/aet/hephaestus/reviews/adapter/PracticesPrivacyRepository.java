@@ -51,7 +51,12 @@ interface PracticesPrivacyRepository extends Repository<ReviewCheck, UUID> {
             ) ORDER BY v.id FOR UPDATE
         """, nativeQuery = true)
     List<LockedReview> lockReviews(
-            long ws, @Nullable String kinds, boolean everySource, Long[] itemIds, @Nullable Long person, @Nullable String copied);
+            long ws,
+            @Nullable String kinds,
+            boolean everySource,
+            Long[] itemIds,
+            @Nullable Long person,
+            @Nullable String copied);
 
     @Query(value = """
         SELECT id FROM review WHERE workspace_id=:ws AND saved_case_id IS NOT NULL AND (CAST(:kinds AS text) IS NULL OR item_kind=:kinds)
@@ -66,9 +71,10 @@ interface PracticesPrivacyRepository extends Repository<ReviewCheck, UUID> {
     }
 
     @Query(
-            value = "SELECT r.id FROM review_check r WHERE r.workspace_id=:ws AND (CAST(:kinds AS text) IS NULL OR r.item_kind=:kinds)"
-                    + " AND (:everySource OR r.item_id=ANY(CAST(:itemIds AS bigint[])))"
-                    + " AND (CAST(:person AS bigint) IS NULL OR r.about_account_id=CAST(:person AS bigint))",
+            value =
+                    "SELECT r.id FROM review_check r WHERE r.workspace_id=:ws AND (CAST(:kinds AS text) IS NULL OR r.item_kind=:kinds)"
+                            + " AND (:everySource OR r.item_id=ANY(CAST(:itemIds AS bigint[])))"
+                            + " AND (CAST(:person AS bigint) IS NULL OR r.about_account_id=CAST(:person AS bigint))",
             nativeQuery = true)
     List<UUID> checkIds(long ws, @Nullable String kinds, boolean everySource, Long[] itemIds, @Nullable Long person);
 

@@ -67,6 +67,9 @@ class ReviewRun {
     @Column(columnDefinition = "text")
     private @Nullable String outcome;
 
+    @Column(nullable = false)
+    private int startAttempts;
+
     private @Nullable Instant startAckAt;
     private @Nullable Instant lastStartAttemptAt;
     private @Nullable Instant endedAt;
@@ -123,13 +126,20 @@ class ReviewRun {
         return answer.put("accepted", !stopped && endedAt == null);
     }
 
+    /** The Review lock serializes transport failures with acknowledgement and the first engine event. */
+    boolean startRetriesExhausted() {
+        if (endedAt != null || startAckAt != null) return false;
+        startAttempts++;
+        return startAttempts >= 5;
+    }
+
     void acknowledge(Instant now) {
         if (startAckAt == null) startAckAt = now;
     }
 
     void record(long position, @Nullable String terminal, Instant now) {
         RuntimeProtocol.require(endedAt == null, "stale");
-        acknowledge(now);
+        if (position > 0) acknowledge(now);
         lastPosition = position;
         if (terminal != null) {
             outcome = terminal;

@@ -21,15 +21,24 @@ class ChangeReviewReasonTest extends BaseUnitTest {
     })
     void explainsWhatHappenedWithoutDisclosingAnotherPersonsChoices(
             String state, String occasion, ChangeReviewReason expected) {
-        var row = new LastChangeReviewRepository.Decision(3, Instant.EPOCH, "opened", occasion, state, null, null);
+        var row =
+                new LastChangeReviewRepository.Decision(3, Instant.EPOCH, "opened", occasion, state, null, null, false);
         assertThat(ChangeReviewReason.of(row)).isEqualTo(expected);
         assertThat(expected.explanation().text()).isNotBlank();
     }
 
     @Test
+    void explainsAnUnconfirmedStartEvenWhenTheReviewExists() {
+        var row = new LastChangeReviewRepository.Decision(
+                3, Instant.EPOCH, "opened", null, "STARTED", UUID.randomUUID(), "PARTIAL", true);
+        assertThat(ChangeReviewReason.of(row)).isEqualTo(ChangeReviewReason.START_UNCONFIRMED);
+        assertThat(ChangeReviewReason.START_UNCONFIRMED.explanation().text()).isNotBlank();
+    }
+
+    @Test
     void showsTheActualReviewInsteadOfAnEarlierWait() {
         var row = new LastChangeReviewRepository.Decision(
-                3, Instant.EPOCH, "new_version", "QUIET_WINDOW", "WAITING", UUID.randomUUID(), "RUNNING");
+                3, Instant.EPOCH, "new_version", "QUIET_WINDOW", "WAITING", UUID.randomUUID(), "RUNNING", false);
         assertThat(ChangeReviewReason.of(row)).isNull();
     }
 }
