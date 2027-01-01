@@ -19,7 +19,6 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceConte
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceScopedController;
 import de.tum.cit.aet.hephaestus.platform.audit.AuditExempt;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.web.errors.InvalidInputException;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -73,10 +72,9 @@ public class FigmaSelectionController {
     private final ApplicationEventPublisher events;
 
     private ConnectionClient client(WorkspaceContext workspace, long connectionId) {
-        var client = clients.open(new Receiver(workspace.id(), connectionId));
-        if (!client.principal().integration().equals("figma"))
-            throw new EntityNotFoundException("Figma connection", connectionId);
-        return client;
+        // This lookup answers 404 for a missing connection. Opening one answers 403, as if its access had changed.
+        sync.version(workspace.id(), connectionId);
+        return clients.open(new Receiver(workspace.id(), connectionId));
     }
 
     public record FigmaCheckDTO(@NonNull String name, int files) {}
