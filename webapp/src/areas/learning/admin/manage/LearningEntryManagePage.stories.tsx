@@ -38,6 +38,7 @@ const meta = preview.meta({
 		pending: null,
 		pendingVersion: null,
 		conflict: null,
+		refusal: null,
 		releaseLink: <a href="?page=release" />,
 		onSaveDraft: fn(),
 		onPublish: fn(),
@@ -197,6 +198,25 @@ export const PictureWithoutDescription = meta.story({
 		).toBeVisible();
 		await expect(canvas.getByRole("textbox", { name: "Page" })).toHaveFocus();
 		await expect(args.onPublish).not.toHaveBeenCalled();
+	},
+});
+
+/**
+ * The server refuses what the page does not check, such as HTML in the page. Its sentence stands
+ * beside the buttons, and the text stays.
+ */
+export const RefusedByTheServer = meta.story({
+	args: {
+		refusal: {
+			write: "PUBLISH",
+			reason: "The page has HTML in line 12. Write it in Markdown.",
+		},
+	},
+	play: async ({ canvas }) => {
+		const alert = canvas.getByText("This text is not published").closest("[data-slot=alert]");
+		await expect(alert).toHaveTextContent("The page has HTML in line 12. Write it in Markdown.");
+		await expect(canvas.getByRole("textbox", { name: "Name" })).toHaveValue(practiceText.name);
+		await expect(canvas.getByRole("button", { name: "Publish" })).toBeEnabled();
 	},
 });
 

@@ -72,6 +72,11 @@ export interface LearningEntryManagePageProps {
 	pendingVersion: number | null;
 	/** The server refused the last save or publication, because another admin was faster. */
 	conflict: DraftConflict | null;
+	/**
+	 * The server refused the last save or publication for what the text holds, such as HTML in the page
+	 * or a picture with a script. `reason` is the server's sentence. The text stays on the screen.
+	 */
+	refusal: { write: "SAVE" | "PUBLISH"; reason: string } | null;
 	/** A link without content to the comparison of the catalog's new text with ours. */
 	releaseLink: ReactElement;
 	onSaveDraft: (content: DraftContent) => void;
@@ -159,6 +164,7 @@ function EntryText({
 	pending,
 	versionPending,
 	conflict,
+	refusal,
 	releaseLink,
 	onSaveDraft,
 	onPublish,
@@ -176,7 +182,7 @@ function EntryText({
 	const [edited, setEdited] = useState<DraftContent | null>(null);
 	const [view, setView] = useState<EntryPageView>("write");
 	// The count remounts the summary, so a second refused press announces the same problems again.
-	const [refusal, setRefusal] = useState(NO_REFUSAL);
+	const [refused, setRefused] = useState(NOT_REFUSED);
 	const [discarding, setDiscarding] = useState(false);
 	const [choosing, setChoosing] = useState(false);
 	// A saved text comes back as `content`. From then on it is no change.
@@ -198,7 +204,7 @@ function EntryText({
 	const toPublish = publishProblems(shown, isCompetency, () => setView("write"));
 	const toSave = toPublish.filter(({ fieldId }) => fieldId === ENTRY_TEXT_FIELD_IDS.name);
 	const problemsOf = { save: toSave, publish: toPublish };
-	const shownProblems = refusal.count > 0 ? problemsOf[refusal.write] : [];
+	const shownProblems = refused.count > 0 ? problemsOf[refused.write] : [];
 	const problemOf = (fieldId: string) =>
 		shownProblems.find((problem) => problem.fieldId === fieldId)?.message;
 
@@ -206,7 +212,7 @@ function EntryText({
 		const [first] = problemsOf[kind];
 		if (first) {
 			// The summary mounts above the field, so it is in the page before the field scrolls into view.
-			flushSync(() => setRefusal(({ count }) => ({ count: count + 1, write: kind })));
+			flushSync(() => setRefused(({ count }) => ({ count: count + 1, write: kind })));
 			focusFormError(first);
 			return;
 		}
@@ -295,7 +301,7 @@ function EntryText({
 											disabled={busy}
 											onClick={() => {
 												setEdited(null);
-												setRefusal(NO_REFUSAL);
+												setRefused(NOT_REFUSED);
 												onLoadLatest();
 											}}
 										>
@@ -303,6 +309,16 @@ function EntryText({
 										</Button>
 									</div>
 								</AlertDescription>
+							</Alert>
+						)}
+						{conflict === null && refusal !== null && (
+							<Alert variant="destructive" className="mb-3">
+								<AlertTitle>
+									{refusal.write === "PUBLISH"
+										? "This text is not published"
+										: "This draft is not saved"}
+								</AlertTitle>
+								<AlertDescription>{refusal.reason}</AlertDescription>
 							</Alert>
 						)}
 					</AlertRegion>
@@ -352,7 +368,7 @@ function EntryText({
 						</div>
 					)}
 				</StickyBar>
-				<FormErrorSummary key={refusal.count} errors={shownProblems} />
+				<FormErrorSummary key={refused.count} errors={shownProblems} />
 				<fieldset disabled={pending !== null} className="contents">
 					<EntryTextEditor
 						value={shown}
@@ -374,7 +390,7 @@ function EntryText({
 				confirmLabel="Discard draft"
 				onConfirm={() => {
 					setEdited(null);
-					setRefusal(NO_REFUSAL);
+					setRefused(NOT_REFUSED);
 					onDiscardDraft();
 				}}
 				onClose={() => setDiscarding(false)}
@@ -391,7 +407,7 @@ function EntryText({
 	);
 }
 
-const NO_REFUSAL: { count: number; write: "save" | "publish" } = { count: 0, write: "save" };
+const NOT_REFUSED: { count: number; write: "save" | "publish" } = { count: 0, write: "save" };
 
 /** A problem and, for the line beside Publish, what the text still needs. */
 type TextProblem = FormError & { missing: string };
