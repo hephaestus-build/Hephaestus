@@ -48,7 +48,7 @@ public class ConnectionReviewsController {
     @PutMapping
     @Operation(summary = "Turn on Reviews and choose whether Hephaestus may comment on this connection")
     @Audited(ledger = AuditLedger.CONFIG_AUDIT, type = "WORKSPACE_FEATURES")
-    @RequiresRecentSignIn
+    @RequiresRecentSignIn(refusal = "WORKSPACE_REVIEW_PERMISSION")
     public ConnectionReviewsDTO setConnectionReviews(
             WorkspaceContext workspace, @PathVariable long id, @Valid @RequestBody ConnectionReviewsDTO choice) {
         reviews.choose(workspace.id(), id, CurrentAccount.requireId(), choice.enabled());

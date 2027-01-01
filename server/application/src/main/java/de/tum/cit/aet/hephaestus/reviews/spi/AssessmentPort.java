@@ -152,6 +152,7 @@ public interface AssessmentPort {
 
     record Problem(
             UUID problemId,
+            UUID findingId,
             Severity severity,
             String summary,
             @Nullable String path,

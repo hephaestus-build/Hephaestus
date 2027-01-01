@@ -56,6 +56,7 @@ class IntegrationCourseTest implements Requests.Transport, IntegrationActions.Au
     private static final Instant AT = Instant.parse("2026-01-01T00:00:00Z");
     private final ObjectMapper mapper = new ObjectMapper();
     private final NotebookProvider provider = new NotebookProvider(new HashMap<>());
+    private final Map<Location, String> live = new HashMap<>();
     private final Map<String, Location> remote = new HashMap<>();
     private final List<Object> events = new ArrayList<>();
     private final AgentActionRepository rows = mock(AgentActionRepository.class);
@@ -114,6 +115,7 @@ class IntegrationCourseTest implements Requests.Transport, IntegrationActions.Au
     @Override
     @SuppressWarnings("unchecked")
     public <Q, R> R read(Requests.Read<Q, R> operation, Q request) {
+        if (operation == NotebookProvider.TEXT) return (R) Optional.ofNullable(live.get(request));
         if (operation != NotebookProvider.FIND) throw new AssertionError();
         return (R) Optional.ofNullable(remote.get(request));
     }
@@ -228,6 +230,29 @@ class IntegrationCourseTest implements Requests.Transport, IntegrationActions.Au
         when(rows.confirmed(1, source.id(false))).thenReturn(Optional.of(result));
         when(rows.liveOriginal(1, source.id(false))).thenReturn(Optional.of(result));
         return result;
+    }
+
+    @Test
+    void fullTextRequiresALiveReceiptAndTheSameLocationVersionAndAudience() {
+        open();
+        var receipt = confirmed("comment");
+        when(rows.own(1, 2, "7")).thenReturn(List.of(receipt));
+        var original = actions.confirmedMessage(OWNER, "7", "edit", "comment").orElseThrow();
+        var client = client(OWNER);
+        String text = "a".repeat(120) + " last words";
+        live.put(COMMENT, text);
+        assertThat(actions.own(client, "7", "edit", SEEN).getFirst().text()).isEqualTo("a".repeat(120));
+        assertThat(actions.preview(client, original, SEEN)).contains(text);
+        var other = new IntegrationActions.Original(
+                original.source(), new Location("reply", "paragraph"), original.findings());
+        live.put(other.location(), "unrelated");
+        assertThat(actions.preview(client, other, SEEN)).isEmpty();
+        assertThat(actions.preview(client, original, new Integration.State("v2", "team", "latest", "open")))
+                .isEmpty();
+        assertThat(actions.preview(client, original, new Integration.State("v1", "other", "latest", "open")))
+                .isEmpty();
+        when(rows.liveOriginal(1, original.source().id(false))).thenReturn(Optional.empty());
+        assertThat(actions.preview(client, original, SEEN)).isEmpty();
     }
 
     @Test

@@ -69,10 +69,13 @@ public record Observation(
     }
 
     @NamedInterface(name = "integrations", propagate = false)
-    public record DirectSession(long workspaceId, long connectionId, long accountId, String channel) {}
-
-    @NamedInterface(name = "integrations", propagate = false)
-    public record DirectMessage(DirectSession session, Cause cause, String message, boolean answer) {}
+    public record DirectMessage(long accountId, Observed source) {
+        public DirectMessage {
+            if (accountId <= 0 || source.event().address() != Address.DIRECT)
+                throw new IllegalArgumentException(
+                        "Only a linked person's direct message belongs in a personal conversation");
+        }
+    }
 
     @NamedInterface(name = "integrations", propagate = false)
     public record Cause(Requests.Receiver receiver, Optional<String> run, String id, Instant at) {
