@@ -93,6 +93,8 @@ class WorkspaceTransitionsIntegrationTest extends AbstractWorkspaceIntegrationTe
     void shouldEndAuthorizationOnlyForAnActiveWorkspaceWhenRecoveryPurgesIt(boolean alreadyPaused) {
         var workspace = team("to-purge");
         long id = slack(workspace.getId(), ConnectionState.DISCONNECTED);
+        // The purge also deletes the Slack app of the workspace, which ends the authorization on its own.
+        fixtureRows.update("UPDATE connection SET app_id = NULL WHERE id = ?", id);
         if (alreadyPaused) lifecycle.suspendWorkspace("to-purge");
         long before = generation(id);
 
