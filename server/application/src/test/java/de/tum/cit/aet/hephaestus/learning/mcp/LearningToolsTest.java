@@ -34,6 +34,7 @@ class LearningToolsTest {
                     "CHANGED_HERE",
                     false,
                     Integer.MAX_VALUE,
+                    Integer.MAX_VALUE,
                     entry.content().material(),
                     explains));
             offered.add(new LearningCatalogTools.Offered(
