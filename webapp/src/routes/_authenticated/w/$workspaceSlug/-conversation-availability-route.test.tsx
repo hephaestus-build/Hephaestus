@@ -211,9 +211,11 @@ it("keeps Hephaestus out of the navigation for a reader who is not a member", as
 	expect(mentoringAddress()).toBe("/our-work?chromeWorkspace=acme");
 });
 
-it("offers Hephaestus in the navigation where a conversation model is ready, whatever the member chose", async () => {
+it("opens Mentoring on Feedback for a member who chose No AI", async () => {
 	server.use(
-		http.get("*/workspaces", () => HttpResponse.json([workspaceListItem("acme")])),
+		http.get("*/workspaces", () =>
+			HttpResponse.json([workspaceListItem("acme", { practicesEnabled: true })]),
+		),
 		http.get("*/workspaces/acme/members/me", () => HttpResponse.json(ownMembership("MEMBER"))),
 		http.get("*/workspaces/acme/onboarding/me", () =>
 			HttpResponse.json({
@@ -232,7 +234,7 @@ it("offers Hephaestus in the navigation where a conversation model is ready, wha
 		),
 	);
 	renderRouteAtWithRouter("/w/acme/people");
-	await waitFor(() => expect(mentoringAddress()).toBe("/w/acme/conversation"), ROUTE_RENDER_WAIT);
+	await waitFor(() => expect(mentoringAddress()).toBe("/w/acme/feedback"), ROUTE_RENDER_WAIT);
 });
 
 it("keeps Hephaestus out of the navigation of a workspace where only practice reviews have a model", async () => {

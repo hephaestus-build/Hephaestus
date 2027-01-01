@@ -126,4 +126,27 @@ describe("NavEntries", () => {
 			).toStrictEqual([entry]),
 		);
 	});
+
+	it.each([
+		{ practicesEnabled: true, opens: "/w/acme/feedback", asks: false },
+		{ practicesEnabled: false, opens: "/w/acme/conversation", asks: true },
+	])(
+		"opens Mentoring on $opens for a member who chose No AI (practices reviewed: $practicesEnabled)",
+		async ({ practicesEnabled, opens, asks }) => {
+			renderEntries(
+				memberEntries({
+					workspaceSlug: "acme",
+					practicesEnabled,
+					showConversation: true,
+					choseNoAi: true,
+					isAdmin: false,
+				}),
+				"/w/acme/conversation",
+			);
+			// The conversation stays a page of Mentoring, so Mentoring is current on it.
+			const mentoring = await screen.findByRole("link", { name: "Mentoring", current: "page" });
+			expect(mentoring.getAttribute("href")).toBe(opens);
+			expect(mentoring.dataset.agentConfirm !== undefined).toBe(asks);
+		},
+	);
 });

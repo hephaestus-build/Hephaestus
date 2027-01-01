@@ -51,6 +51,8 @@ export interface AppSidebarProps extends React.ComponentProps<typeof Sidebar> {
 	isOwner?: boolean;
 	/** Lists Ask Hephaestus in the main navigation of the active workspace; the container decides from membership and setup. */
 	showConversation: boolean;
+	/** The member chose No AI, so Mentoring opens on Feedback. */
+	choseNoAi?: boolean;
 	conversationUnread?: boolean;
 	workspaces: WorkspaceListItem[];
 	workspaceAccount?: WorkspaceAccount;
@@ -72,6 +74,7 @@ export function AppSidebar({
 	isAdmin,
 	isOwner = false,
 	showConversation,
+	choseNoAi,
 	conversationUnread = false,
 	workspaces,
 	workspaceAccount,
@@ -197,7 +200,13 @@ export function AppSidebar({
 		const { workspaceSlug, practicesEnabled } = activeWorkspace;
 		sidebarContent = (
 			<WorkspaceEntries
-				entries={memberEntries({ workspaceSlug, practicesEnabled, showConversation, isAdmin })}
+				entries={memberEntries({
+					workspaceSlug,
+					practicesEnabled,
+					showConversation,
+					choseNoAi,
+					isAdmin,
+				})}
 				adminEntries={isAdmin ? workspaceAdminEntries({ workspaceSlug, isOwner }) : undefined}
 				mark={conversationUnread ? { id: "ask-hephaestus", label: "new answer" } : undefined}
 			/>

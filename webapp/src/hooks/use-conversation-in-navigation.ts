@@ -31,6 +31,11 @@ export function useConversationInNavigation(): boolean {
 	return setup !== undefined && !isConversationOutOfReach(setup);
 }
 
+/** Whether this member chose No AI. Mentoring then opens on Feedback, and the conversation stays a tab. */
+export function useChoseNoAi(): boolean {
+	return useMemberSetup()?.conversationRefusal === "NO_AI";
+}
+
 /**
  * Whether Hephaestus answers this member now, in the workspace that the app chrome shows. A member
  * who chose No AI or has not chosen yet gets no answer, so nothing offers to send them a question.

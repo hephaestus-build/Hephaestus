@@ -10,6 +10,8 @@ export interface MemberNavigation {
 	workspaceSlug: string;
 	practicesEnabled: WorkspaceListItem["practicesEnabled"];
 	showConversation: boolean;
+	/** The member chose No AI: the conversation stays a tab, and Mentoring opens on Feedback. Only the sidebar reads where an entry opens. */
+	choseNoAi?: boolean;
 	/** At least an admin of the workspace: the admin pages of Practices and People join their entries. */
 	isAdmin: boolean;
 }
@@ -53,6 +55,7 @@ export function memberEntries({
 	workspaceSlug,
 	practicesEnabled,
 	showConversation,
+	choseNoAi,
 	isAdmin,
 }: MemberNavigation): NavigationEntry[] {
 	const params = { workspaceSlug };
@@ -61,7 +64,7 @@ export function memberEntries({
 	const people = linkOptions({ to: "/w/$workspaceSlug/people", params });
 	const admin = sharedAdminPages(workspaceSlug);
 	const entries: NavigationEntry[] = [
-		mentoringEntry({ workspaceSlug, practicesEnabled, showConversation, isAdmin }),
+		mentoringEntry({ workspaceSlug, practicesEnabled, showConversation, choseNoAi, isAdmin }),
 		{
 			id: "activity",
 			link: work,
@@ -141,11 +144,14 @@ export function memberEntries({
 /**
  * What Hephaestus and the person do together: the conversation, the feedback on their work, their goals
  * and the plans that an admin gave them. The entry opens the first of them that the person can open.
+ * A member who chose No AI gets no answer in the conversation, so for them it opens Feedback, as the
+ * workspace address does.
  */
 export function mentoringEntry({
 	workspaceSlug,
 	practicesEnabled,
 	showConversation,
+	choseNoAi = false,
 	isAdmin,
 }: MemberNavigation): NavigationEntry {
 	const params = { workspaceSlug };
@@ -179,7 +185,8 @@ export function mentoringEntry({
 		...(isAdmin ? [planSetupPage(workspaceSlug)] : []),
 	];
 	const [first = goals] = pages;
-	return { id: first.id, link: first.link, pages };
+	const opens = choseNoAi && practicesEnabled ? feedback : first;
+	return { id: opens.id, link: opens.link, pages };
 }
 
 /** Where an admin writes the plans of the workspace. The person's own plans lead to it. */

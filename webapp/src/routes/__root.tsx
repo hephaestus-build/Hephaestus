@@ -55,6 +55,7 @@ import environment from "@/environment";
 import { useActiveWorkspaceSlug } from "@/hooks/use-active-workspace";
 import {
 	useConversationAnswers,
+	useChoseNoAi,
 	useConversationInNavigation,
 } from "@/hooks/use-conversation-in-navigation";
 import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
@@ -770,6 +771,7 @@ function AppSidebarContainer({
 		role,
 	} = workspaceAccess;
 	const showConversation = useConversationInNavigation();
+	const choseNoAi = useChoseNoAi();
 	// Read only where the sidebar says "No workspace".
 	const workspaceCreation = useWorkspaceCreation({
 		enabled: !workspaceAccess.isLoading && workspaces.length === 0,
@@ -845,6 +847,7 @@ function AppSidebarContainer({
 			isAdmin={workspaceAccess.isAdmin}
 			isOwner={hasMinimumWorkspaceRole(role, "OWNER")}
 			showConversation={showConversation}
+			choseNoAi={choseNoAi}
 			conversationUnread={conversationUnread}
 			workspaces={workspaces}
 			activeWorkspace={chromeWorkspace}
