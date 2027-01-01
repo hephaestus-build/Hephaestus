@@ -2,28 +2,30 @@ package de.tum.cit.aet.hephaestus.work.spi;
 
 import org.jspecify.annotations.Nullable;
 
+/** A workspace identity alone grants no access. A pin identifies one import even across a reconnect. */
 public record ItemRef(
         long workspaceId,
         long itemId,
         ItemKind kind,
-        Long sourceId,
+        @Nullable String sourceTool,
         @Nullable Long parentId,
         @Nullable Long connectionId,
-        @Nullable String sourceTool) {
-    /** Submissions and unbound history have no importing connection. */
-    public ItemRef(long workspaceId, long itemId, ItemKind kind, Long sourceId, @Nullable Long parentId) {
-        this(workspaceId, itemId, kind, sourceId, parentId, null, null);
-    }
-
-    /** An item keeps its tool for good, also before its first connection. A connection always belongs to a tool. */
+        @Nullable Long importId,
+        @Nullable Long submissionId) {
     public ItemRef {
         if (workspaceId <= 0
                 || itemId <= 0
+                || (parentId != null && (parentId <= 0 || parentId == itemId))
+                || (connectionId == null) != (importId == null)
                 || (connectionId != null && connectionId <= 0)
-                || (connectionId != null && sourceTool == null)
+                || (importId != null && importId <= 0)
                 || (sourceTool != null && sourceTool.isBlank())
-                || sourceId <= 0
-                || (parentId != null && (parentId <= 0 || parentId == itemId)))
+                || (sourceTool == null) != (submissionId != null)
+                || (submissionId != null && (submissionId <= 0 || parentId != null || importId != null)))
             throw new IllegalArgumentException("Invalid item reference");
+    }
+
+    public static ItemRef submission(long workspaceId, long itemId, ItemKind kind, long submissionId) {
+        return new ItemRef(workspaceId, itemId, kind, null, null, null, null, submissionId);
     }
 }
