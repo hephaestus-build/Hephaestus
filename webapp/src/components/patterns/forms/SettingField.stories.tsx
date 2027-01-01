@@ -1,10 +1,13 @@
-import { expect, fn } from "storybook/test";
+import { expect, fn, userEvent } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { themeColor } from "@/stories/theme-color";
 
 import { SettingField, SettingSwitch } from "./SettingField";
+
+const offAboveChange = fn();
 
 const meta = preview.meta({
 	component: SettingField,
@@ -53,5 +56,34 @@ export const Loading = meta.story({
 	),
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("switch", { name: "Weekly email" })).toBeDisabled();
+	},
+});
+
+/**
+ * A higher level is off. The switch shows the value of its own level without the active colour, the
+ * reason stands beside it and describes it, and a press still changes the value.
+ */
+export const OffAbove = meta.story({
+	render: () => (
+		<SettingSwitch
+			label="Weekly email"
+			description="An instance admin turned email off, so nothing is sent. This switch keeps its value."
+			checked
+			offAbove="Off for the instance"
+			onChange={offAboveChange}
+		/>
+	),
+	play: async ({ canvas }) => {
+		const weekly = canvas.getByRole("switch", { name: "Weekly email" });
+		await expect(weekly).toBeChecked();
+		await expect(canvas.getByText("Off for the instance")).toBeVisible();
+		await expect(weekly).toHaveAccessibleDescription(
+			"Off for the instance An instance admin turned email off, so nothing is sent. This switch keeps its value.",
+		);
+		await expect(getComputedStyle(weekly).backgroundColor).toBe(
+			themeColor(weekly, "muted-foreground"),
+		);
+		await userEvent.click(weekly);
+		await expect(offAboveChange).toHaveBeenCalledWith(false);
 	},
 });

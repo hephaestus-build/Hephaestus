@@ -1,6 +1,7 @@
-import type { ComponentProps, ReactNode } from "react";
+import { type ComponentProps, type ReactNode, useId } from "react";
 
 import { cn } from "cn";
+import { Badge } from "@/components/ui/badge";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
 import { Switch } from "@/components/ui/switch";
 import { rendersContent } from "@/lib/react-node";
@@ -83,6 +84,12 @@ export interface SettingSwitchProps
 	pending?: boolean;
 	/** The saved value is not known yet. */
 	loading?: boolean;
+	/**
+	 * A higher level turned this off, in a few words such as "Off for the organization". They stand
+	 * beside the switch and describe it. The switch keeps its own value without the active colour,
+	 * and can change it. Say in `description` who can turn the higher level on.
+	 */
+	offAbove?: string;
 	/** Tells an assistant in the browser what the switch does, before it asks the person. */
 	"data-agent-confirm"?: string;
 	/** A choice that only the person makes (ADR 0170 decision 4). */
@@ -95,6 +102,7 @@ export function SettingSwitch({
 	onChange,
 	pending = false,
 	loading = false,
+	offAbove,
 	disabled = false,
 	readOnly,
 	"aria-label": label,
@@ -103,11 +111,13 @@ export function SettingSwitch({
 	"data-agent-hidden": agentHidden,
 	...props
 }: SettingSwitchProps) {
+	const offAboveId = useId();
 	return (
 		<SettingField disabled={disabled} {...props}>
 			<Switch
 				aria-label={label}
-				aria-describedby={describedBy}
+				aria-describedby={offAbove === undefined ? describedBy : cn(describedBy, offAboveId)}
+				muted={offAbove !== undefined}
 				data-agent-confirm={agentConfirm}
 				data-agent-hidden={agentHidden}
 				checked={checked}
@@ -120,6 +130,12 @@ export function SettingSwitch({
 				pending={pending}
 				aria-busy={loading || pending}
 			/>
+			{/* After the switch, which stays the first child that the field measures. It stands before it. */}
+			{offAbove !== undefined && (
+				<Badge id={offAboveId} variant="outline" className="order-first">
+					{offAbove}
+				</Badge>
+			)}
 		</SettingField>
 	);
 }
