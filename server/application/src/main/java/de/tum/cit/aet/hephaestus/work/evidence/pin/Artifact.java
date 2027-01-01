@@ -65,5 +65,8 @@ class Artifact {
     @Column(name = "metadata", columnDefinition = "jsonb")
     private JsonNode metadata;
 
+    @Column(name = "object_key", columnDefinition = "bytea")
+    private byte @Nullable [] objectKey;
+
     protected Artifact() {}
 }

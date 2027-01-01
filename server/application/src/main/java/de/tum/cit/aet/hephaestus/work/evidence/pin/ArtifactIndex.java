@@ -20,7 +20,13 @@ interface ArtifactIndex {
             int bytes,
             List<Long> accounts,
             List<String> dependencies,
-            @Nullable UUID reviewId) {}
+            @Nullable UUID reviewId,
+            ObjectKey key) {
+        Metadata(String requestDigest, String authority, JsonNode pin, int bytes, List<Long> accounts,
+                List<String> dependencies, @Nullable UUID reviewId) {
+            this(requestDigest, authority, pin, bytes, accounts, dependencies, reviewId, ObjectKey.generate());
+        }
+    }
 
     record Stored(
             UUID id,

@@ -76,7 +76,7 @@ public class ArtifactRecords implements ArtifactIndex, CopiedItems, EvidenceWrit
                 details.bytes(),
                 List.of(row.getPeople()),
                 List.of(row.getSources()),
-                row.getReviewId());
+                row.getReviewId(), new ObjectKey(Objects.requireNonNull(row.getObjectKey())));
     }
 
     @Override
@@ -118,7 +118,7 @@ public class ArtifactRecords implements ArtifactIndex, CopiedItems, EvidenceWrit
         var details = new Details(metadata.requestDigest(), metadata.authority(), metadata.pin(), metadata.bytes());
         return rows.reserve(
                         workspaceId,
-                        new Reservation(id, request, expires, mapper.writeValueAsString(details), metadata.reviewId()),
+                        new Reservation(id, request, expires, mapper.writeValueAsString(details), metadata.reviewId(), metadata.key().encoded()),
                         metadata.dependencies().toArray(String[]::new),
                         metadata.accounts().toArray(Long[]::new))
                 > 0;
