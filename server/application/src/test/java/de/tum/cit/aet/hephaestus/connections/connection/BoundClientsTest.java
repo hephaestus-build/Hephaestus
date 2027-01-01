@@ -12,6 +12,8 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.WorkspaceApps;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.integrations.ActionDispatcher;
+import de.tum.cit.aet.hephaestus.connections.integrations.ActionHandler.Location;
 import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionVersion;
 import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle;
@@ -22,6 +24,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Principal;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Transport;
 import de.tum.cit.aet.hephaestus.connections.integrations.SyncRun;
+import de.tum.cit.aet.hephaestus.connections.integrations.UnconfirmedAction;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.notebook.NotebookProvider;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
@@ -188,6 +191,25 @@ class BoundClientsTest {
         when(rows.shareGrant(1, 2, "NOTEBOOK", 0, 0)).thenReturn(Optional.empty());
         assertThatThrownBy(() -> client.send(NotebookProvider.FIND, "second")).isInstanceOf(SecurityException.class);
         verify(transport, never()).read(NotebookProvider.FIND, "second");
+    }
+
+    @Test
+    void tokenInspectionBetweenBindAndSendAllowsAReadButFencesTheWrite() {
+        var group = new GitLabConfig("https://gitlab.example.test", 42L, null);
+        when(row.getConfig()).thenReturn(group);
+        var client = clients.open(receiver);
+        when(row.getConfig()).thenReturn(group.withTokenMetadata(new ConnectionConfig.TokenMetadata(null, Instant.EPOCH, true)));
+        when(rows.shareGrant(1, 2, "NOTEBOOK", 0, 0)).thenReturn(Optional.of(8L));
+        when(transport.read(NotebookProvider.FIND, "first")).thenReturn(Optional.empty());
+        assertThat(client.send(NotebookProvider.FIND, "first")).isEmpty();
+
+        var actions = new ActionDispatcher(new NotebookProvider(Map.of()).integration().actions(), ignored -> Optional.empty());
+        var message = new NotebookProvider.Message("note", Optional.empty(), "", new Location("note", "line"), "text");
+        var comment = new UnconfirmedAction<>(client.principal(), "comment", "key", "marker", message);
+        assertThatThrownBy(() -> actions.perform(comment, client, ignored -> {}))
+                .isInstanceOf(SecurityException.class)
+                .hasMessage("The connection grant changed");
+        verify(transport, never()).change(NotebookProvider.COMMENT, new NotebookProvider.Write("key", message));
     }
 
     @Test
