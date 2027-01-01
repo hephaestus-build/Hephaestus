@@ -17,10 +17,10 @@ import org.springframework.jdbc.core.namedparam.NamedParameterJdbcOperations;
 
 @NoRepositoryBean
 public interface AssessmentSqlFixture extends Repository<Feedback, UUID> {
-    @NativeQuery("SELECT r.summary FROM review c, public.\"result\" r WHERE r.workspace_id = :workspaceId")
+    @NativeQuery("SELECT r.summary FROM review c, public.\"check\" r WHERE r.workspace_id = :workspaceId")
     List<String> summaries(long workspaceId);
 
-    @Query("SELECT r.summary FROM Result r WHERE r.workspaceId = :workspaceId")
+    @Query("SELECT r.summary FROM review_check r WHERE r.workspaceId = :workspaceId")
     List<String> summariesByEntity(long workspaceId);
 
     @Query("SELECT j FROM Review j WHERE j.workspaceId = :workspaceId")
@@ -29,13 +29,13 @@ public interface AssessmentSqlFixture extends Repository<Feedback, UUID> {
     @Query("SELECT j AS whole FROM Review j WHERE j.workspaceId = :workspaceId")
     List<Object> aliasedReview(long workspaceId);
 
-    @NativeQuery("SELECT r retained FROM result r WHERE r.workspace_id = :workspaceId")
-    List<Object> implicitlyAliasedResult(long workspaceId);
+    @NativeQuery("SELECT r retained FROM review_check r WHERE r.workspace_id = :workspaceId")
+    List<Object> implicitlyAliasedCheck(long workspaceId);
 
     @NativeQuery("SELECT j::text FROM review j WHERE j.workspace_id = :workspaceId")
     List<String> castReview(long workspaceId);
 
-    @NativeQuery("SELECT EXISTS(SELECT 1 FROM result r WHERE r.workspace_id = :workspaceId AND r.outcome = 'NOT_MET')")
+    @NativeQuery("SELECT EXISTS(SELECT 1 FROM review_check r WHERE r.workspace_id = :workspaceId AND r.outcome = 'NOT_MET')")
     boolean hasNegativeOutcome(long workspaceId);
 
     @NativeQuery("SELECT to_jsonb(j) FROM review j WHERE j.workspace_id = :workspaceId")
@@ -79,17 +79,17 @@ public interface AssessmentSqlFixture extends Repository<Feedback, UUID> {
     List<Object[]> mixedWholeReview(long workspaceId);
 
     @NativeQuery(
-            "SELECT count(*) FROM result r WHERE r.workspace_id = :workspaceId AND r.about_account_id = :accountId")
-    long countObservations(long workspaceId, long accountId);
+            "SELECT count(*) FROM review_check r WHERE r.workspace_id = :workspaceId AND r.about_account_id = :accountId")
+    long countChecks(long workspaceId, long accountId);
 
-    @NativeQuery("SELECT count(*) FROM (SELECT 1 FROM result r WHERE r.about_account_id = :accountId) results")
-    long countNestedObservations(long accountId);
+    @NativeQuery("SELECT count(*) FROM (SELECT 1 FROM review_check r WHERE r.about_account_id = :accountId) checks")
+    long countNestedChecks(long accountId);
 
-    @NativeQuery("SELECT EXISTS(SELECT 1 FROM result r WHERE r.about_account_id = :accountId)")
-    boolean observationExists(long accountId);
+    @NativeQuery("SELECT EXISTS(SELECT 1 FROM review_check r WHERE r.about_account_id = :accountId)")
+    boolean checkExists(long accountId);
 
-    @NativeQuery("SELECT r.practice_id FROM result r WHERE r.about_account_id = :accountId")
-    List<Long> observationPractice(long accountId);
+    @NativeQuery("SELECT r.practice_id FROM review_check r WHERE r.about_account_id = :accountId")
+    List<Long> checkPractice(long accountId);
 
     @NativeQuery("SELECT j.status, j.stop_reason FROM review j WHERE j.id = :reviewId")
     List<Object[]> reviewStatus(UUID reviewId);
@@ -100,10 +100,10 @@ public interface AssessmentSqlFixture extends Repository<Feedback, UUID> {
     @NativeQuery("SELECT j.runtime_pin FROM review j WHERE j.workspace_id = :workspaceId")
     List<String> runtimePinText(long workspaceId);
 
-    @Query("SELECT r.exampleNote FROM Result r WHERE r.workspaceId = :workspaceId")
+    @Query("SELECT r.exampleNote FROM review_check r WHERE r.workspaceId = :workspaceId")
     List<String> exampleNotes(long workspaceId);
 
-    @NativeQuery("SELECT r.source_kinds FROM result r WHERE r.workspace_id = :workspaceId")
+    @NativeQuery("SELECT r.source_kinds FROM review_check r WHERE r.workspace_id = :workspaceId")
     List<Object> sourceKinds(long workspaceId);
 
     @Query("SELECT r.stopReason FROM Review r WHERE r.workspaceId = :workspaceId")
@@ -124,11 +124,11 @@ public interface AssessmentSqlFixture extends Repository<Feedback, UUID> {
     @NativeQuery("SELECT (SELECT j.report ->> 'reason') FROM review j WHERE j.id = :reviewId")
     String correlatedReport(UUID reviewId);
 
-    @Query("SELECT r.id FROM Result r WHERE r.workspaceId = :workspaceId AND r.aboutAccountId = :accountId")
-    List<UUID> resultIds(long workspaceId, long accountId);
+    @Query("SELECT r.id FROM review_check r WHERE r.workspaceId = :workspaceId AND r.aboutAccountId = :accountId")
+    List<UUID> checkIds(long workspaceId, long accountId);
 
-    @Query("SELECT m.reason FROM ResultMark m WHERE m.workspaceId = :workspaceId AND m.resultId = :resultId")
-    List<String> markReasons(long workspaceId, UUID resultId);
+    @Query("SELECT m.reason FROM CheckMark m WHERE m.workspaceId = :workspaceId AND m.checkId = :checkId")
+    List<String> markReasons(long workspaceId, UUID checkId);
 
     @NativeQuery("SELECT j.workspace_id AS report FROM review j WHERE j.id = :reviewId")
     long workspaceAliasedAsReport(UUID reviewId);
@@ -174,7 +174,7 @@ public interface AssessmentSqlFixture extends Repository<Feedback, UUID> {
     long countBoardReviews();
 
     abstract class HistoryRow {
-        @Formula("(SELECT r.summary FROM result r WHERE r.id = result_id)")
+        @Formula("(SELECT r.summary FROM review_check r WHERE r.id = check_id)")
         private @Nullable String summary;
 
         public @Nullable String summary() {

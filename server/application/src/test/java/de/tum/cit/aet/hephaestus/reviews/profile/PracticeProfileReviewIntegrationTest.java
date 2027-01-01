@@ -7,13 +7,13 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.version.ReviewOn;
-import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
+import de.tum.cit.aet.hephaestus.reviews.model.CheckFacts;
 import de.tum.cit.aet.hephaestus.reviews.review.BoardReviewRows;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
@@ -69,10 +69,10 @@ class PracticeProfileReviewIntegrationTest extends BaseIntegrationTest {
                         ArgumentMatchers.anyLong(), ArgumentMatchers.anyCollection(), ArgumentMatchers.any()))
                 .thenAnswer(i -> {
                     long ws = i.getArgument(0);
-                    Collection<ResultFacts> rows = i.getArgument(1);
+                    Collection<CheckFacts> rows = i.getArgument(1);
                     return rows.stream()
                             .filter(r -> r.workspaceId() == ws)
-                            .map(ResultFacts::id)
+                            .map(CheckFacts::id)
                             .collect(Collectors.toSet());
                 });
     }
@@ -120,20 +120,20 @@ class PracticeProfileReviewIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldListOnlyOwnDirectReviewChildrenWithTheirParentPullRequest() {
         var at = Instant.now();
-        var parentResult = data.result(scenario, ResultOutcome.MET, at);
+        var parentCheck = data.check(scenario, CheckOutcome.MET, at);
         var first = historyItem(scenario.account(), "scm.pull_request_review", scenario.item());
-        var firstResult = data.result(first, ResultOutcome.NOT_MET, at.plusSeconds(1));
+        var firstCheck = data.check(first, CheckOutcome.NOT_MET, at.plusSeconds(1));
         var second = historyItem(scenario.account(), "scm.pull_request_review", scenario.item());
-        var secondResult = data.result(second, ResultOutcome.MET, at.plusSeconds(2));
+        var secondCheck = data.check(second, CheckOutcome.MET, at.plusSeconds(2));
         var anotherDeveloper =
                 historyItem(data.member(scenario.workspace().getId()), "scm.pull_request_review", scenario.item());
-        data.result(anotherDeveloper, ResultOutcome.NOT_MET, at.plusSeconds(3));
+        data.check(anotherDeveloper, CheckOutcome.NOT_MET, at.plusSeconds(3));
         var otherParent = historyItem(scenario.account(), "scm.pull_request", scenario.item());
-        data.result(
+        data.check(
                 historyItem(scenario.account(), "scm.pull_request_review", otherParent.item()),
-                ResultOutcome.NOT_MET,
+                CheckOutcome.NOT_MET,
                 at.plusSeconds(5));
-        data.result(data.scenario(), ResultOutcome.NOT_MET, at.plusSeconds(6));
+        data.check(data.scenario(), CheckOutcome.NOT_MET, at.plusSeconds(6));
         items.remove(scenario.workspace().getId(), scenario.item().getId(), at.plusSeconds(7));
 
         get("/practices/items/" + scenario.item().getId() + "/reviews")
@@ -146,9 +146,9 @@ class PracticeProfileReviewIntegrationTest extends BaseIntegrationTest {
                 .value(ids -> assertThat(ids)
                         .asInstanceOf(InstanceOfAssertFactories.list(String.class))
                         .containsExactlyInAnyOrder(
-                                parentResult.getReviewId().toString(),
-                                firstResult.getReviewId().toString(),
-                                secondResult.getReviewId().toString()));
+                                parentCheck.getReviewId().toString(),
+                                firstCheck.getReviewId().toString(),
+                                secondCheck.getReviewId().toString()));
         get("/practices/items/" + first.item().getId() + "/reviews")
                 .expectStatus()
                 .isOk()
@@ -156,13 +156,13 @@ class PracticeProfileReviewIntegrationTest extends BaseIntegrationTest {
                 .jsonPath("$.totalElements")
                 .isEqualTo(1)
                 .jsonPath("$.content[0].review.id")
-                .isEqualTo(firstResult.getReviewId().toString());
+                .isEqualTo(firstCheck.getReviewId().toString());
     }
 
     @Test
     void shouldKeepReviewChildEvidenceHiddenInParentHistoryWhenNotAuthorized() {
         var child = historyItem(scenario.account(), "scm.pull_request_review", scenario.item());
-        var result = data.result(child, ResultOutcome.NOT_MET, Instant.now());
+        var check = data.check(child, CheckOutcome.NOT_MET, Instant.now());
         Mockito.when(evidenceAuthorization.permitsAll(
                         ArgumentMatchers.anyLong(), ArgumentMatchers.anyCollection(), ArgumentMatchers.any()))
                 .thenReturn(Set.of());
@@ -173,10 +173,10 @@ class PracticeProfileReviewIntegrationTest extends BaseIntegrationTest {
                 .jsonPath("$.totalElements")
                 .isEqualTo(1)
                 .jsonPath("$.content[0].review.id")
-                .isEqualTo(result.getReviewId().toString())
-                .jsonPath("$.content[0].results[0].summary")
+                .isEqualTo(check.getReviewId().toString())
+                .jsonPath("$.content[0].checks[0].summary")
                 .doesNotExist()
-                .jsonPath("$.content[0].results[0].problems.length()")
+                .jsonPath("$.content[0].checks[0].problems.length()")
                 .isEqualTo(0);
     }
 
@@ -210,32 +210,32 @@ class PracticeProfileReviewIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldShowOnlyTheReadersObservationDuringAndAfterTheReviewUntilOff() {
-        var result = data.result(scenario, ResultOutcome.MET, Instant.now(), ReviewStatus.RUNNING);
+    void shouldShowOnlyTheReadersCheckDuringAndAfterTheReviewUntilOff() {
+        var check = data.check(scenario, CheckOutcome.MET, Instant.now(), ReviewStatus.RUNNING);
         var other = data.member(scenario.workspace().getId());
         jdbc.update("""
-            INSERT INTO result SELECT (jsonb_populate_record(r,
+            INSERT INTO review_check SELECT (jsonb_populate_record(r,
                 jsonb_build_object('id',gen_random_uuid(),'about_account_id',?::bigint))).*
-            FROM result r WHERE id=?
-            """, other.getId(), result.getId());
-        var path = "/practices/items/" + scenario.item().getId() + "/own-trace?reviewId=" + result.getReviewId();
+            FROM review_check r WHERE id=?
+            """, other.getId(), check.getId());
+        var path = "/practices/items/" + scenario.item().getId() + "/own-trace?reviewId=" + check.getReviewId();
         get(path)
                 .expectStatus()
                 .isOk()
                 .expectBody()
-                .jsonPath("$.results.length()")
+                .jsonPath("$.checks.length()")
                 .isEqualTo(1)
-                .jsonPath("$.results[0].id")
-                .isEqualTo(result.getId().toString());
-        jdbc.update("UPDATE review SET status='COMPLETE',completed_at=now() WHERE id=?", result.getReviewId());
+                .jsonPath("$.checks[0].id")
+                .isEqualTo(check.getId().toString());
+        jdbc.update("UPDATE review SET status='COMPLETE',completed_at=now() WHERE id=?", check.getReviewId());
         get(path)
                 .expectStatus()
                 .isOk()
                 .expectBody()
-                .jsonPath("$.results.length()")
+                .jsonPath("$.checks.length()")
                 .isEqualTo(1)
-                .jsonPath("$.results[0].id")
-                .isEqualTo(result.getId().toString());
+                .jsonPath("$.checks[0].id")
+                .isEqualTo(check.getId().toString());
         jdbc.update(
                 "UPDATE practice SET feedback_mode='OFF' WHERE id=?",
                 scenario.practice().getId());
@@ -312,7 +312,7 @@ class PracticeProfileReviewIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void profileListsDurableReviewIds() {
-        var r = data.result(scenario, ResultOutcome.MET, Instant.now());
+        var r = data.check(scenario, CheckOutcome.MET, Instant.now());
         get("/practice-profile/reviews")
                 .expectStatus()
                 .isOk()
@@ -325,7 +325,7 @@ class PracticeProfileReviewIntegrationTest extends BaseIntegrationTest {
 
     @ParameterizedTest
     @EnumSource(ReviewStatus.class)
-    void shouldShowAnOwnRequestReceiptWhenItHasNoResults(ReviewStatus status) {
+    void shouldShowAnOwnRequestReceiptWhenItHasNoChecks(ReviewStatus status) {
         var review = data.requestedReview(
                 scenario, status, Objects.requireNonNull(scenario.account().getId()));
 
@@ -337,7 +337,7 @@ class PracticeProfileReviewIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(review.getId().toString())
                 .jsonPath("$.review.status")
                 .isEqualTo(status.name())
-                .jsonPath("$.results.length()")
+                .jsonPath("$.checks.length()")
                 .isEqualTo(0)
                 .jsonPath("$.feedback.length()")
                 .isEqualTo(0)
@@ -345,7 +345,7 @@ class PracticeProfileReviewIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(scenario.item().getId().toString())
                 .jsonPath("$.trace.review.id")
                 .isEqualTo(review.getId().toString())
-                .jsonPath("$.trace.results.length()")
+                .jsonPath("$.trace.checks.length()")
                 .isEqualTo(0)
                 .jsonPath("$.trace.events.length()")
                 .isEqualTo(0)
@@ -419,12 +419,12 @@ class PracticeProfileReviewIntegrationTest extends BaseIntegrationTest {
         scenario = data.scenario(document, DefinitionTestFixtures.definition(document, "Document", "Check it.", null));
         long workspace = scenario.workspace().getId();
         var author = data.member(workspace);
-        var result = data.result(
+        var check = data.check(
                 new Scenario(scenario.workspace(), author, scenario.practice(), scenario.item()),
-                ResultOutcome.MET,
+                CheckOutcome.MET,
                 Instant.now(),
                 ReviewStatus.RUNNING);
-        UUID review = result.getReviewId();
+        UUID review = check.getReviewId();
         UUID run = UUID.randomUUID();
         UUID target = UUID.randomUUID();
         transactions.executeWithoutResult(status -> {
@@ -435,10 +435,10 @@ class PracticeProfileReviewIntegrationTest extends BaseIntegrationTest {
                 """, workspace, review, run);
             jdbc.update("""
                 INSERT INTO review_target(id,workspace_id,review_id,run_id,practice_version_id,practice_id,item_id,
-                    person_account_id,role,closed_at,result_id)
+                    person_account_id,role,closed_at,check_id)
                 SELECT ?,workspace_id,review_id,?,practice_version_id,practice_id,item_id,?,'AUTHOR',now(),id
-                FROM result WHERE workspace_id=? AND id=?
-                """, target, run, author.getId(), workspace, result.getId());
+                FROM review_check WHERE workspace_id=? AND id=?
+                """, target, run, author.getId(), workspace, check.getId());
         });
         String stop = "/my-reviews/" + review + "/runs/" + run + "/stop";
         String again = "/my-reviews/" + review + "/runs/" + run + "/targets/" + target + "/again";
@@ -502,7 +502,7 @@ class PracticeProfileReviewIntegrationTest extends BaseIntegrationTest {
                 .expectBody()
                 .jsonPath("$.review.id")
                 .isEqualTo(review.getId().toString())
-                .jsonPath("$.results.length()")
+                .jsonPath("$.checks.length()")
                 .isEqualTo(0);
     }
 
@@ -525,9 +525,9 @@ class PracticeProfileReviewIntegrationTest extends BaseIntegrationTest {
     void shouldKeepAnotherDevelopersResultsOutOfTheRequestersReceipt() {
         var other = new Scenario(
                 scenario.workspace(), data.member(scenario.workspace().getId()), scenario.practice(), scenario.item());
-        var result = data.result(other, ResultOutcome.NOT_MET, Instant.now());
+        var check = data.check(other, CheckOutcome.NOT_MET, Instant.now());
         var review = reviews.findByIdAndWorkspaceId(
-                        result.getReviewId(), scenario.workspace().getId())
+                        check.getReviewId(), scenario.workspace().getId())
                 .orElseThrow();
         review.setRequestedById(scenario.account().getId());
         reviews.saveAndFlush(review);
@@ -536,21 +536,21 @@ class PracticeProfileReviewIntegrationTest extends BaseIntegrationTest {
                 .expectStatus()
                 .isOk()
                 .expectBody()
-                .jsonPath("$.results.length()")
+                .jsonPath("$.checks.length()")
                 .isEqualTo(0)
                 .jsonPath("$.feedback.length()")
                 .isEqualTo(0)
-                .jsonPath("$.trace.results.length()")
+                .jsonPath("$.trace.checks.length()")
                 .isEqualTo(0)
                 .jsonPath("$.practiceOutcomes.notMet")
                 .isEqualTo(0);
     }
 
     @Test
-    void shouldPreserveOwnResultAccessWhenSomeoneElseRequestedTheReview() {
-        var result = data.result(scenario, ResultOutcome.MET, Instant.now());
+    void shouldPreserveOwnCheckAccessWhenSomeoneElseRequestedTheReview() {
+        var check = data.check(scenario, CheckOutcome.MET, Instant.now());
         var review = reviews.findByIdAndWorkspaceId(
-                        result.getReviewId(), scenario.workspace().getId())
+                        check.getReviewId(), scenario.workspace().getId())
                 .orElseThrow();
         review.setRequestedById(data.member(scenario.workspace().getId()).getId());
         reviews.saveAndFlush(review);
@@ -559,36 +559,36 @@ class PracticeProfileReviewIntegrationTest extends BaseIntegrationTest {
                 .expectStatus()
                 .isOk()
                 .expectBody()
-                .jsonPath("$.results.length()")
+                .jsonPath("$.checks.length()")
                 .isEqualTo(1)
-                .jsonPath("$.results[0].id")
-                .isEqualTo(result.getId().toString());
+                .jsonPath("$.checks[0].id")
+                .isEqualTo(check.getId().toString());
     }
 
     @Test
     void shouldKeepEvidenceHiddenWhenTheRequesterReadsItsReceipt() {
-        var result = data.result(scenario, ResultOutcome.NOT_MET, Instant.now());
+        var check = data.check(scenario, CheckOutcome.NOT_MET, Instant.now());
         Mockito.when(evidenceAuthorization.permitsAll(
                         ArgumentMatchers.anyLong(), ArgumentMatchers.anyCollection(), ArgumentMatchers.any()))
                 .thenReturn(Set.of());
 
-        get("/practice-profile/reviews/" + result.getReviewId())
+        get("/practice-profile/reviews/" + check.getReviewId())
                 .expectStatus()
                 .isOk()
                 .expectBody()
-                .jsonPath("$.results[0].summary")
+                .jsonPath("$.checks[0].summary")
                 .doesNotExist()
-                .jsonPath("$.results[0].problems.length()")
+                .jsonPath("$.checks[0].problems.length()")
                 .isEqualTo(0)
-                .jsonPath("$.trace.results.length()")
+                .jsonPath("$.trace.checks.length()")
                 .isEqualTo(0);
     }
 
     /** The list shows the review, so the review opens, with each outcome and without any words. */
     @Test
     void shouldOpenAListedReviewThatTheReaderDidNotRequestWhenItsEvidenceIsHidden() {
-        var result = data.result(scenario, ResultOutcome.NOT_MET, Instant.now());
-        var review = reviews.findById(result.getReviewId()).orElseThrow();
+        var check = data.check(scenario, CheckOutcome.NOT_MET, Instant.now());
+        var review = reviews.findById(check.getReviewId()).orElseThrow();
         review.setOrigin(ReviewOrigin.EVENT);
         review.setRequestedById(null);
         reviews.saveAndFlush(review);
@@ -605,8 +605,8 @@ class PracticeProfileReviewIntegrationTest extends BaseIntegrationTest {
                 .expectStatus()
                 .isOk()
                 .expectBody()
-                .jsonPath("$.results[0].id")
-                .isEqualTo(result.getId().toString());
+                .jsonPath("$.checks[0].id")
+                .isEqualTo(check.getId().toString());
 
         Mockito.when(evidenceAuthorization.permitsAll(
                         ArgumentMatchers.anyLong(), ArgumentMatchers.anyCollection(), ArgumentMatchers.any()))
@@ -616,7 +616,7 @@ class PracticeProfileReviewIntegrationTest extends BaseIntegrationTest {
                 .expectStatus()
                 .isOk()
                 .expectBody()
-                .jsonPath("$.results.length()")
+                .jsonPath("$.checks.length()")
                 .isEqualTo(0)
                 .jsonPath("$.events.length()")
                 .isEqualTo(0);
@@ -630,21 +630,21 @@ class PracticeProfileReviewIntegrationTest extends BaseIntegrationTest {
                 .expectStatus()
                 .isOk()
                 .expectBody()
-                .jsonPath("$.results[0].outcome")
+                .jsonPath("$.checks[0].outcome")
                 .isEqualTo("NOT_MET")
-                .jsonPath("$.results[0].summary")
+                .jsonPath("$.checks[0].summary")
                 .doesNotExist()
-                .jsonPath("$.results[0].problems.length()")
+                .jsonPath("$.checks[0].problems.length()")
                 .isEqualTo(0)
                 .jsonPath("$.trace.events.length()")
                 .isEqualTo(0)
-                .jsonPath("$.trace.results.length()")
+                .jsonPath("$.trace.checks.length()")
                 .isEqualTo(0);
     }
 
     @Test
     void foreignReviewIsNotFound() {
-        var r = data.result(data.scenario(), ResultOutcome.MET, Instant.now());
+        var r = data.check(data.scenario(), CheckOutcome.MET, Instant.now());
         get("/practice-profile/reviews/" + r.getReviewId())
                 .expectStatus()
                 .isNotFound()
@@ -653,7 +653,7 @@ class PracticeProfileReviewIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void kindFilterIsAppliedBeforePagination() {
-        data.result(scenario, ResultOutcome.MET, Instant.now());
+        data.check(scenario, CheckOutcome.MET, Instant.now());
         get("/practice-profile/reviews?itemKind=chat.thread&size=1")
                 .expectStatus()
                 .isOk()
@@ -667,10 +667,10 @@ class PracticeProfileReviewIntegrationTest extends BaseIntegrationTest {
     @Test
     void itemFilterKeepsOnlyTheReviewsOfThatWork() {
         var at = Instant.now();
-        var first = data.result(scenario, ResultOutcome.NOT_MET, at);
-        var second = data.result(scenario, ResultOutcome.MET, at.plusSeconds(1));
+        var first = data.check(scenario, CheckOutcome.NOT_MET, at);
+        var second = data.check(scenario, CheckOutcome.MET, at.plusSeconds(1));
         var other = historyItem(scenario.account(), "scm.issue", scenario.item());
-        data.result(other, ResultOutcome.MET, at.plusSeconds(2));
+        data.check(other, CheckOutcome.MET, at.plusSeconds(2));
 
         get("/practice-profile/reviews?itemId=" + scenario.item().getId() + "&size=1")
                 .expectStatus()
@@ -695,13 +695,13 @@ class PracticeProfileReviewIntegrationTest extends BaseIntegrationTest {
     @Test
     void statusFilterIsAppliedBeforePagination() {
         var at = Instant.now();
-        var complete = data.result(scenario, ResultOutcome.MET, at);
-        var partial = data.result(
+        var complete = data.check(scenario, CheckOutcome.MET, at);
+        var partial = data.check(
                 scenario,
-                ResultOutcome.NOT_MET,
+                CheckOutcome.NOT_MET,
                 at.plusSeconds(1),
                 ReviewStatus.PARTIAL,
-                ReviewStopReason.RESULT_WITHHELD);
+                ReviewStopReason.CHECK_WITHHELD);
 
         get("/practice-profile/reviews?status=PARTIAL&size=1")
                 .expectStatus()
@@ -748,9 +748,9 @@ class PracticeProfileReviewIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldGiveEachReviewItsPlaceOnTheWorkWhenAFilterHidesTheOthers() {
         var at = Instant.now();
-        var complete = data.result(scenario, ResultOutcome.MET, at.minus(Duration.ofDays(40)));
-        var partial = data.result(
-                scenario, ResultOutcome.NOT_MET, at, ReviewStatus.PARTIAL, ReviewStopReason.RESULT_WITHHELD);
+        var complete = data.check(scenario, CheckOutcome.MET, at.minus(Duration.ofDays(40)));
+        var partial = data.check(
+                scenario, CheckOutcome.NOT_MET, at, ReviewStatus.PARTIAL, ReviewStopReason.CHECK_WITHHELD);
 
         get("/practice-profile/reviews?status=COMPLETE")
                 .expectStatus()
@@ -778,7 +778,7 @@ class PracticeProfileReviewIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldKeepOwnReviewMetadataWhenItsTextIsHidden() {
-        data.result(scenario, ResultOutcome.NOT_MET, Instant.now());
+        data.check(scenario, CheckOutcome.NOT_MET, Instant.now());
         Mockito.when(evidenceAuthorization.permitsAll(
                         ArgumentMatchers.anyLong(), ArgumentMatchers.anyCollection(), ArgumentMatchers.any()))
                 .thenReturn(Set.of());
@@ -788,9 +788,9 @@ class PracticeProfileReviewIntegrationTest extends BaseIntegrationTest {
                 .expectBody()
                 .jsonPath("$.totalElements")
                 .isEqualTo(1)
-                .jsonPath("$.content[0].results[0].summary")
+                .jsonPath("$.content[0].checks[0].summary")
                 .doesNotExist()
-                .jsonPath("$.content[0].results[0].problems.length()")
+                .jsonPath("$.content[0].checks[0].problems.length()")
                 .isEqualTo(0);
     }
 }

@@ -145,11 +145,11 @@ function conclude(
 		return { faults };
 	}
 	const validated = answer.safeParse({
-		kind: "result",
+		kind: "check",
 		judgment: {
 			outcome,
 			summary,
-			[outcome === "NOT_MET" ? "problems" : "evidence"]: claims,
+			[outcome === "NOT_MET" ? "findings" : "evidence"]: claims,
 			...(open ? { question, settledBy } : {}),
 		},
 	});

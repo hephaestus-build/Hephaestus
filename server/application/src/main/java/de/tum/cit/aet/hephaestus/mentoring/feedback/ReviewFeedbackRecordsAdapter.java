@@ -67,7 +67,7 @@ public class ReviewFeedbackRecordsAdapter implements ReviewEnded, BoardFeedbackP
         long workspace = end.workspaceId();
         UUID review = end.reviewId();
         if (end.forBoard()) {
-            // The work session of the board ends the record, also when the review did not complete. The results of a
+            // The shared session of the board ends the record, also when the review did not complete. The results of a
             // board name no person, so its plan has no entry of them.
             var board = producers.boardPinned(workspace, review)
                     ? snapshots.audienceFacts(workspace, review).orElse(null)
@@ -136,7 +136,7 @@ public class ReviewFeedbackRecordsAdapter implements ReviewEnded, BoardFeedbackP
 
     /** Why a person with a practice that was not met has no text from a producer that writes while the review runs. */
     private static SilenceReason unwritten(End end) {
-        if (end.resultsOnly()) return SilenceReason.OBSERVATIONS_ONLY;
+        if (end.resultsOnly()) return SilenceReason.CHECKS_ONLY;
         if (end.stopReason() == ReviewStopReason.COMPOSITION_UNCONFIRMED) return SilenceReason.NOT_WRITTEN;
         if (end.status() == ReviewStatus.COMPLETE) return SilenceReason.NO_FEEDBACK;
         return silence(end);
@@ -182,7 +182,7 @@ public class ReviewFeedbackRecordsAdapter implements ReviewEnded, BoardFeedbackP
                     WORKFLOW_FAILED,
                     EVIDENCE_NOT_READ,
                     CALL_UNKNOWN,
-                    RESULT_WITHHELD,
+                    CHECK_WITHHELD,
                     BUDGET,
                     DEADLINE,
                     MODEL_UNAVAILABLE,

@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.profile;
 
-import de.tum.cit.aet.hephaestus.reviews.model.Result;
+import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.review.BoardAudience;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings;
 import java.time.Instant;
@@ -11,10 +11,10 @@ import java.util.UUID;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 
-public interface ProfileOverviewRepository extends Repository<Result, UUID> {
+public interface ProfileOverviewRepository extends Repository<ReviewCheck, UUID> {
     @Query(value = """
-        SELECT r.practice_id AS "practiceId",min(r.recorded_at) AS "recordedAt" FROM result r
-        WHERE r.workspace_id=:ws AND r.about_account_id=:account AND\s""" + BoardAudience.RESULT + """
+        SELECT r.practice_id AS "practiceId",min(r.recorded_at) AS "recordedAt" FROM review_check r
+        WHERE r.workspace_id=:ws AND r.about_account_id=:account AND\s""" + BoardAudience.CHECK + """
         GROUP BY r.practice_id
         """, nativeQuery = true)
     List<FirstOpportunity> firstOpportunities(long ws, long account);
@@ -30,13 +30,13 @@ public interface ProfileOverviewRepository extends Repository<Result, UUID> {
           AND m.item_id=q.item_id AND EXISTS(SELECT 1 FROM public.review_people(m.workspace_id,m.review_id) a WHERE a.account_id=:account)
         """;
 
-    String WITHOUT_RESULT = """
+    String WITHOUT_CHECK = """
         WHERE q.workspace_id=:ws AND q.kind='ITEM' AND\s""" + BoardAudience.REVIEW_Q + """
-          AND NOT EXISTS(SELECT 1 FROM result r WHERE r.workspace_id=q.workspace_id AND r.review_id=q.id
+          AND NOT EXISTS(SELECT 1 FROM review_check r WHERE r.workspace_id=q.workspace_id AND r.review_id=q.id
             AND r.about_account_id=:account)
         """;
 
-    @Query(value = ATTEMPT + WITHOUT_RESULT + """
+    @Query(value = ATTEMPT + WITHOUT_CHECK + """
           AND q.completed_at IS NULL AND NOT q.cancel_requested
           AND EXISTS (""" + SUBJECT + """
             AND m.state='LISTED')
@@ -51,16 +51,16 @@ public interface ProfileOverviewRepository extends Repository<Result, UUID> {
     @Query(value = ATTEMPT + "CROSS JOIN LATERAL (" + SUBJECT + """
           AND m.state='WITHHELD' AND m.reason NOT IN (:deliberate) LIMIT 1
         ) stopped
-        """ + WITHOUT_RESULT + """
+        """ + WITHOUT_CHECK + """
           AND q.completed_at IS NOT NULL AND q.ordered_at>:since
         ORDER BY q.ordered_at DESC,q.id DESC LIMIT 1
         """, nativeQuery = true)
-    Optional<ReviewAttempt> finishedWithoutObservations(long ws, long account, Instant since, Set<String> deliberate);
+    Optional<ReviewAttempt> finishedWithoutChecks(long ws, long account, Instant since, Set<String> deliberate);
 
     /** A review in flight takes precedence, even if it started before the history window. */
-    default Optional<ReviewAttempt> withoutObservations(long ws, long account, Instant since) {
+    default Optional<ReviewAttempt> withoutChecks(long ws, long account, Instant since) {
         return activeReview(ws, account)
-                .or(() -> finishedWithoutObservations(ws, account, since, ReviewWithholdings.DELIBERATE));
+                .or(() -> finishedWithoutChecks(ws, account, since, ReviewWithholdings.DELIBERATE));
     }
 
     interface ReviewAttempt {

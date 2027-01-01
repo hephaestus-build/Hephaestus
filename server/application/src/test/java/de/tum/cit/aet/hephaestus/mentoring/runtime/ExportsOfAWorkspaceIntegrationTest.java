@@ -143,7 +143,7 @@ class ExportsOfAWorkspaceIntegrationTest extends AbstractWorkspaceIntegrationTes
                     .post(
                             eq("event"),
                             eq(affected.getId()),
-                            eq("session:" + Sessions.mentor(affected.getId(), download.account())),
+                            eq("session:" + Sessions.personal(affected.getId(), download.account())),
                             eq("system"),
                             anyString(),
                             argThat((JsonNode input) ->
@@ -168,7 +168,7 @@ class ExportsOfAWorkspaceIntegrationTest extends AbstractWorkspaceIntegrationTes
         long account = member(workspace, name);
         owner.update(
                 "INSERT INTO session(address,workspace_id,account_id) VALUES (?,?,?)",
-                Sessions.mentor(workspace.getId(), account),
+                Sessions.personal(workspace.getId(), account),
                 workspace.getId(),
                 account);
         return ready(account);

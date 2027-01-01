@@ -10,7 +10,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 /**
- * Refuses a purge while nobody knows whether a comment of a work session is on the work. The purge deletes the send,
+ * Refuses a purge while nobody knows whether a comment of a shared session is on the work. The purge deletes the send,
  * which is the only record of that comment, and with it the question to a person ({@link ItemSends#settle}). The answer
  * of a person ends the wait.
  *

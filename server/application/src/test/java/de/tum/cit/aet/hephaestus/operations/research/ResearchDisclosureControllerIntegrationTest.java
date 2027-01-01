@@ -20,7 +20,7 @@ import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.PersonalSpaceFixtures;
 import java.nio.charset.StandardCharsets;
@@ -122,13 +122,13 @@ class ResearchDisclosureControllerIntegrationTest extends RealAuthIntegrationTes
         grant(course.account(), true);
         Instant recorded = Instant.now().minus(2, ChronoUnit.DAYS);
         day = recorded.atOffset(ZoneOffset.UTC).toLocalDate();
-        data.result(course, ResultOutcome.NOT_MET, recorded);
+        data.check(course, CheckOutcome.NOT_MET, recorded);
         // The course account and FLOOR - 1 more consenting members: the smallest dataset a release may hold.
         for (int i = 1; i < FLOOR; i++) {
             Account member = data.member(workspaceId());
             members.add(member);
             grant(member, true);
-            data.result(forPractice(member), ResultOutcome.NOT_MET, recorded);
+            data.check(forPractice(member), CheckOutcome.NOT_MET, recorded);
         }
 
         var released = service.release(workspaceId(), day, day, useUntil(), adminId());
@@ -145,9 +145,9 @@ class ResearchDisclosureControllerIntegrationTest extends RealAuthIntegrationTes
     private void prepareAdjacentDay() {
         day = day.minusDays(1);
         Instant recorded = day.atStartOfDay(ZoneOffset.UTC).toInstant().plusSeconds(60);
-        data.result(forPractice(course.account()), ResultOutcome.NOT_MET, recorded);
+        data.check(forPractice(course.account()), CheckOutcome.NOT_MET, recorded);
         for (var member : members) {
-            data.result(forPractice(member), ResultOutcome.NOT_MET, recorded);
+            data.check(forPractice(member), CheckOutcome.NOT_MET, recorded);
         }
     }
 
@@ -171,9 +171,9 @@ class ResearchDisclosureControllerIntegrationTest extends RealAuthIntegrationTes
     void shouldRefuseAReleaseBelowTheMinimumOfTwentyParticipants() {
         Scenario small = data.scenario();
         grant(small.account(), true);
-        data.result(
+        data.check(
                 small,
-                ResultOutcome.NOT_MET,
+                CheckOutcome.NOT_MET,
                 day.atStartOfDay(ZoneOffset.UTC).toInstant().plusSeconds(60));
         long workspace = Objects.requireNonNull(small.workspace().getId());
 
@@ -209,9 +209,9 @@ class ResearchDisclosureControllerIntegrationTest extends RealAuthIntegrationTes
         Instant other =
                 day.minusDays(3).atStartOfDay(ZoneOffset.UTC).toInstant().plusSeconds(60);
         LocalDate otherDay = day.minusDays(3);
-        data.result(forPractice(course.account()), ResultOutcome.NOT_MET, other);
+        data.check(forPractice(course.account()), CheckOutcome.NOT_MET, other);
         for (Account member : members.subList(0, FLOOR - 2)) {
-            data.result(forPractice(member), ResultOutcome.NOT_MET, other);
+            data.check(forPractice(member), CheckOutcome.NOT_MET, other);
         }
         long before = releasedIn(workspaceId());
 
@@ -229,9 +229,9 @@ class ResearchDisclosureControllerIntegrationTest extends RealAuthIntegrationTes
         prepareAdjacentDay();
         Account oneMore = data.member(workspaceId());
         grant(oneMore, true);
-        data.result(
+        data.check(
                 forPractice(oneMore),
-                ResultOutcome.NOT_MET,
+                CheckOutcome.NOT_MET,
                 day.atStartOfDay(ZoneOffset.UTC).toInstant().plusSeconds(60));
 
         var released = service.release(workspaceId(), day, day, useUntil(), adminId());
@@ -395,15 +395,15 @@ class ResearchDisclosureControllerIntegrationTest extends RealAuthIntegrationTes
         prepareAdjacentDay();
         Account nonParticipant = data.member(workspaceId());
         grant(nonParticipant, false);
-        var unconsented = data.result(
+        var unconsented = data.check(
                 new Scenario(course.workspace(), nonParticipant, course.practice(), course.item()),
-                ResultOutcome.NOT_MET,
+                CheckOutcome.NOT_MET,
                 day.atStartOfDay(ZoneOffset.UTC).toInstant().plusSeconds(60));
         Scenario other = data.scenario();
         grant(other.account(), true);
-        var foreign = data.result(
+        var foreign = data.check(
                 other,
-                ResultOutcome.NOT_MET,
+                CheckOutcome.NOT_MET,
                 day.atStartOfDay(ZoneOffset.UTC).toInstant().plusSeconds(60));
 
         var response = send(Entry.RELEASE, request(Entry.RELEASE, token(admin, Instant.now())))
@@ -427,12 +427,12 @@ class ResearchDisclosureControllerIntegrationTest extends RealAuthIntegrationTes
         assertThat(dataset.schema()).isEqualTo(ResearchDataset.SCHEMA);
         assertThat(dataset.research())
                 .isEqualTo(new ResearchDataset.Research("AET", ResearchConsentTestSupport.wordingVersion()));
-        assertThat(dataset.results()).hasSize(FLOOR);
+        assertThat(dataset.checks()).hasSize(FLOOR);
         assertThat(dataset.problems()).hasSize(FLOOR);
         assertThat(dataset.participants()).hasSize(FLOOR);
         assertThat(new String(bytes, StandardCharsets.UTF_8))
                 .doesNotContain(
-                        "The captured change supports this result.",
+                        "The captured change supports this check.",
                         "Adjust the changed branch.",
                         unconsented.getId().toString(),
                         foreign.getId().toString(),

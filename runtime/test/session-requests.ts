@@ -1,4 +1,4 @@
-// A comment asked for a review, and none started. The work session decides by a fixed rule. It asks no model, also not
+// A comment asked for a review, and none started. The shared session decides by a fixed rule. It asks no model, also not
 // when none is bound, and a lost answer or a stop of the process never leads to a second decision.
 
 import assert from "node:assert/strict";
@@ -6,7 +6,7 @@ import { setTimeout as delay } from "node:timers/promises";
 
 import { accepted, World } from "./session-world.ts";
 
-const work = "work:pr1" as const;
+const work = "shared:pr1" as const;
 async function open() {
 	const world = new World({
 		workspace: "17",

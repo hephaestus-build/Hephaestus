@@ -40,11 +40,11 @@ public class PracticesWorkspacePurgeAdapter implements WorkspacePurgeContributor
         calls.settle(ws, rows.lockWorkspaceReviews(ws));
         calibration.ifPresent(c -> c.workspace(ws, true));
         rows.eraseWorkspaceCases(ws);
-        rows.lockWorkspaceResults(ws);
+        rows.lockWorkspaceChecks(ws);
         erasure.requireWorkspaceAcknowledged(ws);
         erasure.deleteWorkspaceFeedback(ws);
         rows.deleteWorkspaceMembers(ws);
-        rows.deleteWorkspaceResults(ws);
+        rows.deleteWorkspaceChecks(ws);
         rows.deleteWorkspaceProblems(ws);
         rows.deleteWorkspaceReviews(ws);
         rows.deleteWorkspaceBatches(ws);

@@ -36,7 +36,7 @@ import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
-import de.tum.cit.aet.hephaestus.reviews.adapter.ConnectionResultErasure;
+import de.tum.cit.aet.hephaestus.reviews.adapter.ConnectionCheckErasure;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackResolution;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackUsefulness;
@@ -75,7 +75,7 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
     private ConversationContextLocks contextLocks;
 
     @Autowired
-    private ConnectionResultErasure resultErasure;
+    private ConnectionCheckErasure checkErasure;
 
     @Autowired
     private FeedbackCopyCleanupCustody custody;
@@ -355,15 +355,15 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
         sender = newSender();
         UUID withheld = restoredNote();
         prepareTwoNotes();
-        // A mark on the second note's result withholds it before the first write.
-        UUID marked = negativeResult().getId();
+        // A mark on the second note's check withholds it before the first write.
+        UUID marked = negativeCheck().getId();
         trace(
                 current(),
                 Map.of(
                         "SUMMARY:0",
-                        supportingResult.getId(),
+                        supportingCheck.getId(),
                         "LINE_NOTE:1",
-                        supportingResult.getId(),
+                        supportingCheck.getId(),
                         "LINE_NOTE:2",
                         marked));
         markIncorrect(marked);
@@ -376,14 +376,14 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
                 .extracting(FeedbackCopy::getState)
                 .containsExactly(FeedbackCopyState.POSTED, FeedbackCopyState.POSTED, FeedbackCopyState.WITHHELD);
         new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
-            // A mark on the first note's result retracts it; the copy keeps its receipt.
+            // A mark on the first note's check retracts it; the copy keeps its receipt.
             assertThat(copies.confirmCorrection(
                             workspaceId, feedbackId, first.get(1).getId(), FeedbackCopyState.RETRACTED.name()))
                     .isOne();
             // The second note's mark is removed: its copy is restored and queued at a new generation.
             jdbc.update(
-                    "UPDATE result_mark SET removed_at = now(), removed_by_id = ?,"
-                            + " removal_reason = 'The basis is confirmed.' WHERE workspace_id = ? AND result_id = ?",
+                    "UPDATE check_mark SET removed_at = now(), removed_by_id = ?,"
+                            + " removal_reason = 'The basis is confirmed.' WHERE workspace_id = ? AND check_id = ?",
                     developerId,
                     workspaceId,
                     marked);
@@ -489,7 +489,7 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
 
         new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
             contextLocks.exclude(List.of(workspaceId));
-            resultErasure.erase(ended);
+            checkErasure.erase(ended);
         });
 
         assertThat(feedback.findById(feedbackId)).isEmpty();
@@ -719,10 +719,10 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
         assertThat(reconciling.payload().path("reconciles").asString()).isEqualTo(uncertain.toString());
         jdbc.update("DELETE FROM feedback_copy WHERE workspace_id = ? AND id = ?", workspaceId, copyId);
 
-        var result = transactions.finish(workspaceId, feedbackId, reconciling);
+        var check = transactions.finish(workspaceId, feedbackId, reconciling);
 
-        assertThat(result).isEqualTo(new ActionResult.Done(null));
-        ActionTestSupport.record(context, reconciling, result);
+        assertThat(check).isEqualTo(new ActionResult.Done(null));
+        ActionTestSupport.record(context, reconciling, check);
     }
 
     private UUID leaveSummaryUncertain() {
@@ -1477,7 +1477,7 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
     }
 
     private enum EndOfASend {
-        RESULT,
+        CHECK,
         LOST_LEASE,
         RESTORE_CHECK,
         RESTORE_SUPPRESSED,
@@ -1487,8 +1487,8 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
     /** Each end of a send holds its feedback before its action, and a purge deletes actions last. */
     @ParameterizedTest(name = "{displayName} [{index}] {0}, purge first: {1}")
     @CsvSource({
-        "RESULT,true",
-        "RESULT,false",
+        "CHECK,true",
+        "CHECK,false",
         "LOST_LEASE,true",
         "LOST_LEASE,false",
         "RESTORE_CHECK,true",
@@ -1502,11 +1502,11 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
         prepare(true);
         var send = claimSend(feedbackId);
         UUID token = UUID.randomUUID();
-        if (how != EndOfASend.RESULT) {
+        if (how != EndOfASend.CHECK) {
             jdbc.update("UPDATE agent_action SET attempts = max_attempts WHERE id = ?", send.id());
             expireClaim();
         }
-        if (how != EndOfASend.RESULT && how != EndOfASend.LOST_LEASE) holdForRestoreCheck(send, token);
+        if (how != EndOfASend.CHECK && how != EndOfASend.LOST_LEASE) holdForRestoreCheck(send, token);
         Instant heldSince = Instant.now().truncatedTo(ChronoUnit.MICROS);
         if (how == EndOfASend.RESTORE_STOPPED)
             jdbc.update("INSERT INTO restore_barrier (id, held_since) VALUES (1, ?)", Timestamp.from(heldSince));
@@ -1518,7 +1518,7 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
         Tx<Boolean> end = Tx.stopping(
                 () -> {
                     switch (how) {
-                        case RESULT ->
+                        case CHECK ->
                             ActionTestSupport.record(
                                     context, send, new ActionResult.Cancelled(ActionStopReason.WITHDRAWN));
                         case LOST_LEASE -> ActionTestSupport.endStale(context, send.id());

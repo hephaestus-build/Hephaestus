@@ -6,14 +6,14 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.withSettings;
 
-import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
+import de.tum.cit.aet.hephaestus.reviews.model.CheckFacts;
 import de.tum.cit.aet.hephaestus.reviews.profile.ProfileFeedbackFacts.Closure;
 import de.tum.cit.aet.hephaestus.reviews.profile.ProfileFeedbackFacts.Facts;
 import de.tum.cit.aet.hephaestus.reviews.profile.ProfileFeedbackFacts.RecentFeedback;
 import de.tum.cit.aet.hephaestus.reviews.profile.dto.ProfileChangeDTO;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultView;
-import de.tum.cit.aet.hephaestus.reviews.result.trend.WorkResolution;
-import de.tum.cit.aet.hephaestus.reviews.result.trend.WorkResolution.Work;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckView;
+import de.tum.cit.aet.hephaestus.reviews.check.trend.WorkResolution;
+import de.tum.cit.aet.hephaestus.reviews.check.trend.WorkResolution.Work;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewTestData;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProfileChangeResolvedBy;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProfileChangeType;
@@ -36,7 +36,7 @@ class ProfileChangeQueryFeedbackTest extends BaseUnitTest {
     private static final Instant NOW = Instant.parse("2026-12-18T12:00:00Z");
     private static final OverviewWindow WINDOW = new OverviewWindow(NOW.minus(Duration.ofDays(7)), NOW);
 
-    private final List<ResultView> evidence = List.of(view());
+    private final List<CheckView> evidence = List.of(view());
 
     @Test
     void shouldReportAFallBackOnlyWhileNoPracticeChangeClosedTheFeedback() {
@@ -92,7 +92,7 @@ class ProfileChangeQueryFeedbackTest extends BaseUnitTest {
             Map<UUID, WorkResolution> atTheStart,
             Set<UUID> addressed,
             Map<UUID, Closure> closures) {
-        var evidenceByFeedback = new LinkedHashMap<UUID, List<ResultView>>();
+        var evidenceByFeedback = new LinkedHashMap<UUID, List<CheckView>>();
         recent.forEach(id -> evidenceByFeedback.put(id, evidence));
         return new Facts(
                 recent.stream()
@@ -110,19 +110,19 @@ class ProfileChangeQueryFeedbackTest extends BaseUnitTest {
         return new Work(new ItemKind("scm.issue"), 11L, UUID.randomUUID(), UUID.randomUUID(), at);
     }
 
-    private static ResultView view() {
+    private static CheckView view() {
         var practice = ReviewTestData.practice(1, 1, "tests");
         var item = mock(ItemRefDTO.class, withSettings().strictness(Strictness.LENIENT));
         when(item.kind()).thenReturn("scm.issue");
-        var result = mock(ResultFacts.class, withSettings().strictness(Strictness.LENIENT));
-        when(result.itemId()).thenReturn(11L);
-        when(result.reviewId()).thenReturn(UUID.randomUUID());
-        when(result.id()).thenReturn(UUID.randomUUID());
-        when(result.recordedAt()).thenReturn(WINDOW.since().plusSeconds(10));
-        var view = mock(ResultView.class, withSettings().strictness(Strictness.LENIENT));
+        var check = mock(CheckFacts.class, withSettings().strictness(Strictness.LENIENT));
+        when(check.itemId()).thenReturn(11L);
+        when(check.reviewId()).thenReturn(UUID.randomUUID());
+        when(check.id()).thenReturn(UUID.randomUUID());
+        when(check.recordedAt()).thenReturn(WINDOW.since().plusSeconds(10));
+        var view = mock(CheckView.class, withSettings().strictness(Strictness.LENIENT));
         when(view.practice()).thenReturn(practice);
         when(view.item()).thenReturn(item);
-        when(view.result()).thenReturn(result);
+        when(view.check()).thenReturn(check);
         return view;
     }
 }

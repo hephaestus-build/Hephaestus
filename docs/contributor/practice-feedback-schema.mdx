@@ -106,27 +106,28 @@ Its key is unique for the item, the practice and the subject.
 The workflow gives the key. If it gives none, the key is a hash of the source and the normalized quote of the first citation.
 A start also tells the workflow the problems that the item has. Its answer can then name one of them.
 
-`sighting` says what one result says about one problem: seen, or not seen.
-A seen sighting holds the statement, the explanation, the basis, the next step and the severity in the words of that review.
-Admission adds a sighting for each problem that the answer names.
+`finding` has its own ID. It can refer to a problem.
+`problem_absence` links a result to a known problem that the review proved absent.
+A finding holds the statement, the explanation, the basis, the next step and the severity in the words of that review.
+Admission adds a finding for each problem that the answer names.
 If the same workflow saw a problem before and the answer does not name it, the outcome decides:
 
 | Outcome of the new result | The problem that it does not name |
 | --- | --- |
 | Met, or Does not apply | Not seen |
 | Not met, at another revision, and each quote of the problem is gone from the capture | Not seen |
-| Not met in any other case | No sighting, so the problem stays open |
-| Could not determine | No sighting, so the problem stays open |
+| Not met in any other case | No row, so the problem stays open |
+| Could not determine | No row, so the problem stays open |
 
-The state of a problem comes from its sightings, and no column holds it.
-Sightings of a result with a current Incorrect mark do not count.
-The newest sighting of each workflow counts:
+The state of a problem comes from its findings and recorded absences, and no column holds it.
+Findings and absences of a result with a current Incorrect mark do not count.
+The newest decision of each workflow counts:
 
 - **Open**: one of them saw the problem.
-- **Repaired**: none of them saw it. The last look was at another revision than the last sighting that saw it.
+- **Repaired**: none of them saw it. The last look was at another revision than the last finding that saw it.
 - **Withdrawn**: none of them saw it, and the last look was at the same revision.
 
-A problem goes with the last result that has a sighting of it.
+A problem goes with the last result that names it or proves it absent.
 
 `feedback_thread_resolution` holds the Mentor's decision for one workspace, item and thread.
 It names the copy whose note starts the thread in the newest revision that owns it.

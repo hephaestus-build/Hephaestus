@@ -57,8 +57,8 @@ import org.springframework.data.repository.Repository;
  * </ul>
  *
  * <p>Writes ({@code save*}, {@code delete*}, {@code @Modifying}, and queries that start with {@code INSERT},
- * {@code UPDATE} or {@code DELETE}) are not reads. A query is guarded when it applies a result fragment where its
- * {@code result} table has the alias {@code r}, or a feedback fragment where its {@code feedback} table has the alias
+ * {@code UPDATE} or {@code DELETE}) are not reads. A query is guarded when it applies a check fragment where its
+ * {@code review_check} table has the alias {@code r}, or a feedback fragment where its {@code feedback} table has the alias
  * {@code f}, the aliases that the fragments name; a query with {@code UNION}, {@code INTERSECT} or {@code EXCEPT} is
  * guarded only when each piece that names those tables is. A new unguarded read fails here until its author either adds
  * a fragment or lists it, and a listed read that is now guarded or gone fails too, so the list only shrinks. The
@@ -84,9 +84,9 @@ class BoardAudienceReadersArchTest extends HephaestusArchitectureTest {
     private static final Set<String> ALL_ROWS_REASONS =
             Set.of("NEVER_SERVED", "NEVER_BOARD", "AGGREGATE_NO_TEXT", "OWN_EXPORT_E2");
     private static final Set<String> ENTITIES =
-            Set.of("Result", "Problem", "Sighting", "Evidence", "ReviewItem", "Feedback", "TextSource", "FeedbackCopy");
+            Set.of("ReviewCheck", "Problem", "Finding", "Evidence", "ReviewItem", "Feedback", "TextSource", "FeedbackCopy");
     private static final Set<String> TABLES = Set.of(
-            "result", "problem", "sighting", "evidence", "review_item", "feedback", "text_source", "feedback_copy");
+            "review_check", "problem", "finding", "problem_absence", "evidence", "review_item", "feedback", "text_source", "feedback_copy");
     private static final Pattern FROM = Pattern.compile("(?i)\\bfrom\\b");
     private static final Pattern JOINED = Pattern.compile("(?i)\\bjoin\\s+(?:lateral\\s+)?(?:public\\.)?(\\w+)");
     // A keyword that ends a FROM list when it stands outside parentheses.
@@ -96,7 +96,7 @@ class BoardAudienceReadersArchTest extends HephaestusArchitectureTest {
     // A query, or the FROM or JOIN part of one that the code assembles at run time around a variable.
     private static final Pattern QUERY =
             Pattern.compile("(?i)^\\(?\\s*(?:select|with|from|join|left\\s+join|inner\\s+join)\\b");
-    private static final Pattern RESULT_ALIAS = Pattern.compile("(?i)\\bresult\\s+(?:as\\s+)?r\\b");
+    private static final Pattern CHECK_ALIAS = Pattern.compile("(?i)\\breview_check\\s+(?:as\\s+)?r\\b");
     private static final Pattern FEEDBACK_ALIAS = Pattern.compile("(?i)\\bfeedback\\s+(?:as\\s+)?f\\b");
     private static final Set<String> WRITES = Set.of(
             "save",
@@ -118,7 +118,7 @@ class BoardAudienceReadersArchTest extends HephaestusArchitectureTest {
     // Normalized as the annotation SQL is: its string literals are blanked, so 'BOARD' reads as ''. That is why
     // BoardAudience.REVIEW_Q and its siblings are not here: blanked, they would accept a filter on any audience. The
     // others carry the alias board_review, which nothing else uses, and name the alias of the row they guard: r or f.
-    private static final List<String> RESULT_FRAGMENTS = normalized(BoardAudience.RESULT, BoardAudience.STAFF_RESULT);
+    private static final List<String> CHECK_FRAGMENTS = normalized(BoardAudience.CHECK, BoardAudience.STAFF_CHECK);
     private static final List<String> FEEDBACK_FRAGMENTS =
             List.of(OPEN_FEEDBACK, READABLE_FEEDBACK, PUBLIC_FEEDBACK_DESTINATIONS);
 
@@ -143,7 +143,7 @@ class BoardAudienceReadersArchTest extends HephaestusArchitectureTest {
     void shouldSeeEveryFormOfARead() {
         var fixtures = new ClassFileImporter()
                 .importClasses(
-                        BoardAudienceReaderFixtures.Results.class,
+                        BoardAudienceReaderFixtures.Checks.class,
                         BoardAudienceReaderFixtures.Pieces.class,
                         BoardAudienceReaderFixtures.Lookup.class,
                         BoardAudienceReaderFixtures.Joined.class,
@@ -402,11 +402,11 @@ class BoardAudienceReadersArchTest extends HephaestusArchitectureTest {
         return true;
     }
 
-    /** A piece applies a result fragment beside {@code result r}, or a feedback fragment beside {@code feedback f}. */
+    /** A piece applies a check fragment beside {@code review_check r}, or a feedback fragment beside {@code feedback f}. */
     private static boolean guardedPiece(String piece) {
-        for (String fragment : RESULT_FRAGMENTS)
+        for (String fragment : CHECK_FRAGMENTS)
             if (piece.contains(fragment)
-                    && RESULT_ALIAS.matcher(piece.replace(fragment, " ")).find()) return true;
+                    && CHECK_ALIAS.matcher(piece.replace(fragment, " ")).find()) return true;
         for (String fragment : FEEDBACK_FRAGMENTS)
             if (piece.contains(fragment)
                     && FEEDBACK_ALIAS.matcher(piece.replace(fragment, " ")).find()) return true;

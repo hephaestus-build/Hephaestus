@@ -194,7 +194,7 @@ public class PracticeDraftController {
         return ResponseEntity.noContent().build();
     }
 
-    @RecentSignInExempt(reason = "a draft practice has no observation, so deleting it loses no history")
+    @RecentSignInExempt(reason = "a draft practice has no check, so deleting it loses no history")
     @DeleteMapping("/{practiceSlug}")
     @Audited(ledger = AuditLedger.CONFIG_AUDIT, type = "PRACTICE_DEFINITION")
     @Operation(operationId = "deletePracticeDraft", summary = "Delete a draft practice and its trials")

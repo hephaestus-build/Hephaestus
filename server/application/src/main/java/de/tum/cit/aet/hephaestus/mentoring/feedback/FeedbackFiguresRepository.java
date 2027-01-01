@@ -10,13 +10,13 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 
 public interface FeedbackFiguresRepository extends Repository<Feedback, UUID> {
-    /** Each piece counts once per practice. The overall count also includes pieces without a staff result. */
+    /** Each piece counts once per practice. The overall count also includes pieces without a staff check. */
     @Query(value = """
         WITH pieces AS (
           SELECT f.id,f.review_id,f.state,r.practice_id
           FROM feedback f
           LEFT JOIN text_source b ON b.workspace_id=f.workspace_id AND b.feedback_id=f.id
-          LEFT JOIN result r ON r.workspace_id=b.workspace_id AND r.id=b.result_id AND\s""" + BoardAudience.STAFF_RESULT + """
+          LEFT JOIN review_check r ON r.workspace_id=b.workspace_id AND r.id=b.check_id AND\s""" + BoardAudience.STAFF_CHECK + """
           WHERE f.workspace_id=:ws AND f.created_at>=:from AND f.created_at<:to AND\s""" + BoardAudience.FEEDBACK_READABLE + """
         )
         SELECT practice_id, state, CAST(count(DISTINCT id) AS int) AS pieces, CAST(count(DISTINCT review_id) AS int) AS reviews
@@ -26,19 +26,19 @@ public interface FeedbackFiguresRepository extends Repository<Feedback, UUID> {
         """, nativeQuery = true)
     List<ReviewFeedbackCounts.StateCount> states(long ws, Instant from, Instant to);
 
-    /** A review can contribute both a result and feedback. The linked result can predate the window. */
+    /** A review can contribute both a check and feedback. The linked check can predate the window. */
     @Query(
             value = """
         SELECT practice_id, CAST(count(DISTINCT review_id) AS int) AS reviews
         FROM (
-          SELECT r.practice_id, r.review_id FROM result r
-          WHERE r.workspace_id=:ws AND r.recorded_at>=:from AND r.recorded_at<:to AND\s""" + BoardAudience.STAFF_RESULT + """
+          SELECT r.practice_id, r.review_id FROM review_check r
+          WHERE r.workspace_id=:ws AND r.recorded_at>=:from AND r.recorded_at<:to AND\s""" + BoardAudience.STAFF_CHECK + """
           UNION ALL
           SELECT r.practice_id, f.review_id FROM feedback f
           JOIN text_source b ON b.workspace_id=f.workspace_id AND b.feedback_id=f.id
-          JOIN result r ON r.workspace_id=b.workspace_id AND r.id=b.result_id
+          JOIN review_check r ON r.workspace_id=b.workspace_id AND r.id=b.check_id
           WHERE f.workspace_id=:ws AND f.created_at>=:from AND f.created_at<:to AND\s""" + BoardAudience.FEEDBACK_READABLE + " AND "
-                    + BoardAudience.STAFF_RESULT + """
+                    + BoardAudience.STAFF_CHECK + """
         ) parts GROUP BY practice_id
         """,
             nativeQuery = true)

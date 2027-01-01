@@ -776,7 +776,7 @@ class MentorSlackIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private void removed(long person, String message) {
         var body = mapper.createObjectNode().put("op", "removed").put("key", "removed/" + message);
         body.putObject("request")
-                .put("session", "mentor:" + workspace + "/" + person)
+                .put("session", "personal:" + workspace + "/" + person)
                 .put("conversation", "main")
                 .put("message", message)
                 .put("tool", true);
@@ -923,7 +923,7 @@ class MentorSlackIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     private String owner(long person) {
-        return "session:mentor:" + workspace + "/" + person;
+        return "session:personal:" + workspace + "/" + person;
     }
 
     private String nextTs() {

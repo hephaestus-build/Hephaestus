@@ -267,9 +267,9 @@ function finishReason() {
 }
 // A stopped answer arrives in two pieces. The second request must ask for the rest.
 function content(raw: string) {
-	const full = JSON.stringify({ kind: "result", judgment });
+	const full = JSON.stringify({ kind: "check", judgment });
 	if (fault === "throttled-correction" && modelCalls() === 1) {
-		return JSON.stringify({ kind: "result" });
+		return JSON.stringify({ kind: "check" });
 	}
 	if (fault !== "truncated" || modelCalls() > 2) {
 		return full;

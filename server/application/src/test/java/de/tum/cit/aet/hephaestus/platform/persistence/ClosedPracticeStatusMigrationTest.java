@@ -29,7 +29,7 @@ class ClosedPracticeStatusMigrationTest {
         PracticeMigrationFixture.upgradeBefore(database, "prod", CHANGELOG);
         NativePracticeFixture.seedResultParent(database);
         PracticeMigrationFixture.execute(database, """
-                INSERT INTO result(id,workspace_id,review_id,practice_id,practice_version_id,item_id,item_version,person_account_id,outcome,summary,coverage,recorded_at)
+                INSERT INTO review_check(id,workspace_id,review_id,practice_id,practice_version_id,item_id,item_version,person_account_id,outcome,summary,coverage,recorded_at)
                 SELECT '00000000-0000-0000-0000-000000978021',workspace_id,id,978004,978005,item_id,item_version,
                        978003,'MET','Review summary','{}',now() FROM review WHERE id='00000000-0000-0000-0000-000000978011'
                 """);
@@ -60,7 +60,7 @@ class ClosedPracticeStatusMigrationTest {
                 UPDATE review SET status='COMPLETE', completed_at=now() WHERE workspace_id=978001 AND id='%1$s';
                 UPDATE review_practice SET status='WITHHELD', reason='NOT_RUN'
                 WHERE workspace_id=978001 AND review_id='%1$s' AND practice_id=978004;
-                UPDATE review_item SET state='JUDGED', result_id='00000000-0000-0000-0000-000000978021'
+                UPDATE review_item SET state='JUDGED', check_id='00000000-0000-0000-0000-000000978021'
                 WHERE workspace_id=978001 AND review_id='%1$s' AND practice_id=978004 AND item_id=978006;
                 """.formatted(judged));
 

@@ -7,9 +7,9 @@ import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackLocation;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.contract.Practices;
-import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
-import de.tum.cit.aet.hephaestus.reviews.result.QuoteAccess;
-import de.tum.cit.aet.hephaestus.reviews.result.QuotesInText.Words;
+import de.tum.cit.aet.hephaestus.reviews.model.CheckFacts;
+import de.tum.cit.aet.hephaestus.reviews.check.QuoteAccess;
+import de.tum.cit.aet.hephaestus.reviews.check.QuotesInText.Words;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductReferenceQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewPersonDTO;
 import de.tum.cit.aet.hephaestus.work.api.ItemRefDTO;
@@ -164,9 +164,9 @@ public class FeedbackListReadQuery {
                 body == null ? null : body.substring(0, Math.min(body.length(), PREVIEW_LENGTH)),
                 body != null && body.length() > PREVIEW_LENGTH,
                 !allowed && !folded && (row.getBody() != null || copies.bodyPresent()),
-                selected.results().stream().anyMatch(ResultFacts::migratedHistory),
+                selected.checks().stream().anyMatch(CheckFacts::migratedHistory),
                 (int) selected.edges().stream()
-                        .map(FeedbackBasisRepository.ReadRow::resultId)
+                        .map(FeedbackBasisRepository.ReadRow::checkId)
                         .distinct()
                         .count(),
                 copies.counts(),

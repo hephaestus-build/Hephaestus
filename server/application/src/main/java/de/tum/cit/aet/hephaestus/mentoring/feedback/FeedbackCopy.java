@@ -191,7 +191,7 @@ public class FeedbackCopy {
                         || stopReason == FeedbackStopReason.WRITTEN_BY_ANOTHER_ACCOUNT);
         String wanted = removalAskedAt != null
                         || initial == FeedbackCopyState.RETRACTED
-                        || stopReason == FeedbackStopReason.RESULT_MARKED_INCORRECT
+                        || stopReason == FeedbackStopReason.CHECK_MARKED_INCORRECT
                         || stopReason == FeedbackStopReason.REACTED_DISAGREE
                 ? "GONE"
                 : "PRESENT";

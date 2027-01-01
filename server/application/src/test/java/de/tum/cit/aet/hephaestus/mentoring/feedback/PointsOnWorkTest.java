@@ -19,11 +19,11 @@ import de.tum.cit.aet.hephaestus.mentoring.together.Place;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.contract.AdmittedFindings;
 import de.tum.cit.aet.hephaestus.reviews.contract.AdmittedFindings.Said;
-import de.tum.cit.aet.hephaestus.reviews.model.Result;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultFreshness;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
+import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckFreshness;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckRepository;
 import de.tum.cit.aet.hephaestus.reviews.spi.PinnedPractice;
-import de.tum.cit.aet.hephaestus.reviews.spi.Results;
+import de.tum.cit.aet.hephaestus.reviews.spi.Checks;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -38,25 +38,25 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
-/** A comment about a person or a result that no longer allows it is never written. */
+/** A comment about a person or a check that no longer allows it is never written. */
 class PointsOnWorkTest extends BaseUnitTest {
     private static final long WS = 11;
     private static final long AUTHOR = 33;
 
     private final AdmittedFindings findings = mock(AdmittedFindings.class);
     private final ReviewSnapshotQuery reviews = mock(ReviewSnapshotQuery.class);
-    private final ResultRepository results = mock(ResultRepository.class);
-    private final Results stored = mock(Results.class);
+    private final CheckRepository checks = mock(CheckRepository.class);
+    private final Checks stored = mock(Checks.class);
     private final FeedbackGate gate = mock(FeedbackGate.class);
     private final Removals removals = mock(Removals.class);
     private final PointsOnWork points =
-            new PointsOnWork(findings, reviews, results, mock(ResultFreshness.class), stored, gate, removals);
+            new PointsOnWork(findings, reviews, checks, mock(CheckFreshness.class), stored, gate, removals);
 
     private final UUID review = UUID.randomUUID();
     private final ReviewSnapshot snapshot = mock(ReviewSnapshot.class);
     private final EntryKey entry = new EntryKey(UUID.randomUUID(), Long.toString(AUTHOR), Place.WORK);
-    private final Result result =
-            Result.builder().id(UUID.randomUUID()).practiceId(5L).build();
+    private final ReviewCheck check =
+            ReviewCheck.builder().id(UUID.randomUUID()).practiceId(5L).build();
 
     PointsOnWorkTest() {
         var practice = mock(PinnedPractice.class);
@@ -65,9 +65,9 @@ class PointsOnWorkTest extends BaseUnitTest {
         lenient().when(snapshot.practices()).thenReturn(List.of(practice));
         lenient().when(findings.newest(eq(WS), any())).thenReturn(Map.of(entry.problem(), said("AUTHOR")));
         lenient().when(reviews.find(WS, review)).thenReturn(Optional.of(snapshot));
-        lenient().when(results.findByWorkspaceIdAndIdIn(eq(WS), any())).thenReturn(List.of(result));
+        lenient().when(checks.findByWorkspaceIdAndIdIn(eq(WS), any())).thenReturn(List.of(check));
         lenient().when(gate.holdForWork(snapshot, AUTHOR)).thenReturn(true);
-        lenient().when(stored.hold(eq(WS), any())).thenReturn(Map.of(result.getId(), new Results.Held.Stands()));
+        lenient().when(stored.hold(eq(WS), any())).thenReturn(Map.of(check.getId(), new Checks.Held.Stands()));
         gateSays(null);
     }
 
@@ -80,7 +80,7 @@ class PointsOnWorkTest extends BaseUnitTest {
         var order = inOrder(removals, gate, stored);
         order.verify(removals).holdAccountsBeforeAdmission(new TreeSet<>(List.of(AUTHOR)));
         order.verify(gate).holdForWork(snapshot, AUTHOR);
-        order.verify(stored).hold(WS, List.of(result.getId()));
+        order.verify(stored).hold(WS, List.of(check.getId()));
     }
 
     /** The session learns no private cause: every reason about the person reads the same. */
@@ -99,13 +99,13 @@ class PointsOnWorkTest extends BaseUnitTest {
 
     @Test
     void shouldRefuseAResultThatWasMarkedIncorrectBeforeOrWhileItIsHeld() {
-        when(stored.hold(eq(WS), any())).thenReturn(Map.of(result.getId(), new Results.Held.MarkedIncorrect()));
+        when(stored.hold(eq(WS), any())).thenReturn(Map.of(check.getId(), new Checks.Held.MarkedIncorrect()));
         assertThat(points.hold(WS, List.of(entry)).refused())
-                .containsExactly(Map.entry(entry, "the result changed or is gone"));
+                .containsExactly(Map.entry(entry, "the check changed or is gone"));
 
         when(findings.newest(eq(WS), any())).thenReturn(Map.of());
         assertThat(points.hold(WS, List.of(entry)).refused())
-                .containsExactly(Map.entry(entry, "the result is gone or marked as incorrect"));
+                .containsExactly(Map.entry(entry, "the check is gone or marked as incorrect"));
     }
 
     @Test
@@ -136,7 +136,7 @@ class PointsOnWorkTest extends BaseUnitTest {
 
     private Said said(String role) {
         return new Said(
-                result.getId(),
+                check.getId(),
                 review,
                 Instant.EPOCH,
                 5,

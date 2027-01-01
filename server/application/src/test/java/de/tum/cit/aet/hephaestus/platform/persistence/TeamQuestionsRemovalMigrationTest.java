@@ -58,7 +58,7 @@ class TeamQuestionsRemovalMigrationTest {
             INSERT INTO team_advice_revision(id, workspace_id, team_id, advice_id, number, text, review_id, cited_count,
                 source_count, written_at)
             VALUES (pg_temp.key(12), 979901, pg_temp.key(90), pg_temp.key(11), 1, 'Guidance', gen_random_uuid(), 1, 1, now());
-            INSERT INTO team_advice_source(id, workspace_id, team_id, revision_id, result_id, version_id, cited, ordinal)
+            INSERT INTO team_advice_source(id, workspace_id, team_id, revision_id, check_id, version_id, cited, ordinal)
             VALUES (gen_random_uuid(), 979901, pg_temp.key(90), pg_temp.key(12), gen_random_uuid(), gen_random_uuid(), true, 0);
             INSERT INTO team_advice_decision_source(id, workspace_id, team_id, revision_id, decision_id)
             VALUES (gen_random_uuid(), 979901, pg_temp.key(90), pg_temp.key(12), pg_temp.key(10));

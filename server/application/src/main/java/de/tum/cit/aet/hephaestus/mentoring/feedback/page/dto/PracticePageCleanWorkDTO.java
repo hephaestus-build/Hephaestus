@@ -8,7 +8,7 @@ import java.util.UUID;
 
 @JsonInclude(JsonInclude.Include.ALWAYS)
 public record PracticePageCleanWorkDTO(
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) UUID resultId,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) UUID checkId,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) UUID reviewId,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) ItemRefDTO item,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Instant recordedAt) {}

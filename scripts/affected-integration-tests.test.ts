@@ -124,10 +124,10 @@ void test("the single JVM can fit a package whose recorded work exceeds the budg
 });
 
 void test("a changed repository selects the database tests, and a class that only has the name does not", () => {
-	const sightings = main("reviews/problem/SightingRepository.java");
-	const repositories = new Map([[sightings, "interface SightingRepository {}"]]);
+	const findings = main("reviews/problem/FindingRepository.java");
+	const repositories = new Map([[findings, "interface FindingRepository {}"]]);
 	const changes = (file: string) => affected([file], testFiles, repositories, durations).repository;
-	assert.equal(changes(sightings), true);
+	assert.equal(changes(findings), true);
 	assert.equal(changes(main("work/scm/domain/repository/Repository.java")), false);
 	assert.equal(changes(main("accounts/auth/CookieRequestRepository.java")), false);
 });
@@ -168,16 +168,16 @@ void test("a changed repository of any package selects the check of every reposi
 void test("a changed fragment selects the database tests only when a repository extends it", () => {
 	const repositories = new Map([
 		[
-			main("reviews/problem/SightingRepository.java"),
-			"public interface SightingRepository extends JpaRepository<Sighting, Sighting.Key>, SightingStandingQueries {\n}",
+			main("reviews/problem/FindingRepository.java"),
+			"public interface FindingRepository extends JpaRepository<Finding, Finding.Key>, FindingStandingQueries {\n}",
 		],
 	]);
 	const changes = (file: string) =>
 		affected([main(file)], testFiles, repositories, durations).repository;
-	assert.equal(changes("reviews/problem/SightingStandingQueriesImpl.java"), true);
+	assert.equal(changes("reviews/problem/FindingStandingQueriesImpl.java"), true);
 	assert.equal(changes("actions/action/ActionSinkImpl.java"), false);
 	assert.equal(
-		changes("reviews/problem/SightingStandingImpl.java"),
+		changes("reviews/problem/FindingStandingImpl.java"),
 		false,
 		"the name must match a whole word",
 	);

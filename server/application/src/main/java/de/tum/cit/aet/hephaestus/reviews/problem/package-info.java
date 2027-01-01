@@ -1,4 +1,4 @@
-/** Problems of an item over its revisions, with the sightings that each result adds. */
+/** Problems of an item over its revisions, with the findings that each result adds. */
 @NullMarked
 package de.tum.cit.aet.hephaestus.reviews.problem;
 

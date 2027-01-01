@@ -5,7 +5,7 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
 /**
- * The feedback of a board, for the work session of the board. The session decides what is said and whether anything is
+ * The feedback of a board, for the shared session of the board. The session decides what is said and whether anything is
  * said. The feedback stands in the app, and everybody who opens the board reads it there.
  *
  * <p>Each call joins the transaction of its caller. It holds the review, and the number of the item is locked after a
@@ -37,7 +37,7 @@ public interface BoardFeedbackDoor {
     /**
      * @param request names the decision of the session
      * @param seen the packet that the words rest on
-     * @param citations the ids of the observations that the words rest on
+     * @param citations the ids of the checks that the words rest on
      */
     record Words(UUID request, UUID review, String seen, String body, List<String> citations) {}
 

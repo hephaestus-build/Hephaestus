@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
-import de.tum.cit.aet.hephaestus.reviews.result.ResultSourceCapture;
-import de.tum.cit.aet.hephaestus.reviews.result.SealedFeedbackMode;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckSourceCapture;
+import de.tum.cit.aet.hephaestus.reviews.check.SealedFeedbackMode;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewPractice;
 import jakarta.persistence.LockModeType;
 import java.util.Collection;
@@ -25,7 +25,7 @@ public interface ReviewPracticeRepository extends JpaRepository<ReviewPractice, 
     List<ReviewPractice> findByWorkspaceIdAndReviewIdInOrderByReviewIdAscPracticeIdAsc(
             long workspaceId, Collection<UUID> reviewIds);
 
-    @Query("SELECT new de.tum.cit.aet.hephaestus.reviews.result.SealedFeedbackMode(p.reviewId, p.practiceId,"
+    @Query("SELECT new de.tum.cit.aet.hephaestus.reviews.check.SealedFeedbackMode(p.reviewId, p.practiceId,"
             + " p.sealedFeedbackMode) FROM ReviewPractice p WHERE p.workspaceId = :workspaceId AND p.reviewId IN"
             + " :reviewIds AND p.sealedFeedbackMode IS NOT NULL")
     List<SealedFeedbackMode> findSealedFeedbackModes(
@@ -37,7 +37,7 @@ public interface ReviewPracticeRepository extends JpaRepository<ReviewPractice, 
     List<ReviewPractice> lockAssignments(@Param("workspaceId") long workspaceId, @Param("reviewId") UUID reviewId);
 
     @Query("""
-        SELECT new de.tum.cit.aet.hephaestus.reviews.result.ResultSourceCapture(
+        SELECT new de.tum.cit.aet.hephaestus.reviews.check.CheckSourceCapture(
           m.reviewId,m.practiceId,m.itemId,r.kind,r.origin,r.eventId,
           CASE WHEN r.versionKind = de.tum.cit.aet.hephaestus.reviews.spi.ReviewVersionKind.SUBMITTED_VERSION
             THEN r.itemVersion ELSE NULL END,p.captureDecision,m.detail)
@@ -46,5 +46,5 @@ public interface ReviewPracticeRepository extends JpaRepository<ReviewPractice, 
         JOIN Review r ON r.workspaceId=m.workspaceId AND r.id=m.reviewId
         WHERE m.workspaceId=:workspaceId AND array_contains(:reviewIds,m.reviewId)=true AND array_contains(:itemIds,m.itemId)=true
         """)
-    List<ResultSourceCapture> sourceCaptures(long workspaceId, UUID[] reviewIds, Long[] itemIds);
+    List<CheckSourceCapture> sourceCaptures(long workspaceId, UUID[] reviewIds, Long[] itemIds);
 }

@@ -25,8 +25,8 @@ class HeldBackCopyRestoreCheckTest extends AbstractFeedbackRestoreIntegrationTes
     /** The post of the note is newer than the backup, and the mark is newer than the restore. */
     @Test
     void shouldTakeANoteBackThatTheCheckFindsWhileItsMarkStands() {
-        prepareSeparateSupport(negativeResult());
-        mark(supportingResult.getId());
+        prepareSeparateSupport(negativeCheck());
+        mark(supportingCheck.getId());
         UUID send = leaveTheSendToItsCheck();
         markHistory(TARGET, children().stream().map(this::onTheWork).toList());
 
@@ -40,8 +40,8 @@ class HeldBackCopyRestoreCheckTest extends AbstractFeedbackRestoreIntegrationTes
 
     @Test
     void shouldKeepAnUnpostedNoteWithheldWhenTheCheckFindsOtherCopies() {
-        prepareSeparateSupport(negativeResult());
-        UUID markId = mark(supportingResult.getId());
+        prepareSeparateSupport(negativeCheck());
+        UUID markId = mark(supportingCheck.getId());
         UUID send = leaveTheSendToItsCheck();
         markHistory(
                 TARGET,
@@ -61,8 +61,8 @@ class HeldBackCopyRestoreCheckTest extends AbstractFeedbackRestoreIntegrationTes
     /** A mark was removed after the backup, so a later send of the same feedback posted the note. */
     @Test
     void shouldNotPostANoteAgainThatALaterSendOfItsFeedbackPosted() {
-        prepareSeparateSupport(negativeResult());
-        UUID markId = mark(supportingResult.getId());
+        prepareSeparateSupport(negativeCheck());
+        UUID markId = mark(supportingCheck.getId());
         UUID send = leaveTheSendToItsCheck();
         markHistory(TARGET, withALaterNote(basis.findProblemIds(workspace.getId(), feedbackId)));
         var end = settle(send, () -> {});
@@ -78,7 +78,7 @@ class HeldBackCopyRestoreCheckTest extends AbstractFeedbackRestoreIntegrationTes
     /** The post of the note is newer than the backup, and the developer asked to remove it after the restore. */
     @Test
     void shouldTakeANoteBackThatTheDeveloperAskedToRemove() {
-        prepareSeparateSupport(negativeResult());
+        prepareSeparateSupport(negativeCheck());
         askToRemove(children().get(1));
         assertThat(children().get(1).getStopReason()).isEqualTo(FeedbackStopReason.REACTED_DISAGREE);
         UUID send = leaveTheSendToItsCheck();
@@ -95,8 +95,8 @@ class HeldBackCopyRestoreCheckTest extends AbstractFeedbackRestoreIntegrationTes
     /** The note was withheld before the first send, so it had no marker of its own when a later send posted it. */
     @Test
     void shouldFinishTheStartedNoteBesideANoteThatHadNoMarker() {
-        mark(supportingResult.getId());
-        prepareSeparateSupport(negativeResult());
+        mark(supportingCheck.getId());
+        prepareSeparateSupport(negativeCheck());
         assertThat(children().get(1).getWriteMarker()).isNull();
         UUID send = leaveTheSendToItsCheck();
         var work = withALaterNote(basis.findProblemIds(workspace.getId(), feedbackId));
@@ -118,8 +118,8 @@ class HeldBackCopyRestoreCheckTest extends AbstractFeedbackRestoreIntegrationTes
     /** The rows of the newer feedback were lost in the restore. Its note still stands on the same lane. */
     @Test
     void shouldLeaveTheNoteOfNewerFeedbackAloneWhileTheMarkStands() {
-        prepareSeparateSupport(negativeResult());
-        mark(supportingResult.getId());
+        prepareSeparateSupport(negativeCheck());
+        mark(supportingCheck.getId());
         UUID send = leaveTheSendToItsCheck();
         markHistory(TARGET, withALaterNote(List.of(UUID.randomUUID())));
 

@@ -22,7 +22,7 @@ public final class BoardReviews {
 
     /**
      * Whether a board review runs a practice with these feedback places. Everybody who opens the board reads the
-     * observation, so a practice that gives feedback only on request or in private is not one of them.
+     * check, so a practice that gives feedback only on request or in private is not one of them.
      */
     static boolean takes(@Nullable FeedbackPlaces places) {
         return places != null && places.allowsUnasked(FeedbackDestination.ON_WORK);

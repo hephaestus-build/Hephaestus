@@ -2,7 +2,7 @@ import {
 	agent,
 	judge,
 	perPerson,
-	result,
+	reviewCheck,
 	work,
 	type Person,
 	type Practice,
@@ -34,7 +34,7 @@ Trace each substantive request through the discussion and the change. Check whet
 		{
 			data,
 			label: person?.name,
-			schema: result,
+			schema: reviewCheck,
 		},
 	);
 }

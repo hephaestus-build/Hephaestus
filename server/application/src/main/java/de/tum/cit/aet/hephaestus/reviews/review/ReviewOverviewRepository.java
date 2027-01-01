@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import java.time.Instant;
 import java.util.List;
@@ -12,8 +12,8 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 
 /**
- * The Overview counts only observations that the reader can open ({@link BoardAudience#STAFF_RESULT}). Readers compare overlapping windows, so a
- * personal observation in a figure would give away its outcome (ADR 0167, update of 2026-12-22).
+ * The Overview counts only checks that the reader can open ({@link BoardAudience#STAFF_CHECK}). Readers compare overlapping windows, so a
+ * personal check in a figure would give away its outcome (ADR 0167, update of 2026-12-22).
  */
 public interface ReviewOverviewRepository extends Repository<Review, UUID> {
     /** The first review's time, a hidden review's as its UTC day, as the lists sort it (ADR 0125 decision 14). */
@@ -25,24 +25,24 @@ public interface ReviewOverviewRepository extends Repository<Review, UUID> {
 
     @Query(value = """
         SELECT r.practice_id AS practiceId, r.outcome, count(*) AS count, count(DISTINCT r.review_id) AS reviews
-        FROM result r
-        WHERE r.workspace_id=:ws AND r.recorded_at>=:from AND r.recorded_at<:to AND\s""" + BoardAudience.STAFF_RESULT + """
+        FROM review_check r
+        WHERE r.workspace_id=:ws AND r.recorded_at>=:from AND r.recorded_at<:to AND\s""" + BoardAudience.STAFF_CHECK + """
         GROUP BY GROUPING SETS ((r.practice_id,r.outcome),(r.outcome))
         """, nativeQuery = true)
     List<OutcomeCount> outcomes(long ws, Instant from, Instant to);
 
     @Query(value = """
-          WITH observations AS (
+          WITH checks AS (
             SELECT r.practice_id,r.review_id,
-              EXISTS (SELECT 1 FROM result_mark m WHERE m.workspace_id=r.workspace_id AND m.result_id=r.id
+              EXISTS (SELECT 1 FROM check_mark m WHERE m.workspace_id=r.workspace_id AND m.check_id=r.id
                       AND m.kind='INCORRECT' AND m.removed_at IS NULL) AS marked
-            FROM result r
-            WHERE r.workspace_id=:ws AND r.recorded_at>=:from AND r.recorded_at<:to AND\s""" + BoardAudience.STAFF_RESULT + """
+            FROM review_check r
+            WHERE r.workspace_id=:ws AND r.recorded_at>=:from AND r.recorded_at<:to AND\s""" + BoardAudience.STAFF_CHECK + """
           )
           SELECT practice_id AS practiceId,count(*) FILTER(WHERE marked) AS count,
             count(DISTINCT review_id) FILTER(WHERE marked) AS reviews,
             count(DISTINCT review_id) FILTER(WHERE NOT marked) AS unmarkedReviews
-          FROM observations
+          FROM checks
           GROUP BY GROUPING SETS ((practice_id),())
           HAVING bool_or(marked) OR GROUPING(practice_id)=1
           """, nativeQuery = true)
@@ -55,11 +55,11 @@ public interface ReviewOverviewRepository extends Repository<Review, UUID> {
             nativeQuery = true)
     List<StatusCount> statuses(long ws, Instant from, Instant to);
 
-    /** The range total covers staff results alone, even when feedback brings other reviews into a practice. */
+    /** The range total covers staff checks alone, even when feedback brings other reviews into a practice. */
     @Query(value = """
-        SELECT count(DISTINCT r.review_id) FROM result r
-        WHERE r.workspace_id=:ws AND r.recorded_at>=:from AND r.recorded_at<:to AND\s""" + BoardAudience.STAFF_RESULT, nativeQuery = true)
-    int resultReviews(long ws, Instant from, Instant to);
+        SELECT count(DISTINCT r.review_id) FROM review_check r
+        WHERE r.workspace_id=:ws AND r.recorded_at>=:from AND r.recorded_at<:to AND\s""" + BoardAudience.STAFF_CHECK, nativeQuery = true)
+    int checkReviews(long ws, Instant from, Instant to);
 
     @Query(
             value = """
@@ -68,8 +68,8 @@ public interface ReviewOverviewRepository extends Repository<Review, UUID> {
                     AS at FROM review q WHERE q.workspace_id=:ws AND q.""" + ReviewRepository.REVIEWED_WORK + " AND "
                     + BoardAudience.REVIEW_LISTED_IN_WINDOW + """
 
-                    UNION ALL SELECT 'RESULT',r.review_id,r.recorded_at FROM result r WHERE r.workspace_id=:ws
-                      AND r.recorded_at>=:from AND r.recorded_at<:to AND\s""" + BoardAudience.STAFF_RESULT + """
+                    UNION ALL SELECT 'CHECK',r.review_id,r.recorded_at FROM review_check r WHERE r.workspace_id=:ws
+                      AND r.recorded_at>=:from AND r.recorded_at<:to AND\s""" + BoardAudience.STAFF_CHECK + """
                     ), cells AS (
                     SELECT kind,review_id,width_bucket(CAST(extract(epoch FROM at) AS float8), CAST(:starts AS float8[])) AS bucket FROM dates
                     UNION ALL
@@ -78,8 +78,8 @@ public interface ReviewOverviewRepository extends Repository<Review, UUID> {
                     )
                     SELECT bucket,count(DISTINCT review_id) AS cellReviews,
                       count(*) FILTER(WHERE kind='REVIEW') AS reviews,
-                      count(*) FILTER(WHERE kind='RESULT') AS results,
-                      count(DISTINCT review_id) FILTER(WHERE kind='RESULT') AS resultReviews,
+                      count(*) FILTER(WHERE kind='CHECK') AS checks,
+                      count(DISTINCT review_id) FILTER(WHERE kind='CHECK') AS checkReviews,
                       count(*) FILTER(WHERE kind='FEEDBACK') AS feedbackReviews
                     FROM cells GROUP BY bucket
                     """,
@@ -91,7 +91,7 @@ public interface ReviewOverviewRepository extends Repository<Review, UUID> {
         @Nullable
         Long getPracticeId();
 
-        ResultOutcome getOutcome();
+        CheckOutcome getOutcome();
 
         int getCount();
 
@@ -120,9 +120,9 @@ public interface ReviewOverviewRepository extends Repository<Review, UUID> {
 
         int getReviews();
 
-        int getResults();
+        int getChecks();
 
-        int getResultReviews();
+        int getCheckReviews();
 
         int getCellReviews();
 

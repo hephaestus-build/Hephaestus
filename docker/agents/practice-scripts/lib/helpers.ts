@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import type { Result } from "./result.ts";
+import type { ReviewCheck } from "./review-check.ts";
 import { runtime, labels } from "./runtime.ts";
 import type { AgentOptions, Check, Person, Practice, ReaderOptions } from "./workflow.ts";
 
@@ -61,9 +61,9 @@ const jsonBytes = (value: unknown) => characters.encode(dataText(value)).length;
 
 export async function perPerson(
 	practices: readonly Practice[],
-	check: (practice: Practice, person: Person | null) => Promise<Result>,
-): Promise<Result[]> {
-	const results = await Promise.all(
+	check: (practice: Practice, person: Person | null) => Promise<ReviewCheck>,
+): Promise<ReviewCheck[]> {
+	const reviewChecks = await Promise.all(
 		practices.flatMap((practice) =>
 			(practice.people.length === 0 ? [null] : practice.people).map(async (person) => {
 				const id = person?.id ?? null;
@@ -76,7 +76,7 @@ export async function perPerson(
 			}),
 		),
 	);
-	return results.filter((result) => result !== null);
+	return reviewChecks.filter((reviewCheck) => reviewCheck !== null);
 }
 
 function pack<T>(items: readonly T[], max: number): T[][] {

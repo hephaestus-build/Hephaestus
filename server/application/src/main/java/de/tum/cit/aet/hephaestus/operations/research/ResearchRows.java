@@ -5,8 +5,8 @@ import de.tum.cit.aet.hephaestus.mentoring.contract.MentorFigures.DecisionRow;
 import de.tum.cit.aet.hephaestus.mentoring.contract.MentorFigures.FeedbackRow;
 import de.tum.cit.aet.hephaestus.mentoring.contract.MentorFigures.ResponseRow;
 import de.tum.cit.aet.hephaestus.practices.contract.BundleMatch;
-import de.tum.cit.aet.hephaestus.reviews.contract.ResearchResults.ProblemRow;
-import de.tum.cit.aet.hephaestus.reviews.contract.ResearchResults.ResultRow;
+import de.tum.cit.aet.hephaestus.reviews.contract.ResearchChecks.ProblemRow;
+import de.tum.cit.aet.hephaestus.reviews.contract.ResearchChecks.CheckRow;
 import de.tum.cit.aet.hephaestus.reviews.contract.Reviews.ReviewPracticeRow;
 import de.tum.cit.aet.hephaestus.reviews.contract.Reviews.ReviewRow;
 import java.util.List;
@@ -24,7 +24,7 @@ import lombok.With;
  */
 @With
 record ResearchRows(
-        List<ResultRow> results,
+        List<CheckRow> checks,
         List<ProblemRow> problems,
         List<ReviewRow> reviews,
         List<ReviewPracticeRow> reviewPractices,
@@ -49,7 +49,7 @@ record ResearchRows(
             new BundleMatch(List.of(), List.of(), Map.of()));
 
     ResearchRows {
-        results = List.copyOf(results);
+        checks = List.copyOf(checks);
         problems = List.copyOf(problems);
         reviews = List.copyOf(reviews);
         reviewPractices = List.copyOf(reviewPractices);

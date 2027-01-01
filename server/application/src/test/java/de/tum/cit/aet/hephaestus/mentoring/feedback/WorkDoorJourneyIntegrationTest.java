@@ -29,7 +29,7 @@ import de.tum.cit.aet.hephaestus.mentoring.together.Entry;
 import de.tum.cit.aet.hephaestus.mentoring.together.EntryKey;
 import de.tum.cit.aet.hephaestus.mentoring.together.Intent;
 import de.tum.cit.aet.hephaestus.mentoring.together.ItemPlans;
-import de.tum.cit.aet.hephaestus.mentoring.together.ItemPlans.Result;
+import de.tum.cit.aet.hephaestus.mentoring.together.ItemPlans.ProblemUpdate;
 import de.tum.cit.aet.hephaestus.mentoring.together.ItemSends;
 import de.tum.cit.aet.hephaestus.mentoring.together.ItemSends.Send;
 import de.tum.cit.aet.hephaestus.mentoring.together.News;
@@ -71,7 +71,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
 /**
- * A decision of a work session goes through the plan, the outbox, the tool and the receipt, and the plan ends it. The
+ * A decision of a shared session goes through the plan, the outbox, the tool and the receipt, and the plan ends it. The
  * tool is {@link StampIntegration}. Only the question whether a point may be written has a fixed answer.
  */
 class WorkDoorJourneyIntegrationTest extends AbstractWorkspaceIntegrationTest {
@@ -193,7 +193,7 @@ class WorkDoorJourneyIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 item,
                 "review-1",
                 "A",
-                List.of(new Result(entry.problem(), List.of(entry.person()), true, false, false, null, null)));
+                List.of(new ProblemUpdate(entry.problem(), List.of(entry.person()), true, false, false, null, null)));
     }
 
     @Test
@@ -250,8 +250,8 @@ class WorkDoorJourneyIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(tool.stamps).isEmpty();
         assertThat(removal()).isEqualTo(Removal.REMOVED);
         assertThat(entry()).extracting(Entry::state, Entry::tookBack).containsExactly(Entry.State.SAID, true);
-        assertThat(plans.since(ws, item, Sessions.work(item), asked))
-                .as("the work session reads it")
+        assertThat(plans.since(ws, item, Sessions.shared(item), asked))
+                .as("the shared session reads it")
                 .extracting(News::what)
                 .containsExactly("the author had the comment removed");
         assertThat(say("w2")).as("nobody says it again").isInstanceOf(Answer.Refused.class);
@@ -325,20 +325,20 @@ class WorkDoorJourneyIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(removal()).isEqualTo(there ? Removal.FAILED : Removal.REMOVED);
     }
 
-    /** The work session and the author want the same comment off the work at the same time. */
+    /** The shared session and the author want the same comment off the work at the same time. */
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void shouldLetOneOfTheSessionAndTheAuthorRemoveTheComment(boolean authorFirst) {
         say("w1");
         run();
-        plans.resultChanged(ws, item, "look-1", entry.problem(), ItemPlans.Look.WITHDRAWN);
+        plans.checkChanged(ws, item, "look-1", entry.problem(), ItemPlans.Look.WITHDRAWN);
         long n = plans.picture(ws, item).n();
         Supplier<Boolean> session = () -> sends.send(
                         ws,
                         item,
                         new Send(
                                 "w2",
-                                Sessions.work(item),
+                                Sessions.shared(item),
                                 Intent.Kind.TAKE_BACK,
                                 List.of(entry),
                                 List.of(),
@@ -554,7 +554,7 @@ class WorkDoorJourneyIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 item,
                 "review-2",
                 "A",
-                List.of(new Result(theirs.problem(), List.of(theirs.person()), true, false, false, null, null)));
+                List.of(new ProblemUpdate(theirs.problem(), List.of(theirs.person()), true, false, false, null, null)));
         assertThat(say("w1", entry, theirs)).isInstanceOf(Answer.Done.class);
         sends.attempt(ws, item, "w1");
         sends.uncertain(ws, item, "w1");
@@ -665,7 +665,7 @@ class WorkDoorJourneyIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 item,
                 new Send(
                         key,
-                        Sessions.work(item),
+                        Sessions.shared(item),
                         Intent.Kind.TELL,
                         List.of(covers),
                         List.of(),

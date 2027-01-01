@@ -19,7 +19,7 @@ import org.springframework.stereotype.Component;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * A practice in feedback mode Off records observations at the milestones of its work, not on every push: its feedback
+ * A practice in feedback mode Off records checks at the milestones of its work, not on every push: its feedback
  * reaches no one, so a continuing occasion leaves it out, and the review of a push stays as short as the practices whose
  * feedback someone reads. A practice that reviews on no milestone or outcome of the item kind, such as one of a
  * conversation thread, has no other moment, so its continuing occasions keep it.

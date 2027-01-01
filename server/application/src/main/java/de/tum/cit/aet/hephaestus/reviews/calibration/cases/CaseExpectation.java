@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.calibration.cases;
 
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -56,7 +56,7 @@ class CaseExpectation {
     /** Absent while nobody decided. */
     @Enumerated(EnumType.STRING)
     @Column(length = 32)
-    private @Nullable ResultOutcome expected;
+    private @Nullable CheckOutcome expected;
 
     @Column(nullable = false, length = 4000)
     private String why;

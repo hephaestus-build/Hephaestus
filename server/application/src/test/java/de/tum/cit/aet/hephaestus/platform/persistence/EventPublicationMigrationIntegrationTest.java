@@ -70,9 +70,9 @@ class EventPublicationMigrationIntegrationTest extends BaseIntegrationTest {
     /** The last names of listeners that a later release removed. Their moves stay in the fixtures, their handlers do not. */
     private static final Set<String> REMOVED = Set.of(
             READBACK_LISTENER.listener(),
-            Identity.of("mentoring.feedback.thread.FeedbackThreadResolver.admitted", "reviews.contract.ResultsAdmitted")
+            Identity.of("mentoring.feedback.thread.FeedbackThreadResolver.admitted", "reviews.contract.ChecksAdmitted")
                     .listener(),
-            Identity.of("mentoring.feedback.thread.FeedbackThreadResolver.marked", "reviews.spi.ResultMarkChanged")
+            Identity.of("mentoring.feedback.thread.FeedbackThreadResolver.marked", "reviews.spi.CheckMarkChanged")
                     .listener(),
             Identity.of("mentoring.feedback.CommandAnswers.on", "mentoring.feedback.CommentedReviewDecided")
                     .listener(),
@@ -89,7 +89,7 @@ class EventPublicationMigrationIntegrationTest extends BaseIntegrationTest {
                     .listener(),
             Identity.of(
                             "mentor.feedback.thread.FeedbackThreadResolver.recorded",
-                            "reviews.result" + ".ProblemLineageRecorded")
+                            "reviews.check" + ".ProblemLineageRecorded")
                     .listener(),
             Identity.of("reviews.review.ItemEventReviewListener.on", "work.api" + ".ItemSourceObserved")
                     .listener(),

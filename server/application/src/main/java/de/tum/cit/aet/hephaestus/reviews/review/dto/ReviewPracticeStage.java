@@ -17,7 +17,7 @@ public enum ReviewPracticeStage {
 
     /**
      * @param ended whether an attempt ended the practice, as {@link ReviewProgressDTO#practicesEnded} counts it
-     * @param judged whether it saved a result
+     * @param judged whether it saved a check
      */
     public static ReviewPracticeStage of(ReviewPracticeStatus status, boolean ended, boolean judged) {
         return switch (status) {

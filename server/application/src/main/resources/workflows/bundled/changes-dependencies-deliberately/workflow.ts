@@ -2,7 +2,7 @@ import {
 	agent,
 	judge,
 	perPerson,
-	result,
+	reviewCheck,
 	work,
 	type Person,
 	type Practice,
@@ -69,7 +69,7 @@ Read the changed manifests and resolution files. Compare declarations with resol
 		{
 			data,
 			label: person?.name,
-			schema: result,
+			schema: reviewCheck,
 		},
 	);
 }

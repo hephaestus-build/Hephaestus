@@ -19,14 +19,14 @@ import de.tum.cit.aet.hephaestus.practices.contract.Practices;
 import de.tum.cit.aet.hephaestus.practices.contract.PresentPractice;
 import de.tum.cit.aet.hephaestus.practices.contract.VersionAt;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeContractFixtures;
-import de.tum.cit.aet.hephaestus.reviews.model.Result;
-import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
-import de.tum.cit.aet.hephaestus.reviews.result.FeedbackViews;
-import de.tum.cit.aet.hephaestus.reviews.result.PageResults;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultFactsQuery;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultVisibilityPolicy;
+import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
+import de.tum.cit.aet.hephaestus.reviews.model.CheckFacts;
+import de.tum.cit.aet.hephaestus.reviews.check.FeedbackViews;
+import de.tum.cit.aet.hephaestus.reviews.check.PageChecks;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckFactsQuery;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckVisibilityPolicy;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -62,7 +62,7 @@ class PracticePageWordsTest {
                 .createdAt(AT)
                 .deliveredAt(AT)
                 .build();
-        var result = result(8);
+        var check = check(8);
         var practices = mock(Practices.class);
         var present = PracticeContractFixtures.version(9, 2, "Later title", "AUTHOR");
         var feedbackMode =
@@ -82,7 +82,7 @@ class PracticePageWordsTest {
         when(practices.practices(1, Set.of(5L))).thenReturn(Map.of(5L, practice));
         var real = basis(practices);
         var basis = mock(PracticePageFeedbackBasis.class);
-        when(basis.cardEvidence(1, List.of(piece))).thenReturn(Map.of(piece.getId(), List.of(result)));
+        when(basis.cardEvidence(1, List.of(piece))).thenReturn(Map.of(piece.getId(), List.of(check)));
         when(basis.practices(eq(1L), anyCollection())).thenAnswer(call -> real.practices(1, call.getArgument(1)));
         when(basis.workspaceFeedbackMode(1)).thenReturn(workspace);
         var visibility = mock(FeedbackVisibilityService.class);
@@ -111,29 +111,29 @@ class PracticePageWordsTest {
 
         assertThat(basis(practices)
                         .practiceChangedAt(Map.of(
-                                changed, List.of(result(8), result(9)),
-                                same, List.of(result(10)),
-                                unpinned, List.of(result(null)))))
+                                changed, List.of(check(8), check(9)),
+                                same, List.of(check(10)),
+                                unpinned, List.of(check(null)))))
                 .containsOnly(Map.entry(changed, AT.plusSeconds(30)));
     }
 
     private static PracticePageFeedbackBasis basis(Practices practices) {
         return new PracticePageFeedbackBasis(
                 mock(FeedbackBasisRepository.class),
-                mock(ResultFactsQuery.class),
-                mock(PageResults.class),
+                mock(CheckFactsQuery.class),
+                mock(PageChecks.class),
                 practices,
                 mock(FeedbackPractices.class),
-                mock(ResultVisibilityPolicy.class),
+                mock(CheckVisibilityPolicy.class),
                 mock(FeedbackViews.class));
     }
 
-    private static ResultFacts result(int versionId) {
-        return result(Long.valueOf(versionId));
+    private static CheckFacts check(int versionId) {
+        return check(Long.valueOf(versionId));
     }
 
-    private static ResultFacts result(@Nullable Long versionId) {
-        return Result.builder()
+    private static CheckFacts check(@Nullable Long versionId) {
+        return ReviewCheck.builder()
                 .id(UUID.randomUUID())
                 .workspaceId(1)
                 .reviewId(UUID.randomUUID())
@@ -142,7 +142,7 @@ class PracticePageWordsTest {
                 .itemId(3)
                 .aboutAccountId(7L)
                 .aboutRole("AUTHOR")
-                .outcome(ResultOutcome.NOT_MET)
+                .outcome(CheckOutcome.NOT_MET)
                 .evidenceVersion((short) 1)
                 .recordedAt(AT)
                 .build()

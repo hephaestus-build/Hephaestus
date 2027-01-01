@@ -29,7 +29,7 @@ interface ResearchFeedbackRepository extends Repository<Feedback, UUID> {
     List<FeedbackRow> feedback(long workspaceId, UUID[] ids);
 
     @Query(value = """
-        SELECT b.feedback_id AS feedbackId, b.result_id AS resultId, b.problem_id AS problemId, b.ordinal FROM text_source b
+        SELECT b.feedback_id AS feedbackId, b.check_id AS checkId, b.problem_id AS problemId, b.ordinal FROM text_source b
          WHERE b.workspace_id = :workspaceId AND b.feedback_id = ANY(CAST(:ids AS uuid[]))
         """, nativeQuery = true)
     List<BasisRow> basis(long workspaceId, UUID[] ids);
@@ -76,7 +76,7 @@ interface ResearchFeedbackRepository extends Repository<Feedback, UUID> {
     interface BasisRow {
         UUID getFeedbackId();
 
-        UUID getResultId();
+        UUID getCheckId();
 
         @Nullable
         UUID getProblemId();

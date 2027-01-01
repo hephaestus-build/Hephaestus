@@ -613,8 +613,8 @@ async function endReview(
 				INSERT INTO problem (id, workspace_id, item_id, practice_id, about_account_id, about_role, key)
 				SELECT $6::uuid, workspace_id, item_id, practice_id, about_account_id, about_role, 'no-reason' FROM found
 			), seen AS (
-				INSERT INTO sighting (result_id, problem_id, workspace_id, seen, position, severity, statement, explanation, basis)
-				SELECT id, $6::uuid, workspace_id, true, 0, 'MAJOR', $4::text, $4::text,
+				INSERT INTO finding (id, result_id, problem_id, workspace_id, position, severity, statement, explanation, basis)
+				SELECT gen_random_uuid(), id, $6::uuid, workspace_id, 0, 'MAJOR', $4::text, $4::text,
 					'{"type":"duty","criterionQuote":"Explain why.","event":0,"explanation":"The change has no reason."}'::jsonb
 				FROM found
 			)
@@ -921,7 +921,7 @@ export async function planned(comment: PlannedComment): Promise<number> {
 		await ask(
 			`INSERT INTO item_news_head (item_id, workspace_id, n, revision)
 			SELECT item_id, workspace_id, 1, coalesce(revision, '') FROM result
-			WHERE id IN (SELECT result_id FROM sighting WHERE problem_id = $1) ON CONFLICT DO NOTHING`,
+			WHERE id IN (SELECT result_id FROM finding WHERE problem_id = $1) ON CONFLICT DO NOTHING`,
 			[problemId],
 		);
 		await ask(

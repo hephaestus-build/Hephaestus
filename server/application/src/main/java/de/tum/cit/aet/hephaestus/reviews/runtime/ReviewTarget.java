@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.runtime;
 
-import de.tum.cit.aet.hephaestus.reviews.spi.RawObservationAccess;
+import de.tum.cit.aet.hephaestus.reviews.spi.RawCheckAccess;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
@@ -25,7 +25,7 @@ import tools.jackson.databind.JsonNode;
         })
 @Getter
 @NoArgsConstructor
-@RawObservationAccess
+@RawCheckAccess
 class ReviewTarget {
     @Id
     private UUID id;
@@ -56,7 +56,7 @@ class ReviewTarget {
     @Column(columnDefinition = "text")
     private @Nullable String thread;
 
-    private @Nullable UUID resultId;
+    private @Nullable UUID checkId;
     private @Nullable String closureDigest;
     private @Nullable Instant closedAt;
     private @Nullable String reason;
@@ -89,10 +89,10 @@ class ReviewTarget {
         return true;
     }
 
-    void close(String digest, JsonNode outcome, @Nullable UUID result, @Nullable String gap, Instant now) {
+    void close(String digest, JsonNode outcome, @Nullable UUID check, @Nullable String gap, Instant now) {
         if (replay(digest)) return;
         closureDigest = digest;
-        resultId = result;
+        checkId = check;
         reason = gap;
         closedAt = now;
         closure = outcome;

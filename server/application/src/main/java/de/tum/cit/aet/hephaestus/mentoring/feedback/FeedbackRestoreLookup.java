@@ -211,7 +211,7 @@ class FeedbackRestoreLookup {
      */
     static boolean heldBack(FeedbackCopy copy) {
         return copy.getState() == FeedbackCopyState.WITHHELD
-                && (copy.getStopReason() == FeedbackStopReason.RESULT_MARKED_INCORRECT
+                && (copy.getStopReason() == FeedbackStopReason.CHECK_MARKED_INCORRECT
                         || (copy.getStopReason() == FeedbackStopReason.REACTED_DISAGREE
                                 && copy.getRemovalAskedAt() != null))
                 && copy.getWriteStartedAt() == null;

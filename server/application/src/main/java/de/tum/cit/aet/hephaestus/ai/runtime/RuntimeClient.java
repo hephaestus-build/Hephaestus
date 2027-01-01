@@ -96,7 +96,7 @@ public class RuntimeClient {
 
     /** A call to one session. A Mentor belongs to one person, and every other session works for the workspace. */
     public JsonNode post(String op, long workspace, String owner, String principal, String key, JsonNode body) {
-        String audience = owner.startsWith("session:mentor:") ? "PERSONAL" : "OPERATIONAL";
+        String audience = owner.startsWith("session:personal:") ? "PERSONAL" : "OPERATIONAL";
         return send(op, Long.toString(workspace), owner, principal, 1, audience, key, body);
     }
 

@@ -8,8 +8,8 @@ import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkChanged;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckMarkChanged;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckMarkKind;
 import java.util.Comparator;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -31,9 +31,9 @@ public class FeedbackMarkListener {
     private final FeedbackDeliveryPolicy policy;
 
     @EventListener
-    public void marked(ResultMarkChanged mark) {
-        if (mark.kind() != ResultMarkKind.INCORRECT) return;
-        var ids = basis.findByWorkspaceIdAndResultId(mark.workspaceId(), mark.resultId()).stream()
+    public void marked(CheckMarkChanged mark) {
+        if (mark.kind() != CheckMarkKind.INCORRECT) return;
+        var ids = basis.findByWorkspaceIdAndCheckId(mark.workspaceId(), mark.checkId()).stream()
                 .map(TextSource::getFeedbackId)
                 .distinct()
                 .sorted(Comparator.comparing(UUID::toString))
@@ -54,7 +54,7 @@ public class FeedbackMarkListener {
         var children = copies.lockByFeedbackId(workspaceId, id);
         boolean onWork = row.getDestination() == FeedbackDestination.ON_WORK;
         if (onWork) copies.withholdIncorrect(workspaceId, id);
-        else copies.withholdPlanned(workspaceId, id, FeedbackStopReason.RESULT_MARKED_INCORRECT.name());
+        else copies.withholdPlanned(workspaceId, id, FeedbackStopReason.CHECK_MARKED_INCORRECT.name());
         var incorrect = copies.incorrectCopyIds(workspaceId, id);
         boolean posted = onWork
                 && children.stream()
@@ -65,7 +65,7 @@ public class FeedbackMarkListener {
                 && (!onWork || basis.isIncorrect(workspaceId, id))
                 && children.stream().noneMatch(c -> c.getState() == FeedbackCopyState.WRITE_STARTED)) {
             // Feedback that something else withheld keeps that reason, so the removal of the mark cannot show it.
-            policy.withhold(row, FeedbackStopReason.RESULT_MARKED_INCORRECT);
+            policy.withhold(row, FeedbackStopReason.CHECK_MARKED_INCORRECT);
         }
         if (onWork
                 && children.stream()
@@ -88,7 +88,7 @@ public class FeedbackMarkListener {
         long workspaceId = row.getWorkspaceId();
         UUID id = row.getId();
         if (row.getState() != FeedbackState.WITHHELD
-                || row.getStopReason() != FeedbackStopReason.RESULT_MARKED_INCORRECT
+                || row.getStopReason() != FeedbackStopReason.CHECK_MARKED_INCORRECT
                 || basis.isIncorrect(workspaceId, id)) return;
         copies.restoreUnsent(workspaceId, id);
         outcomes.update(row, FeedbackState.READY, null, row.getDeliveredAt());

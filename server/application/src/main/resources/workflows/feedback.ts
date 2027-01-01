@@ -8,9 +8,9 @@ const work = z.union([
 	nothing,
 	z.strictObject({
 		text: z.string().min(1),
-		results: ids,
+		reviewChecks: ids,
 		notes: z.array(
-			z.strictObject({ result: z.string(), evidence: z.int().nonnegative(), text: z.string() }),
+			z.strictObject({ reviewCheck: z.string(), evidence: z.int().nonnegative(), text: z.string() }),
 		),
 	}),
 ]);
@@ -24,7 +24,7 @@ const page = z.union([
 					title: z.string().min(1),
 					text: z.string().min(1),
 					nextStep: z.string().min(1).optional(),
-					results: ids,
+					reviewChecks: ids,
 				}),
 			)
 			.min(1),

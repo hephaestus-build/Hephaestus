@@ -8,10 +8,10 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.contract.AdmittedFindings;
 import de.tum.cit.aet.hephaestus.reviews.contract.AdmittedFindings.Said;
-import de.tum.cit.aet.hephaestus.reviews.model.Result;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultFreshness;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
-import de.tum.cit.aet.hephaestus.reviews.spi.Results;
+import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckFreshness;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckRepository;
+import de.tum.cit.aet.hephaestus.reviews.spi.Checks;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery;
 import java.util.ArrayList;
@@ -41,13 +41,13 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 class PointsOnWork {
     private static final String AUTHOR = "AUTHOR";
-    private static final String GONE = "the result is gone";
+    private static final String GONE = "the check is gone";
 
     private final AdmittedFindings findings;
     private final ReviewSnapshotQuery reviews;
-    private final ResultRepository results;
-    private final ResultFreshness freshness;
-    private final Results stored;
+    private final CheckRepository checks;
+    private final CheckFreshness freshness;
+    private final Checks stored;
     private final FeedbackGate gate;
     private final Removals removals;
 
@@ -71,7 +71,7 @@ class PointsOnWork {
 
     /**
      * As {@link #read}, and holds what the answer rests on until the transaction ends. It takes the people first, as
-     * their removal does, then the settings, then the results.
+     * their removal does, then the settings, then the checks.
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public Points hold(long workspaceId, Collection<EntryKey> keys) {
@@ -85,20 +85,20 @@ class PointsOnWork {
             }
         }
         var held = said.isEmpty()
-                ? Map.<UUID, Results.Held>of()
+                ? Map.<UUID, Checks.Held>of()
                 : stored.hold(
                         workspaceId,
-                        said.values().stream().map(Said::resultId).distinct().toList());
+                        said.values().stream().map(Said::checkId).distinct().toList());
         return decide(workspaceId, keys, said, held);
     }
 
     /** Runs in no transaction, because it can ask the tool. */
     void refresh(long workspaceId, Collection<EntryKey> keys) {
         var ids = findings.newest(workspaceId, problems(keys)).values().stream()
-                .map(Said::resultId)
+                .map(Said::checkId)
                 .distinct()
                 .toList();
-        if (!ids.isEmpty()) freshness.sync(workspaceId, results.findByWorkspaceIdAndIdIn(workspaceId, ids));
+        if (!ids.isEmpty()) freshness.sync(workspaceId, checks.findByWorkspaceIdAndIdIn(workspaceId, ids));
     }
 
     /** The newest review of each problem. */
@@ -110,7 +110,7 @@ class PointsOnWork {
     }
 
     private Points decide(
-            long workspaceId, Collection<EntryKey> keys, Map<UUID, Said> said, Map<UUID, Results.Held> held) {
+            long workspaceId, Collection<EntryKey> keys, Map<UUID, Said> said, Map<UUID, Checks.Held> held) {
         Map<EntryKey, Point> allowed = new LinkedHashMap<>();
         Map<EntryKey, String> refused = new LinkedHashMap<>();
         for (EntryKey key : keys) {
@@ -124,20 +124,20 @@ class PointsOnWork {
                 points.forEach(key -> refused.put(key, "the review or the work is gone"));
                 return;
             }
-            var rows = results
+            var rows = checks
                     .findByWorkspaceIdAndIdIn(
                             workspaceId,
                             points.stream()
-                                    .map(key -> resultOf(said, key))
+                                    .map(key -> checkOf(said, key))
                                     .distinct()
                                     .toList())
                     .stream()
-                    .collect(Collectors.toMap(Result::getId, Function.identity()));
+                    .collect(Collectors.toMap(ReviewCheck::getId, Function.identity()));
             // One question for all of them. Only when it is refused does each point ask for itself.
             boolean together = refusal(review, group.account(), rows.values()) == null;
             Map<UUID, Optional<String>> alone = new LinkedHashMap<>();
             for (EntryKey key : points) {
-                var row = rows.get(resultOf(said, key));
+                var row = rows.get(checkOf(said, key));
                 String why = row == null
                         ? GONE
                         : together
@@ -156,17 +156,17 @@ class PointsOnWork {
     }
 
     /** Why the newest review gives no words for the point. Null when it does. */
-    private static @Nullable String withoutWords(@Nullable Said said, Map<UUID, Results.Held> held) {
-        if (said == null) return "the result is gone or marked as incorrect";
+    private static @Nullable String withoutWords(@Nullable Said said, Map<UUID, Checks.Held> held) {
+        if (said == null) return "the check is gone or marked as incorrect";
         if (!said.seen()) return "the newest review did not find it any more";
         if (said.statement() == null) return "the words of the review are gone";
         // Everybody who can read the work reads the comment, so only its author may be named there.
         if (!AUTHOR.equals(said.aboutRole())) return "it is not about the author of the work";
-        var now = held.get(said.resultId());
-        return now == null || now instanceof Results.Held.Stands ? null : "the result changed or is gone";
+        var now = held.get(said.checkId());
+        return now == null || now instanceof Checks.Held.Stands ? null : "the check changed or is gone";
     }
 
-    private @Nullable String refusal(ReviewSnapshot review, long account, Collection<Result> rows) {
+    private @Nullable String refusal(ReviewSnapshot review, long account, Collection<ReviewCheck> rows) {
         if (rows.isEmpty()) return GONE;
         var check = gate.evaluateComposition(review, account, List.copyOf(rows), FeedbackDestination.ON_WORK);
         var reason = check.reason();
@@ -185,15 +185,15 @@ class PointsOnWork {
                 "the workspace sends no feedback now";
             case WORK_CHANGED, ISSUE_SNAPSHOT_CHANGED, SOURCE_BRANCH_MISSING -> "the work changed after the review";
             case PRACTICE_CHANGED -> "the practice changed after the review";
-            case WORK_AND_PRACTICE_CHANGED, REVIEWED_VERSION_CHANGED -> "it is not proven that the result still holds";
-            case RESULT_MARKED_INCORRECT -> "the result is marked as incorrect";
+            case WORK_AND_PRACTICE_CHANGED, REVIEWED_VERSION_CHANGED -> "it is not proven that the check still holds";
+            case CHECK_MARKED_INCORRECT -> "the check is marked as incorrect";
             default -> "it may not be written on the work now";
         };
     }
 
-    private static String practice(ReviewSnapshot review, Result result) {
+    private static String practice(ReviewSnapshot review, ReviewCheck check) {
         return review.practices().stream()
-                .filter(practice -> practice.practiceId() == result.getPracticeId())
+                .filter(practice -> practice.practiceId() == check.getPracticeId())
                 .findFirst()
                 .orElseThrow()
                 .name();
@@ -211,8 +211,8 @@ class PointsOnWork {
         return groups;
     }
 
-    private static UUID resultOf(Map<UUID, Said> said, EntryKey key) {
-        return Objects.requireNonNull(said.get(key.problem())).resultId();
+    private static UUID checkOf(Map<UUID, Said> said, EntryKey key) {
+        return Objects.requireNonNull(said.get(key.problem())).checkId();
     }
 
     private static List<UUID> problems(Collection<EntryKey> keys) {

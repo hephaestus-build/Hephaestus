@@ -3,10 +3,10 @@ package de.tum.cit.aet.hephaestus.mentoring.review;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.mentoring.feedback.dto.DeliveredWorkFeedbackItemDTO;
-import de.tum.cit.aet.hephaestus.reviews.model.Result;
+import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
 import java.sql.Timestamp;
@@ -60,11 +60,11 @@ class DeliveredWorkFeedbackRepositoryIntegrationTest extends BaseIntegrationTest
 
     @Test
     void confirmedCopyRemainsVisibleWhenItsSiblingWriteIsUnconfirmed() {
-        var result = data.result(scenario, ResultOutcome.NOT_MET, Instant.now());
-        var feedback = feedback(result, "UNCONFIRMED");
-        copy(result, feedback, 0, true);
-        copy(result, feedback, 1, false);
-        var metadata = read(result);
+        var check = data.check(scenario, CheckOutcome.NOT_MET, Instant.now());
+        var feedback = feedback(check, "UNCONFIRMED");
+        copy(check, feedback, 0, true);
+        copy(check, feedback, 1, false);
+        var metadata = read(check);
         assertThat(metadata).singleElement().satisfies(f -> {
             assertThat(f.id()).isEqualTo(feedback);
             assertThat(f.copies()).hasSize(1);
@@ -74,44 +74,44 @@ class DeliveredWorkFeedbackRepositoryIntegrationTest extends BaseIntegrationTest
 
     @Test
     void shouldLinkOnlyTheRemainingCommentsAndOmitTheLastOneWhenGone() {
-        var result = data.result(scenario, ResultOutcome.NOT_MET, Instant.now());
-        var feedback = feedback(result, "DELIVERED");
-        copy(result, feedback, 0, true);
-        copy(result, feedback, 1, true);
+        var check = data.check(scenario, CheckOutcome.NOT_MET, Instant.now());
+        var feedback = feedback(check, "DELIVERED");
+        copy(check, feedback, 0, true);
+        copy(check, feedback, 1, true);
         for (int position = 0; position < 2; position++) {
             jdbc.sql(
                             "UPDATE comment_placement SET seen='GONE' WHERE workspace_id=:ws AND owner_id=:feedback AND external_ref=:ref")
-                    .param("ws", result.getWorkspaceId())
+                    .param("ws", check.getWorkspaceId())
                     .param("feedback", feedback)
                     .param("ref", "comment-" + position)
                     .update();
             if (position == 0)
-                assertThat(read(result).getFirst().copies())
+                assertThat(read(check).getFirst().copies())
                         .singleElement()
                         .satisfies(copy -> assertThat(copy.externalRef()).isEqualTo("comment-1"));
-            else assertThat(read(result)).isEmpty();
+            else assertThat(read(check)).isEmpty();
         }
     }
 
     @Test
     void aWriteFenceWithoutReceiptDoesNotClaimDelivery() {
-        var result = data.result(scenario, ResultOutcome.NOT_MET, Instant.now());
-        var feedback = feedback(result, "UNCONFIRMED");
-        copy(result, feedback, 0, false);
-        assertThat(read(result)).isEmpty();
+        var check = data.check(scenario, CheckOutcome.NOT_MET, Instant.now());
+        var feedback = feedback(check, "UNCONFIRMED");
+        copy(check, feedback, 0, false);
+        assertThat(read(check)).isEmpty();
     }
 
     @Test
     void replacedFeedbackIsOmittedEvenWhenItHasAConfirmedCopy() {
-        var result = data.result(scenario, ResultOutcome.NOT_MET, Instant.now());
-        var feedback = feedback(result, "REPLACED");
-        copy(result, feedback, 0, true);
-        assertThat(read(result)).isEmpty();
+        var check = data.check(scenario, CheckOutcome.NOT_MET, Instant.now());
+        var feedback = feedback(check, "REPLACED");
+        copy(check, feedback, 0, true);
+        assertThat(read(check)).isEmpty();
     }
 
-    List<DeliveredWorkFeedbackItemDTO> read(Result result) {
-        long ws = result.getWorkspaceId();
-        var pieces = ledger.delivered(ws, scenarioAccountId, result.getItemId());
+    List<DeliveredWorkFeedbackItemDTO> read(ReviewCheck check) {
+        long ws = check.getWorkspaceId();
+        var pieces = ledger.delivered(ws, scenarioAccountId, check.getItemId());
         if (pieces.isEmpty()) return List.of();
         var ids = pieces.stream()
                 .map(DeliveredWorkFeedbackRepository.DeliveredRow::getId)
@@ -119,32 +119,32 @@ class DeliveredWorkFeedbackRepositoryIntegrationTest extends BaseIntegrationTest
         return DeliveredWorkFeedbackRepository.describe(pieces, ledger.copies(ws, ids), Map.of());
     }
 
-    UUID feedback(Result result, String state) {
+    UUID feedback(ReviewCheck check, String state) {
         var id = UUID.randomUUID();
         jdbc.sql("INSERT INTO"
                         + " feedback(id,workspace_id,review_id,item_id,item_kind,person_account_id,destination,state,stop_reason,body,checks,created_at,delivered_at)"
                         + " VALUES(:id,:ws,:review,:item,(SELECT kind FROM item WHERE id=:item AND workspace_id=:ws),:developer,'ON_WORK',:state,CASE WHEN :state='UNCONFIRMED' THEN 'DELIVERY_UNCONFIRMED' END,'Recorded"
                         + " feedback','{}'::jsonb,:at,CASE WHEN :state='DELIVERED' THEN CAST(:at AS timestamptz) END)")
                 .param("id", id)
-                .param("ws", result.getWorkspaceId())
-                .param("review", result.getReviewId())
-                .param("item", result.getItemId())
+                .param("ws", check.getWorkspaceId())
+                .param("review", check.getReviewId())
+                .param("item", check.getItemId())
                 .param("developer", scenarioAccountId)
                 .param("state", state)
-                .param("at", Timestamp.from(result.getRecordedAt()))
+                .param("at", Timestamp.from(check.getRecordedAt()))
                 .update();
-        jdbc.sql("INSERT INTO text_source(id,workspace_id,feedback_id,result_id,person_account_id,ordinal)"
-                        + " VALUES(:id,:ws,:feedback,:result,:developer,0)")
+        jdbc.sql("INSERT INTO text_source(id,workspace_id,feedback_id,check_id,person_account_id,ordinal)"
+                        + " VALUES(:id,:ws,:feedback,:check,:developer,0)")
                 .param("id", UUID.randomUUID())
-                .param("ws", result.getWorkspaceId())
+                .param("ws", check.getWorkspaceId())
                 .param("feedback", id)
-                .param("result", result.getId())
+                .param("check", check.getId())
                 .param("developer", scenarioAccountId)
                 .update();
         return id;
     }
 
-    void copy(Result result, UUID feedback, int position, boolean posted) {
+    void copy(ReviewCheck check, UUID feedback, int position, boolean posted) {
         var id = UUID.randomUUID();
         jdbc.sql("""
             WITH added AS (
@@ -157,16 +157,16 @@ class DeliveredWorkFeedbackRepositoryIntegrationTest extends BaseIntegrationTest
             """)
                 .param("seen", posted ? "PRESENT" : "UNKNOWN")
                 .param("id", id)
-                .param("ws", result.getWorkspaceId())
+                .param("ws", check.getWorkspaceId())
                 .param("feedback", feedback)
                 .param("position", position)
                 .param("state", posted ? "POSTED" : "WRITE_STARTED")
-                .param("at", Timestamp.from(result.getRecordedAt()))
+                .param("at", Timestamp.from(check.getRecordedAt()))
                 .param("key", id.toString())
                 .param("marker", FeedbackTestMarkers.copyMarker(id))
                 .param("ref", posted ? "comment-" + position : null)
                 .param("url", posted ? "https://example.test/comment/" + position : null)
-                .param("posted", posted ? Timestamp.from(result.getRecordedAt()) : null)
+                .param("posted", posted ? Timestamp.from(check.getRecordedAt()) : null)
                 .update();
     }
 }

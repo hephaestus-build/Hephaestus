@@ -1,6 +1,6 @@
 import type { z } from "zod";
 
-import type { Result } from "./result.ts";
+import type { ReviewCheck } from "./review-check.ts";
 import { runtime, labels } from "./runtime.ts";
 import type {
 	AgentOptions,
@@ -15,8 +15,8 @@ import type {
 export { ROLES, SOURCES } from "./workflow.ts";
 export { agent, batches, decideEach, perPerson } from "./helpers.ts";
 export { z } from "zod";
-export { evidence, problem, result, SEVERITIES } from "./result.ts";
-export type { Evidence, Problem, Result } from "./result.ts";
+export { evidence, finding, reviewCheck, SEVERITIES } from "./review-check.ts";
+export type { Evidence, Finding, ReviewCheck } from "./review-check.ts";
 // oxlint-disable-next-line oxc/no-barrel-file -- Authored workflows use one package import.
 export type * from "./workflow.ts";
 export type { WorkFile, WorkLine, WorkMatch, WorkViews, WithEvidence } from "./work.ts";
@@ -31,7 +31,7 @@ export function workflow(
 	name: string,
 	input?: WorkflowInput,
 	options?: CallOptions,
-): Promise<Result[]>;
+): Promise<ReviewCheck[]>;
 export async function workflow(
 	name: string,
 	input?: WorkflowInput,

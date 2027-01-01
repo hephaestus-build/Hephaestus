@@ -6,7 +6,7 @@ import java.util.function.BooleanSupplier;
 import org.jspecify.annotations.Nullable;
 
 /**
- * The review of a work item that its own session asks for, with one question that the results do not answer. The caller
+ * The review of a work item that its own session asks for, with one question that the checks do not answer. The caller
  * proves that the session is the one of the item.
  */
 public interface AnotherLook {
@@ -21,7 +21,7 @@ public interface AnotherLook {
     /**
      * Erases each question that a session of the workspace asked in this time. Nobody can say whose words a question
      * repeats, so it erases them all. An open review with such a question ends, and what its run kept goes too. The
-     * results stay. Runs in a transaction of its own.
+     * checks stay. Runs in a transaction of its own.
      */
     void eraseQuestions(long workspaceId, Instant from, Instant to);
 

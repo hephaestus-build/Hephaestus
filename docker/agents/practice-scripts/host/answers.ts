@@ -4,13 +4,13 @@ import { createHash } from "node:crypto";
 import { MAX_IPC_MESSAGE_BYTES, json, type AnswerCheck } from "../lib/core/ipc.ts";
 import { isJsonObject } from "../lib/core/json.ts";
 import { errorWith } from "../lib/core/workflow-failure.ts";
-import { quote, result, type EvidenceQuote, type Result } from "../lib/result.ts";
+import { quote, reviewCheck, type EvidenceQuote, type ReviewCheck } from "../lib/review-check.ts";
 import type { Json, Practice, Person } from "../lib/workflow.ts";
 import { answerShape } from "./answer-shape.ts";
-import type { Server, SavedResult } from "./contract.ts";
+import type { Server, SavedCheck } from "./contract.ts";
 import type { PackedPart } from "./parts.ts";
 
-function subject(value: Result, practices: readonly Practice[]) {
+function subject(value: ReviewCheck, practices: readonly Practice[]) {
 	const only = practices.length === 1 ? practices[0] : undefined;
 	const practice =
 		value.practice === undefined ? only : practices.find((p) => p.key === value.practice);
@@ -32,21 +32,21 @@ function subject(value: Result, practices: readonly Practice[]) {
 	}
 	return practice;
 }
-export function resultsOf(value: Json, practices: readonly Practice[]): SavedResult[] {
+export function checksOf(value: Json, practices: readonly Practice[]): SavedCheck[] {
 	const seen = new Set<string>();
 	return (Array.isArray(value) ? value : [value]).map((item) => {
-		const parsed = result.parse(item);
+		const parsed = reviewCheck.parse(item);
 		const practice = subject(parsed, practices);
 		if (!practice) {
-			throw new Error("Say which practice the result is for.");
+			throw new Error("Say which practice the check is for.");
 		}
 		if (parsed.person === undefined && practice.people.length > 1) {
-			throw new Error("Several people hold this role. Please say whose result it is.");
+			throw new Error("Several people hold this role. Please say whose check it is.");
 		}
 		const person = parsed.person === undefined ? (practice.people[0]?.id ?? null) : parsed.person;
 		const key = JSON.stringify([practice.key, person]);
 		if (seen.has(key)) {
-			throw new Error(`Two results for ${practice.key} and ${person ?? "the work"}.`);
+			throw new Error(`Two checks for ${practice.key} and ${person ?? "the work"}.`);
 		}
 		seen.add(key);
 		return { ...parsed, practice: practice.key, person };
@@ -143,7 +143,7 @@ async function verifyEvidence(
 		if (item === null || typeof item !== "object") {
 			return;
 		}
-		const answer = result.safeParse(item);
+		const answer = reviewCheck.safeParse(item);
 		if (answer.success) {
 			subject(answer.data, practices);
 		}

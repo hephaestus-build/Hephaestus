@@ -21,26 +21,26 @@ public final class FeedbackIds {
         return named(prefix(workspaceId, reviewId, developerId, FeedbackDestination.ON_WORK) + "package");
     }
 
-    public static UUID practicePage(long workspaceId, UUID reviewId, long developerId, UUID resultId) {
-        return named(prefix(workspaceId, reviewId, developerId, FeedbackDestination.PRACTICE_PAGE) + resultId);
+    public static UUID practicePage(long workspaceId, UUID reviewId, long developerId, UUID checkId) {
+        return named(prefix(workspaceId, reviewId, developerId, FeedbackDestination.PRACTICE_PAGE) + checkId);
     }
 
-    public static UUID conversation(long workspaceId, UUID reviewId, long developerId, Collection<UUID> resultIds) {
-        if (resultIds.isEmpty()) {
+    public static UUID conversation(long workspaceId, UUID reviewId, long developerId, Collection<UUID> checkIds) {
+        if (checkIds.isEmpty()) {
             throw new IllegalArgumentException("Conversation feedback needs a result basis.");
         }
         String results =
-                resultIds.stream().map(UUID::toString).distinct().sorted().collect(Collectors.joining(","));
+                checkIds.stream().map(UUID::toString).distinct().sorted().collect(Collectors.joining(","));
         return named(prefix(workspaceId, reviewId, developerId, FeedbackDestination.CONVERSATION) + results);
     }
 
     public static UUID withheld(
-            long workspaceId, UUID reviewId, long developerId, FeedbackDestination destination, UUID resultId) {
-        return named(prefix(workspaceId, reviewId, developerId, destination) + "withheld/" + resultId);
+            long workspaceId, UUID reviewId, long developerId, FeedbackDestination destination, UUID checkId) {
+        return named(prefix(workspaceId, reviewId, developerId, destination) + "withheld/" + checkId);
     }
 
-    public static UUID boardDecision(long workspaceId, long accountId, UUID resultId, String position) {
-        return named("board/" + workspaceId + "/" + accountId + "/" + resultId + "/" + position);
+    public static UUID boardDecision(long workspaceId, long accountId, UUID checkId, String position) {
+        return named("board/" + workspaceId + "/" + accountId + "/" + checkId + "/" + position);
     }
 
     public static UUID copy(UUID feedbackId, FeedbackCopyKind kind, int position) {
@@ -50,8 +50,8 @@ public final class FeedbackIds {
         return named("copy/" + feedbackId + "/" + kind + "/" + position);
     }
 
-    public static UUID basis(UUID feedbackId, UUID resultId, @Nullable UUID problemId) {
-        return named("basis/" + feedbackId + "/" + resultId + "/" + (problemId == null ? "-" : problemId));
+    public static UUID basis(UUID feedbackId, UUID checkId, @Nullable UUID problemId) {
+        return named("basis/" + feedbackId + "/" + checkId + "/" + (problemId == null ? "-" : problemId));
     }
 
     private static String prefix(long workspaceId, UUID reviewId, long developerId, FeedbackDestination destination) {

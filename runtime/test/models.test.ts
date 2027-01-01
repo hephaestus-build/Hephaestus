@@ -31,7 +31,7 @@ void test("a bound answer tool uses the review schema and corrects one invalid c
 				async (_url, init) => {
 					assert.ok(typeof init.body === "string");
 					sent.push(init.body);
-					const args = JSON.stringify(index === 0 ? { kind: "result" } : valid);
+					const args = JSON.stringify(index === 0 ? { kind: "check" } : valid);
 					return Response.json({
 						choices: [
 							{

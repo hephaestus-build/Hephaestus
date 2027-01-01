@@ -33,7 +33,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
 
-/** What becomes of a comment that asked for a review: news of the work, and the work session answers. */
+/** What becomes of a comment that asked for a review: news of the work, and the shared session answers. */
 class CommentRequestsTest extends BaseUnitTest {
     private final FeedbackReviews reviews = mock(FeedbackReviews.class);
     private final ItemPlans plans = mock(ItemPlans.class);

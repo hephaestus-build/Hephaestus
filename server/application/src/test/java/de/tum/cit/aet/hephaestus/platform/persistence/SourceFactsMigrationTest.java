@@ -23,7 +23,7 @@ class SourceFactsMigrationTest {
     private static final String CHANGELOG = "-refactor-source-names-its-practice-and-review.xml";
     private static final String WRONG = """
         SELECT b.id FROM text_source b
-        LEFT JOIN result s ON s.id = b.result_id LEFT JOIN review r ON r.id = s.review_id
+        LEFT JOIN review_check s ON s.id = b.check_id LEFT JOIN review r ON r.id = s.review_id
         WHERE (b.practice_id, b.review_id, b.review_audience) IS DISTINCT FROM (s.practice_id, s.review_id, r.audience)
         """;
 
@@ -34,8 +34,8 @@ class SourceFactsMigrationTest {
         SELECT added.* FROM review seeded, jsonb_populate_record(seeded, jsonb_build_object(
             'id', '00000000-0000-0000-0000-000000985314', 'item_id', 985304, 'audience', 'OPERATIONAL')) added
         WHERE seeded.id = '00000000-0000-0000-0000-000000985311';
-        INSERT INTO result
-        SELECT added.* FROM result seeded, (VALUES (1), (4)) review (n), jsonb_populate_record(seeded,
+        INSERT INTO review_check
+        SELECT added.* FROM review_check seeded, (VALUES (1), (4)) review (n), jsonb_populate_record(seeded,
             jsonb_build_object('id', '00000000-0000-0000-0000-00000098532' || n,
                 'review_id', '00000000-0000-0000-0000-00000098531' || n, 'item_id', 985300 + n)) added
         WHERE seeded.id = '00000000-0000-0000-0000-000000985322';
@@ -45,7 +45,7 @@ class SourceFactsMigrationTest {
             jsonb_populate_record(seeded, jsonb_build_object('id', '00000000-0000-0000-0000-00000098533' || n,
                 'review_id', '00000000-0000-0000-0000-00000098531' || review,
                 'reviewed_item_id', 985300 + review)) added;
-        INSERT INTO text_source (id, workspace_id, feedback_id, result_id, person_account_id, ordinal)
+        INSERT INTO text_source (id, workspace_id, feedback_id, check_id, person_account_id, ordinal)
         SELECT gen_random_uuid(), 985300, CAST('00000000-0000-0000-0000-00000098533' || n AS uuid),
                CAST('00000000-0000-0000-0000-00000098532' || result AS uuid), 985300, 0
         FROM (VALUES (6, 4), (7, 1), (8, 2)) own (n, result);
@@ -72,9 +72,9 @@ class SourceFactsMigrationTest {
             assertThat(column(database, WRONG)).isEmpty();
             Map.of(
                             "review_audience = 'LATER'", "check constraint \"ck_text_source_review_audience\"",
-                            "review_audience = NULL", "check constraint \"ck_text_source_result_facts\"",
-                            "practice_id = NULL", "check constraint \"ck_text_source_result_facts\"",
-                            "review_id = NULL", "check constraint \"ck_text_source_result_facts\"")
+                            "review_audience = NULL", "check constraint \"ck_text_source_check_facts\"",
+                            "practice_id = NULL", "check constraint \"ck_text_source_check_facts\"",
+                            "review_id = NULL", "check constraint \"ck_text_source_check_facts\"")
                     .forEach((change, refusal) -> assertThatThrownBy(() -> execute(
                                     database, "UPDATE text_source SET " + change + " WHERE feedback_id IS NOT NULL"))
                             .as(change)
@@ -92,7 +92,7 @@ class SourceFactsMigrationTest {
             PracticeMigrationFixture.rollbackOnly(liquibase, "prod", CHANGELOG);
             writeAgain(database);
             assertThatThrownBy(() -> execute(database, """
-                    UPDATE text_source SET result_id = '00000000-0000-0000-0000-000000985322', workspace_id = 985300,
+                    UPDATE text_source SET check_id = '00000000-0000-0000-0000-000000985322', workspace_id = 985300,
                            feedback_id = '00000000-0000-0000-0000-000000985331'
                     WHERE id = '00000000-0000-0000-0000-000000985340'
                     """))
@@ -104,7 +104,7 @@ class SourceFactsMigrationTest {
     private static void writeAgain(TestDatabase database) {
         execute(database, """
             DELETE FROM text_source WHERE id = '00000000-0000-0000-0000-000000985340';
-            INSERT INTO text_source(id,workspace_id,feedback_id,result_id,person_account_id,ordinal)
+            INSERT INTO text_source(id,workspace_id,feedback_id,check_id,person_account_id,ordinal)
             VALUES ('00000000-0000-0000-0000-000000985340',985300,'00000000-0000-0000-0000-000000985332',
                     '00000000-0000-0000-0000-000000985322',985300,0)
             """);

@@ -6,7 +6,7 @@ import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackModeQuery;
 import de.tum.cit.aet.hephaestus.practices.contract.Practices;
 import de.tum.cit.aet.hephaestus.practices.contract.VersionFacts;
-import de.tum.cit.aet.hephaestus.reviews.model.Result;
+import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewLiveDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewLivePracticeDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
@@ -115,14 +115,14 @@ public class ReviewLiveQueryService {
         return requested ? grant(Scope.STATUS) : Optional.empty();
     }
 
-    /** The observations of practices that give feedback now, from the caller's candidate rows. */
-    public Set<UUID> enabledResultIds(long workspaceId, List<Result> candidates) {
+    /** The checks of practices that give feedback now, from the caller's candidate rows. */
+    public Set<UUID> enabledCheckIds(long workspaceId, List<ReviewCheck> candidates) {
         var practices = enabled(
                 workspaceId,
-                candidates.stream().map(Result::getPracticeId).distinct().toList());
+                candidates.stream().map(ReviewCheck::getPracticeId).distinct().toList());
         return candidates.stream()
                 .filter(row -> row.getWorkspaceId() == workspaceId && practices.contains(row.getPracticeId()))
-                .map(Result::getId)
+                .map(ReviewCheck::getId)
                 .collect(Collectors.toUnmodifiableSet());
     }
 
@@ -137,7 +137,7 @@ public class ReviewLiveQueryService {
 
     public record OwnState(ReviewLiveDTO live, Set<Long> practices) {}
 
-    /** Use the same grant for progress and for observations, scoped to this review. */
+    /** Use the same grant for progress and for checks, scoped to this review. */
     public OwnState requireOwn(long workspaceId, long itemId, UUID reviewId, long account) {
         var reader = new Reader(Route.OWN, workspaceId, reviewId, itemId, account);
         return find(reader)
@@ -208,7 +208,7 @@ public class ReviewLiveQueryService {
      */
     private static @Nullable String ownReason(@Nullable String stored) {
         return CandidateRefusal.isWireValue(stored)
-                ? ReviewStopReason.RESULT_WITHHELD.name()
+                ? ReviewStopReason.CHECK_WITHHELD.name()
                 : ReviewWithholdings.outsideAdministration(stored);
     }
 

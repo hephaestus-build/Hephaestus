@@ -5,8 +5,8 @@ import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackBasisRepository;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackCopy;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackVisibilityService;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
-import de.tum.cit.aet.hephaestus.reviews.result.ThreadEvidence;
+import de.tum.cit.aet.hephaestus.reviews.model.CheckFacts;
+import de.tum.cit.aet.hephaestus.reviews.check.ThreadEvidence;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import java.util.HashMap;
@@ -22,7 +22,7 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 class FeedbackThreadPermission {
     private final FeedbackThreadResolutionRepository resolutions;
-    private final ThreadEvidence results;
+    private final ThreadEvidence checks;
     private final FeedbackVisibilityService visibility;
     private final FeedbackBasisRepository basis;
     private final EvidenceAuthorization authorization;
@@ -45,12 +45,12 @@ class FeedbackThreadPermission {
         return permitted(workspaceId, owner, standing) ? null : FeedbackThreadStopReason.NOT_PERMITTED;
     }
 
-    /** The note's basis and the results that decided whether all cited problems are gone. */
+    /** The note's basis and the checks that decided whether all cited problems are gone. */
     private boolean permitted(long workspaceId, Feedback owner, FeedbackThreadEvidence.Standing standing) {
-        var support = new HashMap<UUID, ResultFacts>();
-        results.basis(workspaceId, owner.getId()).forEach(result -> support.put(result.id(), result));
-        // A deciding result replaces the same result of the basis.
-        results.deciding(workspaceId, standing.deciding()).forEach(result -> support.put(result.id(), result));
+        var support = new HashMap<UUID, CheckFacts>();
+        checks.basis(workspaceId, owner.getId()).forEach(check -> support.put(check.id(), check));
+        // A deciding check replaces the same check of the basis.
+        checks.deciding(workspaceId, standing.deciding()).forEach(check -> support.put(check.id(), check));
         return !support.isEmpty()
                 && authorization
                                 .permitsAll(

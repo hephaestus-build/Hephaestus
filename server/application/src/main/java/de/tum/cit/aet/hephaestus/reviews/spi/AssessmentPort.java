@@ -14,46 +14,46 @@ import tools.jackson.databind.JsonNode;
 /** Reads assessment records about one account in one workspace for conversational use. */
 public interface AssessmentPort {
     /**
-     * The history of the person who asks, without the quotes of the work. An observation names its work only when that
+     * The history of the person who asks, without the quotes of the work. A check names its work only when that
      * person may open the work in its tool now, so the caller holds no transaction.
      */
-    ObservationHistory observations(long workspaceId, long accountId, Instant since, int limit);
+    CheckHistory checks(long workspaceId, long accountId, Instant since, int limit);
 
-    /** One observation of {@link #observations}, with each quote from work that the person may open now. */
-    Optional<Observation> quotedObservation(long workspaceId, long accountId, UUID observationId);
+    /** One check of {@link #checks}, with each quote from work that the person may open now. */
+    Optional<Check> quotedCheck(long workspaceId, long accountId, UUID checkId);
 
     /** One record without the quotes of the work. */
     Optional<AssessmentRecord> assessment(long workspaceId, long accountId, AssessmentKind kind, UUID id);
 
-    /** One observation without the quotes of the work. */
-    default Optional<Observation> observation(long workspaceId, long accountId, UUID observationId) {
-        return assessment(workspaceId, accountId, AssessmentKind.OBSERVATION, observationId)
-                .filter(Observation.class::isInstance)
-                .map(Observation.class::cast);
+    /** One check without the quotes of the work. */
+    default Optional<Check> check(long workspaceId, long accountId, UUID checkId) {
+        return assessment(workspaceId, accountId, AssessmentKind.CHECK, checkId)
+                .filter(Check.class::isInstance)
+                .map(Check.class::cast);
     }
 
-    /** As {@link #observation}, by a problem that it saw. */
-    Optional<Observation> observationOfProblem(long workspaceId, long accountId, UUID problemId);
+    /** As {@link #check}, by a problem that it saw. */
+    Optional<Check> checkOfProblem(long workspaceId, long accountId, UUID problemId);
 
-    /** The existing practice profile projection from observations permitted for conversational use. */
+    /** The existing practice profile projection from checks permitted for conversational use. */
     List<Standing> standings(long workspaceId, long accountId);
 
     /** Status receipts for this account's own readable review and item pairs. */
-    Map<ReviewedItem, ReviewCheck> reviewChecks(long workspaceId, long accountId, Collection<ReviewedItem> reviewed);
+    Map<ReviewedItem, ReviewProgress> reviewProgress(long workspaceId, long accountId, Collection<ReviewedItem> reviewed);
 
     enum AssessmentKind {
-        OBSERVATION,
+        CHECK,
         PRIVATE_CHECK_OUTCOME,
         SELF_REPORT
     }
 
     /**
-     * Coverage can end before all readable observations have been found.
+     * Coverage can end before all readable checks have been found.
      *
-     * @param withheld the account's observations in this page whose source or copy custody excludes them
+     * @param withheld the account's checks in this page whose source or copy custody excludes them
      */
-    record ObservationHistory(List<Observation> entries, int withheld, boolean hasMore) {
-        public ObservationHistory {
+    record CheckHistory(List<Check> entries, int withheld, boolean hasMore) {
+        public CheckHistory {
             entries = List.copyOf(entries);
         }
     }
@@ -72,16 +72,16 @@ public interface AssessmentPort {
             boolean holding) {}
 
     /** The complete set of records that can support a claim about the account's work. */
-    sealed interface AssessmentRecord permits Observation, PrivateCheckOutcome, SelfReport {}
+    sealed interface AssessmentRecord permits Check, PrivateCheckOutcome, SelfReport {}
 
     /**
-     * The domain pack's admitted observation of one practice on one version of an item.
+     * The domain pack's admitted check of one practice on one version of an item.
      *
      * @param itemId null, as {@code revision} and {@code work} are, when the reader cannot open the work now
      * @param evidence its member {@code hiddenQuotes} counts the quotes that this read left out
      */
-    record Observation(
-            UUID resultId,
+    record Check(
+            UUID checkId,
             UUID reviewId,
             String practiceSlug,
             @Nullable String practiceName,
@@ -89,13 +89,13 @@ public interface AssessmentPort {
             @Nullable Long itemId,
             String itemKind,
             @Nullable String revision,
-            ResultOutcome outcome,
+            CheckOutcome outcome,
             @Nullable String summary,
             Instant recordedAt,
             @Nullable NoLongerHolds lapsed,
             @Nullable Instant capturedAt,
             StoredWorkVersion storedWorkVersion,
-            List<ResultMarkKind> activeMarks,
+            List<CheckMarkKind> activeMarks,
             List<Problem> problems,
             List<String> openQuestions,
             @Nullable String notRead,
@@ -107,7 +107,7 @@ public interface AssessmentPort {
             @Nullable JsonNode criteria,
             HistoryCustody custody)
             implements AssessmentRecord {
-        public Observation {
+        public Check {
             activeMarks = List.copyOf(activeMarks);
             problems = List.copyOf(problems);
             openQuestions = List.copyOf(openQuestions);
@@ -140,7 +140,7 @@ public interface AssessmentPort {
     }
 
     record PrivateCheckOutcome(
-            UUID checkId, String practiceSlug, String itemVersion, ResultOutcome outcome, List<Problem> problems)
+            UUID checkId, String practiceSlug, String itemVersion, CheckOutcome outcome, List<Problem> problems)
             implements AssessmentRecord {
         public PrivateCheckOutcome {
             problems = List.copyOf(problems);
@@ -163,7 +163,7 @@ public interface AssessmentPort {
 
     record ReviewedItem(UUID reviewId, long itemId) {}
 
-    record ReviewCheck(
+    record ReviewProgress(
             String reviewStatus,
             @Nullable String stopReason,
             @Nullable CheckCounts counts,

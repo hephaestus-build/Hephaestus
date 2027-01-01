@@ -43,11 +43,11 @@ public interface ReviewAssignmentQuery {
      * withheld before any job ran. Each pair is read as a pair: no other item of the review and no other review of the
      * item. A pair whose review is not in the workspace has no entry.
      */
-    @RawObservationAccess
+    @RawCheckAccess
     Map<ReviewedItem, Recorded> recorded(long workspaceId, long developerId, Collection<ReviewedItem> reviewed);
 
     /** Recorded status of the account's own item reviews on work permitted for conversational use. */
-    @RawObservationAccess
+    @RawCheckAccess
     Map<ReviewedItem, Recorded> recordedForDeveloper(
             long workspaceId, long developerId, Collection<ReviewedItem> reviewed);
 }

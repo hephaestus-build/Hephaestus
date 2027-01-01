@@ -10,7 +10,7 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * The one line that tells a reader what a capture left out, such as "Hidden layers and images were not read." Hephaestus
- * says it, never the model. Only this class puts a limitation code in the words of a result's reader.
+ * says it, never the model. Only this class puts a limitation code in the words of a check's reader.
  */
 final class NotReadLine {
     private static final String MESSAGES = "some messages";
@@ -34,8 +34,8 @@ final class NotReadLine {
             Map.entry("INTERNAL_NOTE", MESSAGES),
             Map.entry("RETAINED_TITLE_UNKNOWN", "some details of the work"),
             Map.entry("RETAINED_BODY_UNKNOWN", "some details of the work"),
-            Map.entry("CHECK_RUNS_NOT_OBSERVED", "the check results"),
-            Map.entry("CHECK_RUNS_INCOMPLETE", "some check results"),
+            Map.entry("CHECK_RUNS_NOT_OBSERVED", "the check checks"),
+            Map.entry("CHECK_RUNS_INCOMPLETE", "some check checks"),
             Map.entry("CHANGED_FILE_NOT_CAPTURED", "some changed files"),
             Map.entry("SUBMODULE_EXCLUDED", "submodules"),
             Map.entry("UNSAFE_PATH_EXCLUDED", FILES));

@@ -9,7 +9,7 @@ import com.jayway.jsonpath.JsonPath;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckRepository;
 import de.tum.cit.aet.hephaestus.reviews.runtime.RunCallFixtures;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
@@ -69,7 +69,7 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
     private ItemIndexService itemIndex;
 
     @Autowired
-    private ResultRepository practiceResultRepository;
+    private CheckRepository practiceCheckRepository;
 
     @Autowired
     private TeamRepository teamRepository;
@@ -93,7 +93,7 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
     private TenantData tenantA;
     private TenantData tenantB;
 
-    private record TenantData(String practiceSlug, UUID practiceResultId, UUID feedbackId, UUID turnId) {}
+    private record TenantData(String practiceSlug, UUID practiceCheckId, UUID feedbackId, UUID turnId) {}
 
     @BeforeEach
     void provisionTwoTenants() {
@@ -121,10 +121,10 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
     private TenantData seed(Workspace ws) {
         String slug = "practice-" + ws.getWorkspaceSlug();
         var work = modelFixtures.work(ws, slug, "scm.pull_request", 1L);
-        var result = modelFixtures.result(work, accountId(overlapUser), "Result in " + ws.getWorkspaceSlug());
+        var check = modelFixtures.check(work, accountId(overlapUser), "Result in " + ws.getWorkspaceSlug());
         var feedback = modelFixtures.feedback(
-                result, FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, "Advice in " + ws.getWorkspaceSlug());
-        return new TenantData(slug, result.getId(), feedback.getId(), UUID.randomUUID());
+                check, FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, "Advice in " + ws.getWorkspaceSlug());
+        return new TenantData(slug, check.getId(), feedback.getId(), UUID.randomUUID());
     }
 
     private Organization linkSyncedOrg(Workspace ws, IdentityProvider provider) {
@@ -321,14 +321,14 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
 
     @Nested
     @DisplayName("Problems")
-    class Results {
+    class Checks {
 
         @Test
         @WithMentorUser
-        void listReturnsOnlyOwnWorkspaceResults() {
+        void listReturnsOnlyOwnWorkspaceChecks() {
             webTestClient
                     .get()
-                    .uri("/workspaces/{slug}/practices/results", workspaceA.getWorkspaceSlug())
+                    .uri("/workspaces/{slug}/practices/checks", workspaceA.getWorkspaceSlug())
                     .headers(TestAuthUtils.withCurrentUser())
                     .exchange()
                     .expectStatus()
@@ -337,16 +337,16 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
                     .jsonPath("$.content.length()")
                     .isEqualTo(1)
                     .jsonPath("$.content[0].id")
-                    .isEqualTo(tenantA.practiceResultId().toString());
+                    .isEqualTo(tenantA.practiceCheckId().toString());
         }
 
         @Test
         @WithMentorUser
         void detailIsScopedToWorkspace() {
-            expectDetailStatus("/practices/results/{key}", tenantA.practiceResultId())
+            expectDetailStatus("/practices/checks/{key}", tenantA.practiceCheckId())
                     .isOk()
                     .expectBody(Void.class);
-            expectDetailStatus("/practices/results/{key}", tenantB.practiceResultId())
+            expectDetailStatus("/practices/checks/{key}", tenantB.practiceCheckId())
                     .isNotFound()
                     .expectBody(Void.class);
         }
@@ -355,16 +355,16 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
         @WithMentorUser
         void adviceOnTheDetailReadComesOnlyFromThisWorkspace() {
             UUID localFeedback = bindFeedback(
-                    tenantA.practiceResultId(), "Feedback in tenant A", Instant.parse("2026-01-01T00:00:00Z"));
+                    tenantA.practiceCheckId(), "Feedback in tenant A", Instant.parse("2026-01-01T00:00:00Z"));
             UUID foreignFeedback = bindFeedback(
-                    tenantB.practiceResultId(), "Feedback in tenant B", Instant.parse("2026-02-01T00:00:00Z"));
+                    tenantB.practiceCheckId(), "Feedback in tenant B", Instant.parse("2026-02-01T00:00:00Z"));
 
             webTestClient
                     .get()
                     .uri(
-                            "/workspaces/{slug}/practices/results/{key}",
+                            "/workspaces/{slug}/practices/checks/{key}",
                             workspaceA.getWorkspaceSlug(),
-                            tenantA.practiceResultId())
+                            tenantA.practiceCheckId())
                     .headers(TestAuthUtils.withCurrentUser())
                     .exchange()
                     .expectStatus()
@@ -378,10 +378,10 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
         }
     }
 
-    private UUID bindFeedback(UUID resultId, String body, Instant createdAt) {
-        var result = practiceResultRepository.findById(resultId).orElseThrow();
+    private UUID bindFeedback(UUID checkId, String body, Instant createdAt) {
+        var check = practiceCheckRepository.findById(checkId).orElseThrow();
         return modelFixtures
-                .feedback(result, FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, body, createdAt)
+                .feedback(check, FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, body, createdAt)
                 .getId();
     }
 
@@ -666,7 +666,7 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
         void shouldAnswerNotFoundWhenNonMemberCallsScopedEndpoint() {
             webTestClient
                     .get()
-                    .uri("/workspaces/{slug}/practices/results", outsiderWorkspace.getWorkspaceSlug())
+                    .uri("/workspaces/{slug}/practices/checks", outsiderWorkspace.getWorkspaceSlug())
                     .headers(TestAuthUtils.withCurrentUser())
                     .exchange()
                     .expectStatus()

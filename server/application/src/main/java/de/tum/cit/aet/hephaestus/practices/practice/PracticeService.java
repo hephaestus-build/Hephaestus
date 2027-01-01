@@ -292,7 +292,7 @@ public class PracticeService {
     }
 
     /**
-     * Puts a draft practice in use. It starts in feedback mode Off, so its first observations count for nobody until
+     * Puts a draft practice in use. It starts in feedback mode Off, so its first checks count for nobody until
      * an admin chooses a mode (ADR 0118 decision 5). A practice in use cannot become a draft again: {@link
      * #setState} stops it, and only one without review history can be removed.
      */

@@ -10,7 +10,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.mentoring.conversation.ConversationLinkDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.AssessmentPort;
-import de.tum.cit.aet.hephaestus.reviews.spi.AssessmentPort.Observation;
+import de.tum.cit.aet.hephaestus.reviews.spi.AssessmentPort.Check;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.api.AdmittedWorkItemDTO;
 import de.tum.cit.aet.hephaestus.work.api.AdmittedWorkService;
@@ -54,27 +54,27 @@ class ConversationLinksTest extends BaseUnitTest {
         SecurityContextHolder.clearContext();
     }
 
-    private static Observation observation(long item) {
-        var observation = mock(Observation.class);
-        when(observation.practiceSlug()).thenReturn("tests");
-        when(observation.itemId()).thenReturn(item);
-        return observation;
+    private static Check check(long item) {
+        var check = mock(Check.class);
+        when(check.practiceSlug()).thenReturn("tests");
+        when(check.itemId()).thenReturn(item);
+        return check;
     }
 
     private JsonNode stored(UUID... ids) {
         var rows = json.createArrayNode();
         for (var id : ids)
-            rows.addObject().put("kind", "RESULT").put("id", id.toString()).put("text", "Words of " + id);
+            rows.addObject().put("kind", "CHECK").put("id", id.toString()).put("text", "Words of " + id);
         return rows;
     }
 
     @Test
-    void shouldShowTheWordsOnlyWhileTheReaderMayReadTheObservationAndTheItemOnlyWhileTheyMayOpenIt() {
-        var open = observation(42L);
-        var closed = observation(43L);
-        when(assessments.observation(WORKSPACE, READER, OPEN)).thenReturn(Optional.of(open));
-        when(assessments.observation(WORKSPACE, READER, CLOSED)).thenReturn(Optional.of(closed));
-        when(assessments.observation(WORKSPACE, READER, GONE)).thenReturn(Optional.empty());
+    void shouldShowTheWordsOnlyWhileTheReaderMayReadTheCheckAndTheItemOnlyWhileTheyMayOpenIt() {
+        var open = check(42L);
+        var closed = check(43L);
+        when(assessments.check(WORKSPACE, READER, OPEN)).thenReturn(Optional.of(open));
+        when(assessments.check(WORKSPACE, READER, CLOSED)).thenReturn(Optional.of(closed));
+        when(assessments.check(WORKSPACE, READER, GONE)).thenReturn(Optional.empty());
         var reference = mock(ProviderReference.Visible.class);
         var item = mock(AdmittedWorkItemDTO.class);
         when(item.reference()).thenReturn(reference);
@@ -83,7 +83,7 @@ class ConversationLinksTest extends BaseUnitTest {
         assertThat(links.shown(WORKSPACE, stored(OPEN, CLOSED, GONE)))
                 .containsExactly(
                         new ConversationLinkDTO(
-                                ConversationLinkDTO.Kind.RESULT,
+                                ConversationLinkDTO.Kind.CHECK,
                                 OPEN,
                                 true,
                                 "Words of " + OPEN,
@@ -92,7 +92,7 @@ class ConversationLinksTest extends BaseUnitTest {
                                 reference,
                                 false),
                         new ConversationLinkDTO(
-                                ConversationLinkDTO.Kind.RESULT,
+                                ConversationLinkDTO.Kind.CHECK,
                                 CLOSED,
                                 true,
                                 "Words of " + CLOSED,
@@ -101,7 +101,7 @@ class ConversationLinksTest extends BaseUnitTest {
                                 null,
                                 true),
                         new ConversationLinkDTO(
-                                ConversationLinkDTO.Kind.RESULT, GONE, false, null, null, null, null, false));
+                                ConversationLinkDTO.Kind.CHECK, GONE, false, null, null, null, null, false));
     }
 
     @Test

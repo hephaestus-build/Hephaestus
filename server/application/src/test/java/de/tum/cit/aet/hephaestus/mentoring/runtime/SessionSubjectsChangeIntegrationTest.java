@@ -18,8 +18,8 @@ class SessionSubjectsChangeIntegrationTest
     public Events<SessionSubject> newEvents() {
         item++;
         return new Events<>(
-                SessionSubject.claimed(11, "work:" + item, "tool:80", "8"),
-                SessionSubject.erased(11, "work:" + item, "8"));
+                SessionSubject.claimed(11, "shared:" + item, "tool:80", "8"),
+                SessionSubject.erased(11, "shared:" + item, "8"));
     }
 
     @Override

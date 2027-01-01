@@ -15,7 +15,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Where the comments of a work session are outside Hephaestus. The erasure of a person deletes the send, but the
+ * Where the comments of a shared session are outside Hephaestus. The erasure of a person deletes the send, but the
  * comment stays in the tool, so an administrator reads its place and removes it there.
  */
 @Service

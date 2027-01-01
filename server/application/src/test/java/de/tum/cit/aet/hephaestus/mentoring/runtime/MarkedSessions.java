@@ -53,10 +53,10 @@ final class MarkedSessions {
         var row = mock(SessionRecord.class);
         when(row.getWorkspaceId()).thenReturn(workspace);
         when(row.getAddress()).thenReturn(address);
-        // A mock gives 0 for a Long, and a work session has no account.
+        // A mock gives 0 for a Long, and a shared session has no account.
         when(row.getAccountId())
                 .thenReturn(
-                        address.startsWith("mentor:")
+                        address.startsWith("personal:")
                                 ? Long.valueOf(address.substring(address.indexOf('/') + 1))
                                 : null);
         if (mark != null) {

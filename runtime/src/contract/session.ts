@@ -2,7 +2,7 @@ import type { Address, Id, Readers, Ref, Source } from "#src/together/forms.ts";
 
 import type { Cause, Detail, Ref as Stored } from "./review.ts";
 
-// The owner of a session on the wire. `mentor:<workspace>/<person>` · `work:<item>`.
+// The owner of a session on the wire. `personal:<workspace>/<person>` · `shared:<item>`.
 export interface Owner {
 	kind: "session";
 	address: Address;
@@ -47,7 +47,7 @@ export type Surface = { kind: "app" } | { kind: "tool"; connection: string; chan
 export interface Subject {
 	item: Id;
 	// `file:<path>:NEW:<line>`, `comment:<id>`, `message:<id>`, `passage:<heading>`, `section:<id>`, `sticky:<id>`
-	// or `result:<id>`.
+	// or `check:<id>`.
 	part?: Ref;
 	// The version that the person saw, in the words of the page. Only Java compares it.
 	revision?: string;
@@ -170,7 +170,7 @@ export type SessionPage = Detail<
 export interface LearningGoal {
 	id: Id;
 	words: string;
-	startedBy: "person" | "mentor";
+	startedBy: "person" | "hephaestus";
 	practices?: readonly Id[];
 	state: "active" | "reached" | "ended";
 }
