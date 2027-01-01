@@ -20,11 +20,14 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.TextErasure;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.thread.SlackThreadRemoval;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.work.chat.item.ThreadEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -451,14 +454,17 @@ class PersonDataResumeReceiptIntegrationTest extends BaseIntegrationTest {
     }
 
     private void thread(String ts) {
-        jdbc.update(
-                "INSERT INTO slack.thread (workspace_id, slack_channel_id, slack_thread_ts, first_ts, last_ts,"
-                        + " message_count, participant_account_ids) VALUES (?, 'C1', ?, ?, ?, 0, ARRAY[?]::bigint[])",
+        var thread = WorkFixtures.supply(
                 workspaceId,
-                ts,
-                ts,
-                ts,
-                personId);
+                WorkFixtures.active(workspaceId, ThreadEvents.THREAD),
+                ThreadEvents.THREAD,
+                SlackThreadRemoval.place("T1", "C1", ts),
+                null);
+        jdbc.update("""
+                INSERT INTO slack.thread (workspace_id, connection_id, item_id, slack_team_id, slack_channel_id, slack_thread_ts,
+                    first_ts, last_ts, message_count, participant_account_ids)
+                VALUES (?, ?, ?, 'T1', 'C1', ?, ?, ?, 0, ARRAY[?]::bigint[])
+                """, workspaceId, thread.connectionId(), thread.itemId(), ts, ts, ts, personId);
     }
 
     /** A live step that fails while its switch is on, so a pass stops before or after the stores under test. */

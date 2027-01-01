@@ -15,9 +15,11 @@ import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef
 import de.tum.cit.aet.hephaestus.connections.integrations.github.installation.GitHubInstallationBinding;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackThread;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackThreadRepository;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.thread.SlackThreadRemoval;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.work.chat.item.ThreadEvents;
 import de.tum.cit.aet.hephaestus.work.fabric.FabricLayout;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.IssueRepository;
@@ -29,7 +31,6 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.team.Team;
 import de.tum.cit.aet.hephaestus.work.integrations.github.team.TeamRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemQueryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitMirrorRetention;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryLockManager;
@@ -40,7 +41,7 @@ import de.tum.cit.aet.hephaestus.work.scm.workspace.ScmWorkspaceContentEraser;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService.RepositoryRemoval;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.adapter.ScmWorkspacePurgeAdapter;
-import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitors;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJob;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobRepository;
@@ -77,9 +78,6 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private WorkspaceRepository workspaceRepository;
-
-    @Autowired
-    private ItemIndexService items;
 
     @Autowired
     private ScmItemQueryRepository itemQueries;
@@ -210,7 +208,9 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(retention.removeUnretainedMirrors()).isZero();
         assertThat(mirror).isDirectory();
 
-        jdbcTemplate.queryForList("SELECT item_end(?,?,now())", workspaceId, item);
+        assertThat(WorkFixtures.withdraw(
+                        workspaceId, Objects.requireNonNull(tenantA.getMembershipConnectionId()), item))
+                .isTrue();
         assertThat(retention.removeUnretainedMirrors()).isEqualTo(1);
         assertThat(mirror).doesNotExist();
     }
@@ -236,9 +236,13 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     private long importRepository(Workspace workspace, long repositoryId) {
-        return items.importRoot(
-                        new ItemRegistration(workspace.getId(), ScmItemEvents.REPOSITORY, repositoryId, null),
-                        Objects.requireNonNull(workspace.getMembershipConnectionId()))
+        var repository = repositoryRepository.findById(repositoryId).orElseThrow();
+        return WorkFixtures.supply(
+                        workspace.getId(),
+                        Objects.requireNonNull(workspace.getMembershipConnectionId()),
+                        new ItemKind(ItemKind.GITHUB_REPOSITORY),
+                        repository.getNativeId().toString(),
+                        null)
                 .itemId();
     }
 
@@ -346,13 +350,23 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
         slackThread.setWorkspaceId(tenantA.getId());
         slackThread.setSlackChannelId("C123");
         slackThread.setSlackThreadTs("1700000000.000100");
+        long slack = WorkFixtures.active(tenantA.getId(), ThreadEvents.THREAD);
+        slackThread.setConnectionId(slack);
+        slackThread.setSlackTeamId("T1");
+        slackThread.setItemId(WorkFixtures.supply(
+                        tenantA.getId(),
+                        slack,
+                        ThreadEvents.THREAD,
+                        SlackThreadRemoval.place("T1", slackThread.getSlackChannelId(), slackThread.getSlackThreadTs()),
+                        null)
+                .itemId());
         slackThread.setCreatedAt(Instant.now());
         slackThreadRepository.save(slackThread);
 
         SyncJob syncJob = new SyncJob();
         syncJob.setWorkspaceId(tenantA.getId());
         syncJob.setConnectionId(connectionRepository
-                .findByWorkspaceId(tenantA.getId())
+                .findByWorkspaceIdAndKind(tenantA.getId(), IntegrationKind.GITHUB)
                 .getFirst()
                 .getId());
         syncJob.setKind(IntegrationKind.GITHUB);
@@ -405,6 +419,16 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
         slackThread.setWorkspaceId(tenantA.getId());
         slackThread.setSlackChannelId("C999");
         slackThread.setSlackThreadTs("1700000000.000900");
+        long slack = WorkFixtures.active(tenantA.getId(), ThreadEvents.THREAD);
+        slackThread.setConnectionId(slack);
+        slackThread.setSlackTeamId("T1");
+        slackThread.setItemId(WorkFixtures.supply(
+                        tenantA.getId(),
+                        slack,
+                        ThreadEvents.THREAD,
+                        SlackThreadRemoval.place("T1", slackThread.getSlackChannelId(), slackThread.getSlackThreadTs()),
+                        null)
+                .itemId());
         slackThread.setCreatedAt(Instant.now());
         slackThreadRepository.save(slackThread);
         long slackThreadsBefore = countRows("slack.thread");
