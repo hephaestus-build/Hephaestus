@@ -68,14 +68,17 @@ public class DeliveredFeedback {
 
         OwnFeedbackCopyRefDTO copy() {
             if (!onWork()) throw new IllegalStateException("A private answer has no copy on the work");
-            var key = check.workspaceId() + "/" + delivery.item() + "/" + delivery.receipt();
-            var id = UUID.nameUUIDFromBytes(key.getBytes(StandardCharsets.UTF_8));
+            var id = copyId(check.workspaceId(), delivery.item(), delivery.receipt());
             return new OwnFeedbackCopyRefDTO(id, FeedbackCopyKind.SUMMARY, null, at);
         }
 
         public boolean removable() {
             return comment != null && comment.removable();
         }
+    }
+
+    static UUID copyId(long ws, long item, String receipt) {
+        return UUID.nameUUIDFromBytes((ws + "/" + item + "/" + receipt).getBytes(StandardCharsets.UTF_8));
     }
 
     private record Message(String text, Instant at, SessionComments.@Nullable Comment comment) {}

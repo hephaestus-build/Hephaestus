@@ -64,7 +64,6 @@ export const PRACTICE_REVIEW_READS: ReadonlySet<string> = new Set([
 	"getReviewProblem",
 	"listReviewFeedback",
 	"getReviewFeedback",
-	"listFeedbackDecisions",
 	"listReviewFeedbackChecks",
 	"listReviewCalls",
 	"getReviewCall",

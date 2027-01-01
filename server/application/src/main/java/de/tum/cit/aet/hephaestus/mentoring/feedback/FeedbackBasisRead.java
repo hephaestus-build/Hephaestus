@@ -1,5 +1,10 @@
 package de.tum.cit.aet.hephaestus.mentoring.feedback;
 
+import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackQueryRepository.Message;
+import java.util.HashMap;
+import org.jspecify.annotations.Nullable;
+import de.tum.cit.aet.hephaestus.reviews.check.QuotesInText;
+import de.tum.cit.aet.hephaestus.reviews.check.QuoteAccess;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.dto.FeedbackBasisDTO;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.check.CheckFactsQuery;
@@ -7,7 +12,6 @@ import de.tum.cit.aet.hephaestus.reviews.check.CheckVisibilityPolicy;
 import de.tum.cit.aet.hephaestus.reviews.check.FeedbackViews;
 import de.tum.cit.aet.hephaestus.reviews.model.CheckFacts;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
-import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -16,7 +20,6 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
-import java.util.stream.IntStream;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -27,84 +30,67 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class FeedbackBasisRead {
-    private final FeedbackBasisRepository basis;
     private final CheckFactsQuery checks;
-    private final CheckVisibilityPolicy evidence;
+    private final CheckVisibilityPolicy visibility;
     private final FeedbackViews views;
+    private final QuotesInText quotes;
+    private final SessionComments comments;
 
-    /**
-     * The bindings of one piece that staff may read. {@code readable} is about every check behind the piece, also
-     * those that staff may not read: the text on the work stays hidden while the evidence of any of them is withheld.
-     */
-    public record Snapshot(
-            List<FeedbackBasisRepository.ReadRow> edges,
-            List<CheckFacts> checks,
-            Set<UUID> permitted,
-            boolean readable) {
-        public Snapshot {
-            edges = List.copyOf(edges);
-            checks = List.copyOf(checks);
-            permitted = Set.copyOf(permitted);
+    record Snapshot(Message message, CheckFacts check, boolean permitted, @Nullable String body) {}
+
+    /** A comment can cover several Findings. One unavailable or changed source hides all its text. */
+    Map<UUID, Snapshot> readAll(long ws, List<Message> rows, QuoteAccess access) {
+        var ids = rows.stream().map(Message::checkId).collect(Collectors.toSet());
+        var live = new HashMap<Long, List<SessionComments.Comment>>();
+        var byFinding = new HashMap<UUID, SessionComments.Comment>();
+        for (var row : rows) {
+            if (row.withdrawn() || !access.mayOpen(row.itemId())) continue;
+            for (var comment : live.computeIfAbsent(row.itemId(), item -> comments.delivered(ws, item))) {
+                if (!row.receipt().equals(comment.receipt())) continue;
+                var refs = comment.original().findings();
+                if (refs.stream().noneMatch(ref -> ref.finding().equals(row.id().toString())
+                        && ref.check().equals(row.checkId().toString()))) continue;
+                byFinding.put(row.id(), comment);
+                refs.forEach(ref -> ids.add(UUID.fromString(ref.check())));
+            }
         }
-    }
-
-    public Snapshot read(long workspaceId, UUID feedbackId) {
-        return Objects.requireNonNull(readAll(workspaceId, List.of(feedbackId)).get(feedbackId));
-    }
-
-    public Map<UUID, Snapshot> readAll(long workspaceId, Collection<UUID> feedbackIds) {
-        if (feedbackIds.isEmpty()) return Map.of();
-        var edges = basis.findReadRows(workspaceId, feedbackIds);
-        var ids = edges.stream()
-                .map(FeedbackBasisRepository.ReadRow::checkId)
-                .distinct()
-                .toList();
-        var support = ids.isEmpty() ? List.<CheckFacts>of() : checks.facts(workspaceId, ids);
-        var permitted = evidence.permitsHistory(workspaceId, support, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY);
-        var staff = checks.readableByStaff(workspaceId, ids);
+        var support = checks.facts(ws, ids);
+        var permitted = visibility.permitsHistory(ws, support, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY);
+        var staff = checks.readableByStaff(ws, ids);
         var byCheck = support.stream().collect(Collectors.toMap(CheckFacts::id, Function.identity()));
-        var byFeedback = edges.stream().collect(Collectors.groupingBy(FeedbackBasisRepository.ReadRow::feedbackId));
-        Map<UUID, Snapshot> snapshots = new LinkedHashMap<>();
-        for (var id : feedbackIds) {
-            var selected = byFeedback.getOrDefault(id, List.of());
-            var checkIds = selected.stream()
-                    .map(FeedbackBasisRepository.ReadRow::checkId)
-                    .distinct()
-                    .toList();
-            // Decided on the whole basis, before the checks that staff may not read go.
-            boolean readable =
-                    !checkIds.isEmpty() && byCheck.keySet().containsAll(checkIds) && permitted.containsAll(checkIds);
-            var shown = checkIds.stream().filter(staff::contains).toList();
-            snapshots.put(
-                    id,
-                    new Snapshot(
-                            selected.stream()
-                                    .filter(edge -> staff.contains(edge.checkId()))
-                                    .toList(),
-                            shown.stream()
-                                    .map(byCheck::get)
-                                    .filter(Objects::nonNull)
-                                    .toList(),
-                            shown.stream().filter(permitted::contains).collect(Collectors.toSet()),
-                            readable));
+        var sources = new HashMap<UUID, List<UUID>>();
+        var findings = byFinding.values().stream().flatMap(c -> c.original().findings().stream())
+                .map(ref -> UUID.fromString(ref.finding())).distinct().toList();
+        var links = checks.support(ws, findings);
+        var result = new LinkedHashMap<UUID, Snapshot>();
+        for (var row : rows) {
+            var comment = byFinding.get(row.id());
+            if (comment == null) continue;
+            var refs = comment.original().findings();
+            if (refs.stream().allMatch(ref -> {
+                var id = UUID.fromString(ref.check());
+                var check = byCheck.get(id);
+                var link = links.get(UUID.fromString(ref.finding()));
+                return check != null && check.itemId() == row.itemId() && Objects.equals(check.revision(), ref.version())
+                        && link != null && link.check().equals(id) && staff.contains(id) && permitted.contains(id);
+            })) {
+                sources.put(row.id(), refs.stream().map(ref -> UUID.fromString(ref.check())).toList());
+            }
         }
-        return snapshots;
+        var words = quotes.of(ws, sources, access);
+        for (var row : rows) {
+            var check = Objects.requireNonNull(byCheck.get(row.checkId()));
+            var allowed = words.get(row.id());
+            String body = allowed == null ? null : allowed.shown(Objects.requireNonNull(byFinding.get(row.id())).text());
+            result.put(row.id(), new Snapshot(row, check, permitted.contains(row.checkId()), body));
+        }
+        return result;
     }
 
-    /** The bindings with their checks, in their order. */
-    public List<FeedbackBasisDTO> bound(long workspaceId, Snapshot snapshot) {
-        var edges = snapshot.edges();
-        var checks = views.bound(
-                workspaceId,
-                snapshot.checks(),
-                snapshot.permitted(),
-                edges.stream().map(FeedbackBasisRepository.ReadRow::checkId).toList());
-        return IntStream.range(0, edges.size())
-                .mapToObj(index -> new FeedbackBasisDTO(
-                        edges.get(index).checkId(),
-                        edges.get(index).problemId(),
-                        edges.get(index).ordinal(),
-                        checks.get(index)))
-                .toList();
+    FeedbackBasisDTO bound(long ws, Snapshot snapshot) {
+        var row = snapshot.message();
+        var permitted = snapshot.permitted() ? Set.of(row.checkId()) : Set.<UUID>of();
+        var bound = views.bound(ws, List.of(snapshot.check()), permitted, List.of(row.checkId())).getFirst();
+        return new FeedbackBasisDTO(row.checkId(), row.problemId(), 0, bound);
     }
 }

@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.check;
 
+import org.springframework.modulith.NamedInterface;
 import de.tum.cit.aet.hephaestus.reviews.review.BoardAudience;
 import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import java.time.Instant;
@@ -12,6 +13,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
+@NamedInterface(name = "check", propagate = false)
 @Transactional(readOnly = true)
 public interface CheckCommunicationRepository extends Repository<ReviewCheck, UUID> {
     String SHARED = """

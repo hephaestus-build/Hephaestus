@@ -1,5 +1,8 @@
 package de.tum.cit.aet.hephaestus.mentoring.feedback;
 
+import de.tum.cit.aet.hephaestus.reviews.check.EvidenceRepository;
+import de.tum.cit.aet.hephaestus.reviews.check.FeedbackViews;
+import de.tum.cit.aet.hephaestus.reviews.check.QuoteAccess;
 import de.tum.cit.aet.hephaestus.reviews.check.QuotesInText;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.response.FeedbackResponseRepository;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -45,6 +48,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -176,6 +180,17 @@ class DeliveredFeedbackTest extends BaseUnitTest {
         when(comments.delivered(2, 5)).thenReturn(List.of(comment));
         when(checks.support(2, List.of(id)))
                 .thenReturn(Map.of(id, new CheckFactsQuery.Support(check.id(), entry.problem())));
+        var access = mock(QuoteAccess.class);
+        when(access.mayOpen(5L)).thenReturn(true);
+        var proof = new FeedbackBasisRead(checks, visibility, mock(FeedbackViews.class),
+                new QuotesInText(checks, mock(EvidenceRepository.class)), comments);
+        var message = new FeedbackQueryRepository.Message(id, check.id(), entry.problem(), check.reviewId(),
+                5, "github.pull_request", 3, 7L, "GITHUB", point.receipt(), point.deliveredAt(), false);
+        when(checks.readableByStaff(2, Set.of(check.id()))).thenReturn(Set.of(check.id()));
+        when(visibility.permitsHistory(2, List.of(check), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
+                .thenReturn(Set.of(check.id())).thenReturn(Set.of());
+        assertThat(Objects.requireNonNull(proof.readAll(2, List.of(message), access).get(id)).body()).isEqualTo(comment.text());
+        assertThat(Objects.requireNonNull(proof.readAll(2, List.of(message), access).get(id)).body()).isNull();
         var workspace = mock(WorkspaceContext.class);
         when(workspace.id()).thenReturn(2L);
         var cards = new FeedbackCardController(feedback, developer);

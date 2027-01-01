@@ -6,7 +6,6 @@ import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
 import de.tum.cit.aet.hephaestus.accounts.audited.AuditExempt;
 import de.tum.cit.aet.hephaestus.accounts.audited.AuditLedger;
 import de.tum.cit.aet.hephaestus.accounts.audited.Audited;
-import de.tum.cit.aet.hephaestus.mentoring.feedback.decision.dto.FeedbackDecisionDTO;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.dto.FeedbackCheckDTO;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.dto.ReviewFeedbackDTO;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.dto.ReviewFeedbackDetailDTO;
@@ -102,20 +101,6 @@ public class FeedbackReviewController {
     @Operation(operationId = "getReviewFeedback")
     public ReviewFeedbackDetailDTO detail(WorkspaceContext workspace, @PathVariable UUID feedbackId) {
         return read(workspace.id(), feedbackId);
-    }
-
-    @GetMapping("/feedback/{feedbackId}/decisions")
-    @ApiResponse(responseCode = "200", description = "The feedback's decision history")
-    @ApiResponse(
-            responseCode = "410",
-            description = "Evidence no longer available",
-            content =
-                    @Content(
-                            mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
-                            schema = @Schema(implementation = ProblemDetail.class)))
-    @Operation(operationId = "listFeedbackDecisions")
-    public List<FeedbackDecisionDTO> decisions(WorkspaceContext workspace, @PathVariable UUID feedbackId) {
-        return reader.decisionHistory(workspace.id(), feedbackId);
     }
 
     @AuditExempt(reason = "Retry retains the physical write fences and send attempt history")
