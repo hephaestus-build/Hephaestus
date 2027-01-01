@@ -5,7 +5,7 @@ import { isSameSelection, parseSelectionSearch, readSelection } from "./review-s
 
 /**
  * Whether the record is the one every table is narrowed to, read from the address, so a row can mark
- * itself as the tracked one. Its Track toggle reads the same.
+ * itself as the tracked one. Track in the menu of the row reads the same.
  */
 export function useTracked(record: RecordRef): boolean {
 	const current = useSearch({

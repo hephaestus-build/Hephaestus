@@ -123,8 +123,7 @@ export const EvidenceHidden = meta.story({
 		await expect(within(table).getAllByText("Details hidden")).toHaveLength(2);
 		for (const [role, name] of [
 			["link", /^Open problem Details hidden/u],
-			["button", /^Track check Details hidden/u],
-			["link", /^Trace check Details hidden/u],
+			["button", /^Actions for problem Details hidden/u],
 		] as const) {
 			const controls = within(table).getAllByRole(role, { name });
 			await expect(

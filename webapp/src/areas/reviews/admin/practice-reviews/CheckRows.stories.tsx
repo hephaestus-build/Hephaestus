@@ -1,4 +1,4 @@
-import { expect, fn, within } from "storybook/test";
+import { expect, fn, screen, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import type { ReviewCheck } from "@/api/types.gen";
@@ -102,10 +102,6 @@ export const CouldNotDetermine = meta.story({
 	},
 	play: async ({ canvas }) => {
 		canvas.getByText("Could not determine");
-		await expect(canvas.getAllByRole("button").map((button) => button.title)).toEqual([
-			"",
-			"Track",
-		]);
 		await expect(canvas.queryByText("Critical")).not.toBeInTheDocument();
 	},
 });
@@ -131,16 +127,12 @@ export const OneLinkPerRow = meta.story({
 			.filter((row) => within(row).queryAllByRole("cell").length > 0);
 		await expect(rows).toHaveLength(reviewChecks.length);
 		for (const row of rows) {
-			await expect(
-				within(row)
-					.getAllByRole("link")
-					.map((link) => link.title),
-			).toEqual(["Trace", ""]);
+			await expect(within(row).getAllByRole("link")).toHaveLength(1);
 			await expect(
 				within(row)
 					.getAllByRole("button")
-					.map((button) => button.title),
-			).toEqual(["Track"]);
+					.map((button) => button.getAttribute("aria-label")?.slice(0, 17)),
+			).toEqual(["Actions for check"]);
 		}
 		await expect(
 			canvas.queryByRole("link", { name: /^Thin controllers/u }),
@@ -229,10 +221,17 @@ export const Tracked = meta.story({
 			initialUrl: `/?checkId=${firstResult.id}&reviewId=${firstResult.reviewId}&selected=true`,
 		},
 	},
-	play: async ({ canvas }) => {
-		const [tracked] = canvas.getAllByRole("button", { name: /^Track check /u });
-		await expect(tracked).toHaveAttribute("aria-pressed", "true");
-		await expect(tracked?.closest("tr")).toHaveAttribute("data-variant", "highlighted");
+	play: async ({ canvas, userEvent }) => {
+		const tracked = canvas
+			.getAllByRole("row")
+			.filter((row) => row.dataset.variant === "highlighted");
+		await expect(tracked).toHaveLength(1);
+		for (const row of tracked) {
+			await userEvent.click(within(row).getByRole("button", { name: /^Actions for check /u }));
+		}
+		await expect(
+			within(await screen.findByRole("menu")).getByRole("menuitem", { name: /^Stop tracking/u }),
+		).toBeVisible();
 	},
 });
 

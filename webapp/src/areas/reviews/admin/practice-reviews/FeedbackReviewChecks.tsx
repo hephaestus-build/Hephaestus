@@ -32,7 +32,7 @@ import { formatDayTime } from "@/lib/dates";
 import { lowerFirst } from "@/lib/text";
 
 import { RecordChecks, type RecordChecksStatus, type RecordChecksWords } from "./RecordChecks";
-import { RecordRowActions, ROW_OPEN_COLUMN, rowActionsColumn } from "./RecordRowActions";
+import { RecordRowActions, ROW_ACTIONS_COLUMN, ROW_OPEN_COLUMN } from "./RecordRowActions";
 import { developerLabel } from "./review-format";
 import { feedbackLevel } from "./review-levels";
 import { ReviewPerson } from "./ReviewPerson";
@@ -58,7 +58,7 @@ export const FEEDBACK_COLUMNS: readonly RecordTableColumn[] = [
 	{ label: "Work" },
 	{ label: "Developer", className: "w-44" },
 	{ label: "Delivery", className: "w-56" },
-	rowActionsColumn(),
+	ROW_ACTIONS_COLUMN,
 	ROW_OPEN_COLUMN,
 ];
 

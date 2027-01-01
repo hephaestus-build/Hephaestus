@@ -87,19 +87,20 @@ function carriedSearch(link: HTMLElement) {
 
 describe("the selection across practice review tabs", () => {
 	/**
-	 * Track on a row writes the selection to the address without opening the row; the bar names it,
+	 * Track in a row's menu writes the selection to the address without opening the row; the bar names it,
 	 * and every tab link carries it.
 	 */
 	it("tracks a review from its row and carries it to every tab", async () => {
 		recordRequests();
 		const { router } = renderRouteAtWithRouter(REVIEWS_TAB);
 
-		const toggle = await screen.findByRole(
+		const menu = await screen.findByRole(
 			"button",
-			{ name: /^Track review of Hephaestus#1423, .+\d:\d{2}/u },
+			{ name: /^Actions for review of Hephaestus#1423, .+\d:\d{2}/u },
 			ROUTE_RENDER_WAIT,
 		);
-		await userEvent.click(toggle);
+		await userEvent.click(menu);
+		await userEvent.click(await screen.findByRole("menuitem", { name: /^Track/u }));
 
 		await waitFor(() =>
 			expect(router.state.location.search).toMatchObject({ reviewId: REVIEW, selected: true }),

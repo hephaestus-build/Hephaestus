@@ -1,4 +1,4 @@
-import { expect, fn, within } from "storybook/test";
+import { expect, fn, screen, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { expectNoPageOverflow } from "@/stories/reflow";
@@ -35,7 +35,7 @@ const overAWeek = reviewFeedback.map((item, index) => ({
 /**
  * The Feedback stream, drawn as the Reviews table: one body per day under its heading, the time and
  * the delivery as an icon, the first line of the text, where it went, the work, who it was for, and
- * what became of it. The whole row opens the feedback's sheet; Track and Trace end it.
+ * what became of it. The whole row opens the feedback's sheet; its menu and its link end it.
  */
 const meta = preview.meta({
 	component: FeedbackReviewChecks,
@@ -57,9 +57,11 @@ export const Default = meta.story({
 		await expect(canvas.getAllByText("Delivered in conversation").length).toBeGreaterThan(0);
 		await expect(canvas.getAllByText("Failed to deliver").length).toBeGreaterThan(0);
 		await expect(canvas.getAllByText("Replaced by newer").length).toBeGreaterThan(0);
-		await expect(canvas.getAllByRole("button")).toHaveLength(reviewFeedback.length + 1);
+		await expect(canvas.getAllByRole("button", { name: /^Actions for feedback /u })).toHaveLength(
+			reviewFeedback.length,
+		);
 		await expect(canvas.queryByRole("link", { name: "a review" })).not.toBeInTheDocument();
-		await expect(canvas.getAllByRole("link")).toHaveLength(reviewFeedback.length * 2);
+		await expect(canvas.getAllByRole("link")).toHaveLength(reviewFeedback.length);
 		// A withheld row says why in the words the "Why withheld" filter offers, and its precise reason
 		// on hover.
 		await expect(canvas.getAllByText("The work moved on").length).toBeGreaterThan(0);
@@ -364,16 +366,23 @@ export const Dark = meta.story({
 	},
 });
 
-/** Tracking one piece of feedback: its row is tinted and its Track pressed, read from the address. */
+/** Tracking one piece of feedback: its row is tinted and its menu offers to stop, read from the address. */
 export const Tracked = meta.story({
 	parameters: {
 		router: {
 			initialUrl: `/?feedbackId=${firstFeedback.id}&reviewId=${firstFeedback.reviewId}&selected=true`,
 		},
 	},
-	play: async ({ canvas }) => {
-		const [tracked] = canvas.getAllByRole("button", { name: /^Track feedback /u });
-		await expect(tracked).toHaveAttribute("aria-pressed", "true");
-		await expect(tracked?.closest("tr")).toHaveAttribute("data-variant", "highlighted");
+	play: async ({ canvas, userEvent }) => {
+		const tracked = canvas
+			.getAllByRole("row")
+			.filter((row) => row.dataset.variant === "highlighted");
+		await expect(tracked).toHaveLength(1);
+		for (const row of tracked) {
+			await userEvent.click(within(row).getByRole("button", { name: /^Actions for feedback /u }));
+		}
+		await expect(
+			within(await screen.findByRole("menu")).getByRole("menuitem", { name: /^Stop tracking/u }),
+		).toBeVisible();
 	},
 });

@@ -24,7 +24,6 @@ import {
 import { DrawerBody, DrawerFooter } from "@/components/ui/drawer";
 import { InlineLink } from "@/components/ui/inline-link";
 import { DotSeparator } from "@/components/ui/separator";
-import { refText } from "@/integrations/items/ladder";
 import { formatDateTime } from "@/lib/dates";
 import type { PanelState } from "@/lib/panel-state";
 import { capitalise, hasText } from "@/lib/text";
@@ -241,7 +240,6 @@ export function WorkLevel({
 					<RequestReviewAction
 						label="Request review"
 						request={{
-							work: refText(reference, "short"),
 							onRequest: onRequestReview,
 							requesting,
 							blocked: isAvailableReference(reference) ? requestBlocked : REQUEST_BLOCKED.noWork,

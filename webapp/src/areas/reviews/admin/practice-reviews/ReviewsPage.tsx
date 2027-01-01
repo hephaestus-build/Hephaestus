@@ -41,14 +41,12 @@ function rowReviewRequest(
 	actions: ReviewRequestActions,
 	item: ItemRef,
 	activeItems: ReadonlySet<string>,
-	work: string,
 ): RowReviewRequest {
 	if (!isAvailableReference(item.reference)) {
-		return { work, blocked: REQUEST_BLOCKED.noWork };
+		return { blocked: REQUEST_BLOCKED.noWork };
 	}
 	if (!actions.canRequest(item)) {
 		return {
-			work,
 			blocked:
 				item.kind === ITEM_KIND.repository || item.kind === ITEM_KIND.project
 					? REQUEST_BLOCKED.repository
@@ -56,7 +54,6 @@ function rowReviewRequest(
 		};
 	}
 	return {
-		work,
 		onRequest: () => actions.onRequest(item.id),
 		requesting: actions.isRequesting(item.id),
 		blocked: activeItems.has(item.id) ? REQUEST_BLOCKED.active : undefined,
@@ -155,8 +152,7 @@ export function ReviewsPage({
 									review={review}
 									open={review.id === openReviewId}
 									request={
-										requestReview &&
-										rowReviewRequest(requestReview, review.item, activeItems, workName)
+										requestReview && rowReviewRequest(requestReview, review.item, activeItems)
 									}
 								/>
 							);

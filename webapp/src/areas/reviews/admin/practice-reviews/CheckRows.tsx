@@ -24,7 +24,7 @@ import { useNow } from "@/hooks/use-now";
 import { formatDayTime } from "@/lib/dates";
 
 import { RecordChecks, type RecordChecksStatus, type RecordChecksWords } from "./RecordChecks";
-import { RecordRowActions, ROW_OPEN_COLUMN, rowActionsColumn } from "./RecordRowActions";
+import { RecordRowActions, ROW_ACTIONS_COLUMN, ROW_OPEN_COLUMN } from "./RecordRowActions";
 import { checkLevel } from "./review-levels";
 import { ResultOriginNote, checkOutcomeDef } from "./ReviewBadges";
 import { ReviewPracticeName } from "./ReviewPracticeLink";
@@ -52,8 +52,9 @@ const LIST_LABEL = "Checks";
 export const RESULT_COLUMNS: readonly RecordTableColumn[] = [
 	{ label: "Recorded", className: "w-24 whitespace-nowrap" },
 	{ label: "Check" },
-	{ label: "Work" },
-	rowActionsColumn(),
+	// An item reference measures its own width, so its column needs one from here.
+	{ label: "Work", className: "w-96" },
+	ROW_ACTIONS_COLUMN,
 	ROW_OPEN_COLUMN,
 ];
 

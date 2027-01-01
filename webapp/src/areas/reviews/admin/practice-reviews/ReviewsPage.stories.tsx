@@ -16,6 +16,7 @@ import { STORY_NOW } from "@/stories/story-clock";
 import { levelsOpenedBy } from "@/test/detail-stack";
 
 import { reviews } from "./fixtures";
+import { REQUEST_BLOCKED } from "./RequestReviewAction";
 import { reviewLevel } from "./review-levels";
 import { REVIEWABLE_ON_DEMAND } from "./review-runs";
 import { REVIEW_PAGE_SIZE, type ReviewsSearch, reviewsQuery } from "./review-search";
@@ -139,38 +140,18 @@ export const StatusFilter = meta.story({
 export const RequestReviewFromARow = meta.story({
 	args: { requestReview: storyRequestActions() },
 	parameters: { chromatic: { viewports: [1440] } },
-	play: async ({ canvas }) => {
-		const table = await canvas.findByRole("table", LIST);
-		await expect(
-			within(table).getAllByRole("button", { name: /^Request review of /u }).length,
-		).toBeGreaterThan(0);
-	},
-});
-
-/**
- * The (i) over the actions column leads each term with its button's icon, so the reader sees which
- * button does what; the icon is decoration, the term and its words stay what a screen reader hears.
- */
-export const RowActionsLegend = meta.story({
-	args: { requestReview: storyRequestActions() },
-	parameters: { chromatic: { viewports: [1440] } },
 	play: async ({ canvas, userEvent }) => {
 		const table = await canvas.findByRole("table", LIST);
-		const buttons = {
-			Track: within(table).getAllByRole("button", { name: /^Track /u })[0],
-			Trace: within(table).getAllByRole("link", { name: /^Trace /u })[0],
-			"Request review": within(table).getAllByRole("button", { name: /^Request review of /u })[0],
-		};
-		await userEvent.click(within(table).getByRole("button", { name: "About the row actions" }));
-		const legend = await screen.findByRole("dialog", { name: "About the row actions" });
-		for (const [term, button] of Object.entries(buttons)) {
-			const line = within(legend).getByText(term, { selector: "strong" }).closest("p");
-			const icon = line?.querySelector("svg");
-			await expect(icon).toHaveAttribute("aria-hidden", "true");
-			await expect(icon?.getAttribute("class")).toContain(
-				button?.querySelector("svg")?.getAttribute("class"),
-			);
-		}
+		await userEvent.click(
+			within(table).getByRole("button", { name: /^Actions for review of .*#1436/u }),
+		);
+		const menu = within(await screen.findByRole("menu"));
+		menu.getByRole("menuitem", { name: /^Track/u });
+		menu.getByRole("menuitem", { name: /^Show trace/u });
+		// The newest review still runs, so its row says why it cannot ask again.
+		await expect(menu.getByRole("menuitem", { name: /^Request review/u })).toHaveTextContent(
+			REQUEST_BLOCKED.active,
+		);
 	},
 });
 

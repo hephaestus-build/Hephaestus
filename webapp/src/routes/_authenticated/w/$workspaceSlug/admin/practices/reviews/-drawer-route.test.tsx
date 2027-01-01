@@ -783,6 +783,24 @@ async function askFrom(level: HTMLElement, label: string) {
 	await userEvent.click(button);
 }
 
+/** The menu of the first row of Reviews that names the work. */
+async function rowMenuOf(work: string) {
+	const [menu] = await screen.findAllByRole(
+		"button",
+		{ name: (name) => name.startsWith(`Actions for review of ${work}`) },
+		ROUTE_RENDER_WAIT,
+	);
+	assert(menu !== undefined);
+	return menu;
+}
+
+const requestItem = async () => screen.findByRole("menuitem", { name: /^Request(?:ing)? review/u });
+
+async function askFromRow(work: string) {
+	await userEvent.click(await rowMenuOf(work));
+	await userEvent.click(await requestItem());
+}
+
 /** Every read of one review, in any workspace. */
 const readsOf = (reviewId: string) =>
 	requested.filter((url) => url.pathname.endsWith(`/practices/reviews/${reviewId}`));
@@ -1020,37 +1038,37 @@ describe("the way to a review an accepted ask created", () => {
 		);
 		const { router } = renderRouteAtWithRouter(`${REVIEWS}?status=["PARTIAL"]`);
 		const work = refText(base.item.reference, "short");
-		const [button] = await screen.findAllByRole(
-			"button",
-			{ name: `Request review of ${work}` },
-			ROUTE_RENDER_WAIT,
-		);
-		assert(button !== undefined);
-		await userEvent.click(button);
+		await askFromRow(work);
 		await screen.findByText(budgetSpent, undefined, ROUTE_RENDER_WAIT);
 		screen.getByText("We could not request the review");
 		expect(screen.queryByRole("note")).toBeNull();
 
-		await waitFor(() => expect(button.getAttribute("aria-disabled")).toBeNull());
+		// The refused ask is over, so the action asks again. From the keyboard it is the third of the menu.
+		const menu = await rowMenuOf(work);
+		await userEvent.click(menu);
+		await waitFor(async () => {
+			const item = await requestItem();
+			expect(item.getAttribute("aria-disabled")).toBeNull();
+		});
+		await userEvent.keyboard("{Escape}");
 		const before = listReads().length;
-		button.focus();
-		await userEvent.keyboard("{Enter}");
+		menu.focus();
+		await userEvent.keyboard("{Enter}{ArrowDown}{ArrowDown}{Enter}");
 		await waitFor(() => expect(bodies).toHaveLength(2), ROUTE_RENDER_WAIT);
 		expect(screen.queryByRole("alertdialog")).toBeNull();
-		// While the answer is out, the same button keeps the focus and its name says it is asking.
-		await waitFor(() => expect(button.getAttribute("aria-disabled")).toBe("true"));
-		expect(document.activeElement).toBe(button);
-		expect(screen.getAllByRole("button", { name: `Requesting review of ${work}` })).toContain(
-			button,
-		);
+		// While the answer is out, the menu that asked keeps the focus, and its action says it is asking.
+		expect(document.activeElement).toBe(menu);
+		await userEvent.keyboard("{Enter}{ArrowDown}{ArrowDown}");
+		const asking = await requestItem();
+		expect(asking.textContent).toContain("Requesting review…");
+		expect(asking.getAttribute("aria-disabled")).toBe("true");
 		// A second press while it waits asks nothing.
-		await userEvent.keyboard("{Enter}");
+		await userEvent.keyboard("{Enter}{Escape}");
 
 		answer.resolve();
 		const note = await screen.findByRole("note", undefined, ROUTE_RENDER_WAIT);
 		expect(bodies).toStrictEqual([{ itemId: base.item.id }, { itemId: base.item.id }]);
 		await waitFor(() => expect(listReads().length).toBeGreaterThan(before), ROUTE_RENDER_WAIT);
-		await waitFor(() => expect(button.getAttribute("aria-disabled")).toBeNull());
 		expect(router.state.location.search).not.toHaveProperty("detail");
 
 		// The list does not show the new review, and it has already finished.
@@ -1274,7 +1292,7 @@ describe("the way to a review an accepted ask created", () => {
 		);
 		const { queryClient } = renderRouteAtWithRouter(REVIEWS);
 		for (const [index, review] of [first, second].entries()) {
-			await askFrom(document.body, `Request review of ${refText(review.item.reference, "short")}`);
+			await askFromRow(refText(review.item.reference, "short"));
 			await waitFor(() => expect(bodies).toHaveLength(index + 1));
 		}
 		await screen.findByRole("note", undefined, ROUTE_RENDER_WAIT);

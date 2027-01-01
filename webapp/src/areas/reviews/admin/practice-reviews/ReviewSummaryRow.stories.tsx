@@ -1,5 +1,5 @@
 import type { StoryContext } from "@storybook/react-vite";
-import { expect, fn, screen, waitFor } from "storybook/test";
+import { expect, fn, screen, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import type { ReviewSummary } from "@/api/types.gen";
@@ -120,11 +120,12 @@ export const Scheduled = meta.story({
 });
 
 export const RequestAnotherReview = meta.story({
-	args: { request: { work: "pull request #1423", onRequest: requestReview } },
+	args: { request: { onRequest: requestReview } },
 	play: async ({ canvas, userEvent }) => {
 		requestReview.mockClear();
+		await userEvent.click(canvas.getByRole("button", { name: /^Actions for review of /u }));
 		await userEvent.click(
-			canvas.getByRole("button", { name: "Request review of pull request #1423" }),
+			within(await screen.findByRole("menu")).getByRole("menuitem", { name: /^Request review/u }),
 		);
 		await expect(requestReview).toHaveBeenCalledOnce();
 	},
@@ -133,13 +134,15 @@ export const RequestAnotherReview = meta.story({
 export const RequestBlockedWhileRunning = meta.story({
 	args: {
 		review: running,
-		request: { work: "pull request #1436", blocked: REQUEST_BLOCKED.active },
+		request: { blocked: REQUEST_BLOCKED.active },
 	},
 	play: async ({ canvas, userEvent }) => {
-		const button = canvas.getByRole("button", { name: /^Request review of /u });
-		await expect(button).toHaveAttribute("aria-disabled", "true");
-		await userEvent.hover(button);
-		await waitFor(async () => expect(screen.getByText(REQUEST_BLOCKED.active)).toBeVisible());
+		await userEvent.click(canvas.getByRole("button", { name: /^Actions for review of /u }));
+		const item = within(await screen.findByRole("menu")).getByRole("menuitem", {
+			name: /^Request review/u,
+		});
+		await expect(item).toHaveAttribute("aria-disabled", "true");
+		await expect(within(item).getByText(REQUEST_BLOCKED.active)).toBeVisible();
 	},
 });
 
@@ -195,27 +198,31 @@ export const Partial = meta.story({
 	},
 });
 
-async function expectButtonsAboveLink({ canvas }: Pick<StoryContext, "canvas">) {
-	const link = canvas.getByRole("link", { name: /^Open review of Hephaestus#1423,/u });
-	const trace = canvas.getByRole("link", { name: /^Trace review of Hephaestus#1423,/u });
-	await expect(trace.getBoundingClientRect().bottom).toBeLessThanOrEqual(
-		link.getBoundingClientRect().top,
-	);
+async function expectMenuAfterLink({ canvas }: Pick<StoryContext, "canvas">) {
+	const link = canvas
+		.getByRole("link", { name: /^Open review of Hephaestus#1423,/u })
+		.getBoundingClientRect();
+	const menu = canvas
+		.getByRole("button", { name: /^Actions for review of Hephaestus#1423,/u })
+		.getBoundingClientRect();
+	await expect(menu.left).toBeGreaterThanOrEqual(link.right);
+	await expect(menu.top).toBeLessThan(link.bottom);
+	await expect(menu.bottom).toBeGreaterThan(link.top);
 }
 
-/** Stacked on a phone, the row's buttons end above the link that opens it. */
+/** Stacked on a phone, the row's menu stands at the end of the line of the link that opens it. */
 export const Narrow = meta.story({
 	globals: { viewport: { value: "reflow" } },
 	play: async (context) => {
 		await expectNoPageOverflow();
-		await expectButtonsAboveLink(context);
+		await expectMenuAfterLink(context);
 	},
 });
 
 /** The widest table that still stacks its rows, such as in a wide panel. */
 export const StackedAtItsWidest = meta.story({
 	parameters: { frameClassName: "w-167.5" },
-	play: expectButtonsAboveLink,
+	play: expectMenuAfterLink,
 });
 
 export const OpenInThePanel = meta.story({

@@ -27,7 +27,7 @@ import { formatDayTime } from "@/lib/dates";
 import { citationLocation, citationSide } from "@/areas/reviews/vocabulary/citation-place";
 import { ResultExceptions } from "./CheckRows";
 import { RecordChecks, type RecordChecksStatus, type RecordChecksWords } from "./RecordChecks";
-import { RecordRowActions, ROW_OPEN_COLUMN, rowActionsColumn } from "./RecordRowActions";
+import { RecordRowActions, ROW_ACTIONS_COLUMN, ROW_OPEN_COLUMN } from "./RecordRowActions";
 import { problemLevel } from "./review-levels";
 import { ReviewPracticeName } from "./ReviewPracticeLink";
 import { useTracked } from "./use-tracked";
@@ -41,8 +41,9 @@ const LIST_LABEL = "Problems";
 export const PROBLEM_COLUMNS: readonly RecordTableColumn[] = [
 	{ label: "Recorded", className: "w-24 whitespace-nowrap" },
 	{ label: "Problem" },
-	{ label: "Work" },
-	rowActionsColumn(),
+	// An item reference measures its own width, so its column needs one from here.
+	{ label: "Work", className: "w-96" },
+	ROW_ACTIONS_COLUMN,
 	ROW_OPEN_COLUMN,
 ];
 
@@ -130,7 +131,7 @@ export function ProblemRow({ problem, scope = emptyScope }: ProblemRowProps) {
 				<RecordRowActions
 					record={{ kind: "check", id: problem.checkId }}
 					reviewId={problem.reviewId}
-					name={`check ${name}`}
+					name={`problem ${name}`}
 				/>
 			}
 		>

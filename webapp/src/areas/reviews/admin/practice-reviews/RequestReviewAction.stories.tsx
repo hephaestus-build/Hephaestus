@@ -8,7 +8,7 @@ import { REQUEST_BLOCKED, RequestReviewAction } from "./RequestReviewAction";
 const meta = preview.meta({
 	component: RequestReviewAction,
 	parameters: { layout: "centered" },
-	args: { request: { work: "Pull request #1423", onRequest: fn() } },
+	args: { label: "Request review", request: { onRequest: fn() } },
 	// The route marks the ask in flight once it is sent; here a press does the same.
 	render: (args) => (
 		<Stateful initial={args.request.requesting ?? false}>
@@ -34,36 +34,21 @@ const meta = preview.meta({
 	),
 });
 
-/**
- * A row's icon button asks on one press, with no dialog. It keeps the focus, and its name says the
- * ask is in flight; a second press while it waits asks nothing.
- */
-export const InARow = meta.story({
-	play: async ({ args, canvas, userEvent }) => {
-		const button = canvas.getByRole("button", { name: "Request review of Pull request #1423" });
-		button.focus();
-		await userEvent.keyboard("{Enter}");
-		await expect(args.request.onRequest).toHaveBeenCalledOnce();
-		await expect(screen.queryByRole("alertdialog")).toBeNull();
-		await expect(button).toHaveFocus();
-		await expect(button).toHaveAccessibleName("Requesting review of Pull request #1423");
-		await expect(button).toHaveAttribute("aria-disabled", "true");
-		await userEvent.keyboard("{Enter}");
-		await expect(args.request.onRequest).toHaveBeenCalledOnce();
-	},
-});
-
 /** A sheet's labelled button asks on one press and says it is requesting. */
 export const InASheet = meta.story({
 	args: { label: "Request another review" },
 	play: async ({ args, canvas, userEvent }) => {
-		await userEvent.click(canvas.getByRole("button", { name: "Request another review" }));
+		const button = canvas.getByRole("button", { name: "Request another review" });
+		button.focus();
+		await userEvent.keyboard("{Enter}");
 		await expect(args.request.onRequest).toHaveBeenCalledOnce();
 		await expect(screen.queryByRole("alertdialog")).toBeNull();
-		await expect(canvas.getByRole("button", { name: "Requesting review…" })).toHaveAttribute(
-			"aria-disabled",
-			"true",
-		);
+		// One button in every state: the press keeps the focus, and a second press asks nothing.
+		await expect(button).toHaveFocus();
+		await expect(button).toHaveAccessibleName("Requesting review…");
+		await expect(button).toHaveAttribute("aria-disabled", "true");
+		await userEvent.keyboard("{Enter}");
+		await expect(args.request.onRequest).toHaveBeenCalledOnce();
 	},
 });
 
@@ -71,7 +56,7 @@ export const InASheet = meta.story({
 export const BlockedWhileActive = meta.story({
 	args: {
 		label: "Request review",
-		request: { work: "Pull request #1423", onRequest: fn(), blocked: REQUEST_BLOCKED.active },
+		request: { onRequest: fn(), blocked: REQUEST_BLOCKED.active },
 	},
 	play: async ({ args, canvas, userEvent }) => {
 		const button = canvas.getByRole("button", { name: "Request review" });
@@ -85,9 +70,9 @@ export const BlockedWhileActive = meta.story({
 
 /** Work of a kind nobody can ask about names the kinds that can be asked about. */
 export const KindNobodyCanAskAbout = meta.story({
-	args: { request: { work: "Commit 3f2a9c1" } },
+	args: { request: {} },
 	play: async ({ canvas, userEvent }) => {
-		const button = canvas.getByRole("button", { name: "Request review of Commit 3f2a9c1" });
+		const button = canvas.getByRole("button", { name: "Request review" });
 		await expect(button).toHaveAttribute("aria-disabled", "true");
 		await userEvent.hover(button);
 		await waitFor(async () => expect(screen.getByText(REQUEST_BLOCKED.kind)).toBeVisible());

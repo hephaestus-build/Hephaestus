@@ -16,7 +16,7 @@ import {
 import { useNow } from "@/hooks/use-now";
 import { formatDayTime, formatTime, formatUtcShortDay } from "@/lib/dates";
 
-import { OPEN_ROW_BAR, ROW_ACTIONS_RULE } from "@/areas/reviews/vocabulary/PracticeTable";
+import { OPEN_ROW_BAR } from "@/areas/reviews/vocabulary/PracticeTable";
 import { UTC_DAY_TITLE } from "@/areas/reviews/vocabulary/review-content-state";
 import { StatusGlyph, StatusIcon } from "@/components/practice-vocabulary/StatusTooltip";
 
@@ -60,6 +60,8 @@ const STACKED = [
 	"@max-2xl:[&_td:first-child]:col-start-1 @sm:@max-2xl:[&_td:first-child]:row-span-12",
 	"@max-2xl:[&_td[colspan]]:col-span-full! @max-2xl:[&_td[colspan]]:col-start-1!",
 	"@max-2xl:[&_td[data-label]]:before:text-muted-foreground @max-2xl:[&_td[data-label]]:before:content-[attr(data-label)_':_']",
+	// The menu of a row stands at the end of the line of the row's link, which is the last line.
+	"@max-2xl:[&_tr]:relative @max-2xl:[&_td[data-row-actions]]:absolute @max-2xl:[&_td[data-row-actions]]:right-2 @max-2xl:[&_td[data-row-actions]]:bottom-1",
 ].join(" ");
 
 interface RecordTableFrameProps {
@@ -87,7 +89,7 @@ function RecordTableFrame({
 				aria-label={label}
 				aria-busy={state !== undefined || undefined}
 				data-stale={state === "stale"}
-				className={cn("min-w-152", ROW_END_TOP, ROW_ACTIONS_RULE, LABELLED_ROW, STACKED)}
+				className={cn("min-w-152", ROW_END_TOP, LABELLED_ROW, STACKED)}
 			>
 				<TableHeader>
 					<TableRow>

@@ -307,19 +307,12 @@ export interface PracticeTableRowProps extends Omit<ComponentProps<typeof TableR
 	 */
 	open?: boolean;
 	/**
-	 * The row's own controls, such as Track, Trace and Request review, in a column of their own before
+	 * The row's own controls, such as the menu of a row of Reviews, in a column of their own before
 	 * the link's: the table's head names it. A press anywhere in that cell is its own and never opens
-	 * the row, so a control that misses its button by a pixel does not open the sheet instead.
+	 * the row, so a press that misses the control by a pixel does not open the sheet instead.
 	 */
 	action?: ReactNode;
 }
-
-/**
- * The rule before a row's actions column, for the table that holds `PracticeTableRow`s with an
- * `action`: drawn by the table, since a cell owns its own shape.
- */
-export const ROW_ACTIONS_RULE =
-	"[&_td[data-row-actions]]:border-l @max-2xl:[&_td[data-row-actions]]:border-l-0";
 
 /**
  * The bar on the open row's leading edge, worn by the first cell of a `PracticeTableRow`, which
@@ -377,8 +370,6 @@ export function PracticeTableRow({
 		>
 			{children}
 			{action !== undefined && (
-				// The table draws a rule on its leading edge (`ROW_ACTIONS_RULE`), which sets the controls
-				// apart from the facts the row opens on.
 				<TableCell data-row-actions className="cursor-default align-top">
 					<span className="flex items-center gap-2">{action}</span>
 				</TableCell>

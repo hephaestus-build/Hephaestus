@@ -295,7 +295,7 @@ describe("review panel access", () => {
 	});
 });
 
-describe("a row's own record, Track and Trace", () => {
+describe("a row's own record and its menu", () => {
 	/**
 	 * Closing both levels at once from the sheet's path goes back past both entries they were opened
 	 * with, so the browser's Back afterwards does not open them again.
@@ -318,13 +318,14 @@ describe("a row's own record, Track and Trace", () => {
 		await act(async () => router.history.back());
 		await waitFor(() => expect(router.history.location.pathname).toBe(REVIEWS), ROUTE_RENDER_WAIT);
 
-		const [trace] = await screen.findAllByRole(
-			"link",
-			{ name: /^Trace review of .*#/u },
+		const [menu] = await screen.findAllByRole(
+			"button",
+			{ name: /^Actions for review of .*#/u },
 			ROUTE_RENDER_WAIT,
 		);
-		assert(trace);
-		await userEvent.click(trace);
+		assert(menu);
+		await userEvent.click(menu);
+		await userEvent.click(await screen.findByRole("menuitem", { name: /^Show trace/u }));
 		await waitFor(() =>
 			expect(router.state.location.search).toMatchObject({
 				detail: TRACE,
@@ -383,13 +384,14 @@ describe("a row's own record, Track and Trace", () => {
 		assert(fixtureResult);
 		const { router } = renderRouteAtWithRouter(`${REVIEWS}/checks`);
 		// The loading table is replaced by the loaded one, so the row is found first and its table after.
-		const track = await screen.findByRole(
+		const menu = await screen.findByRole(
 			"button",
-			{ name: `Track check ${resultSummary(fixtureResult)}` },
+			{ name: `Actions for check ${resultSummary(fixtureResult)}` },
 			ROUTE_RENDER_WAIT,
 		);
-		expect(track.closest("table")?.getAttribute("aria-label")).toBe("Checks");
-		await userEvent.click(track);
+		expect(menu.closest("table")?.getAttribute("aria-label")).toBe("Checks");
+		await userEvent.click(menu);
+		await userEvent.click(await screen.findByRole("menuitem", { name: /^Track/u }));
 
 		await waitFor(() =>
 			expect(router.state.location.search).toMatchObject({
@@ -402,16 +404,13 @@ describe("a row's own record, Track and Trace", () => {
 		const bar = await screen.findByRole("group", { name: "Selection" }, ROUTE_RENDER_WAIT);
 		within(bar).getByText("Tracking:");
 		await within(bar).findByText(CACHE_404, undefined, ROUTE_RENDER_WAIT);
-		// The tracked row's toggle is pressed.
+		// The tracked row is marked. The list is read again for the narrowed scope, so the row is found afresh.
 		await waitFor(() =>
 			expect(
-				// The list is read again for the narrowed scope, so the row is found afresh.
 				screen
-					.getByRole("button", {
-						name: `Track check ${resultSummary(fixtureResult)}`,
-					})
-					.getAttribute("aria-pressed"),
-			).toBe("true"),
+					.getByRole("button", { name: `Actions for check ${resultSummary(fixtureResult)}` })
+					.closest("tr")?.dataset.variant,
+			).toBe("highlighted"),
 		);
 		await waitFor(() =>
 			expect(requestsTo("/practices/reviews/checks").at(-1)?.searchParams.get("reviewId")).toBe(
@@ -421,14 +420,15 @@ describe("a row's own record, Track and Trace", () => {
 
 		await act(async () => router.history.push(`${REVIEWS}/feedback`));
 		// The loading table is replaced by the loaded one, so the row is found first and its table after.
-		const [trace] = await screen.findAllByRole(
-			"link",
-			{ name: /^Trace feedback /u },
+		const [feedbackMenu] = await screen.findAllByRole(
+			"button",
+			{ name: /^Actions for feedback /u },
 			ROUTE_RENDER_WAIT,
 		);
-		assert(trace);
-		expect(trace.closest("table")?.getAttribute("aria-label")).toBe("Feedback");
-		await userEvent.click(trace);
+		assert(feedbackMenu);
+		expect(feedbackMenu.closest("table")?.getAttribute("aria-label")).toBe("Feedback");
+		await userEvent.click(feedbackMenu);
+		await userEvent.click(await screen.findByRole("menuitem", { name: /^Show trace/u }));
 
 		await waitFor(() =>
 			expect(router.state.location.search).toMatchObject({
@@ -588,7 +588,7 @@ describe("a record's sheet", () => {
 
 			expect(sheet.querySelector("[data-trace-verdict]")).toBeNull();
 			expect(sheet.querySelector("[data-step-key]")).toBeNull();
-			expect(within(sheet).queryByRole("link", { name: /^Trace /u })).toBeNull();
+			expect(within(sheet).queryByRole("button", { name: /^Actions for /u })).toBeNull();
 			expect(within(sheet).queryByText("You started here")).toBeNull();
 			expectNoStrayRecordLinks(sheet, relatedLevels);
 			const markup = sheetMarkup(sheet);

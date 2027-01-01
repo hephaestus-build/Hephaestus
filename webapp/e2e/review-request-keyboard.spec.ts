@@ -180,16 +180,28 @@ test("an admin requests a review, opens it and cancels it, keyboard only", async
 	await expect(page).toHaveTitle(/· Hephaestus$/u);
 	await settled(page);
 
-	await test.step("the row's ask is named by its work and keeps focus while it runs", async () => {
-		const ask = page.getByRole("button", { name: `Request review of ${WORK}` });
-		await tabTo(page, ask);
+	await test.step("the row's menu asks, and the row keeps focus while the review runs", async () => {
+		const menus = page.getByRole("button", {
+			name: new RegExp(`^Actions for review of ${WORK}`, "u"),
+		});
+		await tabTo(page, menus);
+		// The menu opens on Track; Request review is its third action.
 		await page.keyboard.press("Enter");
-		// One button in every state: the new review's row joins the table, and the pressed button keeps
-		// focus, now refused while that review runs.
-		await expect(page.getByRole("button", { name: `Request review of ${WORK}` })).toHaveCount(2);
-		const pressed = page.locator(":focus");
-		await expect(pressed).toHaveAccessibleName(`Request review of ${WORK}`);
-		await expect(pressed).toHaveAttribute("aria-disabled", "true");
+		await page.keyboard.press("ArrowDown");
+		await page.keyboard.press("ArrowDown");
+		await expect(page.locator(":focus")).toHaveAccessibleName(/^Request review/u);
+		await page.keyboard.press("Enter");
+		// The new review's row joins the table, and the menu that asked keeps focus.
+		await expect(menus).toHaveCount(2);
+		await expect(page.locator(":focus")).toHaveAccessibleName(
+			new RegExp(`^Actions for review of ${WORK}`, "u"),
+		);
+		// The ask is now refused while that review runs, and the menu says why.
+		await page.keyboard.press("Enter");
+		const ask = page.getByRole("menuitem", { name: /^Request review/u });
+		await expect(ask).toHaveAttribute("aria-disabled", "true");
+		await expect(ask).toContainText("A review of this work is already queued or running.");
+		await page.keyboard.press("Escape");
 	});
 
 	await test.step("the answer is announced, and the way to the new review stays on the page", async () => {

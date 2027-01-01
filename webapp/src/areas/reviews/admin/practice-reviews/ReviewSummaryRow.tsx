@@ -25,13 +25,13 @@ import { TableCell } from "@/components/ui/table";
 import { useNow } from "@/hooks/use-now";
 import { formatCalendarDate, formatDayTime } from "@/lib/dates";
 
-import { RecordRowActions, ROW_OPEN_COLUMN, rowActionsColumn } from "./RecordRowActions";
+import { RecordRowActions, ROW_ACTIONS_COLUMN, ROW_OPEN_COLUMN } from "./RecordRowActions";
 import type { RowReviewRequest } from "./RequestReviewAction";
 import { useTracked } from "./use-tracked";
 
 export const REVIEW_SUMMARY_COLUMNS: readonly RecordTableColumn[] = [
 	{ label: "Started by", className: "w-44" },
-	rowActionsColumn({ request: true }),
+	ROW_ACTIONS_COLUMN,
 	ROW_OPEN_COLUMN,
 ];
 
