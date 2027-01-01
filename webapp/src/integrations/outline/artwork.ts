@@ -1,10 +1,9 @@
 import { lazy } from "react";
-import {
-	nativeViews,
-	type Glyph,
-	type NativeActivity,
-	type Artwork,
-	type NativeState,
+import type {
+	Glyph,
+	NativeActivity,
+	Artwork,
+	NativeState,
 } from "@/integrations/define-integration";
 import {
 	Archive,
@@ -75,7 +74,6 @@ export const adapter = {
 	}),
 	...tool,
 	activity: (kind: string) => activities.get(kind),
-	...nativeViews(async () => import("@/integrations/outline/items/document/Preview")),
 
 	kind(kind: string) {
 		return kinds.get(kind);
