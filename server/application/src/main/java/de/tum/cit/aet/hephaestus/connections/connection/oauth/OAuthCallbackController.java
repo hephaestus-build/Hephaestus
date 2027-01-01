@@ -311,9 +311,8 @@ public class OAuthCallbackController {
                 | ConnectionDataKeptException refused) {
             return workspaceRedirect(refusedTarget(kind, refused, wantsJson), binding);
         }
-        ConnectionTarget target = connection == null
-                ? new ConnectionTarget(kind, binding.workspaceId(), null)
-                : ConnectionTarget.of(connection.toRef());
+        ConnectionTarget target = new ConnectionTarget(
+                kind, binding.workspaceId(), connection == null ? null : connection.getId(), binding.appId());
 
         ConnectFinalization result;
         try {

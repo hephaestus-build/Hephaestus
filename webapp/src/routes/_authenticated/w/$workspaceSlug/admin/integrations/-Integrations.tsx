@@ -57,6 +57,10 @@ const RepositoryConnection = lazy(async () => {
 });
 /** A tool whose level is not that of a code tool. A tool without one has no row to open. */
 const TOOL_LEVELS: Partial<Record<string, ComponentType<ConnectionLevelProps>>> = {
+	FIGMA: lazy(async () => {
+		const { FigmaConnection: Level } = await import("./-FigmaConnection");
+		return { default: Level };
+	}),
 	SLACK: lazy(async () => {
 		const { SlackConnection: Level } = await import("./-SlackConnection");
 		return { default: Level };

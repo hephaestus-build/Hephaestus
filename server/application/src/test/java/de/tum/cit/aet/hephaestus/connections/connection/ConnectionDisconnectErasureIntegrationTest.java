@@ -614,7 +614,7 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
                 .executeWithoutResult(status -> purge.deleteWorkspaceData(workspace.getId()));
 
         assertThat(jdbcTemplate.queryForList(
-                        "SELECT id FROM connection WHERE workspace_id = ? AND kind = 'FIGMA'"
+                        "SELECT id FROM connection WHERE workspace_id = ? AND kind = 'RETIRED'"
                                 + " AND provider_resource_cleanup_requested_at IS NOT NULL",
                         Long.class,
                         workspace.getId()))

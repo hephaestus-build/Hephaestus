@@ -321,7 +321,7 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
 
     @Test
     void disconnectsAStoredConnectionOfAWithdrawnToolWithoutProviderResourceCleanup() {
-        var stored = connection(55L, IntegrationKind.FIGMA, new TestTool.Settings(null));
+        var stored = connection(55L, TestTool.KIND, new TestTool.Settings(null));
         connectionLifecycle.disconnect(stored, adminCause(), null);
         assertThat(stored.getState()).isEqualTo(ConnectionState.DISCONNECTED);
         assertThat(stored.getProviderResourceCleanupRequestedAt()).isNull();
@@ -331,7 +331,7 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
 
     @Test
     void shouldEraseRestoredDataEvenWhenTheConnectionStrategyIsGone() {
-        var stored = connection(55L, IntegrationKind.FIGMA, new TestTool.Settings(null));
+        var stored = connection(55L, TestTool.KIND, new TestTool.Settings(null));
         var recovery = new RestoredConnectionErasure(
                 connectionRepository, connectionLifecycle, erasures, Clock.fixed(NOW, ZoneOffset.UTC));
         var ref = new WorkspaceConnectionRef(stored.getKind(), 7L, stored.getProviderAccountId(), 55L);

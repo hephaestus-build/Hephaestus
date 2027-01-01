@@ -4,7 +4,6 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRecovery.NativeIdent
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRecovery.Replay;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredPeople;
@@ -155,8 +154,7 @@ class RecoveryPeople {
                 if (owners.otherPerson()) notReached.add(identity.linkedAt(null));
                 if (owners.otherPerson()
                         || !owners.accounts().isEmpty()
-                        || erased.contains(named)
-                        || PersonSourceNamespace.memberOnly(identity.providerType())) continue;
+                        || erased.contains(named)) continue;
                 newAccountFor(identity, linkedAt, orNew)
                         .ifPresentOrElse(reached::add, () -> notReached.add(identity.linkedAt(null)));
             }

@@ -1,0 +1,142 @@
+package de.tum.cit.aet.hephaestus.work.integrations.figma;
+
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
+import de.tum.cit.aet.hephaestus.accounts.auth.web.CurrentAccount;
+import de.tum.cit.aet.hephaestus.connections.connection.ItemReaders.Purpose;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Address;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Content;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Find;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Gap;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Page;
+import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.work.api.AdmittedWorkItemDTO;
+import de.tum.cit.aet.hephaestus.work.api.WorkItemPageDTO;
+import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
+import de.tum.cit.aet.hephaestus.work.evidence.WorkReads;
+import de.tum.cit.aet.hephaestus.workspaces.context.TeamOnly;
+import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
+import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceScopedController;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
+import java.time.Clock;
+import java.util.ArrayList;
+import java.util.Base64;
+import java.util.UUID;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
+import org.springframework.http.CacheControl;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.validation.annotation.Validated;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+
+@TeamOnly
+@WorkspaceScopedController
+@ConditionalOnServerRole
+@PreAuthorize("@workspaceSecure.isMemberWithoutElevation()")
+@RequestMapping("/work/figma/files")
+@RequiredArgsConstructor
+@Validated
+public class FigmaFileController {
+    private final WorkItems items;
+    private final WorkReads reads;
+    private final Clock clock;
+
+    @Schema(name="FigmaFileList")
+    public record FigmaFileListDTO(@NonNull List<AdmittedWorkItemDTO> files,@Nullable Integer nextOffset,boolean incomplete) {}
+    @Schema(name="FigmaPart")
+    public record FigmaPartDTO(@NonNull String place,ItemContent.@NonNull Kind kind,@NonNull String content) {}
+    @Schema(name="FigmaImage")
+    public record FigmaImageDTO(@NonNull String mimeType,@NonNull String data,@NonNull String sha256) {
+        static FigmaImageDTO from(WorkReads.Image image) {
+            return new FigmaImageDTO(image.mimeType(),Base64.getEncoder().encodeToString(image.data()),image.sha256());
+        }
+    }
+    @Schema(name="FigmaFilePage")
+    public record FigmaFilePageDTO(@NonNull WorkItemPageDTO work,@NonNull List<FigmaPartDTO> parts,@Nullable Gap gap,@Nullable FigmaImageDTO image) {}
+
+    @GetMapping
+    @Operation(operationId="listFigmaFiles",summary="Find Figma files and FigJam boards by name")
+    public ResponseEntity<FigmaFileListDTO> list(WorkspaceContext workspace,
+            @RequestParam(defaultValue="") @Size(max=1024) String name,
+            @RequestParam(defaultValue="0") @Min(0) @Max(2147483627) int offset) {
+        long account = CurrentAccount.requireId();
+        var matches = reads.find(workspace.id(),"figma",account,Purpose.VIEW,new Find(FigmaSync.KIND,name,new Page(offset,20)));
+        var result = new ArrayList<AdmittedWorkItemDTO>();
+        for (var match : matches.items()) {
+            var reader = reads.bind(workspace.id(),match.connectionId(),account,Purpose.VIEW);
+            FigmaReferences.file(reader,match.address().item(),match.address()).ifPresent(result::add);
+        }
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(new FigmaFileListDTO(result,
+                matches.next().map(Page::offset).orElse(null),matches.gap().isPresent() && matches.next().isEmpty()));
+    }
+
+    @GetMapping("/{itemId}")
+    @RateLimited(RateLimit.PROVIDER_CALL)
+    @Operation(operationId="getFigmaFile",summary="Open pages, a frame, comments or versions from Figma")
+    public ResponseEntity<FigmaFilePageDTO> open(WorkspaceContext workspace,@PathVariable @Pattern(regexp="[1-9][0-9]{0,18}") String itemId,
+            @RequestParam(defaultValue="pages") @Pattern(regexp="pages|frame|comments|versions") String part,
+            @RequestParam(required=false) @Pattern(regexp="[0-9]{1,30}(:[0-9]{1,20})?") @Nullable String member,
+            @RequestParam(required=false) @Pattern(regexp="[A-Za-z0-9_-]{1,128}") @Nullable String version) {
+        if (part.equals("frame") && (member==null || !member.matches("[0-9]{1,20}:[0-9]{1,20}")))
+            throw new InvalidInputException("Choose a frame in this file.");
+        if (member!=null && !part.equals("frame") && !(part.equals("comments") && member.matches("[0-9]{1,30}")))
+            throw new InvalidInputException("Choose a frame or a comment thread.");
+        long numericId;
+        try {
+            numericId=Long.parseLong(itemId);
+        } catch (NumberFormatException invalid) {
+            throw new EntityNotFoundException("Figma file",itemId);
+        }
+        var address = new Address(FigmaSync.KIND,itemId,part,Optional.ofNullable(member),Optional.ofNullable(version));
+        for (var item : items.items(workspace.id(),Set.of(numericId))) {
+            var connection = item.connectionId();
+            if (connection==null || item.removedAt()!=null || !item.kind().equals(FigmaSync.KIND)) continue;
+            var reader = reads.bind(workspace.id(),connection,CurrentAccount.requireId(),Purpose.VIEW);
+            var projection = reader.visibility(address);
+            if (projection.isEmpty()) continue;
+            var file = FigmaReferences.file(reader,itemId,address);
+            if (file.isEmpty()) continue;
+            var answer = reader.open(address);
+            if (answer==Gap.REFUSED || !projection.equals(reader.visibility(address))) continue;
+            var content = answer instanceof Content found ? found : null;
+            var work = new WorkItemPageDTO(file.orElseThrow(),content==null ? null : content.value().version(),
+                    clock.instant(),List.of(),null,null,null);
+            List<FigmaPartDTO> parts = content==null ? List.of() : content.value().parts().stream()
+                    .map(value -> new FigmaPartDTO(value.place(),value.kind(),value.content())).toList();
+            Gap gap = content==null ? (Gap)answer : content.gap().orElse(null);
+            FigmaImageDTO image = null;
+            if (content!=null && part.equals("frame")) {
+                var picture = new Address(FigmaSync.KIND,itemId,"image",address.member(),Optional.of(content.value().version()));
+                var read = new WorkReads.Read(reader,UUID.randomUUID(),WorkReads.Owner.WORK);
+                try {
+                    switch (reads.open(read,picture)) {
+                        case WorkReads.Opened opened -> image=opened.image().map(FigmaImageDTO::from).orElse(null);
+                        case WorkReads.Unread unread -> gap=unread.reason();
+                    }
+                } finally {
+                    reads.release(workspace.id(),read.owner(),read.cause());
+                }
+                if (!projection.equals(reader.visibility(address))) continue;
+            }
+            return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(
+                    new FigmaFilePageDTO(work,parts,gap,image));
+        }
+        throw new EntityNotFoundException("Figma file",itemId);
+    }
+}

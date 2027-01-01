@@ -61,7 +61,7 @@ class ConnectionLifecycleTest extends BaseUnitTest {
             case "GITHUB" -> new GitHubAppConfig(100L, null);
             case "GITLAB" -> new GitLabConfig("https://gitlab.com", 42L, null);
             case "SLACK" -> new SlackConfig("T1", "Course", null);
-            case "FIGMA" -> new TestTool.Settings(null);
+            case "FIGMA" -> TestTool.figma("writer");
             case "OUTLINE" -> new OutlineConfig("https://outline.example.test", null);
             default -> throw new IllegalArgumentException("No fixture for " + kind);
         };

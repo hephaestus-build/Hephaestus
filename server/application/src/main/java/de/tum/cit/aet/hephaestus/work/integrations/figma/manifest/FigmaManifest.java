@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.integrations.figma.manifest;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.work.integrations.figma.FigmaFileDescriptor;
 import de.tum.cit.aet.hephaestus.work.integrations.figma.FigmaReviewReader;
 import de.tum.cit.aet.hephaestus.work.spi.ActivityWord;
 import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
@@ -8,6 +9,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.SourceOperationManifest;
 import de.tum.cit.aet.hephaestus.work.spi.WorkType;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -36,7 +38,7 @@ public class FigmaManifest implements SourceOperationManifest {
 
     @Override
     public List<WorkType> workTypes() {
-        return List.of(new WorkType("board", new ItemKind(ItemKind.CAPTURED_BOARD)));
+        return List.of(new WorkType("board", new ItemKind(ItemKind.CAPTURED_BOARD)), new WorkType("file", FigmaFileDescriptor.FILE));
     }
 
     @Override
@@ -55,6 +57,6 @@ public class FigmaManifest implements SourceOperationManifest {
 
     @Override
     public ReviewContribution reviewContribution() {
-        return ReviewContribution.none();
+        return new ReviewContribution(Set.of(FigmaFileDescriptor.FILE), Set.of(), Map.of());
     }
 }

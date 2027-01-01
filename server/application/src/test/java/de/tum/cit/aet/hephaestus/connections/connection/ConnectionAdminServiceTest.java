@@ -211,7 +211,7 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
                 .thenReturn(Optional.of(new WorkspaceSummaryQuery.WorkspaceState(17L, "test", "ACTIVE", true)));
         var install = new CheckedConnect.Install(new BearerToken("token", null), new TestTool.Settings(null));
 
-        assertThatThrownBy(() -> service.createInlineConnection(17L, IntegrationKind.FIGMA, install, 42L))
+        assertThatThrownBy(() -> service.createInlineConnection(17L, TestTool.KIND, install, 42L))
                 .isInstanceOf(IllegalStateException.class);
         verifyNoInteractions(connectionRepository, adoption, registrations, connectionLifecycle);
     }
