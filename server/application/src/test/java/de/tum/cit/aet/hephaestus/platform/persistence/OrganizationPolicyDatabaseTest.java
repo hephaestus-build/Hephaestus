@@ -12,6 +12,9 @@ import java.util.Objects;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import java.util.UUID;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 @Tag("database")
@@ -26,7 +29,7 @@ class OrganizationPolicyDatabaseTest {
             entry("connection_public_address", "The installation publishes one callback address."),
             entry("database_restore", "A restore applies to the whole database."),
             entry("emergency_stop", "The operator can stop the installation."),
-            entry("event_publication", "Spring Modulith dispatches events for all organizations."),
+            entry("event_publication", "the handler binds the organization before it reads"),
             entry("fx_rate", "Model costs use the same exchange rates across the installation."),
             entry("github.webhook_redelivery_position", "The redelivery job keeps the app cursor."),
             entry("instance_llm_settings", "The operator sets the model defaults."),
@@ -35,18 +38,15 @@ class OrganizationPolicyDatabaseTest {
             entry("llm_connection", "The operator registers model providers for the installation."),
             entry("llm_model", "The operator registers the available models."),
             entry("llm_model_price", "A price belongs to a model."),
-            entry("personal_model_assignment", "The operator selects a model for each tier."),
             entry("privacy_journal_backup_horizon", "The backup horizon covers all organizations."),
             entry("privacy_journal_prune_floor", "The journal has one retention floor."),
             entry("product_feedback_destination", "The installation has one destination for product feedback."),
             entry("provenance_signing_key", "The installation signs its exports."),
             entry("provider_resource_operation", "The installation tracks remote resources after a connection ends."),
-            entry("public_usage_policy", "The operator controls public pages for the installation."),
             entry("release_activation", "The installation activates one release."),
             entry("restore_barrier", "A restore holds the entire installation."),
             entry("review_history", "The installation records when review history starts."),
             entry("shedlock", "Scheduled jobs coordinate across server replicas."),
-            entry("silent_mode", "The operator can pause delivery across the installation."),
             entry("system_secret", "The server protects its own keys."));
 
     @Test
@@ -75,6 +75,78 @@ class OrganizationPolicyDatabaseTest {
                         "github.repository",
                         "account_export",
                         "sync_job");
+    }
+
+    @Test
+    void aStopSilencesAllOrganizationsWithoutCopyingTheActorAcrossHosts() {
+        var database = TestDatabaseCleanup.createMigratedDatabase("organization_stop");
+        var owner = PostgreSQLTestContainer.ownerJdbc(database);
+        owner.execute("""
+                INSERT INTO organization (id, host, name) VALUES
+                    (1, 'one.example.test', 'One'), (2, 'two.example.test', 'Two'), (3, 'three.example.test', 'Three');
+                INSERT INTO account (organization_id, id, display_name) VALUES (1, 41, 'Sam');
+                INSERT INTO silent_mode (organization_id, engaged, reason) VALUES
+                    (1, false, NULL), (2, false, NULL), (3, true, 'Maintenance');
+                INSERT INTO public_usage_policy (organization_id) VALUES (1), (2);
+                """);
+        var app = PostgreSQLTestContainer.asApplication(database);
+        try (var source = new SingleConnectionDataSource(app.jdbcUrl(), app.username(), app.password(), true)) {
+            var jdbc = new JdbcTemplate(source);
+            jdbc.execute("SET hephaestus.organization_id = '1'");
+            assertThat(jdbc.queryForList("SELECT organization_id FROM silent_mode", Long.class)).containsExactly(1L);
+            assertThat(jdbc.update("UPDATE public_usage_policy SET public_usage_allowed = true")).isOne();
+            var stop = "SELECT public.silence_organizations('Stopped', now(), 41, true)";
+            assertThatThrownBy(() -> jdbc.queryForObject(stop, Integer.class))
+                    .hasRootCauseInstanceOf(java.sql.SQLException.class)
+                    .hasMessageContaining("A restore or an emergency stop must be active.");
+            owner.execute("UPDATE emergency_stop SET engaged = true, stopped_at = now()");
+            assertThat(jdbc.queryForObject(stop, Integer.class)).isEqualTo(2);
+            assertThat(owner.queryForList("""
+                    SELECT concat_ws(':', organization_id, reason, changed_by_account_id)
+                    FROM silent_mode WHERE engaged ORDER BY organization_id
+                    """, String.class)).containsExactly("1:Stopped:41", "2:Stopped", "3:Maintenance");
+            var revisions = owner.queryForList("SELECT revision FROM silent_mode", UUID.class);
+            assertThat(jdbc.queryForObject(stop, Integer.class)).isZero();
+            assertThat(owner.queryForList("SELECT revision FROM silent_mode", UUID.class))
+                    .doesNotContainAnyElementsOf(revisions);
+        }
+    }
+
+    @Test
+    void theInstallationWorkerSeesOnlyUnassignedDeliveriesAndCanRouteAnAdoptedInstallation() {
+        var database = TestDatabaseCleanup.createMigratedDatabase("installation_events");
+        var owner = PostgreSQLTestContainer.ownerJdbc(database);
+        owner.execute("""
+                INSERT INTO organization (id, host, name) VALUES (9, 'example.test', 'Example');
+                INSERT INTO workspace (id, organization_id, display_name, slug, status, created_at)
+                    VALUES (90, 9, 'Example', 'example', 'ACTIVE', now());
+                INSERT INTO github.installation (installation_id, account_type, received_at, status, workspace_id)
+                    VALUES (91, 'USER', now(), 'ADOPTED', 90);
+                INSERT INTO provider_event (id, organization_id, provider, subject, scope_key, delivery_key,
+                                            payload, state, attempt, failures, lease_epoch)
+                    VALUES (1, NULL, 'github', 'github.?.?.installation', 'installation:github.?.?', 'first', '', 'QUEUED', 0, 0, 0),
+                           (2, 9, 'github', 'github.?.?.installation', 'installation:github.?.?', 'first', '', 'QUEUED', 0, 0, 0);
+                """);
+        var app = PostgreSQLTestContainer.asApplication(database);
+        try (var source = new SingleConnectionDataSource(app.jdbcUrl(), app.username(), app.password(), true)) {
+            var jdbc = new JdbcTemplate(source);
+            var workspace = "SELECT public.runtime_workspace_organization(90)";
+            assertThat(jdbc.queryForObject(workspace, Long.class)).isNull();
+            jdbc.execute("SET hephaestus.runtime_callback = 'on'");
+            assertThat(jdbc.queryForObject(workspace, Long.class)).isEqualTo(9L);
+            jdbc.execute("RESET hephaestus.runtime_callback");
+            var route = "SELECT public.github_installation_organization(91)";
+            assertThat(jdbc.queryForObject(route, Long.class)).isNull();
+            assertThat(jdbc.queryForList("SELECT id FROM provider_event", Long.class)).isEmpty();
+            jdbc.execute("SET hephaestus.installation_worker = 'on'");
+            assertThat(jdbc.queryForObject(route, Long.class)).isEqualTo(9L);
+            assertThat(jdbc.queryForList("SELECT id FROM provider_event", Long.class)).containsExactly(1L);
+            jdbc.update("INSERT INTO provider_event_step (event_id, step_name, processed_at) VALUES (1, 'record', now())");
+            jdbc.execute("SET hephaestus.organization_id = '9'");
+            assertThat(jdbc.queryForObject(route, Long.class)).isNull();
+            assertThat(jdbc.queryForList("SELECT id FROM provider_event", Long.class)).containsExactly(2L);
+            assertThat(jdbc.queryForList("SELECT event_id FROM provider_event_step", Long.class)).isEmpty();
+        }
     }
 
     private static List<String> unprotected(JdbcTemplate owner) {
