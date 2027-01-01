@@ -81,20 +81,18 @@ class SessionActions implements IntegrationActions.Authority {
 
     @EventListener
     public void lock(IntegrationActions.Settling event) {
-        var source = event.source();
-        if (!name().equals(source.authority())) return;
-        long workspace = source.owner().workspace();
+        if (!name().equals(event.authority())) return;
+        long workspace = event.workspaceId();
         owners.keepWorkspaceJob(workspace);
-        sends.find(workspace, source.decision())
-                .ifPresent(send -> sends.hold(workspace, send.itemId(), source.decision()));
+        sends.find(workspace, event.decision())
+                .ifPresent(send -> sends.hold(workspace, send.itemId(), event.decision()));
     }
 
     @EventListener
     public void ended(IntegrationActions.Settled event) {
-        var source = event.source();
-        if (!name().equals(source.authority())) return;
-        var ws = source.owner().workspace();
-        var key = source.decision();
+        if (!name().equals(event.authority())) return;
+        var ws = event.workspaceId();
+        var key = event.decision();
         var saved = sends.find(ws, key).orElse(null);
         if (saved == null) return;
         long item = saved.itemId();

@@ -176,6 +176,41 @@ class IntegrationCourseTest implements Requests.Transport, IntegrationActions.Au
     }
 
     @Test
+    void settlementCarriesOnlyTheDecisionAndReceiptOfTheOwningWorkspace() {
+        var id = UUID.randomUUID();
+        var source = source("comment", false);
+        var decision = Optional.of(mapper.writeValueAsString(source));
+        when(rows.integrationDecision(1, id)).thenReturn(decision);
+        when(rows.integrationDecision(2, id)).thenReturn(decision);
+        var receipt = mapper.writeValueAsString(
+                new IntegrationActions.Receipt(source, List.of(new IntegrationActions.Part(COMMENT, Set.of(FINDING)))));
+        for (long workspace : List.of(2L, 1L)) {
+            actions.holdOwner(new ActionRef(id, workspace, actions.kind(), source.id(false)));
+            actions.ended(new ActionEnded(
+                    id,
+                    workspace,
+                    actions.kind(),
+                    source.id(false),
+                    Wanted.PRESENT,
+                    ActionState.DONE,
+                    ActionStopReason.COMPLETED,
+                    receipt,
+                    null,
+                    false));
+        }
+        assertThat(events)
+                .containsExactly(
+                        new IntegrationActions.Settling(1, "session", "turn1"),
+                        new IntegrationActions.Settled(
+                                1,
+                                "session",
+                                "turn1",
+                                ActionState.DONE,
+                                ActionStopReason.COMPLETED,
+                                Optional.of(COMMENT.object())));
+    }
+
+    @Test
     void theDecisionAndTheTargetMustNameTheSameWorkAtEveryBoundary() {
         var source = source("comment", false);
         for (var wrong : List.of(

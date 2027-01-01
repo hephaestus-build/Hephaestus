@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.Requests.ConnectionCli
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Principal;
 import de.tum.cit.aet.hephaestus.connections.integrations.UnconfirmedAction;
 import de.tum.cit.aet.hephaestus.connections.integrations.UnconfirmedAction.Resolution;
+import de.tum.cit.aet.hephaestus.platform.events.ContentFree;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -489,17 +490,18 @@ public class IntegrationActions implements ActionAdapter {
         return new CheckResult.Unprovable("unconfirmed");
     }
 
-    public record Settling(Source source) {
-        public long workspaceId() {
-            return source.owner().workspace();
-        }
-    }
+    public record Settling(
+            long workspaceId,
+            @ContentFree String authority,
+            @ContentFree String decision) {}
 
-    public record Settled(Source source, ActionState state, ActionStopReason reason, Optional<String> nativeId) {
-        public long workspaceId() {
-            return source.owner().workspace();
-        }
-    }
+    public record Settled(
+            long workspaceId,
+            @ContentFree String authority,
+            @ContentFree String decision,
+            ActionState state,
+            ActionStopReason reason,
+            @ContentFree Optional<String> nativeId) {}
 
     private Optional<Source> decision(@Nullable Long workspace, UUID id) {
         if (workspace == null) return Optional.empty();
@@ -510,7 +512,9 @@ public class IntegrationActions implements ActionAdapter {
 
     @Override
     public void holdOwner(ActionRef action) {
-        decision(action.workspaceId(), action.id()).ifPresent(source -> events.publishEvent(new Settling(source)));
+        decision(action.workspaceId(), action.id())
+                .ifPresent(source -> events.publishEvent(
+                        new Settling(source.owner().workspace(), source.authority(), source.decision())));
     }
 
     @Override
@@ -519,7 +523,13 @@ public class IntegrationActions implements ActionAdapter {
             var nativeId = Optional.ofNullable(ended.readbackRef())
                     .map(raw -> mapper.readValue(raw, Receipt.class))
                     .map(receipt -> receipt.parts().getFirst().location().object());
-            events.publishEvent(new Settled(source, ended.state(), ended.reason(), nativeId));
+            events.publishEvent(new Settled(
+                    source.owner().workspace(),
+                    source.authority(),
+                    source.decision(),
+                    ended.state(),
+                    ended.reason(),
+                    nativeId));
         });
     }
 }
