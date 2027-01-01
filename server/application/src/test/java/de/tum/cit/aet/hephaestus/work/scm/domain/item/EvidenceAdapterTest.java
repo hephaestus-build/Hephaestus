@@ -57,8 +57,9 @@ class EvidenceAdapterTest extends BaseUnitTest {
     private static final ItemVersion VERSION = ScmVersion.pullRequest(BASE, HEAD, "Title", null);
 
     private final ItemIndexService index = mock(ItemIndexService.class);
-    private final ScmItemAccess items =
-            new ScmItemAccess(index, mock(), mock(), ScmLabelFixtures.manifests(), ScmLabelFixtures.descriptors());
+    private final ScmItemQueryRepository selected = mock(ScmItemQueryRepository.class);
+    private final ScmItemAccess items = new ScmItemAccess(
+            index, mock(), selected, mock(), ScmLabelFixtures.manifests(), ScmLabelFixtures.descriptors());
     private final IssueRepository issues = mock(IssueRepository.class);
     private final PullRequestRepository pullRequests = mock(PullRequestRepository.class);
     private final PullRequestReviewRepository reviews = mock(PullRequestReviewRepository.class);
@@ -101,14 +102,16 @@ class EvidenceAdapterTest extends BaseUnitTest {
 
         assertThat(address)
                 .isEqualTo(new ActionTargets.Address(
-                        Objects.requireNonNull(IntegrationKind.of(type)), 5L, "scm.pull_request", "5151#23"));
+                        Objects.requireNonNull(IntegrationKind.of(type)), 5L, change().value(), "5151#23"));
         var repo = new StoredRepository(REPOSITORY, PROVIDER, 5151L, "group/project", null, null);
         doReturn(List.of(new ToolStoredRepositories.Monitored(1, 5, repo.path(), repo)))
                 .when(rows)
                 .monitored(WORKSPACE);
-        doReturn(Optional.of(WORK)).when(rows).numbered(REPOSITORY, ScmItemEvents.PULL_REQUEST, 23);
-        var item = new ItemRef(WORKSPACE, ITEM, ScmItemEvents.PULL_REQUEST, 5L);
-        when(index.findOnConnection(WORKSPACE, 5L, "scm.pull_request", WORK)).thenReturn(Optional.of(item));
+        doReturn(Optional.of(WORK)).when(rows).numbered(REPOSITORY, change(), 23);
+        var item = new ItemRef(WORKSPACE, ITEM, change(), 5L);
+        when(selected.work(WORKSPACE, 5L, List.of(item.kind().value()), WORK))
+                .thenReturn(Optional.of(new ScmItemQueryRepository.Selection(
+                        WORKSPACE, 5L, ITEM, item.kind().value())));
         assertThat(evidence.locate(WORKSPACE, 5L, address.kind(), address.item()))
                 .contains(new ActionTargets.Located(ITEM, SERVER, subject, 8720));
 
@@ -169,7 +172,7 @@ class EvidenceAdapterTest extends BaseUnitTest {
 
     @Test
     void shouldGiveThePullRequestOfAReviewOnlyWhenItIsTheParentOfTheItem() {
-        provider(IdentityProviderType.GITLAB);
+        provider(IdentityProviderType.GITHUB);
         var work = work(new PullRequest());
         when(pullRequests.findStored(WORK)).thenReturn(Optional.of(work));
         var review = new PullRequestReview();
@@ -180,19 +183,23 @@ class EvidenceAdapterTest extends BaseUnitTest {
         review.setAuthor(new User());
         review.setPullRequest(work);
         when(reviews.findAllByIdWithPeople(List.of(REVIEW))).thenReturn(List.of(review));
-        item(ScmItemEvents.PULL_REQUEST_REVIEW, REVIEW);
-        var parent = new ItemRef(WORKSPACE, PARENT, ScmItemEvents.PULL_REQUEST, 5L);
-        when(index.find(WORKSPACE, PARENT)).thenReturn(Optional.of(new IndexedItem(parent, false, 5L, true)));
+        item(new ItemKind(ItemKind.GITHUB_PULL_REQUEST_REVIEW), REVIEW);
+        var parent = new ItemRef(WORKSPACE, PARENT, change(), 5L);
+        when(index.parentId(new ItemRef(WORKSPACE, ITEM, new ItemKind(ItemKind.GITHUB_PULL_REQUEST_REVIEW), 5L)))
+                .thenReturn(Optional.of(PARENT));
+        when(selected.workRow(WORKSPACE, 5L, PARENT, parent.kind().value())).thenReturn(Optional.of(WORK));
+        when(index.find(WORKSPACE, PARENT)).thenReturn(Optional.of(new IndexedItem(parent, false)));
 
-        assertThat(place(VERSION).orElseThrow().subject()).isEqualTo("group/project!23");
+        assertThat(place(VERSION).orElseThrow().subject()).isEqualTo("group/project#23");
         assertThat(evidence.work(WORKSPACE, ITEM).orElseThrow().itemId()).isEqualTo(PARENT);
-        when(index.find(WORKSPACE, PARENT)).thenReturn(Optional.of(new IndexedItem(parent, true, 5L, true)));
+        when(index.find(WORKSPACE, PARENT)).thenReturn(Optional.of(new IndexedItem(parent, true)));
         assertThat(evidence.work(WORKSPACE, ITEM)).isEmpty();
-        var sibling = new ItemRef(WORKSPACE, PARENT, ScmItemEvents.PULL_REQUEST, 6L);
-        when(index.find(WORKSPACE, PARENT)).thenReturn(Optional.of(new IndexedItem(sibling, false, 6L, true)));
+        var sibling = new ItemRef(WORKSPACE, PARENT, change(), 6L);
+        when(index.find(WORKSPACE, PARENT)).thenReturn(Optional.of(new IndexedItem(sibling, false)));
         assertThat(evidence.work(WORKSPACE, ITEM)).isEmpty();
-        var other = new ItemRef(WORKSPACE, PARENT, ScmItemEvents.PULL_REQUEST, 5L);
-        when(index.find(WORKSPACE, PARENT)).thenReturn(Optional.of(new IndexedItem(other, false, 5L, true)));
+        when(selected.workRow(WORKSPACE, 5L, PARENT, parent.kind().value())).thenReturn(Optional.of(WORK + 1));
+        var other = new ItemRef(WORKSPACE, PARENT, change(), 5L);
+        when(index.find(WORKSPACE, PARENT)).thenReturn(Optional.of(new IndexedItem(other, false)));
         assertThat(place(VERSION)).isEmpty();
     }
 
@@ -214,7 +221,7 @@ class EvidenceAdapterTest extends BaseUnitTest {
         switch (obstacle) {
             case NOT_VISIBLE -> {
                 var removed = new ItemRef(WORKSPACE, ITEM, ScmItemEvents.ISSUE, 5L);
-                when(index.find(WORKSPACE, ITEM)).thenReturn(Optional.of(new IndexedItem(removed, true, 5L, true)));
+                when(index.find(WORKSPACE, ITEM)).thenReturn(Optional.of(new IndexedItem(removed, true)));
             }
             case NOT_STORED -> when(issues.findStored(WORK)).thenReturn(Optional.empty());
             case DELETED -> {
@@ -224,8 +231,8 @@ class EvidenceAdapterTest extends BaseUnitTest {
             }
             case UNBOUND ->
                 when(index.find(WORKSPACE, ITEM))
-                        .thenReturn(Optional.of(new IndexedItem(
-                                new ItemRef(WORKSPACE, ITEM, ScmItemEvents.ISSUE, null), false, null, false)));
+                        .thenReturn(Optional.of(
+                                new IndexedItem(new ItemRef(WORKSPACE, ITEM, ScmItemEvents.ISSUE, null), false)));
             case WRONG_TOOL -> provider(IdentityProviderType.GITLAB);
             case NOT_MONITORED ->
                 when(repositories.isConnected(WORKSPACE, 5L, REPOSITORY, true)).thenReturn(false);
@@ -248,13 +255,17 @@ class EvidenceAdapterTest extends BaseUnitTest {
                 .thenReturn(Optional.of(new IdentityProviderLookup.Provider(PROVIDER, type, SERVER)));
     }
 
+    private ItemKind change() {
+        return new ItemKind(tool.equals("GITLAB") ? ItemKind.GITLAB_MERGE_REQUEST : ItemKind.GITHUB_PULL_REQUEST);
+    }
+
     private void stored(boolean pullRequest) {
         if (pullRequest) {
             when(pullRequests.findStored(WORK)).thenReturn(Optional.of(work(new PullRequest())));
-            item(ScmItemEvents.PULL_REQUEST, WORK);
+            item(change(), WORK);
         } else {
             when(issues.findStored(WORK)).thenReturn(Optional.of(work(new Issue())));
-            item(ScmItemEvents.ISSUE, WORK);
+            item(new ItemKind(tool.equals("GITLAB") ? ItemKind.GITLAB_WORK_ITEM : ItemKind.GITHUB_ISSUE), WORK);
         }
     }
 
@@ -273,6 +284,7 @@ class EvidenceAdapterTest extends BaseUnitTest {
 
     private void item(ItemKind kind, long sourceId) {
         var item = new ItemRef(WORKSPACE, ITEM, kind, 5L);
-        when(index.find(WORKSPACE, ITEM)).thenReturn(Optional.of(new IndexedItem(item, false, 5L, true)));
+        when(selected.workRow(WORKSPACE, 5L, ITEM, kind.value())).thenReturn(Optional.of(sourceId));
+        when(index.find(WORKSPACE, ITEM)).thenReturn(Optional.of(new IndexedItem(item, false)));
     }
 }
