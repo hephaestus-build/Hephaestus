@@ -31,6 +31,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
 public class ScmLinkedWork implements WorkRelations {
     private final ScmItemRows items;
+    private final ScmItemAccess access;
     private final StoredWorkReader stored;
     private final ScmItemReferences references;
 
@@ -48,7 +49,7 @@ public class ScmLinkedWork implements WorkRelations {
     @Override
     public List<WorkRelationDTO> related(
             ItemRef root, long accountId, Visible reference, @Nullable String revision, int limit) {
-        var source = root.sourceId();
+        var source = access.selectedRow(root).orElse(null);
         if (source == null
                 || !(root.kind().equals(ScmItemEvents.ISSUE) || root.kind().equals(ScmItemEvents.PULL_REQUEST)))
             return List.of();
@@ -113,7 +114,7 @@ public class ScmLinkedWork implements WorkRelations {
                 .toList();
         var bySource = items.ofWork(workspaceId, sources).stream()
                 .filter(item -> item.getTool() != null)
-                .collect(Collectors.groupingBy(ScmItemQueryRepository.Node::getSourceId));
+                .collect(Collectors.groupingBy(ScmItemQueryRepository.Node::getRowId));
         var links = new ArrayList<ClosingLink>();
         for (long source : sourceIds) {
             for (var root : bySource.getOrDefault(source, List.of())) {

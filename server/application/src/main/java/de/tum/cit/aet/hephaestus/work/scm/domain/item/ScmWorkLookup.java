@@ -35,6 +35,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 @RequiredArgsConstructor
 public class ScmWorkLookup {
     private final StoredWorkReader stored;
+    private final ScmItemAccess items;
     private final List<ScmDiscussionSource> discussions;
     private final MeterRegistry meters;
 
@@ -104,7 +105,7 @@ public class ScmWorkLookup {
      * stored, and a review that is nobody's work any more because its reviewer was erased (#6209).
      */
     Work current(ItemRef item) {
-        long sourceId = Objects.requireNonNull(item.sourceId());
+        long sourceId = items.rowId(item);
         if (item.kind().equals(ScmItemEvents.ISSUE)) {
             var issue = stored.issue(sourceId).orElseThrow(ScmItemAccess::gone);
             return new Work(issue.work(), issue, null, null);

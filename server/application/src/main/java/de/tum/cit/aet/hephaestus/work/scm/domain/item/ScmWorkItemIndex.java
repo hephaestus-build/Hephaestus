@@ -1,40 +1,53 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionVersion;
+import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
-import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWorkReader;
+import de.tum.cit.aet.hephaestus.work.api.ItemImports;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredRepository;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
-import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
-import java.util.Objects;
-import java.util.Set;
+import java.util.List;
+import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
-/**
- * Registers mirrored work as members of an authorized repository item. Registration only indexes the work: it records
- * no event and pins no version, so half-synced work is indexed and no review occasion is invented.
- */
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 class ScmWorkItemIndex {
-    private final ItemIndexService writer;
+    private final ItemImports imports;
     private final ScmItemQueryRepository queries;
-    private final StoredWorkReader stored;
+    private final ScmRepositoryAccess access;
 
-    /** Indexes the repository's live issues and pull requests that have no active item in its workspace. */
-    void reconcile(ItemRef repository) {
-        register(repository, ScmItemEvents.PULL_REQUEST);
-        register(repository, ScmItemEvents.ISSUE);
+    record Selection(WorkspaceConnectionRef source,ConnectionVersion version,StoredRepository repository,ItemRef root) {}
+
+    Selection select(long workspace,long connectionId,StoredRepository repository,IdentityProviderLookup.Provider provider) {
+        var connection=access.connection(workspace, connectionId, repository,provider);
+        var source=new WorkspaceConnectionRef(connection.kind(),workspace,connection.providerAccountId(),connectionId);
+        var fence=connection.fencingToken();
+        var version=new ConnectionVersion(fence.lifecycleGeneration(),fence.credentialGeneration());
+        var kind = new ItemKind(source.kind().equals(IntegrationKind.GITHUB) ? ItemKind.GITHUB_REPOSITORY : ItemKind.GITLAB_PROJECT);
+        var root=imports.supply(source,version,kind,Long.toString(repository.nativeId()),null);
+        return new Selection(source,version,repository,root);
     }
 
-    private void register(ItemRef repository, ItemKind kind) {
-        var indexed = Set.copyOf(queries.sourcesBelow(repository.workspaceId(), repository.itemId(), kind.value()));
-        for (long source : stored.live(Objects.requireNonNull(repository.sourceId()), kind)) {
-            if (indexed.contains(source)) continue;
-            var item = writer.upsert(new ItemRegistration(repository.workspaceId(), kind, source, repository.itemId()));
-            writer.restore(item.workspaceId(), item.itemId());
+    void reconcile(Selection selection) {
+        var repository=selection.repository();
+        for(var row:queries.live(repository.id(),repository.providerId())) {
+            supply(selection,row,selection.root().itemId());
         }
+    }
+
+    Optional<ItemRef> select(Selection selection,long id,List<String> kinds,long parentItemId) {
+        var repository=selection.repository();
+        return queries.nativeWork(repository.id(),repository.providerId(),id,kinds)
+                .map(row -> supply(selection,row,parentItemId));
+    }
+
+    private ItemRef supply(Selection selection,ScmItemQueryRepository.NativeWork row,long parentItemId) {
+        return imports.supply(selection.source(),selection.version(),new ItemKind(row.kind()),row.nativeId(),parentItemId);
     }
 }

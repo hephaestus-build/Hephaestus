@@ -121,7 +121,7 @@ public class ScmItemService implements ItemSource, ModelItemLabels {
         if (!item.kind().equals(ScmItemEvents.ISSUE) && !item.kind().equals(ScmItemEvents.PULL_REQUEST))
             return Optional.empty();
         items.require(item);
-        Long sourceId = item.sourceId();
+        long sourceId = items.rowId(item);
         if (item.kind().equals(ScmItemEvents.ISSUE)) {
             var current = workLookup.current(item);
             authorize(item, current.work());
@@ -237,7 +237,7 @@ public class ScmItemService implements ItemSource, ModelItemLabels {
     private ItemRef holder(ItemRef item, ScmWorkLookup.Work current) {
         if (current.review() == null) return item;
         var change = items.parent(item, ScmItemEvents.PULL_REQUEST);
-        if (!Objects.equals(change.sourceId(), current.work().id())) throw ScmItemAccess.invisible();
+        if (items.rowId(change)!=current.work().id()) throw ScmItemAccess.invisible();
         return change;
     }
 
@@ -292,7 +292,7 @@ public class ScmItemService implements ItemSource, ModelItemLabels {
         var evidence = new ScmOccasionEvidence(
                 ScmOccasionEvidence.SCHEMA,
                 item.kind().value(),
-                Objects.requireNonNull(item.sourceId()),
+                item.itemId(),
                 version == null ? null : version.value(),
                 version == null ? null : version.baseVersion(),
                 observed.linkedContext(),
@@ -593,7 +593,7 @@ public class ScmItemService implements ItemSource, ModelItemLabels {
 
     private WorkspaceConnectionRef authorize(ItemRef workItem, StoredRepository repository) {
         ItemRef holder = items.parent(workItem, ScmItemEvents.REPOSITORY);
-        if (!Objects.equals(holder.sourceId(), repository.id())) throw ScmItemAccess.invisible();
+        if (items.rowId(holder)!=repository.id()) throw ScmItemAccess.invisible();
         return repositories.authorize(workItem.workspaceId(), ScmItemAccess.connectionId(workItem), repository);
     }
 }

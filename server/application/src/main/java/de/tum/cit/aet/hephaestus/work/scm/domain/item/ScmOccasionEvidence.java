@@ -34,7 +34,7 @@ import tools.jackson.databind.node.ObjectNode;
 public record ScmOccasionEvidence(
         int schema,
         String kind,
-        long sourceId,
+        long itemId,
         @Nullable String itemVersion,
         @Nullable String baseVersion,
         @Nullable String linkedContextVersion,
@@ -109,7 +109,7 @@ public record ScmOccasionEvidence(
 
     /** Whether this record is of {@code item} at all; a record of other work is corrupt, not a version mismatch. */
     boolean describes(ItemRef item) {
-        return kind.equals(item.kind().value()) && Objects.equals(item.sourceId(), sourceId);
+        return kind.equals(item.kind().value()) && item.itemId()==itemId && Objects.equals(item.connectionId(),integration.connectionId()) && item.workspaceId()==integration.workspaceId();
     }
 
     /** Whether this is the occasion of exactly {@code item} at exactly {@code requested}. */
@@ -150,7 +150,7 @@ public record ScmOccasionEvidence(
         return new ScmOccasionEvidence(
                 schema,
                 kind,
-                sourceId,
+                itemId,
                 version.value(),
                 version.baseVersion(),
                 linkedContextVersion,

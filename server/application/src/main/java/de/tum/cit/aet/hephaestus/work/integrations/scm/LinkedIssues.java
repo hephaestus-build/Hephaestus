@@ -41,6 +41,7 @@ public class LinkedIssues {
     private final StoredWorkReader stored;
     private final ChangeDiscussion discussions;
     private final ScmItemService items;
+    private final de.tum.cit.aet.hephaestus.work.api.ItemIndexService index;
     private final ScmCaptureConsent consent;
 
     /**
@@ -185,7 +186,7 @@ public class LinkedIssues {
         List<Text> texts = new ArrayList<>();
         Set<Long> related = new LinkedHashSet<>();
         int leftOut = 0;
-        long repositoryItem = Objects.requireNonNull(item.parentId());
+        long repositoryItem = index.parentId(item).orElseThrow();
         var ids = issues.values().stream().map(issue -> issue.work().id()).toList();
         var admitted = discussions.admitted(item, ScmItemEvents.ISSUE, repositoryItem, ids, purpose);
         var changes = discussions.admitted(

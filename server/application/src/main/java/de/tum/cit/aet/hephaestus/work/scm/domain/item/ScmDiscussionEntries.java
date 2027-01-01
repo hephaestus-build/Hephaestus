@@ -28,11 +28,11 @@ class ScmDiscussionEntries implements DiscussionEntries {
     public Set<Entry> present(ItemRef item, Set<Entry> requested) {
         if (requested.isEmpty()) return Set.of();
         var work = items.find(item.workspaceId(), item.itemId())
-                .filter(found -> found.kind().equals(item.kind()) && Objects.equals(found.sourceId(), item.sourceId()))
+                .filter(item::equals)
                 .flatMap(found -> found.kind().equals(ScmItemEvents.PULL_REQUEST_REVIEW)
                         ? items.findParent(found, ScmItemEvents.PULL_REQUEST)
                         : Optional.of(found))
-                .map(ItemRef::sourceId)
+                .flatMap(items::selectedRow)
                 .orElse(null);
         return work == null ? Set.of() : stored.present(item.workspaceId(), work, requested);
     }
