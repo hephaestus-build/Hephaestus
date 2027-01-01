@@ -40,14 +40,15 @@ class GitLabRead implements Integration.Read<Void, Void, Scope>, ItemParts<Scope
     private static final Map<String, Kind> KINDS = Map.of(
             GITLAB_MERGE_REQUEST, new Kind("change", "Open the description or search the changed files.",
                     "Search by title, project or !number.", Map.of("description", "Title and description",
-                    "change", "File patches at a head commit", "checks", "The tested commit and reported test failures"),
-                    Map.of("closes", "Issues this merge request closes"), Set.of("checks")),
+                    "change", "File patches at a head commit", "discussion", "Search or open a note in a discussion", "checks", "The tested commit and reported test failures"),
+                    Map.of("closes", "Issues this merge request closes"), Set.of("description", "checks", "discussion")),
             GITLAB_WORK_ITEM, new Kind("issue", "Open the issue or follow its closing merge requests.",
-                    "Search by title, project or #number.", Map.of("description", "Title and description"),
-                    Map.of("closes", "Merge requests that close this issue")));
+                    "Search by title, project or #number.", Map.of("description", "Title and description", "discussion", "Issue notes"),
+                    Map.of("closes", "Merge requests that close this issue"), Set.of("discussion")));
     private final GitLabSelection selection;
     private final GitLabDiffs changes;
     private final GitLabChecks checks;
+    private final GitLabDiscussionReads discussion;
     private final GitLabIntegrationSyncRunner sync;
 
     @Override
@@ -89,7 +90,7 @@ class GitLabRead implements Integration.Read<Void, Void, Scope>, ItemParts<Scope
         // Visibility of a pipeline can be narrower than visibility of a merge request or its files.
         if (address.part().equals("checks") && !access.parameters().checks()) return Optional.empty();
         boolean files = address.part().equals("change");
-        if (!files && address.member().isPresent()) return Optional.empty();
+        if (!files && !address.part().equals("discussion") && address.member().isPresent()) return Optional.empty();
         return selection.one(access, address.item(), files).filter(row -> row.kind().equals(address.kind()));
     }
 
@@ -103,6 +104,18 @@ class GitLabRead implements Integration.Read<Void, Void, Scope>, ItemParts<Scope
         return address.part().equals("checks");
     }
 
+    @Override
+    public Optional<String> sharedPart(String kind) {
+        if (!KINDS.containsKey(kind)) return Optional.empty();
+        return Optional.of(GITLAB_MERGE_REQUEST.equals(kind) ? "change" : "description");
+    }
+
+    private static ItemContent root(Work row) {
+        if (!GITLAB_MERGE_REQUEST.equals(row.kind())) return description(row);
+        return new ItemContent(row.id(), row.version(), List.of(
+                new ItemContent.Part("head", ItemContent.Kind.TEXT, row.version(), List.of())));
+    }
+
     private static ItemContent description(Work row) {
         return new ItemContent(row.id(), row.updated(), List.of(
                 new ItemContent.Part("title", ItemContent.Kind.TEXT, row.title(), List.of()),
@@ -113,6 +126,11 @@ class GitLabRead implements Integration.Read<Void, Void, Scope>, ItemParts<Scope
     public Answer open(ItemAccess<Scope> access, Address address) {
         var row = selected(access, address).orElse(null);
         if (row == null) return Gap.REFUSED;
+        if (address.part().equals("change") && address.member().isEmpty()) {
+            if (address.version().filter(v -> !v.equals(row.version())).isPresent()) return Gap.UNAVAILABLE;
+            return new Content(root(row), row.writers(), Optional.empty());
+        }
+        if (address.part().equals("discussion")) return discussion.open(row, address);
         if (address.part().equals("checks")) return checks.open(row, access.parameters().origin(), address.version());
         if (address.part().equals("change"))
             return changes.open(row.merge(address.version().orElse(row.version())), address);
@@ -122,7 +140,7 @@ class GitLabRead implements Integration.Read<Void, Void, Scope>, ItemParts<Scope
 
     @Override
     public List<ItemContent> list(ItemAccess<Scope> access, int offset, int limit) {
-        return selection.list(access, offset, limit).stream().map(GitLabRead::description).toList();
+        return selection.list(access, offset, limit).stream().map(GitLabRead::root).toList();
     }
 
     @Override
@@ -132,7 +150,7 @@ class GitLabRead implements Integration.Read<Void, Void, Scope>, ItemParts<Scope
 
     @Override
     public Optional<ItemContent> get(ItemAccess<Scope> access, String id) {
-        return selection.one(access, id, false).map(GitLabRead::description);
+        return selection.one(access, id, false).map(GitLabRead::root);
     }
 
     @Override
@@ -165,6 +183,7 @@ class GitLabRead implements Integration.Read<Void, Void, Scope>, ItemParts<Scope
         var root = query instanceof Search search ? search.root() : ((Follow) query).root();
         var row = selected(access, root).orElse(null);
         if (row == null) return gap(Gap.REFUSED);
+        if (query instanceof Search search && root.part().equals("discussion")) return discussion.search(row, search);
         if (root.part().equals("checks")) {
             if (!(query instanceof Search search)) return gap(Gap.UNSUPPORTED);
             if (search.page().offset() != 0) return gap(Gap.INCOMPLETE);

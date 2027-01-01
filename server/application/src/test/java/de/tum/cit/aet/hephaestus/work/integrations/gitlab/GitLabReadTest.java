@@ -4,6 +4,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionClients;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemReads;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabNotes;
@@ -26,7 +31,7 @@ class GitLabReadTest extends BaseUnitTest {
             44, 33, "org/repo", 12, 88, 77, "head", "now", "Fix", "", Set.of());
     private final Requests.Transport transport = mock();
     private final GitLabSelection selection = mock();
-    private final GitLabRead read = new GitLabRead(selection, mock(), mock(), mock());
+    private final GitLabRead read = new GitLabRead(selection, mock(), mock(), mock(), mock());
 
     @BeforeEach
     void select() {
@@ -66,5 +71,33 @@ class GitLabReadTest extends BaseUnitTest {
         var first = current(Optional.of("thread")).orElseThrow();
         assertThat(current(Optional.of("thread")).orElseThrow().lastMessage()).isNotEqualTo(first.lastMessage());
         assertThat(current(Optional.of("thread"))).isEmpty();
+    }
+
+    @Test
+    void opensTheSelectedReplyButNeitherAnInternalNoteNorAnErasedAuthor() {
+        var clients = mock(ConnectionClients.class);
+        var removals = mock(Removals.class);
+        var provider = new GitLabRead(selection, mock(), mock(), new GitLabDiscussionReads(clients, removals), mock());
+        assertThat(provider.sharedPart(WORK.kind())).contains("change");
+        ItemReads.ItemAccess<GitLabSelection.Scope> access = mock();
+        var client = new Requests.ConnectionClient(OWNER, transport, new GitLabIntegration().reads());
+        when(clients.open(OWNER)).thenReturn(client);
+        when(selection.one(access, WORK.id(), false)).thenReturn(Optional.of(WORK));
+        when(transport.read(GitLabWorkRequests.REVISION, WORK.subject())).thenReturn(revision(44, false));
+        var author = new Author(8, false);
+        var reply = new Note(6, author, "It is in the description.", false, false, 44);
+        var hidden = new Note(7, author, "Private", true, false, 44);
+        when(transport.read(GitLabNotes.DISCUSSIONS, WORK.subject())).thenReturn(List.of(
+                new Discussion("thread", List.of(reply)), new Discussion("internal", List.of(hidden))));
+        var root = new ItemParts.Address(WORK.kind(), WORK.id(), "discussion", Optional.empty(), Optional.empty());
+        var matches = provider.query(access, new ItemParts.Search(root, "", new ItemParts.Page(0, 10)));
+        assertThat(matches.items()).hasSize(1);
+        var member = matches.items().getFirst();
+        assertThat(member.member()).contains("note:6");
+        var content = (ItemParts.Content) provider.open(access, member);
+        assertThat(content.writers()).containsExactly(new PersonIdentity(3, "8", null));
+        assertThat(content.value().parts()).singleElement().satisfies(part -> assertThat(part.content()).isEqualTo(reply.body()));
+        when(removals.isRemoved(3, "8", null)).thenReturn(true);
+        assertThat(provider.open(access, member)).isEqualTo(ItemParts.Gap.UNAVAILABLE);
     }
 }
