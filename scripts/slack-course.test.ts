@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
+import { once } from "node:events";
 import { test } from "node:test";
 
-import { SlackCourseModel } from "./slack-course.ts";
+import { recordSlack, SlackCourseModel } from "./slack-course.ts";
 
 void test("the model opens the decision for each question and finds it again in the personal conversation", () => {
 	const model = new SlackCourseModel();
@@ -35,4 +36,26 @@ void test("the model opens the decision for each question and finds it again in 
 	assert.match(answer("item:123"), /"name":"open"/u);
 	assert.match(answer(root, "reply"), /smaller package/u);
 	model.verify();
+});
+
+void test("the recorded model only accepts a setup probe at the validation endpoint", async () => {
+	const { server } = recordSlack(0);
+	server.listen(0, "127.0.0.1");
+	await once(server, "listening");
+	try {
+		const address = server.address();
+		assert.ok(address !== null && typeof address !== "string");
+		const probe = async (content: string) =>
+			fetch(`http://127.0.0.1:${address.port}/model/v1/chat/completions`, {
+				method: "POST",
+				body: JSON.stringify({ model: "stand-in", messages: [{ role: "user", content }] }),
+			});
+		const response = await probe("Call probe.");
+		assert.equal(response.status, 200);
+		assert.match(await response.text(), /"name":"probe"/u);
+		const rejected = await probe("Answer my question");
+		assert.equal(rejected.status, 400);
+	} finally {
+		server.close();
+	}
 });

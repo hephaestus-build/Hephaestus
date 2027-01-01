@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { recordedSession } from "../runtime/test/course-model.ts";
 import { startCourseRuntime } from "../runtime/test/course-runtime.ts";
-import { configureCourseModel } from "./lib/application-course.ts";
+import { configureCourseModel, courseModelProbe } from "./lib/application-course.ts";
 import { asArray, asRecord, asString, parseJson } from "./lib/json.ts";
 import { registerSlackApp, receivedCalls, slackSignature, slackTs } from "./lib/slack-turn.ts";
 import { Person, SERVER_URL, eventually } from "./promises/server.ts";
@@ -119,7 +119,7 @@ async function connectSlackApp(owner: Person, place: string) {
 export function recordSlack(port: number) {
 	const messages: RecordedMessage[] = [];
 	const login = new RecordedSlackLogin();
-	const { server } = slackFake(messages, login);
+	const { server } = slackFake(messages, login, courseModelProbe);
 	const calls = async () => {
 		const response = await fetch(`http://127.0.0.1:${port}/received`);
 		return receivedCalls(await response.text());
