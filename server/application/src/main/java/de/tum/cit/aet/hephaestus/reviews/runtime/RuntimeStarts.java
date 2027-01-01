@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStart;
 import de.tum.cit.aet.hephaestus.work.evidence.PinnedEvidence;
+import de.tum.cit.aet.hephaestus.work.evidence.PinnedSources;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Objects;
@@ -83,6 +84,7 @@ class RuntimeStarts {
 
     private record Request(
             RuntimeBinding binding,
+            PinnedSources.Access access,
             UUID review,
             long item,
             String revision,
@@ -114,6 +116,7 @@ class RuntimeStarts {
                 }
                 return Optional.of(new Request(
                         held.binding(),
+                        RuntimeBinding.access(review, "review", review.getId()),
                         review.getId(),
                         review.getItemId(),
                         Objects.requireNonNull(review.getItemVersion()),
@@ -136,11 +139,7 @@ class RuntimeStarts {
         try {
             pin = request.pin() != null
                     ? request.pin()
-                    : evidence.pin(
-                            binding.access("review", request.review()),
-                            request.review(),
-                            request.item(),
-                            request.revision());
+                    : evidence.pin(request.access(), request.review(), request.item(), request.revision());
             require(
                     text(pin, "revision").equals(request.revision())
                             && text(pin, "work").equals(Long.toString(request.item())),
