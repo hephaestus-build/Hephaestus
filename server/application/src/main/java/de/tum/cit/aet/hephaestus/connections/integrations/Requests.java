@@ -139,11 +139,30 @@ public final class Requests {
             if (!active || owner != Thread.currentThread()) throw new IllegalStateException("Action attempt ended");
         }
 
-        public <Q, R> R send(Change<Q, R> operation, Q request) {
+        private void begin(Change<?, ?> operation) {
             checkActive();
             if (!changes.contains(operation)) throw new IllegalArgumentException("Unregistered change");
             if (sent) throw new IllegalStateException("A second write needs its own delivery");
             sent = true;
+        }
+
+        /** A transport that prepares the HTTP request itself asks immediately before the write leaves. */
+        public <Q, R> R sendAtTransport(Change<Q, R> operation, Function<ProviderWriteGuard, Q> request) {
+            begin(operation);
+            var checked = new java.util.concurrent.atomic.AtomicBoolean();
+            Q input = request.apply(name -> {
+                checkActive();
+                if (!operation.operation().equals(name) || !checked.compareAndSet(false, true))
+                    throw new SecurityException("The transport tried a different or repeated write");
+                guard.requireAllowed(name);
+            });
+            R result = operation.send(super.bound, input);
+            if (!checked.get()) throw new IllegalStateException("The transport skipped the write check");
+            return result;
+        }
+
+        public <Q, R> R send(Change<Q, R> operation, Q request) {
+            begin(operation);
             guard.requireAllowed(operation.operation());
             return operation.send(super.bound, request);
         }
