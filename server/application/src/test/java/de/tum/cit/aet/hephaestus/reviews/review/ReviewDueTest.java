@@ -1,11 +1,14 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.metrics.StoredGauges;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.platform.time.ControlledClock;
 import de.tum.cit.aet.hephaestus.reviews.metrics.PracticeMetrics;
 import de.tum.cit.aet.hephaestus.testconfig.GaugeFixtures;
@@ -15,6 +18,7 @@ import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Instant;
 import java.util.Optional;
+import java.util.UUID;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
@@ -49,6 +53,30 @@ class ReviewDueTest {
         when(occasions.oldestWake()).thenReturn(Optional.of(NOW.minusSeconds(2000)));
         gauges(off, false).sample();
         assertThat(age(off)).isZero();
+    }
+
+    @Test
+    void bothTheTimerAndPublicationClaimInTheItemsWorkspace() {
+        var tx = mock(ReviewRequestTransactions.class);
+        when(tx.write(any())).thenAnswer(call -> {
+            assertThat(OrganizationJobs.currentWorkspace()).contains(7L);
+            return null;
+        });
+        new ReviewDue(
+                        mock(),
+                        occasions,
+                        mock(),
+                        mock(),
+                        mock(),
+                        tx,
+                        mock(),
+                        new ControlledClock(NOW),
+                        mock(),
+                        new ReviewStarts(true),
+                        mock())
+                .run(7, 8, UUID.randomUUID(), NOW, true, Instant.EPOCH);
+        verify(tx).write(any());
+        assertThat(OrganizationJobs.currentWorkspace()).isEmpty();
     }
 
     private StoredGauges gauges(SimpleMeterRegistry meters, boolean agent) {

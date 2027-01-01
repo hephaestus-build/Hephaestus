@@ -119,7 +119,7 @@ public class OutlineDocument {
     private @Nullable Instant outlineCreatedAt;
 
     /** Middle editors also control consent. A set keeps the ids of unchanged people through a sync. */
-    @ElementCollection(fetch = FetchType.EAGER)
+    @ElementCollection(fetch = FetchType.LAZY)
     @CollectionTable(
             schema = "outline",
             name = "document_collaborator",

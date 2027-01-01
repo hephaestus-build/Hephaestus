@@ -2131,18 +2131,20 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
 
         long workspaceId = Objects.requireNonNull(workspace.getId());
         var outlineSources = beans.getBean(Outline.class);
-        OutlineDocument row = documents
-                .findByWorkspaceIdAndIdForProjection(
-                        workspaceId, outlineSources.active(workspaceId).getFirst(), documentId)
-                .orElseThrow();
-        assertThat(row.getCreatedBySubject()).isNull();
-        assertThat(row.getCreatedByName()).isNull();
-        assertThat(row.getUpdatedBySubject()).isNull();
-        assertThat(row.getUpdatedByName()).isNull();
-        assertThat(row.getCollaboratorSubjects()).containsExactly(colleague);
-        assertThat(row.getTitle()).isEqualTo("Onboarding guide");
-        assertThat(row.getSlug()).isEqualTo("onboarding-guide");
-        assertThat(row.getBodyMarkdown()).isEqualTo("Clone the repository, then run the setup script.");
+        new TransactionTemplate(beans.getBean(PlatformTransactionManager.class)).executeWithoutResult(status -> {
+            OutlineDocument row = documents
+                    .findByWorkspaceIdAndIdForProjection(
+                            workspaceId, outlineSources.active(workspaceId).getFirst(), documentId)
+                    .orElseThrow();
+            assertThat(row.getCreatedBySubject()).isNull();
+            assertThat(row.getCreatedByName()).isNull();
+            assertThat(row.getUpdatedBySubject()).isNull();
+            assertThat(row.getUpdatedByName()).isNull();
+            assertThat(row.getCollaboratorSubjects()).containsExactly(colleague);
+            assertThat(row.getTitle()).isEqualTo("Onboarding guide");
+            assertThat(row.getSlug()).isEqualTo("onboarding-guide");
+            assertThat(row.getBodyMarkdown()).isEqualTo("Clone the repository, then run the setup script.");
+        });
     }
 
     @Test

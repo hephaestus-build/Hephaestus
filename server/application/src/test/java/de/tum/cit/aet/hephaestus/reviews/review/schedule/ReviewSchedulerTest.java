@@ -9,6 +9,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Clock;
 import java.time.Instant;
@@ -54,7 +55,10 @@ class ReviewSchedulerTest extends BaseUnitTest {
     void oneWorkspacesFailedSweepDoesNotStopTheNext() {
         when(scheduleRepository.findDue(any(), any())).thenReturn(List.of(schedule(FIRST), schedule(SECOND)));
         when(opener.openDueRun(eq(FIRST), any())).thenThrow(new IllegalStateException("scope query blew up"));
-        when(opener.openDueRun(eq(SECOND), any())).thenReturn(ReviewScheduleOutcome.OPENED);
+        when(opener.openDueRun(eq(SECOND), any())).thenAnswer(call -> {
+            assertThat(OrganizationJobs.currentWorkspace()).contains(2L);
+            return ReviewScheduleOutcome.OPENED;
+        });
 
         scheduler().tick();
 
@@ -120,6 +124,7 @@ class ReviewSchedulerTest extends BaseUnitTest {
     private static ReviewSchedule schedule(UUID id) {
         ReviewSchedule schedule = new ReviewSchedule();
         schedule.setId(id);
+        schedule.setWorkspaceId(id.equals(FIRST) ? 1L : 2L);
         return schedule;
     }
 }

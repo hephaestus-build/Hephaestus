@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.CleanupRuns;
 import de.tum.cit.aet.hephaestus.ai.run.model.RunModelRoutes;
 import de.tum.cit.aet.hephaestus.ai.run.model.RunModelUse;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.reviews.review.CaseRetentionFixtures;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewBatchOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewBatchPauseReason;
@@ -80,7 +81,10 @@ class ReviewBatchDriverTest extends BaseUnitTest {
     void shouldCompleteAnEmptyScopeEvenWhenNoBudgetRemains(ReviewBatchOrigin origin) {
         batch.setOrigin(origin);
         batch.pause(ReviewBatchPauseReason.BUDGET_EXHAUSTED);
-        when(scope.next(1, batch.getId(), null, 2)).thenReturn(List.of());
+        when(scope.next(1, batch.getId(), null, 2)).thenAnswer(call -> {
+            assertThat(OrganizationJobs.currentWorkspace()).contains(1L);
+            return List.of();
+        });
         lenient().when(budget.canRequest(1)).thenReturn(false);
 
         driver.advance(batch);

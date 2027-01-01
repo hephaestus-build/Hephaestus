@@ -84,7 +84,7 @@ function addDocument(draft: Draft, random: Random, week: number): void {
 	const published = random.chance(0.78);
 	const document = newItem(draft, {
 		tool: "OUTLINE",
-		kind: "docs.document",
+		kind: "outline.document",
 		placeId: collection.id,
 		title: documentTitle(random, at),
 		at,

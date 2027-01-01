@@ -41,7 +41,7 @@ describe("a value this build has no words for", () => {
 describe("the words for a kind of work", () => {
 	it("uses the document tool on the row even when two tools share a filter", () => {
 		const document = {
-			kind: "docs.document",
+			kind: "outline.document",
 			key: "outline.document",
 			statuses: [],
 			provider: "OUTLINE",
@@ -59,7 +59,7 @@ describe("the words for a kind of work", () => {
 			name: { one: "chapter", many: "chapters" },
 		} satisfies WorkOption;
 		const options = [document, chapter];
-		expect(workKindChoices(options)).toStrictEqual(["docs.document"]);
+		expect(workKindChoices(options)).toStrictEqual(["outline.document"]);
 		expect(workKindFilterLabel(document.kind, [...options, chapter])).toBe(
 			"Documents and chapters",
 		);
@@ -99,6 +99,12 @@ describe("the words for a kind of work", () => {
 		expect(itemKindLabel(undefined)).toBe("Reviewed work");
 		expect(itemKindNoun(undefined, 2)).toBe("pieces of reviewed work");
 	});
+});
+
+it("explains why the waiting review ended when the work closed", () => {
+	expect(itemEventReasonSentence("ITEM_CLOSED", "event")).toBe(
+		"The work was closed, merged or archived before the review could start.",
+	);
 });
 
 it("names an earlier event for a duplicate pin and an active review for a duplicate request", () => {

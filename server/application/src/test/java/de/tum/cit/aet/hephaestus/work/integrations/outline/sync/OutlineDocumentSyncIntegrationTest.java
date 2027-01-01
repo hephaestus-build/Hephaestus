@@ -24,7 +24,9 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredDisconnects;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
@@ -56,6 +58,7 @@ import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEventHandling;
 import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration;
+import de.tum.cit.aet.hephaestus.connections.integrations.ProviderVersion;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubAppConfig;
@@ -71,6 +74,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.outline.webhook.Outlin
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.webhook.OutlineWebhookClient;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.webhook.OutlineWebhookTestFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
@@ -84,12 +88,13 @@ import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumen
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumentErasure;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumentSnapshot;
-import de.tum.cit.aet.hephaestus.work.integrations.outline.item.OutlineDocumentEventRecorder;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.sync.OutlineMirrorRetentionService.Cleanup;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.webhook.OutlineWebhookEventHandler;
 import de.tum.cit.aet.hephaestus.work.itemevent.ItemEvent;
 import de.tum.cit.aet.hephaestus.work.itemevent.ItemEventRepository;
 import de.tum.cit.aet.hephaestus.work.spi.FoundBy;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.work.spi.ProviderOccasion;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJob;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobRepository;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobRequest;
@@ -132,6 +137,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.core.task.support.TaskExecutorAdapter;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Pageable;
@@ -209,7 +215,10 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
     private OutlineMirrorRetentionService retention;
 
     @Autowired
-    private OutlineDocumentEventRecorder eventRecorder;
+    private ApplicationEventPublisher events;
+
+    @Autowired
+    private ConnectionLocks connectionLocks;
 
     @Autowired
     private OutlineCollectionRepository collectionRepository;
@@ -254,6 +263,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
     private ConnectionActivityRepository activity;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate eventJdbc;
 
     @Autowired
@@ -928,8 +938,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
                 databaseTestUtils.saveInWorkspace(workspaceId, documentRepository, document));
         var recorded = transactions.execute(status -> {
             assertThat(workspaceRepository.findByIdForUpdate(workspaceId)).isPresent();
-            var pending = CompletableFuture.supplyAsync(() -> eventRecorder.record(
-                    queued, snapshot, "documents.update", T2, FoundBy.WEBHOOK, EventSteps.untracked()));
+            var pending = CompletableFuture.supplyAsync(() -> observeUpdate(queued, snapshot));
             Awaitility.await().pollInSameThread().atMost(Duration.ofSeconds(10)).until(() -> {
                 // The statistics view keeps the sessions of its first read in a transaction, and the waiter can open a
                 // new one.
@@ -948,7 +957,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
                     .isEqualTo(connectionId);
             return pending;
         });
-        assertThat(Objects.requireNonNull(recorded).get(30, TimeUnit.SECONDS)).isPresent();
+        assertThat(Objects.requireNonNull(recorded).get(30, TimeUnit.SECONDS)).isTrue();
     }
 
     @Test
@@ -1186,15 +1195,10 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
 
         long delivery = StoredEventHandling.leased(eventStore, eventJdbc, workspaceId, "outline.sub.documents~update");
         StoredEventHandling.dispatch(inbox, delivery, 1, RECEIVED_AT, attempt -> {
-            assertThat(eventRecorder.record(queued, snapshot, "documents.update", T2, FoundBy.WEBHOOK, attempt))
-                    .isEmpty();
-            assertThat(attempt.completed("outline.document.event." + snapshot.id()))
-                    .isFalse();
+            assertThat(observeUpdate(queued, snapshot)).isFalse();
         });
         assertNoDocumentEvent(document);
-        assertThat(eventRecorder.record(
-                        grant(), snapshot, "documents.update", T2, FoundBy.WEBHOOK, EventSteps.untracked()))
-                .isPresent();
+        assertThat(observeUpdate(grant(), snapshot)).isTrue();
         assertThat(itemEvents.findByWorkspaceIdAndItemIdAndNameAndItemVersion(
                         workspaceId,
                         Objects.requireNonNull(document.getItemId()),
@@ -1337,6 +1341,8 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
                 1,
                 RECEIVED_AT,
                 attempt -> syncService.refreshDocument(grant(), "documents.update", DOC_ONE, docOneNotice(), attempt));
+        assertThat(observeUpdate(grant(), OutlineDocumentSnapshot.of(committed)))
+                .isTrue();
         long itemId = Objects.requireNonNull(committed.getItemId());
         assertThat(committed.getTitle()).isEqualTo("Accepted title");
         assertThat(committed.getArchivedAt()).isNull();
@@ -1369,6 +1375,8 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
         StoredEventHandling.dispatch(inbox, delivery, 1, RECEIVED_AT, refresh);
         StoredEventHandling.dispatch(inbox, delivery, 1, RECEIVED_AT, refresh);
 
+        assertThat(observeUpdate(grant(), OutlineDocumentSnapshot.of(reconciled)))
+                .isTrue();
         var event = docOneV2Event(reconciled);
         assertThat(event.getOccurredAt()).isEqualTo(T2);
         assertOnlyUpdate(event);
@@ -1391,6 +1399,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
                 "UPDATE provider_event SET state='DONE', leased_until=NULL, ended_at=clock_timestamp() WHERE id=?",
                 first);
         OutlineDocument updated = documentById(DOC_ONE);
+        assertThat(observeUpdate(grant(), OutlineDocumentSnapshot.of(updated))).isTrue();
         var original = docOneV2Event(updated);
 
         clearInvocations(outlineApiClient);
@@ -1399,6 +1408,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
         // A separate delivery exercises the item-version key even though it has no committed inbox steps.
         StoredEventHandling.dispatch(inbox, leaseUpdate(), 1, RECEIVED_AT.plusSeconds(1), refresh);
 
+        assertThat(observeUpdate(grant(), OutlineDocumentSnapshot.of(updated))).isTrue();
         var event = docOneV2Event(updated);
         assertThat(event.getId()).isEqualTo(original.getId());
         assertThat(event.getOccurredAt()).isEqualTo(original.getOccurredAt());
@@ -1461,6 +1471,27 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
         verify(outlineApiClient).text(any(), eq(Part.DOCUMENT), eq(DOC_ONE), any());
         assertNoDocumentEvent(reconciled);
         assertDocumentUntouched(reconciled);
+    }
+
+    private boolean observeUpdate(Access grant, OutlineDocumentSnapshot snapshot) {
+        return Boolean.TRUE.equals(transactions.execute(status -> {
+            if (!connectionLocks.share(workspaceId, ConnectionFencingToken.from(grant.grant()))) return false;
+            var id = documentRepository
+                    .selected(workspaceId, grant.connectionId(), snapshot.id())
+                    .orElseThrow();
+            var ref = new ItemRef(workspaceId, id, DocumentEvents.DOCUMENT, grant.connectionId());
+            var revision = snapshot.outlineRevision();
+            events.publishEvent(new ProviderOccasion(
+                    ref,
+                    DocumentEvents.UPDATED,
+                    revision == null ? null : new ProviderVersion(revision.toString()),
+                    T2,
+                    FoundBy.WEBHOOK,
+                    null,
+                    null,
+                    null));
+            return true;
+        }));
     }
 
     private long leaseUpdate() {

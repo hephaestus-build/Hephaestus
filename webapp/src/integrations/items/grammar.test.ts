@@ -24,7 +24,7 @@ describe("provider grammar", () => {
 		const origin = { provider: quillroom.provider };
 		expect(grammar.source(origin).mark).toBe(quillroom.mark);
 		expect(providerGrammar({ kinds: [] }).source(origin).mark).toBeUndefined();
-		expect(grammar.kind({ ...origin, kind: "docs.document" }).name.one).toBe("document");
+		expect(grammar.kind({ ...origin, kind: "outline.document" }).name.one).toBe("document");
 		expect(grammar.kind({ ...origin, kind: "quillroom.thread" }).name.one).toBe("thread");
 		expect(grammar.source({ provider: "constructor" }).mark).toBeUndefined();
 	});

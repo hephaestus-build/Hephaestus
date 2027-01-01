@@ -13,6 +13,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.connections.TestTool;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery.ConnectionView;
@@ -28,6 +29,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackConfig;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.RecordingPrivacyJournal;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
@@ -367,6 +369,7 @@ class ConnectionErasuresTest extends BaseUnitTest {
         };
         var clock = Clock.fixed(NOW, ZoneOffset.UTC);
         return new ConnectionErasures(
+                mock(OwnerScope.class),
                 beans.getBeanProvider(ConnectionDataErasure.class),
                 beans.getBeanProvider(ConnectionStrategy.class),
                 fence,
@@ -383,6 +386,12 @@ class ConnectionErasuresTest extends BaseUnitTest {
                         mock(),
                         TestTool.catalog()),
                 clock);
+    }
+
+    @Test
+    void repeatsOutsideInTheWorkspaceOfTheRestoredConnection() {
+        erasures(List.of(), documents, results).repeatOutside(REF, NOW);
+        assertThat(steps).containsExactlyInAnyOrder("repeat results", "repeat documents");
     }
 
     private final class Owner implements ConnectionDataErasure, Ordered {
@@ -425,12 +434,20 @@ class ConnectionErasuresTest extends BaseUnitTest {
         }
 
         @Override
+        public void repeatOutside(WorkspaceConnectionRef ref, Instant at) {
+            assertThat(OrganizationJobs.currentWorkspace()).contains(ref.workspaceId());
+            steps.add("repeat " + name);
+        }
+
+        @Override
         public void hold(WorkspaceConnectionRef ref) {
+            assertThat(OrganizationJobs.currentWorkspace()).contains(ref.workspaceId());
             steps.add("hold " + name);
         }
 
         @Override
         public ErasureProgress erase(WorkspaceConnectionRef ref) {
+            assertThat(OrganizationJobs.currentWorkspace()).contains(ref.workspaceId());
             if (failure != null) throw failure;
             steps.add("erase " + name);
             return --batchesLeft > 0 ? ErasureProgress.MORE : ErasureProgress.DONE;

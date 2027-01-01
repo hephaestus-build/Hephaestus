@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.AccessRule;
 import de.tum.cit.aet.hephaestus.connections.integrations.ActionHandler.Location;
 import de.tum.cit.aet.hephaestus.connections.integrations.ActionInput;
 import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionVersion;
+import de.tum.cit.aet.hephaestus.connections.integrations.DeliveryId;
 import de.tum.cit.aet.hephaestus.connections.integrations.EventRouter;
 import de.tum.cit.aet.hephaestus.connections.integrations.EventRouter.Finding;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration;
@@ -23,6 +24,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.ItemReads;
 import de.tum.cit.aet.hephaestus.connections.integrations.Observation;
 import de.tum.cit.aet.hephaestus.connections.integrations.Observation.Cause;
 import de.tum.cit.aet.hephaestus.connections.integrations.PartReads;
+import de.tum.cit.aet.hephaestus.connections.integrations.ProviderVersion;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.ConnectionClient;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Principal;
@@ -50,8 +52,9 @@ import tools.jackson.databind.ObjectMapper;
 class IntegrationCourseTest implements Requests.Transport, IntegrationActions.Authority, ItemReads.Grants {
     private static final Receiver RECEIVER = new Receiver(1, 2);
     private static final Principal OWNER = new Principal(1, 2, 3, "notebook", "book", "bot");
-    private static final Finding FINDING = new Finding("check1", "finding1", "v1");
-    private static final Integration.State SEEN = new Integration.State("v1", "team", "latest", "open");
+    private static final Finding FINDING = new Finding("check1", "finding1", new ProviderVersion("v1"));
+    private static final Integration.State SEEN =
+            new Integration.State(new ProviderVersion("v1"), "team", "latest", "open");
     private static final Location COMMENT = new Location("comment", "paragraph");
     private static final Instant AT = Instant.parse("2026-01-01T00:00:00Z");
     private final ObjectMapper mapper = new ObjectMapper();
@@ -136,7 +139,7 @@ class IntegrationCourseTest implements Requests.Transport, IntegrationActions.Au
     private EventRouter.Route route(String event) {
         var observation = provider.translate(event).getFirst();
         var observed = new Observation.Observed(
-                new Cause(RECEIVER, Optional.empty(), event, AT), Optional.of(event), observation);
+                new Cause(RECEIVER, Optional.empty(), event, AT), Optional.of(new DeliveryId(event)), observation);
         var findings = observation
                 .parent()
                 .map(parent -> actions.findings(1, 2, "7", parent))
@@ -247,9 +250,11 @@ class IntegrationCourseTest implements Requests.Transport, IntegrationActions.Au
                 original.source(), new Location("reply", "paragraph"), original.findings());
         live.put(other.location(), "unrelated");
         assertThat(actions.preview(client, other, SEEN)).isEmpty();
-        assertThat(actions.preview(client, original, new Integration.State("v2", "team", "latest", "open")))
+        assertThat(actions.preview(
+                        client, original, new Integration.State(new ProviderVersion("v2"), "team", "latest", "open")))
                 .isEmpty();
-        assertThat(actions.preview(client, original, new Integration.State("v1", "other", "latest", "open")))
+        assertThat(actions.preview(
+                        client, original, new Integration.State(new ProviderVersion("v1"), "other", "latest", "open")))
                 .isEmpty();
         when(rows.liveOriginal(1, original.source().id(false))).thenReturn(Optional.empty());
         assertThat(actions.preview(client, original, SEEN)).isEmpty();

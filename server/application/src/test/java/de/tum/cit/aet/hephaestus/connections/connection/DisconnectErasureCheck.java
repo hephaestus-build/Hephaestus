@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.testconfig.OwnSchemas;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.workspaces.PracticeModelTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
@@ -176,6 +177,14 @@ public class DisconnectErasureCheck {
             Workspace workspace, long person, String itemKind, long sourceId, @Nullable Long connectionId) {
         var work = practices.work(
                 workspace, "disconnected-practice", itemKind, sourceId, ReviewAudience.PERSONAL, connectionId);
+        seedReview(workspace, person, work);
+    }
+
+    public void seedReview(Workspace workspace, long person, ItemRef selected) {
+        seedReview(workspace, person, practices.work(workspace, "disconnected-practice", selected));
+    }
+
+    private void seedReview(Workspace workspace, long person, PracticeModelTestFixtures.Work work) {
         var result = practices.checkWithProblem(work, person, WORDS, WORDS);
         var piece = practices.feedback(result, FeedbackDestination.CONVERSATION, FeedbackState.DELIVERED, WORDS);
         ChatReceipts.insert(jdbc, piece, null, Instant.now());

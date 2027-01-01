@@ -365,7 +365,7 @@ class OutlineWorkReader implements SourceActivityReader, WorkSources, PlaceReade
                 .map(c -> new OutlineCommentDTO(
                         c.id(),
                         c.parent(),
-                        authors.reference(c.author(), null),
+                        authors.reference(c.author(), c.authorName()),
                         c.created(),
                         c.updated(),
                         EvidenceReader.plain(c.body()),

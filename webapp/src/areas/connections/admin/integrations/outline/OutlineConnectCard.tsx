@@ -26,6 +26,7 @@ import {
 	CardHeader,
 	CardTitle,
 } from "@/components/ui/card";
+import { Collapsible, CollapsibleContent, CollapsibleSummary } from "@/components/ui/collapsible";
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import {
@@ -51,6 +52,7 @@ export interface OutlineConnectCardProps {
 	connection?: Pick<ConnectionSummary, "displayName" | "reference" | "state">;
 	apiKeyStatus?: ConnectionTokenState;
 	tokenState?: LoadState;
+	checkConnection?: { pending: boolean; onCheck: () => void };
 	connectPending?: boolean;
 	disconnectPending?: boolean;
 	/** The caller reports a refusal in a toast if the form has gone away. */
@@ -100,6 +102,7 @@ export function OutlineConnectCard({
 	connection,
 	apiKeyStatus,
 	tokenState,
+	checkConnection,
 	connectPending = false,
 	disconnectPending = false,
 	connectFormRef,
@@ -167,6 +170,17 @@ export function OutlineConnectCard({
 								apiKeyStatus={apiKeyStatus}
 								loading={tokenState?.status === "loading"}
 							/>
+							{isConnectionActive && checkConnection && (
+								<Button
+									type="button"
+									variant="outline"
+									pending={checkConnection.pending}
+									disabled={replaceTokenPending || disconnectPending}
+									onClick={checkConnection.onCheck}
+								>
+									{checkConnection.pending ? "Checking…" : "Check connection"}
+								</Button>
+							)}
 
 							{isConnectionActive && (
 								<ReplaceOutlineKeyForm
@@ -240,10 +254,34 @@ export function OutlineConnectCard({
 										<PasswordInputToggle aria-label="Show API key" />
 									</PasswordInput>
 									<FieldDescription>
-										In Outline, open <em>Settings → API keys</em> for a dedicated account. Give it
-										access to documents, comments and revisions. Hephaestus also needs to list
-										document users, collection members and group members to check access.
+										In Outline, sign in with a dedicated account. Open <em>Settings → API keys</em>{" "}
+										and create a key.
 									</FieldDescription>
+									<Collapsible>
+										<CollapsibleSummary>Which permissions does the key need?</CollapsibleSummary>
+										<CollapsibleContent>
+											<ul className="list-disc space-y-2 ps-5 text-sm text-muted-foreground">
+												<li>To check the connection, allow access to the account and team.</li>
+												<li>
+													To show documents in Work, allow read access to collections, documents,
+													comments, revisions and attachments.
+												</li>
+												<li>
+													To check who can read each document, allow Hephaestus to list document
+													users, collection members and group members.
+												</li>
+												<li>
+													To receive changes between syncs, allow Hephaestus to manage webhook
+													subscriptions.
+												</li>
+												<li>
+													For Reviews on the document, allow Hephaestus to create, edit and delete
+													its own comments and add or remove reactions. Turn on Reviews after you
+													connect.
+												</li>
+											</ul>
+										</CollapsibleContent>
+									</Collapsible>
 								</Field>
 
 								<AlertRegion priority="assertive">

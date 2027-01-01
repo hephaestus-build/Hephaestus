@@ -168,7 +168,7 @@ export const tracedItems: ItemRef[] = [
 	}),
 	itemRef({
 		id: "512",
-		kind: "docs.document",
+		kind: "outline.document",
 		provider: "OUTLINE",
 		nativeLabel: "Onboarding: your first week",
 		place: exampleReference({

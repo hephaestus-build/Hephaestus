@@ -21,6 +21,14 @@ class ReviewWindows {
     private final ItemEventTiming properties;
     private final ItemDescriptorRegistry itemOptions;
 
+    public List<String> terminalNames(ItemKind kind) {
+        return itemOptions.descriptorFor(kind).stream()
+                .flatMap(descriptor -> descriptor.events().stream())
+                .filter(event -> event.signal().terminal())
+                .map(event -> event.name().value())
+                .toList();
+    }
+
     /** Whether an occasion of this name joins the item's quiet window. Every other occasion is decided alone. */
     public boolean joins(ItemKind kind, ItemEventName name) {
         return itemOptions.occasion(kind, name).joinsWindow();

@@ -1,10 +1,13 @@
 package de.tum.cit.aet.hephaestus.work.integrations.outline.item;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionClients;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineRequests;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent.Target;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemReads.ItemAccess;
+import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
@@ -24,13 +27,17 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionOperations;
 
 @Component
 @ConditionalOnServerRole
@@ -39,6 +46,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
 class OutlineParts implements ItemParts<Scope> {
     private static final String DOCUMENT = DocumentEvents.DOCUMENT.value();
+    private static final Set<String> INDEPENDENT = Set.of("comments", "collection", "revisions");
     private static final Map<String, Kind> KINDS = Map.of(
             DOCUMENT,
             new Kind(
@@ -55,18 +63,38 @@ class OutlineParts implements ItemParts<Scope> {
                             "revisions",
                             "List saved revisions by ID and time.",
                             "attachments",
-                            "List image and file references without downloading them."),
+                            "List image and file references. Open an image by its ID at this revision."),
                     Map.of(
                             "links",
                             "Follow document links. In the other direction, find documents that link here.",
                             "children",
-                            "Find child documents, or the parent in the other direction.")));
+                            "Find child documents, or the parent in the other direction."),
+                    INDEPENDENT,
+                    Set.of("comments", "revisions")));
 
     private final OutlineAccess reading;
     private final OutlineWorkRepository documents;
     private final OutlineReaders viewers;
     private final OutlineDocumentPermission permissions;
     private final GitProviderRegistry providers;
+    private final ObjectProvider<ConnectionClients> clients;
+    private final TransactionOperations transactions;
+
+    @Override
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public ImageRead image(ItemAccess<Scope> access, Address address) {
+        if (!"attachments".equals(address.part())
+                || address.version().isEmpty()
+                || address.member().isEmpty()) return Gap.REFUSED;
+        var before = transactions.execute(status -> open(access, address));
+        if (!(before instanceof Content selected) || selected.value().parts().size() != 1) return Gap.REFUSED;
+        var part = selected.value().parts().getFirst();
+        if (part.kind() != ItemContent.Kind.IMAGE) return Gap.UNSUPPORTED;
+        var reader = access.parameters().reader();
+        var client = clients.getObject().open(new Receiver(reader.workspaceId(), reader.connectionId()));
+        return client.send(
+                OutlineRequests.IMAGE, new OutlineRequests.Attachment(UUID.fromString(part.place()), reader.version()));
+    }
 
     @Override
     public Map<String, Kind> kinds() {
@@ -74,13 +102,43 @@ class OutlineParts implements ItemParts<Scope> {
     }
 
     @Override
+    public Optional<String> sharedPart(String kind) {
+        return DOCUMENT.equals(kind) ? Optional.of("body") : Optional.empty();
+    }
+
+    @Override
     public boolean shareWithMembers() {
         return true;
     }
 
+    @Override
+    public boolean restricted(ItemAccess<Scope> access, Address address) {
+        return "collection".equals(address.part());
+    }
+
     private Optional<Access> grant(ItemAccess<Scope> access) {
+        return grant(access, null);
+    }
+
+    private Optional<Access> grant(ItemAccess<Scope> access, @Nullable Address address) {
         var reader = access.parameters().reader();
-        return reading.of(reader.workspaceId(), reader.accountId(), Long.toString(reader.connectionId())).stream()
+        Stream<Access> candidates;
+        if (reader.accountId() == 0) {
+            if (!Set.of("SHARED", "REVIEW")
+                            .contains(access.parameters().request().purpose())
+                    || address == null
+                    || restricted(access, address)) return Optional.empty();
+            candidates = reading.servers(reader.workspaceId())
+                    .filter(server -> server.connectionId() == reader.connectionId())
+                    .flatMap(server -> viewers
+                            .shared(reader.workspaceId(), server, Long.parseLong(address.item()))
+                            .map(grant -> new Access(server, grant, OutlineAccess.origin(server)))
+                            .stream());
+        } else {
+            candidates =
+                    reading.of(reader.workspaceId(), reader.accountId(), Long.toString(reader.connectionId())).stream();
+        }
+        return candidates
                 .filter(a -> reader.origin().equals(a.server().origin())
                         && reader.version().lifecycle() == a.reader().lifecycle()
                         && reader.version().credential() == a.reader().credential()
@@ -123,7 +181,7 @@ class OutlineParts implements ItemParts<Scope> {
         return new Address(DOCUMENT, Long.toString(item), "body", Optional.empty(), Optional.empty());
     }
 
-    Optional<Target> parse(ItemAccess<Scope> access, OutlineLinks.Destination destination) {
+    public Optional<Target> parse(ItemAccess<Scope> access, OutlineLinks.Destination destination) {
         return grant(access).flatMap(grant -> {
             var rows = entries(access, grant, 0, destination.slug(), null);
             return rows.size() == 1
@@ -133,7 +191,7 @@ class OutlineParts implements ItemParts<Scope> {
         });
     }
 
-    Optional<String> slug(ItemAccess<Scope> access, Address address) {
+    public Optional<String> slug(ItemAccess<Scope> access, Address address) {
         return grant(access).flatMap(g -> one(access, g, address)).map(Entry::slug);
     }
 
@@ -149,7 +207,14 @@ class OutlineParts implements ItemParts<Scope> {
 
     @Override
     public Answer open(ItemAccess<Scope> access, Address address) {
-        var grant = grant(access).orElse(null);
+        if (access.parameters().reader().accountId() == 0
+                && address.version().isEmpty()
+                && !INDEPENDENT.contains(address.part())) return Gap.REFUSED;
+        return selected(access, address);
+    }
+
+    private Answer selected(ItemAccess<Scope> access, Address address) {
+        var grant = grant(access, address).orElse(null);
         if (grant == null) return Gap.REFUSED;
         var entry = one(access, grant, address).orElse(null);
         if (entry == null) return Gap.REFUSED;
@@ -181,12 +246,15 @@ class OutlineParts implements ItemParts<Scope> {
         };
     }
 
-    Optional<ItemContent> document(ItemAccess<Scope> access, String id) {
+    public Optional<ItemContent> document(ItemAccess<Scope> access, String id) {
         var address = new Address(DOCUMENT, id, "body", Optional.empty(), Optional.empty());
-        return open(access, address) instanceof Content content ? Optional.of(content.value()) : Optional.empty();
+        // The shared destination binds this revision before PartReads can open any part of it.
+        if (access.parameters().reader().accountId() == 0
+                && !access.parameters().request().fields().equals(Set.of("body"))) return Optional.empty();
+        return selected(access, address) instanceof Content content ? Optional.of(content.value()) : Optional.empty();
     }
 
-    List<ItemContent> list(ItemAccess<Scope> access, int offset, int limit) {
+    public List<ItemContent> list(ItemAccess<Scope> access, int offset, int limit) {
         return matches(access, "")
                 .skip(offset)
                 .limit(limit)
@@ -194,7 +262,7 @@ class OutlineParts implements ItemParts<Scope> {
                 .toList();
     }
 
-    long count(ItemAccess<Scope> access) {
+    public long count(ItemAccess<Scope> access) {
         return matches(access, "").count();
     }
 
@@ -254,8 +322,16 @@ class OutlineParts implements ItemParts<Scope> {
                     .map(p -> new Address(
                             DOCUMENT, root.item(), root.part(), Optional.of(p.place()), Optional.of(value.version())))
                     .toList();
-            if (content.gap().isEmpty() && page.offset() == 0 && items.size() <= page.limit())
-                return new Candidates(items, Optional.empty(), Optional.empty(), Optional.of(value.version()));
+            if (content.gap().isEmpty()
+                    && (page.offset() == 0 || root.version().isPresent())
+                    && page.offset() <= items.size()
+                    && items.size() - page.offset() <= page.limit()) {
+                return new Candidates(
+                        items.subList(page.offset(), items.size()),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.of(value.version()));
+            }
         } else {
             items = follow(access, (Follow) query, content.value());
         }

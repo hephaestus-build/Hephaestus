@@ -67,20 +67,21 @@ final class FigmaActions implements ActionHandler.Reversible<FigmaActions.Destin
                 new Destination(
                         item,
                         thread,
-                        seen.version(),
+                        seen.version().value(),
                         FigmaApi.nodeId(comment.place().orElseThrow()),
                         comment.text());
             case ActionInput.Reply reply ->
-                new Destination(item, thread, seen.version(), FigmaApi.key(thread.orElseThrow()), reply.text());
+                new Destination(item, thread, seen.version().value(), FigmaApi.key(thread.orElseThrow()), reply.text());
             case ActionInput.React react
             when thread.isPresent() ->
                 new Destination(
                         item,
                         thread,
-                        seen.version(),
+                        seen.version().value(),
                         FigmaApi.key(react.message().object()),
                         react.emoji());
-            case ActionInput.Remove ignored -> new Destination(item, thread, seen.version(), "", "");
+            case ActionInput.Remove ignored ->
+                new Destination(item, thread, seen.version().value(), "", "");
             default -> throw new IllegalArgumentException("Expected a Figma frame or comment");
         };
     }

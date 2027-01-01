@@ -54,7 +54,7 @@ public class SessionLooksPersonDataCatalog implements PersonDataCatalog.WorkStor
     private static final String FIRST_WORK = """
             SELECT min(first) FROM (
                 SELECT min(i.created_at) AS first FROM item i
-                WHERE i.workspace_id=:workspace AND i.kind='docs.document' AND i.id=ANY(:documents)
+                WHERE i.workspace_id=:workspace AND i.kind='outline.document' AND i.id=ANY(:documents)
                 UNION ALL SELECT min(e.occurred_at) FROM item_event e
                 WHERE e.workspace_id=:workspace AND e.actor_user_id=ANY(:users)
                 UNION ALL SELECT min(v.captured_at) FROM captured_version v

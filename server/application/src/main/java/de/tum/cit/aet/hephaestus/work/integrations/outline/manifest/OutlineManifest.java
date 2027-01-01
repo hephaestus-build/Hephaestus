@@ -73,10 +73,6 @@ public class OutlineManifest implements SourceOperationManifest {
                         new ItemDescriptor.Words("revised document", "revised documents")));
     }
 
-    /**
-     * No delivery lanes: Outline's API could take a document comment, but no {@code SummaryChannel}
-     * implements it, so feedback lands on the Hephaestus surface instead.
-     */
     @Override
     public ReviewContribution reviewContribution() {
         return new ReviewContribution(

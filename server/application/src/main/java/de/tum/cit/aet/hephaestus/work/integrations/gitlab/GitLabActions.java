@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.Integration.Act;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration.Operation;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration.State;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration.Usage;
+import de.tum.cit.aet.hephaestus.connections.integrations.ProviderVersion;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.ActionClient;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Change;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.ConnectionClient;
@@ -73,7 +74,7 @@ public class GitLabActions {
     record Target(
             String item,
             Optional<String> thread,
-            String revision,
+            ProviderVersion revision,
             String text,
             Optional<String> line,
             Optional<Location> message,
@@ -190,7 +191,9 @@ public class GitLabActions {
             var client = action.client();
             var work = work(client, target.item()).orElse(null);
             if (work == null) return Failure.REFUSED;
-            var position = target.line().flatMap(place -> GitLabDiffs.position(client, work, target.revision(), place));
+            var position = target.line()
+                    .flatMap(place ->
+                            GitLabDiffs.position(client, work, target.revision().value(), place));
             if (target.line().isPresent() && (operation != GitLabNotes.COMMENT || position.isEmpty()))
                 return Failure.REFUSED;
             var thread = target.thread();

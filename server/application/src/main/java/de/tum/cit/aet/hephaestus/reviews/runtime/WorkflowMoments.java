@@ -8,6 +8,7 @@ import static de.tum.cit.aet.hephaestus.reviews.runtime.RuntimeProtocol.text;
 import de.tum.cit.aet.hephaestus.ai.runtime.RuntimeClient;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJob;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.reviews.review.AgreedMoment;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
@@ -174,6 +175,10 @@ class WorkflowMoments {
     private record Wake(RuntimeBinding binding, String step, JsonNode event) {}
 
     void deliver(long workspace, UUID workflow) {
+        OrganizationJobs.workspace(workspace).run(() -> deliverDue(workspace, workflow));
+    }
+
+    private void deliverDue(long workspace, UUID workflow) {
         var wakes = authority.held(workspace, workflow, held -> {
             held.active();
             var now = clock.instant();

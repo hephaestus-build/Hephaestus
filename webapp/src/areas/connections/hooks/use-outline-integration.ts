@@ -249,6 +249,15 @@ export function useOutlineIntegration(
 					? undefined
 					: tokenQuery.data,
 			tokenState: isConnectionActive ? tokenState : undefined,
+			checkConnection:
+				tokenState.status === "error"
+					? undefined
+					: {
+							pending: tokenQuery.isFetching,
+							onCheck: () => {
+								void tokenQuery.refetch({ cancelRefetch: false });
+							},
+						},
 			connectPending: connect.isPending,
 			disconnectPending: disconnect.isPending,
 			connectFormRef,

@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.connections.integrations.outline.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineApiException;
 import de.tum.cit.aet.hephaestus.connections.integrations.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.integrations.ProviderReply.ThrottleException;
 import de.tum.cit.aet.hephaestus.connections.integrations.TokenCheck;
-import de.tum.cit.aet.hephaestus.connections.integrations.outline.OutlineApiException;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.client.OutlineApiClient.OutlineIdentity;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.credential.OutlineApiKeyClient;
 import lombok.RequiredArgsConstructor;
@@ -54,6 +54,8 @@ public class OutlineTokenCheck implements TokenCheck {
             return new Answer.Unanswered(
                     "Outline limits requests and did not confirm this key", new ProviderReply.Throttled(e.until()));
         }
+        if (identity.activeOwner().isEmpty() || identity.teamId().isBlank())
+            return new Answer.Unanswered("Outline did not confirm an active account and team for this key");
         if (question.accountId() != null && !question.accountId().equals(identity.teamId())) {
             return new Answer.Refused(
                     "This key belongs to another Outline workspace. Use a key of the connected Outline workspace.");

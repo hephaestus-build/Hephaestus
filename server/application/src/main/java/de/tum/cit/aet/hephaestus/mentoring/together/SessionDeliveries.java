@@ -4,6 +4,8 @@ import de.tum.cit.aet.hephaestus.connections.integrations.EventRouter.Effect;
 import de.tum.cit.aet.hephaestus.connections.integrations.EventRouter.Finding;
 import de.tum.cit.aet.hephaestus.connections.integrations.EventRouter.Route;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Address;
+import de.tum.cit.aet.hephaestus.connections.integrations.MessageId;
+import de.tum.cit.aet.hephaestus.connections.integrations.ProviderVersion;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.time.Instant;
 import java.util.Comparator;
@@ -27,10 +29,10 @@ public class SessionDeliveries {
 
     record Input(
             long connection,
-            @Nullable String version,
+            @Nullable ProviderVersion version,
             Effect effect,
-            @Nullable String message,
-            @Nullable String parent,
+            @Nullable MessageId message,
+            @Nullable MessageId parent,
             @Nullable String thread,
             @Nullable Address messageAddress,
             List<Finding> findings) {
@@ -47,7 +49,7 @@ public class SessionDeliveries {
                     route.findings().stream()
                             .sorted(Comparator.comparing(Finding::check)
                                     .thenComparing(Finding::finding)
-                                    .thenComparing(Finding::version))
+                                    .thenComparing(finding -> finding.version().value()))
                             .toList());
         }
     }
@@ -61,8 +63,8 @@ public class SessionDeliveries {
             input.put("seen", row.number()).put("item", Long.toString(item));
             var stored = Objects.requireNonNull(json.readValue(row.input(), Input.class));
             input.put("effect", stored.effect().name());
-            if (stored.version() != null) input.put("version", stored.version());
-            if (stored.message() != null) input.put("message", stored.message());
+            if (stored.version() != null) input.put("version", stored.version().value());
+            if (stored.message() != null) input.put("message", stored.message().value());
             var address = stored.messageAddress();
             if (address != null) {
                 if (!address.item().equals(Long.toString(item))) throw new SecurityException("Wrong message item");
@@ -70,7 +72,7 @@ public class SessionDeliveries {
                         .put("messageMember", address.member().orElseThrow())
                         .put("messageVersion", address.version().orElseThrow());
             }
-            if (stored.parent() != null) input.put("parent", stored.parent());
+            if (stored.parent() != null) input.put("parent", stored.parent().value());
             if (stored.thread() != null) input.put("thread", stored.thread());
             input.set("findings", json.valueToTree(stored.findings()));
             return input;
@@ -80,8 +82,14 @@ public class SessionDeliveries {
     public record Question(String cause, Optional<UUID> firstDelivery) {}
 
     public Optional<Question> question(
-            long workspace, long item, long connection, UUID id, String message, String thread, String version) {
-        return news.question(workspace, item, id, connection, message, thread, version)
+            long workspace,
+            long item,
+            long connection,
+            UUID id,
+            MessageId message,
+            String thread,
+            ProviderVersion version) {
+        return news.question(workspace, item, id, connection, message.value(), thread, version.value())
                 .map(row -> new Question(row.cause(), Optional.ofNullable(row.firstDelivery())));
     }
 

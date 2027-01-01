@@ -607,6 +607,6 @@ public final class WorkspaceTestFixtures {
     /** The tool that an item of this kind names in a test, or null for a kind that needs none, such as a submission. */
     public static @Nullable String toolOf(String kind) {
         if (kind.startsWith("scm.")) return "GITHUB";
-        return kind.equals("docs.document") ? "OUTLINE" : null;
+        return kind.equals("outline.document") ? "OUTLINE" : null;
     }
 }

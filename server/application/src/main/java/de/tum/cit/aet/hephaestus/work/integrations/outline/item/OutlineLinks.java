@@ -14,6 +14,8 @@ import java.util.regex.Pattern;
 import org.commonmark.node.AbstractVisitor;
 import org.commonmark.node.Image;
 import org.commonmark.node.Link;
+import org.commonmark.node.Node;
+import org.commonmark.node.Text;
 import org.commonmark.parser.Parser;
 import org.jspecify.annotations.Nullable;
 
@@ -27,6 +29,17 @@ final class OutlineLinks {
 
     private OutlineLinks() {}
 
+    private static String caption(Node node) {
+        var caption = new StringBuilder();
+        node.accept(new AbstractVisitor() {
+            @Override
+            public void visit(Text text) {
+                caption.append(text.getLiteral());
+            }
+        });
+        return caption.toString();
+    }
+
     record References(List<URI> links, List<Part> attachments) {}
 
     static References references(URI origin, String markdown) {
@@ -35,16 +48,16 @@ final class OutlineLinks {
         MARKDOWN.parse(markdown).accept(new AbstractVisitor() {
             @Override
             public void visit(Link link) {
-                read(link.getDestination(), ItemContent.Kind.FILE);
+                read(link.getDestination(), ItemContent.Kind.FILE, caption(link));
                 visitChildren(link);
             }
 
             @Override
             public void visit(Image image) {
-                read(image.getDestination(), ItemContent.Kind.IMAGE);
+                read(image.getDestination(), ItemContent.Kind.IMAGE, caption(image));
             }
 
-            private void read(String destination, ItemContent.Kind kind) {
+            private void read(String destination, ItemContent.Kind kind, String caption) {
                 URI uri;
                 try {
                     uri = origin.resolve(destination);
@@ -57,7 +70,9 @@ final class OutlineLinks {
                 var file = FILE.matcher(uri.getRawPath() + "?" + uri.getRawQuery());
                 if (file.matches()) {
                     String id = file.group(1);
-                    files.putIfAbsent(id, new Part(id, kind, id, List.of()));
+                    var part = new Part(id, kind, caption, kind == ItemContent.Kind.FILE ? List.of(uri) : List.of());
+                    if (kind == ItemContent.Kind.IMAGE) files.put(id, part);
+                    else files.putIfAbsent(id, part);
                 } else if (parse(uri).isPresent()) links.add(uri);
             }
         });

@@ -7,10 +7,40 @@ page_type: how-to
 Turn on Outline so that workspace admins can mirror Outline collections into a workspace.
 Hephaestus then uses the mirrored documents in its answers to members, and reviews the documents themselves.
 Members also find the documents and their activity under **Work**.
+Hephaestus lists references to Outline attachments. It can read PNG and JPEG images up to 5 MiB from the same Outline origin.
+
 Hephaestus must confirm that the linked Outline account of the member can read a document.
 If it cannot, it does not show the document to that member or use it in an answer to them.
 
 ## Check the API key permissions
+
+Use a dedicated Outline account for the workspace API key.
+The OAuth application links each member to their own Outline account.
+A public link to a document does not give a member access to it in Hephaestus.
+
+| Permission in Outline | What Hephaestus uses it for |
+| --- | --- |
+| Read the account and team | Check that Outline accepts the API key and that it belongs to the connected team |
+| Read collections and documents | List the collections that you can select and read their documents |
+| Read document users, collection memberships and group members | Check who can read each document and which collection details they can see |
+| Read attachments (`attachments.redirect`) | Read images in a document that the member can open |
+| Read comments and revisions | Show discussions and the revision history in **Work** |
+| Manage webhook subscriptions | Receive changes between syncs and restore a missing subscription |
+| Create comments | Reply in a thread or comment on a passage that occurs once in the document |
+| Update and delete comments | Correct or remove a comment that Hephaestus wrote |
+| Add and remove reactions | React to a comment or remove that reaction |
+| Resolve and reopen comments | Resolve or reopen a thread that Hephaestus started |
+
+The API key can give more permissions than the workspace needs.
+A new connection allows no actions by default.
+Under **Reviews**, a workspace admin can allow comments for the selected collections.
+This permission also lets Hephaestus reply, react, and correct or remove its own comments.
+Hephaestus can resolve and reopen only the threads that it started.
+Outline must also permit each request.
+
+A connection check reads the account and team. If Outline lets the key read its own details, the check also reads the expiry date.
+The check does not post a comment or create a subscription.
+An accepted key can still lack permission to read a collection.
 
 Use an Outline version that supports [`documents.users`](https://www.getoutline.com/developers).
 The API key must have permission to list document users, collection memberships and group members.
@@ -21,7 +51,8 @@ Outline requires permission to update the document for these membership queries.
 A successful sync records access for linked accounts only.
 A sync does not add authors or group members to the workspace.
 Sharing one document does not give a person access to the collection member list.
-If a query fails or returns an incomplete list, Hephaestus does not replace the previous list or extend its expiry time.
+If Outline reports a change to access, Hephaestus stops using the previous permissions and checks them again.
+An incomplete check does not extend access.
 Access expires eight hours after the last successful check.
 
 You approve each Outline instance by its origin. A workspace admin cannot approve one by entering its address.
@@ -111,6 +142,17 @@ An instance admin can add a provider or change its credentials under **Instance 
    If Hephaestus asks you to confirm access, sign in again and repeat steps 3 and 4.
 5. Select **Add collections**, select a collection, then select **Add 1 collection**.
    Its documents show after the first sync.
+
+### Choose where authors receive feedback
+
+In the connection, go to **Reviews** after you add a collection.
+Select **No, keep feedback private** to show feedback on each author's private page.
+Select **Yes, allow comments** to let Hephaestus comment in Outline.
+Both choices turn on Reviews for the workspace.
+
+You can change this permission in **Reviews**.
+If you allow comments, Hephaestus can also reply, react, edit its own comments, and resolve or reopen threads it started.
+The API key must have the corresponding permissions in Outline.
 
 ### Collection sync schedule
 

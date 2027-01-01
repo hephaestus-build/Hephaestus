@@ -154,7 +154,7 @@ class WorkReadAccessTest extends BaseUnitTest {
 
     @Test
     void shouldRefuseWorkThatNoRepositoryHolds() {
-        item(60, "docs.document");
+        item(60, "outline.document");
 
         assertThat(access.permits(WORKSPACE, new Reviewed(null, 60), READER)).isFalse();
     }

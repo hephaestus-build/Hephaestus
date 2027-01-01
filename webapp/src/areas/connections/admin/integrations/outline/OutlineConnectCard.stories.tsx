@@ -30,6 +30,7 @@ const meta = preview.meta({
 		connection: undefined,
 		nextAction: "CONNECT",
 		onConnect: fn(),
+		checkConnection: { pending: false, onCheck: fn() },
 		disconnectEffects: DISCONNECT_EFFECTS.OUTLINE,
 		onDisconnect: fn(),
 		onReplaceToken: fn(async () => true),
@@ -64,6 +65,16 @@ export const Disconnected = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByLabelText(/server url/iu)).toHaveValue("");
 		await expect(canvas.getByRole("button", { name: /connect outline/iu })).toBeDisabled();
+	},
+});
+
+export const KeyPermissions = meta.story({
+	play: async ({ canvas }) => {
+		const guide = canvas.getByRole("button", { name: /which permissions/iu });
+		await userEvent.click(guide);
+		await expect(guide).toHaveAttribute("aria-expanded", "true");
+		await expect(canvas.getByText(/manage webhook subscriptions/iu)).toBeVisible();
+		await expect(canvas.getByText(/turn on reviews after you connect/iu)).toBeVisible();
 	},
 });
 
@@ -173,7 +184,10 @@ export const Connected = meta.story({
 		disconnectTarget: target,
 		apiKeyStatus: healthyToken,
 	},
-	play: async ({ canvas }) => {
+	play: async ({ canvas, args }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Check connection" }));
+		await expect(args.checkConnection.onCheck).toHaveBeenCalledOnce();
+		await expect(args.onReplaceToken).not.toHaveBeenCalled();
 		canvas.getByText(/outline connected · acme wiki/iu);
 		canvas.getByText(/outline accepts this key/iu);
 		canvas.getByText(/hephaestus mirror/iu);
@@ -440,5 +454,18 @@ export const Unavailable = meta.story({
 	args: { connection: { ...connection, reference: { availability: "UNAVAILABLE" } } },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByText(/Acme Wiki/u)).toBeNull();
+	},
+});
+
+export const CheckingConnection = meta.story({
+	args: {
+		connection,
+		disconnectTarget: target,
+		tokenState: { status: "loading" },
+		checkConnection: { pending: true, onCheck: fn() },
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("button", { name: "Checking…" })).toBeVisible();
+		await expect(canvas.queryByText(/outline accepts this key/iu)).not.toBeInTheDocument();
 	},
 });

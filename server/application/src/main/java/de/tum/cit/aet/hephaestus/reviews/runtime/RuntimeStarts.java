@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.platform.egress.EmergencyStop;
 import de.tum.cit.aet.hephaestus.platform.logging.StructuredLogKeys;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJob;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;
@@ -88,6 +89,10 @@ class RuntimeStarts {
             @Nullable JsonNode pin) {}
 
     void start(long workspace, UUID run) {
+        OrganizationJobs.workspace(workspace).run(() -> startRun(workspace, run));
+    }
+
+    private void startRun(long workspace, UUID run) {
         // Commit the rotation before capture. A failed or paused batch must give the next batch a turn.
         if (!transactions.writeOfWorkspace(
                 workspace,
