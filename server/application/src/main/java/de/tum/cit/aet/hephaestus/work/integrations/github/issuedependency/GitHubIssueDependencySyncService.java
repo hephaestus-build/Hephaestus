@@ -4,6 +4,9 @@ import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeFo
 import static de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubExceptionClassifier.rethrowIfStopped;
 import static de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubSyncConstants.LARGE_PAGE_SIZE;
 
+import de.tum.cit.aet.hephaestus.work.item.ItemRelations.Inventory;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmWorkItemIndex.IssueLink;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmWorkItemIndex;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
@@ -13,7 +16,6 @@ import de.tum.cit.aet.hephaestus.connections.contract.github.GitHubContent.Argum
 import de.tum.cit.aet.hephaestus.connections.contract.github.GitHubContent.Page;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubExceptionClassifier;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubRepositoryNameParser;
-import de.tum.cit.aet.hephaestus.work.integrations.github.common.GraphQlConnectionOverflowDetector;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.listing.GitHubReads;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.listing.GitHubReads.ListQuery;
@@ -92,6 +94,7 @@ public class GitHubIssueDependencySyncService {
     private final SyncSchedulerProperties syncSchedulerProperties;
     private final GitHubIssueProcessor issueProcessor;
     private final SourceWrites sourceWrites;
+    private final ScmWorkItemIndex index;
     private final GitHubReads reads;
 
     public GitHubIssueDependencySyncService(
@@ -103,7 +106,9 @@ public class GitHubIssueDependencySyncService {
             SyncSchedulerProperties syncSchedulerProperties,
             GitHubIssueProcessor issueProcessor,
             SourceWrites sourceWrites,
+            ScmWorkItemIndex index,
             GitHubReads reads) {
+        this.index = index;
         this.reads = reads;
         this.issueRepository = issueRepository;
         this.repositoryRepository = repositoryRepository;
@@ -127,7 +132,7 @@ public class GitHubIssueDependencySyncService {
      * @param isBlock         true if creating a block, false if removing
      */
     @Transactional
-    public void processIssueDependencyEvent(long blockedIssueId, long blockingIssueId, boolean isBlock) {
+    public void processIssueDependencyEvent(long workspaceId, long blockedIssueId, long blockingIssueId, boolean isBlock) {
         log.debug(
                 "Received issue dependency event: blockedIssueId={}, blockingIssueId={}, isBlock={}",
                 blockedIssueId,
@@ -146,14 +151,11 @@ public class GitHubIssueDependencySyncService {
             return;
         }
 
-        Issue blockedIssue = blockedIssueOpt.get();
-        Issue blockingIssue = blockingIssueOpt.get();
+        index.block(workspaceId, link(blockedIssueOpt.get()), link(blockingIssueOpt.get()), isBlock);
+    }
 
-        if (isBlock) {
-            addBlockingRelationship(blockedIssue, blockingIssue);
-        } else {
-            removeBlockingRelationship(blockedIssue, blockingIssue);
-        }
+    private static IssueLink link(Issue issue) {
+        return new IssueLink(issue.getRepository().getId(), issue.getId(), issue.getUpdatedAt());
     }
 
     // GRAPHQL BULK SYNC
@@ -293,34 +295,28 @@ public class GitHubIssueDependencySyncService {
             return 0;
         }
 
-        // Re-fetch with blockedBy eagerly loaded to avoid LazyInitializationException.
-        // The persistence context may have been cleared by prior upsertCore() calls
-        // (clearAutomatically=true) during stub creation for other issues in this page.
-        issue = issueRepository.findByIdWithBlockedBy(issue.getId()).orElse(null);
-        if (issue == null) {
-            return 0;
+        var root = link(issue);
+        var duplicate = graphQlIssue.getDuplicateOf();
+        if (duplicate == null) {
+            index.duplicate(scopeId, root, null);
+        } else {
+            var canonical = references(List.of(duplicate), scopeId, providerId);
+            if (!canonical.isEmpty()) index.duplicate(scopeId, root, canonical.getFirst());
         }
-
-        // Process blockedBy relationships
+        var related = graphQlIssue.getRelatesTo();
+        if (related != null && related.getNodes() != null && related.getNodes().size() == related.getTotalCount()) {
+            var peers = references(related.getNodes(), scopeId, providerId);
+            if (peers.size() == related.getTotalCount())
+                index.dependencies(scopeId, root, Inventory.RELATED, peers);
+        }
         var blockedBy = graphQlIssue.getBlockedBy();
-        if (blockedBy == null
-                || blockedBy.getNodes() == null
-                || blockedBy.getNodes().isEmpty()) {
-            // No blockers - clear any existing relationships
-            if (!issue.getBlockedBy().isEmpty()) {
-                issue.getBlockedBy().clear();
-                issueRepository.save(issue);
-            }
+        var blockers = references(blockedBy.getNodes(), scopeId, providerId);
+        if (blockers.size() != blockedBy.getTotalCount()) {
+            // An inaccessible repository cannot establish which previous blockers disappeared.
+            for (var blocker : blockers) index.block(scopeId, root, blocker, true);
             return 0;
         }
-
-        GraphQlConnectionOverflowDetector.check(
-                "blockedBy",
-                blockedBy.getNodes().size(),
-                blockedBy.getTotalCount(),
-                "Issue #" + graphQlIssue.getNumber());
-
-        return syncBlockedByRelationships(issue, blockedBy.getNodes(), scopeId, providerId);
+        return index.dependencies(scopeId, root, Inventory.BLOCKED_BY, blockers);
     }
 
     /**
@@ -362,24 +358,7 @@ public class GitHubIssueDependencySyncService {
         return issueProcessor.processStub(dto, context);
     }
 
-    /**
-     * Synchronize blocked-by relationships for an issue.
-     * <p>
-     * Implements find-or-create pattern for blocker issues: if a blocker
-     * doesn't exist locally, we create a stub issue from the GraphQL data.
-     * This ensures relationships are preserved even before backfill completes.
-     */
-    private int syncBlockedByRelationships(Issue issue, List<GHIssue> blockerNodes, Long scopeId, Long providerId) {
-        if (blockerNodes.isEmpty()) {
-            // Remove all existing relationships
-            int removed = issue.getBlockedBy().size();
-            if (removed > 0) {
-                issue.getBlockedBy().clear();
-                issueRepository.save(issue);
-            }
-            return 0;
-        }
-
+    private List<IssueLink> references(List<GHIssue> blockerNodes, Long scopeId, Long providerId) {
         // Native IDs identify the provider response; resolved rows carry the local relationship IDs.
         Map<Long, GHIssue> blockerGraphQlData = new HashMap<>();
         Set<Long> expectedBlockerNativeIds = new HashSet<>();
@@ -392,7 +371,7 @@ public class GitHubIssueDependencySyncService {
         }
 
         if (expectedBlockerNativeIds.isEmpty()) {
-            return 0;
+            return List.of();
         }
 
         List<Issue> existingBlockers =
@@ -412,39 +391,16 @@ public class GitHubIssueDependencySyncService {
             if (createdBlocker != null) {
                 createdBlockers.add(createdBlocker);
                 log.debug(
-                        "Created stub blocker issue: blockerId={}, blockerNumber={}, blockedIssueNumber={}",
+                        "Created stub blocker issue: blockerId={}, blockerNumber={}",
                         createdBlocker.getId(),
-                        createdBlocker.getNumber(),
-                        issue.getNumber());
+                        createdBlocker.getNumber());
             }
         }
 
         // Combine existing and created blockers
         List<Issue> allBlockers = new ArrayList<>(existingBlockers);
         allBlockers.addAll(createdBlockers);
-        Set<Long> allBlockerRowIds = allBlockers.stream().map(Issue::getId).collect(Collectors.toSet());
-
-        int changes = 0;
-
-        // Add missing relationships
-        for (Issue blocker : allBlockers) {
-            if (!issue.getBlockedBy().contains(blocker)) {
-                issue.getBlockedBy().add(blocker);
-                changes++;
-            }
-        }
-
-        // Remove stale relationships (blockers that should no longer exist)
-        int initialSize = issue.getBlockedBy().size();
-        issue.getBlockedBy().removeIf(blocker -> !allBlockerRowIds.contains(blocker.getId()));
-        int removedCount = initialSize - issue.getBlockedBy().size();
-        changes += removedCount;
-
-        if (changes > 0) {
-            issueRepository.save(issue);
-        }
-
-        return changes;
+        return allBlockers.stream().map(GitHubIssueDependencySyncService::link).toList();
     }
 
     /**
@@ -504,44 +460,5 @@ public class GitHubIssueDependencySyncService {
         return repositoryRepository
                 .findByNameWithOwnerAndProviderId(nameWithOwner, providerId)
                 .orElse(null);
-    }
-
-    // HELPER METHODS
-
-    private void addBlockingRelationship(Issue blockedIssue, Issue blockingIssue) {
-        if (blockedIssue.getBlockedBy().contains(blockingIssue)) {
-            log.debug(
-                    "Skipped adding blocking relationship: reason=alreadyBlocked, blockedIssueNumber={},"
-                            + " blockingIssueNumber={}",
-                    blockedIssue.getNumber(),
-                    blockingIssue.getNumber());
-            return;
-        }
-
-        blockedIssue.getBlockedBy().add(blockingIssue);
-        issueRepository.save(blockedIssue);
-
-        log.info(
-                "Added blocking relationship: blockedIssueNumber={}, blockingIssueNumber={}",
-                blockedIssue.getNumber(),
-                blockingIssue.getNumber());
-    }
-
-    private void removeBlockingRelationship(Issue blockedIssue, Issue blockingIssue) {
-        boolean removed = blockedIssue.getBlockedBy().remove(blockingIssue);
-
-        if (removed) {
-            issueRepository.save(blockedIssue);
-            log.info(
-                    "Removed blocking relationship: blockedIssueNumber={}, blockingIssueNumber={}",
-                    blockedIssue.getNumber(),
-                    blockingIssue.getNumber());
-        } else {
-            log.debug(
-                    "Skipped removing blocking relationship: reason=notBlocked, blockedIssueNumber={},"
-                            + " blockingIssueNumber={}",
-                    blockedIssue.getNumber(),
-                    blockingIssue.getNumber());
-        }
     }
 }

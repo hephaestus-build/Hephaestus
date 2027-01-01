@@ -577,14 +577,14 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
 
     @Test
     void deleteJoinTableByParentFkIsAllowed() {
-        when(scopedTables.isSingleKeyColumn("issue_blocking", "blocked_issue_id", true))
+        when(scopedTables.isSingleKeyColumn("issue_assignee", "issue_id", true))
                 .thenReturn(true);
         // @ManyToMany cascade-delete on the join table when a parent is removed:
         // Hibernate emits DELETE FROM join_table WHERE <parent>_id = ?. Safe — the caller
         // already had the parent's PK (workspace-scoped at retrieval).
         WorkspaceStatementInspector inspector = newInspector();
-        inspector.inspect("delete from issue_blocking where blocked_issue_id=?");
-        verify(scopedTables).isSingleKeyColumn("issue_blocking", "blocked_issue_id", true);
+        inspector.inspect("delete from issue_assignee where issue_id=?");
+        verify(scopedTables).isSingleKeyColumn("issue_assignee", "issue_id", true);
         assertThat(reported).isEmpty();
     }
 

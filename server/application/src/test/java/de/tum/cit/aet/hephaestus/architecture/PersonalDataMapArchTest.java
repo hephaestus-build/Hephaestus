@@ -198,7 +198,6 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             // Repositories, teams, labels and the links between items of GitHub, and what a workspace follows of them.
             "github.connected_repository",
             "github.deleted_item",
-            "github.issue_blocking",
             "github.issue_label",
             "github.issue_type",
             "github.label",
@@ -215,7 +214,6 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             "gitlab.connected_project",
             "gitlab.deleted_item",
             "gitlab.group",
-            "gitlab.issue_blocking",
             "gitlab.issue_label",
             "gitlab.item_retry",
             "gitlab.label",

@@ -11,12 +11,9 @@ import jakarta.persistence.ForeignKey;
 import jakarta.persistence.Index;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.JoinTable;
-import jakarta.persistence.ManyToMany;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
-import java.util.HashSet;
-import java.util.Set;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
@@ -89,29 +86,6 @@ public class Issue extends GitHubWork {
     @JoinColumn(name = "issue_type_id")
     @ToString.Exclude
     private @Nullable IssueType issueType;
-
-    /**
-     * Issues that block this issue from being worked on or completed.
-     * Maps to GitHub's Issue.blockedBy GraphQL connection.
-     * When this issue is blocked, blockedBy contains the blockers.
-     */
-    @ManyToMany
-    @JoinTable(
-            name = "issue_blocking",
-            schema = "github",
-            joinColumns = @JoinColumn(name = "blocked_issue_id"),
-            inverseJoinColumns = @JoinColumn(name = "blocking_issue_id"))
-    @ToString.Exclude
-    private Set<Issue> blockedBy = new HashSet<>();
-
-    /**
-     * Issues that this issue is blocking.
-     * Maps to GitHub's Issue.blocking GraphQL connection.
-     * When this issue blocks others, blocking contains the blocked issues.
-     */
-    @ManyToMany(mappedBy = "blockedBy")
-    @ToString.Exclude
-    private Set<Issue> blocking = new HashSet<>();
 
     /**
      * Reason for the issue's current state. Maps to GitHub GraphQL IssueClosedStateReason.

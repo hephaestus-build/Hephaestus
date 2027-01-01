@@ -7,6 +7,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmWorkItemIndex;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -59,7 +60,7 @@ class GitLabIssueDependencySyncServiceTest extends BaseUnitTest {
 
     @BeforeEach
     void setUp() {
-        service = new GitLabIssueDependencySyncService(issueRepository, repositoryRepository, gitlab, projectAdmission);
+        service = new GitLabIssueDependencySyncService(issueRepository, repositoryRepository, gitlab, mock(ScmWorkItemIndex.class), projectAdmission);
     }
 
     private static Project repositoryWithNativeId() {
@@ -217,7 +218,7 @@ class GitLabIssueDependencySyncServiceTest extends BaseUnitTest {
                 repositoryRepository,
                 GitLabCallsFixture.answeredBy(
                         SCOPE_ID, "https://gitlab.example", "token", request -> Mono.just(answer.apply(request))),
-                projectAdmission);
+                mock(ScmWorkItemIndex.class), projectAdmission);
     }
 
     private static ClientResponse links(String body) {

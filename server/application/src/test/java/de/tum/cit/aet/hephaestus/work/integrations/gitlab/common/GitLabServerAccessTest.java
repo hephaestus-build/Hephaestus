@@ -10,6 +10,7 @@ import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmWorkItemIndex;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectedWorkspaces;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectedWorkspaces.Row;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
@@ -179,7 +180,7 @@ class GitLabServerAccessTest extends BaseUnitTest {
         var admission = mock(GitLabProjectAdmission.class);
         // The project is still in the workspace, so the result tells how the run ended.
         lenient().when(admission.current(any())).thenReturn(true);
-        return new GitLabIssueDependencySyncService(issues, mock(ProjectRepository.class), gitlab, admission);
+        return new GitLabIssueDependencySyncService(issues, mock(ProjectRepository.class), gitlab, mock(ScmWorkItemIndex.class), admission);
     }
 
     private static Project project() {

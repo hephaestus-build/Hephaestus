@@ -80,6 +80,12 @@ class GitLabRead implements Integration.Read<Void, Void, Scope>, ItemParts<Scope
                             Map.of(
                                     "closes",
                                     "Merge requests that close this issue",
+                                    "parent",
+                                    "Parent issue or child issues",
+                                    "blocks",
+                                    "Issues this issue blocks or depends on",
+                                    "related",
+                                    "Related issues",
                                     "mentions",
                                     "Follow references in the title and description"),
                             Set.of("discussion"),

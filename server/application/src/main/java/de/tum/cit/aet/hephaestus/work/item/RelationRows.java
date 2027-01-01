@@ -1,8 +1,10 @@
 package de.tum.cit.aet.hephaestus.work.item;
 
+import de.tum.cit.aet.hephaestus.work.item.ItemRelations.Inventory;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Address;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Follow;
 import de.tum.cit.aet.hephaestus.work.item.ItemRelations.Target;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -65,6 +67,45 @@ class RelationRows {
                         text(targets, Target::sourcePlace), workspaceId, relation, connectionId).update();
         if (written != targets.size()) throw new IllegalStateException("Relation target changed");
         return !previous.equals(Set.copyOf(ids));
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    int issues(long workspace, long connection, Address issue, Inventory side, List<Address> peers, @Nullable Boolean add) {
+        long root = Long.parseLong(issue.item());
+        String end = switch (side) {
+            case BLOCKED_BY -> "to_item_id=:root";
+            case BLOCKING -> "from_item_id=:root";
+            case RELATED -> "(from_item_id=:root OR to_item_id=:root)";
+        };
+        // One complete list and a notification can describe the same edge from opposite ends.
+        jdbc.sql("SELECT count(pg_advisory_xact_lock(hashtextextended('issue-links:' || CAST(? AS text), ?)))")
+                .params(workspace, connection).query(Long.class).single();
+        var previous = jdbc.sql("""
+                DELETE FROM item_relation WHERE workspace_id=:workspace AND connection_id=:connection
+                    AND kind=:kind AND (CAST(:only AS bigint) IS NULL OR from_item_id=:only) AND\s"""
+                        + end + " RETURNING CASE WHEN from_item_id=:root THEN to_item_id ELSE from_item_id END")
+                .param("workspace", workspace).param("connection", connection).param("kind", side.relation)
+                .param("root", root).param("only", add == null ? null : Long.valueOf(peers.getFirst().item()))
+                .query(Long.class).set();
+        if (Boolean.FALSE.equals(add)) return previous.size();
+        var next = new HashSet<Long>();
+        for (var peer : peers) {
+            long id = Long.parseLong(peer.item());
+            if (id == root || !next.add(id)) continue;
+            boolean inverse = side == Inventory.BLOCKED_BY || (side == Inventory.RELATED && id < root);
+            var source = inverse ? peer : issue;
+            int written = jdbc.sql("""
+                    INSERT INTO item_relation(workspace_id,connection_id,from_item_id,kind,to_item_id,from_part,
+                        from_place,version,to_part)
+                    SELECT a.workspace_id,a.connection_id,a.item_id,?,b.item_id,'description',?,?,'description'
+                    FROM item_connection a JOIN item_connection b ON b.workspace_id=a.workspace_id
+                        AND b.connection_id=a.connection_id AND b.server_id=a.server_id
+                    WHERE a.workspace_id=? AND a.connection_id=? AND a.item_id=? AND b.item_id=?
+                    """).params(side.relation, side.relation, source.version().orElseThrow(), workspace, connection,
+                            inverse ? id : root, inverse ? root : id).update();
+            if (written != 1) throw new IllegalStateException("Issue is no longer imported");
+        }
+        return previous.size() + next.size() - 2 * (int) next.stream().filter(previous::contains).count();
     }
 
     private boolean wouldCycle(long workspace, long connection, long child, long parent) {

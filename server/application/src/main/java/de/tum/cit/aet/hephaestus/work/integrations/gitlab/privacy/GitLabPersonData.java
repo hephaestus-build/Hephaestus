@@ -300,13 +300,6 @@ class GitLabPersonData implements IntegrationTables, ToolPersonRows {
                         nativeRole(byName, "gitlab.issue_assignee", "user_id"),
                         IntegrationTable.internal("issue_id"))
                         .ownedBy(List.of("issue_id", "user_id"), List.of("issue_id")),
-                // Only the two related issue keys are stored.
-                IntegrationTable.child(
-                        "gitlab.issue_blocking",
-                        IntegrationTable.internal(
-                                "blocked_issue_id",
-                                "blocking_issue_id"))
-                        .ownedBy(List.of("blocked_issue_id", "blocking_issue_id"), List.of("blocked_issue_id", "blocking_issue_id")),
                 // Only the issue and label keys are stored.
                 IntegrationTable.child(
                         "gitlab.issue_label",

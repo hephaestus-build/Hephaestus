@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.work.item.ItemRelations.Inventory;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
@@ -196,6 +197,49 @@ class ItemIndexServiceIntegrationTest extends BaseIntegrationTest {
         assertThat(open(source, issue.kind(), "123", reopened)).isEqualTo(issue);
         assertThat(actions.leaseEpoch(issue.workspaceId(), pending)).isEmpty();
         assertThat(ActionTestSupport.claim(context, executor, pending)).isEmpty();
+    }
+
+    @Test
+    void completeListsAndSingleHooksAgreeOnBothDirections(@Autowired ItemRelations writer) {
+        long ws = workspace();
+        var github = connected(ws, IdentityProviderType.GITHUB, 56);
+        var repository = open(github, new ItemKind(ItemKind.GITHUB_REPOSITORY), "repo", null);
+        var kind = new ItemKind(ItemKind.GITHUB_ISSUE);
+        var issues = List.of("10", "20", "30").stream().map(key -> open(github, kind, key, repository))
+                .map(item -> new Address(kind.value(), Long.toString(item.itemId()), "description",
+                        Optional.empty(), Optional.of("v1")))
+                .toList();
+        var first = issues.getFirst();
+        var second = issues.get(1);
+        var third = issues.getLast();
+        long connection = github.getId();
+        PartReads<?> reader = mock(PartReads.class);
+        when(reader.workspaceId()).thenReturn(ws);
+        when(reader.connectionId()).thenReturn(connection);
+        when(reader.visibility(first)).thenReturn(Optional.of("first"));
+        when(reader.visibility(second)).thenReturn(Optional.of("second"));
+        when(reader.covers(first)).thenReturn(true);
+        var destination = new Address(second.kind(), second.item(), second.part(), Optional.empty(), Optional.empty());
+        when(reader.covers(destination)).thenReturn(true);
+        var page = new Page(0, 10);
+        OrganizationJobs.workspace(ws).run(() -> {
+            assertThat(writer.replaceIssues(ws, connection, second, Inventory.BLOCKED_BY, List.of(first, third))).isEqualTo(2);
+            writer.blocker(ws, connection, second, first, true);
+            var incoming = new Follow(second, "blocks", true, page);
+            assertThat(writer.follow(reader, incoming).items()).extracting(Located::address).containsExactly(first);
+            writer.blocker(ws, connection, second, first, false);
+            assertThat(writer.follow(reader, incoming).items()).isEmpty();
+            assertThat(writer.replaceIssues(ws, connection, third, Inventory.BLOCKING, List.of())).isOne();
+
+            assertThat(writer.replaceIssues(ws, connection, second, Inventory.RELATED, List.of(first))).isOne();
+            assertThat(writer.replaceIssues(ws, connection, first, Inventory.RELATED, List.of(second))).isZero();
+            assertThat(writer.follow(reader, new Follow(first, "related", false, page)).items())
+                    .extracting(Located::address).containsExactly(destination);
+            assertThat(writer.follow(reader, new Follow(second, "related", false, page)).items())
+                    .extracting(Located::address).containsExactly(first);
+            assertThat(writer.replaceIssues(ws, connection, second, Inventory.RELATED, List.of())).isOne();
+            assertThat(writer.follow(reader, new Follow(first, "related", false, page)).items()).isEmpty();
+        });
     }
 
     @Test

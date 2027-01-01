@@ -224,24 +224,6 @@ public interface IssueRepository extends JpaRepository<Issue, Long> {
             @Param("before") Instant before);
 
     /**
-     * Finds an issue by ID with its blockedBy collection eagerly loaded.
-     * <p>
-     * This is needed by dependency sync because the persistence context may have been
-     * cleared by prior {@code upsertCore()} calls (via {@code clearAutomatically = true}),
-     * which detaches entities and invalidates lazy proxies.
-     *
-     * @param id the issue ID
-     * @return the issue with blockedBy eagerly loaded, if found
-     */
-    @Query("""
-        SELECT i
-        FROM Issue i
-        LEFT JOIN FETCH i.blockedBy
-        WHERE i.id = :id
-        """)
-    Optional<Issue> findByIdWithBlockedBy(@Param("id") Long id);
-
-    /**
      * Stores the plain columns of an issue in one statement. Its key is the number in the repository, so two writers of
      * the same issue write one row. Labels and assignees are written after it.
      *

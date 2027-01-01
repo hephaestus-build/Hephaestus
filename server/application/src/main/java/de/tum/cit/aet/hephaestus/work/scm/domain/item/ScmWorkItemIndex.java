@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 
+import de.tum.cit.aet.hephaestus.work.item.ItemRelations.Inventory;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionVersion;
@@ -95,6 +96,46 @@ public class ScmWorkItemIndex {
                 .toList();
         if (readers.size() != 1) return null;
         return select(workspace, readers.getFirst().connectionId(), repository, access.provider(repository));
+    }
+
+    public record IssueLink(long repositoryId, long id, @Nullable Instant updatedAt) {}
+
+    private record SelectedIssue(long connection, Address address) {}
+
+    private Optional<SelectedIssue> issueAddress(long workspace, @Nullable Long connection, IssueLink issue) {
+        var updated = issue.updatedAt();
+        if (updated == null) return Optional.empty();
+        var selection = forWrite(workspace, issue.repositoryId(), connection);
+        if (selection == null) return Optional.empty();
+        return select(selection, issue.id(), ISSUES, selection.root().itemId())
+                .map(item -> new SelectedIssue(selection.source().connectionId(), description(item).at(updated.toString())));
+    }
+
+    public int dependencies(long workspace, IssueLink issue, Inventory side, List<IssueLink> peers) {
+        var root = issueAddress(workspace, WorkReadTarget.connectionId(workspace), issue).orElse(null);
+        if (root == null) return 0;
+        var addresses = peers.stream().map(peer -> issueAddress(workspace, root.connection(), peer))
+                .flatMap(Optional::stream).map(SelectedIssue::address).toList();
+        return relations.replaceIssues(workspace, root.connection(), root.address(), side, addresses);
+    }
+
+    public void block(long workspace, IssueLink blocked, IssueLink blocker, boolean add) {
+        var root = issueAddress(workspace, WorkReadTarget.connectionId(workspace), blocked).orElse(null);
+        if (root == null) return;
+        issueAddress(workspace, root.connection(), blocker).ifPresent(peer -> relations.blocker(
+                workspace, root.connection(), root.address(), peer.address(), add));
+    }
+
+    public void duplicate(long workspace, IssueLink issue, @Nullable IssueLink canonical) {
+        var root = issueAddress(workspace, WorkReadTarget.connectionId(workspace), issue).orElse(null);
+        if (root == null) return;
+        var target = Optional.ofNullable(canonical)
+                .flatMap(peer -> issueAddress(workspace, root.connection(), peer)).map(SelectedIssue::address);
+        if (canonical != null && target.isEmpty()) return;
+        relations.replace(workspace, root.connection(), root.address(), "duplicate",
+                target.stream().map(address -> new ItemRelations.Target(
+                        new Address(address.kind(), address.item(), address.part(), Optional.empty(), Optional.empty()),
+                        Optional.empty(), "duplicateOf")).toList());
     }
 
     public record ParentChange(boolean changed, @Nullable Long previous) {
