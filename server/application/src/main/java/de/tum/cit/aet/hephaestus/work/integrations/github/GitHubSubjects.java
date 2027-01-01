@@ -14,8 +14,10 @@ public class GitHubSubjects {
 
     public record Subject(long itemId,String nodeId,String nameWithOwner,int number,ItemKind kind) {}
 
-    private static final String SUBJECTS = """
-            SELECT i.id,w.node_id,r.name_with_owner,w.number,i.kind
+    static final String SUBJECTS = """
+            SELECT i.id,w.node_id,r.name_with_owner,w.number,i.kind,
+                   w.id AS row_id, r.id AS repository_id, i.server_id, w.head_sha, w.updated_at, w.title, w.body,
+                   a.native_id AS author, i.acting_connection_id=c.connection_id AS acting
             FROM item i JOIN item_connection c ON c.workspace_id=i.workspace_id AND c.item_id=i.id
             JOIN connection active ON active.workspace_id=c.workspace_id AND active.id=c.connection_id
                 AND active.state='ACTIVE' AND active.server_id=i.server_id
@@ -24,15 +26,17 @@ public class GitHubSubjects {
             JOIN github.repository r ON r.provider_id=root.server_id AND CAST(r.native_id AS text)=root.native_id
             JOIN github.connected_repository selected ON selected.workspace_id=c.workspace_id
                 AND selected.connection_id=c.connection_id AND selected.provider_id=r.provider_id
-                AND selected.native_id=r.native_id
+                AND selected.native_id=r.native_id AND selected.name_with_owner=r.name_with_owner
             JOIN (
-                SELECT 'github.pull_request' AS kind,repository_id,native_id,node_id,number
+                SELECT 'github.pull_request' AS kind,repository_id,native_id,node_id,number,id,head_sha,updated_at,title,body,author_id,provider_id
                 FROM github.pull_request WHERE deleted_at IS NULL AND NOT authored_text_erased
                 UNION ALL
-                SELECT 'github.issue',repository_id,native_id,node_id,number
+                SELECT 'github.issue',repository_id,native_id,node_id,number,id,NULL,updated_at,title,body,author_id,provider_id
                 FROM github.issue WHERE deleted_at IS NULL AND NOT authored_text_erased
-            ) w ON w.kind=i.kind AND w.repository_id=r.id AND CAST(w.native_id AS text)=i.native_id
-            WHERE i.workspace_id=? AND c.connection_id=? AND i.removed_at IS NULL
+            ) w ON w.kind=i.kind AND w.provider_id=i.server_id AND w.repository_id=r.id AND CAST(w.native_id AS text)=i.native_id
+            LEFT JOIN public."user" a ON a.id=w.author_id AND a.provider_id=w.provider_id
+            WHERE (a.id IS NULL OR NOT public.person_identity_erased(a.provider_id,CAST(a.native_id AS text),''))
+              AND i.workspace_id=? AND c.connection_id=? AND i.removed_at IS NULL
               AND i.server_id=r.provider_id AND btrim(w.node_id)<>''
             """;
 
