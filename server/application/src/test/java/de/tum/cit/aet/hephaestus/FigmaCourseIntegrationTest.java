@@ -1,9 +1,14 @@
 package de.tum.cit.aet.hephaestus;
 
+import static org.assertj.core.api.Assertions.assertThat;
+
 import java.io.IOException;
 import java.nio.file.Path;
+import java.time.Duration;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import org.awaitility.Awaitility;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -50,5 +55,16 @@ class FigmaCourseIntegrationTest {
     void reviewsAFrameAndCorrectsTheFeedbackInItsThread(@TempDir Path directory)
             throws IOException, InterruptedException {
         COURSE.assertCourseCompletes(server, directory, Map.of());
+        var jdbc = COURSE.database();
+        Awaitility.await().atMost(Duration.ofSeconds(20)).untilAsserted(() -> {
+            var actions = jdbc.queryForList("""
+                    SELECT CASE WHEN state='CANCELLED' AND stop_reason='WITHDRAWN' AND write_started_at IS NULL
+                                THEN 'WITHDRAWN' ELSE state END
+                    FROM agent_action WHERE kind='INTEGRATION' ORDER BY 1
+                    """, String.class);
+            assertThat(actions).isIn(
+                    List.of("DONE", "DONE", "DONE", "DONE"),
+                    List.of("DONE", "DONE", "WITHDRAWN", "WITHDRAWN"));
+        });
     }
 }
