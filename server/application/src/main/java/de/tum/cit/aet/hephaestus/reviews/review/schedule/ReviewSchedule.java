@@ -1,11 +1,15 @@
 package de.tum.cit.aet.hephaestus.reviews.review.schedule;
 
+import de.tum.cit.aet.hephaestus.reviews.review.AgreedMoment;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewCadence;
+import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.OneToOne;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import jakarta.persistence.Version;
@@ -68,8 +72,19 @@ public class ReviewSchedule {
     @Column(name = "enabled", nullable = false)
     private boolean enabled = true;
 
-    @Column(name = "next_run_at", nullable = false)
-    private Instant nextRunAt;
+    @OneToOne(cascade = CascadeType.ALL, optional = false, orphanRemoval = true)
+    @JoinColumn(name = "moment_id", nullable = false)
+    private AgreedMoment moment;
+
+    public Instant getNextRunAt() {
+        return moment.getDueAt();
+    }
+
+    public void setNextRunAt(Instant due) {
+        String cause = "schedule:" + id;
+        if (moment == null) moment = new AgreedMoment(workspaceId, null, "review", cause, due);
+        else moment.move(cause, due);
+    }
 
     @Column(name = "last_run_at")
     private @Nullable Instant lastRunAt;

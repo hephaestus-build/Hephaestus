@@ -16,6 +16,12 @@
                 <column-name>workspace_id</column-name>
                 <column-name>kind</column-name>
             </unique-constraint>
+            <unique-constraint name="uk_connection_workspace_kind_server">
+                <column-name>workspace_id</column-name>
+                <column-name>id</column-name>
+                <column-name>kind</column-name>
+                <column-name>server_id</column-name>
+            </unique-constraint>
             <check-constraint name="ck_connection_kind" constraint="kind COLLATE &quot;C&quot; ~ '^[A-Z][A-Z0-9_]{0,15}$'"/>
             <check-constraint name="ck_connection_server_url" constraint="
                 CASE

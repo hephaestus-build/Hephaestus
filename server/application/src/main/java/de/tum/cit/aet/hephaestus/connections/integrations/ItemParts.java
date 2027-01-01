@@ -10,6 +10,7 @@ import java.util.Set;
 import org.springframework.modulith.NamedInterface;
 
 /** Native queries apply the access condition before paging. Discovery returns addresses, never snippets. */
+@NamedInterface(name = "spi", propagate = false)
 public interface ItemParts<A extends AccessParameters> {
     /** Bound by Connections. No request can choose a reader, provider or workspace. */
     @NamedInterface(name = "integrations", propagate = false)

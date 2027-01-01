@@ -14,9 +14,9 @@ import de.tum.cit.aet.hephaestus.connections.integrations.Requests.ReadClient;
 import java.util.List;
 import java.util.Optional;
 
-public final class Star implements ActionHandler.Reversible<String> {
-    public static final ReversibleAction<String> BINDING =
-            new ReversibleAction<>("star", String.class, Absence.PROVES_NO_EFFECT, new Star());
+public final class Star implements ActionHandler.Reversible<Notebook.Address> {
+    public static final ReversibleAction<Notebook.Address> BINDING =
+            new ReversibleAction<>("star", Notebook.Address.class, Absence.PROVES_NO_EFFECT, new Star());
 
     public record Key(String note, String marker) {}
 
@@ -24,27 +24,27 @@ public final class Star implements ActionHandler.Reversible<String> {
     public static final Read<Key, Optional<Location>> FIND = new Read<>("findStar");
     public static final Change<Location, Boolean> DELETE = new Change<>("deleteStar");
 
-    private static Key key(Action<String, ?> action) {
-        return new Key(action.target(), action.marker());
+    private static Key key(Action<Notebook.Address, ?> action) {
+        return new Key(action.target().item(), action.marker());
     }
 
-    private static Optional<Location> lookup(Action<String, ? extends ReadClient> action) {
+    private static Optional<Location> lookup(Action<Notebook.Address, ? extends ReadClient> action) {
         return action.client().send(FIND, key(action));
     }
 
     @Override
-    public PerformResult perform(Action<String, ActionClient> action) {
+    public PerformResult perform(Action<Notebook.Address, ActionClient> action) {
         return new Performed(List.of(action.client().send(PUT, key(action))));
     }
 
     @Override
-    public FindResult find(Action<String, ConnectionClient> action) {
+    public FindResult find(Action<Notebook.Address, ConnectionClient> action) {
         var found = lookup(action);
         return found.isPresent() ? new Performed(List.of(found.orElseThrow())) : ABSENT;
     }
 
     @Override
-    public UndoResult undo(PerformedAction<String, ActionClient> action) {
+    public UndoResult undo(PerformedAction<Notebook.Address, ActionClient> action) {
         var current = lookup(action.original());
         if (current.isEmpty()) return UNDONE;
         if (!action.locations().contains(current.orElseThrow())) return REFUSED;

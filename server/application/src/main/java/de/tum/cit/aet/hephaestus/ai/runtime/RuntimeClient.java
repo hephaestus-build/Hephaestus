@@ -76,6 +76,17 @@ public class RuntimeClient {
                 body);
     }
 
+    public JsonNode event(
+            long workspace,
+            String owner,
+            String principal,
+            long generation,
+            String audience,
+            String key,
+            JsonNode body) {
+        return send("event", Long.toString(workspace), owner, principal, generation, audience, key, body);
+    }
+
     public JsonNode compile(long workspace, long account, String workflow, String source) {
         var body =
                 JsonNodeFactory.instance.objectNode().put("workflow", workflow).put("source", source);

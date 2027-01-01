@@ -79,7 +79,7 @@ public class ConnectionSettings {
                 throw new TransientDataAccessResourceException(
                         "The connection server changed during its config update");
             connection.setConfig(next);
-            if (namespaceChanged) sourceNamespaces.ensure(connection.getKind(), next);
+            if (namespaceChanged) connection.bindServer(sourceNamespaces.ensure(connection.getKind(), next));
             return Optional.of(connectionRepository.save(connection));
         });
     }
