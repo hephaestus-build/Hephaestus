@@ -139,9 +139,6 @@ erDiagram
         INTEGER changed_files "NOT NULL"
         VARCHAR(255) author_email
         VARCHAR(255) committer_email
-        BOOLEAN signature_valid
-        BOOLEAN authored_by_committer
-        BOOLEAN committed_via_web
         INTEGER parent_count
         TIMESTAMPTZ last_sync_at
         TIMESTAMPTZ created_at
@@ -149,11 +146,7 @@ erDiagram
         BIGINT repository_id FK,UK "NOT NULL"
         BIGINT author_id FK
         BIGINT committer_id FK
-        VARCHAR(32) signature_state
-        BOOLEAN signature_was_signed_by_github
         TEXT parent_shas
-        VARCHAR(32) status_check_rollup_state
-        VARCHAR(255) on_behalf_of_login
         TIMESTAMPTZ git_details_captured_at
         BOOLEAN authored_text_erased "NOT NULL"
         BOOLEAN author_erased "NOT NULL"
@@ -168,6 +161,7 @@ erDiagram
         BIGINT server_id FK,UK
         VARCHAR(48) source_tool UK
         TEXT native_id UK
+        BIGINT native_number
         BIGINT submission_id UK
         BIGINT acting_connection_id FK
         TIMESTAMPTZ created_at "NOT NULL"
@@ -1142,8 +1136,7 @@ erDiagram
     Workspace ||--o{ ItemEvent : has
     ItemConnection ||--o{ ItemRelation : references
     Item ||--o{ ItemRelation : references
-    Connection ||--o{ SyncJob : connection_id
-    Connection ||--o{ SyncJob : connection_id
+    Connection ||--o{ SyncJob : has
     Workspace ||--o{ SyncJob : has
     IntegrationServer ||--o{ User : has
     Connection ||--o{ WorkspaceSyncState : has
@@ -1247,12 +1240,10 @@ erDiagram
     Connection ||--o{ GitlabStoppedProject : has
     IntegrationServer ||--o{ GitlabStoppedProject : has
     Workspace ||--o{ GitlabStoppedProject : has
-    Connection ||--o{ OutlineCollection : connection_id
-    Connection ||--o{ OutlineCollection : connection_id
+    Connection ||--o{ OutlineCollection : has
     Workspace ||--o{ OutlineCollection : has
     ItemConnection ||--o{ OutlineDocument : references
-    Connection ||--o{ OutlineDocument : connection_id
-    Connection ||--o{ OutlineDocument : connection_id
+    Connection ||--o{ OutlineDocument : has
     Workspace ||--o{ OutlineDocument : has
     OutlineDocument ||--o{ OutlineDocumentCollaborator : references
 

@@ -286,11 +286,7 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
         in(
                 holder,
                 () -> monitors.ensureAllInstallationRepositoriesCovered(
-                        holder.getId(),
-                        WorkspaceTestFixtures.sourceId(holder.getId()),
-                        installation,
-                        names,
-                        true));
+                        holder.getId(), WorkspaceTestFixtures.sourceId(holder.getId()), installation, names, true));
     }
 
     private <T> T in(Workspace holder, Supplier<T> work) {

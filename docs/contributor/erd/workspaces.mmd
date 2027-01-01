@@ -41,10 +41,9 @@ erDiagram
         BOOLEAN hidden "NOT NULL"
         BOOLEAN review_selected "NOT NULL"
         BIGINT onboarding_seen_revision
-        TIMESTAMPTZ joined_at "NOT NULL"
+        TIMESTAMPTZ joined_at
         TIMESTAMPTZ left_at
         VARCHAR(16) role_source "NOT NULL"
-        BOOLEAN never_joined "NOT NULL"
         TIMESTAMPTZ get_started_hidden_at
         TIMESTAMPTZ last_left_at
         ARRAY listed_by_connection_ids "NOT NULL"
@@ -74,7 +73,7 @@ erDiagram
         TIMESTAMPTZ namespace_erased_at
         TIMESTAMPTZ namespace_erasure_pending_at
         TIMESTAMPTZ suspended_by_admin_at
-        TEXT recovered_research_periods
+        DATEMULTIRANGE recovered_research_periods "NOT NULL"
         TIMESTAMPTZ closing_at
         TIMESTAMPTZ erase_after
         TIMESTAMPTZ deletion_requested_at
@@ -114,7 +113,7 @@ erDiagram
 
     %% Relationships
     %% One-to-One relationships
-    Account ||--|| Workspace : has
+    Account ||--|| Workspace : references
     Workspace ||--|| WorkspaceJoinLink : has
     Workspace ||--|| WorkspaceOnboardingSetting : has
 
@@ -122,7 +121,7 @@ erDiagram
     Account ||--o{ EmergencyAccess : references
     Workspace ||--o{ EmergencyAccess : has
     Organization ||--o{ HostPairing : has
-    Account ||--o{ HostPairing : has
+    Account ||--o{ HostPairing : references
     Organization ||--o{ Membership : belongs_to
     Account ||--o{ Membership : belongs_to
     Workspace ||--o{ Membership : belongs_to

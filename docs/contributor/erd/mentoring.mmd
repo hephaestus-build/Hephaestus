@@ -385,8 +385,8 @@ erDiagram
     }
 
     SlackChannelConsentEvent {
-        BIGINT id PK,UK
-        BIGINT workspace_id FK,UK "NOT NULL"
+        BIGINT id PK
+        BIGINT workspace_id FK "NOT NULL"
         VARCHAR(32) slack_channel_id "NOT NULL"
         VARCHAR(16) from_state
         VARCHAR(16) to_state "NOT NULL"
@@ -396,7 +396,7 @@ erDiagram
     }
 
     SlackMessage {
-        BIGINT id PK,UK
+        BIGINT id PK
         BIGINT workspace_id FK,UK "NOT NULL"
         VARCHAR(32) slack_team_id FK,UK "NOT NULL"
         VARCHAR(32) slack_channel_id FK,UK "NOT NULL"
@@ -421,7 +421,7 @@ erDiagram
     }
 
     SlackThread {
-        BIGINT id PK,UK
+        BIGINT id PK
         BIGINT workspace_id FK,UK "NOT NULL"
         VARCHAR(32) slack_channel_id FK,UK "NOT NULL"
         VARCHAR(32) slack_thread_ts UK "NOT NULL"

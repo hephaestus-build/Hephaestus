@@ -379,7 +379,7 @@ erDiagram
     Account ||--o{ ConfigAuditEvent : actor_account_id
     McpClientGrant ||--o{ ConfigAuditEvent : has
     Workspace ||--o{ ConfigAuditEvent : has
-    Account ||--o{ ConsentDecision : has
+    Account ||--o{ ConsentDecision : references
     Organization ||--o{ ConsentDecision : has
     Organization ||--o{ Identity : has
     Account ||--o{ Identity : references
@@ -396,7 +396,7 @@ erDiagram
     IntegrationApp ||--o{ LoginProvider : has
     Organization ||--o{ LoginProvider : has
     Workspace ||--o{ McpClientGrant : has
-    Account ||--o{ PasskeyChallenge : has
+    Account ||--o{ PasskeyChallenge : references
     Organization ||--o{ PasskeyChallenge : has
     Account ||--o{ PasskeyCredential : has
     Account ||--o{ PasskeyRecoveryCode : has
