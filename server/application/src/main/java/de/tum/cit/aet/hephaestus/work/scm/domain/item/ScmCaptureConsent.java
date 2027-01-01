@@ -129,11 +129,11 @@ public class ScmCaptureConsent {
         return provider.id() == user.getProviderId() && mayRead(Contributor.of(user, provider));
     }
 
-    boolean permitsChange(Contributor contributor) {
+    public boolean permitsChange(Contributor contributor) {
         return decision(contributor) == Decision.PERMITTED;
     }
 
-    boolean mayRead(Contributor contributor) {
+    public boolean mayRead(Contributor contributor) {
         var decision = decision(contributor);
         return decision == Decision.PERMITTED || decision == Decision.BLOCKED;
     }
