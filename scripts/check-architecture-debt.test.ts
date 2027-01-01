@@ -215,7 +215,7 @@ function listGate(t: TestContext, lists: Record<string, string>) {
 	git("update-ref", "refs/remotes/origin/main", "HEAD");
 	const gate = () => gateOn(cwd);
 	const removeList = (name: string) => rmSync(path.join(cwd, BASELINE_DIRECTORY, name));
-	return { gate, removeList };
+	return { gate, removeList, list, git };
 }
 
 void test("a list with only a header and comments can be deleted", (t) => {
@@ -231,4 +231,21 @@ void test("an unchanged list still counts its entries", (t) => {
 	const result = gate();
 	assert.ok(result.passed, result.output);
 	assert.match(result.output, /foreign-uses: 1/u);
+});
+
+void test("the first committed web list freezes its keys within the same pull request", (t) => {
+	const { gate, list, git } = listGate(t, { "foreign-uses.txt": "# No uses remain." });
+	const name = "webapp-structure.txt";
+	list(name, "existing | first move", "second | first move");
+	git("add", "--all");
+	git("commit", "--quiet", "-m", "record web imports");
+	list(name, "existing | first move");
+	assert.ok(gate().passed);
+	git("commit", "--quiet", "-am", "remove second import");
+	list(name, "added | has a reason");
+	assert.match(gate().output, /cannot take added/u);
+	git("commit", "--quiet", "-am", "add an exception");
+	assert.match(gate().output, /cannot take added/u);
+	list(name, "second | bring back a removed import");
+	assert.match(gate().output, /cannot take second/u);
 });

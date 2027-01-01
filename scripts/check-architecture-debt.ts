@@ -101,10 +101,26 @@ export function measure(cwd: string, revision: string | undefined): DebtCount[] 
 						.split("\n")
 						.filter((name) => name !== ""),
 				);
-	const before = (name: string) =>
-		revision !== undefined && listed.has(name)
-			? git(["show", `${revision}:${BASELINE_DIRECTORY}/${name}`], cwd)
-			: undefined;
+	const before = (name: string) => {
+		const file = `${BASELINE_DIRECTORY}/${name}`;
+		if (listed.has(name)) return git(["show", `${revision}:${file}`], cwd);
+		if (name !== "webapp-structure.txt" || revision === undefined) return undefined;
+
+		// This list must shrink while the pull request that introduced it is still open.
+		// A key that disappeared in any earlier version cannot come back.
+		const commits = git(
+			["log", "--first-parent", "--format=%H", "--diff-filter=AM", `${revision}..HEAD`, "--", file],
+			cwd,
+		).trim();
+		if (!commits) return undefined;
+		const versions = commits
+			.split("\n")
+			.map((commit) => entries(name, git(["show", `${commit}:${file}`], cwd)));
+		const kept = [...(versions[0]?.keys() ?? [])].filter((key) =>
+			versions.every((version) => version.has(key)),
+		);
+		return [DEBT_MARKER, ...kept].join("\n");
+	};
 	const directory = path.join(cwd, BASELINE_DIRECTORY);
 	const current = revision !== undefined && !existsSync(directory) ? [] : readdirSync(directory);
 	const now = (name: string) => {
