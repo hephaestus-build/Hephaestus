@@ -113,7 +113,11 @@ public class SlackAccess {
         var sql = THREADS + """
                 AND k.lifecycle_generation=:life AND k.credentials_generation=:credential
                 AND (:item=0 OR t.item_id=:item)
-                """ + (filter.isEmpty() ? "" : " AND t.item_id IN (SELECT public.matching_items(:workspaceId,:connectionId,:filter)) ")
+                """
+                // Read the matching IDs once, before PostgreSQL checks membership for each candidate.
+                + (filter.isEmpty()
+                        ? ""
+                        : " AND t.item_id=ANY(ARRAY(SELECT * FROM public.matching_items(:workspaceId,:connectionId,:filter))) ")
                 + READABLE
                 + (access.permitted().isPresent() ? " AND CAST(t.item_id AS text) IN (:permitted)" : "");
         var statement = base(
