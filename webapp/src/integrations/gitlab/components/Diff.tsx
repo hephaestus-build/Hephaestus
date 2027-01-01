@@ -5,6 +5,7 @@ import { InlineLink } from "@/components/ui/inline-link";
 import { diffLine, linkedGutter } from "@/integrations/citations/diff-line";
 import type { Register, ItemLinks } from "@/integrations/define-integration";
 import { DocCode } from "@/integrations/gitlab/foundations/glyphs";
+import { pathWithBreaks } from "@/integrations/items/path-text";
 import { ProviderLink } from "@/integrations/items/ProviderLink";
 import type { LineNotes } from "@/integrations/items/scm-conversation";
 import { GitLabLineRange, validRange, type Selection } from "./LineRange";
@@ -177,10 +178,10 @@ export function GitLabDiff({
 							<bdi className={css.strong}>
 								{partLink ? (
 									<InlineLink render={partLink(`file:${diff.location}`)} tone="inherit">
-										{diff.location}
+										{pathWithBreaks(diff.location)}
 									</InlineLink>
 								) : (
-									<ProviderLink href={diff.url}>{diff.location}</ProviderLink>
+									<ProviderLink href={diff.url}>{pathWithBreaks(diff.location)}</ProviderLink>
 								)}
 							</bdi>
 						</>

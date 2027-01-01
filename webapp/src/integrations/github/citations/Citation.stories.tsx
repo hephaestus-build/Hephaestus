@@ -82,6 +82,32 @@ export const SelectedOldAndNewLines = meta.story({
 		await expect(canvas.queryByRole("button")).toBeNull();
 	},
 });
+/** A path that is wider than its column wraps after a slash. The file name keeps its line number. */
+export const PathInANarrowColumn = meta.story({
+	render: () => (
+		<div className={cn(s.base, "w-72")}>
+			<GitHubDiff
+				diff={{
+					...diff,
+					location: "packages/timetable/src/overnight.ts:43",
+					url: "https://github.com/harbor/timetable/pull/93/files",
+				}}
+			/>
+		</div>
+	),
+	play: async ({ canvas }) => {
+		const fileName = canvas.getByText(/overnight\.ts:43$/u).lastChild;
+		if (!fileName) {
+			throw new Error("The path has no file name.");
+		}
+		const range = document.createRange();
+		range.selectNodeContents(fileName.parentElement ?? fileName);
+		await expect(range.getClientRects().length).toBeGreaterThan(1);
+		range.selectNodeContents(fileName);
+		await expect(fileName.textContent).toBe("overnight.ts:43");
+		await expect(range.getClientRects()).toHaveLength(1);
+	},
+});
 export const DiffWithoutHeader = meta.story({
 	render: () => (
 		<NativeEvidence

@@ -13,6 +13,7 @@ import type { EvidenceLine } from "@/api/types.gen";
 import { InlineLink } from "@/components/ui/inline-link";
 import { diffLine, linkedGutter } from "@/integrations/citations/diff-line";
 import type { Register, ItemLinks } from "@/integrations/define-integration";
+import { pathWithBreaks } from "@/integrations/items/path-text";
 import { ProviderLink } from "@/integrations/items/ProviderLink";
 import type { LineNotes } from "@/integrations/items/scm-conversation";
 import { formatNumber } from "@/lib/numbers";
@@ -207,7 +208,7 @@ export function GitHubReviewThread({
 	const resolved = resolution?.resolved === true;
 	const heading = (
 		<>
-			{!inline && <code dir="ltr">{location}</code>}
+			{!inline && <code dir="ltr">{pathWithBreaks(location)}</code>}
 			<small>
 				{anchor.side === "OLD" ? "Original" : "New"}{" "}
 				{anchor.startLine !== undefined && anchor.startLine !== anchor.line
@@ -715,10 +716,10 @@ export function GitHubDiff({
 							<code className={s.grow} dir="ltr">
 								{partLink ? (
 									<InlineLink render={partLink(`file:${location}`)} tone="inherit">
-										{location}
+										{pathWithBreaks(location)}
 									</InlineLink>
 								) : (
-									<ProviderLink href={diff.url}>{location}</ProviderLink>
+									<ProviderLink href={diff.url}>{pathWithBreaks(location)}</ProviderLink>
 								)}
 							</code>
 						)}
