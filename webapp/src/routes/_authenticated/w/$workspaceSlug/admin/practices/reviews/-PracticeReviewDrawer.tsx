@@ -36,7 +36,11 @@ import {
 } from "@/areas/reviews/admin/practice-reviews/PracticeLevel";
 import { ProblemLevel } from "@/areas/reviews/admin/practice-reviews/ProblemLevel";
 import { REQUEST_BLOCKED } from "@/areas/reviews/admin/practice-reviews/RequestReviewAction";
-import { levelRecord, type RecordRef } from "@/areas/reviews/admin/practice-reviews/review-layers";
+import {
+	levelRecord,
+	type RecordRef,
+	rowActionsId,
+} from "@/areas/reviews/admin/practice-reviews/review-layers";
 import {
 	PRACTICE_REVIEW_LEVEL_LABELS,
 	type PracticeReviewLevel,
@@ -103,8 +107,14 @@ export function PracticeReviewDrawer({
 	onOpenOverTrace,
 }: PracticeReviewDrawerProps) {
 	const pathAt = levelPathAt(stack, { pageLabel: "Reviews", labelOf });
+	const [first] = stack;
+	const opened = first === undefined ? undefined : levelRecord(first);
 	return (
-		<DetailDrawerStack stack={stack} onClose={onClose}>
+		<DetailDrawerStack
+			stack={stack}
+			onClose={onClose}
+			removedFocusId={opened === undefined ? undefined : rowActionsId(opened)}
+		>
 			{(entry, level) => {
 				const record = levelRecord(entry);
 				if (record === undefined) {

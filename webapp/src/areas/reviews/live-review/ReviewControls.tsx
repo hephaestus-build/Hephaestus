@@ -4,6 +4,7 @@ import { useLevelActionFocus } from "@/components/patterns/details/drawer/use-le
 import { ConfirmDialogContent } from "@/components/patterns/forms/ConfirmDialog";
 import { AlertDialog, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { STARTS_REVIEW } from "@/lib/agent-confirm";
 import { lazyComponent, useLazyComponent } from "@/lib/lazy-component";
 import { hasEnded, type LiveReviewData } from "./live-review";
 import type { RepeatQuestionDialogProps } from "./RepeatQuestionDialog";
@@ -73,7 +74,7 @@ export function ReviewControls({ state, cancel, repeat }: ReviewControlsProps) {
 						variant="outline"
 						size="sm"
 						pending={repeat.pending}
-						data-agent-confirm="Starts a new review of this work."
+						data-agent-confirm={STARTS_REVIEW}
 						onClick={() => repeat.run()}
 					>
 						{repeat.pending ? "Starting…" : "Run again"}

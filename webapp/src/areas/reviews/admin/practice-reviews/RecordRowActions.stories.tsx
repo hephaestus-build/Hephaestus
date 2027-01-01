@@ -55,13 +55,13 @@ export const TrackFromTheKeyboard = meta.story({
 	},
 });
 
-/** The selection in the address is this row's: the menu offers to stop. */
+/** The selection in the address is this row's: the menu says so in its name and offers to stop. */
 export const Tracked = meta.story({
 	parameters: { router: { initialUrl: `/?reviewId=${REVIEW_ID}&selected=true` } },
 	play: async ({ canvas, userEvent }) => {
-		await userEvent.click(canvas.getByRole("button", MENU));
+		await userEvent.click(canvas.getByRole("button", { name: `${MENU.name}, tracked` }));
 		const stop = within(await screen.findByRole("menu")).getByRole("menuitem", {
-			name: "Stop tracking Shows every record in the lists again.",
+			name: "Stop tracking The lists no longer narrow to its review or work. Filters stay.",
 		});
 		await userEvent.click(stop);
 		await userEvent.click(canvas.getByRole("button", MENU));
@@ -92,11 +92,12 @@ export const RequestReview = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
 		const trigger = canvas.getByRole("button", MENU);
 		await userEvent.click(trigger);
-		await userEvent.click(
-			within(await screen.findByRole("menu")).getByRole("menuitem", {
-				name: "Request review Asks for a new review of this work now.",
-			}),
-		);
+		const item = within(await screen.findByRole("menu")).getByRole("menuitem", {
+			name: "Request review Asks for a new review of this work now.",
+		});
+		// A browser assistant asks the person before it starts a review (ADR 0170).
+		await expect(item).toHaveAttribute("data-agent-confirm", "Starts a new review of this work.");
+		await userEvent.click(item);
 		await expect(args.request?.onRequest).toHaveBeenCalledOnce();
 		await expect(screen.queryByRole("alertdialog")).toBeNull();
 		await expect(trigger).toHaveFocus();
@@ -127,12 +128,14 @@ export const RequestBlocked = meta.story({
 		const trigger = canvas.getByRole("button", MENU);
 		trigger.focus();
 		await userEvent.keyboard("{Enter}{ArrowDown}{ArrowDown}");
-		const item = within(await screen.findByRole("menu")).getByRole("menuitem", {
-			name: `Request review ${REQUEST_BLOCKED.active}`,
-		});
+		const menu = within(await screen.findByRole("menu"));
+		const item = menu.getByRole("menuitem", { name: "Request review" });
 		// A keyboard reaches the refused action, and so its reason.
 		await expect(item).toHaveFocus();
 		await expect(item).toHaveAttribute("aria-disabled", "true");
+		await expect(item).toHaveAccessibleDescription(REQUEST_BLOCKED.active);
+		// The item fades as a whole, so the reason stands outside it.
+		await expect(item).not.toContainElement(menu.getByText(REQUEST_BLOCKED.active));
 		await userEvent.keyboard("{Enter}");
 		await expect(args.request?.onRequest).not.toHaveBeenCalled();
 	},
@@ -143,11 +146,11 @@ export const KindNobodyCanAskAbout = meta.story({
 	args: { request: {} },
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", MENU));
-		await expect(
-			within(await screen.findByRole("menu")).getByRole("menuitem", {
-				name: `Request review ${REQUEST_BLOCKED.kind}`,
-			}),
-		).toHaveAttribute("aria-disabled", "true");
+		const item = within(await screen.findByRole("menu")).getByRole("menuitem", {
+			name: "Request review",
+		});
+		await expect(item).toHaveAttribute("aria-disabled", "true");
+		await expect(item).toHaveAccessibleDescription(REQUEST_BLOCKED.kind);
 	},
 });
 

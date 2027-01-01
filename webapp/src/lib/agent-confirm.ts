@@ -5,3 +5,6 @@ export const OPENS_CONVERSATION =
 /** The workspace address opens the first page of Mentoring, which can be the conversation. */
 export const OPENS_WORKSPACE =
 	"Opens the workspace. If it opens on your conversation with Hephaestus, this marks its answers read.";
+
+/** What a browser assistant asks the person before it starts a review of a piece of work. */
+export const STARTS_REVIEW = "Starts a new review of this work.";

@@ -1,5 +1,6 @@
 import { useSearch } from "@tanstack/react-router";
 import { CrosshairIcon, EllipsisIcon, RouteIcon } from "lucide-react";
+import { useId } from "react";
 
 import { cn } from "cn";
 import type { RecordTableColumn } from "@/areas/reviews/practice-trace/RecordTable";
@@ -12,6 +13,7 @@ import {
 	DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { ROW_CONTROL_FOCUS } from "@/components/ui/focus";
+import { STARTS_REVIEW } from "@/lib/agent-confirm";
 import { useSearchState } from "@/lib/search-params";
 
 import {
@@ -20,7 +22,7 @@ import {
 	RequestReviewIcon,
 	type RowReviewRequest,
 } from "./RequestReviewAction";
-import { type RecordRef, recordSelection, traceLevel } from "./review-layers";
+import { type RecordRef, recordSelection, rowActionsId, traceLevel } from "./review-layers";
 import {
 	isSameSelection,
 	parseSelectionSearch,
@@ -69,17 +71,25 @@ export function RecordRowActions({
 	request,
 }: RecordRowActionsProps) {
 	const selection = recordSelection(record, { reviewId, checkId });
+	// The address holds the tracked record, so a shared link shows the same one tracked.
+	const current = useSearch({
+		strict: false,
+		select: (search) => readSelection(parseSelectionSearch(search)),
+	});
+	const tracked = selection !== undefined && isSameSelection(current, selection);
 	return (
 		<DropdownMenu>
 			<DropdownMenuTrigger
 				render={
 					<Button
+						id={rowActionsId(record)}
 						variant="quiet"
 						size="icon-sm"
-						aria-label={`Actions for ${name}`}
+						// The fill of a tracked row says nothing to a screen reader, so the name says it.
+						aria-label={`Actions for ${name}${tracked ? ", tracked" : ""}`}
 						// `relative z-10` lifts it over a list row's stretched link. The margin takes its
 						// height out of the row, so its middle meets the first line of text. A row that
-						// `RecordTable` stacks keeps the height: its link is the next line.
+						// `RecordTable` stacks keeps the height, at the end of the line of its link.
 						className={cn("relative z-10 -my-1.5 @max-2xl:my-0", ROW_CONTROL_FOCUS)}
 					/>
 				}
@@ -87,7 +97,7 @@ export function RecordRowActions({
 				<EllipsisIcon />
 			</DropdownMenuTrigger>
 			<DropdownMenuContent align="end" className="w-72 whitespace-normal">
-				{selection !== undefined && <TrackItem selection={selection} />}
+				{selection !== undefined && <TrackItem selection={selection} tracked={tracked} />}
 				<DropdownMenuItem
 					className={ACTION_ROW}
 					render={
@@ -110,14 +120,8 @@ export function RecordRowActions({
 	);
 }
 
-/** It writes the address and reads it back, so a shared link shows the same record tracked. */
-function TrackItem({ selection }: { selection: ReviewSelection }) {
-	const current = useSearch({
-		strict: false,
-		select: (search) => readSelection(parseSelectionSearch(search)),
-	});
+function TrackItem({ selection, tracked }: { selection: ReviewSelection; tracked: boolean }) {
 	const setSearch = useSearchState();
-	const tracked = isSameSelection(current, selection);
 	return (
 		<DropdownMenuItem
 			className={ACTION_ROW}
@@ -130,7 +134,10 @@ function TrackItem({ selection }: { selection: ReviewSelection }) {
 		>
 			<CrosshairIcon aria-hidden className={ACTION_ICON} />
 			{tracked ? (
-				<ActionWords title="Stop tracking" note="Shows every record in the lists again." />
+				<ActionWords
+					title="Stop tracking"
+					note="The lists no longer narrow to its review or work. Filters stay."
+				/>
 			) : (
 				<ActionWords
 					title="Track"
@@ -145,30 +152,42 @@ function TrackItem({ selection }: { selection: ReviewSelection }) {
 function RequestItem({ request }: { request: RowReviewRequest }) {
 	const { onRequest, blocked, requesting = false } = request;
 	const reason = blocked ?? (onRequest === undefined ? REQUEST_BLOCKED.kind : undefined);
+	const reasonId = useId();
 	return (
-		<DropdownMenuItem
-			className={ACTION_ROW}
-			disabled={requesting || reason !== undefined}
-			onSelect={onRequest}
-		>
-			<RequestReviewIcon aria-hidden className={ACTION_ICON} />
-			<ActionWords
-				title={requesting ? REQUESTING : "Request review"}
-				note={reason ?? "Asks for a new review of this work now."}
-			/>
-		</DropdownMenuItem>
+		<>
+			<DropdownMenuItem
+				className={ACTION_ROW}
+				disabled={requesting || reason !== undefined}
+				aria-describedby={reason === undefined ? undefined : reasonId}
+				data-agent-confirm={STARTS_REVIEW}
+				onSelect={onRequest}
+			>
+				<RequestReviewIcon aria-hidden className={ACTION_ICON} />
+				<ActionWords
+					title={requesting ? REQUESTING : "Request review"}
+					note={reason === undefined ? "Asks for a new review of this work now." : undefined}
+				/>
+			</DropdownMenuItem>
+			{/* Outside the item, which fades as a whole while it cannot ask: the reason stays readable. */}
+			{reason !== undefined && (
+				<div id={reasonId} className={cn(ACTION_NOTE, "-mt-1 px-2 ps-8 pb-1.5")}>
+					{reason}
+				</div>
+			)}
+		</>
 	);
 }
 
 /** Two lines: the icon stands beside the first. */
 const ACTION_ROW = "items-start";
 const ACTION_ICON = "mt-0.5";
+const ACTION_NOTE = "text-xs font-normal text-muted-foreground";
 
-function ActionWords({ title, note }: { title: string; note: string }) {
+function ActionWords({ title, note }: { title: string; note?: string }) {
 	return (
 		<span className="flex min-w-0 flex-col">
 			<span>{title}</span>
-			<span className="text-xs font-normal text-muted-foreground">{note}</span>
+			{note !== undefined && <span className={ACTION_NOTE}>{note}</span>}
 		</span>
 	);
 }

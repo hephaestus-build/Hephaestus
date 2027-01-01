@@ -149,9 +149,9 @@ export const RequestReviewFromARow = meta.story({
 		menu.getByRole("menuitem", { name: /^Track/u });
 		menu.getByRole("menuitem", { name: /^Show trace/u });
 		// The newest review still runs, so its row says why it cannot ask again.
-		await expect(menu.getByRole("menuitem", { name: /^Request review/u })).toHaveTextContent(
-			REQUEST_BLOCKED.active,
-		);
+		await expect(
+			menu.getByRole("menuitem", { name: /^Request review/u }),
+		).toHaveAccessibleDescription(REQUEST_BLOCKED.active);
 	},
 });
 

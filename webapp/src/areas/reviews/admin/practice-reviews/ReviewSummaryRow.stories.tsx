@@ -142,7 +142,7 @@ export const RequestBlockedWhileRunning = meta.story({
 			name: /^Request review/u,
 		});
 		await expect(item).toHaveAttribute("aria-disabled", "true");
-		await expect(within(item).getByText(REQUEST_BLOCKED.active)).toBeVisible();
+		await expect(item).toHaveAccessibleDescription(REQUEST_BLOCKED.active);
 	},
 });
 

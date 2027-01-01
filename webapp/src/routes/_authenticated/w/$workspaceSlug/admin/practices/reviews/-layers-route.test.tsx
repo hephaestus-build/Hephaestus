@@ -371,6 +371,30 @@ describe("a row's own record and its menu", () => {
 		expect(showToggle(next, "Times").getAttribute("aria-pressed")).toBe("false");
 	});
 
+	/** Show trace is an item of a menu, which is gone when the trace closes. */
+	it("gives focus back to the menu of the row when a trace that it opened closes", async () => {
+		renderRouteAtWithRouter(REVIEWS);
+		const [menu] = await screen.findAllByRole(
+			"button",
+			{ name: /^Actions for review of .*#/u },
+			ROUTE_RENDER_WAIT,
+		);
+		assert(menu);
+		const name = menu.getAttribute("aria-label");
+		menu.focus();
+		// The menu opens on Track; Show trace is its second action.
+		await userEvent.keyboard("{Enter}{ArrowDown}{Enter}");
+		await traceSheet();
+		pressEscape();
+		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull(), ROUTE_RENDER_WAIT);
+		// While the trace was open, the list was narrowed to its review and drew the row again.
+		expect(menu.isConnected).toBe(false);
+		await waitFor(
+			() => expect(document.activeElement?.getAttribute("aria-label")).toBe(name),
+			ROUTE_RENDER_WAIT,
+		);
+	});
+
 	it("keeps the mark where it started when every step opens", async () => {
 		renderRouteAtWithRouter(`${REVIEWS}?detail=${TRACE}`);
 		const sheet = await traceSheet();
@@ -408,7 +432,9 @@ describe("a row's own record and its menu", () => {
 		await waitFor(() =>
 			expect(
 				screen
-					.getByRole("button", { name: `Actions for check ${resultSummary(fixtureResult)}` })
+					.getByRole("button", {
+						name: `Actions for check ${resultSummary(fixtureResult)}, tracked`,
+					})
 					.closest("tr")?.dataset.variant,
 			).toBe("highlighted"),
 		);

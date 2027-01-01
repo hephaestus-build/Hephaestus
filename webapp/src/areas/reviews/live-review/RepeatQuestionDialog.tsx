@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/dialog";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
+import { STARTS_REVIEW } from "@/lib/agent-confirm";
 
 /** The longest question that the server takes. */
 const QUESTION_LIMIT = 4000;
@@ -66,7 +67,7 @@ export function RepeatQuestionDialog({
 					</DialogBody>
 					<DialogFooter>
 						<DialogClose render={<Button type="button" variant="outline" />}>Cancel</DialogClose>
-						<Button type="submit" data-agent-confirm="Starts a new review of this work.">
+						<Button type="submit" data-agent-confirm={STARTS_REVIEW}>
 							Run again
 						</Button>
 					</DialogFooter>

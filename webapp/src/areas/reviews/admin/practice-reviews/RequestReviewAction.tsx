@@ -2,6 +2,7 @@ import { PlayIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { STARTS_REVIEW } from "@/lib/agent-confirm";
 
 /** Request review's icon, in the footer of a sheet and in the menu of a row. */
 export const RequestReviewIcon = PlayIcon;
@@ -58,6 +59,7 @@ export function RequestReviewAction({ request, label }: RequestReviewActionProps
 						// Focusable while disabled, so a keyboard reaches the reason too.
 						focusableWhenDisabled={reason !== undefined}
 						className="aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
+						data-agent-confirm={STARTS_REVIEW}
 						onClick={onRequest}
 					/>
 				}
