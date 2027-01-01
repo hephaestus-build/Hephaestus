@@ -54,6 +54,8 @@ public interface WorkReads {
         return read.reader().follow(query);
     }
 
+    Matches followLinks(Read read, Follow query);
+
     Result open(Read read, Address address);
 
     Result open(Read read, Reference reference);

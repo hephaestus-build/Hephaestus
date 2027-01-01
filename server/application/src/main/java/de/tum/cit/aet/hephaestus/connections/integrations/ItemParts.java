@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.connections.integrations;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.connections.integrations.AccessRule.AccessParameters;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemReads.ItemAccess;
+import java.net.URI;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -21,6 +22,19 @@ public interface ItemParts<A extends AccessParameters> {
         long accountId();
 
         String provider();
+
+        String purpose();
+
+        /** Index a link without fetching its destination. Following it verifies the exact place. */
+        Optional<ItemContent.Target> match(URI link);
+
+        Optional<ItemContent.Target> resolve(URI link);
+
+        Optional<URI> link(ItemContent.Target target);
+
+        boolean covers(Address address);
+
+        Optional<Kind> describe(Address address);
 
         Map<String, Kind> kinds();
 
@@ -163,6 +177,11 @@ public interface ItemParts<A extends AccessParameters> {
 
     /** Stable identifier of the exact permitted projection. Empty means this reader cannot open the part. */
     Optional<String> visibility(ItemAccess<A> access, Address address);
+
+    /** A system or shared read must not follow a link to a narrower audience. */
+    default boolean workspaceVisible(ItemAccess<A> access, Address address) {
+        return false;
+    }
 
     Answer open(ItemAccess<A> access, Address address);
 }

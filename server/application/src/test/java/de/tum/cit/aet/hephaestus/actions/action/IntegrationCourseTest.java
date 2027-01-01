@@ -18,7 +18,8 @@ import de.tum.cit.aet.hephaestus.connections.integrations.EventRouter;
 import de.tum.cit.aet.hephaestus.connections.integrations.EventRouter.Finding;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent;
-import de.tum.cit.aet.hephaestus.connections.integrations.ItemLinks;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts;
+import de.tum.cit.aet.hephaestus.connections.integrations.PartReads;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemReads;
 import de.tum.cit.aet.hephaestus.connections.integrations.Observation;
 import de.tum.cit.aet.hephaestus.connections.integrations.Observation.Cause;
@@ -139,7 +140,7 @@ class IntegrationCourseTest implements Requests.Transport, IntegrationActions.Au
                 new Cause(RECEIVER, Optional.empty(), event, AT), Optional.of(event), observation);
         var findings = observation
                 .parent()
-                .map(parent -> actions.findings(1, 2, "n", parent))
+                .map(parent -> actions.findings(1, 2, "1", parent))
                 .orElse(Set.of());
         return EventRouter.decide(
                         observed,
@@ -154,7 +155,7 @@ class IntegrationCourseTest implements Requests.Transport, IntegrationActions.Au
                 new Cause(RECEIVER, Optional.empty(), action.equals("comment") ? "opened" : "objection", AT),
                 name(),
                 "turn1",
-                "n",
+                "1",
                 Optional.empty(),
                 SEEN,
                 action,
@@ -186,7 +187,7 @@ class IntegrationCourseTest implements Requests.Transport, IntegrationActions.Au
     }
 
     private void open() {
-        provider.stored().put("n", new Note("n", "book", "author", "words", AT, "v1", true));
+        provider.stored().put("1", new Note("1", "book", "author", "words", AT, "v1", true));
         when(egress.deliveryAllowed("integration")).thenReturn(true);
         for (var act : provider.integration().actions()) {
             when(permissions.permits(OWNER, act.operation(), false)).thenReturn(true);
@@ -205,19 +206,16 @@ class IntegrationCourseTest implements Requests.Transport, IntegrationActions.Au
     @Test
     void shouldFollowTheCommentThroughObjectionCorrectionAndLossOfAccess() {
         open();
-        var request = new AccessRule.Request("read", Set.of("body"));
-        var reads = new ItemReads<>(this, provider, provider);
-        var links = new ItemLinks<>(NotebookProvider.ORIGIN, provider, reads);
-        var target = new ItemContent.Target("n", Optional.of("v1"), Optional.of("paragraph"));
-        var url = links.link(request, target).orElseThrow();
-        assertThat(links.resolve(request, url)).contains(target);
-        assertThat(links.resolve(request, URI.create("https://elsewhere.example/n?v1#paragraph")))
-                .isEmpty();
-        assertThat(links.resolve(request, URI.create("https://notes.example/n?v1#gone")))
-                .isEmpty();
+        var links = new PartReads<>(provider.integration(), this, "read");
+        var target = new ItemContent.Target(new ItemParts.Address("note", "1", "body",
+                Optional.empty(), Optional.of("v1")), Optional.of("paragraph"));
+        var url = links.link(target).orElseThrow();
+        assertThat(links.resolve(url)).contains(target);
+        assertThat(links.resolve(URI.create("https://elsewhere.example/1?v1#paragraph"))).isEmpty();
+        assertThat(links.resolve(URI.create("https://notes.example/1?v1#gone"))).isEmpty();
         assertThat(route("opened").effect()).isEqualTo(EventRouter.Effect.REVIEW);
         String comment = confirmed("comment");
-        when(rows.placements(1, 2, "n", "comment")).thenReturn(List.of(comment));
+        when(rows.placements(1, 2, "1", "comment")).thenReturn(List.of(comment));
         var objection = route("objection");
         assertThat(objection.finding()).contains(FINDING);
         assertThat(objection.effect()).isEqualTo(EventRouter.Effect.RECHECK);
@@ -234,7 +232,7 @@ class IntegrationCourseTest implements Requests.Transport, IntegrationActions.Au
         assertThat(send(source("react", true), false)).isInstanceOf(ActionResult.Done.class);
         assertThat(remote).doesNotContainKey("react");
         readable = false;
-        assertThat(links.resolve(request, url)).isEmpty();
+        assertThatThrownBy(() -> links.resolve(url)).isInstanceOf(SecurityException.class);
         assertThat(send(source("comment", false), false)).isInstanceOf(ActionResult.Abandoned.class);
         assertThat(writes).isEqualTo(6);
         provider.stored().clear();
