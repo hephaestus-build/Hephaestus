@@ -4614,7 +4614,6 @@ CREATE TABLE github.issue (
     last_sync_at timestamp with time zone,
     state_reason character varying(32),
     body text,
-    parent_issue_id bigint,
     sub_issues_total integer,
     sub_issues_completed integer,
     issue_type_id bigint,
@@ -5112,7 +5111,6 @@ CREATE TABLE gitlab.issue (
     confidential boolean DEFAULT false NOT NULL,
     author_id bigint,
     closed_by_id bigint,
-    parent_issue_id bigint,
     milestone_id bigint,
     user_notes_count integer,
     child_items_total integer,
@@ -9879,8 +9877,6 @@ CREATE INDEX idx_issue_milestone_id ON github.issue USING btree (milestone_id);
 
 CREATE INDEX idx_issue_native ON github.issue USING btree (provider_id, native_id);
 
-CREATE INDEX idx_issue_parent_issue_id ON github.issue USING btree (parent_issue_id);
-
 CREATE INDEX idx_label_provider ON github.label USING btree (provider_id);
 
 CREATE INDEX idx_milestone_creator_id ON github.milestone USING btree (creator_id);
@@ -9990,8 +9986,6 @@ CREATE INDEX idx_issue_closed_by ON gitlab.issue USING btree (closed_by_id);
 CREATE INDEX idx_issue_label_label ON gitlab.issue_label USING btree (label_id);
 
 CREATE INDEX idx_issue_milestone ON gitlab.issue USING btree (milestone_id);
-
-CREATE INDEX idx_issue_parent ON gitlab.issue USING btree (parent_issue_id);
 
 CREATE INDEX idx_item_retry_oldest ON gitlab.item_retry USING btree (workspace_id, connected_project_id, kind, last_attempt_at, iid);
 
@@ -11148,9 +11142,6 @@ ALTER TABLE ONLY github.issue
     ADD CONSTRAINT fk_issue_milestone FOREIGN KEY (milestone_id) REFERENCES github.milestone(id) ON DELETE SET NULL;
 
 ALTER TABLE ONLY github.issue
-    ADD CONSTRAINT fk_issue_parent_issue FOREIGN KEY (parent_issue_id) REFERENCES github.issue(id) ON DELETE SET NULL;
-
-ALTER TABLE ONLY github.issue
     ADD CONSTRAINT fk_issue_repository FOREIGN KEY (repository_id) REFERENCES github.repository(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY github.issue_type
@@ -11407,9 +11398,6 @@ ALTER TABLE ONLY gitlab.issue_label
 
 ALTER TABLE ONLY gitlab.issue
     ADD CONSTRAINT fk_issue_milestone FOREIGN KEY (milestone_id) REFERENCES gitlab.milestone(id) ON DELETE SET NULL;
-
-ALTER TABLE ONLY gitlab.issue
-    ADD CONSTRAINT fk_issue_parent_issue FOREIGN KEY (parent_issue_id) REFERENCES gitlab.issue(id);
 
 ALTER TABLE ONLY gitlab.issue
     ADD CONSTRAINT fk_issue_project FOREIGN KEY (project_id) REFERENCES gitlab.project(id) ON DELETE CASCADE;
@@ -14003,6 +13991,8 @@ CREATE TABLE public.item_relation (
         REFERENCES public.item(workspace_id, id) ON DELETE CASCADE
 );
 
+CREATE UNIQUE INDEX uq_item_relation_parent ON public.item_relation (workspace_id, connection_id, from_item_id)
+    WHERE kind = 'parent';
 CREATE INDEX idx_item_relation_source ON public.item_relation (workspace_id, connection_id, from_item_id, kind);
 CREATE INDEX idx_item_relation_target ON public.item_relation (workspace_id, to_item_id, kind, from_item_id);
 
