@@ -9,7 +9,18 @@ erDiagram
 
     direction LR
 
+    EmergencyAccess {
+        BIGINT id PK
+        BIGINT workspace_id FK "NOT NULL"
+        BIGINT instance_admin_id FK "NOT NULL"
+        VARCHAR(500) reason "NOT NULL"
+        TIMESTAMPTZ started_at "NOT NULL"
+        TIMESTAMPTZ expires_at "NOT NULL"
+        TIMESTAMPTZ ended_at
+    }
+
     HostPairing {
+        BIGINT organization_id FK "NOT NULL"
         UUID id PK
         VARCHAR(64) code_hash UK "NOT NULL"
         VARCHAR(128) code_challenge "NOT NULL"
@@ -23,6 +34,7 @@ erDiagram
     }
 
     Membership {
+        BIGINT organization_id FK "NOT NULL"
         BIGINT workspace_id PK,FK
         BIGINT account_id PK,FK
         VARCHAR(16) role "NOT NULL"
@@ -40,7 +52,8 @@ erDiagram
     }
 
     Workspace {
-        BIGINT id PK
+        BIGINT organization_id FK,UK "NOT NULL"
+        BIGINT id PK,UK
         VARCHAR(255) account_login
         VARCHAR(10) account_type
         TIMESTAMPTZ created_at "NOT NULL"
@@ -84,6 +97,7 @@ erDiagram
     }
 
     WorkspaceSlugHistory {
+        BIGINT organization_id FK "NOT NULL"
         BIGINT id PK
         TIMESTAMPTZ changed_at "NOT NULL"
         VARCHAR(64) old_slug "NOT NULL"
@@ -91,10 +105,12 @@ erDiagram
     }
 
     WorkspaceSlugReservation {
+        BIGINT organization_id PK,FK
         VARCHAR(64) slug PK
     }
 
     Account["Account · Accounts"]
+    Organization["Organization · Accounts"]
 
     %% Relationships
     %% One-to-One relationships
@@ -103,10 +119,17 @@ erDiagram
     Workspace ||--|| WorkspaceOnboardingSetting : has
 
     %% One-to-Many relationships
+    Account ||--o{ EmergencyAccess : references
+    Workspace ||--o{ EmergencyAccess : has
+    Organization ||--o{ HostPairing : has
     Account ||--o{ HostPairing : has
+    Organization ||--o{ Membership : belongs_to
     Account ||--o{ Membership : belongs_to
     Workspace ||--o{ Membership : belongs_to
-    Workspace ||--o{ WorkspaceSlugHistory : has
+    Organization ||--o{ Workspace : has
+    Organization ||--o{ WorkspaceSlugHistory : has
+    Workspace ||--o{ WorkspaceSlugHistory : references
+    Organization ||--o{ WorkspaceSlugReservation : has
 
     %% Styling
     classDef primaryEntity stroke-width:2px
@@ -115,4 +138,5 @@ erDiagram
     classDef referenceEntity stroke-dasharray:5 5
 
     class Account referenceEntity
+    class Organization referenceEntity
     class Workspace primaryEntity

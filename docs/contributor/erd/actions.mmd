@@ -10,6 +10,7 @@ erDiagram
     direction LR
 
     AgentAction {
+        JSONB action_source
         UUID id PK
         INTEGER attempts "NOT NULL"
         TIMESTAMPTZ created_at "NOT NULL"
@@ -23,7 +24,7 @@ erDiagram
         INTEGER max_attempts "NOT NULL"
         TIMESTAMPTZ next_attempt_at "NOT NULL"
         JSONB payload
-        VARCHAR(998) readback_ref
+        TEXT readback_ref
         VARCHAR(16) state "NOT NULL"
         VARCHAR(32) stop_reason
         BIGINT subject_account_id FK
@@ -46,6 +47,8 @@ erDiagram
         TIMESTAMPTZ announced_at
         VARCHAR(16) slack_retry_block
         VARCHAR(16) operation
+        BIGINT connection_id FK
+        BIGINT item_id FK
     }
 
     CommentPlacement {
@@ -153,10 +156,12 @@ erDiagram
 
     Account["Account · Accounts"]
     Connection["Connection · Connections"]
+    ItemConnection["ItemConnection · Work"]
     Workspace["Workspace · Workspaces"]
 
     %% Relationships
     %% One-to-Many relationships
+    ItemConnection ||--o{ AgentAction : references
     Account ||--o{ AgentAction : has
     Workspace ||--o{ AgentAction : has
     Workspace ||--o{ CommentPlacement : commented_on
@@ -175,4 +180,5 @@ erDiagram
 
     class Account referenceEntity
     class Connection referenceEntity
+    class ItemConnection referenceEntity
     class Workspace referenceEntity

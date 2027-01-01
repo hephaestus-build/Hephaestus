@@ -11,6 +11,9 @@ public interface CaseEvidence {
 
     JsonNode saveCase(PinnedSources.Access access, UUID id, long itemId, String revision);
 
-    /** Ends the copy. A case that has none stays as it is, so a repeated call is safe. */
-    void removeCase(long workspaceId, UUID id, long itemId);
+    /** Removal needs the saved copies and their references, even when the source is no longer available. */
+    interface Removal {
+        /** A case without a copy stays as it is, so a repeated call is safe. */
+        void removeCase(long workspaceId, UUID id, long itemId);
+    }
 }
