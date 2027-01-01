@@ -2,7 +2,7 @@ import { z } from "zod";
 import { formatNumber } from "@/lib/numbers";
 
 import type { LlmModel } from "@/api/types.gen";
-import type { PricingMode } from "@/areas/ai/lib/llm-pricing";
+import type { PricingMode } from "@/areas/ai/models/forms/llm-pricing";
 import { hasText } from "@/lib/text";
 
 /**

@@ -1,7 +1,3 @@
-import type { WorkspaceAiModel } from "@/api/types.gen";
-
-export type AiModelBrand = NonNullable<WorkspaceAiModel["brand"]>;
-
 export const AI_MODEL_BRANDS = [
 	"OPENAI",
 	"ANTHROPIC",
@@ -15,7 +11,9 @@ export const AI_MODEL_BRANDS = [
 	"COHERE",
 	"Z_AI",
 	"MOONSHOT",
-] as const satisfies readonly AiModelBrand[];
+] as const;
+
+export type AiModelBrand = (typeof AI_MODEL_BRANDS)[number];
 
 export const AI_MODEL_BRAND_META: Record<AiModelBrand, { label: string; src: string }> = {
 	OPENAI: { label: "OpenAI", src: "/brand/ai/openai.svg" },

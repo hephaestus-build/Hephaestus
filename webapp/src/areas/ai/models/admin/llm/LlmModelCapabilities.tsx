@@ -1,6 +1,6 @@
 import { CircleAlertIcon } from "lucide-react";
 
-import type { ToolChoiceTestState } from "@/areas/ai/lib/llm-tool-choice-test";
+import type { ToolChoiceTestState } from "@/areas/ai/models/forms/llm-tool-choice-test";
 import { definitionFor } from "@/components/patterns/status/status-def";
 import { Alert, AlertDescription, AlertRegion } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";

@@ -7,15 +7,15 @@ import {
 	type FieldErrors,
 	type LlmModelFormField,
 	validateLlmModelForm,
-} from "@/areas/ai/lib/llm-form-validation";
-import type { LlmAudience } from "@/areas/ai/lib/llm-pricing";
+} from "@/areas/ai/models/forms/llm-form-validation";
+import type { LlmAudience } from "@/areas/ai/models/forms/llm-pricing";
 import {
 	isReasoningEffortChoice,
 	PROVIDER_DEFAULT_EFFORT,
 	REASONING_EFFORT_CHOICES,
 	type ReasoningEffort,
 	type ReasoningEffortChoice,
-} from "@/areas/ai/lib/reasoning-effort";
+} from "@/areas/ai/models/forms/reasoning-effort";
 import {
 	AI_MODEL_BRANDS,
 	AI_MODEL_BRAND_META,

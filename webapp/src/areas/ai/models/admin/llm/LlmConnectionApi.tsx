@@ -1,5 +1,5 @@
 import type { LlmConnection } from "@/api/types.gen";
-import { LLM_API_PROTOCOL_LABELS } from "@/areas/ai/lib/llm-api-protocol-labels";
+import { LLM_API_PROTOCOL_LABELS } from "@/areas/ai/models/forms/llm-api-protocol-labels";
 
 export interface LlmConnectionApiProps {
 	connection: Pick<LlmConnection, "apiProtocol">;

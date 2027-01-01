@@ -1,4 +1,4 @@
-import type { LlmApiProtocol } from "@/areas/ai/lib/llm-provider-type";
+import type { LlmApiProtocol } from "@/areas/ai/models/forms/llm-provider-type";
 
 export interface LlmApiProtocolDef {
 	label: string;
