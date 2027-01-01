@@ -240,6 +240,24 @@ class ActionContractTest {
     }
 
     @Test
+    void theSdkMustCheckTheDeclaredChangeOnceAtTheTransport() {
+        var checked = new ArrayList<String>();
+        Requests.attempt(
+                server.reader(),
+                Set.of(SEND),
+                checked::add,
+                action -> action.sendAtTransport(SEND, permit -> {
+                    assertThrows(SecurityException.class, () -> permit.admit(SEND));
+                    return () -> {
+                        assertThrows(SecurityException.class, () -> permit.admit(new Change<>(SEND.operation())));
+                        permit.admit(SEND);
+                        assertThrows(SecurityException.class, () -> permit.admit(SEND));
+                    };
+                }));
+        assertEquals(List.of(SEND.operation()), checked);
+    }
+
+    @Test
     void anAttemptExpiresOnReturnAndOnFailure() {
         var held = new ArrayList<ActionClient>();
         var key = new Star.Key("note", "marker");

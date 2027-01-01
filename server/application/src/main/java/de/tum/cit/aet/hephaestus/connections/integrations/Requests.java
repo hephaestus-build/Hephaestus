@@ -158,11 +158,21 @@ public final class Requests {
                 @Nullable Object payload,
                 Class<T> body,
                 String uri) {
+            begin(change);
+            return transport.send(longest, this::requireAllowed, operation.operation(), method, payload, body, uri);
+        }
+
+        /** The provider SDK checks the exact change just before it sends its request. */
+        public void admit(Change<?, ?> change) {
+            begin(change);
+            requireAllowed(change.operation());
+        }
+
+        private void begin(Change<?, ?> change) {
             owner.checkActive();
             if (!atTransport || change != operation || sent)
                 throw new SecurityException("The transport tried a different or repeated write");
             sent = true;
-            return transport.send(longest, this::requireAllowed, operation.operation(), method, payload, body, uri);
         }
 
         private void requireAllowed(String name) {
