@@ -107,11 +107,21 @@ class GitHubReadTest extends BaseUnitTest {
                 .containsExactly("title", "body", "state", "createdAt");
         assertThat(provider.open(access, work.address().at("before"))).isEqualTo(ItemParts.Gap.UNAVAILABLE);
         when(transport.read(GitHubWorkRequests.REVISION, PULL)).thenReturn(revision("node", "head"));
+        var issue = new Conversation(PULL.repository(), PULL.number(), false, Optional.empty());
+        when(transport.read(GitHubRequests.MESSAGES, issue)).thenReturn(List.of());
+        when(transport.read(GitHubRequests.MESSAGES, PULL)).thenReturn(List.of());
+        var discussion = new ItemParts.Address(work.kind(), work.id(), "discussion", Optional.empty(), Optional.empty());
+        var empty = (ItemParts.Content) provider.open(access, discussion);
+        assertThat(empty.gap()).isEmpty();
+        assertThat(empty.value().parts()).isEmpty();
         var root = new Message(5, new Author(42), "Check the test", null, null);
         var reply = new Message(6, new Author(7), "The description explains the limit.", null, 5L);
         var edit = new Message(6, new Author(7), "Changed", null, 5L);
         when(transport.read(GitHubRequests.MESSAGES, PULL)).thenReturn(List.of(root, reply))
-                .thenReturn(List.of(root, reply)).thenReturn(List.of(root, edit));
+                .thenReturn(List.of(root, reply)).thenReturn(List.of(root, reply)).thenReturn(List.of(root, edit));
+        var whole = (ItemParts.Content) provider.open(access, discussion);
+        assertThat(whole.gap()).isEmpty();
+        assertThat(whole.value().parts()).extracting(part -> part.place()).contains("review:5:body", "review:6:body");
         var member = new ItemParts.Address(ItemKind.GITHUB_PULL_REQUEST, "44", "discussion",
                 Optional.of("review:6"), Optional.empty());
         var answer = (ItemParts.Content) provider.open(access, member);
