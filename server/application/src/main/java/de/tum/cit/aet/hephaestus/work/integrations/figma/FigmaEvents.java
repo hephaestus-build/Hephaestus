@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.inbox.IntegrationEvents;
 import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionVersion;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts;
 import de.tum.cit.aet.hephaestus.connections.integrations.Observation;
 import de.tum.cit.aet.hephaestus.connections.integrations.Observation.Actor;
 import de.tum.cit.aet.hephaestus.connections.integrations.Observation.Address;
@@ -189,7 +190,9 @@ final class FigmaEvents extends IntegrationEvents<FigmaEvent> {
                 subject.equals(me) ? Actor.SELF : Actor.PERSON,
                 Optional.of(subject),
                 Optional.of(notice.at()),
-                address);
+                address,
+                Optional.of(new ItemParts.Address(FigmaSync.KIND, item, "comments", notice.comment(),
+                    Optional.of(comments.discussion(item, required(message, "id")).value().version()))));
         return Optional.of(new FigmaEvent(notice, List.of(added)));
     }
 }
