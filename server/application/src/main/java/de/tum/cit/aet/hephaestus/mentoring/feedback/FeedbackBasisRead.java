@@ -43,7 +43,7 @@ public class FeedbackBasisRead {
             @Nullable String body) {}
 
     /** A comment can cover several Findings. One unavailable or changed source hides all its text. */
-    Map<UUID, Snapshot> readAll(long ws, List<Message> rows, QuoteAccess access) {
+    public Map<UUID, Snapshot> readAll(long ws, List<Message> rows, QuoteAccess access) {
         var ids = rows.stream().map(Message::checkId).collect(Collectors.toSet());
         var live = new HashMap<Long, List<SessionComments.Comment>>();
         var byFinding = new HashMap<UUID, SessionComments.Comment>();
@@ -105,7 +105,7 @@ public class FeedbackBasisRead {
         return result;
     }
 
-    FeedbackBasisDTO bound(long ws, Snapshot snapshot) {
+    public FeedbackBasisDTO bound(long ws, Snapshot snapshot) {
         var row = snapshot.message();
         var permitted = snapshot.permitted() ? Set.of(row.checkId()) : Set.<UUID>of();
         var bound = views.bound(ws, List.of(snapshot.check()), permitted, List.of(row.checkId()))

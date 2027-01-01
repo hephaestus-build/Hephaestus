@@ -100,7 +100,7 @@ public class DeliveredFeedback {
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public List<Card> read(long workspace, long account) {
         if (developer.currentDeveloperIdElseThrow() != account) return List.of();
-        return read(workspace, account, plans.delivered(workspace, account));
+        return readCards(workspace, account, plans.delivered(workspace, account));
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
@@ -117,7 +117,7 @@ public class DeliveredFeedback {
         var points = plans.delivered(workspace, account).stream()
                 .filter(row -> row.item() == item && row.key().place() == Place.WORK)
                 .toList();
-        return read(workspace, account, points).stream()
+        return readCards(workspace, account, points).stream()
                 .limit(50)
                 .map(card -> {
                     var copy = card.copy();
@@ -131,7 +131,7 @@ public class DeliveredFeedback {
                 .toList();
     }
 
-    private List<Card> read(long workspace, long account, List<Delivery> delivered) {
+    private List<Card> readCards(long workspace, long account, List<Delivery> delivered) {
         if (delivered.isEmpty()) return List.of();
         var work = delivered.stream().map(Delivery::item).distinct().toList();
         var open = items.items(workspace, work);
