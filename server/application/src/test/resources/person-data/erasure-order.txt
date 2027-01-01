@@ -129,6 +129,7 @@ INSTANCE product_feedback_resolver
 WORK sync_job
 PRACTICES practice_version_publication
 PRACTICES workflow_decision
+PRACTICES learning_entry_version
 WORKSPACES membership
 WORK user
 ACCOUNTS privacy_journal

@@ -65,6 +65,7 @@ final class PersonErasureAllStoresFixture {
             "slack.team_member",
             "board_feedback",
             "workflow_decision",
+            "learning_entry_version",
             "item_news_head",
             "feedback_plan_problem",
             "feedback_plan",
@@ -625,6 +626,7 @@ final class PersonErasureAllStoresFixture {
                 seeded.add(new SeededRow("evidence", Map.of("id", quote)));
         }
         seedWorkflowDecision(person);
+        seedLearningVersion(person);
         row(
                 "text_source",
                 "workspace_id",
@@ -1830,6 +1832,22 @@ final class PersonErasureAllStoresFixture {
     /** What the person decided about a workflow as an administrator. */
     private void seedWorkflowDecision(Subject person) {
         seedWorkflowDecision(person.workspace(), person.account(), "all-stores");
+    }
+
+    /** A text that the person started and last saved as an administrator. */
+    private void seedLearningVersion(Subject person) {
+        Long entry = owner.queryForObject(
+                "INSERT INTO learning_entry(workspace_id,kind,key) VALUES (?,'PRACTICE',?) RETURNING id",
+                Long.class,
+                person.workspace(),
+                "all-stores-" + person.account());
+        owner.update(
+                "INSERT INTO learning_entry_version(workspace_id,learning_entry_id,number,name,summary,created_by_id,"
+                        + "updated_by_id) VALUES (?,?,1,'Small changes','Why',?,?)",
+                person.workspace(),
+                entry,
+                person.account(),
+                person.account());
     }
 
     private void seedWorkflowDecision(long workspace, long account, String workflow) {

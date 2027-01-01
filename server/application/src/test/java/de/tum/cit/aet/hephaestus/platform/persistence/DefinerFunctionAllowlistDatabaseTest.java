@@ -103,6 +103,7 @@ class DefinerFunctionAllowlistDatabaseTest {
             "github.erase_repository_readers(identities jsonb)",
             "public.connection_webhook_holders(p_target text, p_native_id text)",
             "public.connection_webhook_recorded()",
+            "public.erase_person_learning_versions()",
             "public.erase_person_mentoring_plans()",
             "public.maintain_auth_event_partitions()",
             "public.own_mentoring_plans(p_workspace bigint, p_held uuid)",

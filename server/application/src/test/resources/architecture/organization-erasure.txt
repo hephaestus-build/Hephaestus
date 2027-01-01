@@ -22,6 +22,7 @@ comment_placement
 commit_contributor
 commit_file_change
 commit_identity_resolution
+competency_material
 connection_webhook
 connection_webhook_registration
 consent_decision
@@ -95,7 +96,11 @@ item_event
 item_news
 item_news_head
 item_relation
+learning_entry
+learning_entry_picture
+learning_entry_version
 learning_goal
+learning_settings
 llm_model_workspace_grant
 mcp_client_grant
 mentoring_plan

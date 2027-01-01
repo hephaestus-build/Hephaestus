@@ -496,6 +496,7 @@ class CascadeTableTest extends BaseUnitTest {
             "practice_version",
             "practice_version_publication",
             "workflow_decision",
+            "learning_entry_version",
             "privacy_journal",
             "problem",
             "evidence_author",

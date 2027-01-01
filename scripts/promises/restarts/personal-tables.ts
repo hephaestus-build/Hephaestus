@@ -94,6 +94,7 @@ export const WITHOUT_A_ROW: Reasons = {
 		"client_sign_in_handoff",
 		"connection_audit",
 		"instance_llm_settings",
+		"learning_entry_version",
 		"mcp_client_grant",
 		"oauth_state_nonce",
 		"operator_statement",

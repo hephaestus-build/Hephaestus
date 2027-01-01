@@ -208,6 +208,11 @@ The publication of a practice version also binds its workspace.
 The export and the erasure of a person are bound to an account and span workspaces.
 Thus they read and clear `practice_version_publication` through `person_practice_publications` and `erase_person_practice_publications`, which compare the bound account.
 
+The versions of competencies and practices also bind their workspace, and name the accounts that wrote them.
+The bound account can read its own versions for the export.
+When erasure clears the account ID, the row becomes invisible to that account.
+Thus the owner function `erase_person_learning_versions` clears the ID, only for the bound account.
+
 The account can read its own workflow decisions.
 When erasure clears the account ID, the row becomes invisible to that account.
 The owner function `erase_person_workflow_decisions` clears the ID only for the bound account.

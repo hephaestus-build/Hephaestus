@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.learning.adapter;
 
+import de.tum.cit.aet.hephaestus.learning.privacy.LearningPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnedStores;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataRows;
@@ -13,8 +14,11 @@ import org.springframework.stereotype.Component;
 final class PracticesDataOwner implements DataOwner {
     private final OwnedStores local;
 
-    PracticesDataOwner(PersonDataRows operations, PracticePublicationPersonDataCatalog catalog) {
-        local = OwnedStores.of(operations, catalog);
+    PracticesDataOwner(
+            PersonDataRows operations,
+            PracticePublicationPersonDataCatalog catalog,
+            LearningPersonDataCatalog learning) {
+        local = OwnedStores.of(operations, catalog, learning);
     }
 
     @Override

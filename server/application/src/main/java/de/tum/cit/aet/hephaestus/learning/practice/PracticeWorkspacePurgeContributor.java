@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.learning.practice;
 
+import de.tum.cit.aet.hephaestus.learning.material.LearningEntryRepository;
 import de.tum.cit.aet.hephaestus.learning.version.PracticeVersionRepository;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.WorkspacePurgeContributor;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -19,6 +20,7 @@ class PracticeWorkspacePurgeContributor implements WorkspacePurgeContributor {
     private final PracticeVersionRepository versions;
     private final PracticePurgeRepository practices;
     private final PracticeGroupRepository groups;
+    private final LearningEntryRepository entries;
 
     // A practice names its current version and each version names its practice. The database checks the practice's
     // side (sfk_practice_current_version) at commit, so the versions can go first.
@@ -29,6 +31,7 @@ class PracticeWorkspacePurgeContributor implements WorkspacePurgeContributor {
         practices.deleteAllByWorkspaceId(workspaceId);
         practices.deleteWorkflowsByWorkspaceId(workspaceId);
         groups.deleteAllByWorkspaceId(workspaceId);
+        entries.deleteAll(workspaceId);
     }
 
     /** Right after the Reviews step at -100. */

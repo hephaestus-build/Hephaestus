@@ -277,7 +277,7 @@ public final class PracticeGuidanceRules {
         return alt.toString().strip();
     }
 
-    static void validateSvg(String subject, String svg) {
+    public static void validateSvg(String subject, String svg) {
         if (svg.getBytes(StandardCharsets.UTF_8).length > MAX_SVG_BYTES) {
             throw new InvalidInputException(
                     subject + " is larger than " + MAX_SVG_BYTES / 1024 + " KB. Simplify the drawing.");

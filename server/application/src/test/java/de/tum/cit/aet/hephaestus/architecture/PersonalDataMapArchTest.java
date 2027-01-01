@@ -176,7 +176,14 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             // RunSelection stores workflow version references or a refusal code, plus the dispatch state.
             "review_assignment",
             "catalog_entry",
+            "learning_catalog_entry",
             "practice_group",
+            // What a competency or a practice is, its drawings and its links. Who wrote a text is in its version.
+            "learning_entry",
+            "learning_entry_picture",
+            "competency_material",
+            // When the workspace got its copy of the catalog, with no person.
+            "learning_settings",
             // When the workspace got its copy of the catalog, with no person.
             "practice_settings",
             // When a version of a practice came into use, with no person: the audit entry names who changed it.

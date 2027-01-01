@@ -39,6 +39,10 @@ public enum ConfigAuditEntityType {
     /** A practice's review definition, excluding its active state and catalog placement. */
     PRACTICE_DEFINITION,
     PRACTICE_GROUP,
+    /** A competency or its material: its words in use, its state, its look and its links. Never a draft. */
+    LEARNING_ENTRY,
+    /** What the instance offers to its workspaces under one key. */
+    LEARNING_CATALOG_ENTRY,
     CATALOG_PRACTICE,
     CATALOG_GROUP,
 

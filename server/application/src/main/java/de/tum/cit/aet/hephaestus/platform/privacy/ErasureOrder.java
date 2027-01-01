@@ -184,6 +184,7 @@ final class ErasureOrder {
             // A publication changes its version before it writes its own row. Keep that lock order.
             new Step(PRACTICES, "practice_version_publication"),
             new Step(PRACTICES, "workflow_decision"),
+            new Step(PRACTICES, "learning_entry_version"),
             new Step(WORKSPACES, "membership"),
             new Step(WORK, "provider_user"),
             new Step(ACCOUNTS, "privacy_journal"),

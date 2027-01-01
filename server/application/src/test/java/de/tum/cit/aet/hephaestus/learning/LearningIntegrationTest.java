@@ -1,0 +1,650 @@
+package de.tum.cit.aet.hephaestus.learning;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
+
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
+import de.tum.cit.aet.hephaestus.learning.adoption.LearningAdoptionService;
+import de.tum.cit.aet.hephaestus.learning.adoption.dto.CatalogItemDTO;
+import de.tum.cit.aet.hephaestus.learning.adoption.dto.LearningReleaseDTO;
+import de.tum.cit.aet.hephaestus.learning.adoption.dto.LearningReleaseDecisionDTO;
+import de.tum.cit.aet.hephaestus.learning.catalog.LearningCatalog;
+import de.tum.cit.aet.hephaestus.learning.catalog.dto.CatalogContentDTO;
+import de.tum.cit.aet.hephaestus.learning.catalog.dto.CatalogTagRequestDTO;
+import de.tum.cit.aet.hephaestus.learning.catalog.dto.LearningCatalogEntryDTO;
+import de.tum.cit.aet.hephaestus.learning.catalog.dto.LearningCatalogItemDTO;
+import de.tum.cit.aet.hephaestus.learning.catalog.dto.SaveLearningCatalogEntryRequestDTO;
+import de.tum.cit.aet.hephaestus.learning.catalog.dto.SetCatalogOfferedRequestDTO;
+import de.tum.cit.aet.hephaestus.learning.contract.LearningEntries;
+import de.tum.cit.aet.hephaestus.learning.contract.LearningKind;
+import de.tum.cit.aet.hephaestus.learning.contract.LearningRefDTO;
+import de.tum.cit.aet.hephaestus.learning.contract.LearningState;
+import de.tum.cit.aet.hephaestus.learning.material.dto.ChangeKeysRequestDTO;
+import de.tum.cit.aet.hephaestus.learning.material.dto.CompetencyDTO;
+import de.tum.cit.aet.hephaestus.learning.material.dto.CreateLearningEntryRequestDTO;
+import de.tum.cit.aet.hephaestus.learning.material.dto.LearningContentDTO;
+import de.tum.cit.aet.hephaestus.learning.material.dto.LearningDraftDTO;
+import de.tum.cit.aet.hephaestus.learning.material.dto.LearningEntryDTO;
+import de.tum.cit.aet.hephaestus.learning.material.dto.LearningMaterialDTO;
+import de.tum.cit.aet.hephaestus.learning.material.dto.LearningPictureDTO;
+import de.tum.cit.aet.hephaestus.learning.material.dto.LearningVersionDTO;
+import de.tum.cit.aet.hephaestus.learning.material.dto.ManagedLearningEntryDTO;
+import de.tum.cit.aet.hephaestus.learning.material.dto.PublishLearningDraftRequestDTO;
+import de.tum.cit.aet.hephaestus.learning.material.dto.SaveLearningDraftRequestDTO;
+import de.tum.cit.aet.hephaestus.learning.material.dto.SetLearningStateRequestDTO;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceIntegrationTest;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContext;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.WorkspaceCreatedEvent;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
+import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
+import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
+import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
+import de.tum.cit.aet.hephaestus.testconfig.WithMentorUser;
+import java.util.List;
+import java.util.Objects;
+import java.util.Set;
+import java.util.function.Supplier;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.reactive.server.WebTestClient;
+import org.springframework.transaction.support.TransactionOperations;
+
+/** Learning as its readers, the workspace admins and the instance admins use it. */
+@OwnerScope.StoredOwnerOperation
+class LearningIntegrationTest extends AbstractWorkspaceIntegrationTest {
+    private static final String TESTS = "small-tests";
+    private static final String TESTING = "testing";
+
+    @Autowired
+    WebTestClient client;
+
+    @Autowired
+    LearningCatalog catalog;
+
+    @Autowired
+    LearningAdoptionService adoption;
+
+    @Autowired
+    LearningEntries published;
+
+    @Autowired
+    OwnerScope owners;
+
+    @Autowired
+    MeetingTransactions meetings;
+
+    @Autowired
+    ApplicationEventPublisher events;
+
+    @Autowired
+    TransactionOperations transactions;
+
+    @Test
+    @WithAdminUser
+    void shouldShowPeopleOnlyPublishedWordsAndKeepEveryVersion() {
+        var at = learning("learn-life");
+        create(at, competency(TESTING));
+        create(at, material(TESTS, "First words", TESTING));
+
+        get(at + "/entries/" + TESTS, HttpStatus.NOT_FOUND);
+        assertThat(list(at + "/competencies", CompetencyDTO[].class)).isEmpty();
+
+        publish(at, TESTING, 1);
+        publish(at, TESTS, 1);
+        var saved = saveDraft(at, TESTS, null, words("Second words"));
+        var read = read(at + "/entries/" + TESTS, LearningEntryDTO.class);
+        assertThat(read.name()).isEqualTo("First words");
+        assertThat(read.competencies()).extracting(LearningRefDTO::key).containsExactly(TESTING);
+        publish(at, TESTS, saved.revision());
+
+        assertThat(read(at + "/entries/" + TESTS, LearningEntryDTO.class).name())
+                .isEqualTo("Second words");
+        assertThat(list(at + "/entries/" + TESTS + "/versions", LearningVersionDTO[].class))
+                .extracting(LearningVersionDTO::number, LearningVersionDTO::name, LearningVersionDTO::current)
+                .containsExactly(tuple(2, "Second words", true), tuple(1, "First words", false));
+
+        send(HttpMethod.POST, at + "/entries/" + TESTS + "/versions/1/use", null, HttpStatus.OK);
+        assertThat(read(at + "/entries/" + TESTS, LearningEntryDTO.class).name())
+                .isEqualTo("First words");
+    }
+
+    @Test
+    @WithAdminUser
+    void shouldRefuseToSaveOrPublishADraftThatSomebodyElseChanged() {
+        var at = learning("learn-stale");
+        create(at, material(TESTS, "First words"));
+        saveDraft(at, TESTS, 1, words("Theirs"));
+        var draft = at + "/entries/" + TESTS + "/draft";
+
+        conflict(HttpMethod.PUT, draft, new SaveLearningDraftRequestDTO(1, words("Mine")))
+                .jsonPath("$.reason")
+                .isEqualTo("CHANGED")
+                .jsonPath("$.updatedBy")
+                .isNotEmpty();
+        conflict(HttpMethod.PUT, draft, new SaveLearningDraftRequestDTO(null, words("Mine")));
+        conflict(HttpMethod.POST, draft + "/publish", new PublishLearningDraftRequestDTO(1));
+        conflict(HttpMethod.DELETE, draft + "?revision=1", null);
+        assertThat(read(draft, LearningDraftDTO.class).name()).isEqualTo("Theirs");
+
+        // The answer got lost, and the browser sends the same save again.
+        assertThat(saveDraft(at, TESTS, 1, words("Theirs")).revision()).isEqualTo(2);
+
+        publish(at, TESTS, 2);
+        conflict(HttpMethod.PUT, draft, new SaveLearningDraftRequestDTO(2, words("Mine")))
+                .jsonPath("$.reason")
+                .isEqualTo("GONE");
+    }
+
+    @Test
+    @WithAdminUser
+    void shouldRefuseToPublishAnUnfinishedPage() {
+        var at = learning("learn-rules");
+        create(at, material(TESTS, "Small tests"));
+        saveDraft(at, TESTS, 1, new LearningContentDTO("Small tests", "", null, List.of()));
+
+        send(
+                HttpMethod.POST,
+                at + "/entries/" + TESTS + "/draft/publish",
+                new PublishLearningDraftRequestDTO(2),
+                HttpStatus.BAD_REQUEST);
+        // Without another version, the entry itself goes.
+        send(HttpMethod.DELETE, at + "/entries/" + TESTS + "/draft?revision=2", null, HttpStatus.BAD_REQUEST);
+        send(HttpMethod.DELETE, at + "/entries/" + TESTS, null, HttpStatus.NO_CONTENT);
+        assertThat(list(at + "/entries", ManagedLearningEntryDTO[].class)).isEmpty();
+    }
+
+    @Test
+    @WithAdminUser
+    void shouldHideAnArchivedEntryFromTheListsAndBringItBack() {
+        var at = learning("learn-archive");
+        create(at, competency(TESTING));
+        create(at, material(TESTS, "Small tests", TESTING));
+        publish(at, TESTING, 1);
+        publish(at, TESTS, 1);
+
+        state(at, TESTING, LearningState.ARCHIVED);
+        assertThat(list(at + "/competencies", CompetencyDTO[].class)).isEmpty();
+        assertThat(list(at + "/material", LearningMaterialDTO[].class))
+                .singleElement()
+                .satisfies(material -> assertThat(material.competencies())
+                        .as("people find it under Other")
+                        .isEmpty());
+        assertThat(read(at + "/entries/" + TESTING, LearningEntryDTO.class).state())
+                .isEqualTo(LearningState.ARCHIVED);
+
+        state(at, TESTING, LearningState.ACTIVE);
+        assertThat(list(at + "/competencies", CompetencyDTO[].class))
+                .singleElement()
+                .satisfies(competency -> assertThat(competency.material())
+                        .extracting(LearningRefDTO::key)
+                        .containsExactly(TESTS));
+    }
+
+    @Test
+    @WithAdminUser
+    void shouldNamePublishedEntriesToOtherModulesAlsoWhenTheyAreArchived() {
+        var workspace = workspace("learn-names", persistUser("admin"));
+        var at = path(workspace);
+        create(at, competency(TESTING));
+        create(at, material(TESTS, "Small tests", TESTING));
+        create(at, material("never-published", "A draft"));
+        publish(at, TESTING, 1);
+        publish(at, TESTS, 1);
+        state(at, TESTS, LearningState.ARCHIVED);
+        long id = Objects.requireNonNull(workspace.getId());
+
+        var entries = bound(id, () -> published.withKeys(id, List.of(TESTS, "never-published", "unknown")));
+
+        assertThat(entries).singleElement().satisfies(entry -> {
+            assertThat(entry.name()).isEqualTo("Small tests");
+            assertThat(entry.state()).isEqualTo(LearningState.ARCHIVED);
+            assertThat(entry.competencies()).containsExactly(TESTING);
+        });
+        assertThat(bound(
+                        id,
+                        () -> published.withIds(id, List.of(entries.getFirst().id()))))
+                .isEqualTo(entries);
+    }
+
+    private <T> T bound(long workspace, Supplier<T> read) {
+        return Objects.requireNonNull(transactions.execute(status -> {
+            owners.ofWorkspaceJob(workspace);
+            return read.get();
+        }));
+    }
+
+    @Test
+    @WithAdminUser
+    void shouldChangeOrderAndLinksOnlyFromWhatTheAdminSaw() {
+        var at = learning("learn-links");
+        create(at, competency(TESTING));
+        create(at, competency("reviewing"));
+        create(at, material("first", "First", TESTING));
+        create(at, material("second", "Second", TESTING));
+        for (var key : List.of(TESTING, "reviewing", "first", "second")) publish(at, key, 1);
+
+        var order = at + "/competencies/order";
+        var turned = new ChangeKeysRequestDTO(List.of(TESTING, "reviewing"), List.of("reviewing", TESTING));
+        send(HttpMethod.PUT, order, turned, HttpStatus.NO_CONTENT);
+        send(HttpMethod.PUT, order, turned, HttpStatus.NO_CONTENT);
+        conflict(
+                HttpMethod.PUT,
+                order,
+                new ChangeKeysRequestDTO(List.of(TESTING), List.of("reviewing", TESTING, "testing-more")));
+
+        send(
+                HttpMethod.PUT,
+                at + "/entries/" + TESTING + "/material",
+                new ChangeKeysRequestDTO(List.of("first", "second"), List.of("second", "first")),
+                HttpStatus.NO_CONTENT);
+        send(
+                HttpMethod.PUT,
+                at + "/entries/first/competencies",
+                new ChangeKeysRequestDTO(List.of(TESTING), List.of(TESTING, "reviewing")),
+                HttpStatus.NO_CONTENT);
+        conflict(
+                HttpMethod.PUT,
+                at + "/entries/first/competencies",
+                new ChangeKeysRequestDTO(List.of(TESTING), List.of()));
+
+        assertThat(list(at + "/competencies", CompetencyDTO[].class))
+                .extracting(
+                        CompetencyDTO::key,
+                        competency -> competency.material().stream()
+                                .map(LearningRefDTO::key)
+                                .toList())
+                .containsExactly(tuple("reviewing", List.of("first")), tuple(TESTING, List.of("second", "first")));
+    }
+
+    @Test
+    @WithAdminUser
+    void shouldKeepTheEntriesOfTwoWorkspacesApart() {
+        var one = learning("learn-one");
+        var two = slugPath("learn-two", persistUser("learn-two-owner"));
+        create(one, material(TESTS, "Of the first"));
+        publish(one, TESTS, 1);
+
+        get(two + "/entries/" + TESTS, HttpStatus.NOT_FOUND);
+        create(two, material(TESTS, "Of the second"));
+        send(HttpMethod.DELETE, two + "/entries/" + TESTS, null, HttpStatus.NO_CONTENT);
+
+        assertThat(read(one + "/entries/" + TESTS, LearningEntryDTO.class).name())
+                .isEqualTo("Of the first");
+    }
+
+    @Test
+    @WithMentorUser
+    void shouldLetAMemberReadButNotWrite() {
+        var member = persistUser("mentor");
+        var workspace = createWorkspace(
+                "learn-member", "Member", "learn-member-org", AccountType.ORG, persistUser("learn-member-owner"));
+        ensureMembership(workspace, member, Membership.WorkspaceRole.MEMBER);
+        var at = path(workspace);
+
+        assertThat(list(at + "/competencies", CompetencyDTO[].class)).isEmpty();
+        assertThat(list(at + "/material", LearningMaterialDTO[].class)).isEmpty();
+        for (var hidden : List.of("/entries", "/catalog", "/releases", "/entries/any-entry/versions"))
+            get(at + hidden, HttpStatus.FORBIDDEN);
+        send(HttpMethod.POST, at + "/entries", material(TESTS, "Mine"), HttpStatus.FORBIDDEN);
+        send(HttpMethod.POST, at + "/catalog/testing-discipline", null, HttpStatus.FORBIDDEN);
+        get("/admin/learning-catalog/entries", HttpStatus.FORBIDDEN);
+    }
+
+    @Test
+    @WithAdminUser
+    void shouldGiveANewWorkspaceTheWholeCatalogOnce() {
+        var workspace = workspace("learn-install", persistUser("admin"));
+        install(workspace);
+        var at = path(workspace);
+
+        var offered = catalog.offered();
+        assertThat(list(at + "/entries", ManagedLearningEntryDTO[].class))
+                .extracting(ManagedLearningEntryDTO::key)
+                .containsExactlyInAnyOrderElementsOf(offered.keySet());
+        assertThat(list(at + "/competencies", CompetencyDTO[].class))
+                .extracting(
+                        CompetencyDTO::key,
+                        competency -> competency.material().stream()
+                                .map(LearningRefDTO::key)
+                                .toList())
+                .containsExactlyElementsOf(offered.values().stream()
+                        .filter(entry -> entry.kind() == LearningKind.COMPETENCY)
+                        .map(entry -> tuple(entry.key(), entry.content().material()))
+                        .toList());
+
+        // What an admin deleted does not come back.
+        var gone = firstMaterial();
+        send(HttpMethod.DELETE, at + "/entries/" + gone, null, HttpStatus.NO_CONTENT);
+        install(workspace);
+        get(at + "/entries/" + gone, HttpStatus.NOT_FOUND);
+    }
+
+    @Test
+    @WithAdminUser
+    void shouldTakeACompetencyWithItsMaterialAndLeaveAnOwnEntryAlone() {
+        var at = learning("learn-take");
+        var competency = catalog.offered().values().iterator().next();
+        var material = competency.content().material();
+        var own = material.getFirst();
+        create(at, material(own, "Something else"));
+
+        send(HttpMethod.POST, at + "/catalog/" + competency.key(), null, HttpStatus.NO_CONTENT);
+        send(HttpMethod.POST, at + "/catalog/" + competency.key(), null, HttpStatus.NO_CONTENT);
+        conflict(HttpMethod.POST, at + "/catalog/" + own, null);
+        send(HttpMethod.POST, at + "/catalog/no-such-entry", null, HttpStatus.NOT_FOUND);
+
+        assertThat(read(at + "/entries/" + competency.key(), LearningEntryDTO.class)
+                        .material())
+                .extracting(LearningRefDTO::key)
+                .containsExactlyElementsOf(material.subList(1, material.size()));
+        assertThat(list(at + "/catalog", CatalogItemDTO[].class))
+                .filteredOn(item -> item.key().equals(competency.key()))
+                .singleElement()
+                .satisfies(item -> {
+                    assertThat(item.taken()).isTrue();
+                    assertThat(item.material().getFirst().keyInUse()).isTrue();
+                });
+    }
+
+    @Test
+    void shouldCopyAnEntryOnceWhenTwoAdminsTakeItTogether() {
+        var workspace = workspace("learn-race", persistUser("learn-race-owner"));
+        var ctx = WorkspaceContext.fromWorkspace(workspace, Set.of(), null);
+        var key = firstMaterial();
+
+        var met = meetings.meet(
+                Tx.stopping(() -> take(ctx, key), "INSERT INTO public.learning_entry("),
+                Tx.running(() -> take(ctx, key)));
+
+        assertThat(met.secondWaited()).isTrue();
+        assertThat(adoption.offered(ctx))
+                .filteredOn(CatalogItemDTO::taken)
+                .extracting(CatalogItemDTO::key)
+                .containsExactly(key);
+    }
+
+    private boolean take(WorkspaceContext ctx, String key) {
+        adoption.take(ctx, key);
+        return true;
+    }
+
+    @Test
+    @WithAdminUser
+    void shouldOfferANewerTextUntilAnAdminTakesOrDeclinesIt() {
+        var at = learning("learn-release");
+        var key = firstMaterial();
+        send(HttpMethod.POST, at + "/catalog/" + key, null, HttpStatus.NO_CONTENT);
+        assertThat(releases(at)).isEmpty();
+        saveDraft(at, key, null, words("Our next words"));
+
+        changeCatalog(key, words("Newer words"));
+        var first = releases(at).getFirst();
+        assertThat(first.offered().name()).isEqualTo("Newer words");
+        assertThat(first.changedHere()).isFalse();
+        assertThat(first.hasDraft()).isTrue();
+
+        // The catalog changes while the admin compares.
+        changeCatalog(key, words("Newest words"));
+        conflict(HttpMethod.POST, at + "/releases/" + key + "/take", decision(first));
+        var second = releases(at).getFirst();
+        send(HttpMethod.POST, at + "/releases/" + key + "/keep-own", decision(second), HttpStatus.NO_CONTENT);
+        send(HttpMethod.POST, at + "/releases/" + key + "/keep-own", decision(second), HttpStatus.NO_CONTENT);
+        assertThat(releases(at)).as("declined").isEmpty();
+        assertThat(read(at + "/entries/" + key, LearningEntryDTO.class).name())
+                .isEqualTo(first.current().name());
+
+        changeCatalog(key, words("Later words"));
+        var third = releases(at).getFirst();
+        assertThat(third.changedHere()).isTrue();
+        send(HttpMethod.POST, at + "/releases/" + key + "/take", decision(third), HttpStatus.NO_CONTENT);
+        assertThat(read(at + "/entries/" + key, LearningEntryDTO.class).name()).isEqualTo("Later words");
+        assertThat(releases(at)).isEmpty();
+
+        // The draft of the admin is still there, and it can follow the text of the catalog.
+        assertThat(read(at + "/entries/" + key + "/draft", LearningDraftDTO.class)
+                        .name())
+                .isEqualTo("Our next words");
+        publish(at, key, 1);
+        assertThat(list(at + "/entries/" + key + "/versions", LearningVersionDTO[].class)
+                        .getFirst())
+                .satisfies(version -> {
+                    assertThat(version.name()).isEqualTo("Our next words");
+                    assertThat(version.current()).isTrue();
+                });
+    }
+
+    @Test
+    @WithAdminUser
+    void shouldLetAnInstanceAdminChangeTheCatalogAndGoBack() {
+        persistUser("admin");
+        var key = firstMaterial();
+        var released = entry(key);
+        assertThat(released.state()).isEqualTo(LearningCatalog.State.RELEASED);
+
+        changeCatalog(key, words("Our words"));
+        assertThat(entry(key).state()).isEqualTo(LearningCatalog.State.CHANGED_HERE);
+        conflict(
+                HttpMethod.PUT,
+                catalogPath(key),
+                new SaveLearningCatalogEntryRequestDTO(
+                        released.kind(), released.tag(), content(words("From an old page"))));
+
+        var changed = entry(key);
+        send(
+                HttpMethod.PATCH,
+                catalogPath(key) + "/offered",
+                new SetCatalogOfferedRequestDTO(changed.tag(), false),
+                HttpStatus.OK);
+        assertThat(catalog.offered()).doesNotContainKey(key);
+        send(
+                HttpMethod.PUT,
+                catalogPath(key) + "/own-text",
+                new CatalogTagRequestDTO(entry(key).tag()),
+                HttpStatus.BAD_REQUEST);
+
+        send(HttpMethod.DELETE, catalogPath(key) + "?tag=" + entry(key).tag(), null, HttpStatus.NO_CONTENT);
+        assertThat(entry(key).content()).isEqualTo(released.content());
+        assertThat(entry(key).offered()).as("the reset is about the words").isFalse();
+    }
+
+    @Test
+    @WithAdminUser
+    void shouldAddAndOrderTheEntriesOfAnInstance() {
+        persistUser("admin");
+        send(
+                HttpMethod.PUT,
+                catalogPath(TESTS),
+                new SaveLearningCatalogEntryRequestDTO(LearningKind.PRACTICE, null, content(words("Small tests"))),
+                HttpStatus.OK);
+        var competency = new CatalogContentDTO(
+                new LearningContentDTO("Testing", "Show that it works.", null, List.of()),
+                "TestTube",
+                "amber",
+                List.of(TESTS));
+        send(
+                HttpMethod.PUT,
+                catalogPath(TESTING),
+                new SaveLearningCatalogEntryRequestDTO(LearningKind.COMPETENCY, null, competency),
+                HttpStatus.OK);
+
+        var order = competencies();
+        assertThat(order).last().isEqualTo(TESTING);
+        var turned = order.reversed();
+        send(
+                HttpMethod.PUT,
+                "/admin/learning-catalog/order",
+                new ChangeKeysRequestDTO(order, turned),
+                HttpStatus.NO_CONTENT);
+        assertThat(competencies()).isEqualTo(turned);
+
+        send(HttpMethod.DELETE, catalogPath(TESTS) + "?tag=" + entry(TESTS).tag(), null, HttpStatus.BAD_REQUEST);
+        send(HttpMethod.DELETE, catalogPath(TESTING) + "?tag=" + entry(TESTING).tag(), null, HttpStatus.NO_CONTENT);
+        send(HttpMethod.DELETE, catalogPath(TESTS) + "?tag=" + entry(TESTS).tag(), null, HttpStatus.NO_CONTENT);
+        get(catalogPath(TESTS), HttpStatus.NOT_FOUND);
+    }
+
+    private String learning(String slug) {
+        return slugPath(slug, persistUser("admin"));
+    }
+
+    private String slugPath(String slug, ProviderUser owner) {
+        return path(workspace(slug, owner));
+    }
+
+    private Workspace workspace(String slug, ProviderUser owner) {
+        return createWorkspace(slug, slug, slug + "-org", AccountType.ORG, owner);
+    }
+
+    private static String path(Workspace workspace) {
+        return "/workspaces/" + workspace.getWorkspaceSlug() + "/learning";
+    }
+
+    private void install(Workspace workspace) {
+        transactions.executeWithoutResult(
+                status -> events.publishEvent(new WorkspaceCreatedEvent(Objects.requireNonNull(workspace.getId()))));
+    }
+
+    private static LearningContentDTO words(String name) {
+        return new LearningContentDTO(
+                name,
+                "What it is about.",
+                "## Why it helps\n\n![A test](a-test.svg)",
+                List.of(new LearningPictureDTO(
+                        "a-test.svg",
+                        "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 1 1\"><title>A test</title></svg>")));
+    }
+
+    private static CreateLearningEntryRequestDTO competency(String key) {
+        return new CreateLearningEntryRequestDTO(
+                key,
+                LearningKind.COMPETENCY,
+                "TestTube",
+                "amber",
+                List.of(),
+                new LearningContentDTO(key, "What people learn.", null, List.of()));
+    }
+
+    private static CreateLearningEntryRequestDTO material(String key, String name, String... competencies) {
+        return new CreateLearningEntryRequestDTO(
+                key, LearningKind.PRACTICE, null, null, List.of(competencies), words(name));
+    }
+
+    private void create(String at, CreateLearningEntryRequestDTO request) {
+        send(HttpMethod.POST, at + "/entries", request, HttpStatus.CREATED);
+    }
+
+    private LearningDraftDTO saveDraft(String at, String key, @Nullable Integer revision, LearningContentDTO content) {
+        return Objects.requireNonNull(exchange(
+                        HttpMethod.PUT,
+                        at + "/entries/" + key + "/draft",
+                        new SaveLearningDraftRequestDTO(revision, content))
+                .expectStatus()
+                .isOk()
+                .expectBody(LearningDraftDTO.class)
+                .returnResult()
+                .getResponseBody());
+    }
+
+    private void publish(String at, String key, int revision) {
+        send(
+                HttpMethod.POST,
+                at + "/entries/" + key + "/draft/publish",
+                new PublishLearningDraftRequestDTO(revision),
+                HttpStatus.OK);
+    }
+
+    private void state(String at, String key, LearningState state) {
+        send(
+                HttpMethod.PATCH,
+                at + "/entries/" + key + "/state",
+                new SetLearningStateRequestDTO(state),
+                HttpStatus.NO_CONTENT);
+    }
+
+    private List<LearningReleaseDTO> releases(String at) {
+        return list(at + "/releases", LearningReleaseDTO[].class);
+    }
+
+    private static LearningReleaseDecisionDTO decision(LearningReleaseDTO release) {
+        return new LearningReleaseDecisionDTO(release.currentVersion(), release.offeredTag());
+    }
+
+    private String firstMaterial() {
+        return catalog.offered().values().iterator().next().content().material().getFirst();
+    }
+
+    private static String catalogPath(String key) {
+        return "/admin/learning-catalog/entries/" + key;
+    }
+
+    private LearningCatalogEntryDTO entry(String key) {
+        return read(catalogPath(key), LearningCatalogEntryDTO.class);
+    }
+
+    private List<String> competencies() {
+        return list("/admin/learning-catalog/entries", LearningCatalogItemDTO[].class).stream()
+                .filter(entry -> entry.kind() == LearningKind.COMPETENCY)
+                .map(LearningCatalogItemDTO::key)
+                .toList();
+    }
+
+    private static CatalogContentDTO content(LearningContentDTO words) {
+        return new CatalogContentDTO(words, null, null, List.of());
+    }
+
+    private void changeCatalog(String key, LearningContentDTO words) {
+        var now = entry(key);
+        send(
+                HttpMethod.PUT,
+                catalogPath(key),
+                new SaveLearningCatalogEntryRequestDTO(now.kind(), now.tag(), content(words)),
+                HttpStatus.OK);
+    }
+
+    private WebTestClient.ResponseSpec exchange(HttpMethod method, String path, @Nullable Object body) {
+        var request = client.method(method).uri(path).headers(TestAuthUtils.withCurrentUser());
+        if (body != null) request.contentType(MediaType.APPLICATION_JSON).bodyValue(body);
+        return request.exchange();
+    }
+
+    private void send(HttpMethod method, String path, @Nullable Object body, HttpStatus expected) {
+        exchange(method, path, body)
+                .expectStatus()
+                .isEqualTo(expected)
+                .expectBody()
+                .returnResult();
+    }
+
+    private WebTestClient.BodyContentSpec conflict(HttpMethod method, String path, @Nullable Object body) {
+        return exchange(method, path, body)
+                .expectStatus()
+                .isEqualTo(HttpStatus.CONFLICT)
+                .expectBody();
+    }
+
+    private void get(String path, HttpStatus expected) {
+        send(HttpMethod.GET, path, null, expected);
+    }
+
+    private <T> T read(String path, Class<T> type) {
+        return Objects.requireNonNull(exchange(HttpMethod.GET, path, null)
+                .expectStatus()
+                .isOk()
+                .expectBody(type)
+                .returnResult()
+                .getResponseBody());
+    }
+
+    private <T> List<T> list(String path, Class<T[]> type) {
+        return List.of(read(path, type));
+    }
+}
