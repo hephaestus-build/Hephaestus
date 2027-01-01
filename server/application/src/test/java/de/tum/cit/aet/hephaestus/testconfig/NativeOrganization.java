@@ -1,6 +1,8 @@
 package de.tum.cit.aet.hephaestus.testconfig;
 
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer.TestDatabase;
+import java.util.Objects;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 
@@ -66,6 +68,14 @@ public final class NativeOrganization {
                 app.jdbcUrl().split("[?]", 2)[0] + "?options=-c%20hephaestus.organization_id=978100",
                 app.username(),
                 app.password());
+    }
+
+    /** For a service that reads the organization of its caller. */
+    public static OrganizationContext context(JdbcTemplate jdbc) {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT id, host FROM organization WHERE id=978000",
+                (row, number) ->
+                        new OrganizationContext(row.getLong(1), Objects.requireNonNull(row.getString(2)), true)));
     }
 
     public static String jdbcUrl(TestDatabase database) {

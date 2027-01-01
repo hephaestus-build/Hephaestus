@@ -192,8 +192,10 @@ class ClientSessionDatabaseTest {
 
         // The erasure starts the deletion before it purges, as PersonDataService does.
         jdbc.update("UPDATE account SET status='DELETING',deleted_at=CURRENT_TIMESTAMP WHERE id=?", accountId);
-        new TransactionTemplate(transactions)
-                .executeWithoutResult(status -> accountPurger.purgeInCurrentTransaction(accountId));
+        NativeOrganization.context(jdbc)
+                .bind()
+                .run(() -> new TransactionTemplate(transactions)
+                        .executeWithoutResult(status -> accountPurger.purgeInCurrentTransaction(accountId)));
 
         for (String table : List.of("client_session", "client_sign_in_handoff", "issued_jwt")) {
             assertThat(jdbc.queryForObject(
