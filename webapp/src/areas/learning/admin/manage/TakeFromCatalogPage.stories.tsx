@@ -20,6 +20,8 @@ const meta = preview.meta({
 		state: { status: "ready", items: catalogItems },
 		pendingKey: null,
 		onTake: fn(),
+		archivedKeys: new Set<string>(),
+		onRestore: fn(),
 		reading: null,
 		onRead: fn(),
 		onCloseReading: fn(),
@@ -198,6 +200,62 @@ export const TakeFromTheText = meta.story({
 				canvas.getByRole("heading", { name: "Limiting work to one thing" }),
 			).toHaveFocus();
 		});
+	},
+});
+
+/**
+ * The workspace took a practice and archived it later. The catalog calls it taken, and a second
+ * take would leave it archived, so the row restores it. The competency keeps its rows for it.
+ */
+export const ArchivedInTheWorkspace = meta.story({
+	args: { state: { status: "ready", items: takenCatalogItems } },
+	render: (args) => (
+		<Stateful initial={new Set(["keep-the-issue-to-one-concern"])}>
+			{(archivedKeys, setArchivedKeys) => (
+				<TakeFromCatalogPage
+					{...args}
+					archivedKeys={archivedKeys}
+					onRestore={(entry) => {
+						args.onRestore(entry);
+						setArchivedKeys(new Set());
+					}}
+				/>
+			)}
+		</Stateful>
+	),
+	play: async ({ args, canvas }) => {
+		const first = within(canvas.getByRole("region", { name: "Limiting work to one thing" }));
+		const rows = first.getAllByRole("listitem");
+		await expect(rows).toHaveLength(3);
+		await expect(rows[1]).toHaveTextContent(/Taken, archived/u);
+		await expect(first.getAllByRole("button")).toHaveLength(1);
+		await userEvent.click(
+			first.getByRole("button", { name: "Restore Keep the issue to one concern" }),
+		);
+		await expect(args.onRestore).toHaveBeenCalledWith(
+			expect.objectContaining({ key: "keep-the-issue-to-one-concern" }),
+		);
+		await expect(await first.findByText("With 3 practices, all taken.")).toBeVisible();
+		await waitFor(async () => {
+			await expect(
+				canvas.getByRole("heading", { name: "Limiting work to one thing" }),
+			).toHaveFocus();
+		});
+	},
+});
+
+/** An archived competency is restored from its heading. Its practices are a matter of their own. */
+export const ArchivedCompetency = meta.story({
+	args: { archivedKeys: new Set(["limiting-work-to-one-thing"]) },
+	play: async ({ args, canvas }) => {
+		const first = within(canvas.getByRole("region", { name: "Limiting work to one thing" }));
+		await expect(first.getAllByText("Taken, archived")).toHaveLength(1);
+		await userEvent.click(
+			first.getByRole("button", { name: "Restore Limiting work to one thing" }),
+		);
+		await expect(args.onRestore).toHaveBeenCalledWith(
+			expect.objectContaining({ key: "limiting-work-to-one-thing" }),
+		);
 	},
 });
 

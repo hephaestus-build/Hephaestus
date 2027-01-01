@@ -35,6 +35,13 @@ export interface TakeFromCatalogPageProps {
 	pendingKey: string | null;
 	/** Runs at once. A competency brings its material that the workspace does not have yet. */
 	onTake: (entry: CatalogRef) => void;
+	/**
+	 * The keys of the entries that are archived in the workspace, from its own list. The catalog calls
+	 * such an entry taken, and a second take leaves it archived.
+	 */
+	archivedKeys: ReadonlySet<string>;
+	/** Runs at once: members see the entry again. */
+	onRestore: (entry: CatalogRef) => void;
 	/** The entry whose whole text is open, with that text as the route read it. */
 	reading: { entry: CatalogRef; text: OfferedText } | null;
 	onRead: (entry: CatalogRef) => void;
@@ -44,13 +51,16 @@ export interface TakeFromCatalogPageProps {
 /**
  * What the catalog of the instance offers to a workspace: each competency with its practices, and
  * the practices without a competency. An admin takes a competency with its practices, or one practice.
- * Members see a taken text at once, so each entry opens its whole text before the take.
+ * Members see a taken text at once, so each entry opens its whole text before the take. An entry
+ * that the workspace took and archived is restored here, because a second take leaves it archived.
  */
 export function TakeFromCatalogPage({
 	back,
 	state,
 	pendingKey,
 	onTake,
+	archivedKeys,
+	onRestore,
 	reading,
 	onRead,
 	onCloseReading,
@@ -89,6 +99,8 @@ export function TakeFromCatalogPage({
 					items={state.items}
 					pendingKey={pendingKey}
 					onTake={onTake}
+					archivedKeys={archivedKeys}
+					onRestore={onRestore}
 					onRead={(entry, from) => {
 						opener.current = from;
 						onRead(entry);
@@ -119,10 +131,9 @@ interface Opener {
 
 function Catalog({
 	items,
-	pendingKey,
-	onTake,
 	onRead,
-}: Pick<TakeFromCatalogPageProps, "pendingKey" | "onTake"> & {
+	...actions
+}: Pick<TakeFromCatalogPageProps, "pendingKey" | "onTake" | "archivedKeys" | "onRestore"> & {
 	items: readonly CatalogItem[];
 	onRead: (entry: CatalogRef, from: Opener) => void;
 }) {
@@ -140,7 +151,7 @@ function Catalog({
 	const competencies = items.filter((item) => item.kind === "COMPETENCY");
 	const placed = new Set(competencies.flatMap(({ material }) => material.map(({ key }) => key)));
 	const loose = items.filter((item) => item.kind !== "COMPETENCY" && !placed.has(item.key));
-	const groupProps = { summaryByKey, pendingKey, onTake, onRead };
+	const groupProps = { summaryByKey, onRead, ...actions };
 	return (
 		<div className="space-y-8">
 			{items.every((item) => item.taken) && (
@@ -189,23 +200,61 @@ function CatalogGroup({
 	summaryByKey,
 	pendingKey,
 	onTake,
+	archivedKeys,
+	onRestore,
 	onRead,
-}: {
+}: Pick<TakeFromCatalogPageProps, "pendingKey" | "onTake" | "archivedKeys" | "onRestore"> & {
 	title: ReactNode;
 	description: string;
 	/** The competency of the entries, or `null` for the entries that have none. */
 	owner: CatalogItem | null;
 	entries: readonly CatalogRef[];
 	summaryByKey: ReadonlyMap<string, string>;
-	pendingKey: string | null;
-	onTake: (entry: CatalogRef) => void;
 	onRead: (entry: CatalogRef, from: Opener) => void;
 }) {
 	const heading = useRef<HTMLHeadingElement>(null);
 	const read = (entry: CatalogRef, button: HTMLElement) =>
 		onRead(entry, { button, heading: heading.current });
 	const busy = pendingKey !== null;
-	const settled = owner?.taken === true && entries.every((entry) => entry.taken);
+	const isArchived = (entry: CatalogRef) => entry.taken && archivedKeys.has(entry.key);
+	const settled =
+		owner?.taken === true && entries.every((entry) => entry.taken && !isArchived(entry));
+	const actionsOf = (entry: CatalogRef, label: string, size?: "sm") => (
+		<>
+			{!entry.taken && <ReadButton entry={entry} size={size} onRead={read} />}
+			{entry.taken && (
+				<span className="text-sm text-muted-foreground">
+					{isArchived(entry) ? "Taken, archived" : "Taken"}
+				</span>
+			)}
+			{canTake(entry) && (
+				<EntryAction
+					entry={entry}
+					heading={heading}
+					size={size}
+					pending={pendingKey === entry.key}
+					disabled={busy}
+					confirmation={takeConfirmation(entry.name)}
+					onPress={onTake}
+				>
+					{label}
+				</EntryAction>
+			)}
+			{isArchived(entry) && (
+				<EntryAction
+					entry={entry}
+					heading={heading}
+					size={size}
+					pending={pendingKey === entry.key}
+					disabled={busy}
+					confirmation={`Show “${entry.name}” to members again.`}
+					onPress={onRestore}
+				>
+					Restore
+				</EntryAction>
+			)}
+		</>
+	);
 	return (
 		<Section
 			level={2}
@@ -215,18 +264,7 @@ function CatalogGroup({
 			actions={
 				owner === null ? undefined : (
 					<div className="ms-auto flex min-h-8 flex-wrap items-center gap-2">
-						{owner.taken ? <Taken /> : <ReadButton entry={owner} onRead={read} />}
-						{canTake(owner) && (
-							<TakeButton
-								entry={owner}
-								heading={heading}
-								pending={pendingKey === owner.key}
-								disabled={busy}
-								onTake={onTake}
-							>
-								{takeLabel(entries)}
-							</TakeButton>
-						)}
+						{actionsOf(owner, takeLabel(entries))}
 					</div>
 				)
 			}
@@ -252,21 +290,13 @@ function CatalogGroup({
 										{entry.keyInUse && !entry.taken && <KeyInUse entry={entry} />}
 									</ItemContent>
 									<ItemActions
-										className={entry.taken ? undefined : "max-sm:w-full max-sm:justify-end"}
+										className={
+											entry.taken && !isArchived(entry)
+												? undefined
+												: "max-sm:w-full max-sm:justify-end"
+										}
 									>
-										{entry.taken ? <Taken /> : <ReadButton entry={entry} size="sm" onRead={read} />}
-										{canTake(entry) && (
-											<TakeButton
-												entry={entry}
-												heading={heading}
-												size="sm"
-												pending={pendingKey === entry.key}
-												disabled={busy}
-												onTake={onTake}
-											>
-												Take
-											</TakeButton>
-										)}
+										{actionsOf(entry, "Take", "sm")}
 									</ItemActions>
 								</Item>
 							))}
@@ -274,10 +304,6 @@ function CatalogGroup({
 					)}
 		</Section>
 	);
-}
-
-function Taken() {
-	return <span className="text-sm text-muted-foreground">Taken</span>;
 }
 
 function ReadButton({
@@ -297,22 +323,25 @@ function ReadButton({
 	);
 }
 
-function TakeButton({
+function EntryAction({
 	entry,
 	heading,
 	size,
 	pending,
 	disabled,
-	onTake,
+	confirmation,
+	onPress,
 	children,
 }: {
 	entry: CatalogRef;
-	/** The button goes when its entry is taken. The heading of its group takes the focus then. */
+	/** The button goes when its write is done. The heading of its group takes the focus then. */
 	heading: RefObject<HTMLElement | null>;
 	size?: "sm";
 	pending: boolean;
 	disabled: boolean;
-	onTake: (entry: CatalogRef) => void;
+	/** What an agent confirms before it presses. */
+	confirmation: string;
+	onPress: (entry: CatalogRef) => void;
 	children: string;
 }) {
 	const keepFocusOnGroup = useFocusOnLeave(heading);
@@ -323,8 +352,8 @@ function TakeButton({
 			size={size}
 			pending={pending}
 			disabled={disabled}
-			data-agent-confirm={takeConfirmation(entry.name)}
-			onClick={() => onTake(entry)}
+			data-agent-confirm={confirmation}
+			onClick={() => onPress(entry)}
 		>
 			{children}
 			<span className="sr-only"> {entry.name}</span>
