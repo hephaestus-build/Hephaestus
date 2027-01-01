@@ -31,7 +31,6 @@ import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitRepositor
 import de.tum.cit.aet.hephaestus.context.integrations.git.workdir.GitCredentials;
 import de.tum.cit.aet.hephaestus.context.integrations.git.workdir.GitRepositoryManager;
 import de.tum.cit.aet.hephaestus.context.integrations.git.workdir.RepositoryKey;
-import de.tum.cit.aet.hephaestus.context.integrations.github.connections.client.GitHubProperties;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.connection.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.credential.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.commit.GitHubPushEventHandler;
@@ -47,6 +46,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Clock;
@@ -73,6 +73,9 @@ class GitHubPushWorkspaceAccessIntegrationTest extends BaseIntegrationTest {
     private static final String SHA = "5e25fac12d5c56488a01b1e4375828fe7d30d64e";
     private static final long REPOSITORY_NATIVE_ID = 998279771L;
     private static final long INSTALLATION = 30001L;
+
+    @Autowired
+    private GitHubSubjectKeyDeriver deriver;
 
     @Autowired
     private ProviderEventReceiver receiver;
@@ -223,9 +226,7 @@ class GitHubPushWorkspaceAccessIntegrationTest extends BaseIntegrationTest {
 
         assertThat(receiver.receive(
                         IntegrationKind.GITHUB,
-                        new GitHubSubjectKeyDeriver(new GitHubProperties(
-                                        new GitHubProperties.App(42L, null, null, null, null, null)))
-                                .read(payload, Map.of("X-GitHub-Event", "push")),
+                        deriver.read(payload, Map.of("X-GitHub-Event", "push")),
                         "push-workspace-access",
                         mapper.writeValueAsBytes(payload)))
                 .isEqualTo(new Stored(2));
@@ -259,7 +260,9 @@ class GitHubPushWorkspaceAccessIntegrationTest extends BaseIntegrationTest {
     }
 
     private Workspace monitoring(Workspace workspace) {
-        monitors.saveAndFlush(connectedRepository(workspace, REPOSITORY, REPOSITORY_NATIVE_ID));
+        long connection = WorkspaceTestFixtures.connectionOf(workspace);
+        WorkFixtures.registerServer(workspace.getId(), connection);
+        monitors.saveAndFlush(connectedRepository(workspace, connection, REPOSITORY, REPOSITORY_NATIVE_ID));
         return workspace;
     }
 
