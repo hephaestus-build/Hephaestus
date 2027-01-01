@@ -67,15 +67,12 @@ public class FigmaReviewReader implements SourceOperationManifest.Reader {
     }
 
     private Optional<CapturedVersionFacts.Fact> admitted(Access access, ItemRef item, String revision) {
-        Long board = item.submissionId();
         if ((!access.ownerKind().equals("review") && !access.ownerKind().equals("run"))
                 || !access.audience().equals("BOARD")
                 || access.accountId() <= 0
                 || item.workspaceId() != access.workspaceId()
                 || !item.kind().isCapturedWork()
-                || item.connectionId() != null
-                || item.parentId() != null
-                || board == null) return Optional.empty();
+                || item.connectionId() != null) return Optional.empty();
         UUID id;
         try {
             id = UUID.fromString(revision);
@@ -83,6 +80,8 @@ public class FigmaReviewReader implements SourceOperationManifest.Reader {
             return Optional.empty();
         }
         if (!id.toString().equals(revision)) return Optional.empty();
+        var board = versions.boardId(item).orElse(null);
+        if (board == null) return Optional.empty();
         var fact = versions.ofVersions(access.workspaceId(), List.of(id), CapturedVersionFacts.Lock.NONE).stream()
                 .filter(row -> row.available()
                         && row.versionId().equals(id)

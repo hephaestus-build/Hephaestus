@@ -29,14 +29,14 @@ interface CapturedWorkRepository extends Repository<CapturedWork, Long> {
     @NativeQuery("SELECT EXISTS (SELECT 1 " + LIVE_SUBMISSIONS + ")")
     boolean hasSubmissions(long workspaceId, long accountId, String kind);
 
-    record Submission(long itemId, long boardId, Instant capturedAt, int total, UUID latestVersion, int dayCount) {}
+    record Submission(long itemId, Instant capturedAt, int total, UUID latestVersion, int dayCount) {}
 
     record Window(Instant fromTime, Instant toTime, Instant beforeTime, long beforeId, int pageSize, boolean daily) {}
 
     // Rank boards after filtering versions. Applying the cursor to individual versions would repeat older boards.
     @NativeQuery("""
             WITH live AS (
-                SELECT i.id AS item_id, w.id AS board_id, v.captured_at, v.sequence_number,
+                SELECT i.id AS item_id, v.captured_at, v.sequence_number,
                        first_value(v.id) OVER (PARTITION BY i.id ORDER BY v.sequence_number DESC) AS latest_version
             """ + LIVE_SUBMISSIONS + """
             ), versions AS (
@@ -53,7 +53,7 @@ interface CapturedWorkRepository extends Repository<CapturedWork, Long> {
                 FROM versions
                 WHERE (CASE WHEN :#{#window.daily()} THEN in_day=1 ELSE position <= 20 END) AND (latest, item_id) < (:#{#window.beforeTime()}, :#{#window.beforeId()})
             )
-            SELECT item_id, board_id, captured_at, total, latest_version, day_count FROM page
+            SELECT item_id, captured_at, total, latest_version, day_count FROM page
             WHERE board_position <= :#{#window.pageSize()} ORDER BY board_position, position
             """)
     List<Submission> activity(long workspaceId, long accountId, String kind, Window window);
@@ -69,10 +69,10 @@ interface CapturedWorkRepository extends Repository<CapturedWork, Long> {
     record Sent(UUID version, Instant capturedAt) {}
 
     @NativeQuery("SELECT v.id, v.captured_at " + LIVE_SUBMISSIONS + """
-              AND i.id = :itemId AND w.id = :boardId
+              AND i.id = :itemId
             ORDER BY v.captured_at DESC, v.sequence_number DESC
             """)
-    List<Sent> history(long workspaceId, long accountId, String kind, long itemId, long boardId);
+    List<Sent> history(long workspaceId, long accountId, String kind, long itemId);
 
     record StoredCapture(
             UUID versionId,
