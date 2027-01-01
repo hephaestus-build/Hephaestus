@@ -141,14 +141,7 @@ public class FeedbackCopyCleanupCustody {
     private Map<Long, String> urls(long workspaceId, Set<Long> itemIds) {
         if (itemIds.isEmpty()) return Map.of();
         var items = work.items(workspaceId, itemIds).stream()
-                .map(row -> new ItemRef(
-                        workspaceId,
-                        row.id(),
-                        new ItemKind(row.kind()),
-                        row.sourceId(),
-                        row.parentId(),
-                        row.connectionId(),
-                        row.sourceTool()))
+                .map(row -> new ItemRef(workspaceId, row.id(), new ItemKind(row.kind()), null))
                 .toList();
         var urls = new HashMap<Long, String>();
         labels.labels(workspaceId, items).forEach((id, label) -> {

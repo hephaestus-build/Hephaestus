@@ -7,7 +7,6 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.ai.spi.HistoryCustody;
-import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.model.CheckFacts;
@@ -18,7 +17,6 @@ import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewItem;
 import de.tum.cit.aet.hephaestus.reviews.runtime.RunCheckCustody;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckProofAccess;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
-import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
@@ -72,7 +70,6 @@ public class CheckSourceAuthorization implements CheckProofAccess {
     private final PersonIdentityResolver people;
     private final People accounts;
     private final EvidenceRepository evidence;
-    private final WorkItems itemRows;
     private final CheckWorkRefusals refusals;
     private final RunCheckCustody runtime;
 
@@ -263,7 +260,6 @@ public class CheckSourceAuthorization implements CheckProofAccess {
      */
     private final class Lookups implements CheckWorkRefusals.Reads {
         private final Map<Long, Optional<ItemRef>> items = new HashMap<>();
-        private final Map<RepositoryKey, List<Long>> repositoryItems = new HashMap<>();
         private final Map<SourceKey, Boolean> sources = new HashMap<>();
         // Suppression does not depend on the purpose or the audience, so every source check of an item shares it.
         private final Map<Long, Boolean> suppressedSources = new HashMap<>();
@@ -464,13 +460,6 @@ public class CheckSourceAuthorization implements CheckProofAccess {
             return problemQuotes.getOrDefault(check.id(), List.of());
         }
 
-        /** The live repository items of the workspace for a provider repository: one, unless it was removed or doubled. */
-        List<Long> repositoryItems(long workspaceId, long repositoryId) {
-            return repositoryItems.computeIfAbsent(
-                    new RepositoryKey(workspaceId, repositoryId),
-                    key -> itemRows.activeRepositoryIds(key.workspaceId(), key.repositoryId()));
-        }
-
         @Override
         public Optional<ItemRef> item(long workspaceId, long itemId) {
             if (!items.containsKey(itemId) && pendingItems.contains(itemId)) readPendingItems(workspaceId);
@@ -483,7 +472,6 @@ public class CheckSourceAuthorization implements CheckProofAccess {
         }
 
         boolean sourceSuppressed(ItemRef item) {
-            if (item.sourceId() == null) return false;
             if (!suppressedSources.containsKey(item.itemId())) readSuppressedSources(item.workspaceId(), item.kind());
             return suppressedSources.computeIfAbsent(
                     item.itemId(),
@@ -497,7 +485,7 @@ public class CheckSourceAuthorization implements CheckProofAccess {
          */
         private void readSuppressedSources(long workspaceId, ItemKind kind) {
             var known = knownItems(workspaceId).stream()
-                    .filter(ref -> ref.kind().equals(kind) && ref.sourceId() != null)
+                    .filter(ref -> ref.kind().equals(kind))
                     .filter(ref -> suppressionOffered.add(ref.itemId()))
                     .toList();
             if (known.isEmpty()) return;
@@ -677,7 +665,6 @@ public class CheckSourceAuthorization implements CheckProofAccess {
 
     private record PartKey(long itemId, SourceReadAudience audience) {}
 
-    private record RepositoryKey(long workspaceId, long repositoryId) {}
 
     private record PersonKey(
             long providerId, String subject, @Nullable String teamId) {}
@@ -717,12 +704,9 @@ public class CheckSourceAuthorization implements CheckProofAccess {
             }
         }
         for (var repositoryId : facts.repositoryIds()) {
-            var repositories = lookups.repositoryItems(workspaceId, repositoryId);
-            if (repositories.size() != 1) return false;
-            long repositoryItem = repositories.getFirst();
-            var repository = lookups.item(workspaceId, repositoryItem)
-                    .orElseThrow(() -> new EntityNotFoundException("Item", Long.toString(repositoryItem)));
-            if (!source(repository, purpose, audience, lookups)) return false;
+            var repository = lookups.item(workspaceId, repositoryId)
+                    .filter(item -> item.kind().isRepository()).orElse(null);
+            if (repository == null || !source(repository, purpose, audience, lookups)) return false;
         }
         return true;
     }

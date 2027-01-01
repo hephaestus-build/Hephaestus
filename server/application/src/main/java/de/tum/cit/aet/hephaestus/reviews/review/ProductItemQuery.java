@@ -78,14 +78,7 @@ public class ProductItemQuery {
     }
 
     static ItemRef ref(long workspaceId, WorkItems.Stored row) {
-        return new ItemRef(
-                workspaceId,
-                row.id(),
-                new ItemKind(row.kind()),
-                row.sourceId(),
-                row.parentId(),
-                row.connectionId(),
-                row.sourceTool());
+        return new ItemRef(workspaceId, row.id(), new ItemKind(row.kind()), null);
     }
 
     public ItemRef require(long workspaceId, long itemId) {
