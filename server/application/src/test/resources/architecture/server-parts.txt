@@ -227,7 +227,6 @@ context.entities.items.scm.domain.capture.ReviewRepositoryPreparer -> context.in
 context.entities.items.scm.domain.capture.ReviewRepositoryPreparer -> context.integrations.git.workdir.RepositoryKey | Context
 context.entities.items.scm.domain.issue.ListedItems -> context.sync.ProviderStateVersion | Context
 context.entities.items.scm.domain.item.EvidenceAdapter -> context.access.scm.ScmItemAccess | Context
-context.entities.items.scm.domain.item.EvidenceAdapter -> context.commands.spi.ActionTargets | Context
 context.entities.items.scm.domain.item.IssueEvidenceVersion -> context.access.scm.ScmItemAccess | Context
 context.entities.items.scm.domain.item.IssueItemDescriptor -> context.access.spi.RepositoryReadAccess | Context
 context.entities.items.scm.domain.item.PendingChangeVersions -> context.queries.ItemEventService | Context
@@ -977,7 +976,6 @@ mentoring.conversations.feedback.AuthorRemovals -> mentoring.together.CommentRem
 mentoring.conversations.feedback.AuthorRemovals -> mentoring.together.EntryKey | Mentoring
 mentoring.conversations.feedback.AuthorRemovals -> mentoring.together.Intent | Mentoring
 mentoring.conversations.feedback.AuthorRemovals -> mentoring.together.ItemPlans | Mentoring
-mentoring.conversations.feedback.AuthorRemovals -> mentoring.together.ItemSends | Mentoring
 mentoring.conversations.feedback.CheckFeedbackQuery -> mentoring.together.ItemPlans | Mentoring
 mentoring.conversations.feedback.CommentRemoval -> mentoring.spi.FeedbackStopReason | Mentoring
 mentoring.conversations.feedback.CommentRequests -> mentoring.together.ItemPlans | Mentoring
@@ -1076,7 +1074,6 @@ mentoring.conversations.feedback.WorkDoor -> mentoring.together.Place | Mentorin
 mentoring.conversations.feedback.WorkDoor -> mentoring.together.PlaceNews | Mentoring
 mentoring.conversations.feedback.WorkDoor -> mentoring.together.RefusedRequests | Mentoring
 mentoring.conversations.feedback.WorkDoor -> mentoring.together.Sessions | Mentoring
-mentoring.conversations.feedback.WorkDoor -> mentoring.together.Touch | Mentoring
 mentoring.conversations.feedback.adapter.FeedbackFiguresAdapter -> mentoring.contract.FeedbackFigures | Mentoring
 mentoring.conversations.feedback.adapter.RetiredFeedbackErasure -> mentoring.together.ErasedPlanWords | Mentoring
 mentoring.conversations.feedback.adapter.UnsettledSends -> mentoring.together.ItemSends | Mentoring
@@ -1141,12 +1138,6 @@ mentoring.integrations.slack.webhook.SlackConversationDmMessageHandler -> mentor
 mentoring.integrations.slack.webhook.SlackEventHandler -> mentoring.handler.events.MentoringEventHandling | Mentoring
 mentoring.integrations.slack.webhook.SlackMemberJoinedChannelEventHandler -> mentoring.handler.events.MentoringEventHandling | Mentoring
 mentoring.integrations.slack.webhook.SlackMessageEvents -> context.integrations.slack.connections.SlackRequests | Mentoring
-mentoring.mcp.FeedbackSettingsProjection -> mentoring.settings.FeedbackSettingsDTO | Mentoring
-mentoring.mcp.GetFeedbackSettingsTool -> mentoring.settings.FeedbackSettingsController | Mentoring
-mentoring.mcp.GetFeedbackSettingsTool -> mentoring.settings.FeedbackSettingsService | Mentoring
-mentoring.mcp.SetFeedbackDeliveryTool -> mentoring.settings.FeedbackSettingsController | Mentoring
-mentoring.mcp.SetFeedbackDeliveryTool -> mentoring.settings.FeedbackSettingsService | Mentoring
-mentoring.mcp.SetFeedbackDeliveryTool -> mentoring.settings.UpdateFeedbackSettingsRequestDTO | Mentoring
 mentoring.review.DeliveredWorkFeedbackController -> mentoring.conversations.feedback.dto.DeliveredWorkFeedbackDTO | Mentoring
 mentoring.review.DeliveredWorkFeedbackService -> mentoring.conversations.feedback.DeliveredFeedback | Mentoring
 mentoring.review.DeliveredWorkFeedbackService -> mentoring.conversations.feedback.dto.DeliveredFeedbackPracticeDTO | Mentoring
@@ -1866,7 +1857,6 @@ reviews.review.ReviewFreshnessService -> reviews.spi.ReviewFreshness | Reviews
 reviews.review.ReviewGate -> reviews.spi.ReviewOrigin | Reviews
 reviews.review.ReviewHealthService -> reviews.runs.RunStatistics | Reviews
 reviews.review.ReviewHealthService -> reviews.spi.FeedbackSending | Reviews
-reviews.review.ReviewHealthService -> reviews.spi.PracticeDeliveryStatus | Reviews
 reviews.review.ReviewHealthService -> reviews.spi.ReviewQueueSnapshot | Reviews
 reviews.review.ReviewItemCoverage -> reviews.spi.ReviewModelBindings | Reviews
 reviews.review.ReviewItemRepository -> reviews.spi.CandidateRefusal | Reviews
@@ -2075,7 +2065,6 @@ reviews.review.dto.ReviewDetailDTO -> reviews.spi.ReviewOrigin | Reviews
 reviews.review.dto.ReviewDetailDTO -> reviews.spi.ReviewStatus | Reviews
 reviews.review.dto.ReviewDetailDTO -> reviews.spi.ReviewStopReason | Reviews
 reviews.review.dto.ReviewDetailDTO -> reviews.spi.ReviewVersionKind | Reviews
-reviews.review.dto.ReviewHealthDTO -> reviews.spi.PracticeDeliveryStatus | Reviews
 reviews.review.dto.ReviewLiveDTO -> reviews.spi.ReviewStatus | Reviews
 reviews.review.dto.ReviewLiveDTO -> reviews.spi.ReviewStopReason | Reviews
 reviews.review.dto.ReviewOverviewDTO -> reviews.spi.TimeBucketSize | Reviews
