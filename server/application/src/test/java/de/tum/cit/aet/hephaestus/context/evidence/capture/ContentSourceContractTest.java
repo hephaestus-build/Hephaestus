@@ -74,7 +74,7 @@ class ContentSourceContractTest extends BaseUnitTest {
 
     private static List<Path> scmProviderSources() throws IOException {
         List<Path> sources = providerSources().stream()
-                .filter(p -> p.startsWith(SOURCES.resolve(Path.of("work", "scm"))))
+                .filter(p -> p.startsWith(SOURCES.resolve(Path.of("context", "entities", "items", "scm"))))
                 .toList();
         assertThat(sources).as("provider sources should be found").isNotEmpty();
         return sources;

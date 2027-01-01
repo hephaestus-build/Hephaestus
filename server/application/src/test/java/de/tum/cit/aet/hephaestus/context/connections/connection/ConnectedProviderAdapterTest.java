@@ -28,6 +28,7 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ConnectedProvider.
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestSystemSecrets;
+import java.net.URI;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -192,7 +193,12 @@ class ConnectedProviderAdapterTest extends BaseUnitTest {
                                 List.of(new ConnectedProvider.TeamSource(
                                         11L, IntegrationKind.SLACK, "https://slack.com", "T1", "Team"))),
                         2L,
-                        new Listing(Set.of(), Set.of(), List.of(), List.of(), List.of())));
+                        new Listing(
+                                Set.of(URI.create(TestTool.SERVER).getHost()),
+                                Set.of(),
+                                List.of(),
+                                List.of(),
+                                List.of())));
         verify(connections, times(1)).findActiveWorkspaceConfigs(any(), any());
     }
 
