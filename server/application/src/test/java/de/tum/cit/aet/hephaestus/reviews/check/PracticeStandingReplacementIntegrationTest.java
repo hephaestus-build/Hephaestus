@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.review.AbstractCheckAdmissionIntegrationTest;
 import de.tum.cit.aet.hephaestus.reviews.review.MonitoredPullRequestData;
@@ -15,6 +16,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.NoLongerHolds;
 import de.tum.cit.aet.hephaestus.reviews.spi.PracticeStanding;
 import de.tum.cit.aet.hephaestus.reviews.spi.StandingBasis;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
+import de.tum.cit.aet.hephaestus.testconfig.ServiceWorkspace;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issuecomment.IssueComment;
@@ -35,7 +37,8 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /** The migration fixture is controlled; subsequent replacement and standing reads use their real owners. */
-class PracticeStandingReplacementIntegrationTest extends AbstractCheckAdmissionIntegrationTest {
+class PracticeStandingReplacementIntegrationTest extends AbstractCheckAdmissionIntegrationTest
+        implements ServiceWorkspace {
     @Autowired
     ReviewIntegrationData data;
 
@@ -80,17 +83,21 @@ class PracticeStandingReplacementIntegrationTest extends AbstractCheckAdmissionI
 
     String itemVersion;
 
+    @Override
+    public long serviceWorkspaceId() {
+        return scenario.workspace().getId();
+    }
+
     @BeforeEach
     void setUp() {
         databaseTestUtils.cleanDatabase();
         scenario = monitoredPullRequests.of(data.scenario());
-        itemVersion = productItems
-                .pin(
-                        productItems.require(
-                                scenario.workspace().getId(), scenario.item().getId()),
-                        null)
-                .version()
-                .value();
+        long workspace = serviceWorkspaceId();
+        itemVersion = OrganizationJobs.workspace(workspace)
+                .call(() -> productItems
+                        .pin(productItems.require(workspace, scenario.item().getId()), null)
+                        .version()
+                        .value());
     }
 
     @Test

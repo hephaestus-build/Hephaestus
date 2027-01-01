@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMessag
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMonitoredChannel;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackThreadRepository;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.work.chat.item.ThreadEvents;
 import de.tum.cit.aet.hephaestus.work.conformance.ToolWorkContract;
@@ -122,8 +123,10 @@ class SlackWorkApiIntegrationTest extends ToolWorkContract {
                 .thenReturn(new SlackMessageService.MemberPage(List.of("U1"), null));
 
         String root = Instant.now().minusSeconds(86_400).getEpochSecond() + ".000001";
-        messages.insertIfAbsent(ws, TEAM, CHANNEL, root, null, "U1", reader, "Can we retry a failed export?");
-        threads.upsertOnMessage(ws, TEAM, CHANNEL, root, root, reader);
+        OrganizationJobs.workspace(ws).run(() -> {
+            messages.insertIfAbsent(ws, TEAM, CHANNEL, root, null, "U1", reader, "Can we retry a failed export?");
+            threads.upsertOnMessage(ws, TEAM, CHANNEL, root, root, reader);
+        });
         var thread = threads.findByWorkspaceIdAndSlackTeamIdAndSlackChannelIdAndSlackThreadTs(ws, TEAM, CHANNEL, root)
                 .orElseThrow();
         var item = new ItemRef(ws, thread.getItemId(), ThreadEvents.THREAD, source);
