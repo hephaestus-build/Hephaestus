@@ -39,15 +39,15 @@ export function FileSelection({ check, onCheck, onChange, onInclude }: Props) {
 	const [audience, setAudience] = useState<"workspace" | "members">("workspace");
 	const scope = selectionScope(value);
 	const [submitted, setSubmitted] = useState(false);
-	const invalid = submitted && !scope;
+	const invalid = submitted && scope === undefined;
 	const result = check.status === "checked" && check.scope === scope ? check : undefined;
-	const pending = check.status === "checking" || result?.saving;
+	const pending = check.status === "checking" || result?.saving === true;
 	return (
 		<form
 			onSubmit={(event) => {
 				event.preventDefault();
 				setSubmitted(true);
-				if (scope && !pending) {
+				if (scope !== undefined && !pending) {
 					onCheck(scope);
 				}
 			}}
@@ -128,7 +128,7 @@ export function FileSelection({ check, onCheck, onChange, onInclude }: Props) {
 										</FieldDescription>
 									</RadioGroup>
 								</FieldSet>
-								{result.error && <FieldError match>{result.error}</FieldError>}
+								{result.error !== undefined && <FieldError match>{result.error}</FieldError>}
 								<Button
 									type="button"
 									className="self-start"

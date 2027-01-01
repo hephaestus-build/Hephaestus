@@ -41,7 +41,11 @@ const RenderTextContext = createContext(plainText);
  * code, so the reader sees where it points but cannot follow it by a click (OWASP LLM05).
  * A link opens in a new tab, so it carries the outbound icon and says so to a screen reader.
  */
-function SafeAnchor({ href, children, className }: AnchorHTMLAttributes<HTMLAnchorElement>) {
+function SafeAnchor({
+	href,
+	children,
+	className,
+}: AnchorHTMLAttributes<HTMLAnchorElement>): ReactNode {
 	const hosts = useContext(LinkRuleContext);
 	const workLink = useContext(MarkdownWorkLink);
 	if (typeof href !== "string" || !HTTP_URL.test(href)) {

@@ -12,12 +12,12 @@ export const Route = createFileRoute("/_authenticated/figma/access")({
 		const state = params.get("state");
 		const code = params.get("code");
 		const path = takeDestination(state);
-		if (!path || !state) {
+		if (!path || state === null) {
 			toast.error("Start the Figma access check again from Work.");
 			throw redirect({ to: "/", replace: true });
 		}
 		try {
-			if (!code || code.length > 4096) {
+			if (code === null || code.length === 0 || code.length > 4096) {
 				throw new Error("Missing Figma authorization.");
 			}
 			await finishFigmaAccess({ path, body: { state, code }, throwOnError: true });

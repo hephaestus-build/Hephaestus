@@ -22,14 +22,19 @@ export function authorizeAccess(url: string, path: z.infer<typeof destination>) 
 }
 
 export function takeDestination(state: string | null) {
-	if (!state || !z.uuid().safeParse(state).success) {
+	if (state === null || !z.uuid().safeParse(state).success) {
 		return;
 	}
+	let value: unknown;
 	try {
 		const saved = sessionStorage.getItem(key(state));
 		sessionStorage.removeItem(key(state));
-		return saved ? destination.parse(JSON.parse(saved)) : undefined;
+		if (saved === null) {
+			return;
+		}
+		value = JSON.parse(saved);
 	} catch {
 		return;
 	}
+	return destination.safeParse(value).data;
 }

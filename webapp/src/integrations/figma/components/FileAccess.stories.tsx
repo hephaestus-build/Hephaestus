@@ -31,7 +31,7 @@ export const Invalid = meta.story({
 	play: async ({ canvas, userEvent, args }) => {
 		await userEvent.click(canvas.getByText("Open a restricted Figma file"));
 		await userEvent.click(canvas.getByRole("button", { name: "Confirm file access" }));
-		await expect(canvas.getByText(/Paste a Figma/)).toBeVisible();
+		await expect(canvas.getByText(/Paste a Figma/u)).toBeVisible();
 		await expect(args.onConfirm).not.toHaveBeenCalled();
 	},
 });

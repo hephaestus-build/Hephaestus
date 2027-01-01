@@ -44,11 +44,7 @@ export function FigmaAccess({
 	return (
 		<FileAccess
 			pending={request.isPending ? request.variables.kind : undefined}
-			error={
-				request.isError
-					? (problemDetailOf(request.error) ?? "Couldn’t check your Figma access. Try again.")
-					: undefined
-			}
+			error={request.isError ? problemDetailOf(request.error) : undefined}
 			onStart={() => request.mutate({ kind: "authorize" })}
 			onConfirm={(fileKey) => request.mutate({ kind: "confirm", fileKey })}
 			onRevoke={() => request.mutate({ kind: "revoke" })}

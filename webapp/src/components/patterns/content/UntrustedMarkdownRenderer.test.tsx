@@ -43,7 +43,9 @@ describe("UntrustedMarkdownRenderer", () => {
 		);
 		expect(screen.getByRole("link", { name: "the frame" }).getAttribute("href")).toBe("#frame:6:7");
 		expect(screen.queryByRole("link", { name: "the copy" })).toBeNull();
-		expect(new Set(links)).toEqual(new Set(["https://www.figma.com/design/abc123?node-id=6-7"]));
+		expect(new Set(links)).toStrictEqual(
+			new Set(["https://www.figma.com/design/abc123?node-id=6-7"]),
+		);
 	});
 
 	it("leaves the words of a link the model wrote alone, so no link lands inside another", () => {

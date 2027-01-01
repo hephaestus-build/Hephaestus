@@ -38,16 +38,17 @@ export default function BoardsWork({ workspaceSlug, search, frame }: ToolWorkPro
 	const enabled = search.view === "yours" || search.person === undefined;
 
 	const connections = useWorkConnections(workspaceSlug)?.filter(
-		(origin) => origin.provider === "FIGMA" && /^[1-9]\d*$/.test(origin.sourceKey),
+		(origin) => origin.provider === "FIGMA" && /^[1-9]\d*$/u.test(origin.sourceKey),
 	);
 	const [name, setName] = useState("");
 	const [offset, setOffset] = useState(0);
-	const filter = { name: project ? `folder:${project}` : name, offset };
-	const includeFiles = enabled && (!search.type?.length || search.type.includes("figma.file"));
+	const filter = { name: project === undefined ? name : `folder:${project}`, offset };
+	const includeFiles =
+		enabled && (!search.type || search.type.length === 0 || search.type.includes("figma.file"));
 	const includeBoards =
 		enabled &&
 		(!includeFiles || !filter.name) &&
-		(!search.type?.length || search.type.includes("figma.board"));
+		(!search.type || search.type.length === 0 || search.type.includes("figma.board"));
 	const options = listFigmaFilesOptions({ path, query: filter });
 	const files = useQuery({ ...options, enabled: includeFiles, gcTime: 0, staleTime: 0 });
 	useQueryReadRefusal(options.queryKey, files.isError, files.error);
@@ -81,12 +82,16 @@ export default function BoardsWork({ workspaceSlug, search, frame }: ToolWorkPro
 				className="flex items-center gap-2"
 				onSubmit={(event) => {
 					event.preventDefault();
-					const value = String(new FormData(event.currentTarget).get("design") ?? "").trim();
-					const id = /^\d{1,30}$/.test(value) ? value : undefined;
-					setName(id ? "" : value);
+					const value = new FormData(event.currentTarget).get("design");
+					if (typeof value !== "string") {
+						return;
+					}
+					const typed = value.trim();
+					const id = /^\d{1,30}$/u.test(typed) ? typed : undefined;
+					setName(id === undefined ? typed : "");
 					setOffset(0);
 					if (id !== project) {
-						setSearch({ project: id ? [id] : undefined });
+						setSearch({ project: id === undefined ? undefined : [id] });
 					}
 				}}
 			>
@@ -109,7 +114,7 @@ export default function BoardsWork({ workspaceSlug, search, frame }: ToolWorkPro
 						onClick={() => {
 							setName("");
 							setOffset(0);
-							if (project) {
+							if (project !== undefined) {
 								setSearch({ project: undefined });
 							}
 						}}
@@ -142,7 +147,7 @@ export default function BoardsWork({ workspaceSlug, search, frame }: ToolWorkPro
 							? panelState(files, ({ files: items, incomplete, nextOffset }) => ({
 									status: "ready" as const,
 									items,
-									incomplete,
+									incomplete: incomplete === true,
 									previous:
 										filter.offset > 0 ? () => setOffset(Math.max(0, offset - SIZE)) : undefined,
 									next: nextOffset === undefined ? undefined : () => setOffset(nextOffset),

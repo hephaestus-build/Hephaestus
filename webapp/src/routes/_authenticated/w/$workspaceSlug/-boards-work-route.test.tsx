@@ -195,10 +195,10 @@ const design = {
 
 it("filters connected designs by project without showing a personal submission as a project file", async () => {
 	const lists = serveBoards();
-	const names: string[] = [];
+	const names: (string | null)[] = [];
 	server.use(
 		http.get("*/workspaces/acme/work/figma/files", ({ request }) => {
-			names.push(new URL(request.url).searchParams.get("name") ?? "");
+			names.push(new URL(request.url).searchParams.get("name"));
 			return HttpResponse.json({ files: [design], incomplete: false });
 		}),
 	);
@@ -213,15 +213,11 @@ it("filters connected designs by project without showing a personal submission a
 	await waitFor(() => expect(lists).toHaveLength(1));
 	expect(router.state.location.search.project).toBeUndefined();
 	expect(names.at(-1)).toBe("");
-	expect(
-		(await screen.findAllByText(/Sent by you/u, {}, ROUTE_RENDER_WAIT)).length,
-	).toBeGreaterThan(0);
+	const sent = await screen.findAllByText(/Sent by you/u, {}, ROUTE_RENDER_WAIT);
+	expect(sent.length).toBeGreaterThan(0);
 });
 
-it.each([
-	["frame:6:7", "41"],
-	["a link in a pull request", "39"],
-])("opens %s with its picture at version %s", async (anchor, revision) => {
+function serveFrame(revision: string) {
 	serveBoards();
 	const opens: URLSearchParams[] = [];
 	const png =
@@ -242,49 +238,62 @@ it.each([
 			return HttpResponse.json({ work, parts: [frame] });
 		}),
 	);
-	if (anchor.startsWith("frame:")) {
-		renderRouteAtWithRouter(`/w/acme/work/items/93?type=figma.file#${anchor}`);
-	} else {
-		const links: (string | null)[] = [];
-		const { reference } = pullRequestDetail.work;
-		server.use(
-			http.get("*/workspaces", () =>
-				HttpResponse.json([workspaceListItem("acme", { linkHosts: ["www.figma.com"] })]),
-			),
-			http.get("*/workspaces/acme/work/items/18", () =>
-				HttpResponse.json({
-					item: { id: "18", kind: reference.kind, reference },
-					history: [],
-					relations: [],
-					asOf: work.asOf,
-					github: {
-						...pullRequestDetail,
-						body: "See [the checkout frame](https://www.figma.com/design/abc123/Payment?node-id=6-7&version-id=39&t=ignore).",
-					},
-				}),
-			),
-			http.get("*/workspaces/acme/work/links/resolve", ({ request }) => {
-				links.push(new URL(request.url).searchParams.get("url"));
-				return HttpResponse.json({
-					itemId: "93",
-					kind: "figma.file",
-					part: "frame",
-					place: "6:7",
-					version: revision,
-				});
-			}),
-		);
-		renderRouteAtWithRouter("/w/acme/work/items/18?type=github.pull_request");
-		const link = await screen.findByRole("link", { name: "the checkout frame" }, ROUTE_RENDER_WAIT);
-		expect(links).toHaveLength(0);
-		await userEvent.setup().click(link);
-		await waitFor(() =>
-			expect(links).toEqual(["https://www.figma.com/design/abc123?node-id=6-7&version-id=39"]),
-		);
-	}
+	return { opens, png, work };
+}
+
+async function expectFrame({ opens, png }: ReturnType<typeof serveFrame>) {
 	const picture = await screen.findByRole("img", { name: "FRAME Pay" }, ROUTE_RENDER_WAIT);
 	expect(picture.getAttribute("src")).toBe(`data:image/png;base64,${png}`);
 	expect(opens.at(-1)?.get("member")).toBe("6:7");
-	expect(opens.at(-1)?.get("version")).toBe(revision);
 	screen.getByText("TEXT Save card");
+}
+it("opens a frame with its picture at the current revision", async () => {
+	const frame = serveFrame("41");
+	renderRouteAtWithRouter("/w/acme/work/items/93?type=figma.file#frame:6:7");
+	await expectFrame(frame);
+	expect(frame.opens.at(-1)?.get("version")).toBe("41");
+});
+
+it("opens the frame linked in a pull request at its linked revision", async () => {
+	const revision = "39";
+	const frame = serveFrame(revision);
+	const { work } = frame;
+	const links: (string | null)[] = [];
+	const { reference } = pullRequestDetail.work;
+	server.use(
+		http.get("*/workspaces", () =>
+			HttpResponse.json([workspaceListItem("acme", { linkHosts: ["www.figma.com"] })]),
+		),
+		http.get("*/workspaces/acme/work/items/18", () =>
+			HttpResponse.json({
+				item: { id: "18", kind: reference.kind, reference },
+				history: [],
+				relations: [],
+				asOf: work.asOf,
+				github: {
+					...pullRequestDetail,
+					body: "See [the checkout frame](https://www.figma.com/design/abc123/Payment?node-id=6-7&version-id=39&t=ignore).",
+				},
+			}),
+		),
+		http.get("*/workspaces/acme/work/links/resolve", ({ request }) => {
+			links.push(new URL(request.url).searchParams.get("url"));
+			return HttpResponse.json({
+				itemId: "93",
+				kind: "figma.file",
+				part: "frame",
+				place: "6:7",
+				version: revision,
+			});
+		}),
+	);
+	renderRouteAtWithRouter("/w/acme/work/items/18?type=github.pull_request");
+	const link = await screen.findByRole("link", { name: "the checkout frame" }, ROUTE_RENDER_WAIT);
+	expect(links).toHaveLength(0);
+	await userEvent.setup().click(link);
+	await waitFor(() =>
+		expect(links).toStrictEqual(["https://www.figma.com/design/abc123?node-id=6-7&version-id=39"]),
+	);
+	await expectFrame(frame);
+	expect(frame.opens.at(-1)?.get("version")).toBe(revision);
 });

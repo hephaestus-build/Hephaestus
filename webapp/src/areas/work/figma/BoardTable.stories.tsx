@@ -104,11 +104,11 @@ export const ConnectedAndSent = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(await canvas.findByRole("link", { name: /Payment/ })).toHaveAttribute(
+		await expect(await canvas.findByRole("link", { name: /Payment/u })).toHaveAttribute(
 			"href",
 			"#item-99",
 		);
-		await expect(canvas.getAllByText(/Sent by you/).length).toBeGreaterThan(0);
+		await expect(canvas.getAllByText(/Sent by you/u).length).toBeGreaterThan(0);
 	},
 });
 export const LoadingFiles = meta.story({ args: { files: { status: "loading" } } });
@@ -132,7 +132,7 @@ export const SubmissionsUnavailable = ConnectedAndSent.extend({
 		state: { status: "error", error: new Error("Unavailable"), onRetry: fn(), pending: false },
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("link", { name: /Payment/ })).toBeVisible();
+		await expect(canvas.getByRole("link", { name: /Payment/u })).toBeVisible();
 		await expect(canvas.getByText("We could not load the boards")).toBeVisible();
 	},
 });

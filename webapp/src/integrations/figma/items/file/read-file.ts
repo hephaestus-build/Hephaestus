@@ -3,7 +3,10 @@ import { getFigmaFile } from "@/api/sdk.gen";
 import type { OwnItemRead } from "@/integrations/define-integration";
 import { linkedFrame } from "@/integrations/figma/selection";
 
-const FilePage = lazy(async () => ({ default: (await import("./FilePage")).FilePage }));
+const FilePage = lazy(async () => {
+	const module = await import("./FilePage");
+	return { default: module.FilePage };
+});
 export const readFile: OwnItemRead = async (path, signal) => {
 	const { data } = await getFigmaFile({ path, signal, throwOnError: true });
 	return {

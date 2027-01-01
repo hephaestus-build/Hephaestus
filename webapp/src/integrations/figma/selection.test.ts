@@ -35,7 +35,7 @@ it("consumes only the member's original workspace and connection once", () => {
 	sessionStorage.setItem(`figma-access:${state}`, JSON.stringify(path));
 	expect(takeDestination(null)).toBeUndefined();
 	expect(takeDestination("invalid")).toBeUndefined();
-	expect(takeDestination(state)).toEqual(path);
+	expect(takeDestination(state)).toStrictEqual(path);
 	expect(takeDestination(state)).toBeUndefined();
 });
 it("refuses a corrupted return path and a foreign sign-in page", () => {
@@ -44,9 +44,9 @@ it("refuses a corrupted return path and a foreign sign-in page", () => {
 		JSON.stringify({ ...path, workspaceSlug: "/unsafe" }),
 	);
 	expect(takeDestination(state)).toBeUndefined();
-	expect(() =>
-		authorizeAccess(`https://www.figma.com.example/oauth?state=${state}`, path),
-	).toThrow();
+	expect(() => authorizeAccess(`https://www.figma.com.example/oauth?state=${state}`, path)).toThrow(
+		"Invalid Figma authorization address.",
+	);
 	expect(takeDestination(state)).toBeUndefined();
 });
 
@@ -58,7 +58,7 @@ it("resolves only the intended frame without sending the share token or the file
 	expect(designAddress(`${url}&node-id=1-2`)).toBeUndefined();
 	expect(designAddress(`${url}&version-id=42`)).toBeUndefined();
 	expect(designAddress(url.replace("www.figma.com", "www.figma.com.example"))).toBeUndefined();
-	expect(linkedFrame("frame:6:7@41")).toEqual({ node: "6:7", version: "41" });
-	expect(linkedFrame("frame:6:7")).toEqual({ node: "6:7", version: undefined });
+	expect(linkedFrame("frame:6:7@41")).toStrictEqual({ node: "6:7", version: "41" });
+	expect(linkedFrame("frame:6:7")).toStrictEqual({ node: "6:7", version: undefined });
 	expect(linkedFrame("frame:6:7@41/42")).toBeUndefined();
 });

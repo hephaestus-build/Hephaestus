@@ -14,7 +14,7 @@ const meta = preview.meta({
 });
 export const Pages = meta.story({
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("link", { name: /Checkout/ })).toHaveAttribute("href", "#6:7");
+		await expect(canvas.getByRole("link", { name: /Checkout/u })).toHaveAttribute("href", "#6:7");
 	},
 });
 export const RenderedFrame = meta.story({

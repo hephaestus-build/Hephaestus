@@ -36,17 +36,19 @@ export interface BoardTableProps {
 
 /** Connected designs and the reader’s own submissions stay separate even when their names match. */
 export function BoardTable({ state, itemLink, files }: BoardTableProps) {
-	const pending =
-		state.status === "loading" ? (
+	let pending = null;
+	if (state.status === "loading") {
+		pending = (
 			<LoadingRegion label="Loading boards…">
 				<div className="space-y-2">
 					<Skeleton className="h-12 w-full" />
 					<Skeleton className="h-12 w-full" />
 				</div>
 			</LoadingRegion>
-		) : state.status === "error" ? (
-			<QueryErrorAlert title="We could not load the boards" {...state} />
-		) : null;
+		);
+	} else if (state.status === "error") {
+		pending = <QueryErrorAlert title="We could not load the boards" {...state} />;
+	}
 	if (pending && !files) {
 		return pending;
 	}
@@ -162,7 +164,7 @@ export function BoardTable({ state, itemLink, files }: BoardTableProps) {
 					</>
 				)
 			)}
-			{files?.status === "ready" && (files.previous || files.next) && (
+			{files?.status === "ready" && (files.previous ?? files.next) && (
 				<div className="flex flex-wrap gap-2">
 					<Button size="sm" variant="outline" disabled={!files.previous} onClick={files.previous}>
 						Previous files

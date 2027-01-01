@@ -2,7 +2,7 @@ import { useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { fileKey } from "../selection";
+import { fileKey } from "@/integrations/figma/selection";
 
 interface Props {
 	pending?: "authorize" | "confirm" | "revoke";
@@ -17,7 +17,7 @@ export function FileAccess({ pending, error, onStart, onConfirm, onRevoke }: Pro
 	const [link, setLink] = useState("");
 	const [submitted, setSubmitted] = useState(false);
 	const key = fileKey(link);
-	const invalid = submitted && !key;
+	const invalid = submitted && key === undefined;
 	return (
 		<details className="space-y-3">
 			<summary className="cursor-pointer text-sm font-medium">Open a restricted Figma file</summary>
@@ -50,7 +50,7 @@ export function FileAccess({ pending, error, onStart, onConfirm, onRevoke }: Pro
 				onSubmit={(event) => {
 					event.preventDefault();
 					setSubmitted(true);
-					if (key) {
+					if (key !== undefined) {
 						onConfirm(key);
 					}
 				}}
@@ -77,7 +77,7 @@ export function FileAccess({ pending, error, onStart, onConfirm, onRevoke }: Pro
 					Confirm file access
 				</Button>
 			</form>
-			{error && (
+			{error !== undefined && (
 				<p role="alert" className="text-sm text-destructive">
 					{error}
 				</p>

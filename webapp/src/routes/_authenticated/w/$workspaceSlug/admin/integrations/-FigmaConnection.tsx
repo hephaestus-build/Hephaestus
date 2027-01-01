@@ -162,8 +162,7 @@ function Selections({
 		if (check.isError) {
 			return {
 				status: "error",
-				message:
-					problemDetailOf(check.error) ?? "Check the link and the account that connected Figma.",
+				message: problemDetailOf(check.error),
 			};
 		}
 		if (!check.data) {
@@ -172,10 +171,9 @@ function Selections({
 		return {
 			status: "checked",
 			...check.data,
+			files: check.data.files ?? 0,
 			saving: include.isPending,
-			error: include.isError
-				? (problemDetailOf(include.error) ?? "Couldn’t include these files.")
-				: undefined,
+			error: include.isError ? problemDetailOf(include.error) : undefined,
 		};
 	}
 	function reset() {
@@ -193,9 +191,10 @@ function Selections({
 					nativeId: selection.id,
 					name: selection.scope.replace("file:", "File ").replace("folder:", "Folder "),
 					note: {
-						text: selection.workspaceVisible
-							? "Everyone in this workspace"
-							: "Only members with confirmed Figma access",
+						text:
+							selection.workspaceVisible === true
+								? "Everyone in this workspace"
+								: "Only members with confirmed Figma access",
 					},
 					can: ["end"],
 				}))}
