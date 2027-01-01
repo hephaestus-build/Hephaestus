@@ -46,6 +46,8 @@ public interface OnWork {
     /** An earlier text of Hephaestus that the action can change. */
     record Own(String key, String name, Instant at, Optional<String> thread, Optional<String> text) {}
 
+    Optional<ScopedValue.Carrier> prepare(long workspaceId, long itemId);
+
     Optional<Current> current(long workspaceId, long itemId, Optional<String> thread);
 
     /** Bound only while the data read outside the transaction is admitted by the plan. */
