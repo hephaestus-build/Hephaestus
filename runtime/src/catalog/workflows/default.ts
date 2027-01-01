@@ -33,21 +33,9 @@ export default (async (kit) =>
 		if (overview) {
 			scopes.add("record");
 		}
-		for (const scope of scopes) {
-			let cursor: string | undefined;
-			const seen = new Set<string>();
-			for (;;) {
-				const part = await kit.open({ item: kit.pin.work, part: scope, ...at(cursor) });
-				evidence.push(part);
-				if (part.receipt.status === "complete") {
-					break;
-				}
-				cursor = part.receipt.cursor;
-				// An oversized match can be omitted even when a later page is available.
-				if (lost(part) || ended(cursor, seen)) {
-					return { kind: "partial", missing: part.receipt.omitted };
-				}
-			}
+		const missing = await openParts(kit, scopes, evidence);
+		if (missing) {
+			return { kind: "partial", missing };
 		}
 		const commits = withdrawLongCommits(evidence);
 		if (key === "ready-and-traceable-handoff") {
@@ -138,8 +126,31 @@ function fits(evidence: Read[], apart: boolean) {
 		)
 	);
 }
-function lost(part: Read) {
-	return part.receipt.matches > part.pages.length;
+
+async function openParts(kit: Kit, scopes: ReadonlySet<string>, evidence: Read[]) {
+	for (const scope of scopes) {
+		let cursor: string | undefined;
+		const seen = new Set<string>();
+		for (;;) {
+			const part = await kit.open({ item: kit.pin.work, part: scope, ...at(cursor) });
+			evidence.push(part);
+			if (
+				part.result.state === "opened" &&
+				part.result.cursor === undefined &&
+				part.result.gap === undefined &&
+				part.receipt.matches === part.pages.length
+			) {
+				break;
+			}
+			cursor = part.receipt.cursor;
+			// An oversized match can be omitted even when a later page is available.
+			if (part.receipt.matches > part.pages.length || ended(cursor, seen)) {
+				return part.receipt.status === "complete"
+					? ([{ reason: "INCOMPLETE" }] as const)
+					: part.receipt.omitted;
+			}
+		}
+	}
 }
 // A cursor that returns shows a reader that makes no progress.
 function ended(cursor: string | undefined, seen: Set<string>) {

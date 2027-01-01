@@ -19,7 +19,12 @@ export default (async (kit) => {
 				...(cursor === undefined ? {} : { cursor }),
 			});
 			evidence.push(part);
-			if (part.receipt.status === "complete") {
+			if (
+				part.result.state === "opened" &&
+				part.result.cursor === undefined &&
+				part.result.gap === undefined &&
+				part.receipt.matches === part.pages.length
+			) {
 				break;
 			}
 			cursor = part.receipt.cursor;

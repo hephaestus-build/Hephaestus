@@ -31,6 +31,14 @@ export default (async (kit) => {
 				...(cursor === undefined ? {} : { cursor }),
 			});
 			evidence.push(part);
+			if (
+				part.result.state === "opened" &&
+				part.result.cursor === undefined &&
+				part.result.gap === undefined &&
+				part.receipt.matches === part.pages.length
+			) {
+				break;
+			}
 			cursor = part.receipt.cursor;
 			// An oversized match can be omitted even when a later page is available.
 			if (
