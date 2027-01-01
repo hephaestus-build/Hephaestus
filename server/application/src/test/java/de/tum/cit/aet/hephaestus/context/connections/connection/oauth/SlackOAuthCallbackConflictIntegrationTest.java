@@ -42,6 +42,7 @@ import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import java.net.URI;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
+import java.sql.SQLException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.HashMap;
@@ -631,7 +632,7 @@ class SlackOAuthCallbackConflictIntegrationTest extends AbstractWorkspaceIntegra
     }
 
     /** These raw connections hold a lock across the callback, outside Spring's transaction manager. */
-    private static void beginFixtureTransaction(java.sql.Connection connection) throws java.sql.SQLException {
+    private static void beginFixtureTransaction(java.sql.Connection connection) throws SQLException {
         connection.setAutoCommit(false);
         try (var select = connection.prepareStatement(
                 "SELECT set_config('row_security', 'on', true), set_config('hephaestus.organization_id', ?, true)")) {
