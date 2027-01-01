@@ -26,6 +26,7 @@ import de.tum.cit.aet.hephaestus.platform.persistence.TransactionCallbacks;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -118,6 +119,7 @@ class PrivacyJournalOutageIntegrationTest extends AbstractWorkspaceIntegrationTe
                     .isEqualTo(OrganizationJobs.requireCurrent().id());
             return organizationId == second;
         });
+        ScheduledLocks.free(applicationJdbc, PrivacyJournalMaintenance.class, "retryShipping");
         maintenance.retryShipping();
 
         assertThat(owner.queryForList("""

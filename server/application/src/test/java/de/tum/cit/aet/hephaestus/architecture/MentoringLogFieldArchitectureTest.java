@@ -130,6 +130,9 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
             "org.springframework.http.HttpStatus",
             "org.springframework.http.ProblemDetail",
             "org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate",
+            "org.springframework.jdbc.core.simple.JdbcClient",
+            "org.springframework.jdbc.core.simple.JdbcClient$MappedQuerySpec",
+            "org.springframework.jdbc.core.simple.JdbcClient$StatementSpec",
             "org.springframework.transaction.PlatformTransactionManager",
             "org.springframework.web.ErrorResponseException",
             "org.springframework.web.server.ResponseStatusException",
@@ -190,6 +193,14 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
             "de.tum.cit.aet.hephaestus.reviews.contract.ReadableWork",
             "de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice",
             "de.tum.cit.aet.hephaestus.platform.errors.MentoringProblems",
+            // A personal reply goes out through the connection of the tool. None of these logs or counts.
+            "de.tum.cit.aet.hephaestus.actions.egress.OutboundEgressGuard",
+            "de.tum.cit.aet.hephaestus.ai.runtime.SessionWaits$Changed",
+            "de.tum.cit.aet.hephaestus.connections.connection.ConnectionClients",
+            "de.tum.cit.aet.hephaestus.connections.integrations.DirectReplies",
+            "de.tum.cit.aet.hephaestus.connections.integrations.DirectReplies$Delivery",
+            "de.tum.cit.aet.hephaestus.connections.integrations.DirectReplies$Place",
+            "de.tum.cit.aet.hephaestus.connections.integrations.Integration",
             "de.tum.cit.aet.hephaestus.platform.errors.ProblemType",
             // A route of a workspace declares its scope, its role and its audit row. An entry of the settings audit is
             // a

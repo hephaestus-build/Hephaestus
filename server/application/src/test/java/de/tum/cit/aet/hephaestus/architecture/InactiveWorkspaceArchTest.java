@@ -36,7 +36,6 @@ class InactiveWorkspaceArchTest extends HephaestusArchitectureTest {
                         "RESTORE_READBACK: GitLabClient.afterRestore",
                         "PERSON_ERASURE: SlackReplyDeletionAdapter.delete",
                         "CONSENT_WITHDRAWAL: SlackInteractivityHandler.confirmSlackOptOut",
-                        "PERSON_ERASURE: SlackReplyRemoval.findAndDelete",
                         "RESTORE_READBACK: SlackMessageContent.checkHistory",
                         "RESTORE_READBACK: SlackDeliveryMarkers.scan",
                         "RESTORE_READBACK: SlackJoinAdapter.check");

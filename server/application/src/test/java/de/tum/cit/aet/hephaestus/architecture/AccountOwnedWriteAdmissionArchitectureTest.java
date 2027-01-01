@@ -97,6 +97,10 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
         assertThat(hold.getMethodCallsFromSelf())
                 .extracting(call -> call.getName())
                 .contains("fromPrincipal", "holdForCapture", "holdWorkspace");
+        // The caller takes the account from the act. This hold then binds the workspace.
+        assertThat(holds.getMethod("trial", long.class, long.class).getMethodCallsFromSelf())
+                .extracting(call -> call.getName())
+                .contains("holdForCapture", "ofWorkspaceJob", "holdWorkspace");
         Map.of(
                         "CaseSaving",
                         List.of("save"),
@@ -110,7 +114,7 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
                                         .flatMap(m -> m.getMethodCallsFromSelf().stream()))
                         .as("%s.%s", type, write)
                         .anyMatch(call -> call.getTargetOwner().equals(holds)
-                                && call.getName().equals("hold"))));
+                                && call.getName().equals(type.equals("TrialComparisonsService") ? "trial" : "hold"))));
     }
 
     /** A capture binds its owner from the principal and locks the account's record before it stores or deletes. */
