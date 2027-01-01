@@ -70,8 +70,8 @@ export function DevelopmentAreas({
 				)}
 				{state.status === "ready" && questions.length === 0 && competencies.length > 0 && (
 					<p className="text-sm text-muted-foreground">
-						No review has asked a question about your work yet. After the first review, each
-						competency shows its questions here.
+						No questions to show. A question appears under its competency when a review answers it
+						for your work from the last 90 days.
 					</p>
 				)}
 				<CompetencyList

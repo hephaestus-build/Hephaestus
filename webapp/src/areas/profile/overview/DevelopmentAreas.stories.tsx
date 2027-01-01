@@ -49,14 +49,17 @@ export const WithOtherQuestions = meta.story({
 	},
 });
 
-/** Competencies exist, and no review has asked about the reader's work yet. No ring of nothing. */
-export const NoReviewYet = meta.story({
+/**
+ * Competencies exist, and none has a question to show. The section does not say why: a review can
+ * have run and left no answer that the reader can see. No ring of nothing.
+ */
+export const NoQuestionsToShow = meta.story({
 	args: {
 		competencies: competencies.map((competency) => ({ ...competency, questions: [] })),
 	},
 	play: async ({ canvas }) => {
 		await expect(
-			canvas.getByText(/No review has asked a question about your work yet/u),
+			canvas.getByText(/^No questions to show\. A question appears under its competency/u),
 		).toBeVisible();
 		await expect(canvas.queryByText("0 questions")).toBeNull();
 		await expect(canvas.getAllByText("No questions yet")).toHaveLength(4);
@@ -67,7 +70,7 @@ export const NoCompetencies = meta.story({
 	args: { competencies: [] },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("No competencies yet")).toBeVisible();
-		await expect(canvas.queryByText(/No review has asked/u)).toBeNull();
+		await expect(canvas.queryByText(/No questions to show/u)).toBeNull();
 	},
 });
 

@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Stateful } from "@/stories/stateful";
 
 import { useExampleCards } from "@/domain/feedback/feedback-card-examples";
+import { CARD_GUIDANCE } from "@/domain/feedback/feedback-card-guidance";
 import { ADMINS_CAN_READ_ANSWERS } from "@/domain/feedback/FeedbackCardList";
 import { FeedbackFromHephaestus, type FeedbackFromHephaestusProps } from "./FeedbackFromHephaestus";
 
@@ -139,7 +140,7 @@ export const NoFeedbackYet = meta.story({
 	render: (args) => <FeedbackFromHephaestus {...args} />,
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("No open feedback")).toBeVisible();
-		await expect(canvas.getByText(/A card appears when reviews find problems/u)).toBeVisible();
+		await expect(canvas.getByText(CARD_GUIDANCE)).toBeVisible();
 		await expect(canvas.queryByText(ADMINS_CAN_READ_ANSWERS)).toBeNull();
 	},
 });

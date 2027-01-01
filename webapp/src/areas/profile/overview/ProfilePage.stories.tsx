@@ -128,9 +128,7 @@ export const FirstVisit = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("No open feedback")).toBeVisible();
 		await expect(canvas.getByText("Nothing in focus")).toBeVisible();
-		await expect(
-			canvas.getByText(/No review has asked a question about your work yet/u),
-		).toBeVisible();
+		await expect(canvas.getByText(/^No questions to show\./u)).toBeVisible();
 	},
 });
 
