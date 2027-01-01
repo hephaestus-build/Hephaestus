@@ -75,6 +75,7 @@ class DefinerFunctionAllowlistDatabaseTest {
             "public.person_review_feedback()",
             "public.person_plan_rows(p_table text)",
             "public.tool_person_rows(target regclass, role_column name, tool text)",
+            "public.person_gitlab_groups()",
             "public.erase_person_plan_rows(p_table text)",
             "public.claim_person_plan_rows(p_unclaimed bigint, p_claimed bigint)",
             "public.workspaces_with_quiet_over(p_now timestamp with time zone)",

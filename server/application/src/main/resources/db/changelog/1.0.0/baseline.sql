@@ -13671,9 +13671,26 @@ ALTER TABLE gitlab."group" ENABLE ROW LEVEL SECURITY;
 CREATE POLICY group_owner ON gitlab."group" TO hephaestus_app
     USING (workspace_id = public.required_workspace()) WITH CHECK (workspace_id = public.required_workspace());
 -- An export or an erasure binds a person and no workspace. A membership is visible only with its group.
+-- The policy of a membership reads its group, so the policy of the group cannot read the membership itself.
+CREATE FUNCTION public.person_gitlab_groups() RETURNS TABLE(group_id bigint)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+    WITH bound AS (
+        SELECT nullif(current_setting('hephaestus.owner_person',true),'')::jsonb AS person
+    )
+    SELECT DISTINCT m.group_id
+    FROM bound b
+    CROSS JOIN LATERAL jsonb_to_recordset(b.person->'identities') s(provider bigint, subject text)
+    JOIN public."user" u ON u.server_id=s.provider AND u.native_id::text=s.subject
+    JOIN gitlab.group_member m ON m.user_id=u.id
+    JOIN gitlab."group" g ON g.id=m.group_id
+    JOIN public.workspace w ON w.id=g.workspace_id AND w.organization_id=public.current_organization()
+    WHERE public.current_owner_workspace() IS NULL AND public.current_owner_board() IS NULL
+      AND (b.person->>'account')::bigint IS NOT DISTINCT FROM public.current_owner_account()
+$$;
+REVOKE ALL ON FUNCTION public.person_gitlab_groups() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.person_gitlab_groups() TO hephaestus_app;
 CREATE POLICY group_person ON gitlab."group" FOR SELECT TO hephaestus_app
-    USING (public.current_owner_workspace() IS NULL
-        AND nullif(current_setting('hephaestus.owner_person', true), '') IS NOT NULL);
+    USING (id IN (SELECT p.group_id FROM public.person_gitlab_groups() p));
 
 -- Ordinary account and workspace requests bind no verified person. A restore can bind identities without an account.
 CREATE FUNCTION public.tool_person_subjects(tool text)
