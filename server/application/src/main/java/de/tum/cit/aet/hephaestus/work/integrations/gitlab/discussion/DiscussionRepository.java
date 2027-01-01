@@ -54,7 +54,8 @@ public interface DiscussionRepository extends JpaRepository<Discussion, Long> {
     /** The items of the merge request, one in each workspace that imports it. */
     @Query(value = """
             SELECT i.workspace_id AS "workspaceId", i.id AS "itemId" FROM item i
-            WHERE i.kind = 'scm.pull_request' AND i.source_id = :mergeRequestId
+            JOIN gitlab.merge_request m ON m.provider_id=i.server_id AND CAST(m.native_id AS text)=i.native_id
+            WHERE i.kind='gitlab.merge_request' AND m.id=:mergeRequestId AND i.removed_at IS NULL
             """, nativeQuery = true)
     List<OnItem> findItems(@Param("mergeRequestId") long mergeRequestId);
 
@@ -67,9 +68,9 @@ public interface DiscussionRepository extends JpaRepository<Discussion, Long> {
     /** The state of the named discussions on the workspace's merge requests. */
     @Query(value = """
             SELECT d.native_id AS "nativeId", d.resolved AS "resolved" FROM item i
-            JOIN gitlab.merge_request m ON m.id = i.source_id
+            JOIN gitlab.merge_request m ON m.provider_id=i.server_id AND CAST(m.native_id AS text)=i.native_id
             JOIN gitlab.discussion d ON d.merge_request_id = m.id AND d.provider_id = m.provider_id
-            WHERE i.workspace_id = :workspaceId AND i.id IN (:itemIds) AND i.kind = 'scm.pull_request'
+            WHERE i.workspace_id = :workspaceId AND i.id IN (:itemIds) AND i.kind='gitlab.merge_request' AND i.removed_at IS NULL
                 AND d.native_id IN (:nativeIds) AND d.resolved IS NOT NULL
             """, nativeQuery = true)
     List<State> findStates(
