@@ -20,9 +20,12 @@ import de.tum.cit.aet.hephaestus.testconfig.RealAuthDatasource;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import java.time.Instant;
+import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -309,6 +312,71 @@ class OrganizationIsolationIntegrationTest extends RealAuthIntegrationTest {
                         admin.account(),
                         first.id()))
                 .isEqualTo(4L);
+    }
+
+    @Test
+    void shouldMoveOneOrganizationAndRemoveOnlyItsPasskeys() throws Exception {
+        var owner = RealAuthDatasource.ownerJdbc();
+        var first = firstHost(owner);
+        var admin = OrganizationProject.create(owner, first.id());
+        owner.update("UPDATE account SET app_role='APP_ADMIN' WHERE id=?", admin.account());
+        String token = signIn(first, admin.account());
+        long target = Objects.requireNonNull(owner.queryForObject(
+                "INSERT INTO organization(host,name) VALUES ('second.example.test','Course') RETURNING id",
+                Long.class));
+        owner.update("INSERT INTO organization(host,name) VALUES ('third.example.test','Course')");
+        var second = new OrganizationContext(target, "second.example.test", false);
+        var member = OrganizationProject.create(owner, target);
+        String session = signIn(second, member.account());
+        for (long account : List.of(admin.account(), member.account())) {
+            owner.update(
+                    "INSERT INTO passkey_credential(id,record_json,account_id) VALUES (?,'{}',?)",
+                    "key-" + account,
+                    account);
+            owner.update(
+                    "INSERT INTO passkey_recovery_code(hash,account_id) VALUES (?,?)", "code-" + account, account);
+        }
+
+        move(second, session, target, "moved.example.test").expectStatus().isForbidden();
+        move(first, token, first.id(), "moved.example.test").expectStatus().isEqualTo(409);
+        move(first, token, target, "third.example.test").expectStatus().isEqualTo(409);
+        move(first, token, target, "x." + first.host()).expectStatus().isEqualTo(409);
+        move(first, token, target, "https://moved.example.test/").expectStatus().isBadRequest();
+        move(first, token, target, null).expectStatus().isBadRequest();
+        assertThat(owner.queryForObject("SELECT count(*) FROM passkey_credential", Long.class))
+                .isEqualTo(2L);
+
+        // The new host can be below the old one, because only this organization used it.
+        move(first, token, target, "new.second.example.test")
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.host")
+                .isEqualTo("new.second.example.test");
+        assertThat(owner.queryForList("SELECT account_id FROM passkey_credential", Long.class))
+                .containsExactly(admin.account());
+        assertThat(owner.queryForList("SELECT account_id FROM passkey_recovery_code", Long.class))
+                .containsExactly(admin.account());
+        var moved = new OrganizationContext(target, "new.second.example.test", false);
+        get(second, session, "/user").expectStatus().isNotFound();
+        get(moved, session, "/user").expectStatus().isUnauthorized();
+        get(moved, signIn(moved, member.account()), "/user").expectStatus().isOk();
+        get(first, token, "/user").expectStatus().isOk();
+        assertThat(owner.queryForObject(
+                        "SELECT details FROM auth_event WHERE event_type='ORGANIZATION_CHANGED'", String.class))
+                .contains("CHANGE_HOST", "\"passkeysRemoved\":1");
+    }
+
+    private WebTestClient.ResponseSpec move(
+            OrganizationContext context, String token, long id, @Nullable String newHost) {
+        var body = new HashMap<String, Object>(Map.of("version", 0, "action", "CHANGE_HOST"));
+        if (newHost != null) body.put("host", newHost);
+        return http.put()
+                .uri("/admin/organizations/{id}", id)
+                .header(HttpHeaders.HOST, context.host())
+                .headers(h -> h.setBearerAuth(token))
+                .bodyValue(body)
+                .exchange();
     }
 
     private WebTestClient.ResponseSpec change(

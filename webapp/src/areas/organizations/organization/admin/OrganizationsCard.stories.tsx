@@ -75,6 +75,10 @@ export const CheckingAdministrator = meta.story({ args: { checkingId: school.id 
 export const Inactive = meta.story({
 	play: async ({ canvas, args }) => {
 		await expect(canvas.queryByRole("button", { name: "Suspend · Central" })).toBeNull();
+		await expect(canvas.queryByRole("button", { name: "Change address · Central" })).toBeNull();
+		await expect(
+			canvas.queryByRole("button", { name: "Change address · East College" }),
+		).toBeNull();
 		await userEvent.click(canvas.getByRole("button", { name: "Resume · North College" }));
 		await expect(args.onSelect).toHaveBeenCalledWith(expect.objectContaining({ id: 2 }), "RESUME");
 		await userEvent.click(canvas.getByRole("button", { name: "Cancel erasure · East College" }));

@@ -26,7 +26,8 @@ interface CustomerOrganizationRepository extends JpaRepository<Organization, Lon
 
     @Query(value = """
             SELECT EXISTS (SELECT 1 FROM organization
-                WHERE host = :host OR right(host, length(:host) + 1) = '.' || :host OR right(:host, length(host) + 1) = '.' || host)
+                WHERE id <> :id AND (host = :host OR right(host, length(:host) + 1) = '.' || :host
+                    OR right(:host, length(host) + 1) = '.' || host))
             """, nativeQuery = true)
-    boolean overlaps(@Param("host") String host);
+    boolean overlaps(@Param("id") long id, @Param("host") String host);
 }

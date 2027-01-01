@@ -13634,6 +13634,21 @@ CREATE TABLE public.emergency_access (
         AND (ended_at IS NULL OR ended_at >= started_at))
 );
 
+-- A passkey works only at the address where it was registered. An organization that gets another address starts without one.
+CREATE FUNCTION public.forget_passkeys(p_organization bigint) RETURNS bigint
+    LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+    WITH people AS (
+        SELECT a.id FROM public.account a JOIN public.organization o ON o.id=a.organization_id
+         WHERE o.id=p_organization AND NOT o.first_organization AND public.first_host()
+    ), codes AS (DELETE FROM public.passkey_recovery_code WHERE account_id IN (SELECT id FROM people)),
+    challenges AS (DELETE FROM public.passkey_challenge c USING public.organization o
+         WHERE c.organization_id=p_organization AND o.id=c.organization_id AND NOT o.first_organization AND public.first_host()),
+    passkeys AS (DELETE FROM public.passkey_credential WHERE account_id IN (SELECT id FROM people) RETURNING 1)
+    SELECT count(*) FROM passkeys
+$$;
+REVOKE ALL ON FUNCTION public.forget_passkeys(bigint) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.forget_passkeys(bigint) TO hephaestus_app;
+
 CREATE TABLE public.problem_absence (
     workspace_id bigint NOT NULL,
     check_id uuid NOT NULL,

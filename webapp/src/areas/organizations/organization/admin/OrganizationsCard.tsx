@@ -37,10 +37,10 @@ function choices(row: OrganizationView): OrganizationChangeKind[] {
 			return ["CANCEL_ERASURE"];
 		}
 		case "SUSPENDED": {
-			return ["RESUME", "REQUEST_ERASURE"];
+			return ["RESUME", "CHANGE_HOST", "REQUEST_ERASURE"];
 		}
 		case "ACTIVE": {
-			return row.first ? ["RENAME", "EMERGENCY"] : ["RENAME", "SUSPEND", "EMERGENCY"];
+			return row.first ? ["RENAME", "EMERGENCY"] : ["RENAME", "CHANGE_HOST", "SUSPEND", "EMERGENCY"];
 		}
 	}
 }

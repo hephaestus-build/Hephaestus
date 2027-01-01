@@ -46,6 +46,7 @@ class DefinerFunctionAllowlistDatabaseTest {
             "public.emergency_actors(p_workspace bigint)",
             "public.emergency_route(p_workspace bigint, p_actor bigint)",
             "public.finish_organization_erasure()",
+"public.forget_passkeys(p_organization bigint)",
             "public.runtime_workspace_organization(p_workspace bigint)",
             "public.runtime_report_organization(p_feedback uuid)",
             "public.matching_items(ws bigint, source bigint, terms text)",
@@ -195,6 +196,12 @@ class DefinerFunctionAllowlistDatabaseTest {
                     case "public.connection_webhook_holders" ->
                         guard.contains(
                                 "public.current_organization() is null or w.organization_id = public.current_organization()");
+                    // Only the first host can forget the passkeys of an organization, and never its own.
+                    case "public.forget_passkeys" ->
+                        guard.contains(
+                                "where o.id=p_organization and not o.first_organization and public.first_host()",
+                                "where c.organization_id=p_organization and o.id=c.organization_id"
+                                        + " and not o.first_organization and public.first_host()");
                     // Installation totals are available only on the first host.
                     case "public.app_connection_count", "public.llm_organization_totals" ->
                         guard.contains("public.first_host()");

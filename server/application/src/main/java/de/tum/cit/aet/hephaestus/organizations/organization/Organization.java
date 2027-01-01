@@ -89,6 +89,12 @@ public class Organization {
         this.host = host;
     }
 
+    void move(String host) {
+        // The installation's settings name the first host.
+        if (first || state == State.ERASING) throw new IllegalStateException("Cannot move this organization");
+        changeHost(host);
+    }
+
     void suspend() {
         if (first || state != State.ACTIVE) throw new IllegalStateException("Cannot suspend this organization");
         state = State.SUSPENDED;

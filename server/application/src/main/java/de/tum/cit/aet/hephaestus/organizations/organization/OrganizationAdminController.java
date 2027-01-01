@@ -122,6 +122,7 @@ public class OrganizationAdminController {
 
     public enum OrganizationAction {
         RENAME,
+        CHANGE_HOST,
         SUSPEND,
         RESUME,
         REQUEST_ERASURE,
@@ -131,14 +132,18 @@ public class OrganizationAdminController {
     public record ChangeOrganizationRequestDTO(
             @NotNull @Min(0) Long version,
             @NotNull OrganizationAction action,
-            @Nullable @Size(max = 255) String name) {}
+            @Nullable @Size(max = 255) String name,
+
+            @Schema(
+                    description = "The new address. Everyone signs in again there, and the passkeys of the old address are removed.")
+            @Nullable @Size(max = 253) String host) {}
 
     @PutMapping("/{id}")
     @RequiresRecentSignIn
     @Audited(ledger = AuditLedger.AUTH_EVENT, type = "ORGANIZATION_CHANGED")
     @Operation(
             operationId = "changeOrganization",
-            summary = "Rename, suspend, resume or schedule the erasure of an organization")
+            summary = "Rename, move, suspend, resume or schedule the erasure of an organization")
     public ResponseEntity<OrganizationViewDTO> change(
             @PathVariable long id, @Valid @RequestBody ChangeOrganizationRequestDTO body) {
         return ResponseEntity.ok(OrganizationViewDTO.from(administration.change(CurrentAccount.requireId(), id, body)));
