@@ -200,7 +200,7 @@ const isSummary = (value: unknown): value is HostBoardReviewSummary =>
 	(value.feedback === undefined ||
 		(isRecord(value.feedback) &&
 			typeof value.feedback.text === "string" &&
-			isListOf(isText)(value.feedback.observationIds)));
+			isListOf(isText)(value.feedback.checkIds)));
 
 function isProblem(value: unknown): value is Record<string, unknown> {
 	return (
@@ -215,10 +215,10 @@ function isCitation(value: unknown): value is HostBoardCitation {
 	return isRecord(value) && isText(value.elementId) && isOptionalText(value.label);
 }
 
-function isObservation(value: unknown): value is Record<string, unknown> {
+function isCheck(value: unknown): value is Record<string, unknown> {
 	return (
 		isRecord(value) &&
-		isText(value.observationId) &&
+		isText(value.checkId) &&
 		typeof value.practiceName === "string" &&
 		isText(value.outcome) &&
 		typeof value.outcomeText === "string" &&
@@ -232,8 +232,8 @@ function isObservation(value: unknown): value is Record<string, unknown> {
 const isReview = (value: unknown): value is HostBoardReview =>
 	isRecord(value) &&
 	isSummary(value.review) &&
-	isOptionalText(value.observationsText) &&
-	isListOf(isObservation)(value.observations);
+	isOptionalText(value.checksText) &&
+	isListOf(isCheck)(value.checks);
 
 /** The answer to a deletion has no content. */
 const isNothing = (_value: unknown): _value is unknown => true;

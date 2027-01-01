@@ -4,7 +4,6 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.actions.action.IntegrationActions;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionClients;
 import de.tum.cit.aet.hephaestus.connections.inbox.IntegrationEvents;
-import de.tum.cit.aet.hephaestus.connections.integrations.EventRouter.Destination;
 import de.tum.cit.aet.hephaestus.connections.integrations.EventRouter.Effect;
 import de.tum.cit.aet.hephaestus.connections.integrations.EventRouter.Facts;
 import de.tum.cit.aet.hephaestus.connections.integrations.EventRouter.Route;
@@ -100,7 +99,8 @@ class IntegrationRouting implements IntegrationEvents.Routing {
         var cause = source.cause();
         var receiver = cause.receiver();
         long ws = receiver.workspaceId();
-        if (route.to() == Destination.DIRECT) {
+        switch (route.to()) {
+            case DIRECT -> {
             var session = new Observation.DirectSession(
                     ws,
                     receiver.connectionId(),
@@ -108,22 +108,21 @@ class IntegrationRouting implements IntegrationEvents.Routing {
                     source.event().thread().orElseThrow());
             events.publishEvent(new Observation.DirectMessage(
                     session, cause, source.event().message().orElseThrow(), route.effect() == Effect.TURN));
-            return;
-        }
-        long item = Long.parseLong(Objects.requireNonNull(source.event().item()));
-        switch (route.to()) {
+            }
             case PERSONAL -> {
                 if (route.effect() == Effect.TURN)
                     events.publishEvent(SessionWoken.from(
                             ws, Sessions.personal(ws, route.account().orElseThrow()), cause.id()));
             }
             case REVIEW -> {
+                long item = itemId(route);
                 reviews.record(source, item, items.hold(principal, item).orElseThrow());
             }
             case AUTOMATION ->
                 moments.observed(
-                        source, item, UUID.fromString(route.automation().orElseThrow()));
+                        source, itemId(route), UUID.fromString(route.automation().orElseThrow()));
             case SHARED -> {
+                long item = itemId(route);
                 var event = source.event();
                 var step = plans.lock(ws, item);
                 String what = route.finding()
@@ -134,5 +133,9 @@ class IntegrationRouting implements IntegrationEvents.Routing {
                 step.arrive(cause.id(), what, touches, route.effect() == Effect.NOTE ? Stops.NEVER : Stops.ONCE, null);
             }
         }
+    }
+
+    private static long itemId(Route route) {
+        return Long.parseLong(Objects.requireNonNull(route.source().event().item()));
     }
 }

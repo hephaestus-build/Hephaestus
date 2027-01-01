@@ -36,8 +36,6 @@ class WorkspaceTableColumnIntegrationTest extends BaseIntegrationTest {
             "restore_barrier",
             // From when a review is context for later reviews: one row for the instance, which only an upgrade writes.
             "review_history",
-            // The changed sources of one transaction: they belong to every workspace, and the commit empties the table.
-            "item_stale",
             // The Spring Modulith event registry: the library owns its shape, and completed events are deleted.
             "event_publication");
 
@@ -61,6 +59,8 @@ class WorkspaceTableColumnIntegrationTest extends BaseIntegrationTest {
      * enforcement does not check these tables, so the column gives them no isolation.
      */
     private static final Map<String, String> GLOBAL_NAMING_A_WORKSPACE = Map.ofEntries(
+            Map.entry("integration_server", "an organization can share a server with its workspaces before sign-in"),
+            Map.entry("integration_app", "an organization can share an app with its workspaces before sign-in"),
             Map.entry(
                     "person_data_reply_deletion",
                     "a reply that an instance admin's erasure deletes; workspace_id names the Slack connection that"

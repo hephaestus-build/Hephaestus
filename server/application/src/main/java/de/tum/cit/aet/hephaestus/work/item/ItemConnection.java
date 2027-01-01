@@ -7,6 +7,7 @@ import jakarta.persistence.EmbeddedId;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Index;
 import jakarta.persistence.Table;
+import lombok.Getter;
 import org.jspecify.annotations.Nullable;
 
 @Entity
@@ -27,6 +28,7 @@ public class ItemConnection {
             @Column(name = "item_id") long itemId) {}
 
     @EmbeddedId
+    @Getter
     private Key id;
 
     @Column(name = "source_tool", length = 48, updatable = false)

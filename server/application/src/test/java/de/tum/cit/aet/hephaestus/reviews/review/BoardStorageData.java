@@ -19,7 +19,6 @@ import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.evidence.ElementAnchor;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.work.submission.adapter.BoardElementsAdapter;
 import de.tum.cit.aet.hephaestus.work.submission.adapter.CapturedWorkSource;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -65,9 +64,11 @@ public class BoardStorageData {
         new BoardReviewRows(jdbc).takesBoardReviews(id(workspace), on);
     }
 
-    /** The Practice Review item of a captured board: the board's id is its source. */
     public long item(Workspace workspace, long boardId) {
-        return index.upsert(new ItemRegistration(id(workspace), new ItemKind(ItemKind.CAPTURED_BOARD), boardId, null))
+        long workspaceId = id(workspace);
+        index.submit(workspaceId, new ItemKind(ItemKind.CAPTURED_BOARD), boardId);
+        return index.findSubmission(workspaceId, ItemKind.CAPTURED_BOARD, boardId)
+                .orElseThrow()
                 .itemId();
     }
 

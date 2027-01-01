@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 
+import de.tum.cit.aet.hephaestus.work.api.ItemImports;
+
 import de.tum.cit.aet.hephaestus.platform.metrics.ReviewRefusalRecorder;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventService;
@@ -47,7 +49,7 @@ import org.springframework.transaction.event.TransactionalEventListener;
 public class ScmItemEventRecorder {
     private final ItemIndexService writer;
     private final ScmWorkItemIndex work;
-    private final de.tum.cit.aet.hephaestus.work.api.ItemImports imports;
+    private final ItemImports imports;
     private static final List<String> CHANGES=List.of(ItemKind.GITHUB_PULL_REQUEST,ItemKind.GITLAB_MERGE_REQUEST);
     private static final List<String> ISSUES=List.of(ItemKind.GITHUB_ISSUE,ItemKind.GITLAB_WORK_ITEM);
     private static final List<String> REVIEWS=List.of(ItemKind.GITHUB_PULL_REQUEST_REVIEW);

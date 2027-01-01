@@ -1,6 +1,8 @@
 package de.tum.cit.aet.hephaestus.work.integrations.outline.domain;
 
-import static de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineRequests.*;
+import static de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineRequests.COMMENTS;
+import static de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineRequests.DOCUMENT;
+import static de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineRequests.USERS;
 
 import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.Document;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration.State;
@@ -30,6 +32,7 @@ public class OutlineConversation {
         UUID id = selected.get();
         Document document = client.send(DOCUMENT, id).orElse(null);
         if (document == null
+                || document.collectionId() == null
                 || document.number() == null
                 || document.archivedAt() != null
                 || document.deletedAt() != null

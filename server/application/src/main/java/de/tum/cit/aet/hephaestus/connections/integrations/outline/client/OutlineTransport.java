@@ -1,6 +1,22 @@
 package de.tum.cit.aet.hephaestus.connections.integrations.outline.client;
 
-import static de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineRequests.*;
+import static de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineRequests.AUTH;
+import static de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineRequests.COMMENT;
+import static de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineRequests.COMMENTS;
+import static de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineRequests.CREATE;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineRequests.Comment;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineRequests.Create;
+import static de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineRequests.DELETE;
+import static de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineRequests.DOCUMENT;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineRequests.Delete;
+import static de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineRequests.REACT;
+import static de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineRequests.RESOLVE;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineRequests.Reaction;
+import static de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineRequests.UNREACT;
+import static de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineRequests.UNRESOLVE;
+import static de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineRequests.UPDATE;
+import static de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineRequests.USERS;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineRequests.Update;
 
 import de.tum.cit.aet.hephaestus.connections.contract.Connection;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Access;
