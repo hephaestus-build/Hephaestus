@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.workspaces;
 
 import de.tum.cit.aet.hephaestus.accounts.access.RequireInstanceAdmin;
-import de.tum.cit.aet.hephaestus.accounts.access.RequireOrganizationAdmin;
 import de.tum.cit.aet.hephaestus.accounts.access.RequiresRecentSignIn;
 import de.tum.cit.aet.hephaestus.accounts.audited.AuditLedger;
 import de.tum.cit.aet.hephaestus.accounts.audited.Audited;
@@ -40,15 +39,6 @@ public class EmergencyAccessController {
     @Operation(operationId = "listEmergencyWorkspaces", summary = "List teams that can receive emergency help")
     public ResponseEntity<List<TargetDTO>> targets(@PathVariable long organizationId) {
         return ResponseEntity.ok(access.targets(organizationId));
-    }
-
-    @GetMapping("/workspaces/{workspaceId}/emergency-access")
-    @RequireOrganizationAdmin
-    @Operation(
-            operationId = "listEmergencyAccess",
-            summary = "List emergency access to a workspace in this organization")
-    public ResponseEntity<List<EmergencyGrantDTO>> history(@PathVariable long workspaceId) {
-        return ResponseEntity.ok(access.history(workspaceId));
     }
 
     @PostMapping("/organizations/{organizationId}/emergency-access/{workspaceId}")
