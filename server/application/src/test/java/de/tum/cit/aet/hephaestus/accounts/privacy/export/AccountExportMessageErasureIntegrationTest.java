@@ -241,9 +241,12 @@ class AccountExportMessageErasureIntegrationTest extends BaseIntegrationTest imp
         });
         assertThat(read(published, owner).getStatus()).isEqualTo(AccountExport.Status.READY);
 
+        // Erasure removes the check and its findings together. A NOT_MET check must keep at least one finding.
         assertThat(OrganizationJobs.workspace(check.getWorkspaceId())
                         .call(() -> fixtureRows.update(
-                                "DELETE FROM finding WHERE workspace_id=? AND id=?", check.getWorkspaceId(), finding)))
+                                "DELETE FROM review_check WHERE workspace_id=? AND id=?",
+                                check.getWorkspaceId(),
+                                check.getId())))
                 .isOne();
         var expired = read(published, owner);
         assertThat(expired.getStatus()).isEqualTo(AccountExport.Status.EXPIRED);

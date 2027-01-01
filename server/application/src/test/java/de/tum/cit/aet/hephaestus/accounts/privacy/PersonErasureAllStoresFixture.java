@@ -964,10 +964,11 @@ final class PersonErasureAllStoresFixture {
     private void personalCall(long account) {
         UUID call = UUID.randomUUID();
         owner.update("""
-                INSERT INTO llm_usage_event(id, job_type, source_type, source_id, source_attempt, lease_epoch,
+                INSERT INTO llm_usage_event(organization_id, id, job_type, source_type, source_id, source_attempt, lease_epoch,
                     model_kind, funding_source, payer_account_id, call_state, cost_bound_usd, settle_after, occurred_at, started_at)
-                VALUES (?, 'PERSONAL_CONVERSATION', 'PERSONAL_CONVERSATION', ?, 1, 1, 'CHAT', 'INSTANCE', ?,
-                    'OPEN', 1, now() + interval '1 minute', now(), now())
+                SELECT organization_id, ?, 'PERSONAL_CONVERSATION', 'PERSONAL_CONVERSATION', ?, 1, 1, 'CHAT', 'INSTANCE', id,
+                    'OPEN', 1, now() + interval '1 minute', now(), now()
+                FROM account WHERE id=?
                 """, call, UUID.randomUUID(), account);
         seeded.add(new SeededRow("llm_usage_event", Map.of("id", call)));
     }
