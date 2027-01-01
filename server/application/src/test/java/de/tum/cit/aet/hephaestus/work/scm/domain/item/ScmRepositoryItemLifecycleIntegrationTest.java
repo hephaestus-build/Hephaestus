@@ -720,9 +720,10 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
         first.commitAfter(second);
         second.get(20, TimeUnit.SECONDS);
 
-        long pullItem = memberId(fixture.workspace(), ScmItemEvents.PULL_REQUEST, pullId, holder);
         // A sync of a repository that the workspace still monitors brings an ended import back.
         boolean back = newWork && endFirst;
+        long pullItem = back ? memberId(fixture.workspace(), ScmItemEvents.PULL_REQUEST, pullId, holder)
+                : selectedWork(fixture.workspace().getId(), pullId).getFirst();
         assertActive(fixture.workspace(), holder, back);
         assertThat(named(pullItem)).isEqualTo(back ? "#1 Mirrored pull request" : null);
         assertThat(people(pullItem)).isEqualTo(back ? 1 : 0);

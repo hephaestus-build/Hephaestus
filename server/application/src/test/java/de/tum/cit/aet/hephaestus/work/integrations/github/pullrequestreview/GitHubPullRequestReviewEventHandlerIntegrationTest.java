@@ -569,7 +569,10 @@ class GitHubPullRequestReviewEventHandlerIntegrationTest extends BaseIntegration
                 SELECT e.id, e.item_version, jsonb_exists(e.evidence -> 'state', 'baseBranch') AS base_branch_recorded
                 FROM item_event e
                 JOIN item i ON i.id = e.item_id AND i.workspace_id = e.workspace_id
-                WHERE e.name = ? AND i.source_id = ?
+                JOIN (SELECT id,provider_id,native_id,'github.pull_request' AS kind FROM github.pull_request
+                      UNION ALL SELECT id,provider_id,native_id,'github.pull_request_review' FROM github.review) w
+                  ON w.kind=i.kind AND w.provider_id=i.server_id AND CAST(w.native_id AS text)=i.native_id
+                WHERE e.name = ? AND w.id = ?
                 """, name, sourceId);
     }
 

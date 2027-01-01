@@ -668,7 +668,7 @@ class GitLabStoppedProjectServiceIntegrationTest extends BaseIntegrationTest {
                             project.getPathWithNamespace()))
                     .isEmpty();
             assertThat(jdbc.queryForObject(
-                            "SELECT count(*) FROM item WHERE workspace_id=? AND kind='scm.repository' AND source_id=?",
+                            "SELECT count(*) FROM item i JOIN gitlab.project p ON p.provider_id=i.server_id AND CAST(p.native_id AS text)=i.native_id WHERE i.workspace_id=? AND i.kind='gitlab.project' AND p.id=?",
                             Long.class,
                             claiming.getId(),
                             repositoryId))
@@ -736,8 +736,7 @@ class GitLabStoppedProjectServiceIntegrationTest extends BaseIntegrationTest {
 
     private long activeRoot(Workspace workspace, long repositoryId) {
         var rows = jdbc.queryForList(
-                "SELECT id FROM item WHERE workspace_id=? AND kind='scm.repository' AND parent_id IS NULL"
-                        + " AND source_id=? AND removed_at IS NULL",
+                "SELECT i.id FROM item i JOIN gitlab.project p ON p.provider_id=i.server_id AND CAST(p.native_id AS text)=i.native_id WHERE i.workspace_id=? AND i.kind='gitlab.project' AND p.id=? AND i.removed_at IS NULL",
                 Long.class,
                 workspace.getId(),
                 repositoryId);
@@ -863,7 +862,7 @@ class GitLabStoppedProjectServiceIntegrationTest extends BaseIntegrationTest {
         var stored = connected.saveAndFlush(ConnectedProjectFixtures.connected(workspace.getId(), project));
         syncTargets.reconcileSyncTargetIdentity(stored.getId(), project.getNativeId(), project.getPathWithNamespace());
         return Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT id FROM item WHERE workspace_id=? AND kind='scm.repository' AND source_id=?",
+                "SELECT i.id FROM item i JOIN gitlab.project p ON p.provider_id=i.server_id AND CAST(p.native_id AS text)=i.native_id WHERE i.workspace_id=? AND i.kind='gitlab.project' AND p.id=?",
                 Long.class,
                 workspace.getId(),
                 project.getId()));
@@ -871,7 +870,7 @@ class GitLabStoppedProjectServiceIntegrationTest extends BaseIntegrationTest {
 
     private long member(Workspace workspace, long mergeRequestId, long root) {
         var rows = jdbc.queryForList(
-                "SELECT id FROM item WHERE workspace_id=? AND kind='scm.pull_request' AND source_id=? AND parent_id=?"
+                "SELECT DISTINCT i.id FROM item i JOIN item_connection c ON c.workspace_id=i.workspace_id AND c.item_id=i.id JOIN gitlab.merge_request m ON m.provider_id=i.server_id AND CAST(m.native_id AS text)=i.native_id WHERE i.workspace_id=? AND i.kind='gitlab.merge_request' AND m.id=? AND c.parent_item_id=?"
                         + " AND removed_at IS NULL",
                 Long.class,
                 workspace.getId(),
