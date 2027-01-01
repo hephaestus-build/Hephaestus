@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.integrations.figma;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.connections.integrations.AccessRule;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemReads.ItemAccess;
@@ -17,10 +18,12 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 @Component
+@OwnerScope.StoredOwnerOperation
 @ConditionalOnServerRole
 @Transactional(readOnly = true)
 @RequiredArgsConstructor
 class FigmaFiles {
+    private final OwnerScope owners;
     private final JdbcClient jdbc;
 
     record Access(AccessRule.Reader reader, AccessRule.Request request) implements AccessRule.AccessParameters {
@@ -95,6 +98,7 @@ class FigmaFiles {
 
     private JdbcClient.StatementSpec visible(ItemAccess<Access> access, String columns, String suffix) {
         var parameters = access.parameters();
+        owners.keepWorkspaceJob(parameters.workspaceId());
         var version = parameters.reader().version();
         var permitted = access.permitted();
         return jdbc.sql(columns + FROM + """
@@ -118,21 +122,21 @@ class FigmaFiles {
                         parameters.subjects().toArray(String[]::new));
     }
 
-    Optional<Selected> item(ItemAccess<Access> access, String item) {
+    public Optional<Selected> item(ItemAccess<Access> access, String item) {
         return visible(access, COLUMNS, " AND f.item_id::text=?")
                 .param(item)
                 .query(FigmaFiles::read)
                 .optional();
     }
 
-    Optional<Selected> key(ItemAccess<Access> access, String key) {
+    public Optional<Selected> key(ItemAccess<Access> access, String key) {
         return visible(access, COLUMNS, " AND i.native_id=?")
                 .param(key)
                 .query(FigmaFiles::read)
                 .optional();
     }
 
-    List<Selected> find(ItemAccess<Access> access, String filter, int offset, int limit) {
+    public List<Selected> find(ItemAccess<Access> access, String filter, int offset, int limit) {
         if (filter.matches("folder:[0-9]{1,30}"))
             return visible(access, COLUMNS, " AND s.scope=? ORDER BY f.name,f.item_id OFFSET ? LIMIT ?")
                     .params(filter, offset, limit)
@@ -147,12 +151,13 @@ class FigmaFiles {
                 .list();
     }
 
-    long count(ItemAccess<Access> access) {
+    public long count(ItemAccess<Access> access) {
         return visible(access, "SELECT count(*) ", "").query(Long.class).single();
     }
 
-    Optional<Selected> shared(Principal owner, String item) {
+    public Optional<Selected> shared(Principal owner, String item) {
         if (!owner.integration().equals("figma")) return Optional.empty();
+        owners.keepWorkspaceJob(owner.workspace());
         return jdbc.sql(COLUMNS + FROM + " AND s.workspace_visible AND c.server_id=? AND f.item_id::text=?")
                 .params(owner.workspace(), owner.connection(), owner.server(), item)
                 .query(FigmaFiles::read)
