@@ -1,9 +1,10 @@
 package de.tum.cit.aet.hephaestus.accounts.auth.web;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.provider.LoginProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import org.jspecify.annotations.Nullable;
 
-/** What the provider type supports, independent of whether the operator has enabled the registration. */
+/** What a registration or connected account can do. */
 public enum IdentityProviderUse {
     SIGN_IN,
     LINK_ONLY,
@@ -13,10 +14,11 @@ public enum IdentityProviderUse {
         return type.isLinkOnly() ? LINK_ONLY : SIGN_IN;
     }
 
-    /** An identity keeps the use of its type even after the registration is gone. */
-    static @Nullable IdentityProviderUse forIdentity(String providerType) {
+    /** Workspace servers cannot supply a sign-in method, even at the address of an organization server. */
+    static @Nullable IdentityProviderUse forIdentity(IdentityProviderLookup.Provider server) {
+        if (server.workspaceOnly()) return LINK_ONLY;
         for (var type : LoginProvider.ProviderType.values()) {
-            if (type.name().equals(providerType)) return of(type);
+            if (type.name().equals(server.type().name())) return of(type);
         }
         return null;
     }

@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.oauth2.client.registration.ClientRegistration;
@@ -46,19 +47,10 @@ public class IdentityProviderDiscoveryController {
         this.devLoginService = devLoginService;
     }
 
-    /**
-     * One row per provider. {@code use} distinguishes sign-in from account linking. {@code providerType} drives the SPA's icon choice. {@code baseUrl} is the OAuth
-     * instance origin (scheme + host[:port]) of the authorization endpoint, so the workspace-creation wizard can match a
-     * target instance to its login. For an OpenID Connect provider it is the exact issuer, path included, so Connected
-     * accounts can match it to a linked identity's provider.
-     *
-     * <p><b>baseUrl is the OAuth origin, not the SCM API origin.</b> For GitLab rows the OAuth origin and the API origin
-     * coincide (e.g. {@code https://gitlab.example.com}). For a GitHub row it is {@code https://github.com} (the OAuth
-     * host), NOT {@code https://api.github.com}; the workspace wizard matches GitLab self-hosted origins only and never
-     * relies on the GitHub value. Do not treat this as an SCM API base URL.
-     */
+    /** The server ID identifies a registration's server. The URL is the OAuth origin, or the exact OIDC issuer. */
     public record IdentityProviderViewDTO(
             String registrationId,
+            @Nullable Long serverId,
             String displayName,
             String providerType,
             String baseUrl,
@@ -69,19 +61,21 @@ public class IdentityProviderDiscoveryController {
     @PreAuthorize("permitAll()")
     @Operation(summary = "List available identity providers", operationId = "listIdentityProviders")
     public ResponseEntity<List<IdentityProviderViewDTO>> list() {
-        Map<String, LoginProvider.ProviderType> typesByRegistrationId = loginProviderService.listEnabled().stream()
-                .collect(Collectors.toMap(LoginProvider::getRegistrationId, LoginProvider::getType, (a, b) -> a));
+        Map<String, LoginProvider> byRegistrationId = loginProviderService.listEnabled().stream()
+                .collect(Collectors.toMap(LoginProvider::getRegistrationId, provider -> provider));
         List<IdentityProviderViewDTO> views = new ArrayList<>();
         for (ClientRegistration reg : identityProviderCatalog.listRegistrations()) {
             // The provider type drives the SPA's icon choice and link-only filtering, so it comes from
             // the configured provider only. Both lists read the enabled login_provider rows; a row
             // enabled between the two reads has no type yet and appears on the next request.
-            LoginProvider.ProviderType type = typesByRegistrationId.get(reg.getRegistrationId());
-            if (type == null) {
+            var provider = byRegistrationId.get(reg.getRegistrationId());
+            if (provider == null) {
                 continue;
             }
+            var type = provider.getType();
             views.add(new IdentityProviderViewDTO(
                     reg.getRegistrationId(),
+                    provider.getServerId(),
                     reg.getClientName() != null ? reg.getClientName() : reg.getRegistrationId(),
                     type.name(),
                     type == LoginProvider.ProviderType.OIDC ? issuerOf(reg) : baseUrlOf(reg),
@@ -89,7 +83,7 @@ public class IdentityProviderDiscoveryController {
         }
         if (devLoginService.isEnabled()) {
             views.add(new IdentityProviderViewDTO(
-                    DEV_REGISTRATION_ID, "Dev sign-in", DEV_PROVIDER_TYPE, "", IdentityProviderUse.DEV_SIGN_IN));
+                    DEV_REGISTRATION_ID, null, "Dev sign-in", DEV_PROVIDER_TYPE, "", IdentityProviderUse.DEV_SIGN_IN));
         }
         return ResponseEntity.ok(views);
     }
