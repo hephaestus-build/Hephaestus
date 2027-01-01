@@ -34,6 +34,7 @@ import de.tum.cit.aet.hephaestus.reviews.contract.AdmittedFindings.Said;
 import de.tum.cit.aet.hephaestus.reviews.review.DeliveryTarget;
 import de.tum.cit.aet.hephaestus.reviews.review.FeedbackReviews;
 import de.tum.cit.aet.hephaestus.work.api.ObservedItems;
+import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
@@ -97,7 +98,10 @@ class SessionCommentsTest {
 
     @BeforeEach
     void prepare() {
-        when(items.holdForAction(owner, 4)).thenReturn(true);
+        var descriptor = mock(ItemDescriptor.class);
+        when(items.actionTarget(owner, 4)).thenReturn(Optional.of(descriptor));
+        when(descriptor.readRevision("reviewed")).thenReturn("head");
+        when(descriptor.readRevision("head")).thenReturn("head");
         when(points.hold(1, List.of())).thenReturn(new PointsOnWork.Points(Map.of(), Map.of()));
         when(sends.notAllowed(eq(1L), eq(4L), eq(send), anyString()))
                 .thenReturn(new Answer.Refused<>(Answer.Reason.NOT_ALLOWED, 4, List.of()));
@@ -146,7 +150,7 @@ class SessionCommentsTest {
         var current = new OnWork.Current(owner, 4, Optional.empty(), seen, List.of(offer));
         var target = mock(DeliveryTarget.class);
         when(target.itemId()).thenReturn(4L);
-        when(target.itemVersion()).thenReturn("head");
+        when(target.itemVersion()).thenReturn("reviewed");
         when(reviews.target(1, review)).thenReturn(Optional.of(target));
         when(points.hold(1, List.of(entry)))
                 .thenReturn(new PointsOnWork.Points(

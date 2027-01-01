@@ -11,7 +11,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 interface ReviewTargetRepository extends JpaRepository<ReviewTarget, UUID> {
     interface Receipt {
-        UUID getResult();
+        UUID getCheck();
 
         UUID getRun();
 
@@ -43,7 +43,7 @@ interface ReviewTargetRepository extends JpaRepository<ReviewTarget, UUID> {
         @Nullable
         String getRole();
 
-        UUID getResult();
+        UUID getCheck();
 
         String getRevision();
     }

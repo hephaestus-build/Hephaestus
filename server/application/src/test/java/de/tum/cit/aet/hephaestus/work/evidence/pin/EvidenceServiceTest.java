@@ -298,7 +298,7 @@ class EvidenceServiceTest {
         closure.putObject("version").put("id", "v1").put("workflow", "describe").put("digest", "a".repeat(64));
         closure.set("pin", pin);
         var step = closure.putArray("coverage").addObject().put("step", "inspect");
-        step.putArray("receipts").add(response.path("receipt"));
+        var receipts = step.putArray("receipts").add(response.path("receipt"));
         step.putArray("omitted");
         var span = JSON.createObjectNode()
                 .put("source", source)
@@ -332,6 +332,24 @@ class EvidenceServiceTest {
                     .put(section.equals("receipts") ? "matches" : "to", 99);
             assertThat(evidence.verified(reader, review, run, forged)).isEmpty();
         }
+        var search = JSON.readTree("""
+                {"item":"4","part":"change","text":""}
+                """);
+        var member = JSON.readTree("""
+                {"item":"item:4:one","part":"change","member":"file","version":"a"}
+                """);
+        var listing = JSON.createObjectNode().put("state", "candidates").put("completeAt", "a");
+        listing.putArray("items").add(member);
+        when(tools.pinned(reader, review, 4, "a", "search", search))
+                .thenReturn(new WorkTools.Answer(listing, List.of()));
+        receipts.add(evidence.read(reader, review, run, "search", pin, search).path("receipt"));
+        assertThat(evidence.verified(reader, review, run, closure)).isEmpty();
+        var file = ((ObjectNode) member).deepCopy().put("state", "opened");
+        file.putArray("content");
+        when(tools.pinned(reader, review, 4, "a", "open", member)).thenReturn(new WorkTools.Answer(file, List.of()));
+        receipts.add(evidence.read(reader, review, run, "open", pin, member).path("receipt"));
+        assertThat(evidence.verified(reader, review, run, closure)).isPresent();
+
         UUID other = UUID.randomUUID();
         var peer = new PinnedSources.Access(7, 3, "run", other.toString(), 2, "PERSONAL");
         assertThat(evidence.verified(peer, review, other, closure.put("run", other.toString())))

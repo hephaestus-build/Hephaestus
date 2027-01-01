@@ -67,6 +67,10 @@ record RunJudgment(
                 && !receipt.has("cursor")
                 && switch (query.path("op").asString("")) {
                     case "open" -> receipt.path("scope").equals(query.path("part"));
+                    // Replay also checks that the caller opened every member of an unfiltered listing.
+                    case "search" ->
+                        "".equals(query.path("text").asString(null))
+                                && receipt.path("scope").equals(query.path("part"));
                     case "follow" ->
                         query.path("relation").isString()
                                 && receipt.path("scope").equals(query.path("relation"))
