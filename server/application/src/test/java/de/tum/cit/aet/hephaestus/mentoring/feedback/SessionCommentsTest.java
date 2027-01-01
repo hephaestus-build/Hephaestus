@@ -14,17 +14,22 @@ import de.tum.cit.aet.hephaestus.actions.action.IntegrationActions;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionClients;
 import de.tum.cit.aet.hephaestus.connections.integrations.ActionHandler.Location;
 import de.tum.cit.aet.hephaestus.connections.integrations.ActionInput;
+import de.tum.cit.aet.hephaestus.connections.integrations.EventRouter.Finding;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration;
 import de.tum.cit.aet.hephaestus.connections.integrations.Observation.Cause;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Principal;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.mentoring.provenance.ProvenanceSigner;
 import de.tum.cit.aet.hephaestus.mentoring.together.Answer;
+import de.tum.cit.aet.hephaestus.mentoring.together.EntryKey;
 import de.tum.cit.aet.hephaestus.mentoring.together.Intent;
 import de.tum.cit.aet.hephaestus.mentoring.together.ItemSends;
 import de.tum.cit.aet.hephaestus.mentoring.together.OnWork;
+import de.tum.cit.aet.hephaestus.mentoring.together.Place;
 import de.tum.cit.aet.hephaestus.mentoring.together.SessionDeliveries;
 import de.tum.cit.aet.hephaestus.mentoring.together.Sessions;
+import de.tum.cit.aet.hephaestus.reviews.contract.AdmittedFindings.Said;
+import de.tum.cit.aet.hephaestus.reviews.review.DeliveryTarget;
 import de.tum.cit.aet.hephaestus.reviews.review.FeedbackReviews;
 import de.tum.cit.aet.hephaestus.work.api.ObservedItems;
 import java.time.Clock;
@@ -34,11 +39,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import de.tum.cit.aet.hephaestus.mentoring.together.Place;
-import de.tum.cit.aet.hephaestus.mentoring.together.EntryKey;
-import de.tum.cit.aet.hephaestus.connections.integrations.EventRouter.Finding;
-import de.tum.cit.aet.hephaestus.reviews.review.DeliveryTarget;
-import de.tum.cit.aet.hephaestus.reviews.contract.AdmittedFindings.Said;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -113,25 +113,34 @@ class SessionCommentsTest {
         var check = UUID.randomUUID();
         var finding = UUID.randomUUID();
         var review = UUID.randomUUID();
-        var said = new Said(check, finding, review, Instant.EPOCH, 5, 33L, "AUTHOR", true, "MAJOR", "words", null, null, List.of());
-        var message = new ItemSends.Send("first", Sessions.shared(4), Intent.Kind.TELL,
-                List.of(entry), List.of(), 3, "Describe the expected result.", List.of(), Map.of());
+        var said = new Said(
+                check, finding, review, Instant.EPOCH, 5, 33L, "AUTHOR", true, "MAJOR", "words", null, null, List.of());
+        var message = new ItemSends.Send(
+                "first",
+                Sessions.shared(4),
+                Intent.Kind.TELL,
+                List.of(entry),
+                List.of(),
+                3,
+                "Describe the expected result.",
+                List.of(),
+                Map.of());
         var offer = new IntegrationActions.Offered("comment", Integration.Operation.COMMENT, "Comment.", false);
         var current = new OnWork.Current(owner, 4, Optional.empty(), seen, List.of(offer));
         var target = mock(DeliveryTarget.class);
         when(target.itemId()).thenReturn(4L);
         when(target.itemVersion()).thenReturn("head");
         when(reviews.target(1, review)).thenReturn(Optional.of(target));
-        when(points.hold(1, List.of(entry))).thenReturn(new PointsOnWork.Points(
-                Map.of(entry, new PointsOnWork.Point(said, "practice")), Map.of()));
+        when(points.hold(1, List.of(entry)))
+                .thenReturn(new PointsOnWork.Points(Map.of(entry, new PointsOnWork.Point(said, "practice")), Map.of()));
         when(sends.send(1, 4, message)).thenReturn(new Answer.Done<>(4, mock(Intent.class)));
         var answer = ScopedValue.where(OnWork.CURRENT, current)
                 .call(() -> comments.send(1, 4, message, "comment", Map.of(), null));
         assertThat(answer).isInstanceOf(Answer.Done.class);
         var source = ArgumentCaptor.forClass(IntegrationActions.Source.class);
         verify(actions).enqueue(source.capture(), any(), isNull(), isNull(), any());
-        assertThat(source.getValue().findings()).containsExactly(
-                Set.of(new Finding(check.toString(), finding.toString(), "head")));
+        assertThat(source.getValue().findings())
+                .containsExactly(Set.of(new Finding(check.toString(), finding.toString(), "head")));
     }
 
     @Test
