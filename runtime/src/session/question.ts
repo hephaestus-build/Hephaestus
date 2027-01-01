@@ -1,10 +1,16 @@
 import {
 	defineDoc,
+	defineExtension,
 	defineTask,
 	defineTool,
 	LiveDoc,
+	GenerationTask,
+	ToolTask,
+	AssistantEntry,
+	hook,
+	UserEntry,
 	SubmissionSettled,
-	type Conversation,
+	type Harness,
 	type TaskId,
 	type EntryId,
 	type Tx,
@@ -20,9 +26,10 @@ import { cx } from "./index.ts";
 import { offers, parts, type Java } from "./java.ts";
 import { results, readWork, workTools } from "./reads.ts";
 import { RefusedError } from "./refused.ts";
-import { character, report } from "./tools.ts";
+import { character, practiceTool, report } from "./tools.ts";
 
-export const instructions = `${character}
+const rounds = 4;
+const instructions = `${character}
 Answer the person in the current thread with your final text. Use the supplied item reference directly. Check earlier feedback before you answer. Never report success without a receipt. To leave the question unanswered, call end and give the reason.`;
 
 interface Question {
@@ -30,6 +37,7 @@ interface Question {
 	cause: Envelope["cause"];
 	item: string;
 	message: string;
+	address: { part: string; member: string; version: string };
 	thread: string;
 	version: string;
 	seen: number;
@@ -46,7 +54,7 @@ const admissions = defineDoc<{ requests: Record<string, { id: TaskId; digest: st
 });
 const questionEntry = z.object({
 	kind: z.literal("session.question"),
-	data: z.object({ turn: z.uuid(), cause: source }),
+	data: z.object({ turn: z.uuid(), cause: source, thread: z.string() }),
 });
 // A follow-up can already be queued. Only the placed submission owns this tool call.
 export async function activeQuestion(tx: Tx, room: ConversationId) {
@@ -68,15 +76,16 @@ const receipt = z.strictObject({
 	nativeId: z.string().optional(),
 });
 
-async function question(java: Java, { item, message, version, cause, turn }: Question) {
-	const input = { item: `item:${item}`, part: "discussion", member: message, version };
+async function question(java: Java, { item, address, cause, turn }: Question) {
+	// A comment can have a version and a member independent of the item and reply destination.
+	const input = { item: `item:${item}`, ...address };
 	const result = await java.call("open", { input, cause, turn }, results.open);
 	if (
 		result.state !== "opened" ||
 		result.item !== input.item ||
 		result.part !== input.part ||
-		result.member !== message ||
-		result.version !== version ||
+		result.member !== input.member ||
+		result.version !== input.version ||
 		result.cursor !== undefined ||
 		result.gap !== undefined ||
 		result.content.length === 0
@@ -89,11 +98,16 @@ async function question(java: Java, { item, message, version, cause, turn }: Que
 	}
 }
 
-async function reply(java: Java, { cause, message, thread, seen }: Question, text: string) {
+async function reply(
+	java: Java,
+	{ cause, message, thread, seen }: Question,
+	text: string,
+	signal: AbortSignal,
+) {
 	const key = `reply:${cause.id}`;
 	// Pi committed the answer. After a lost acknowledgment the outbox may already own it.
 	const status = await java.call("receipt", { key }, receipt);
-	if (status.state !== "missing") {
+	if (signal.aborted || status.state !== "missing") {
 		return;
 	}
 	await java.together("say", key, {
@@ -182,7 +196,7 @@ export function questions(java: Java) {
 						.trim();
 					if (text) {
 						try {
-							await reply(java, task.input, text);
+							await reply(java, task.input, text, runtime.signal);
 						} catch (error) {
 							if (!(error instanceof RefusedError)) {
 								return runtime.sleepUntil(runtime.now() + 1000, task.state.checkpoint, ctx);
@@ -222,9 +236,87 @@ export function questions(java: Java) {
 				return { status: "terminal", outcome: { status: "aborted" } };
 			}, ctx),
 	});
-	return {
-		confirm,
+	const extension = defineExtension({
+		name: "questions",
+		tasks: [confirm],
+		hooks: [
+			hook(ToolTask, {
+				async afterTool(_call, result, api, ctx) {
+					const live = await api.snapshot(LiveDoc, api.conversationId, ctx);
+					const first = live?.run?.first;
+					if (first === undefined || live?.run?.turns === rounds) {
+						return;
+					}
+					// A continuation resets Pi's turn counter. Count the committed answers
+					// from the original input, including the empty one, before asking again.
+					const page = await api.entries({ minEntryId: first }, 32, undefined, ctx);
+					if (
+						page.next !== undefined ||
+						page.items.filter((entry) => entry.kind === AssistantEntry.kind).length >= rounds
+					) {
+						return { ...result, control: { ...result.control, terminate: true } };
+					}
+				},
+			}),
+			hook(GenerationTask, {
+				async beforeRequest({ messages }, api, ctx) {
+					const live = await api.snapshot(LiveDoc, api.conversationId, ctx);
+					const first = live?.run?.first;
+					if (first === undefined) {
+						return;
+					}
+					const { data } = questionEntry.parse(await api.entry(first, ctx));
+					const { offers: available } = await java.call("offers", {}, offers);
+					// The same comment may be offered for editing and removal. Show it once,
+					// only in its thread, without keeping a second copy in Pi's history.
+					const earlier = new Map<string, { at: string; text: string }>();
+					for (const { own } of available) {
+						for (const { key, thread, at, text } of own) {
+							if (thread === data.thread && text !== undefined) {
+								earlier.set(key, { at, text });
+							}
+						}
+					}
+					if (earlier.size === 0) {
+						return;
+					}
+					const current = messages.findLastIndex((message) => message.role === "user");
+					const feedback = {
+						role: "user" as const,
+						content: JSON.stringify({ earlierFeedback: [...earlier.values()] }),
+						timestamp: Date.parse(data.cause.at),
+					};
+					return { messages: messages.toSpliced(Math.max(current, 0), 0, feedback) };
+				},
+				async onYield(answer, api, ctx) {
+					if (
+						answer.stopReason !== "stop" ||
+						answer.content.some((block) => block.type === "text" && block.text.trim().length > 0)
+					) {
+						return;
+					}
+					const live = await api.snapshot(LiveDoc, api.conversationId, ctx);
+					const run = live?.run;
+					if (run?.first === undefined || run.turns >= rounds - 1) {
+						return;
+					}
+					// Pi resets the tool limit on continuation. Its user entry survives a restart.
+					const page = await api.entries({ minEntryId: run.first }, 32, undefined, ctx);
+					if (
+						page.next !== undefined ||
+						page.items.some((entry) => entry.kind === UserEntry.kind)
+					) {
+						return;
+					}
+					return {
+						kind: "continue",
+						continue: "Your answer was empty. Answer the question or call end and give the reason.",
+					};
+				},
+			}),
+		],
 		tools: [
+			practiceTool(java),
 			...workTools(async (op, input, api) => {
 				const active = await api.commit(async (tx) => activeQuestion(tx, api.conversationId), cx);
 				return readWork(java, active, op, input, api);
@@ -237,7 +329,11 @@ export function questions(java: Java) {
 				execute: async () => report("The turn ended.", true),
 			}),
 		],
-		async admit(room: Conversation, event: Envelope) {
+	});
+	return {
+		extension,
+		settings: { followUpMode: "one-at-a-time", afterFailedRun: "continue" } as const,
+		async admit(session: Harness, event: Envelope) {
 			const { body, cause, to } = event;
 			if (
 				body.kind !== "wake" ||
@@ -246,6 +342,9 @@ export function questions(java: Java) {
 				body.item === undefined ||
 				to !== `shared:${body.item}` ||
 				body.message === undefined ||
+				body.messagePart === undefined ||
+				body.messageMember === undefined ||
+				body.messageVersion === undefined ||
 				body.thread === undefined ||
 				body.version === undefined ||
 				body.seen === undefined ||
@@ -254,8 +353,30 @@ export function questions(java: Java) {
 				return "invalid";
 			}
 			const { item, message, thread, version, seen } = body;
-			const input = { turn: crypto.randomUUID(), cause, item, message, thread, version, seen };
+			const address = {
+				part: body.messagePart,
+				member: body.messageMember,
+				version: body.messageVersion,
+			};
+			const input = {
+				turn: crypto.randomUUID(),
+				cause,
+				item,
+				message,
+				address,
+				thread,
+				version,
+				seen,
+			};
 			const digest = await sha(JSON.stringify(event));
+			const room = await session.root(cx, {
+				agent: {
+					model: { provider: "gw", modelId: "question" },
+					instructions,
+					extensions: [extension],
+					maxTurns: rounds,
+				},
+			});
 			return room.commit(async (tx) => {
 				const state = await tx.doc(admissions, room.id);
 				const old = state.requests[cause.id];
