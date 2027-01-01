@@ -201,6 +201,7 @@ const received: string[] = [];
 const calls: string[] = [];
 const records: string[] = [];
 const reservations = new Set<string>();
+const starts: string[] = [];
 const readAttempts: string[] = [];
 const queries: unknown[] = [];
 const kept = new Map<string, string[]>();
@@ -479,6 +480,18 @@ function writeKey(op: string, body: object) {
 		"attempt" in body && "call" in body ? JSON.stringify([slot, body.call, body.attempt]) : slot;
 	return { slot, receipt };
 }
+function startPermission(body: object) {
+	const input = z
+		.strictObject({
+			owner: z.strictObject({ kind: z.literal("run"), id: z.literal(run) }),
+			digest: z.string().regex(/^[0-9a-f]{64}$/u),
+		})
+		.parse(body);
+	starts.push(input.digest);
+	assert.equal(starts[0], input.digest);
+	const blocked = fault === "late-start" || (fault === "stopped-start" && starts.length > 1);
+	return { accepted: !blocked };
+}
 async function mock(req: IncomingMessage, res: ServerResponse) {
 	let raw = "";
 	for await (const part of req) {
@@ -509,6 +522,9 @@ async function mock(req: IncomingMessage, res: ServerResponse) {
 	}
 	const ok = (value: unknown) => res.end(JSON.stringify({ ok: true, value }));
 	switch (op) {
+		case "start": {
+			return ok(startPermission(body));
+		}
 		case "watch": {
 			return ok(await register(body));
 		}
@@ -887,6 +903,22 @@ async function expiry() {
 	assert.deepEqual(await signal("e3", "author", "thread"), { ok: true, value: { position: 0 } });
 	await erasure();
 }
+async function lateStart() {
+	if (fault === "late-start") {
+		assert.deepEqual(await post(assignment), { ok: false, reason: "gone" });
+		assert.equal(starts.length, 1);
+	} else {
+		assert.deepEqual(await post(assignment), { ok: true, value: { state: "queued" } });
+		for (let n = 0; n < 40 && starts.length < 2; n += 1) {
+			await delay(50);
+		}
+		assert.equal(starts.length, 2);
+		await delay(100);
+		assert.deepEqual(await control("status"), { ok: true, value: { state: "canceled" } });
+	}
+	assert.deepEqual(received, []);
+	assert.deepEqual(calls, []);
+}
 async function exercise() {
 	if (fault === undefined) {
 		// The liveness probe of the chart sends no token.
@@ -1081,7 +1113,11 @@ function assertModelCalls() {
 	]);
 }
 
-await exercise();
+if (fault === "late-start" || fault === "stopped-start") {
+	await lateStart();
+} else {
+	await exercise();
+}
 
 function parseRequest(raw: string) {
 	const packet: unknown = JSON.parse(raw);

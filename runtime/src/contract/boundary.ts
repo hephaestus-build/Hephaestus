@@ -160,6 +160,10 @@ type WorkCalls = {
 	>;
 };
 export interface Java extends WorkCalls {
+	start: Pair<
+		{ owner: Run; digest: string },
+		{ accepted: boolean; outcome?: "finished" | "failed" | "canceled" }
+	>;
 	receipt: Pair<
 		{ owner: Durable; key: string },
 		{ state: "missing" | "pending" | "confirmed" | "unconfirmed" | "stopped"; nativeId?: string }

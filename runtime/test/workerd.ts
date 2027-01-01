@@ -7,6 +7,8 @@ const cwd = path.resolve(import.meta.dirname, "..");
 execFileSync(execPath, ["build.ts"], { cwd });
 for (const scenario of [
 	"success",
+	"late-start",
+	"stopped-start",
 	"read-outage",
 	"wide",
 	"parts",

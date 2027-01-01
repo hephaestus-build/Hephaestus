@@ -7,6 +7,7 @@ import { runReview } from "./review.ts";
 import { id, start } from "./schema.ts";
 import { receiveSession } from "./session/session.ts";
 import { event as runEvent, reached } from "./signals.ts";
+import { permission, startDigest } from "./start.ts";
 import { runText } from "./text.ts";
 import { bounded, Host, ownerKey, sha, type Env, type Assignment } from "./transport.ts";
 
@@ -201,7 +202,14 @@ export class Review extends WorkflowEntrypoint<Env, Assignment> {
 	async run(event: WorkflowEvent<Assignment>, step: WorkflowStep) {
 		const { binding, body } = event.payload;
 		const host = new Host(this.env, step, binding, event.instanceId, body.mode);
-		const result = body.mode === "text" ? await runText(host, body) : await runReview(host, body);
+		let result;
+		if (body.mode === "text") {
+			result = await runText(host, body);
+		} else {
+			const digest = await startDigest(body);
+			const decision = await host.java("start", digest, { owner: host.owner, digest }, permission);
+			result = decision.accepted ? await runReview(host, body) : (decision.outcome ?? "canceled");
+		}
 		await host.registry.finish(result);
 		return result;
 	}

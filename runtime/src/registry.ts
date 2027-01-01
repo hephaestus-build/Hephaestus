@@ -3,7 +3,8 @@ import type { Pin } from "#src/contract/kit.ts";
 import { Erasable } from "./erasable.ts";
 import { start, equal, type ReviewStart, type TextStart } from "./schema.ts";
 import type { Signal, Reached } from "./signals.ts";
-import { javaRequest, sha, type Env, type Binding } from "./transport.ts";
+import { permission, startDigest } from "./start.ts";
+import { javaRequest, type Env, type Binding } from "./transport.ts";
 
 export const refused = (reason: string) => ({ ok: false, reason });
 const AFTER_END = 7 * 86_400_000;
@@ -188,14 +189,30 @@ export class Run extends Erasable<Env> {
 	}
 	private async begin(instance: string, auth: Binding, raw: string, existing?: Registration) {
 		const { storage } = this.ctx;
-		const digest = await sha(raw);
+		const body = start.parse(JSON.parse(raw));
+		const digest = await startDigest(body);
 		if (existing && existing.digest !== digest) {
 			return refused("conflict");
 		}
 		if (existing && (existing.started || existing.stopped)) {
 			return this.current(instance, existing);
 		}
-		const body = start.parse(JSON.parse(raw));
+		if (body.mode !== "text") {
+			const reply = await javaRequest(
+				this.env,
+				{ ...auth, owner: `run:${auth.run}` },
+				"start",
+				digest,
+				{ owner: { kind: "run", id: auth.run }, digest },
+			);
+			if (!reply.ok) {
+				return refused(reply.reason);
+			}
+			const decision = permission.parse(reply.value);
+			if (!decision.accepted) {
+				return decision.outcome ? status(decision.outcome) : refused("gone");
+			}
+		}
 		const pin = pinOf(body);
 		if (!existing) {
 			await storage.put("registration", {
