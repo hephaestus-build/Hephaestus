@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.testconfig;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
@@ -14,6 +15,7 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtensionContext;
+import org.junit.jupiter.api.extension.InvocationInterceptor.Invocation;
 import org.junit.jupiter.api.extension.ReflectiveInvocationContext;
 import org.junit.jupiter.api.extension.TestInstances;
 
@@ -28,6 +30,7 @@ class ServiceWorkspaceTest {
         TestInstances instances = mock();
         when(instances.findInstance(ServiceWorkspace.class)).thenReturn(Optional.of(caller));
         when(context.getRequiredTestInstances()).thenReturn(instances);
+        when(context.getRequiredTestInstance()).thenReturn(caller);
         when(context.getRequiredTestClass()).thenAnswer(call -> ServiceWorkspaceTest.class);
         when(context.getRequiredTestMethod()).thenReturn(getClass().getDeclaredMethod(name));
     }
@@ -78,5 +81,18 @@ class ServiceWorkspaceTest {
         assertThatThrownBy(() -> extension.interceptTestMethod(this::unbound, method, context))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("@UnboundEntryPoint cannot use ServiceWorkspace");
+    }
+
+    @Test
+    @UnboundEntryPoint
+    void keepsANestedEntryPointWithoutTheWorkspaceOfTheClassAroundIt() throws Throwable {
+        caller(() -> 17, "keepsANestedEntryPointWithoutTheWorkspaceOfTheClassAroundIt");
+        when(context.getRequiredTestInstance()).thenReturn(this);
+        Invocation<@Nullable Void> entryPoint = mock();
+        when(entryPoint.proceed()).thenAnswer(call -> unbound());
+
+        extension.interceptTestMethod(entryPoint, method, context);
+
+        verify(entryPoint).proceed();
     }
 }
