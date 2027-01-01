@@ -568,7 +568,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
         long otherRoot = stopKeptProject(other, 7701L);
         long root = stopKeptProject(administered, 7702L);
         UUID receipt = listedReceipt(administered, root);
-        Long repositoryId = jdbc.queryForObject("SELECT source_id FROM item WHERE id=?", Long.class, root);
+        long repositoryId = projectRow(administered.getId(), root);
 
         // An end of what the connection does not include changes nothing, also if another workspace keeps it.
         endProject(administered, 7701L, listedReceipt(other, otherRoot))
@@ -600,10 +600,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
     void shouldReturnAConflictAndKeepStoppedWorkWhenAnotherTransactionClaimsItsSource() throws Exception {
         Workspace workspace = seedActiveGitLabWorkspace("stopped-conflict", 7901L);
         long root = stopKeptProject(workspace, 7901L);
-        long repositoryId = Objects.requireNonNull(itemRepository
-                .findByIdAndWorkspaceId(root, workspace.getId())
-                .orElseThrow()
-                .getSourceId());
+        long repositoryId = projectRow(workspace.getId(), root);
         UUID receipt = listedReceipt(workspace, root);
         var claimed = new CountDownLatch(1);
         var release = new CountDownLatch(1);
@@ -693,13 +690,22 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
                         workspace.getId(), WorkspaceTestFixtures.sourceId(workspace.getId()), name)
                 .orElseThrow();
         syncTargetProvider.reconcileSyncTargetIdentity(monitor.getId(), nativeId, name);
-        long root = itemRepository
-                .findOnConnection(workspace.getId(), "scm.repository", project.id(), monitor.getConnectionId())
-                .orElseThrow()
-                .getId();
+        long root = Objects.requireNonNull(jdbc.queryForObject("""
+                SELECT i.id FROM item i JOIN item_connection c ON c.workspace_id=i.workspace_id AND c.item_id=i.id
+                WHERE i.workspace_id=? AND c.connection_id=? AND i.kind='gitlab.project'
+                    AND i.server_id=? AND i.native_id=?
+                """, Long.class, workspace.getId(), monitor.getConnectionId(), project.providerId(), Long.toString(nativeId)));
         workspaceRepositoryMonitorService.removeRepositoryFromMonitor(
                 workspace.getWorkspaceSlug(), monitor.getConnectionId(), name);
         return root;
+    }
+
+    private long projectRow(long workspaceId, long root) {
+        return Objects.requireNonNull(jdbc.queryForObject("""
+                SELECT p.id FROM item i JOIN gitlab.project p
+                    ON p.provider_id=i.server_id AND CAST(p.native_id AS text)=i.native_id
+                WHERE i.workspace_id=? AND i.id=? AND i.kind='gitlab.project'
+                """, Long.class, workspaceId, root));
     }
 
     private boolean kept(Workspace workspace, long root) {

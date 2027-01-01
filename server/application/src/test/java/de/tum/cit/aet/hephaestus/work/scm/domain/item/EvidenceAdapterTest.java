@@ -227,7 +227,7 @@ class EvidenceAdapterTest extends BaseUnitTest {
             case UNBOUND ->
                 when(index.find(WORKSPACE, ITEM))
                         .thenReturn(Optional.of(new IndexedItem(
-                                new ItemRef(WORKSPACE, ITEM, ScmItemEvents.ISSUE, null), false, null, false)));
+                                new ItemRef(WORKSPACE, ITEM, ScmItemEvents.ISSUE, null), false)));
             case WRONG_TOOL -> provider(IdentityProviderType.GITLAB);
             case NOT_MONITORED ->
                 when(repositories.isConnected(WORKSPACE, 5L, REPOSITORY, true)).thenReturn(false);
