@@ -1,9 +1,11 @@
-import { cleanup, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { beforeAll, expect, it, vi } from "vitest";
 
-import type { Dispute, DisputeRequest } from "@/api/types.gen";
+import { getMyReviewQueryKey } from "@/api/@tanstack/react-query.gen";
+import type { Dispute, DisputeRequest, FollowedItemTrace } from "@/api/types.gen";
+import { ownItemTrace } from "@/areas/reviews/runs/trace/fixtures";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
 import { QUERY_STALE_TIME_MS } from "@/runtime/tanstack-query/query-defaults";
@@ -26,6 +28,7 @@ const missing = () => HttpResponse.json({ status: 404 }, { status: 404 });
 function reviewWithAnAnswer(
 	answers: () => Response | undefined | Promise<Response> = () => undefined,
 	client = testQueryClient(),
+	review?: FollowedItemTrace,
 ) {
 	const disputes: Dispute[] = [];
 	server.use(
@@ -33,7 +36,10 @@ function reviewWithAnAnswer(
 		http.get("*/workspaces/acme/members/me", () => HttpResponse.json(ownMembership())),
 		http.get("*/workspaces/acme/conversation", missing),
 		// The steps of the review and its older results are not what this page is tested for.
-		http.get("*/workspaces/acme/my-reviews/:review", missing),
+		http.get("*/workspaces/acme/my-reviews/:review", () =>
+			review === undefined ? missing() : HttpResponse.json(review),
+		),
+		http.get("*/workspaces/acme/my-reviews/:review/runs/*", missing),
 		http.get("*/workspaces/acme/practice-profile/reviews/:review", missing),
 		http.get("*/workspaces/acme/practices/reviewed", () => HttpResponse.json([])),
 		http.get("*/workspaces/acme/practices/reviews/:review/answers", async () => {
@@ -172,4 +178,40 @@ it("reads the answers again when a write is refused, because the answer can have
 	await waitFor(() => expect(answers).toHaveBeenCalledTimes(2));
 	// The reason is still in its field for the next try.
 	expect(form.getByRole("textbox", { name: "Why?" })).toHaveProperty("value", "It names the line.");
+});
+
+it("reads the answers again when the review ends", async () => {
+	const running: FollowedItemTrace = {
+		...ownItemTrace,
+		review: { ...ownItemTrace.review, id: REVIEW, status: "RUNNING" },
+		live: { status: "RUNNING", stopping: false, practices: [] },
+		outcomes: [],
+		runs: [
+			{
+				run: "run-1",
+				kind: "review",
+				state: "running",
+				queuedAt: new Date("2026-12-01T10:00:00Z"),
+				lastProgressAt: new Date("2026-12-01T10:00:00Z"),
+			},
+		],
+	};
+	const client = testQueryClient();
+	const answers = vi.fn<() => undefined>();
+	reviewWithAnAnswer(answers, client, running);
+	await screen.findByText("Fix this.", {}, ROUTE_RENDER_WAIT);
+	await waitFor(() => expect(client.isFetching()).toBe(0));
+	const before = answers.mock.calls.length;
+
+	act(() => {
+		client.setQueryData(
+			getMyReviewQueryKey({ path: { workspaceSlug: "acme", reviewId: REVIEW } }),
+			{
+				...running,
+				live: { ...running.live, status: "COMPLETE" },
+				runs: running.runs.map((run) => ({ ...run, state: "finished" })),
+			},
+		);
+	});
+	await waitFor(() => expect(answers).toHaveBeenCalledTimes(before + 1));
 });
