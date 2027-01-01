@@ -1,6 +1,8 @@
 package de.tum.cit.aet.hephaestus.work.api;
 
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Principal;
+import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
+import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.util.Locale;
 import java.util.Optional;
@@ -15,6 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class ObservedItems {
     private final JdbcTemplate jdbc;
+    private final ItemDescriptorRegistry descriptors;
 
     public record Selected(String provider, Optional<Long> connection) {}
 
@@ -51,6 +54,12 @@ public class ObservedItems {
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean holdForAction(Principal owner, long itemId) {
         return hold(owner, itemId, true).isPresent();
+    }
+
+    /** The descriptor must come from the same locked item as the acting connection. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Optional<ItemDescriptor> actionTarget(Principal owner, long itemId) {
+        return hold(owner, itemId, true).flatMap(descriptors::descriptorFor);
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
