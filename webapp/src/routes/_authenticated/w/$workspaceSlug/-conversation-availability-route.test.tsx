@@ -189,10 +189,7 @@ it("lists Hephaestus in the navigation for a member who has not chosen", async (
 		http.get("*/workspaces/acme/onboarding/me", () => HttpResponse.json(workspaceOnboarding())),
 	);
 	renderRouteAtWithRouter("/w/acme/people");
-	await waitFor(
-		() => expect(mentoringAddress()).toBe("/w/acme/conversation"),
-		ROUTE_RENDER_WAIT,
-	);
+	await waitFor(() => expect(mentoringAddress()).toBe("/w/acme/conversation"), ROUTE_RENDER_WAIT);
 });
 
 it("keeps Hephaestus out of the navigation for a reader who is not a member", async () => {
@@ -235,10 +232,7 @@ it("offers Hephaestus in the navigation where a conversation model is ready, wha
 		),
 	);
 	renderRouteAtWithRouter("/w/acme/people");
-	await waitFor(
-		() => expect(mentoringAddress()).toBe("/w/acme/conversation"),
-		ROUTE_RENDER_WAIT,
-	);
+	await waitFor(() => expect(mentoringAddress()).toBe("/w/acme/conversation"), ROUTE_RENDER_WAIT);
 });
 
 it("keeps Hephaestus out of the navigation of a workspace where only practice reviews have a model", async () => {
@@ -268,10 +262,7 @@ it("keeps Hephaestus out of the navigation of a workspace where only practice re
 		),
 	);
 	const { router, queryClient } = renderRouteAtWithRouter("/w/acme/people");
-	await waitFor(
-		() => expect(mentoringAddress()).toBe("/w/acme/conversation"),
-		ROUTE_RENDER_WAIT,
-	);
+	await waitFor(() => expect(mentoringAddress()).toBe("/w/acme/conversation"), ROUTE_RENDER_WAIT);
 
 	await act(async () => {
 		await router.navigate({ to: "/w/$workspaceSlug/people", params: { workspaceSlug: "other" } });
