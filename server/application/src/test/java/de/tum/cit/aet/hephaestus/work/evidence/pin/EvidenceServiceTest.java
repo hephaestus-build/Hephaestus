@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -92,7 +93,7 @@ class EvidenceServiceTest {
         when(index.find(eq(7L), anyString())).thenAnswer(_ -> stored.get());
         when(index.begin(eq(7L), anyString(), any(), any(), any())).thenAnswer(call -> {
             stored.set(Optional.of(new ArtifactIndex.Stored(
-                    call.getArgument(2), call.getArgument(3), "ready", "ver", call.getArgument(4))));
+                    call.getArgument(2), call.getArgument(3), "ready", "ver", call.getArgument(4), true)));
             return true;
         });
         when(index.publish(eq(7L), any(), eq("ver"))).thenReturn(true);
@@ -146,7 +147,7 @@ class EvidenceServiceTest {
             rows.put(
                     call.getArgument(1),
                     new ArtifactIndex.Stored(
-                            call.getArgument(2), call.getArgument(3), "ready", "ver", call.getArgument(4)));
+                            call.getArgument(2), call.getArgument(3), "ready", "ver", call.getArgument(4), true));
             return true;
         });
         when(objects.put(eq(7L), any(), any())).thenAnswer(call -> {
@@ -216,11 +217,10 @@ class EvidenceServiceTest {
     void removingASavedCaseRetiresItsRequestAndReleasesItsReferences() {
         var rows = mock(ArtifactRepository.class);
         var records = new ArtifactRecords(rows, mock(), JSON, mock(), mock(), mock());
-        var copy = UUID.randomUUID();
-        when(rows.owned(7, "CASE", review)).thenReturn(List.of(copy));
+        when(rows.release(7, "CASE", review)).thenReturn(true);
         records.removeCase(7, review, 4);
         verify(rows).ofRequests(7, new String[] {EvidenceKeys.request(review, 4)});
-        verify(rows).release(7, "CASE", review, new UUID[] {copy});
+        verify(rows).release(7, "CASE", review);
     }
 
     @Test
@@ -272,6 +272,28 @@ class EvidenceServiceTest {
                 .entries()
                 .getFirst()
                 .text();
+    }
+
+    @Test
+    void recoversACompleteManifestAfterTheBucketLostItsReply() {
+        var pin = capture();
+        var row = stored.get().orElseThrow();
+        stored.set(Optional.of(new ArtifactIndex.Stored(row.id(), null, "pending", null, row.metadata(), false)));
+        when(objects.recover(7L, row.id())).thenReturn(Optional.of("ver"));
+
+        when(sources.permits(any(), eq("4"), eq("a"), eq(List.of("origin")))).thenReturn(false);
+        assertThatThrownBy(() -> evidence.pin(owner, review, 4, "a")).isInstanceOf(SecurityException.class);
+        verify(objects, never()).recover(7L, row.id());
+
+        when(sources.permits(any(), eq("4"), eq("a"), eq(List.of("origin")))).thenReturn(true);
+        bytes.get()[0]++;
+        assertThatThrownBy(() -> evidence.pin(owner, review, 4, "a")).isInstanceOf(IllegalStateException.class);
+        verify(index).publish(7L, row.id(), "ver");
+        bytes.get()[0]--;
+        assertThat(evidence.pin(owner, review, 4, "a")).isEqualTo(pin);
+        verify(index, times(2)).publish(7L, row.id(), "ver");
+        verify(objects).put(eq(7L), eq(row.id()), any());
+        verify(sources).capture(owner.authority(), "4", "a");
     }
 
     @Test
@@ -456,7 +478,7 @@ class EvidenceServiceTest {
                 .doesNotContain("acme/api#1", "PROVIDER_ERROR");
 
         var row = stored.get().orElseThrow();
-        stored.set(Optional.of(new ArtifactIndex.Stored(row.id(), now, "deleted", null, null)));
+        stored.set(Optional.of(new ArtifactIndex.Stored(row.id(), now, "deleted", null, null, false)));
         assertThatThrownBy(() -> evidence.unread(reader, review, run, pin, "issues"))
                 .isInstanceOf(SecurityException.class);
 
@@ -483,10 +505,15 @@ class EvidenceServiceTest {
             assertThat(evidence.availability(reader, review, run, pin, 5)).isEqualTo("unavailable");
             assertThat(evidence.availability(reader, review, run, pin, 3)).isEqualTo("available");
             var row = stored.get().orElseThrow();
-            stored.set(Optional.of(new ArtifactIndex.Stored(row.id(), now, "ready", row.version(), row.metadata())));
+            stored.set(Optional.of(
+                    new ArtifactIndex.Stored(row.id(), null, "ready", row.version(), row.metadata(), false)));
             assertThat(evidence.availability(reader, review, run, pin, 3)).isEqualTo("expired");
             assertThat(evidence.resultAccounts(reader, review, run, pin)).isEmpty();
-            stored.set(Optional.of(new ArtifactIndex.Stored(row.id(), now, "deleted", null, null)));
+            stored.set(
+                    Optional.of(new ArtifactIndex.Stored(row.id(), now, "ready", row.version(), row.metadata(), true)));
+            assertThat(evidence.availability(reader, review, run, pin, 3)).isEqualTo("expired");
+            assertThat(evidence.resultAccounts(reader, review, run, pin)).isEmpty();
+            stored.set(Optional.of(new ArtifactIndex.Stored(row.id(), now, "deleted", null, null, false)));
             assertThat(evidence.availability(reader, review, run, pin, 3)).isEqualTo("deleted");
         } finally {
             TransactionSynchronizationManager.setActualTransactionActive(false);

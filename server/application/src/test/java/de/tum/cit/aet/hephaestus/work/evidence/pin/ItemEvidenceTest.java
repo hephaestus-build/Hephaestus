@@ -110,6 +110,12 @@ class ItemEvidenceTest {
         return new Read(new PartReads<>(provider.integration(), grants, purpose), UUID.randomUUID(), Owner.TRACE);
     }
 
+    private void retain(UUID id) {
+        rows.replaceAll((_, row) -> row.id().equals(id)
+                ? new ArtifactIndex.Stored(row.id(), row.expiresAt(), row.state(), row.version(), row.metadata(), true)
+                : row);
+    }
+
     @BeforeEach
     void prepare() {
         when(fence.capture()).thenReturn(mock(PersonDataCopyFence.Lease.class));
@@ -125,14 +131,16 @@ class ItemEvidenceTest {
                                                 ? "ready"
                                                 : "pending",
                                         null,
-                                        call.getArgument(4)))
+                                        call.getArgument(4),
+                                        false))
                         == null);
         when(index.publish(eq(1L), any(), anyString())).thenAnswer(call -> {
             if (crash) throw new IllegalStateException("lost reply");
-            rows.replaceAll((_, row) -> row.id().equals(call.getArgument(1))
-                            && row.state().equals("pending")
-                    ? new ArtifactIndex.Stored(row.id(), row.expiresAt(), "ready", call.getArgument(2), row.metadata())
-                    : row);
+            rows.replaceAll((_, row) ->
+                    row.id().equals(call.getArgument(1)) && row.state().equals("pending")
+                            ? new ArtifactIndex.Stored(
+                                    row.id(), row.expiresAt(), "ready", call.getArgument(2), row.metadata(), false)
+                            : row);
             return true;
         });
         when(index.requestFor(eq(1L), any()))
@@ -147,6 +155,7 @@ class ItemEvidenceTest {
                         .anyMatch(row -> row.id().equals(call.getArgument(1))
                                 && row.state().equals("ready")));
         doAnswer(call -> {
+                    retain(call.getArgument(1));
                     var receipt = EvidenceService.JSON
                             .createObjectNode()
                             .put("object", call.<UUID>getArgument(1).toString());
@@ -337,6 +346,17 @@ class ItemEvidenceTest {
     }
 
     @Test
+    void refusesAnOldReferenceDuringTheGracePeriodButAllowsANewProviderRead() {
+        var reader = read(3, "personal");
+        var opened = (Opened) evidence.open(reader, ADDRESS);
+        rows.replaceAll((_, row) ->
+                new ArtifactIndex.Stored(row.id(), row.expiresAt(), row.state(), row.version(), row.metadata(), false));
+        assertThat(evidence.open(reader, opened.reference())).isEqualTo(new Unread(Gap.REFUSED));
+        assertThat(evidence.open(reader, ADDRESS)).isEqualTo(opened);
+        verify(provider, times(2)).open(any(), eq(ADDRESS));
+    }
+
+    @Test
     void sharesOneObjectAcrossReadersButNeverTheirPermissions() {
         var workflow = read(0, "review");
         var shared = read(0, "shared");
@@ -356,7 +376,7 @@ class ItemEvidenceTest {
         assertThat(evidence.open(personal, opened.reference())).isEqualTo(new Unread(Gap.REFUSED));
         assertThat(evidence.references(personal)).isEmpty();
         assertThat(evidence.open(workflow, opened.reference())).isEqualTo(opened);
-        rows.replaceAll((_, row) -> new ArtifactIndex.Stored(row.id(), row.expiresAt(), "deleted", null, null));
+        rows.replaceAll((_, row) -> new ArtifactIndex.Stored(row.id(), row.expiresAt(), "deleted", null, null, false));
         assertThat(evidence.open(shared, opened.reference())).isInstanceOf(Unread.class);
         assertThat(evidence.open(workflow, ADDRESS)).isInstanceOf(Unread.class);
     }
@@ -438,8 +458,9 @@ class ItemEvidenceTest {
         var matcher = new ErasedText(List.of("chosen", "erased"));
         assertThat(scan.replace(author, matcher)).isZero();
         doAnswer(call -> {
+                    retain(call.getArgument(2));
                     rows.replaceAll((_, row) -> row.id().equals(call.getArgument(1))
-                            ? new ArtifactIndex.Stored(row.id(), null, "deleted", null, null)
+                            ? new ArtifactIndex.Stored(row.id(), null, "deleted", null, null, false)
                             : row);
                     return null;
                 })

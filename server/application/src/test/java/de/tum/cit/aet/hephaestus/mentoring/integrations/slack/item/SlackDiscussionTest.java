@@ -73,7 +73,7 @@ class SlackDiscussionTest extends BaseUnitTest {
             authors);
     private final WorkspaceConnectionRef connection = new WorkspaceConnectionRef(IntegrationKind.SLACK, 7, "T1", 21);
     private final ItemRef item = new ItemRef(7, 41, ThreadEvents.THREAD, 21L);
-    private final SourceOperations.Access access = new SourceOperations.Access(7, 55, "personal", "1", 1, "PERSONAL");
+    private final SourceOperations.Access access = new SourceOperations.Access(7, 55, "review", "1", 1, "PERSONAL");
 
     @Test
     void shouldUseTheVerifiedTeamAndIdentifyTheRootOfAReply() {
@@ -209,7 +209,7 @@ class SlackDiscussionTest extends BaseUnitTest {
     }
 
     private void allow() {
-        allow(SourceUsePurpose.CONVERSATIONAL_MENTORING);
+        allow(SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW);
     }
 
     private void allow(SourceUsePurpose purpose) {

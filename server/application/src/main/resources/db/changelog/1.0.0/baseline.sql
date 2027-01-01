@@ -13496,10 +13496,6 @@ CREATE POLICY artifact_trace_owner ON public.artifact_trace TO hephaestus_app
 GRANT SELECT,INSERT,DELETE,UPDATE ON public.artifact_trace TO hephaestus_app;
 
 CREATE TABLE public.artifact_reference (
-    finding_id uuid,
-    FOREIGN KEY (workspace_id, finding_id) REFERENCES public.finding(workspace_id,id) ON DELETE CASCADE,
-    CONSTRAINT ck_artifact_finding CHECK ((owner_kind='FINDING')=(finding_id IS NOT NULL)
-        AND (finding_id IS NULL OR finding_id=owner_id)),
     workspace_id bigint NOT NULL,
     artifact_id uuid NOT NULL,
     owner_kind varchar(16) NOT NULL,
@@ -14198,7 +14194,6 @@ BEGIN
     END LOOP;
 END $$;
 
-CREATE INDEX idx_artifact_reference_finding ON public.artifact_reference (workspace_id,finding_id) WHERE finding_id IS NOT NULL;
 CREATE INDEX idx_artifact_reference_owner ON public.artifact_reference (workspace_id, owner_kind, owner_id);
 CREATE INDEX idx_artifact_reference_reader ON public.artifact_reference (workspace_id, authority);
 CREATE INDEX idx_artifact_targets ON public.artifact_reference USING gin ((address->'targets'));
@@ -14214,6 +14209,29 @@ END $$;
 
 CREATE TRIGGER release_artifact AFTER DELETE ON public.artifact_reference
     FOR EACH ROW EXECUTE FUNCTION public.release_artifact();
+
+-- Serialize the last two releases of one object before the delete trigger checks for other references.
+CREATE FUNCTION public.release_artifacts(p_workspace bigint, p_kind text, p_owner uuid)
+    RETURNS void LANGUAGE plpgsql AS $$
+BEGIN
+    PERFORM a.id FROM public.artifact a
+    JOIN public.artifact_reference r ON (r.workspace_id,r.artifact_id)=(a.workspace_id,a.id)
+    WHERE a.workspace_id=p_workspace AND r.owner_kind=p_kind AND r.owner_id=p_owner
+    ORDER BY a.id FOR UPDATE OF a;
+    DELETE FROM public.artifact_reference
+    WHERE workspace_id=p_workspace AND owner_kind=p_kind AND owner_id=p_owner;
+END $$;
+REVOKE ALL ON FUNCTION public.release_artifacts(bigint,text,uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.release_artifacts(bigint,text,uuid) TO hephaestus_app;
+
+CREATE FUNCTION public.release_finding_artifacts() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    PERFORM public.release_artifacts(OLD.workspace_id,'FINDING',OLD.id);
+    RETURN NULL;
+END $$;
+REVOKE ALL ON FUNCTION public.release_finding_artifacts() FROM PUBLIC, hephaestus_app;
+CREATE TRIGGER release_finding_artifacts AFTER DELETE ON public.finding
+    FOR EACH ROW EXECUTE FUNCTION public.release_finding_artifacts();
 
 -- Scope each row through its organization or its parent. A second permissive policy
 -- would let either the owner or the organization grant access on its own.

@@ -61,7 +61,7 @@ public final class PinnedSources {
                     || generation <= 0
                     || audience.isBlank()
                     || ownerId.isBlank()
-                    || !Set.of("review", "run", "personal", "case").contains(ownerKind)) {
+                    || !Set.of("review", "run", "case").contains(ownerKind)) {
                 throw new IllegalArgumentException("Invalid evidence authority");
             }
         }
