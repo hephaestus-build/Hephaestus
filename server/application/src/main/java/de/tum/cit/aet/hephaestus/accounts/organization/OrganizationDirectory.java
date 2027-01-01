@@ -15,7 +15,6 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.context.event.EventListener;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
-import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -26,7 +25,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Order(Ordered.HIGHEST_PRECEDENCE)
 @RequiredArgsConstructor
 class OrganizationDirectory implements ApplicationRunner {
-    private final JdbcClient jdbc;
+    private final OrganizationRows rows;
     private final AuthProperties auth;
     private final LoginProviderService signIn;
 
@@ -42,21 +41,13 @@ class OrganizationDirectory implements ApplicationRunner {
     public void run(ApplicationArguments arguments) {
         String host = auth.issuer().getHost().toLowerCase(Locale.ROOT);
         if (!OrganizationContext.validHost(host)) throw new IllegalStateException("Invalid issuer host");
-        jdbc.sql("""
-                INSERT INTO organization (host, name, first_organization)
-                VALUES (:host, :host, true)
-                ON CONFLICT (first_organization) WHERE first_organization DO NOTHING
-                """).param("host", host).update();
+        rows.initialize(host);
         if (active(host).filter(OrganizationContext::first).isEmpty()) {
             throw new IllegalStateException("The issuer host must match the first organization");
         }
     }
 
     Optional<OrganizationContext> active(String host) {
-        return jdbc.sql("SELECT id, host, first_organization FROM organization WHERE host = ? AND state = 'ACTIVE'")
-                .param(host)
-                .query((row, index) -> new OrganizationContext(
-                        row.getLong("id"), row.getString("host"), row.getBoolean("first_organization")))
-                .optional();
+        return rows.active(host);
     }
 }
