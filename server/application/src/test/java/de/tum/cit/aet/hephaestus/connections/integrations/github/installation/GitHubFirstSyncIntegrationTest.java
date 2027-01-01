@@ -17,16 +17,19 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionCompletion;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventConsumer;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventReceiver;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventReceiver.Reception.Stored;
+import de.tum.cit.aet.hephaestus.connections.inbox.StoredEventHandling;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.InstallationNotFoundException;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.credential.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.installation.GitHubInstallationEventDTO.GitHubAccountDTO;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.installation.GitHubInstallationEventDTO.GitHubInstallationDTO;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.webhook.GitHubSubjectKeyDeriver;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.DuePublications;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.RunningMigration;
 import de.tum.cit.aet.hephaestus.testconfig.StubInstallationRepositoryListing;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
+import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.github.check.GitHubHeadCheckRunsReread;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHRepositoryPermission;
@@ -148,6 +151,9 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private ProviderEventConsumer consumer;
 
     @Autowired
+    private OrganizationJobs organizations;
+
+    @Autowired
     private GitHubSubjectKeyDeriver deriver;
 
     @Autowired
@@ -171,6 +177,7 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
         repositories.reset();
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldStoreTheFirstIssueOfANewInstallationOnceAndShowItToItsReaders() throws IOException {
         var issue = delivered("issues.opened");
@@ -191,13 +198,16 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .put("private", true);
 
         receive("installation", installation, UUID.randomUUID().toString(), 0);
-        connectedByAPerson(workspace());
+        fixtureSql.first().bind().run(() -> connectedByAPerson(workspace()));
         receive("installation", installation, UUID.randomUUID().toString(), 1);
         handleAll();
 
         long workspaceId = connected();
-        var workspace = workspaces.findById(workspaceId).orElseThrow();
-        long connection = WorkspaceTestFixtures.sourceId(workspaceId);
+        var workspace = fixtureSql
+                .first()
+                .bind()
+                .call(() -> workspaces.findById(workspaceId).orElseThrow());
+        long connection = fixtureSql.first().bind().call(() -> WorkspaceTestFixtures.sourceId(workspaceId));
         assertThat(workspace.getStatus()).isEqualTo(WorkspaceStatus.ACTIVE);
         assertThat(fixtureRows.queryForList(
                         "SELECT connection_id FROM github.connected_repository WHERE workspace_id = ? AND native_id = ?",
@@ -216,8 +226,8 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
         handleAll();
         assertThat(itemsReadBy(connection, issue)).isEqualTo(stored);
 
-        User reader = member(workspace, "reader-" + accountId);
-        User other = member(workspace, "other-" + accountId);
+        User reader = fixtureSql.first().bind().call(() -> member(workspace, "reader-" + accountId));
+        User other = fixtureSql.first().bind().call(() -> member(workspace, "other-" + accountId));
         long repositoryId = Objects.requireNonNull(fixtureRows.queryForObject(
                 "SELECT id FROM github.repository WHERE native_id = ?", Long.class, nativeId));
         WorkspaceTestFixtures.completeListing(
@@ -409,7 +419,7 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     private void handleAll() {
-        for (int handled = 0; consumer.claimAndHandle(); handled++)
+        for (int handled = 0; StoredEventHandling.claimOne(consumer, organizations); handled++)
             assertThat(handled).isLessThan(20);
     }
 

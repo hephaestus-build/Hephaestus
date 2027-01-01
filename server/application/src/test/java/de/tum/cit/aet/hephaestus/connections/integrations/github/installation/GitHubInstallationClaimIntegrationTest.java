@@ -26,6 +26,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitH
 import de.tum.cit.aet.hephaestus.connections.integrations.github.credential.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.credential.GitHubAppTokenService.AppInstallation;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
+import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -167,6 +168,7 @@ class GitHubInstallationClaimIntegrationTest extends AbstractWorkspaceIntegratio
                 .isEmpty();
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldConnectTheNamedWorkspaceWhenItsAdminOwnsTheAccount() {
         var installed = new VerifiedEvent(
@@ -183,6 +185,10 @@ class GitHubInstallationClaimIntegrationTest extends AbstractWorkspaceIntegratio
         assertThat(fixtureRows.queryForObject("SELECT count(*) FROM workspace", Long.class))
                 .isZero();
 
+        fixtureSql.first().bind().run(this::connectTheNamedWorkspace);
+    }
+
+    private void connectTheNamedWorkspace() {
         Account admin = linkedToGitHub("Admin", 4242L);
         Workspace workspace = administeredBy(admin, "named-" + accountId);
         givenGitHubConfirms("Organization");

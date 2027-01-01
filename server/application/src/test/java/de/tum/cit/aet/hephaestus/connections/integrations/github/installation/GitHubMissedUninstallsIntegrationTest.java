@@ -14,8 +14,10 @@ import de.tum.cit.aet.hephaestus.connections.integrations.github.AppInstallation
 import de.tum.cit.aet.hephaestus.connections.integrations.github.GitHubApp;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.credential.GitHubAppTokenService;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobAspect;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
+import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -24,6 +26,7 @@ import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
+import org.springframework.aop.aspectj.annotation.AspectJProxyFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
@@ -46,9 +49,13 @@ class GitHubMissedUninstallsIntegrationTest extends BaseIntegrationTest {
     private GitHubInstallationBinding binding;
 
     @Autowired
+    private OrganizationJobAspect organizationJobs;
+
+    @Autowired
     @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
+    @UnboundEntryPoint
     @Test
     void shouldCloseOnlyTheWorkspacesWhoseUninstallEventNeverArrived() {
         // An app of its own, so the comparison does not reach the workspaces of other tests.
@@ -61,14 +68,17 @@ class GitHubMissedUninstallsIntegrationTest extends BaseIntegrationTest {
         Workspace kept = connectedWorkspace(appId, installed);
         long suspended = newId();
         Workspace paused = connectedWorkspace(appId, suspended);
-        binding.reportSuspension(
-                paused.getId(),
-                connections
-                        .active(paused.getId(), IntegrationKind.GITHUB)
-                        .getFirst()
-                        .id(),
-                suspended,
-                true);
+        fixtureSql
+                .first()
+                .bind()
+                .run(() -> binding.reportSuspension(
+                        paused.getId(),
+                        connections
+                                .active(paused.getId(), IntegrationKind.GITHUB)
+                                .getFirst()
+                                .id(),
+                        suspended,
+                        true));
         long unknownApp = newId();
         Workspace unknown = connectedWorkspace(appId, unknownApp);
         jdbc.update("UPDATE connection SET github_app_id = NULL WHERE workspace_id = ?", unknown.getId());
@@ -78,7 +88,11 @@ class GitHubMissedUninstallsIntegrationTest extends BaseIntegrationTest {
         when(app.appId()).thenReturn(appId);
         var github = mock(AppInstallations.class);
         when(github.ids()).thenReturn(List.of(installed));
-        var uninstalls = new GitHubMissedUninstalls(app, github, connections, binding, new SimpleMeterRegistry());
+        var schedule = new AspectJProxyFactory(
+                new GitHubMissedUninstalls(app, github, connections, binding, new SimpleMeterRegistry()));
+        schedule.setProxyTargetClass(true);
+        schedule.addAspect(organizationJobs);
+        GitHubMissedUninstalls uninstalls = schedule.getProxy();
 
         // One run closes one of so few.
         uninstalls.closeMissed();
@@ -94,12 +108,14 @@ class GitHubMissedUninstallsIntegrationTest extends BaseIntegrationTest {
     }
 
     private Workspace connectedWorkspace(long appId, long installationId) {
-        Workspace workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("missed-" + newId()));
-        var source = new Connection(
-                workspace.getId(), IntegrationKind.GITHUB, new GitHubAppConfig(installationId, appId, null));
-        ConnectionFixtures.reachState(source, ConnectionState.ACTIVE);
-        rows.saveAndFlush(source);
-        return workspace;
+        return fixtureSql.first().bind().call(() -> {
+            Workspace workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("missed-" + newId()));
+            var source = new Connection(
+                    workspace.getId(), IntegrationKind.GITHUB, new GitHubAppConfig(installationId, appId, null));
+            ConnectionFixtures.reachState(source, ConnectionState.ACTIVE);
+            rows.saveAndFlush(source);
+            return workspace;
+        });
     }
 
     private boolean closed(Workspace workspace) {
