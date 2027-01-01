@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.ai.runtime.RuntimeClient;
 import de.tum.cit.aet.hephaestus.mentoring.together.SessionDeliveries;
+import de.tum.cit.aet.hephaestus.mentoring.together.SessionDeliveryFixtures;
 import de.tum.cit.aet.hephaestus.mentoring.together.SessionWoken;
 import de.tum.cit.aet.hephaestus.reviews.contract.AnotherLook;
 import de.tum.cit.aet.hephaestus.workspaces.spi.Members;
@@ -51,7 +52,7 @@ class SessionWakesTest {
     private final Members members = mock(Members.class);
     private final Removals removals = mock(Removals.class);
     private final WorkspaceLocks workspaces = mock(WorkspaceLocks.class);
-    private final SessionDeliveries deliveries = spy(new SessionDeliveries(mock(), json));
+    private final SessionDeliveries deliveries = spy(SessionDeliveryFixtures.deliveries(json));
     private final AnotherLook reviews = mock();
     private final SessionWakes wakes = new SessionWakes(
             runtime,
