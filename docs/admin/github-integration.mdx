@@ -113,11 +113,12 @@ Hephaestus syncs the repositories that the installation can read.
 Each sync first reads that list. If the list is empty or Hephaestus cannot read it, the workspace keeps its repositories. The sync job then shows a warning, and the next sync reads it again.
 It never syncs the private repository of [product feedback](./product-feedback.mdx), even when the installation covers all repositories.
 
-### Use one installation in several workspaces
+### Use one installation in several workspaces [#who-creates-the-workspace-of-an-installation]
 
 Each workspace can connect the same installation once, even in different Hephaestus organizations.
 Repeat the procedure from each workspace.
 An installation event from GitHub does not create a workspace or give anyone access.
+`config.workspaceCreationPolicy` sets only who can [create a workspace](/user/workspace#create-a-workspace) in Hephaestus.
 Each workspace syncs its own copy of the repositories.
 
 ### Suspended workspaces
