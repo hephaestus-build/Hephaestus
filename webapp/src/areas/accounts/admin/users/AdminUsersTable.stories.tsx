@@ -58,6 +58,15 @@ const meta = preview.meta({
 export const Default = meta.story({
 	play: async ({ canvas }) => {
 		await canvas.findByText("Ada Admin");
+		// The name identifies the row, so it comes first. The ID is a detail for support.
+		await expect(canvas.getAllByRole("columnheader").map((header) => header.textContent)).toEqual([
+			"Name",
+			"Email",
+			"Role",
+			"Status",
+			"ID",
+			"Actions",
+		]);
 		// Roles and statuses in words, never the constants the wire carries.
 		canvas.getByText("Instance admin");
 		await expect(canvas.getAllByText("User")).toHaveLength(3);
@@ -127,12 +136,12 @@ export const ChangeAnotherUsersRole = meta.story({
 
 /**
  * Placeholder rows under the real header, one cell per column, in the busy table — not an empty
- * state and not a "0 users" count before the first page is in.
+ * state and not a "0 accounts" count before the first page is in.
  */
 export const Loading = meta.story({
 	args: { users: [], totalLoaded: 0, state: { status: "loading" } },
 	play: async ({ canvas }) => {
-		const table = canvas.getByRole("table", { name: "Application users" });
+		const table = canvas.getByRole("table", { name: "Accounts" });
 		await expect(table).toHaveAttribute("aria-busy", "true");
 		const headers = within(table).getAllByRole("columnheader");
 		await expect(headers).toHaveLength(6);
@@ -142,7 +151,7 @@ export const Loading = meta.story({
 		for (const row of bodyRows) {
 			await expect(row.querySelectorAll("td")).toHaveLength(headers.length);
 		}
-		await expect(canvas.queryByText("No users yet")).not.toBeInTheDocument();
+		await expect(canvas.queryByText("No accounts yet")).not.toBeInTheDocument();
 		await expect(canvas.queryByText(/^Showing /u)).not.toBeInTheDocument();
 	},
 });
@@ -150,7 +159,7 @@ export const Loading = meta.story({
 export const Empty = meta.story({
 	args: { users: [], totalLoaded: 0 },
 	play: async ({ canvas }) => {
-		canvas.getByText("No users yet");
+		canvas.getByText("No accounts yet");
 	},
 });
 
@@ -169,7 +178,7 @@ export const ErrorState = meta.story({
 		state: { status: "error", error: { status: 503 }, onRetry: fn(), pending: false },
 	},
 	play: async ({ canvas }) => {
-		canvas.getByText("We could not load users");
+		canvas.getByText("We could not load accounts");
 		await expect(canvas.getByRole("button", { name: "Retry" })).toBeEnabled();
 		await expect(canvas.queryByRole("table")).not.toBeInTheDocument();
 		await expect(canvas.queryByText(/^Showing /u)).not.toBeInTheDocument();
@@ -196,18 +205,18 @@ export const Refused = meta.story({
 		state: { status: "error", error: { status: 403 }, onRetry: fn(), pending: false },
 	},
 	play: async ({ canvas }) => {
-		canvas.getByText("You do not have access to users");
+		canvas.getByText("You do not have access to accounts");
 		await expect(canvas.queryByRole("button", { name: "Retry" })).not.toBeInTheDocument();
 		await expect(canvas.queryByText(/reload the page/iu)).not.toBeInTheDocument();
 		await expect(canvas.queryByRole("table")).not.toBeInTheDocument();
 	},
 });
 
-/** More pages available — the "Show more users" control is offered. */
+/** More pages available — the "Show more accounts" control is offered. */
 export const HasMore = meta.story({
 	args: { state: { ...ready, hasMore: true } },
 	play: async ({ args, canvas }) => {
-		await userEvent.click(canvas.getByRole("button", { name: "Show more users" }));
+		await userEvent.click(canvas.getByRole("button", { name: "Show more accounts" }));
 		await expect(args.state.status === "ready" && args.state.onLoadMore).toHaveBeenCalled();
 	},
 });
@@ -216,7 +225,7 @@ export const HasMore = meta.story({
 export const LoadingMore = meta.story({
 	args: { state: { ...ready, hasMore: true, isLoadingMore: true } },
 	play: async ({ canvas }) => {
-		await expectTablePlaceholders(canvas.getByRole("table", { name: "Application users" }));
+		await expectTablePlaceholders(canvas.getByRole("table", { name: "Accounts" }));
 		await expect(canvas.getByRole("button", { name: "Loading…" })).toHaveAttribute(
 			"aria-disabled",
 			"true",
@@ -228,10 +237,10 @@ export const LoadingMore = meta.story({
 export const Searching = meta.story({
 	args: { users: [], hasSearch: true, state: { ...ready, hasMore: true, isLoadingMore: true } },
 	play: async ({ canvas }) => {
-		canvas.getByText("Searching all users…");
-		await expect(canvas.queryByText("No users found")).not.toBeInTheDocument();
+		canvas.getByText("Searching all accounts…");
+		await expect(canvas.queryByText("No accounts found")).not.toBeInTheDocument();
 		// The one row says the search reads on; no placeholder rows stand under it.
-		const table = canvas.getByRole("table", { name: "Application users" });
+		const table = canvas.getByRole("table", { name: "Accounts" });
 		await expect(table).toHaveAttribute("aria-busy", "true");
 		await expect(table.querySelector("[data-loading-row]")).toBeNull();
 	},
@@ -250,10 +259,12 @@ export const SearchIncomplete = meta.story({
 	},
 	play: async ({ canvas }) => {
 		canvas.getByText("Ada Admin");
-		canvas.getByText("Showing 1 of 25 loaded users");
+		canvas.getByText("Showing 1 of 25 loaded accounts");
 		canvas.getByText("Search results may be incomplete");
 		await expect(canvas.getByRole("button", { name: "Retry" })).toBeEnabled();
-		await expect(canvas.queryByRole("button", { name: "Show more users" })).not.toBeInTheDocument();
+		await expect(
+			canvas.queryByRole("button", { name: "Show more accounts" }),
+		).not.toBeInTheDocument();
 	},
 });
 
@@ -266,10 +277,10 @@ export const SearchIncompleteEmpty = meta.story({
 		state: { ...ready, hasMore: true, loadMoreError: { status: 503 } },
 	},
 	play: async ({ canvas }) => {
-		canvas.getByText("No matches among the loaded users");
+		canvas.getByText("No matches among the loaded accounts");
 		canvas.getByText(/search did not include them/iu);
-		await expect(canvas.queryByText("No users found")).not.toBeInTheDocument();
-		await expect(canvas.queryByText("Searching all users…")).not.toBeInTheDocument();
+		await expect(canvas.queryByText("No accounts found")).not.toBeInTheDocument();
+		await expect(canvas.queryByText("Searching all accounts…")).not.toBeInTheDocument();
 		await expect(canvas.queryByText(/try a different search/iu)).not.toBeInTheDocument();
 	},
 });
@@ -280,7 +291,7 @@ export const RefreshFailed = meta.story({
 		state: { ...ready, refreshFailure: { error: { status: 503 }, pending: false, onRetry: fn() } },
 	},
 	play: async ({ canvas }) => {
-		canvas.getByText("These users may be out of date");
+		canvas.getByText("These accounts may be out of date");
 		canvas.getByText("Ada Admin");
 		await expect(canvas.getByRole("button", { name: "Retry" })).toBeEnabled();
 	},

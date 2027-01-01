@@ -54,7 +54,7 @@ export interface AdminUsersTableProps {
 const COLUMN_COUNT = 6;
 
 /** ID, name, email, role, status, and the action slot, which has nothing to promise. */
-const SKELETON_COLUMNS = ["w-8", "w-32", "w-44", "w-24", "w-16", null];
+const SKELETON_COLUMNS = ["w-32", "w-44", "w-24", "w-16", "w-8", null];
 
 function roleBadgeVariant(appRole: AppRole) {
 	return appRole === "APP_ADMIN" ? "default" : "secondary";
@@ -77,15 +77,15 @@ function changeRoleLabel(isSelfAdmin: boolean, appRole: AppRole) {
 // Shown once loading has stopped, so a search with pages left unread has not searched them all.
 function emptyTitle(hasSearch: boolean, hasMore: boolean) {
 	if (!hasSearch) {
-		return "No users yet";
+		return "No accounts yet";
 	}
-	return hasMore ? "No matches among the loaded users" : "No users found";
+	return hasMore ? "No matches among the loaded accounts" : "No accounts found";
 }
 
 /** Find an account and change its role, block it or sign it out. Search includes later pages as they load. A failed request keeps the matches already loaded. */
 export function AdminUsersTable({ totalLoaded, state, ...rows }: AdminUsersTableProps) {
 	if (state.status === "error") {
-		return <QueryErrorAlert title="We could not load users" {...state} />;
+		return <QueryErrorAlert title="We could not load accounts" {...state} />;
 	}
 	const { users, hasSearch } = rows;
 	const loading = state.status === "loading";
@@ -94,20 +94,16 @@ export function AdminUsersTable({ totalLoaded, state, ...rows }: AdminUsersTable
 	return (
 		<div className="space-y-4">
 			{!loading && state.refreshFailure !== undefined && (
-				<QueryErrorAlert title="These users may be out of date" {...state.refreshFailure} />
+				<QueryErrorAlert title="These accounts may be out of date" {...state.refreshFailure} />
 			)}
-			<Table
-				bordered
-				aria-label="Application users"
-				aria-busy={loading || state.isLoadingMore || undefined}
-			>
+			<Table bordered aria-label="Accounts" aria-busy={loading || state.isLoadingMore || undefined}>
 				<TableHeader>
 					<TableRow>
-						<TableHead scope="col">ID</TableHead>
 						<TableHead scope="col">Name</TableHead>
 						<TableHead scope="col">Email</TableHead>
 						<TableHead scope="col">Role</TableHead>
 						<TableHead scope="col">Status</TableHead>
+						<TableHead scope="col">ID</TableHead>
 						<TableHead scope="col" className="text-end">
 							<span className="sr-only">Actions</span>
 						</TableHead>
@@ -126,12 +122,12 @@ export function AdminUsersTable({ totalLoaded, state, ...rows }: AdminUsersTable
 			</Table>
 
 			<p className="text-sm text-muted-foreground" aria-live="polite">
-				{/* No count until the first page is in: "0 users" while loading would read as a result. */}
+				{/* No count until the first page is in: "0 accounts" while loading would read as a result. */}
 				{!loading && (
 					<>
 						Showing {users.length}
 						{hasSearch ? ` of ${totalLoaded} loaded` : ""}{" "}
-						{(hasSearch ? totalLoaded : users.length) === 1 ? "user" : "users"}
+						{(hasSearch ? totalLoaded : users.length) === 1 ? "account" : "accounts"}
 					</>
 				)}
 			</p>
@@ -139,7 +135,7 @@ export function AdminUsersTable({ totalLoaded, state, ...rows }: AdminUsersTable
 				<LoadMore
 					{...state}
 					loadOnPress
-					items="more users"
+					items="more accounts"
 					failedTitle={hasSearch ? "Search results may be incomplete" : undefined}
 				/>
 			)}
@@ -159,7 +155,7 @@ function UserRows({
 	const { hasMore, isLoadingMore, loadMoreError, refreshFailure } = state;
 	if (users.length === 0) {
 		const searchHint = hasMore
-			? "Some users did not load, so the search did not include them."
+			? "Some accounts did not load, so the search did not include them."
 			: "Try a different search.";
 		// A failed read stops the search from loading more, so it must not keep promising results.
 		const stopped = loadMoreError !== undefined || refreshFailure !== undefined;
@@ -168,10 +164,10 @@ function UserRows({
 				<TableCell colSpan={COLUMN_COUNT} className="h-32 whitespace-normal">
 					{hasSearch && (isLoadingMore || (hasMore && !stopped)) ? (
 						// Search filters loaded rows client-side, and the page is still loading more —
-						// don't claim "no users" before every page is in (avoids a false negative).
+						// don't claim "no accounts" before every page is in (avoids a false negative).
 						<div className="flex flex-col items-center justify-center gap-2">
 							<Spinner aria-hidden />
-							<p className="text-sm text-muted-foreground">Searching all users…</p>
+							<p className="text-sm text-muted-foreground">Searching all accounts…</p>
 						</div>
 					) : (
 						<EmptyState
@@ -193,7 +189,6 @@ function UserRows({
 		const name = accountName(user);
 		return (
 			<TableRow key={user.id ?? user.primaryEmail}>
-				<TableCell className="font-mono text-xs text-muted-foreground">{user.id ?? "—"}</TableCell>
 				<TableHead
 					scope="row"
 					variant="body"
@@ -215,6 +210,7 @@ function UserRows({
 				<TableCell>
 					<Badge variant={statusBadgeVariant(user.status)}>{accountStatusLabel(user.status)}</Badge>
 				</TableCell>
+				<TableCell className="font-mono text-xs text-muted-foreground">{user.id ?? "—"}</TableCell>
 				<TableCell className="text-end">
 					<DropdownMenu>
 						<DropdownMenuTrigger

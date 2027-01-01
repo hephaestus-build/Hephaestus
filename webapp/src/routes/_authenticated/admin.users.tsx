@@ -220,7 +220,7 @@ function AdminUsersPage() {
 			if (openConfirmAccess(error)) {
 				return;
 			}
-			toast.error(problemDetailOf(error, "We could not sign the user out. Try again."));
+			toast.error(problemDetailOf(error, "We could not sign the account out. Try again."));
 			setSignOutTarget(null);
 		},
 	});
@@ -266,7 +266,7 @@ function AdminUsersPage() {
 
 			<div className="w-full sm:max-w-sm">
 				<Label htmlFor="admin-users-search" className="sr-only">
-					Search users
+					Search accounts
 				</Label>
 				<SearchInput
 					id="admin-users-search"
