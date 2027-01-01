@@ -10,14 +10,22 @@ import static org.mockito.Mockito.when;
 
 import com.slack.api.SlackConfig;
 import com.slack.api.methods.SlackApiException;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipQuery;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageGrant;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeam;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageUse;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.contract.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.connections.integrations.ActionDispatcher;
 import de.tum.cit.aet.hephaestus.connections.integrations.ActionHandler;
 import de.tum.cit.aet.hephaestus.connections.integrations.ActionInput;
 import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionVersion;
 import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.integrations.DirectReplies;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration.Operation;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts;
 import de.tum.cit.aet.hephaestus.connections.integrations.ProviderReply.ThrottleException;
@@ -30,17 +38,20 @@ import de.tum.cit.aet.hephaestus.connections.integrations.slack.credential.Slack
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.credential.SlackTokenAnswers;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackAccess;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.item.SlackReplies;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.webhook.SlackMessageEvents;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.sync.MutableClock;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.io.IOException;
 import java.net.URI;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import mockwebserver3.MockResponse;
 import mockwebserver3.MockWebServer;
 import mockwebserver3.SocketEffect;
@@ -133,6 +144,44 @@ class SlackClientTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldAnswerAndCorrectADirectMessageWithChannelReviewsOff() throws Exception {
+        var client = connection(Set.of());
+        var teams = mock(MessageTeams.class);
+        var identities = mock(AccountIdentityQuery.class);
+        var members = mock(AccountMembershipQuery.class);
+        var token = new ConnectionFencingToken(42, IntegrationKind.SLACK, 3, 1);
+        when(teams.findUse(7, 42))
+                .thenReturn(new MessageUse(new MessageTeam(7, "T1", "UBOT", token, Instant.EPOCH), false));
+        when(members.isActiveMember(7, 17)).thenReturn(true);
+        when(identities.resolveActiveAccountId(9L, "ULEE", "T1")).thenReturn(Optional.of(17L));
+        var events = new SlackMessageEvents(teams, identities, members, workspace -> Set.of());
+        String question = "1790000000.000001";
+        var place = new DirectReplies.Place(
+                UUID.randomUUID(), client.receiver(), 17, "ULEE", "D1", question, Optional.empty(), question, false);
+        var writes = new ArrayList<String>();
+        api.enqueue(answer("{\"ok\":true,\"channel\":\"D1\",\"ts\":\"1790000001.000002\"}"));
+        var posted = events.deliver(
+                client,
+                new DirectReplies.Delivery("answer", place, Optional.empty(), Optional.of("Answer")),
+                writes::add);
+        assertThat(posted).contains("1790000001.000002");
+        assertThat(Objects.requireNonNull(api.takeRequest().getBody()).utf8())
+                .contains("channel=D1")
+                .doesNotContain("thread_ts=");
+        api.enqueue(answer("{\"ok\":true}"));
+        assertThat(events.deliver(
+                        client,
+                        new DirectReplies.Delivery("edit", place, posted, Optional.of("Correction")),
+                        writes::add))
+                .isEqualTo(posted);
+        api.enqueue(answer("{\"ok\":true}"));
+        assertThat(events.deliver(
+                        client, new DirectReplies.Delivery("delete", place, posted, Optional.empty()), writes::add))
+                .isEqualTo(posted);
+        assertThat(writes).containsExactly("chat.postMessage", "chat.update", "chat.delete");
+    }
+
+    @Test
     void shouldSendInsideTheSelectedThreadCorrectInPlaceAndDeleteOnlyTheRecordedReply() throws Exception {
         var client = connection(Set.of(Operation.REPLY, Operation.EDIT));
         var access = mock(SlackAccess.class);
@@ -155,6 +204,10 @@ class SlackClientTest extends BaseUnitTest {
                 new SlackReplies.Post("14", Optional.of(root), "See https://docs.example.org/decision"));
         var guard = new ArrayList<String>();
         api.enqueue(answer("{\"ok\":true,\"channel\":\"C1\",\"ts\":\"1790000001.000002\"}"));
+        var disabled = connection(Set.of());
+        assertThatThrownBy(() -> dispatcher.perform(reply, disabled, guard::add))
+                .isInstanceOf(SecurityException.class);
+        assertThat(api.getRequestCount()).isZero();
         assertThat(dispatcher.perform(reply, client, guard::add)).isEqualTo(posted);
         var first = api.takeRequest();
         assertThat(first.getUrl().encodedPath()).endsWith("/chat.postMessage");

@@ -127,14 +127,19 @@ class SlackProviderTransport implements ProviderTransport {
             boolean start = request == SlackRequests.START;
             if (start != (write.thread() instanceof SlackRequests.Member))
                 throw new SecurityException("Invalid Slack destination");
-            var operation = start
-                    ? Operation.DIRECT_MESSAGE
-                    : request == SlackRequests.POST || request == SlackRequests.DELETE
-                            ? Operation.REPLY
-                            : request == SlackRequests.EDIT ? Operation.EDIT : Operation.REACT;
-            // A first message needs the recipient's own grant at the write fence, independent of channel settings.
-            if (operation != Operation.DIRECT_MESSAGE && !allowed.contains(operation))
-                throw new SecurityException("Slack action disabled");
+            // Channel review settings govern channel writes. A direct reply checks the original sender,
+            // and starting a conversation requires the recipient's grant at the write fence.
+            if (write.thread() instanceof SlackRequests.ChannelThread) {
+                var operation = request == SlackRequests.POST || request == SlackRequests.DELETE
+                        ? Operation.REPLY
+                        : request == SlackRequests.EDIT ? Operation.EDIT : Operation.REACT;
+                if (!allowed.contains(operation)) throw new SecurityException("Slack action disabled");
+            } else if (!start
+                    && request != SlackRequests.POST
+                    && request != SlackRequests.EDIT
+                    && request != SlackRequests.DELETE) {
+                throw new SecurityException("Invalid Slack direct reply");
+            }
             try {
                 return (R) send(request, write);
             } catch (IOException | SlackApiException unavailable) {

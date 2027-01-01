@@ -135,7 +135,13 @@ export function recordSlack(port: number) {
 		last = Math.max(Date.now(), last + 1);
 		return slackTs(last);
 	}
-	async function ask(owner: Person, place: string, registration: string, signingKey: string) {
+	async function ask(
+		owner: Person,
+		place: string,
+		connection: string,
+		registration: string,
+		signingKey: string,
+	) {
 		const endpoint = new URL(`/webhooks/slack/${registration}`, SERVER_URL);
 		assert.ok(["localhost", "127.0.0.1"].includes(endpoint.hostname));
 		async function deliver(event: Record<string, unknown>, copies = 1, signed = true) {
@@ -221,6 +227,8 @@ export function recordSlack(port: number) {
 		});
 		// An older version can arrive under a new delivery ID after the correction.
 		await deliver({ ...channel, ...before });
+		// A personal question still gets its answer when channel reviews are off.
+		await owner.json("PUT", `${connection}/reviews`, { enabled: false });
 		const personal = { channel: dm, user: FAKE_MEMBER, ts: timestamp(), text: direct };
 		messages.push(personal);
 		await deliver({ type: "message", channel_type: "im", ...personal }, 2);
@@ -387,7 +395,7 @@ if (import.meta.main) {
 			.find((a) => a.id === registration);
 		assert.equal(selected?.connectionCount, 1);
 		assert.equal(JSON.stringify(apps).includes(key), false);
-		const detail = await slack.ask(owner, place, registration, key);
+		const detail = await slack.ask(owner, place, connection, registration, key);
 		await slack.remove(owner, place, connection, detail);
 		runtime.verify();
 	} finally {
