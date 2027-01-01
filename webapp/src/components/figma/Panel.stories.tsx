@@ -61,7 +61,7 @@ const badges = [
 	{ tag: "span", kind: "severity", code: "FUTURE", text: "For discussion" },
 ] as const;
 
-const observations: Review["observations"] = [
+const checks: Review["checks"] = [
 	{ tag: "h3", text: "Name who is affected" },
 	{ tag: "span", kind: "outcome", code: "NOT_MET", text: "Not met" },
 	{
@@ -89,14 +89,14 @@ const feedback: Review = {
 			text: "Your board shows what riders need. Add the people who walk past a parked bike: show how it affects someone with a stroller.",
 		},
 	],
-	observations,
+	checks,
 };
 const earlier: Review = {
 	reviewId: "1",
 	time: "11 Dec 2026, 14:30",
 	open: false,
 	lines: [],
-	observations: [],
+	checks: [],
 };
 const without = (text: string, reason: string): Review => ({
 	...feedback,
@@ -104,18 +104,18 @@ const without = (text: string, reason: string): Review => ({
 		{ tag: "p", text },
 		{ tag: "p", text: reason },
 	],
-	observations: [],
+	checks: [],
 });
 
 /** The reviews of the board in each state that shows some. */
 const reviews = {
 	feedback: [feedback],
 	earlier: [feedback, earlier],
-	badges: [{ ...feedback, lines: [...badges], observations: [] }],
+	badges: [{ ...feedback, lines: [...badges], checks: [] }],
 	running: [
 		without(
 			"Review running",
-			"Hephaestus is still reviewing this version. Its observations appear here once it records them.",
+			"Hephaestus is still reviewing this version. Its checks appear here once it records them.",
 		),
 	],
 	heldBack: [
@@ -127,7 +127,7 @@ const reviews = {
 	failed: [
 		without(
 			"Review failed",
-			"This review failed before it recorded an observation. That says nothing about your work.",
+			"This review failed before it recorded a check. That says nothing about your work.",
 		),
 	],
 } satisfies Record<string, Review[]>;
@@ -370,13 +370,13 @@ export const TableCellSelected = meta.story({
 		await expect(notes).toHaveTextContent(WHOLE_TABLE_NOTE);
 	},
 });
-/** The board's feedback shows without a new request, and the observations behind it stay closed. */
+/** The board's feedback shows without a new request, and the checks behind it stay closed. */
 export const Feedback = meta.story({
 	render: () => panel("feedback"),
 	play: async ({ canvas }) => {
 		const root = await frameDocument(canvas.getByTitle("FigJam panel"), "#review-list article");
 		await expect(root.querySelector("#review-list")).toHaveTextContent("18 Dec 2026, 09:12");
-		await expect(root.querySelector("details.observations")).not.toHaveAttribute("open");
+		await expect(root.querySelector("details.checks")).not.toHaveAttribute("open");
 	},
 });
 export const EarlierReviews = meta.story({
@@ -401,7 +401,7 @@ export const ShowInFile = meta.story({
 				reply = report;
 			},
 		});
-		await userEvent.click(root.querySelector("details.observations > summary") ?? root.body);
+		await userEvent.click(root.querySelector("details.checks > summary") ?? root.body);
 		const button = root.querySelector("article button");
 		if (!button) {
 			throw new Error("Missing citation button");
