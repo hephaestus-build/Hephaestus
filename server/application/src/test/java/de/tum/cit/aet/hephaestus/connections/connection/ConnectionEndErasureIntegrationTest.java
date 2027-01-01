@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures.Place;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectedProjectRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ProjectRepository;
@@ -136,6 +137,9 @@ class ConnectionEndErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(project.select(ws, peer.getId()).itemId()).isEqualTo(root);
         var underRoot = data.onWorkUnder(scenario, root, 8423L);
         long work = Objects.requireNonNull(underRoot.item().getId());
+        assertThat(WorkFixtures.supply(ws, peer.getId(), underRoot.item().getKind(), "8423", root)
+                        .itemId())
+                .isEqualTo(work);
         var kept = data.check(underRoot, CheckOutcome.NOT_MET, Instant.now().minus(Duration.ofHours(1)))
                 .getId();
         var keptFeedback = feedbackOn(kept);

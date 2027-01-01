@@ -158,8 +158,6 @@ class WithdrawnToolIntegrationTest extends BaseIntegrationTest {
         assertThat(strategies.find(stored.getKind())).isEmpty();
         var outline = OutlineTestFixtures.connection(connections, workspace);
         long ws = stored.getWorkspaceId();
-        WorkspaceTestFixtures.providerOf(ws, id);
-        WorkspaceTestFixtures.providerOf(ws, outline.getId());
         var mirror = OutlineTestFixtures.document(mirrors, outline);
         long source = mirror.getId();
         var item = WorkFixtures.supply(ws, id, new ItemKind("quillroom.document"), mirror.getDocumentId(), null);
@@ -181,7 +179,6 @@ class WithdrawnToolIntegrationTest extends BaseIntegrationTest {
         var other = data.scenario();
         var otherConnection = OutlineTestFixtures.connection(connections, other.workspace());
         long otherWs = other.workspace().getId();
-        WorkspaceTestFixtures.providerOf(otherWs, otherConnection.getId());
         var otherItem = WorkFixtures.supply(
                 otherWs, otherConnection.getId(), DocumentEvents.DOCUMENT, mirror.getDocumentId(), null);
         var elsewhere = new ReviewIntegrationData.Scenario(

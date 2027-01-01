@@ -674,7 +674,6 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
         var repository = repository("fixture/" + unique);
         long repositoryId = Objects.requireNonNull(repository.getId());
         long connection = WorkspaceTestFixtures.sourceId(target.getId());
-        WorkspaceTestFixtures.providerOf(target.getId(), connection);
         long itemId = WorkFixtures.supply(
                         target.getId(),
                         connection,

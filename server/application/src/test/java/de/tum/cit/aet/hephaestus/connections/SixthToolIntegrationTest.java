@@ -399,7 +399,6 @@ class SixthToolIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private String shelve(Library library, long source, String title, String shelf, Set<Long> readers) {
         long workspace = Objects.requireNonNull(library.workspace().getId());
         long connection = Objects.requireNonNull(library.connection().getId());
-        WorkspaceTestFixtures.providerOf(workspace, connection);
         ItemRef item = WorkFixtures.supply(
                 workspace, connection, new ItemKind("quillroom.document"), Long.toString(source), null);
         store.shelve(
