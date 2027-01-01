@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.work.integrations.outline.sync;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
@@ -64,7 +63,6 @@ import de.tum.cit.aet.hephaestus.work.sync.SyncRunFence;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
-import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
@@ -97,8 +95,8 @@ import reactor.core.publisher.Mono;
  *
  * <p>{@link OutlineMirrorWriter}, {@link OutlineMirrorTransactions} and {@link OutlineMirrorRetentionService}
  * are the real production objects over mocked repositories, so the load-or-create + mutate + save +
- * retry-in-a-fresh-transaction shape is under test rather than stubbed — and so the tombstone, sweep and
- * eviction assertions below still run through the erasure code that ships, not a stub of it. The
+ * retry-in-a-fresh-transaction shape is under test rather than stubbed — and so the tombstone and sweep
+ * assertions below still run through the erasure code that ships, not a stub of it. The
  * {@code @Transactional} boundaries themselves need a container and are pinned by
  * {@code OutlineDocumentSyncIntegrationTest}.
  */
@@ -149,19 +147,14 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
     private OutlineCollection collection;
 
     private OutlineDocumentSyncService service(int exportBudget) {
-        return service(exportBudget, 200);
-    }
-
-    private OutlineDocumentSyncService service(int exportBudget, int cacheMaxSizeMb) {
-        OutlineProperties properties = properties(exportBudget, cacheMaxSizeMb);
+        var properties = new OutlineProperties(new OutlineProperties.Sync(exportBudget), Duration.ofDays(30));
         // Every collection these tests write into is registered.
         lenient()
                 .when(collectionRepository.shareForWrite(anyLong(), anyLong(), anyString(), eq(false)))
                 .thenReturn(Optional.of(1L));
         var access = access();
         OutlineMirrorWriter mirrorWriter = mirrorWriter(access);
-        OutlineMirrorRetentionService retention =
-                new OutlineMirrorRetentionService(documentRepository, mirrorWriter, properties);
+        OutlineMirrorRetentionService retention = new OutlineMirrorRetentionService(mirrorWriter);
         return new OutlineDocumentSyncService(
                 OutlineClientFixture.sources(access),
                 OutlineClientFixture.content(access, outlineApiClient),
@@ -174,13 +167,6 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
                 retention,
                 mock(OutlineDocumentEventRecorder.class),
                 mock(OutlineReaderSync.class));
-    }
-
-    private static OutlineProperties properties(int exportBudget, int cacheMaxSizeMb) {
-        return new OutlineProperties(
-                new OutlineProperties.Sync(exportBudget),
-                new OutlineProperties.Cache(cacheMaxSizeMb),
-                Duration.ofDays(30));
     }
 
     private OutlineConnectionResolver access() {
@@ -226,7 +212,6 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
         lenient()
                 .when(documentRepository.findSnapshotsByWorkspaceIdAndConnectionId(WORKSPACE, CONNECTION))
                 .thenReturn(List.of());
-        lenient().when(documentRepository.sumBodySizeByWorkspaceId(WORKSPACE)).thenReturn(0L);
         lenient().when(documentRepository.saveAndFlush(any())).thenAnswer(inv -> inv.getArgument(0));
         lenient().when(collectionRepository.saveAndFlush(any())).thenAnswer(inv -> inv.getArgument(0));
 
@@ -1418,17 +1403,16 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
     }
 
     private void applyDeletion(Resource type, String id, @Nullable Instant at) {
-        new OutlineMirrorRetentionService(documentRepository, mirrorWriter(access()), properties(10, 200))
+        new OutlineMirrorRetentionService(mirrorWriter(access()))
                 .applyDeletion(new Removal(REF.grant().connection(), type, id, at), EventSteps.untracked());
     }
 
     @Test
-    void export_capturesTimestampsAndCollaborators_andClearsTheEvictionMarker() {
-        OutlineDocument evicted = mirrored("doc-1");
-        evicted.setContentHash("stale-hash"); // an evicted row keeps its hash…
-        evicted.setOutlineUpdatedAt(T1);
-        evicted.setBodyEvictedAt(T1); // …and carries the eviction marker
-        inMirror(evicted);
+    void export_capturesTimestampsAndCollaborators() {
+        OutlineDocument previous = mirrored("doc-1");
+        previous.setContentHash("stale-hash");
+        previous.setOutlineUpdatedAt(T1);
+        inMirror(previous);
         when(outlineApiClient.listDocuments(SERVER_URL, "token", COLLECTION_ID, LimitWaits.JOB))
                 .thenReturn(List.of(OutlineClientModels.document(
                         "doc-1",
@@ -1447,35 +1431,19 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
 
         service(10).syncWorkspace(REF, null, SyncJobType.RECONCILIATION, EventSteps.untracked());
 
-        assertThat(evicted.getBodyMarkdown()).isEqualTo("# fresh");
-        assertThat(evicted.getBodyEvictedAt()).isNull(); // the body is back — the marker must go
-        assertThat(evicted.getOutlineCreatedAt()).isEqualTo(T1);
-        assertThat(evicted.getOutlineUpdatedAt()).isEqualTo(T2);
-        assertThat(evicted.getCollaboratorSubjects()).containsExactly("user-1", "user-2", "user-3");
+        assertThat(previous.getBodyMarkdown()).isEqualTo("# fresh");
+        assertThat(previous.getOutlineCreatedAt()).isEqualTo(T1);
+        assertThat(previous.getOutlineUpdatedAt()).isEqualTo(T2);
+        assertThat(previous.getCollaboratorSubjects()).containsExactly("user-1", "user-2", "user-3");
     }
 
     @Test
-    void evictedButUnmodifiedDocument_isNotReExported_theRetainedHashHoldsTheCap() {
-        OutlineDocument evicted = mirrored("doc-1");
-        evicted.setContentHash("kept-hash");
-        evicted.setOutlineUpdatedAt(T1);
-        evicted.setBodyEvictedAt(T1);
-        inMirror(evicted);
-        when(outlineApiClient.listDocuments(SERVER_URL, "token", COLLECTION_ID, LimitWaits.JOB))
-                .thenReturn(
-                        List.of(meta("doc-1", T1)) // upstream unchanged
-                        );
-
-        service(10).syncWorkspace(REF, null, SyncJobType.RECONCILIATION, EventSteps.untracked());
-
-        // No thrash loop: the unchanged fast path holds because eviction kept the hash.
-        verify(outlineApiClient, never()).exportDocument(anyString(), anyString(), anyString());
-        assertThat(evicted.getBodyEvictedAt()).isEqualTo(T1);
-    }
-
-    @Test
-    void tombstone_clearsCollaboratorSubjectsAlongsideAuthors() {
+    void deletionRemovesTextAndAttribution() {
         OutlineDocument row = mirrored("doc-1");
+        row.setTitle("Private title");
+        row.setSlug("private-title");
+        row.setCollectionSlug("private-collection");
+        row.setParentDocumentId("parent");
         row.setBodyMarkdown("# body");
         row.setContentHash("hash");
         row.setCollaboratorSubjects(List.of("user-1", "user-3"));
@@ -1484,78 +1452,40 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
         service(10).refreshDocument(REF, "documents.delete", "doc-1", UNDATED, EventSteps.untracked());
 
         assertThat(row.isDeleted()).isTrue();
+        assertThat(row.getTitle()).isNull();
+        assertThat(row.getSlug()).isNull();
+        assertThat(row.getCollectionSlug()).isNull();
+        assertThat(row.getParentDocumentId()).isNull();
         assertThat(row.getBodyMarkdown()).isNull();
         assertThat(row.getContentHash()).isNull();
         assertThat(row.getCollaboratorSubjects()).isNull();
     }
 
     @Test
-    void syncPendingCollections_enforcesTheSizeCapAfterThePass() {
-        when(collectionRepository.findByWorkspaceIdAndStateAndSyncStatus(
-                        WORKSPACE, MirrorState.ENABLED, SyncStatus.PENDING))
-                .thenReturn(List.of(collection));
-        when(outlineApiClient.listDocuments(SERVER_URL, "token", COLLECTION_ID, LimitWaits.JOB))
-                .thenReturn(List.of(meta("doc-1", T2)));
-        when(outlineApiClient.exportDocument(SERVER_URL, "token", "doc-1")).thenReturn("# body");
-        // Cap of 0 MB with a non-empty mirror → the eviction path must run.
-        when(documentRepository.sumBodySizeByWorkspaceId(WORKSPACE)).thenReturn(1_000L);
-        when(documentRepository.findEvictionCandidates(WORKSPACE, 1000))
-                .thenReturn(List.of(new Object[][] {{11L, 1_000L}}));
+    void onlyANewerDocumentCanReplaceADeletion() {
+        var row = mirrored("doc-1");
+        row.setOutlineUpdatedAt(T1);
+        row.setDeletedAt(T2);
+        inMirror(row);
+        var writer = mirrorWriter(access());
+        writer.upsertDocument(REF, "doc-1", T1, doc -> doc.setTitle("stale"), EventSteps.untracked());
+        assertThat(row.getTitle()).isNull();
+        verify(documentRepository, never()).saveAndFlush(any());
 
-        service(10, 0).syncPendingCollections(REF, null);
-
-        verify(documentRepository).evictBodies(WORKSPACE, List.of(11L));
+        when(collectionRepository.shareForWrite(WORKSPACE, CONNECTION, COLLECTION_ID, false))
+                .thenReturn(Optional.of(1L));
+        writer.upsertDocument(REF, "doc-1", T2, doc -> doc.setTitle("restored"), EventSteps.untracked());
+        assertThat(row.getTitle()).isEqualTo("restored");
     }
 
     @Test
-    void shouldStopEvictionAndPruningIfTheGrantChangesAfterSelectingCandidates() {
-        when(collectionRepository.findForSync(WORKSPACE, CONNECTION, MirrorState.ENABLED))
-                .thenReturn(List.of());
-        when(documentRepository.sumBodySizeByWorkspaceId(WORKSPACE)).thenReturn(1_000L);
-        when(documentRepository.findEvictionCandidates(WORKSPACE, 1000)).thenAnswer(invocation -> {
-            when(locks.share(WORKSPACE, ConnectionFencingToken.from(REF.grant())))
-                    .thenReturn(false);
-            when(locks.hold(WORKSPACE, ConnectionFencingToken.from(REF.grant())))
-                    .thenReturn(Optional.empty());
-            return List.of(new Object[][] {{11L, 1_000L}});
-        });
+    void shouldLeaveDeletionMarkersAloneWhenTheGrantEnds() {
+        when(locks.hold(WORKSPACE, ConnectionFencingToken.from(REF.grant()))).thenReturn(Optional.empty());
 
-        service(10, 0).syncWorkspace(REF, null, SyncJobType.RECONCILIATION, EventSteps.untracked());
+        assertThat(mirrorWriter(access()).dropStaleTombstones(REF, T1, EventSteps.untracked()))
+                .isZero();
 
-        verify(documentRepository).findEvictionCandidates(WORKSPACE, 1000);
-        verify(documentRepository, never()).evictBodies(anyLong(), any());
         verify(documentRepository, never()).deleteByWorkspaceIdAndDeletedAtBefore(anyLong(), any());
-    }
-
-    @Test
-    void sizeCap_chunksTheEviction_neverBuildingOneUnboundedInList() {
-        // 2500 over-cap bodies. The candidate query is paged (never "give me every row that has a body")
-        // and evictBodies is called per page — one IN-list per 1000 ids, not a single 2500-parameter
-        // statement that Postgres would refuse well before its 65 535-parameter ceiling.
-        when(collectionRepository.findByWorkspaceIdAndStateAndSyncStatus(
-                        WORKSPACE, MirrorState.ENABLED, SyncStatus.PENDING))
-                .thenReturn(List.of(collection));
-        when(outlineApiClient.listDocuments(SERVER_URL, "token", COLLECTION_ID, LimitWaits.JOB))
-                .thenReturn(List.of());
-        when(documentRepository.sumBodySizeByWorkspaceId(WORKSPACE)).thenReturn(2_500L);
-
-        List<Object[]> remaining = new ArrayList<>();
-        for (long id = 1; id <= 2_500; id++) {
-            remaining.add(new Object[] {id, 1L});
-        }
-        // Evicted rows drop out of the candidate query — model that by handing back successive pages.
-        when(documentRepository.findEvictionCandidates(eq(WORKSPACE), eq(1000)))
-                .thenAnswer(inv -> List.copyOf(remaining.subList(0, Math.min(1000, remaining.size()))));
-        when(documentRepository.evictBodies(eq(WORKSPACE), any())).thenAnswer(inv -> {
-            List<Long> ids = inv.getArgument(1);
-            remaining.subList(0, ids.size()).clear();
-            return ids.size();
-        });
-
-        service(10, 0).syncPendingCollections(REF, null);
-
-        verify(documentRepository, times(3)).evictBodies(eq(WORKSPACE), argThat(ids -> ids.size() <= 1000));
-        assertThat(remaining).isEmpty();
     }
 
     @Test
@@ -1653,8 +1583,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
                     .thenReturn(false);
             return collection;
         });
-        var retention =
-                new OutlineMirrorRetentionService(documentRepository, mirrorWriter(access()), properties(10, 200));
+        var retention = new OutlineMirrorRetentionService(mirrorWriter(access()));
 
         retention.clearDeletedCollection(REF, COLLECTION_ID, EventSteps.untracked());
 
@@ -1886,8 +1815,6 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
 
         assertThat(collection.getSyncStatus()).isEqualTo(SyncStatus.PENDING);
         assertThat(collection.getDocumentsSyncedAt()).isNull();
-        // An under-cap mirror needs no eviction, so the abort never reaches the candidate query.
-        verify(documentRepository, never()).findEvictionCandidates(anyLong(), anyInt());
     }
 
     @Test

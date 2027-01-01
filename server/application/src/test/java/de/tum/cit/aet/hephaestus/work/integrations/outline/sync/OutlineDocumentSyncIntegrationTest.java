@@ -930,6 +930,9 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
     void shouldMarkTheCollectionAsDeletedAndClearEachDocument() {
         saveBody(connectionId, COLLECTION_ID, "Alpha one");
         OutlineDocument edited = document(DOC_TWO, COLLECTION_ID, "Alpha two");
+        edited.setTitle("Private title");
+        edited.setSlug("private-title");
+        edited.setCollectionSlug("private-collection");
         edited.setContentHash("hash");
         edited.setCreatedBySubject("user-1");
         edited.setCreatedByName("Ada Lovelace");
@@ -952,6 +955,9 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
         OutlineDocument cleared = documentById(DOC_TWO);
         assertThat(cleared.isDeleted()).isTrue();
         assertThat(cleared.getBodyMarkdown()).isNull();
+        assertThat(cleared.getTitle()).isNull();
+        assertThat(cleared.getSlug()).isNull();
+        assertThat(cleared.getCollectionSlug()).isNull();
         assertThat(cleared.getContentHash()).isNull();
         assertThat(cleared.getCreatedBySubject()).isNull();
         assertThat(cleared.getCreatedByName()).isNull();
@@ -1805,7 +1811,6 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
             // Research-fitness columns land through the whole wire→JPA→Postgres path (jsonb included).
             assertThat(r.getOutlineCreatedAt()).isEqualTo(T0);
             assertThat(r.getCollaboratorSubjects()).containsExactly("user-1", "user-2");
-            assertThat(r.getBodyEvictedAt()).isNull();
         });
         verify(outlineApiClient, times(1)).text(any(), eq(Part.MARKDOWN), eq(DOC_ONE), any());
         verify(outlineApiClient, times(1)).text(any(), eq(Part.MARKDOWN), eq(DOC_TWO), any());
@@ -2065,93 +2070,6 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
         OutlineCollection collection = onlyCollection();
         assertThat(collection.getSyncStatus()).isEqualTo(SyncStatus.COMPLETE);
         assertThat(collection.getLastSyncError()).isNull();
-    }
-
-    @Test
-    void eviction_keepsTheHashAndStampsBodyEvictedAt_reExportClearsIt() {
-        stubCollection(List.of(DOC_ONE), T1, T1);
-        runSync();
-        OutlineDocument mirrored = documentById(DOC_ONE);
-        String hashBeforeEviction = mirrored.getContentHash();
-
-        // The cap eviction is a native bulk UPDATE — exercise the real SQL against real Postgres.
-        int evicted = documentRepository.evictBodies(workspaceId, List.of(mirrored.getId()));
-
-        assertThat(evicted).isEqualTo(1);
-        OutlineDocument afterEviction = documentById(DOC_ONE);
-        assertThat(afterEviction.getBodyMarkdown()).isNull();
-        assertThat(afterEviction.getContentHash()).isEqualTo(hashBeforeEviction); // kept — no re-export thrash
-        assertThat(afterEviction.getBodyEvictedAt()).isNotNull();
-
-        // Same updatedAt upstream → the retained hash keeps the unchanged fast path: no export happens.
-        clearInvocations(outlineApiClient);
-        runSync();
-        verify(outlineApiClient, never()).text(any(), eq(Part.MARKDOWN), eq(DOC_ONE), any());
-        assertThat(documentById(DOC_ONE).getBodyEvictedAt()).isNotNull();
-
-        // Upstream change → re-export brings the body back and clears the eviction marker.
-        stubCollection(List.of(DOC_ONE), T2, T2);
-        when(outlineApiClient.text(any(), eq(Part.MARKDOWN), eq(DOC_ONE), any()))
-                .thenReturn(new Text("# Alpha v2"));
-        runSync();
-
-        OutlineDocument reExported = documentById(DOC_ONE);
-        assertThat(reExported.getBodyMarkdown()).isEqualTo("# Alpha v2");
-        assertThat(reExported.getBodyEvictedAt()).isNull();
-    }
-
-    @Test
-    void shouldLockTheDocumentsInIdOrderWhenItEvictsTheirBodies() throws Exception {
-        saveBody(connectionId, COLLECTION_ID, "one");
-        Long first = documentById(DOC_ONE).getId();
-        Long second = documentRepository
-                .saveAndFlush(document(DOC_TWO, COLLECTION_ID, "two"))
-                .getId();
-        // The new version of the first row is behind the second row in the table.
-        eventJdbc.update("UPDATE outline.document SET title = 'moved' WHERE id = ?", first);
-        var evicted = new AtomicReference<CompletableFuture<Void>>();
-
-        transactions.executeWithoutResult(status -> {
-            eventJdbc.queryForObject("SELECT id FROM outline.document WHERE id = ? FOR UPDATE", Long.class, first);
-            evicted.set(CompletableFuture.runAsync(
-                    () -> documentRepository.evictBodies(workspaceId, List.of(second, first))));
-            awaitRowLockWait("body_evicted_at", "outline.document");
-            assertThat(eventJdbc.queryForObject(
-                            "SELECT id FROM outline.document WHERE id = ? FOR UPDATE NOWAIT", Long.class, second))
-                    .isEqualTo(second);
-        });
-
-        evicted.get().get(30, TimeUnit.SECONDS);
-        assertThat(documentById(DOC_ONE).getBodyMarkdown()).isNull();
-        assertThat(documentById(DOC_TWO).getBodyMarkdown()).isNull();
-    }
-
-    @Test
-    void shouldKeepABodyEvictedWhenAnUpdateLoadedTheDocumentBefore() {
-        stubCollection(List.of(DOC_ONE), T1, T1);
-        runSync();
-        Long id = documentById(DOC_ONE).getId();
-        var grant = grant();
-        var evicted = new AtomicBoolean();
-
-        mirrorWriter.updateDocument(
-                grant,
-                DOC_ONE,
-                null,
-                doc -> {
-                    // The size cap runs in its own transaction, after this one loaded the document with its body.
-                    if (evicted.compareAndSet(false, true))
-                        assertThat(mirrorWriter.evictBodies(grant, List.of(id))).isTrue();
-                    doc.setArchivedAt(T2);
-                },
-                EventSteps.untracked());
-
-        OutlineDocument stored = documentById(DOC_ONE);
-        assertThat(stored.getBodyMarkdown()).isNull();
-        assertThat(stored.getBodyEvictedAt()).isNotNull();
-        assertThat(stored.getArchivedAt())
-                .as("the update runs again on the row as it is")
-                .isEqualTo(T2);
     }
 
     @Test

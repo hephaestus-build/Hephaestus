@@ -26,11 +26,6 @@ import org.jspecify.annotations.Nullable;
 /**
  * A local copy of one Outline document. Workspace-scoped and tied to the {@code connectionId} of the install it
  * came from. The mirror is what the agent reads — a sandbox run never calls Outline.
- *
- * <p>{@code bodyMarkdown} is {@code null} in two states that both render as a placeholder rather than a missing
- * file: removed upstream ({@code deletedAt}) and size-cap evicted ({@code bodyEvictedAt}). An evicted row keeps
- * its {@code contentHash}, so the body returns only when upstream actually changes — never in an
- * evict-re-export thrash loop.
  */
 @Entity
 @Table(
@@ -177,16 +172,9 @@ public class OutlineDocument {
     @Column(name = "archived_at")
     private @Nullable Instant archivedAt;
 
-    /** When the document body was last exported from Outline into the mirror; drives least-recently-exported eviction. */
+    /** When the document body was last exported from Outline into the mirror. */
     @Column(name = "last_materialized_at")
     private @Nullable Instant lastMaterializedAt;
-
-    /**
-     * Set when the size cap evicted the body ({@code bodyMarkdown} nulled, {@code contentHash} kept),
-     * cleared when a sync re-exports the body. Distinguishes "evicted" from "tombstoned" explicitly.
-     */
-    @Column(name = "body_evicted_at")
-    private @Nullable Instant bodyEvictedAt;
 
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)

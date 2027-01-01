@@ -10,7 +10,6 @@ import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineCollect
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocument;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumentSnapshot;
 import java.time.Instant;
-import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
@@ -134,10 +133,6 @@ public class OutlineMirrorWriter {
     public boolean markCollectionDeleted(Delivery proof, String collectionId, EventSteps attempt) {
         return Boolean.TRUE.equals(
                 retryOnce(() -> transactions.markCollectionDeleted(proof, collectionId, attempt), collectionId));
-    }
-
-    public boolean evictBodies(Access grant, List<Long> ids) {
-        return transactions.evictBodies(grant, ids);
     }
 
     /** The staleness drop. See {@link OutlineMirrorTransactions#dropStaleTombstones}. */

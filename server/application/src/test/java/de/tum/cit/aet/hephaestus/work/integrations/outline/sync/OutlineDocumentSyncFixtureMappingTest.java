@@ -108,8 +108,7 @@ class OutlineDocumentSyncFixtureMappingTest extends BaseUnitTest {
     private OutlineCollection collection;
 
     private OutlineDocumentSyncService service() {
-        OutlineProperties properties = new OutlineProperties(
-                new OutlineProperties.Sync(100), new OutlineProperties.Cache(200), Duration.ofDays(30));
+        OutlineProperties properties = new OutlineProperties(new OutlineProperties.Sync(100), Duration.ofDays(30));
         OutlineRosterIdentityResolver people = mock(OutlineRosterIdentityResolver.class);
         // Every collection these tests write into is registered.
         lenient()
@@ -129,8 +128,7 @@ class OutlineDocumentSyncFixtureMappingTest extends BaseUnitTest {
                 people,
                 mock(OutlineDocumentErasure.class),
                 mock(StoredEvents.class)));
-        OutlineMirrorRetentionService retention =
-                new OutlineMirrorRetentionService(documentRepository, mirrorWriter, properties);
+        OutlineMirrorRetentionService retention = new OutlineMirrorRetentionService(mirrorWriter);
         return new OutlineDocumentSyncService(
                 OutlineClientFixture.sources(access),
                 OutlineClientFixture.content(access, outlineApiClient),
@@ -162,7 +160,6 @@ class OutlineDocumentSyncFixtureMappingTest extends BaseUnitTest {
         lenient()
                 .when(documentRepository.findSnapshotsByWorkspaceIdAndConnectionId(WORKSPACE, CONNECTION))
                 .thenReturn(List.of());
-        lenient().when(documentRepository.sumBodySizeByWorkspaceId(WORKSPACE)).thenReturn(0L);
         lenient().when(documentRepository.saveAndFlush(any())).thenAnswer(inv -> inv.getArgument(0));
         lenient().when(collectionRepository.saveAndFlush(any())).thenAnswer(inv -> inv.getArgument(0));
 

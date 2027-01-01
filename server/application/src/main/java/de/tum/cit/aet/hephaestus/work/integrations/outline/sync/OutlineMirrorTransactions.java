@@ -25,7 +25,6 @@ import de.tum.cit.aet.hephaestus.work.sync.SyncRunFence;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.time.Instant;
-import java.util.List;
 import java.util.Objects;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
@@ -103,7 +102,11 @@ public class OutlineMirrorTransactions {
             fresh.setDocumentId(documentId);
             return fresh;
         });
-        boolean older = ProviderStateVersion.isOlder(sourceUpdatedAt, doc.getOutlineUpdatedAt());
+        // A replay of the revision we deleted cannot establish that the document was restored.
+        boolean older = doc.isDeleted()
+                ? sourceUpdatedAt == null
+                        || ProviderStateVersion.cannotReplace(sourceUpdatedAt, doc.getOutlineUpdatedAt())
+                : ProviderStateVersion.isOlder(sourceUpdatedAt, doc.getOutlineUpdatedAt());
         if (!older) {
             // Roster admission can flush the persistence context. Keep the document out of it until
             // the collection is held. saveAndFlush merges it with its original optimistic version.
@@ -278,13 +281,6 @@ public class OutlineMirrorTransactions {
                                         + " skipping its bookkeeping write",
                                 collectionId,
                                 workspaceId));
-    }
-
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public boolean evictBodies(Access grant, List<Long> ids) {
-        if (!shares(grant)) return false;
-        documentRepository.evictBodies(grant.workspaceId(), ids);
-        return true;
     }
 
     /**

@@ -174,7 +174,7 @@ class DocumentItemSourceTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldPreserveEvictedContentAsUnavailableRatherThanAnEmptyBody() {
+    void shouldReportMissingContentAsUnavailableRatherThanAnEmptyBody() {
         readyDocument();
         var pinned = source.pin(item, null);
         when(projection.documentById(7L, 19L)).thenReturn(Optional.of(projected(null)));
@@ -184,7 +184,7 @@ class DocumentItemSourceTest extends BaseUnitTest {
         assertThat(capture.stateOverrides())
                 .containsEntry(
                         DocumentContentSource.SOURCE,
-                        new SourceCaptureState.Unavailable(SourceAbsenceReason.CONTENT_EVICTED));
+                        new SourceCaptureState.Unavailable(SourceAbsenceReason.REVIEW_VERSION_UNAVAILABLE));
     }
 
     @Test

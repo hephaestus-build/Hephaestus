@@ -14,7 +14,6 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.NativeQuery;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
-import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Repository for the mirrored {@link OutlineDocument} rows — the only place the agent read path resolves
@@ -95,6 +94,8 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
     @Query(value = """
             UPDATE outline.document d
             SET deleted_at = now(), outline_revision = NULL, published_at = NULL, reader_registration = NULL,
+                title = NULL, slug = NULL, collection_slug = NULL, parent_document_id = NULL,
+                outline_created_at = NULL, archived_at = NULL, last_materialized_at = NULL,
                 reader_generation = NULL, body_markdown = NULL, content_hash = NULL, created_by_subject = NULL,
                 created_by_name = NULL, updated_by_subject = NULL, updated_by_name = NULL,
                 collaborator_subjects = NULL, updated_at = now(), version = d.version + 1
@@ -318,7 +319,7 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
     /**
      * Live documents ranked by full-text relevance to {@code query} (websearch syntax) — the retrieval path
      * behind {@code OutlineDocumentSelector}. The {@code simple} FTS config keeps matching language-neutral
-     * (no stemming, no stopword list) for mixed-language wikis. Tombstoned and body-evicted rows are excluded:
+     * (no stemming, no stopword list) for mixed-language wikis. Rows without a body are excluded:
      * there is no body to rank against.
      *
      * <p>The {@code to_tsvector(...)} expression is repeated verbatim in the WHERE clause, in {@code ts_rank},
@@ -350,65 +351,6 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
      * one workspace — the hard ceiling on how long a vanished document lingers as a marker. Idempotent.
      */
     long deleteByWorkspaceIdAndDeletedAtBefore(Long workspaceId, Instant cutoff);
-
-    String BODY_BYTES = "octet_length(body_markdown) + coalesce(octet_length(outline_comments::text),0) "
-            + "+ coalesce(octet_length(outline_revisions::text),0)";
-
-    /**
-     * Total size (in bytes) of the workspace's mirrored Markdown bodies — the figure the size cap is
-     * enforced against. {@code octet_length} counts UTF-8 bytes, not characters, so the cap holds exactly
-     * for multibyte content instead of under-counting it. Native for the {@code SUM(octet_length(...))}
-     * aggregate; coalesces an all-null/empty workspace to 0.
-     */
-    @Query(
-            value = "SELECT COALESCE(SUM(" + BODY_BYTES
-                    + "), 0) FROM outline.document WHERE workspace_id = :workspaceId",
-            nativeQuery = true)
-    long sumBodySizeByWorkspaceId(@Param("workspaceId") long workspaceId);
-
-    /**
-     * Eviction candidates: {@code [id, body byte size]} for the {@code limit} rows that still hold a body and
-     * were exported longest ago (a never-exported row evicts before a recently-refreshed one). The byte size
-     * ({@code octet_length}) matches the unit {@link #sumBodySizeByWorkspaceId} enforces the cap in, so the
-     * caller's running subtraction stays byte-accurate. The service walks this page, nulling bodies until the
-     * workspace is back under the cap, and re-queries for the next page if it is not — an evicted row drops
-     * out of this result set, so the pages advance on their own.
-     *
-     * <p>The {@code LIMIT} is a correctness bound, not a page size: {@link #evictBodies} binds one parameter
-     * per id, and Postgres caps a statement at 65 535 bind parameters (the planner degrades long before that),
-     * so an unbounded candidate list over a large over-cap mirror would exceed it. Native for the
-     * {@code octet_length(...)} projection.
-     */
-    @Query(
-            value =
-                    "SELECT id, " + BODY_BYTES
-                            + " FROM outline.document WHERE workspace_id = :workspaceId AND body_markdown IS NOT NULL ORDER BY last_materialized_at ASC NULLS FIRST, id ASC LIMIT :limit",
-            nativeQuery = true)
-    List<Object[]> findEvictionCandidates(@Param("workspaceId") long workspaceId, @Param("limit") int limit);
-
-    /**
-     * Frees mirrored bodies for the size cap: null {@code body_markdown} and stamp
-     * {@code body_evicted_at} for the given rows, which it locks in id order.
-     * {@code content_hash} is deliberately KEPT so the unchanged-check still holds — an evicted-but-unmodified document is not re-exported (and
-     * re-evicted) on every pass; the body comes back only when upstream changes or a targeted refresh
-     * asks for it. {@code version} moves, because another writer shares the connection with this one: an update that
-     * loaded the row before fails instead of writing the body back. Returns rows affected.
-     *
-     * <p>Callers must chunk {@code ids} (the retention service does, at
-     * {@code OutlineMirrorRetentionService#EVICTION_BATCH_SIZE}): every id is one bind parameter in the
-     * {@code IN} list.
-     */
-    @Modifying
-    @Transactional
-    @Query(value = """
-            UPDATE outline.document d
-            SET body_markdown = NULL, outline_comments = NULL, outline_revisions = NULL, body_evicted_at = now(), version = d.version + 1
-            FROM (SELECT id FROM outline.document
-                  WHERE workspace_id = :workspaceId AND id IN (:ids)
-                  ORDER BY id FOR UPDATE) held
-            WHERE d.workspace_id = :workspaceId AND d.id = held.id
-            """, nativeQuery = true)
-    int evictBodies(@Param("workspaceId") long workspaceId, @Param("ids") List<Long> ids);
 
     /**
      * The few columns it takes to name a mirrored document on a read surface that has only its id. The

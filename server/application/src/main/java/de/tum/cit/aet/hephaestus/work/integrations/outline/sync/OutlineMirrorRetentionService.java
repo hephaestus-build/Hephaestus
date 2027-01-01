@@ -6,66 +6,23 @@ import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Delivery;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Removal;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Resource;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.work.integrations.outline.OutlineProperties;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocument;
-import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumentSnapshot;
 import de.tum.cit.aet.hephaestus.work.sync.ProviderStateVersion;
 import java.time.Instant;
-import java.util.ArrayList;
-import java.util.List;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 
-/**
- * The mirror's erasure half: the operations that <em>remove</em> mirrored content, as opposed to the
- * enumerate-and-upsert half that {@link OutlineDocumentSyncService} performs.
- *
- * <p>Removal is a different concern from ingestion and carries different risk. An upsert that goes wrong
- * is corrected by the next pass; a body or an author field dropped here is gone — the mirror is the only
- * copy Hephaestus holds, and Outline offers no way to ask for it back once the upstream document is
- * really deleted. Keeping the erasure paths together makes that risk one readable surface instead
- * of clauses buried in a thousand-line reconcile:
- *
- * <ul>
- *   <li>{@link #tombstone} — an upstream deletion, reported or inferred from absence: drop the body, its hash and every person-bearing
- *       field, keeping only the structural marker;</li>
- *   <li>{@link #applyDeletion} — the same, for a deletion that a webhook delivery reports with its time;</li>
- *   <li>{@link #clearDeletedCollection} — the same, for each document of a deleted collection;</li>
- *   <li>{@link #enforceSizeCap} — capacity eviction, which drops bodies but keeps the rows and their
- *       hashes so the next reconcile can tell "evicted" from "changed".</li>
- * </ul>
- *
- * <p><b>This class does not decide when to erase.</b> The fail-closed rules live with the enumeration
- * that alone can know whether it was complete, in {@link OutlineDocumentSyncService}. Nothing here is transactional; each write is its own short
- * {@code REQUIRES_NEW} unit via {@link OutlineMirrorWriter}, matching the sync service's connection
- * discipline.
- *
- * <p>The event log ({@code outline_document_event}) is deliberately out of scope for every path here: it
- * is the audit trail and erases with the workspace/connection, not with a document.
- */
 @Service
 @ConditionalOnServerRole
 @ConditionalOnProperty(name = "hephaestus.integration.outline.enabled", havingValue = "true", matchIfMissing = false)
 @RequiredArgsConstructor
 public class OutlineMirrorRetentionService {
 
-    private static final Logger log = LoggerFactory.getLogger(OutlineMirrorRetentionService.class);
-
-    /** Postgres caps a statement at 65 535 bind parameters, so eviction pages its id list at this width. */
-    static final int EVICTION_BATCH_SIZE = 1000;
-
-    /** The eviction loop terminates on its own; this only bounds a pathological no-op {@code UPDATE}. */
-    private static final int MAX_EVICTION_ROUNDS = 100;
-
-    private final OutlineDocumentRepository documentRepository;
     private final OutlineMirrorWriter mirrorWriter;
-    private final OutlineProperties properties;
 
     /**
      * Drop everything person- or content-bearing: the body, its hash, and the author/collaborator
@@ -122,58 +79,18 @@ public class OutlineMirrorRetentionService {
         doc.setOutlineRevision(null);
         doc.setPublishedAt(null);
         doc.setBodyMarkdown(null);
-        // unlike an eviction, a tombstone drops the hash too (enforced by ck_outline_document_tombstone)
+        doc.setTitle(null);
+        doc.setSlug(null);
+        doc.setCollectionSlug(null);
+        doc.setParentDocumentId(null);
+        doc.setArchivedAt(null);
+        doc.setOutlineCreatedAt(null);
+        doc.setLastMaterializedAt(null);
         doc.setContentHash(null);
         doc.setCreatedBySubject(null);
         doc.setCreatedByName(null);
         doc.setUpdatedBySubject(null);
         doc.setUpdatedByName(null);
         doc.setCollaboratorSubjects(null);
-    }
-
-    /**
-     * Enforce the per-workspace body-size cap by nulling the least-recently-materialized bodies until the
-     * mirror is back under the cap. Size is measured in bytes ({@code octet_length}) against the byte cap,
-     * so multibyte content counts at its true on-disk weight rather than its character count.
-     *
-     * <p>Candidates are paged and evicted in batches of {@link #EVICTION_BATCH_SIZE}: an evicted row drops
-     * out of the candidate query, so each round makes progress. One unbounded {@code IN (:ids)} over a
-     * large over-cap mirror would blow past Postgres's 65 535 bind-parameter ceiling long before the
-     * planner gave up on it.
-     */
-    public void enforceSizeCap(Access grant) {
-        long workspaceId = grant.workspaceId();
-        long capBytes = (long) properties.cache().maxSizeMb() * 1024L * 1024L;
-        long remaining = documentRepository.sumBodySizeByWorkspaceId(workspaceId);
-        if (remaining <= capBytes) {
-            return;
-        }
-        int evicted = 0;
-        for (int round = 0; round < MAX_EVICTION_ROUNDS && remaining > capBytes; round++) {
-            List<Object[]> candidates = documentRepository.findEvictionCandidates(workspaceId, EVICTION_BATCH_SIZE);
-            if (candidates.isEmpty()) {
-                break;
-            }
-            List<Long> batch = new ArrayList<>();
-            for (Object[] row : candidates) {
-                if (remaining <= capBytes) {
-                    break;
-                }
-                batch.add(((Number) row[0]).longValue());
-                remaining -= ((Number) row[1]).longValue();
-            }
-            if (batch.isEmpty()) {
-                break;
-            }
-            if (!mirrorWriter.evictBodies(grant, batch)) return;
-            evicted += batch.size();
-        }
-        if (evicted > 0) {
-            log.info(
-                    "outline.sync: evicted {} body(ies) for workspaceId={} to honor {}MB cap",
-                    evicted,
-                    workspaceId,
-                    properties.cache().maxSizeMb());
-        }
     }
 }

@@ -29,7 +29,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Missing or evicted documents project as absence markers; reads must not alter materialization state.
+ * Missing documents project as absence markers; reads must not alter materialization state.
  * Resolve authors through {@link OutlineIdentityResolver}; unlinked authors retain names without account ids.
  */
 @Component
@@ -107,7 +107,7 @@ public class OutlineDocumentProjector implements DocumentProjection {
                 .toList();
     }
 
-    /** Maps a mirrored row to the agent view; a tombstoned/evicted document serves a null body. */
+    /** Maps a mirrored row to the agent view; a tombstoned document serves a null body. */
     private ProjectedDocument project(
             OutlineDocument doc, AuthorContext authors, Map<CollectionKey, String> collectionNames) {
         Optional<Server> source = sources.recorded(doc.getWorkspaceId(), doc.getConnectionId());

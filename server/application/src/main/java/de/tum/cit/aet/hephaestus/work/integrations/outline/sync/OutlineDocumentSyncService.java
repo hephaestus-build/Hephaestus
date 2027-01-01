@@ -63,7 +63,7 @@ import org.springframework.stereotype.Service;
  * and the diff needs only timestamps, hashes and body presence. Only rows actually written are loaded whole.
  *
  * <p>This class only ever enumerates and upserts. Everything that <em>removes</em> mirrored content —
- * tombstoning, clearing a deleted collection, and the body-size eviction — lives in
+ * tombstoning and clearing a deleted collection — lives in
  * {@link OutlineMirrorRetentionService}. This class decides <em>whether</em> a sweep may run, by the rules
  * below, and {@link OutlineDeletionSweep} asks Outline what a sweep may remove.
  *
@@ -181,11 +181,7 @@ public class OutlineDocumentSyncService {
             if (OutlineCollectionSync.readInJob(handle, collection)) return CollectionOutcome.SYNCED;
             return syncOneCollectionRecordingError(ctx, collection, existing, pass, now, type, cancelled, attempt);
         });
-        try {
-            syncActivity(ctx, pass, cancelled);
-        } finally {
-            retention.enforceSizeCap(ctx.grant());
-        }
+        syncActivity(ctx, pass, cancelled);
         long stale = mirrorWriter.dropStaleTombstones(
                 ctx.grant(), now.minus(properties.removedDocumentRetention()), attempt);
         log.info(
@@ -249,9 +245,6 @@ public class OutlineDocumentSyncService {
                     "Collection synchronization stopped at the provider rate limit.",
                     null);
         }
-        // This pass exports bodies too, so it must also enforce the cap — including after a
-        // rate-limited abort, since bodies exported before the pause still count against it.
-        retention.enforceSizeCap(grant);
     }
 
     /**
@@ -711,7 +704,7 @@ public class OutlineDocumentSyncService {
      * Upserts one document. An unchanged document (body current and every denormalized field already equal to
      * what this pass would write) touches no row at all, so a stable wiki does zero writes per reconcile; a
      * current body with shifted metadata rewrites without re-exporting. With the budget exhausted the document
-     * is left entirely untouched — a partially-written row would masquerade as an eviction placeholder.
+     * is left entirely untouched.
      *
      * <p>The export happens before the write transaction opens, so the body crosses the wire with no JDBC
      * connection held.
@@ -806,7 +799,6 @@ public class OutlineDocumentSyncService {
                     }
                     doc.setBodyMarkdown(body);
                     doc.setContentHash(contentHash);
-                    doc.setBodyEvictedAt(null); // the body is back in the mirror — the eviction marker must not linger
                     doc.setOutlineUpdatedAt(upstreamUpdatedAt);
                     doc.setOutlineRevision(observedRevision(authored));
                     doc.setPublishedAt(authored.publishedAt());
@@ -871,7 +863,7 @@ public class OutlineDocumentSyncService {
     /**
      * Upsert one archived document. Never re-exports a body just because {@code updatedAt} moved — an
      * archived document is not being edited, so that would waste the shared budget for no behavioral gain
-     * — the ONE exception being a row that carries no body at all (never captured, or evicted), which
+     * — the ONE exception being a row that carries no body at all (never captured), which
      * exports once to backfill it.
      */
     private UpsertOutcome upsertArchived(
@@ -918,7 +910,6 @@ public class OutlineDocumentSyncService {
                     if (!needsExport) return;
                     doc.setBodyMarkdown(body);
                     doc.setContentHash(contentHash);
-                    doc.setBodyEvictedAt(null);
                     doc.setOutlineUpdatedAt(meta.updatedAt());
                     doc.setOutlineRevision(observedRevision(meta));
                     doc.setPublishedAt(meta.publishedAt());

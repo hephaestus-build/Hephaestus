@@ -50,7 +50,7 @@ public class IntegrationOutlinePersonDataCatalog implements PersonDataCatalog.Wo
                         "outline_document",
                         "outline.document",
                         DOCUMENT_OF_PERSON + "t.created_by_subject=i.subject)",
-                        "id,workspace_id,connection_id,document_id,collection_id,collection_slug,parent_document_id,title,slug,body_markdown,content_hash,outline_revision,published_at,outline_updated_at,deleted_at,last_materialized_at,created_at,updated_at,created_by_subject,created_by_name,outline_created_at,body_evicted_at,archived_at,version",
+                        "id,workspace_id,connection_id,document_id,collection_id,collection_slug,parent_document_id,title,slug,body_markdown,content_hash,outline_revision,published_at,outline_updated_at,deleted_at,last_materialized_at,created_at,updated_at,created_by_subject,created_by_name,outline_created_at,archived_at,version",
                         "created_by_subject=NULL,created_by_name=NULL,version=version+1"),
                 personStore(
                         "outline_collection",
