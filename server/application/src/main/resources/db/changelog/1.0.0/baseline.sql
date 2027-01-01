@@ -1898,6 +1898,8 @@ CREATE FUNCTION public.enforce_consent_decision_append_only() RETURNS trigger
     LANGUAGE plpgsql
     AS $$
 BEGIN
+ -- The ledger is append-only while its organization exists. Only the parent's cascade can remove it.
+ IF TG_OP='DELETE' AND NOT EXISTS (SELECT FROM public.organization WHERE id=OLD.organization_id) THEN RETURN OLD; END IF;
  IF TG_OP='DELETE' OR (to_jsonb(NEW)-'account_id') IS DISTINCT FROM (to_jsonb(OLD)-'account_id') OR (NEW.account_id IS NOT NULL AND NEW.account_id IS DISTINCT FROM OLD.account_id) THEN RAISE EXCEPTION 'consent history is append-only' USING ERRCODE='55000'; END IF;
  RETURN NEW;
 END $$;
@@ -7219,7 +7221,7 @@ CREATE TABLE public.privacy_journal (
     requires_shipping boolean DEFAULT false NOT NULL,
     erasure_request_id uuid,
     shipping_attempted_at timestamp(6) with time zone,
-    CONSTRAINT ck_privacy_journal_kind CHECK (((kind)::text = ANY ((ARRAY['ACCOUNT_ERASED'::character varying, 'PERSON_ERASED'::character varying, 'SLACK_REPLIES_SETTLED'::character varying, 'WORKSPACE_PURGED'::character varying, 'WORKSPACE_DELETION_REQUESTED'::character varying, 'CONNECTION_REMOVED'::character varying, 'CONNECTION_KEPT'::character varying, 'CONNECTION_ERASED'::character varying, 'COLLECTION_ERASED'::character varying, 'NAMESPACE_ERASED'::character varying, 'CONVERSATION_DELETED'::character varying, 'SLACK_CHANNEL_ERASED'::character varying, 'SLACK_MESSAGE_CHANGED'::character varying, 'SLACK_PARTICIPANT_WITHDRAWN'::character varying, 'REPOSITORY_REMOVED'::character varying, 'RECORD_DELETED'::character varying, 'MEMBERSHIP_ENDED'::character varying, 'ACCOUNT_SUSPENDED'::character varying, 'SESSION_REVOKED'::character varying, 'CONSENT_WITHDRAWN'::character varying, 'LOGIN_PROVIDER_DELETED'::character varying, 'AI_CHOICE_NARROWED'::character varying, 'RESEARCH_DATASET_RELEASED'::character varying, 'RESEARCH_REMOVAL_OWED'::character varying, 'RESEARCH_REMOVAL_RECORDED'::character varying, 'RESEARCH_MAPPING_ERASED'::character varying])::text[]))),
+    CONSTRAINT ck_privacy_journal_kind CHECK (((kind)::text = ANY ((ARRAY['ACCOUNT_ERASED'::character varying, 'PERSON_ERASED'::character varying, 'SLACK_REPLIES_SETTLED'::character varying, 'WORKSPACE_PURGED'::character varying, 'ORGANIZATION_ERASED'::character varying, 'WORKSPACE_DELETION_REQUESTED'::character varying, 'CONNECTION_REMOVED'::character varying, 'CONNECTION_KEPT'::character varying, 'CONNECTION_ERASED'::character varying, 'COLLECTION_ERASED'::character varying, 'NAMESPACE_ERASED'::character varying, 'CONVERSATION_DELETED'::character varying, 'SLACK_CHANNEL_ERASED'::character varying, 'SLACK_MESSAGE_CHANGED'::character varying, 'SLACK_PARTICIPANT_WITHDRAWN'::character varying, 'REPOSITORY_REMOVED'::character varying, 'RECORD_DELETED'::character varying, 'MEMBERSHIP_ENDED'::character varying, 'ACCOUNT_SUSPENDED'::character varying, 'SESSION_REVOKED'::character varying, 'CONSENT_WITHDRAWN'::character varying, 'LOGIN_PROVIDER_DELETED'::character varying, 'AI_CHOICE_NARROWED'::character varying, 'RESEARCH_DATASET_RELEASED'::character varying, 'RESEARCH_REMOVAL_OWED'::character varying, 'RESEARCH_REMOVAL_RECORDED'::character varying, 'RESEARCH_MAPPING_ERASED'::character varying])::text[]))),
     CONSTRAINT ck_privacy_journal_refs CHECK ((jsonb_typeof(refs) = 'object'::text))
 );
 
@@ -13724,21 +13726,21 @@ DO $$ DECLARE t text; BEGIN
 END $$;
 SELECT public.install_tool_person_policies('figma','FIGMA');
 
-ALTER TABLE public.consent_decision ADD CONSTRAINT fk_consent_decision_organization FOREIGN KEY (organization_id) REFERENCES public.organization(id);
+ALTER TABLE public.consent_decision ADD CONSTRAINT fk_consent_decision_organization FOREIGN KEY (organization_id) REFERENCES public.organization(id) ON DELETE CASCADE;
 
 ALTER TABLE public.person_data_request ADD CONSTRAINT fk_person_data_request_organization FOREIGN KEY (organization_id) REFERENCES public.organization(id);
 
 ALTER TABLE public.person_data_reply_deletion ADD CONSTRAINT fk_person_data_reply_deletion_organization FOREIGN KEY (organization_id) REFERENCES public.organization(id);
 
-ALTER TABLE public.privacy_journal ADD CONSTRAINT fk_privacy_journal_organization FOREIGN KEY (organization_id) REFERENCES public.organization(id);
+ALTER TABLE public.privacy_journal ADD CONSTRAINT fk_privacy_journal_organization FOREIGN KEY (organization_id) REFERENCES public.organization(id) ON DELETE CASCADE;
 
-ALTER TABLE public.passkey_challenge ADD CONSTRAINT fk_passkey_challenge_organization FOREIGN KEY (organization_id) REFERENCES public.organization(id);
+ALTER TABLE public.passkey_challenge ADD CONSTRAINT fk_passkey_challenge_organization FOREIGN KEY (organization_id) REFERENCES public.organization(id) ON DELETE CASCADE;
 
-ALTER TABLE public.host_pairing ADD CONSTRAINT fk_host_pairing_organization FOREIGN KEY (organization_id) REFERENCES public.organization(id);
+ALTER TABLE public.host_pairing ADD CONSTRAINT fk_host_pairing_organization FOREIGN KEY (organization_id) REFERENCES public.organization(id) ON DELETE CASCADE;
 
-ALTER TABLE public.auth_event ADD CONSTRAINT fk_auth_event_organization FOREIGN KEY (organization_id) REFERENCES public.organization(id);
+ALTER TABLE public.auth_event ADD CONSTRAINT fk_auth_event_organization FOREIGN KEY (organization_id) REFERENCES public.organization(id) ON DELETE CASCADE;
 
-ALTER TABLE public.config_audit_event ADD CONSTRAINT fk_config_audit_event_organization FOREIGN KEY (organization_id) REFERENCES public.organization(id);
+ALTER TABLE public.config_audit_event ADD CONSTRAINT fk_config_audit_event_organization FOREIGN KEY (organization_id) REFERENCES public.organization(id) ON DELETE CASCADE;
 
 ALTER TABLE public.operator_statement ADD CONSTRAINT fk_statement_organization
     FOREIGN KEY (organization_id) REFERENCES public.organization(id);
@@ -14268,6 +14270,124 @@ $$;
 
 REVOKE ALL ON FUNCTION public.runtime_workspace_organization(bigint), public.runtime_report_organization(uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.runtime_workspace_organization(bigint), public.runtime_report_organization(uuid) TO hephaestus_app;
+
+-- The restore receipt outlives the organization. It carries no host, account or display name.
+CREATE TABLE public.organization_erasure (
+    organization_id bigint PRIMARY KEY,
+    erased_at timestamptz NOT NULL DEFAULT clock_timestamp()
+);
+REVOKE ALL ON public.organization_erasure FROM PUBLIC, hephaestus_app;
+REVOKE DELETE, TRUNCATE ON public.organization FROM hephaestus_app;
+
+-- The workspace and account purges run first. Their tombstones make a stopped pass resumable.
+-- A caller cannot name a target. Even the last step must still be bound to the due organization.
+CREATE FUNCTION public.finish_organization_erasure() RETURNS boolean
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+DECLARE
+    target bigint := public.current_organization();
+    spaces bigint[];
+    people bigint[];
+    servers bigint[];
+BEGIN
+    PERFORM FROM public.organization
+        WHERE id=target AND NOT first_organization AND state='ERASING' AND erase_after <= CURRENT_TIMESTAMP
+        FOR UPDATE;
+    IF NOT FOUND THEN RETURN false; END IF;
+    IF EXISTS (SELECT FROM public.workspace WHERE organization_id=target AND status <> 'PURGED')
+        OR EXISTS (SELECT FROM public.account WHERE organization_id=target AND status <> 'DELETED')
+        OR EXISTS (SELECT FROM public.privacy_journal WHERE organization_id=target AND requires_shipping AND shipped_at IS NULL)
+        OR NOT EXISTS (SELECT FROM public.privacy_journal WHERE organization_id=target AND kind='ORGANIZATION_ERASED'
+                       AND refs=jsonb_build_object('organizationId',target))
+    THEN RETURN false; END IF;
+
+    spaces := ARRAY(SELECT id FROM public.workspace WHERE organization_id=target);
+    people := ARRAY(SELECT id FROM public.account WHERE organization_id=target);
+    servers := ARRAY(SELECT id FROM public.integration_server WHERE organization_id=target);
+    IF EXISTS (SELECT FROM public.session WHERE workspace_id=ANY(spaces)) THEN
+        RAISE EXCEPTION 'Organization purge is incomplete in session' USING ERRCODE='55000', TABLE='session';
+    END IF;
+    IF EXISTS (SELECT FROM public.review WHERE workspace_id=ANY(spaces)) THEN
+        RAISE EXCEPTION 'Organization purge is incomplete in review' USING ERRCODE='55000', TABLE='review';
+    END IF;
+    IF EXISTS (SELECT FROM public.feedback WHERE workspace_id=ANY(spaces)) THEN
+        RAISE EXCEPTION 'Organization purge is incomplete in feedback' USING ERRCODE='55000', TABLE='feedback';
+    END IF;
+    IF EXISTS (SELECT FROM public.board_feedback WHERE workspace_id=ANY(spaces)) THEN
+        RAISE EXCEPTION 'Organization purge is incomplete in board_feedback' USING ERRCODE='55000', TABLE='board_feedback';
+    END IF;
+    IF EXISTS (SELECT FROM public.review_feedback WHERE workspace_id=ANY(spaces)) THEN
+        RAISE EXCEPTION 'Organization purge is incomplete in review_feedback' USING ERRCODE='55000', TABLE='review_feedback';
+    END IF;
+    IF EXISTS (SELECT FROM public.captured_work WHERE workspace_id=ANY(spaces)) THEN
+        RAISE EXCEPTION 'Organization purge is incomplete in captured_work' USING ERRCODE='55000', TABLE='captured_work';
+    END IF;
+    IF EXISTS (SELECT FROM public.thread_message WHERE workspace_id=ANY(spaces)) THEN
+        RAISE EXCEPTION 'Organization purge is incomplete in thread_message' USING ERRCODE='55000', TABLE='thread_message';
+    END IF;
+    IF EXISTS (SELECT FROM public.item WHERE workspace_id=ANY(spaces)) THEN
+        RAISE EXCEPTION 'Organization purge is incomplete in item' USING ERRCODE='55000', TABLE='item';
+    END IF;
+    IF EXISTS (SELECT FROM public.artifact WHERE organization_id=target AND (object_key IS NOT NULL OR erased_at IS NULL)) THEN
+        RAISE EXCEPTION 'Organization purge is incomplete in artifact' USING ERRCODE='55000', TABLE='artifact';
+    END IF;
+    IF EXISTS (SELECT FROM public.account_export WHERE account_id=ANY(people)) THEN
+        RAISE EXCEPTION 'Organization purge is incomplete in account_export' USING ERRCODE='55000', TABLE='account_export';
+    END IF;
+
+    DELETE FROM public.event_publication WHERE organization_id=target;
+    DELETE FROM public.provider_event WHERE organization_id=target;
+    DELETE FROM public.person_data_reply_deletion WHERE organization_id=target;
+    DELETE FROM public.person_data_request WHERE organization_id=target;
+    DELETE FROM public.passkey_credential WHERE account_id=ANY(people);
+    DELETE FROM public.passkey_recovery_code WHERE account_id=ANY(people);
+    DELETE FROM public.operator_statement WHERE organization_id=target;
+    DELETE FROM public.identity WHERE organization_id=target;
+    DELETE FROM public.identity_restriction WHERE provider_id=ANY(servers);
+    DELETE FROM public.login_provider WHERE organization_id=target;
+    DELETE FROM public.first_admin WHERE organization_id=target;
+    DELETE FROM public.llm_call_permit WHERE organization_id=target;
+    DELETE FROM public.llm_usage_event WHERE organization_id=target;
+    DELETE FROM public.llm_budget WHERE organization_id=target;
+    DELETE FROM public.workspace_slug_reservation WHERE organization_id=target;
+    DELETE FROM public.workspace_slug_history WHERE organization_id=target;
+    DELETE FROM public.membership WHERE organization_id=target;
+    DELETE FROM public.artifact WHERE organization_id=target;
+    DELETE FROM public.work_copy_generation WHERE account_id=ANY(people);
+    DELETE FROM public.workspace_onboarding_settings WHERE workspace_id=ANY(spaces);
+    DELETE FROM public.activity_automation WHERE workspace_id=ANY(spaces);
+    DELETE FROM public.connection_activity WHERE workspace_id=ANY(spaces);
+    DELETE FROM public.connection_audit WHERE workspace_id=ANY(spaces);
+    DELETE FROM public.provider_credential_pause WHERE workspace_id=ANY(spaces);
+    DELETE FROM public.workspace_sync_state WHERE workspace_id=ANY(spaces);
+    DELETE FROM public.sync_job WHERE workspace_id=ANY(spaces);
+    DELETE FROM github.connected_repository WHERE workspace_id=ANY(spaces);
+    DELETE FROM github.stopped_repository WHERE workspace_id=ANY(spaces);
+    DELETE FROM github.workspace_organization WHERE workspace_id=ANY(spaces);
+    DELETE FROM gitlab.connected_project WHERE workspace_id=ANY(spaces);
+    DELETE FROM gitlab.stopped_project WHERE workspace_id=ANY(spaces);
+    DELETE FROM gitlab.workspace_group WHERE workspace_id=ANY(spaces);
+
+    -- A provider account can have the same native ID in a different organization.
+    DELETE FROM github.team_member WHERE team_id IN (SELECT id FROM github.team WHERE provider_id=ANY(servers));
+    DELETE FROM github.team_repository WHERE team_id IN (SELECT id FROM github.team WHERE provider_id=ANY(servers));
+    DELETE FROM github.team WHERE provider_id=ANY(servers);
+    DELETE FROM github.repository WHERE provider_id=ANY(servers);
+    DELETE FROM github.organization WHERE provider_id=ANY(servers);
+    DELETE FROM gitlab.project WHERE provider_id=ANY(servers);
+    DELETE FROM gitlab."group" WHERE provider_id=ANY(servers);
+    DELETE FROM public.git_repository WHERE provider_id=ANY(servers);
+    DELETE FROM public."user" WHERE provider_id=ANY(servers);
+    DELETE FROM public.connection WHERE workspace_id=ANY(spaces);
+    DELETE FROM public.integration_app WHERE organization_id=target;
+    DELETE FROM public.integration_server WHERE organization_id=target;
+    DELETE FROM public.workspace WHERE organization_id=target;
+    DELETE FROM public.account WHERE organization_id=target;
+    INSERT INTO public.organization_erasure(organization_id) VALUES(target) ON CONFLICT DO NOTHING;
+    DELETE FROM public.organization WHERE id=target;
+    RETURN FOUND;
+END $$;
+REVOKE ALL ON FUNCTION public.finish_organization_erasure() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.finish_organization_erasure() TO hephaestus_app;
 
 -- A verified setup can claim its pending installation without listing other requests.
 CREATE FUNCTION public.bind_github_installation(installation bigint, native_account bigint, account_type text, p_workspace bigint)

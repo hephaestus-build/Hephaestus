@@ -6,12 +6,14 @@ import de.tum.cit.aet.hephaestus.testconfig.OwnSchemas;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer.TestDatabase;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
@@ -99,6 +101,9 @@ class ForeignKeyDirectionDatabaseTest {
                                 + " here, a migration lost it, or removed it on purpose: then remove its name",
                         TableUses.SHARED_ERASURE)
                 .containsExactlyInAnyOrderElementsOf(TableUses.SHARED_ERASURE_WRITES);
+        assertThat(TableUses.written(bodies.getOrDefault(TableUses.ORGANIZATION_ERASURE, ""), schema))
+                .as("The final transaction can write only the declared organization erasure tables")
+                .containsExactlyInAnyOrderElementsOf(TableUses.ORGANIZATION_ERASURE_WRITES);
         var modules = TargetModules.read();
         assertThat(TableUses.wrongContracts(TableUses.CONTRACTS, bodies, modules, schema))
                 .as(
@@ -137,6 +142,38 @@ class ForeignKeyDirectionDatabaseTest {
                     """);
         }
         assertThat(withoutOwner(database, Map.of("review", "reviews"))).containsExactly("native_inbox");
+    }
+
+    /** A new foreign key must not hide a new store of customer data behind a cascade. */
+    @Test
+    void everyChildOfAnOrganizationHasAnErasureDecision() throws SQLException, IOException {
+        var owned = new TreeSet<String>();
+        try (var connection =
+                        DriverManager.getConnection(MIGRATED.jdbcUrl(), MIGRATED.username(), MIGRATED.password());
+                var statement = connection.createStatement();
+                var rows = statement.executeQuery("""
+                WITH RECURSIVE children(id) AS (
+                    SELECT 'public.organization'::regclass::oid
+                    UNION
+                    SELECT c.conrelid FROM pg_constraint c JOIN children p ON p.id=c.confrelid
+                    WHERE c.contype='f'
+                )
+                SELECT""" + OwnSchemas.name("child") + """
+                FROM children JOIN pg_class child ON child.oid=children.id
+                WHERE NOT child.relispartition AND child.relnamespace IN""" + OwnSchemas.OIDS)) {
+            while (rows.next()) owned.add(rows.getString(1));
+        }
+        owned.removeAll(TableUses.ORGANIZATION_ERASURE_WRITES);
+        try (var stream =
+                Objects.requireNonNull(getClass().getResourceAsStream("/architecture/organization-erasure.txt"))) {
+            var decisions = new String(stream.readAllBytes(), StandardCharsets.UTF_8)
+                    .lines()
+                    .filter(line -> !line.isBlank() && !line.startsWith("#"))
+                    .toList();
+            assertThat(owned)
+                    .as("Tables purged earlier or removed with their parent")
+                    .containsExactlyInAnyOrderElementsOf(decisions);
+        }
     }
 
     private static List<String> withoutOwner(TestDatabase database, Map<String, String> owners) throws SQLException {
