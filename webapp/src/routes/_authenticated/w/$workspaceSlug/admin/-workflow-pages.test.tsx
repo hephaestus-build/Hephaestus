@@ -1027,7 +1027,7 @@ it("reads personal steps from the member route without an admin request", async 
 	// An open step leaves the page when the reader loses access to the run.
 	await userEvent.click(screen.getByRole("rowheader", { name: /Read changes/u }));
 	await screen.findByText("Read the personal record.");
-	server.use(http.get(`${endpoint}/page`, denied), http.get(`${endpoint}/events`, denied));
+	server.use(http.get(`${personalRun}/page`, denied), http.get(`${personalRun}/events`, denied));
 	live?.emit("changed", "refresh");
 	await waitFor(() => expect(screen.queryByText("Read the personal record.")).toBeNull());
 });
