@@ -160,7 +160,7 @@ public class OutlineMembershipRepository {
 
     private static final String VISIBLE = """
             WHERE c.workspace_id=? AND c.connection_id=? AND c.id=ANY(?) AND c.state='ENABLED'
-              AND c.archived_at IS NULL AND c.memberships_synced_at BETWEEN ? AND ?
+              AND c.archived_at IS NULL AND c.memberships_synced_at > ?
             """;
 
     public record Group(
@@ -209,8 +209,7 @@ public class OutlineMembershipRepository {
             server.workspaceId(),
             server.connectionId(),
             new SqlArrayValue("bigint", shown.toArray()),
-            Timestamp.from(now.minus(MAX_AGE)),
-            Timestamp.from(now)
+            Timestamp.from(now.minus(MAX_AGE))
         };
     }
 }

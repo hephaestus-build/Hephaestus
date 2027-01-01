@@ -554,6 +554,36 @@ class OutlineWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     @Test
+    void shouldKeepADocumentReadableWhenASyncConfirmsAccessDuringTheRead() {
+        var user = persistUser("testuser");
+        var workspace = createWorkspace("outline-work", "Outline work", "outline-work", AccountType.ORG, user);
+        var connection = OutlineTestFixtures.connection(connections, workspace);
+        link(connection, accountId(user), "writer");
+        var place = collection(connection);
+        var item = publish(connection, place, "export", null, collections.databaseNow(), List.of());
+        var caller = OrganizationJobs.workspace(workspace.getId());
+        var body = new ItemParts.Address(
+                DocumentEvents.DOCUMENT.value(), text(item.itemId()), "body", Optional.empty(), Optional.of("3"));
+        var parts = caller.call(() ->
+                itemReaders.bind(workspace.getId(), connection.getId(), accountId(user), ItemReaders.Purpose.VIEW));
+        var before = caller.call(() -> parts.visibility(body));
+        assertThat(before).isPresent();
+
+        // The reader takes its time before the query. A check that commits in between is newer than that time.
+        update(
+                workspace.getId(),
+                "UPDATE outline.collection SET readers_synced_at=clock_timestamp()+interval '1 minute' WHERE workspace_id=? AND id=?",
+                workspace.getId(),
+                place.getId());
+        update(
+                workspace.getId(),
+                "UPDATE outline.document_user SET checked_at=clock_timestamp()+interval '1 minute' WHERE workspace_id=?",
+                workspace.getId());
+
+        assertThat(caller.call(() -> parts.visibility(body))).isEqualTo(before);
+    }
+
+    @Test
     void shouldCountTheSameDocumentsThatItListsForEachFilter() {
         var user = persistUser("testuser");
         var workspace = createWorkspace("outline-work", "Outline work", "outline-work", AccountType.ORG, user);

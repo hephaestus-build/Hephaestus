@@ -175,10 +175,11 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
             @Param("connectionId") long connectionId,
             @Param("collectionId") String collectionId);
 
+    /** Access checks have no upper bound: a sync can commit a newer check after the reader took its time. */
     String DOCUMENT_USER = """
         FROM outline.document_user u JOIN public.identity link ON link.id=u.identity_id
         WHERE u.workspace_id=d.workspace_id AND u.connection_id=d.connection_id AND u.document_id=d.id
-          AND u.revision=d.outline_revision AND u.checked_at > :#{#reader.since()} AND u.checked_at <= :#{#reader.now()}
+          AND u.revision=d.outline_revision AND u.checked_at > :#{#reader.since()}
           AND link.disabled_at IS NULL AND link.id IN (:#{#reader.links()})
           AND link.provider_user_key IN (:#{#reader.subjects()})
         """;
@@ -192,7 +193,7 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
               AND c.collection_id=d.collection_id AND c.state='ENABLED'
               AND c.id=d.reader_registration AND c.proof_generation=d.reader_generation
               AND c.archived_at IS NULL
-              AND c.readers_synced_at > :#{#reader.since()} AND c.readers_synced_at <= :#{#reader.now()}
+              AND c.readers_synced_at > :#{#reader.since()}
               AND c.reader_lifecycle=:#{#reader.lifecycle()} AND c.reader_credential=:#{#reader.credential()})
         """;
 
@@ -204,7 +205,7 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
           AND EXISTS (SELECT 1
         """ + DOCUMENT_USER + """
             AND ((place.permission IS NOT NULL AND NOT u.guest)
-              OR (place.memberships_synced_at > :#{#reader.since()} AND place.memberships_synced_at <= :#{#reader.now()}
+              OR (place.memberships_synced_at > :#{#reader.since()}
               AND (EXISTS (SELECT 1 FROM outline.collection_membership cm
                 WHERE cm.workspace_id=place.workspace_id AND cm.connection_id=place.connection_id
                   AND cm.collection_id=place.id AND cm.identity_id=u.identity_id)
