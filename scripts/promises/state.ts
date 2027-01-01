@@ -308,10 +308,10 @@ export async function slackChannel(
 ): Promise<{ connection: string; channel: string }> {
 	const channel = `C${randomUUID().replaceAll("-", "").slice(0, 10).toUpperCase()}`;
 	const [row] = await query(
-		`INSERT INTO slack.channel (workspace_id, connection_id, slack_team_id, slack_channel_id, channel_name,
+		`INSERT INTO slack.channel (workspace_id, connection_id, server_id, slack_team_id, slack_channel_id, channel_name,
 			consent_state, created_at)
-		SELECT workspace_id, id, $2, $3, 'plans', 'ACTIVE', now() FROM connection
-		WHERE workspace_id = $1 AND kind = 'SLACK' AND state = 'ACTIVE'
+		SELECT workspace_id, connection_id, provider_id, $2, $3, 'plans', 'ACTIVE', now() FROM active_connection
+		WHERE workspace_id = $1 AND kind = 'SLACK' AND provider_team_id = $2
 		RETURNING connection_id`,
 		[workspace.id, team, channel],
 	);

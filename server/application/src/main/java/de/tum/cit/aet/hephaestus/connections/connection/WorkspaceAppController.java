@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
-import de.tum.cit.aet.hephaestus.accounts.access.RateLimitExempt;
 import de.tum.cit.aet.hephaestus.accounts.access.RequiresRecentSignIn;
 import de.tum.cit.aet.hephaestus.accounts.audited.AuditLedger;
 import de.tum.cit.aet.hephaestus.accounts.audited.Audited;
@@ -10,6 +9,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.AppRegistrations.IntegrationA
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AppRegistrations.RegisterAppDTO;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AppRegistrations.UpdateAppDTO;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireAtLeastWorkspaceAdmin;
+import de.tum.cit.aet.hephaestus.workspaces.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceScopedController;
 import io.swagger.v3.oas.annotations.Operation;
@@ -27,6 +27,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 
 @WorkspaceScopedController
+@TeamOnly
 @RequestMapping("/integration-apps")
 @RequireAtLeastWorkspaceAdmin
 @Tag(name = "Integration apps")
@@ -35,7 +36,6 @@ public class WorkspaceAppController {
     private final AppRegistrations apps;
 
     @GetMapping
-    @RateLimitExempt(reason = "Reads app settings without contacting a provider.")
     @Operation(operationId = "listWorkspaceApps", summary = "List apps registered for this workspace")
     public ResponseEntity<AppRegistrationsDTO> list(WorkspaceContext workspace) {
         return ResponseEntity.ok(apps.list(workspace.id()));
@@ -44,7 +44,6 @@ public class WorkspaceAppController {
     @PostMapping
     @RequiresRecentSignIn
     @Audited(ledger = AuditLedger.AUTH_EVENT, type = "INTEGRATION_APP_CHANGED")
-    @RateLimitExempt(reason = "Stores credentials locally without contacting a provider.")
     @Operation(operationId = "registerWorkspaceApp", summary = "Register an app for this workspace")
     public ResponseEntity<IntegrationAppDTO> create(
             WorkspaceContext workspace, @Valid @RequestBody RegisterAppDTO body) {
@@ -54,7 +53,6 @@ public class WorkspaceAppController {
     @PatchMapping("/{id}")
     @RequiresRecentSignIn
     @Audited(ledger = AuditLedger.AUTH_EVENT, type = "INTEGRATION_APP_CHANGED")
-    @RateLimitExempt(reason = "Updates local settings without contacting a provider.")
     @Operation(
             operationId = "updateWorkspaceApp",
             summary = "Change credentials, disable or enable an app for this workspace")

@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.connections.integrations.figma.connection;
+package de.tum.cit.aet.hephaestus.connections.integrations.figma.client;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.WorkspaceApps.Registration;
 import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle.OAuthToken;
@@ -20,7 +20,7 @@ import tools.jackson.databind.JsonNode;
 
 @Component
 @ConditionalOnServerRole
-final class FigmaOAuth {
+public final class FigmaOAuth {
     private final WebClient api;
     private final Clock clock;
 
@@ -33,7 +33,7 @@ final class FigmaOAuth {
                 .build();
     }
 
-    URI authorize(Registration app, String redirect, String scopes, String state) {
+    public URI authorize(Registration app, String redirect, String scopes, String state) {
         return UriComponentsBuilder.fromUri(FigmaApi.ORIGIN)
                 .path("/oauth")
                 .queryParam("client_id", "{client}")
@@ -46,7 +46,7 @@ final class FigmaOAuth {
                 .toUri();
     }
 
-    boolean canRead(OAuthToken grant, String key) {
+    public boolean canRead(OAuthToken grant, String key) {
         var file = request(api.get()
                         .uri("/v1/files/{key}/meta", FigmaApi.key(key))
                         .headers(h -> h.setBearerAuth(grant.accessToken())))
@@ -55,7 +55,7 @@ final class FigmaOAuth {
                 && !file.path("version").asString("").isBlank();
     }
 
-    OAuthToken exchange(Registration app, String redirect, String code) {
+    public OAuthToken exchange(Registration app, String redirect, String code) {
         return token(
                 app,
                 "/v1/oauth/token",
@@ -65,7 +65,7 @@ final class FigmaOAuth {
                 Optional.empty());
     }
 
-    OAuthToken refresh(Registration app, OAuthToken previous) {
+    public OAuthToken refresh(Registration app, OAuthToken previous) {
         if (!app.appId().equals(previous.appId())) throw new Failure(Reason.REFUSED);
         return token(
                 app,
@@ -94,9 +94,9 @@ final class FigmaOAuth {
                 app.appId(), required(result, "access_token"), refresh, start.plusSeconds(lifetime.asInt()));
     }
 
-    record User(String id, String handle) {}
+    public record User(String id, String handle) {}
 
-    User me(OAuthToken token) {
+    public User me(OAuthToken token) {
         var result = request(api.get().uri("/v1/me").headers(h -> h.setBearerAuth(token.accessToken())));
         return new User(required(result, "id"), required(result, "handle"));
     }

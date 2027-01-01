@@ -1,5 +1,11 @@
 package de.tum.cit.aet.hephaestus.accounts.auth;
 
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
+import de.tum.cit.aet.hephaestus.mentoring.together.People;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
+import de.tum.cit.aet.hephaestus.reviews.problem.FindingRepository;
+import de.tum.cit.aet.hephaestus.mentoring.together.ItemSends;
+import de.tum.cit.aet.hephaestus.mentoring.together.ItemPlans;
 import static de.tum.cit.aet.hephaestus.accounts.auth.oauth.VerifiedAccountClaimFixture.verifiedClaim;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -13,15 +19,9 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
-import de.tum.cit.aet.hephaestus.actions.spi.FeedbackCopyKind;
-import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackIds;
-import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.check.CheckRepository;
-import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
-import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
-import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipRepository;
@@ -79,6 +79,7 @@ class PeopleRegistryIntegrationTest extends BaseIntegrationTest {
     private PracticeModelTestFixtures fixtures;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     @Autowired
@@ -262,7 +263,8 @@ class PeopleRegistryIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldPreserveDeliveredReceiptsAndReplaceTheOlderResultWhenUnclaimedAttributionIsAbsorbed() {
+    void shouldPreserveTheReceiptAndReplaceTheOlderCheckWhenAnAccountIsClaimed(
+            @Autowired ItemPlans plans, @Autowired ItemSends sends, @Autowired FindingRepository findings) {
         var targetIdentity = identity(null);
         long targetId = people.ensureHuman(targetIdentity, "Claimed developer").requireAccountId();
         people.claim(targetIdentity);
@@ -277,42 +279,22 @@ class PeopleRegistryIntegrationTest extends BaseIntegrationTest {
         var work =
                 fixtures.work(workspace, "merge-" + UUID.randomUUID().toString().substring(0, 8), "slack.thread", 1L);
         var older = fixtures.check(work, targetId, "Older check");
-        var newer = fixtures.check(fixtures.forkReview(work), sourceId, "Newer check");
+        var newer = fixtures.checkWithProblem(fixtures.forkReview(work), sourceId, "Newer check", "The example is missing.");
         // The review of the newer check also judged the other account of the same person, in the same moment.
         var twin = new UUID(0, newer.getId().getLeastSignificantBits());
         jdbc.update("""
                 INSERT INTO review_check SELECT (jsonb_populate_record(r, jsonb_build_object('id',?::text,'about_account_id',?))).*
                 FROM review_check r WHERE id=?
                 """, twin.toString(), targetId, newer.getId());
-        var feedback =
-                fixtures.feedback(newer, FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, "Confirmed copy words");
-        UUID copyId = FeedbackIds.copy(feedback.getId(), FeedbackCopyKind.SUMMARY, 0);
-        String marker = FeedbackTestMarkers.copyMarker(copyId);
-        PostgreSQLTestContainer.ownerJdbc()
-                .update("""
-                WITH sample (id,workspace_id,feedback_id,kind,position,state,write_started_at,write_key,write_marker,external_ref,created_at,posted_at) AS (
-                 VALUES (CAST(? AS uuid),?,CAST(? AS uuid),'SUMMARY',0,'POSTED',CURRENT_TIMESTAMP,?,?,'retained-copy',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)
-                ), stored AS (
-                 INSERT INTO feedback_copy (id,workspace_id,feedback_id,kind,position,created_at)
-                 SELECT id,workspace_id,feedback_id,kind,position,created_at FROM sample RETURNING id
-                )
-                INSERT INTO comment_placement (copy_id,workspace_id,owner_id,wanted,seen,state,write_started_at,write_key,write_marker,external_ref,posted_at)
-                SELECT id,workspace_id,feedback_id,'PRESENT','PRESENT',
-                       state,write_started_at,write_key,write_marker,external_ref,posted_at FROM sample JOIN stored USING(id)
-                """, copyId, workspace.getId(), feedback.getId(), copyId.toString(), marker);
-        jdbc.update("""
-            INSERT INTO work_copy_generation(workspace_id, account_id, copy_lane, last_generation)
-            VALUES (?, ?, 'source-lane', 12), (?, ?, 'target-lane', 4)
-            """, workspace.getId(), sourceId, workspace.getId(), targetId);
-
+        var finding = findings.findSeen(newer.getWorkspaceId(), List.of(newer.getId())).getFirst();
+        ReviewIntegrationData.comment(
+                plans, sends, newer.getWorkspaceId(), newer.getItemId(), newer.getReviewId(),
+                Objects.requireNonNull(newer.getRevision()), People.toolAccount(sourceId),
+                finding.requireProblemId(), finding.getId(), "retained-copy");
         people.absorbUnclaimed(verifiedClaim(targetId, sourceId, sourceIdentity));
 
         assertThat(people.claim(sourceIdentity)).isEqualTo(targetId);
-        assertThat(jdbc.queryForList("""
-            SELECT last_generation FROM work_copy_generation
-            WHERE workspace_id = ? AND account_id = ? ORDER BY copy_lane
-            """, Integer.class, workspace.getId(), targetId))
-                .containsExactly(12, 4);
+
         assertThat(jdbc.queryForObject(
                         "SELECT about_account_id FROM review_check WHERE id=?", Long.class, newer.getId()))
                 .isEqualTo(targetId);
@@ -320,30 +302,13 @@ class PeopleRegistryIntegrationTest extends BaseIntegrationTest {
                         Objects.requireNonNull(workspace.getId()), new UUID[] {older.getId(), twin, newer.getId()}))
                 .as("both checks of the review stay, and one of them holds")
                 .containsExactlyInAnyOrder(older.getId(), twin);
-        assertThat(jdbc.queryForObject(
-                        "SELECT person_account_id FROM feedback WHERE id=?", Long.class, feedback.getId()))
-                .isEqualTo(targetId);
-        assertThat(jdbc.queryForObject("SELECT body FROM feedback WHERE id=?", String.class, feedback.getId()))
-                .isEqualTo("Confirmed copy words");
-        assertThat(jdbc.queryForObject("SELECT state FROM feedback WHERE id=?", String.class, feedback.getId()))
-                .isEqualTo("DELIVERED");
-        assertThat(jdbc.queryForObject(
-                        "SELECT person_account_id FROM text_source WHERE feedback_id=?", Long.class, feedback.getId()))
-                .isEqualTo(targetId);
-        assertThat(PostgreSQLTestContainer.ownerJdbc()
-                        .queryForObject(
-                                "SELECT external_ref FROM comment_placement WHERE copy_id=?", String.class, copyId))
-                .isEqualTo("retained-copy");
-        assertThat(PostgreSQLTestContainer.ownerJdbc()
-                        .queryForObject(
-                                "SELECT write_marker FROM comment_placement WHERE copy_id=?", String.class, copyId))
-                .isEqualTo(marker);
-        assertThat(PostgreSQLTestContainer.ownerJdbc()
-                        .queryForObject("SELECT state FROM comment_placement WHERE copy_id=?", String.class, copyId))
-                .isEqualTo("POSTED");
-        assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM feedback_copy WHERE feedback_id=?", Long.class, feedback.getId()))
-                .isEqualTo(1L);
+        assertThat(plans.delivered(newer.getWorkspaceId(), targetId))
+                .singleElement().satisfies(delivery -> {
+                    assertThat(delivery.receipt()).isEqualTo("retained-copy");
+                    assertThat(delivery.finding()).isEqualTo(finding.getId());
+                    assertThat(delivery.key().person()).isEqualTo(People.person(targetId));
+                });
+        assertThat(plans.delivered(newer.getWorkspaceId(), sourceId)).isEmpty();
         assertThat(memberships.findById(new Membership.Id(workspace.getId(), sourceId)))
                 .isEmpty();
         assertThat(accounts.findById(sourceId)).isEmpty();

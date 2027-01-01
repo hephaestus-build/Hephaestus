@@ -3,14 +3,14 @@ package de.tum.cit.aet.hephaestus.connections.integrations.figma.connection;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.WorkspaceApps;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.EncryptionContext;
 import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle.OAuthToken;
 import de.tum.cit.aet.hephaestus.connections.integrations.InstanceWebhooks;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.connections.integrations.figma.FigmaApi;
 import de.tum.cit.aet.hephaestus.connections.integrations.figma.FigmaMembers;
+import de.tum.cit.aet.hephaestus.connections.integrations.figma.client.FigmaOAuth;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
@@ -28,7 +28,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @ConditionalOnServerRole
 record FigmaMemberAccess(
         AccountIdentityQuery links,
-        ConnectionService connections,
+        ConnectionLocks locks,
         WorkspaceApps apps,
         FigmaOAuth oauth,
         FigmaGrantRepository rows,
@@ -49,11 +49,10 @@ record FigmaMemberAccess(
     }
 
     private Member member(Receiver receiver, long account) {
-        var connection = connections
-                .findInWorkspace(receiver.workspaceId(), receiver.connectionId())
-                .filter(row -> row.getState() == ConnectionState.ACTIVE && row.getConfig() instanceof FigmaConfig)
+        var connection = Objects.requireNonNull(
+                        transactions.execute(status -> rows.binding(receiver.workspaceId(), receiver.connectionId())))
                 .orElseThrow(SecurityException::new);
-        long server = Objects.requireNonNull(connection.getServerId());
+        long server = connection.server();
         var link = links.activeLinksForAccount(account).stream()
                 .filter(identity -> identity.providerId() == server
                         && identity.providerTeamId().isEmpty())
@@ -65,15 +64,20 @@ record FigmaMemberAccess(
                 server,
                 link.identityId(),
                 link.providerUserKey(),
-                connection.getLifecycleGeneration(),
-                ((FigmaConfig) connection.getConfig()).oauthAppId());
+                connection.lifecycle(),
+                connection.app());
     }
 
     private void hold(Member member) {
         var identities = links.holdActiveLinks(member.server(), Set.of(member.subject()), "");
         if (!Objects.equals(identities.get(member.subject()), member.identity()))
             throw new SecurityException("Figma link changed");
-        rows.hold(member);
+        if (!locks.shareActive(member.workspace(), member.connection())
+                || rows.binding(member.workspace(), member.connection())
+                        .filter(current -> current.server() == member.server()
+                                && current.lifecycle() == member.lifecycle()
+                                && current.app().equals(member.app()))
+                        .isEmpty()) throw new SecurityException("Figma connection changed");
     }
 
     private String redirect() {
@@ -101,7 +105,8 @@ record FigmaMemberAccess(
     void finish(Receiver receiver, long account, String state, String code) {
         var member = member(receiver, account);
         var revision = Objects.requireNonNull(
-                transactions.execute(status -> rows.consume(member, CanonicalDigest.sha256Hex(state))));
+                        transactions.execute(status -> rows.consume(member, CanonicalDigest.sha256Hex(state))))
+                .orElseThrow(() -> new InvalidInputException("Start the Figma access check again."));
         var grant = oauth.exchange(registration(member), redirect(), code);
         save(member, revision, grant);
     }
@@ -126,7 +131,8 @@ record FigmaMemberAccess(
     record Grant(Revision revision, OAuthToken token) {}
 
     private Grant access(Member member) {
-        var saved = Objects.requireNonNull(transactions.execute(status -> rows.grant(member)));
+        var saved = Objects.requireNonNull(transactions.execute(status -> rows.grant(member)))
+                .orElseThrow(() -> new InvalidInputException("Allow access to Figma first."));
         if (clock.instant().plusSeconds(60).isBefore(saved.token().expiresAt())) return saved;
         if (!instance.providerChangesAllowed()) throw new FigmaApi.Failure(FigmaApi.Reason.UNAVAILABLE);
         int claims = Objects.requireNonNull(transactions.execute(status -> rows.claim(member, saved.revision())));

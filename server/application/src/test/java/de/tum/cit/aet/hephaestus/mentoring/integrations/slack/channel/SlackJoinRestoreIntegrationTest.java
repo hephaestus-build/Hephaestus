@@ -25,6 +25,7 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.messaging.SlackMes
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
@@ -100,6 +101,7 @@ class SlackJoinRestoreIntegrationTest extends BaseIntegrationTest {
         connections.saveAndFlush(connection);
         var channel = new SlackMonitoredChannel();
         channel.setWorkspaceId(workspace);
+        channel.setServerId(WorkFixtures.slackServer(workspace));
         channel.setSlackTeamId(team);
         channel.setConnectionId(connection.getId());
         channel.setSlackChannelId(CHANNEL);

@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.channel;
 
+import de.tum.cit.aet.hephaestus.reviews.check.StoredChecks;
+import de.tum.cit.aet.hephaestus.mentoring.feedback.response.FeedbackResponseRepository;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -17,8 +19,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackConfig;
-import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackBasisRepository;
-import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.SlackThreadTestSupport;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackChannelConsentEventRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMessageRepository;
@@ -40,6 +40,7 @@ import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.testconfig.WithMentorUser;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -108,10 +109,10 @@ class ConnectionChannelControllerIntegrationTest extends AbstractWorkspaceIntegr
     private CheckRepository practiceCheckRepository;
 
     @Autowired
-    private FeedbackRepository feedbackRepository;
+    private FeedbackResponseRepository responses;
 
     @Autowired
-    private FeedbackBasisRepository feedbackEvidenceRepository;
+    private StoredChecks stored;
 
     @Autowired
     private SlackMessageService slackMessageService;
@@ -123,9 +124,6 @@ class ConnectionChannelControllerIntegrationTest extends AbstractWorkspaceIntegr
 
     @Autowired
     private IdentityProviderRepository identityProviders;
-
-    @Autowired
-    private JdbcTemplate jdbc;
 
     @Autowired
     @FixtureSql.Rows
@@ -657,9 +655,9 @@ class ConnectionChannelControllerIntegrationTest extends AbstractWorkspaceIntegr
         messageRepository.insertIfAbsent(workspace.getId(), "T1", "C1", "100.1", null, "U1", null, "hello");
         long threadId = seedThread(workspace.getId(), "C1", "100.1");
         // Derived slack.thread check + feedback anchored to the thread id.
-        SlackThreadTestSupport.BoundConversation conv = seedBoundConversation(threadId);
+        SlackThreadTestSupport.ThreadCheck conv = seedThreadCheck(threadId);
         UUID practiceCheckId = conv.checkId();
-        UUID feedbackId = conv.feedbackId();
+        UUID responseId = conv.responseId();
 
         end("C1", "0.old").expectStatus().isEqualTo(409).expectBody(Void.class);
         assertThat(currentState("C1")).isEqualTo(ConsentState.ACTIVE);
@@ -675,7 +673,7 @@ class ConnectionChannelControllerIntegrationTest extends AbstractWorkspaceIntegr
                 .isFalse();
         assertThat(threadRepository.findById(threadId)).isEmpty();
         // … derived feedback + check gone.
-        assertThat(feedbackRepository.findById(feedbackId)).isEmpty();
+        assertThat(responses.findById(responseId)).isEmpty();
         assertThat(practiceCheckRepository.findById(practiceCheckId)).isEmpty();
 
         // … but the immutable accountability record of the erasure itself survives: the ACTIVE → REVOKED audit row is
@@ -840,6 +838,7 @@ class ConnectionChannelControllerIntegrationTest extends AbstractWorkspaceIntegr
     private void seedChannel(long workspaceId, String channelId, ConsentState state, @Nullable Instant announcedAt) {
         SlackMonitoredChannel channel = new SlackMonitoredChannel();
         channel.setWorkspaceId(workspaceId);
+        channel.setServerId(WorkFixtures.slackServer(workspaceId));
         channel.setSlackTeamId("T1");
         if (workspaceId == workspace.getId()) channel.setConnectionId(connectionId);
         channel.setSlackChannelId(channelId);
@@ -859,16 +858,14 @@ class ConnectionChannelControllerIntegrationTest extends AbstractWorkspaceIntegr
                 .getId();
     }
 
-    private SlackThreadTestSupport.BoundConversation seedBoundConversation(long threadId) {
+    private SlackThreadTestSupport.ThreadCheck seedThreadCheck(long threadId) {
         Practice practice = SlackThreadTestSupport.newPractice(practiceVersions, workspace, "chan-practice");
-        return SlackThreadTestSupport.seedBoundConversation(
+        return SlackThreadTestSupport.seedThreadCheck(
                 reviews,
                 assignments,
                 reviewItems,
-                jdbc,
-                practiceCheckRepository,
-                feedbackRepository,
-                feedbackEvidenceRepository,
+                fixtureRows,
+                stored,
                 workspace.getId(),
                 practice,
                 threadId,

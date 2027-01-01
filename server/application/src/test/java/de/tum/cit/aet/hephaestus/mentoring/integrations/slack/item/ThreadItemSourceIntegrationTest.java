@@ -1119,6 +1119,7 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
         connections.saveAndFlush(connection);
         var channel = new SlackMonitoredChannel();
         channel.setWorkspaceId(workspaceId);
+        channel.setServerId(WorkFixtures.slackServer(workspaceId));
         channel.setSlackTeamId(teamId);
         channel.setConnectionId(connection.getId());
         channel.setSlackChannelId("C1");

@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.submission.adapter;
 
 import de.tum.cit.aet.hephaestus.work.evidence.ReviewPart;
-import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
@@ -23,7 +22,7 @@ import org.springframework.stereotype.Component;
 public class CapturedBoardDescriptor implements ItemDescriptor {
     public static final ItemKind BOARD = new ItemKind(ItemKind.CAPTURED_BOARD);
     public static final ReviewPart CONTENT = new ReviewPart(
-            new SourceKind("design.content"),
+            CapturedWorkSource.CONTENT,
             "content",
             "Design in reading order",
             false,

@@ -189,25 +189,10 @@ class DeliveredFeedbackTest extends BaseUnitTest {
                 .thenReturn(Map.of(id, new CheckFactsQuery.Support(check.id(), entry.problem())));
         var access = mock(QuoteAccess.class);
         when(access.mayOpen(5L)).thenReturn(true);
-        var proof = new FeedbackBasisRead(
-                checks,
-                visibility,
-                mock(FeedbackViews.class),
-                new QuotesInText(checks, mock(EvidenceRepository.class)),
-                comments);
-        var message = new FeedbackQueryRepository.Message(
-                id,
-                check.id(),
-                entry.problem(),
-                check.reviewId(),
-                5,
-                "github.pull_request",
-                3,
-                7L,
-                "GITHUB",
-                point.receipt(),
-                point.deliveredAt(),
-                false);
+        var proof = new FeedbackBasisRead(checks, visibility, mock(FeedbackViews.class),
+                new QuotesInText(checks, mock(EvidenceRepository.class)), comments, descriptors);
+        var message = new FeedbackQueryRepository.Message(id, check.id(), entry.problem(), check.reviewId(),
+                5, "github.pull_request", 3, 7L, "GITHUB", point.receipt(), point.deliveredAt(), false);
         when(checks.readableByStaff(2, Set.of(check.id()))).thenReturn(Set.of(check.id()));
         when(visibility.permitsHistory(2, List.of(check), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
                 .thenReturn(Set.of(check.id()))

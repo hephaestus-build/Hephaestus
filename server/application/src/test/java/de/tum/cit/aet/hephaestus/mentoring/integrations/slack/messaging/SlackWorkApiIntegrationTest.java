@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMessag
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMonitoredChannel;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackThreadRepository;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.work.chat.item.ThreadEvents;
 import de.tum.cit.aet.hephaestus.work.conformance.ToolWorkContract;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
@@ -96,6 +97,7 @@ class SlackWorkApiIntegrationTest extends ToolWorkContract {
         ConnectionFixtures.storeToken(tokens, connections, ws, IntegrationKind.SLACK, "fixture");
         var channel = new SlackMonitoredChannel();
         channel.setWorkspaceId(ws);
+        channel.setServerId(WorkFixtures.slackServer(ws));
         channel.setConnectionId(source);
         channel.setSlackTeamId(TEAM);
         channel.setSlackChannelId(CHANNEL);

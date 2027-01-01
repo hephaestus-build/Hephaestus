@@ -132,7 +132,10 @@ class FigmaFileRepository {
     }
 
     public Optional<Selected> key(ItemAccess<Access> access, String key) {
-        return visible(access, COLUMNS, " AND i.native_id=?")
+        return visible(access, COLUMNS, """
+                AND f.item_id=(SELECT id FROM item WHERE workspace_id=f.workspace_id AND server_id=c.provider_id
+                    AND source_tool=c.kind AND kind='figma.file' AND native_id=?)
+                """)
                 .param(key)
                 .query(FigmaFileRepository::read)
                 .optional();

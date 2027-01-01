@@ -62,7 +62,7 @@ class SlackThreadMessagesImpl implements SlackThreadMessages {
                 FROM slack.channel ch JOIN active_connection c
                     ON (c.workspace_id,c.connection_id,c.provider_team_id)=(ch.workspace_id,ch.connection_id,ch.slack_team_id)
                 WHERE ch.workspace_id=? AND ch.slack_team_id=? AND ch.slack_channel_id=?
-                  AND c.kind='SLACK'
+                  AND c.kind='SLACK' AND c.provider_id=ch.server_id
                 """)
                 .params(workspaceId, teamId, slackChannelId)
                 .query((row, index) -> imports.supply(

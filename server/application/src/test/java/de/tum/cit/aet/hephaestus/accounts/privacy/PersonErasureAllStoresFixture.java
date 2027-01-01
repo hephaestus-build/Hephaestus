@@ -44,6 +44,13 @@ final class PersonErasureAllStoresFixture {
             "figma.file",
             "figma.member_grant",
             "figma.file_access",
+            "outline.collection",
+            "outline.document",
+            "outline.document_user",
+            "outline.collection_membership",
+            "outline.document_collaborator",
+            "outline.comment",
+            "outline.revision",
             "gitlab.project_access",
             "calibration_capture",
             "calibration_session",
@@ -539,10 +546,7 @@ final class PersonErasureAllStoresFixture {
                 "removal_reason",
                 CANARY);
         UUID finding = Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT id FROM finding WHERE check_id=? AND workspace_id=?",
-                UUID.class,
-                person.result(),
-                workspace));
+                "SELECT id FROM finding WHERE check_id=? AND workspace_id=?", UUID.class, person.result(), workspace));
         row("feedback_response", "workspace_id", workspace, "feedback_id", finding, "comment", CANARY);
         UUID problemId = Objects.requireNonNull(jdbc.queryForObject(
                 "SELECT problem_id FROM finding WHERE check_id=? AND workspace_id=?",
@@ -1601,14 +1605,8 @@ final class PersonErasureAllStoresFixture {
         seeded.add(new SeededRow("figma.file_access", Map.of("item_id", file.item(), "identity_id", identity)));
     }
 
-    void seedOutline(long workspace, long connection, String subject) {
-        seedOutline(workspace, connection, subject, 999000L);
-    }
-
-    void seedOutline(long workspace, long connection, String subject, long collectionId) {
-        var mapper = new ObjectMapper();
+    void seedOutline(long workspace, long connection, String subject, long identity, long collectionId) {
         String nativeCollection = UUID.randomUUID().toString();
-        String at = "2026-12-29T04:00:00Z";
         row(
                 "outline.collection",
                 "id",
@@ -1621,14 +1619,15 @@ final class PersonErasureAllStoresFixture {
                 nativeCollection,
                 "state",
                 "ENABLED",
-                "reader_subject",
-                subject,
                 "sync_status",
                 "COMPLETE");
         String documentId = UUID.randomUUID().toString();
         var document = WorkFixtures.supply(workspace, connection, new ItemKind(ItemKind.DOCUMENT), documentId, null);
+        long mirror = generatedIdBase + seeded.size();
         row(
                 "outline.document",
+                "id",
+                mirror,
                 "item_id",
                 document.itemId(),
                 "workspace_id",
@@ -1639,44 +1638,12 @@ final class PersonErasureAllStoresFixture {
                 documentId,
                 "collection_id",
                 nativeCollection,
-                "outline_comments",
-                mapper.writeValueAsString(Map.of(
-                        "registration",
-                        collectionId,
-                        "generation",
-                        1,
-                        "revision",
-                        3,
-                        "entries",
-                        Map.of(
-                                "comment",
-                                Map.of(
-                                        "id",
-                                        "comment",
-                                        "author",
-                                        subject,
-                                        "body",
-                                        CANARY,
-                                        "anchor",
-                                        CANARY,
-                                        "createdAt",
-                                        at,
-                                        "updatedAt",
-                                        at,
-                                        "resolvedAt",
-                                        at,
-                                        "resolver",
-                                        subject)))),
-                "outline_revisions",
-                mapper.writeValueAsString(Map.of(
-                        "registration",
-                        collectionId,
-                        "generation",
-                        1,
-                        "revision",
-                        3,
-                        "entries",
-                        Map.of("revision", Map.of("id", "revision", "author", subject, "createdAt", at)))),
+                "outline_revision",
+                3L,
+                "reader_generation",
+                1L,
+                "reader_registration",
+                collectionId,
                 "created_by_subject",
                 subject,
                 "created_by_name",
@@ -1685,8 +1652,6 @@ final class PersonErasureAllStoresFixture {
                 subject,
                 "updated_by_name",
                 CANARY,
-                "collaborator_subjects",
-                "[\"" + subject + "\"]",
                 "title",
                 TEAM_DOCUMENT,
                 "slug",
@@ -1695,6 +1660,35 @@ final class PersonErasureAllStoresFixture {
                 TEAM_DOCUMENT,
                 "content_hash",
                 TEAM_DOCUMENT);
+        outlineRow("outline.collection_membership", """
+                INSERT INTO outline.collection_membership(workspace_id, connection_id, collection_id, identity_id, permission)
+                VALUES (?, ?, ?, ?, 'read') RETURNING id
+                """, workspace, connection, collectionId, identity);
+        outlineRow("outline.document_user", """
+                INSERT INTO outline.document_user(workspace_id, connection_id, document_id, identity_id, revision, checked_at, guest)
+                VALUES (?, ?, ?, ?, 3, now(), false) RETURNING id
+                """, workspace, connection, mirror, identity);
+        outlineRow("outline.document_collaborator", """
+                INSERT INTO outline.document_collaborator(workspace_id, connection_id, document_id, collaborator_subject)
+                VALUES (?, ?, ?, ?) RETURNING id
+                """, workspace, connection, mirror, subject);
+        outlineRow(
+                "outline.comment", """
+                INSERT INTO outline.comment(workspace_id, connection_id, document_id, comment_id, author_subject, body,
+                    anchor_text, created_at, updated_at, resolved_at, resolver_subject, reader_registration,
+                    reader_generation, document_revision)
+                VALUES (?, ?, ?, 'comment', ?, ?, ?, now(), now(), now(), ?, ?, 1, 3) RETURNING id
+                """, workspace, connection, mirror, subject, CANARY, CANARY, subject, collectionId);
+        outlineRow("outline.revision", """
+                INSERT INTO outline.revision(workspace_id, connection_id, document_id, revision_id, author_subject,
+                    created_at, reader_registration, reader_generation, document_revision)
+                VALUES (?, ?, ?, 'revision', ?, now(), ?, 1, 3) RETURNING id
+                """, workspace, connection, mirror, subject, collectionId);
+    }
+
+    private void outlineRow(String table, String insert, Object... fields) {
+        long id = Objects.requireNonNull(owner.queryForObject(insert, Long.class, fields));
+        seeded.add(new SeededRow(table, Map.of("id", id)));
     }
 
     private void singletonAttribution(String table, String column, long account) {
@@ -1884,8 +1878,17 @@ final class PersonErasureAllStoresFixture {
     void assertNoPersonalContentOrReferences(long account, ObjectMapper mapper) {
         for (var row : seeded) {
             var remaining = read(row);
-            if (row.table().equals("figma.member_grant") || row.table().equals("figma.file_access"))
+            if (Set.of(
+                            "figma.member_grant",
+                            "figma.file_access",
+                            "outline.document_user",
+                            "outline.collection_membership",
+                            "outline.document_collaborator")
+                    .contains(row.table()))
                 assertThat(remaining).as("erased %s", row.table()).isEmpty();
+            if (Set.of("outline.comment", "outline.revision", "outline.collection", "outline.document")
+                    .contains(row.table()))
+                assertThat(remaining).as("kept %s", row.table()).hasSize(1);
             if (row.table().equals("figma.file")) {
                 var file = mapper.readTree(remaining.getFirst());
                 assertThat(file.path("version_author_subject").isNull()).isTrue();
@@ -1927,19 +1930,18 @@ final class PersonErasureAllStoresFixture {
                         assertThat(data.path(link).isNull()).as(link).isTrue();
                     }
                 }
-                if (row.table().equals("outline.collection"))
-                    assertThat(data.path("reader_subject").isNull()).isTrue();
-                if (row.table().equals("outline.document")) {
-                    var comment = data.path("outline_comments").path("entries").path("comment");
-                    assertThat(comment.path("id").asString()).isEqualTo("comment");
-                    for (String field : List.of("author", "body", "anchor", "resolver"))
-                        assertThat(comment.has(field))
+                if (row.table().equals("outline.comment")) {
+                    assertThat(data.path("comment_id").asString()).isEqualTo("comment");
+                    for (String field : List.of("author_subject", "body", "anchor_text", "resolver_subject"))
+                        assertThat(data.path(field).isNull())
                                 .as("erased comment field %s", field)
-                                .isFalse();
-                    var revision =
-                            data.path("outline_revisions").path("entries").path("revision");
-                    assertThat(revision.path("id").asString()).isEqualTo("revision");
-                    assertThat(revision.has("author")).isFalse();
+                                .isTrue();
+                }
+                if (row.table().equals("outline.revision")) {
+                    assertThat(data.path("revision_id").asString()).isEqualTo("revision");
+                    assertThat(data.path("author_subject").isNull()).isTrue();
+                }
+                if (row.table().equals("outline.document")) {
                     // The document is the team's work: the erasure takes the person off it and keeps its words.
                     for (String field : List.of("title", "slug", "body_markdown", "content_hash"))
                         assertThat(data.path(field).asString())
@@ -1951,7 +1953,6 @@ final class PersonErasureAllStoresFixture {
                                 .as("erased Outline field %s", field)
                                 .isTrue();
                     }
-                    assertThat(data.path("collaborator_subjects")).isEmpty();
                 }
                 if (row.table().equals("person_data_request")) {
                     assertThat(data.path("scope_json").isNull()).isTrue();

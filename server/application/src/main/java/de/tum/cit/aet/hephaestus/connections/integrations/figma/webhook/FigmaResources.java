@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.ProviderResourceAdapte
 import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.integrations.figma.FigmaApi.Failure;
 import de.tum.cit.aet.hephaestus.connections.integrations.figma.FigmaApi.Reason;
+import de.tum.cit.aet.hephaestus.connections.integrations.figma.client.FigmaWebhookClient;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.List;
 import java.util.function.BooleanSupplier;

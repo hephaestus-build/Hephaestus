@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMonito
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMonitoredChannel.ConsentState;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import java.time.Instant;
@@ -93,6 +94,7 @@ class SlackChannelMembersIntegrationTest extends AbstractWorkspaceIntegrationTes
         for (String id : List.of(CHANNEL, TWIN)) {
             var channel = new SlackMonitoredChannel();
             channel.setWorkspaceId(workspace);
+            channel.setServerId(WorkFixtures.slackServer(workspace));
             channel.setConnectionId(source);
             channel.setSlackTeamId(team);
             channel.setSlackChannelId(id);
