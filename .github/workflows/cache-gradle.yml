@@ -19,7 +19,7 @@ on:
       - "pnpm-lock.yaml"
       - "runtime/package.json"
       - "runtime/src/contract/**"
-      - "runtime/src/converter/**"
+      - "runtime/src/catalog/**"
       - "runtime/src/graph/**"
       - ".github/actions/setup-toolchain/**"
       - ".github/actions/setup-caches/**"

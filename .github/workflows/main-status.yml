@@ -20,7 +20,6 @@ on:
       - "Release / Host watch"
       - "Release / Promote"
       - "Release / Publish"
-      - "Release / Seeded upgrade"
       - "Repo / Delivery metrics"
       - "Security / Java runtime watch"
       - "Security / OpenSSF Scorecard"

@@ -564,23 +564,7 @@ void describe("ci-contract: images", () => {
 		// The source evidence reads `COMMIT` with git. On a pull request that is a parent of the checked-out
 		// merge commit, which a clone of depth 1 does not contain.
 		assert.match(preflight, /\n {10}fetch-depth: 2\n/u);
-		const upgrade = await readFile(".github/workflows/chart-upgrade.yml", "utf8");
-		assert.equal(checkoutRef(upgrade, ["jobs", "upgrade"]), `\${{ env.CHECKOUT }}`);
-		// A pull request checks out its merge commit. Every other caller passes the commit that its images
-		// were built from: CI/CD its own `github.sha`, the nightly run the newest green commit of main.
-		assert.match(
-			upgrade,
-			/CHECKOUT: \$\{\{ github\.event_name == 'pull_request' && github\.sha \|\| inputs\.commit \|\| github\.sha \}\}/u,
-		);
-		assert.match(
-			job(source, "Chart-upgrade"),
-			/commit: \$\{\{ github\.event\.pull_request\.head\.sha \|\| github\.sha \}\}/u,
-		);
 		const nightly = await readFile(".github/workflows/kubernetes-nightly.yml", "utf8");
-		const nightlyUpgrade = parseDocument(nightly).getIn(["jobs", "chart-upgrade"]);
-		assert.ok(isMap(nightlyUpgrade));
-		assert.equal(nightlyUpgrade.get("uses"), "./.github/workflows/chart-upgrade.yml");
-		assert.equal(nightlyUpgrade.getIn(["with", "commit"]), `\${{ needs.build.outputs.commit }}`);
 		const nightlyCluster = parseDocument(nightly).getIn(["jobs", "Kubernetes"]);
 		assert.ok(isMap(nightlyCluster));
 		for (const input of ["commit", "ref"]) {
@@ -958,7 +942,7 @@ await test("CI reads Docker Hub images from the cache or through the mirror", as
 			);
 		}
 	}
-	assert.ok(clusters >= 2, "the k3d legs and the chart upgrade create clusters");
+	assert.ok(clusters >= 1, "the k3d legs create clusters");
 	// The workflow loads the image that the script runs.
 	for (const [script, pattern, workflow] of [
 		[
@@ -972,11 +956,6 @@ await test("CI reads Docker Hub images from the cache or through the mirror", as
 			"ci-quality-gates.yml",
 		],
 		["scripts/postgres-init-test.ts", /postgres:18-bookworm@sha256:[a-f0-9]{64}/u, "ci-build.yml"],
-		[
-			"scripts/release-upgrade-test.ts",
-			/node:[^@\s"]+-trixie-slim@sha256:[a-f0-9]{64}/u,
-			"release-upgrade.yml",
-		],
 	] as const) {
 		const pinned = pattern.exec(await readFile(script, "utf8"))?.[0];
 		assert.ok(pinned !== undefined, script);
