@@ -986,10 +986,11 @@ it("reads personal steps from the member route without an admin request", async 
 		{ name: "Add a regression test · Test workflow · Not reviewed" },
 		ROUTE_RENDER_WAIT,
 	);
+	await waitFor(() => expect(cursors).toStrictEqual([null, "1", "2"]));
 	await userEvent.click(
 		await screen.findByRole("rowheader", { name: /Read changes/u }, ROUTE_RENDER_WAIT),
 	);
-	await screen.findByText("Read the personal record.");
+	await screen.findByText("Read the personal record.", {}, ROUTE_RENDER_WAIT);
 	const live = FakeEventSource.instances.find((source) => source.url.endsWith(`/runs/${run}/live`));
 	expect(live).toBeDefined();
 	live?.emit("changed", "refresh");
@@ -1026,7 +1027,7 @@ it("reads personal steps from the member route without an admin request", async 
 	);
 	// An open step leaves the page when the reader loses access to the run.
 	await userEvent.click(screen.getByRole("rowheader", { name: /Read changes/u }));
-	await screen.findByText("Read the personal record.");
+	await screen.findByText("Read the personal record.", {}, ROUTE_RENDER_WAIT);
 	server.use(http.get(`${personalRun}/page`, denied), http.get(`${personalRun}/events`, denied));
 	live?.emit("changed", "refresh");
 	await waitFor(() => expect(screen.queryByText("Read the personal record.")).toBeNull());
