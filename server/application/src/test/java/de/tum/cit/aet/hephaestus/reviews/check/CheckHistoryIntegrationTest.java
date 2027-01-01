@@ -635,8 +635,9 @@ class CheckHistoryIntegrationTest extends BaseIntegrationTest {
         readAt(recorded, Instant.now());
         decide(purpose -> false);
 
-        var row = history.forDeveloper(recorded.getWorkspaceId(), scenarioAccountId, Instant.EPOCH, 20)
-                .getFirst();
+        var row = OrganizationJobs.workspace(recorded.getWorkspaceId())
+                .call(() -> history.forDeveloper(recorded.getWorkspaceId(), scenarioAccountId, Instant.EPOCH, 20)
+                        .getFirst());
         assertThat(row.copyAuthorityComplete()).isFalse();
         assertThat(row.storedWorkVersion()).isEqualTo(CheckHistoryEntry.StoredWorkVersion.UNKNOWN);
         assertThat(row.capturedAt()).isNull();
