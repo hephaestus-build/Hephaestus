@@ -8,6 +8,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionClients;
+import de.tum.cit.aet.hephaestus.connections.integrations.ExpiredCredentialException;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts;
@@ -261,7 +262,8 @@ class GitLabReadTest extends BaseUnitTest {
         assertThat(provider.open(access, member)).isEqualTo(ItemParts.Gap.UNAVAILABLE);
         // An erased author and a limit of GitLab are two answers. Only the second one can change.
         when(transport.read(GitLabNotes.DISCUSSIONS, WORK.subject()))
-                .thenThrow(new ProviderReply.ThrottleException(Instant.EPOCH));
+                .thenThrow(new ProviderReply.ThrottleException(Instant.EPOCH), new ExpiredCredentialException());
+        assertThatThrownBy(() -> provider.open(access, member)).isInstanceOf(ItemParts.AwayException.class);
         assertThatThrownBy(() -> provider.open(access, member)).isInstanceOf(ItemParts.AwayException.class);
     }
 

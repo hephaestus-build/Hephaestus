@@ -2,6 +2,8 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.any;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
@@ -17,6 +19,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.ActionHandler.Location
 import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionVersion;
 import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle;
+import de.tum.cit.aet.hephaestus.connections.integrations.ExpiredCredentialException;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration.Operation;
 import de.tum.cit.aet.hephaestus.connections.integrations.ProviderTransport;
@@ -49,6 +52,8 @@ class BoundClientsTest {
     private final ConnectionRepository rows = mock();
     private final Transport transport = mock();
     private final ProviderTransport endpoint = mock();
+    private final CredentialReader credentials = mock();
+    private final ConnectionUpkeep upkeep = mock();
     private final Receiver receiver = new Receiver(1, 2);
     private final BoundClients clients;
     private boolean inside;
@@ -76,7 +81,6 @@ class BoundClientsTest {
         when(row.getProviderAccountId()).thenReturn("book");
         when(rows.findByIdAndWorkspaceId(2L, 1)).thenReturn(Optional.of(row));
         when(rows.shareGrant(1, 2, "NOTEBOOK", 0, 0)).thenReturn(Optional.of(7L));
-        var credentials = mock(CredentialReader.class);
         Optional<CredentialBundle> token = Optional.of(new CredentialBundle.BearerToken("example", null));
         when(credentials.credentialsOf(row)).thenAnswer(call -> {
             assertThat(inside).isTrue();
@@ -95,6 +99,8 @@ class BoundClientsTest {
                 });
         ObjectProvider<WorkspaceApps> available = mock();
         when(available.getObject()).thenReturn(apps);
+        ObjectProvider<ConnectionUpkeep> renewals = mock();
+        when(renewals.getObject()).thenReturn(upkeep);
         clients = new BoundClients(
                 rows,
                 credentials,
@@ -104,7 +110,22 @@ class BoundClientsTest {
                 new TransactionTemplate(manager),
                 transports,
                 providers,
-                mock());
+                renewals);
+    }
+
+    /** The tool can be down when the token ends. That says nothing about access, unlike a connection that is gone. */
+    @Test
+    void reportsATokenThatCouldNotBeRenewedApartFromALostGrant() {
+        var expired = new CredentialBundle.OAuthToken(UUID.randomUUID(), "old", "refresh", Instant.EPOCH);
+        when(config.renewsToken()).thenReturn(true);
+        when(config.kind()).thenReturn(row.getKind());
+        when(credentials.credentialsOf(row)).thenReturn(Optional.of(expired));
+        when(upkeep.refreshExpired(eq(1L), any(), eq(Instant.EPOCH))).thenReturn(true);
+        assertThatThrownBy(() -> clients.open(receiver)).isInstanceOf(ExpiredCredentialException.class);
+
+        when(row.getState()).thenReturn(ConnectionState.ACTIVE, ConnectionState.DISCONNECTED);
+        assertThatThrownBy(() -> clients.open(receiver)).isExactlyInstanceOf(SecurityException.class);
+        verify(endpoint, never()).bind(any(), anyLong(), any(), any(), any(), any(), any());
     }
 
     @Test

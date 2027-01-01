@@ -5,6 +5,7 @@ import static de.tum.cit.aet.hephaestus.work.integrations.figma.FigmaFileContent
 import static de.tum.cit.aet.hephaestus.work.integrations.figma.FigmaSync.KIND;
 
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionClients;
+import de.tum.cit.aet.hephaestus.connections.integrations.ExpiredCredentialException;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent.Target;
@@ -286,6 +287,9 @@ record FigmaRead(
         } catch (Failure | ProviderReply.ThrottleException failed) {
             if (address.part().equals("comments")) throwIfAway(failed);
             return failed instanceof Failure known ? FigmaFileContent.gap(known) : Gap.UNAVAILABLE;
+        } catch (ExpiredCredentialException expired) {
+            if (address.part().equals("comments")) throwIfAway(expired);
+            throw expired;
         } catch (IllegalArgumentException invalid) {
             return Gap.UNSUPPORTED;
         }
@@ -303,7 +307,7 @@ record FigmaRead(
         try {
             return Optional.of(
                     FigmaFileComments.read(client(access), file.key()).messages(file.item()));
-        } catch (Failure | ProviderReply.ThrottleException failed) {
+        } catch (Failure | ProviderReply.ThrottleException | ExpiredCredentialException failed) {
             throwIfAway(failed);
             return Optional.empty();
         }
@@ -312,6 +316,7 @@ record FigmaRead(
     private static void throwIfAway(RuntimeException failed) {
         if (failed instanceof ProviderReply.ThrottleException limited)
             throw new ItemParts.AwayException(limited.until(), limited);
+        if (failed instanceof ExpiredCredentialException) throw new ItemParts.AwayException(null, failed);
         if (failed instanceof Failure known && (known.reason() == FigmaApi.Reason.UNAVAILABLE || known.ofCredential()))
             throw new ItemParts.AwayException(null, known);
     }

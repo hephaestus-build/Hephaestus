@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionVersion;
 import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle;
+import de.tum.cit.aet.hephaestus.connections.integrations.ExpiredCredentialException;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration.Operation;
 import de.tum.cit.aet.hephaestus.connections.integrations.ProviderTransport;
@@ -166,7 +167,9 @@ class BoundClients implements ConnectionClients {
                                         grant.version().lifecycle(),
                                         grant.version().credential()),
                                 token.expiresAt())) {
-            var next = replacement(grant);
+            var stored = snapshot(receiver);
+            if (stored.version().equals(grant.version())) throw new ExpiredCredentialException();
+            var next = replacement(grant, stored);
             var renewed = prepare(next, use);
             check(next, use);
             return renewed;
@@ -175,7 +178,7 @@ class BoundClients implements ConnectionClients {
         if (Boolean.TRUE.equals(transactions.execute(status -> holds(grant, use)))) return bound;
 
         // A token can rotate during the provider identity check. The caller has not used the client yet.
-        var next = replacement(grant);
+        var next = replacement(grant, snapshot(receiver));
         var renewed = prepare(next, use);
         if (!bound.client().principal().equals(renewed.client().principal()))
             throw new SecurityException("The connection principal changed");
@@ -183,8 +186,7 @@ class BoundClients implements ConnectionClients {
         return renewed;
     }
 
-    private Grant replacement(Grant grant) {
-        var next = snapshot(grant.receiver());
+    private static Grant replacement(Grant grant, Grant next) {
         if (next.version().lifecycle() != grant.version().lifecycle()
                 || next.version().credential() <= grant.version().credential()
                 || next.server() != grant.server()

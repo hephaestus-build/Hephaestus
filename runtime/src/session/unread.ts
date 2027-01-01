@@ -18,8 +18,8 @@ export const unreadShape = z.object({
 export type Unread = z.infer<typeof unreadShape>;
 const late = 300_000;
 // The next read, or nothing after the whole time. A read that comes long after its time had a pause before it: no
-// budget, a closed workspace, or a server that was down. Nobody asked the tool then, so the pause does not count. The reads
-// start again with short waits and have five minutes at least.
+// budget, a closed workspace, or a stopped runtime. Nobody asked the tool then, so the pause does not count. The
+// reads start again with short waits and have five minutes at least.
 export function readAgain(before: Unread | undefined, now: number, limit: number) {
 	const paused = before !== undefined && now - before.due > late;
 	let waited = 0;

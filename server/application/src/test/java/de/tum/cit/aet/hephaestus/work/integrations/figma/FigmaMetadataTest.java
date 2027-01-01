@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionClients;
 import de.tum.cit.aet.hephaestus.connections.integrations.AccessRule.Reader;
 import de.tum.cit.aet.hephaestus.connections.integrations.AccessRule.Request;
 import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionVersion;
+import de.tum.cit.aet.hephaestus.connections.integrations.ExpiredCredentialException;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Address;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.AwayException;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Gap;
@@ -102,8 +103,10 @@ class FigmaMetadataTest {
                 .thenThrow(
                         new ProviderReply.ThrottleException(Instant.EPOCH),
                         Failure.credential(),
+                        new ExpiredCredentialException(),
                         new Failure(FigmaApi.Reason.REFUSED),
-                        new ProviderReply.ThrottleException(Instant.EPOCH));
+                        new ProviderReply.ThrottleException(Instant.EPOCH),
+                        new ExpiredCredentialException());
         ItemReads.ItemAccess<Access> access = mock();
         when(access.parameters())
                 .thenReturn(new Access(
@@ -112,8 +115,10 @@ class FigmaMetadataTest {
         var comment = new Address("figma.file", "9", "comments", Optional.of("101"), Optional.of("v1"));
         assertThatThrownBy(() -> source.open(access, comment)).isInstanceOf(AwayException.class);
         assertThatThrownBy(() -> source.open(access, comment)).isInstanceOf(AwayException.class);
+        assertThatThrownBy(() -> source.open(access, comment)).isInstanceOf(AwayException.class);
         assertThat(source.open(access, comment)).isEqualTo(Gap.REFUSED);
         var pages = new Address("figma.file", "9", "pages", Optional.empty(), Optional.empty());
         assertThat(source.open(access, pages)).isEqualTo(Gap.UNAVAILABLE);
+        assertThatThrownBy(() -> source.open(access, pages)).isInstanceOf(SecurityException.class);
     }
 }

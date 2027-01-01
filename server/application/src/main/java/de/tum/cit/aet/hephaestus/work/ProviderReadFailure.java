@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work;
 
+import de.tum.cit.aet.hephaestus.connections.integrations.ExpiredCredentialException;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.AwayException;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Gap;
 import de.tum.cit.aet.hephaestus.connections.integrations.ProviderReply;
@@ -28,10 +29,12 @@ public final class ProviderReadFailure {
 
     /**
      * Throws unless the tool, or our own access check, says something about what was asked for. A limit, an outage, a
-     * refused credential or an answer that nobody can use leaves open whether it is still there.
+     * refused or expired credential or an answer that nobody can use leaves open whether it is still there.
      */
     public static void throwIfAway(RuntimeException failure) {
         if (failure instanceof AwayException away) throw away;
+        if (ProviderReply.causeOf(failure, ExpiredCredentialException.class) != null)
+            throw new AwayException(null, failure);
         if (ProviderReply.causeOf(failure, SecurityException.class) != null) return;
         var deferred = ProviderReply.causeOf(failure, DeferredUntilException.class);
         if (deferred != null) throw new AwayException(deferred.until(), failure);
