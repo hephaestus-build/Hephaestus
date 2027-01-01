@@ -49,7 +49,7 @@ export const Phone = meta.story({
 export const Removed = meta.story({
 	args: { to: removed },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Excerpt unavailable")).toBeVisible();
+		await expect(await canvas.findByText("Excerpt unavailable")).toBeVisible();
 		await expect(canvas.queryByRole("link")).toBeNull();
 	},
 });

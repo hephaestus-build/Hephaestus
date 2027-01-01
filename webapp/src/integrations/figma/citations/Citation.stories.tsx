@@ -59,7 +59,7 @@ export const Removed = meta.story({
 		/>
 	),
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Excerpt unavailable")).toBeVisible();
+		await expect(await canvas.findByText("Excerpt unavailable")).toBeVisible();
 	},
 });
 export const NoEvidence = meta.story({ args: { facts: {} } });

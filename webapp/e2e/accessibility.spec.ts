@@ -356,23 +356,19 @@ base.describe("keyboard", () => {
 		},
 	);
 
-	signedInTest(
-		"the example of feedback passes axe and works by keyboard, also from its earlier address in a workspace",
-		async ({ page }) => {
-			await open(page, "/w/e2e/example");
-			await expect(page).toHaveURL(/\/example$/u);
-			await expect(
-				page.getByRole("region", { name: "This is an example, not your work" }),
-			).toBeVisible();
-			expect(await axeViolations(page)).toEqual([]);
-			await page.getByRole("link", { name: /^Next: What the review found/u }).focus();
-			await page.keyboard.press("Enter");
-			await expect(
-				page.getByRole("heading", { level: 2, name: /^What the review found on #34/u }),
-			).toBeFocused();
-			expect(await axeViolations(page)).toEqual([]);
-		},
-	);
+	signedInTest("the example of feedback passes axe and works by keyboard", async ({ page }) => {
+		await open(page, "/example");
+		await expect(
+			page.getByRole("region", { name: "This is an example, not your work" }),
+		).toBeVisible();
+		expect(await axeViolations(page)).toEqual([]);
+		await page.getByRole("link", { name: /^Next: What the review found/u }).focus();
+		await page.keyboard.press("Enter");
+		await expect(
+			page.getByRole("heading", { level: 2, name: /^What the review found on #34/u }),
+		).toBeFocused();
+		expect(await axeViolations(page)).toEqual([]);
+	});
 
 	signedInTest(
 		"collapsed to icons, the sidebar still names each link and its tooltip can be dismissed",

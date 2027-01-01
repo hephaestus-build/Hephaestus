@@ -72,6 +72,6 @@ export const MissingReplyAuthor = meta.story({
 export const EmptyExcerpt = meta.story({
 	args: { facts: { evidence: { kind: "message", text: "   " } } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Excerpt unavailable")).toBeVisible();
+		await expect(await canvas.findByText("Excerpt unavailable")).toBeVisible();
 	},
 });
