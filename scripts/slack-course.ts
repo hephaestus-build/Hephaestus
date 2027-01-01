@@ -58,7 +58,7 @@ export class SlackCourseModel {
 					this.stage === "personal" ? (lastTool ?? "") : prompt,
 				)?.[0];
 				assert.ok(item !== undefined);
-				return { name: "open", args: { item, part: "messages" } };
+				return { name: "open", args: { item, partType: "comment" } };
 			}
 			const opened = asRecord(parseJson(lastTool ?? ""), "open result");
 			assert.equal(opened.state, "opened");
@@ -70,7 +70,7 @@ export class SlackCourseModel {
 					typeof content === "string" && content.includes(decision) && content.includes(omitted),
 			);
 			assert.ok(source, "The decision and its qualification must come from the same message");
-			const stamp = asString(source.place, "decision timestamp");
+			const stamp = asString(source.partKey, "decision timestamp");
 			assert.match(stamp, /^\d+\.\d{6}$/u);
 			const link = `https://turnroll.slack.com/archives/${FAKE_CHANNEL}/p${stamp.replace(".", "")}`;
 			if (this.stage === "personal") {

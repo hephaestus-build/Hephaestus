@@ -29,10 +29,10 @@ export function decision(target: Target, reads: Read[], prompt: string) {
 	const absent = reads.find(
 		({ receipt: r }) =>
 			r.query.op === "follow" &&
-			r.query.part === "description" &&
+			r.query.partType === undefined &&
 			r.query.relation === "closes" &&
 			r.query.incoming !== true &&
-			r.query.member === undefined &&
+			r.query.partKey === undefined &&
 			r.query.cursor === undefined &&
 			r.query.item === r.pin.work &&
 			r.scope === r.query.relation &&
@@ -50,7 +50,7 @@ export function decision(target: Target, reads: Read[], prompt: string) {
 	const evidence = pages
 		.map(
 			(page, i) =>
-				`=== Page ${i + 1} | ${page.path}${page.byline ? ` | ${JSON.stringify(attribution(page.byline))}` : ""}\n${page.text}`,
+				`=== Page ${i + 1} | ${page.path}${page.writer ? ` | ${JSON.stringify(attribution(page.writer))}` : ""}\n${page.text}`,
 		)
 		.join("\n\n");
 	const coverage = reads

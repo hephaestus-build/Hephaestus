@@ -52,15 +52,17 @@ void test("reject ambiguous identity, mixed trials and traversal before reads", 
 	]) {
 		assert.equal(start.safeParse({ ...assignment, ...bad }).success, false);
 	}
-	assert.ok(query.safeParse({ op: "open", item: "work", part: "plan.fields" }).success);
-	const members = { op: "search", item: "work", part: "change" };
+	assert.ok(query.safeParse({ op: "open", item: "work", partType: "plan.field" }).success);
+	const members = { op: "search", item: "work", partType: "changed_file" };
 	assert.ok(query.safeParse({ ...members, text: "" }).success);
 	for (const bad of [
-		{ op: "open", item: "work", part: " " },
-		{ op: "open", item: "work", part: "x".repeat(1025) },
+		{ op: "open", item: "work", partType: " " },
+		{ op: "open", item: "work", part: "text" },
+		{ op: "open", item: "work", partType: "comment", member: "1" },
+		{ op: "open", item: "work", partType: "x".repeat(1025) },
 		{ op: "find", filter: "" },
-		{ op: "follow", item: "work", part: "record", relation: "" },
-		{ op: "open", item: "work", part: "record", pin },
+		{ op: "follow", item: "work", relation: "" },
+		{ op: "open", item: "work", partType: "text", pin },
 		members,
 		{ ...members, text: "x".repeat(1025) },
 	]) {
@@ -99,6 +101,9 @@ void test("a real quote on the wrong side of a revision or outside its lines is 
 		id: "a",
 		receipt: "r",
 		path: "a.ts",
+		partType: "changed_file",
+		partKey: "a.ts",
+		version: "old",
 		text: "  keep indent\nother",
 		plain: "",
 		to: 3,
@@ -106,8 +111,8 @@ void test("a real quote on the wrong side of a revision or outside its lines is 
 	const receipt = {
 		pin,
 		id: "r",
-		query: { op: "open", item: "work", part: "change" },
-		scope: "change",
+		query: { op: "open", item: "work", partType: "changed_file" },
+		scope: "changed_file",
 		status: "complete",
 		omitted: [],
 		matches: 1,
@@ -151,8 +156,8 @@ void test("only a complete candidate list can substantiate an empty search", () 
 	const receipt = {
 		pin,
 		id: "r",
-		query: { op: "search", item: pin.work, part: "files", text: "init" },
-		scope: "files",
+		query: { op: "search", item: pin.work, partType: "file", text: "init" },
+		scope: "file",
 		status: "complete",
 		omitted: [],
 		matches: 0,
@@ -179,7 +184,7 @@ void test("an unresolved reference cannot establish that no work is linked", () 
 	const receipt = {
 		pin,
 		id: "r",
-		query: { op: "follow", item: pin.work, part: "description", relation: "links" },
+		query: { op: "follow", item: pin.work, relation: "links" },
 		scope: "links",
 		status: "partial",
 		omitted: [{ reason: "INCOMPLETE" }],

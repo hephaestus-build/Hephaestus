@@ -230,7 +230,7 @@ function fixedAnswer(content: string, tries: boolean, last: boolean) {
 		return { words: " " };
 	}
 	if (last || (tries && content.includes("Your answer was empty."))) {
-		return { name: "open", arguments: { item: "item:42", part: "checks" } };
+		return { name: "open", arguments: { item: "item:42", partType: "ci_job" } };
 	}
 	if (content.includes("Why is this empty?") || content.includes("Your answer was empty.")) {
 		return { words: " " };
@@ -239,7 +239,10 @@ function fixedAnswer(content: string, tries: boolean, last: boolean) {
 		return { words: "Do not send." };
 	}
 	if (content.includes("Check the image.")) {
-		return { name: "open", arguments: { item: "item:42", part: "image" } };
+		return {
+			name: "open",
+			arguments: { item: "item:42", partType: "attachment", partKey: "shot", as: "picture" },
+		};
 	}
 	if (content.includes("Did the nightly build pass?")) {
 		return {
@@ -288,7 +291,7 @@ function answer(raw: string, image: typeof png) {
 		return { name: "end", arguments: { reason: "They asked for silence." } };
 	}
 	if (messages.at(-1)?.role !== "tool") {
-		return { name: "open", arguments: { item: "item:42", part: "checks" } };
+		return { name: "open", arguments: { item: "item:42", partType: "ci_job" } };
 	}
 	return answerFromChecks(content, messages);
 }
@@ -383,32 +386,49 @@ async function down(env: Env) {
 	}
 	return mode === "away";
 }
+// A part that is no comment, such as a job or an attachment.
+async function other(
+	env: Env,
+	key: string,
+	body: z.infer<typeof call>["body"],
+	partType: "ci_job" | "attachment",
+) {
+	await record(env, "open", key, { input: body.input, turn: body.turn, cause: body.cause });
+	const { tool } = await env.RECEIVER.getByName("test").inspect();
+	return ok({
+		state: "opened",
+		item: "item:42",
+		partType,
+		// The answer of this call shows a comment of another tool.
+		...(tool?.at(-1)?.details === "other"
+			? { told: [{ item: "77", id: "linked", words: "0" }] }
+			: {}),
+		...(partType === "attachment" ? { partKey: "shot", image: env.IMAGE } : {}),
+		kind: "change",
+		common: "change",
+		instructions: "",
+		filterHelp: "",
+		partTypes: {},
+		relations: {},
+		version: "v1",
+		evidence: "check",
+		content: [
+			{
+				partType,
+				partKey: partType === "attachment" ? "shot" : "CI",
+				version: "v1",
+				format: "text",
+				content: "passed",
+			},
+		],
+	});
+}
 async function open(env: Env, key: string, body: z.infer<typeof call>["body"]) {
 	const receiver = env.RECEIVER.getByName("test");
 
-	const part = z.object({ part: z.enum(["checks", "image"]) }).safeParse(body.input);
+	const part = z.object({ partType: z.enum(["ci_job", "attachment"]) }).safeParse(body.input);
 	if (part.success) {
-		await record(env, "open", key, { input: body.input, turn: body.turn, cause: body.cause });
-		const { tool } = await receiver.inspect();
-		return ok({
-			state: "opened",
-			item: "item:42",
-			part: part.data.part,
-			// The answer of this call shows a comment of another tool.
-			...(tool?.at(-1)?.details === "other"
-				? { told: [{ item: "77", id: "linked", words: "0" }] }
-				: {}),
-			...(part.data.part === "image" ? { image: env.IMAGE } : {}),
-			kind: "change",
-			common: "change",
-			instructions: "",
-			filterHelp: "",
-			parts: {},
-			relations: {},
-			version: "v1",
-			evidence: "check",
-			content: [{ place: "CI", kind: "text", content: "passed" }],
-		});
+		return other(env, key, body, part.data.partType);
 	}
 	await record(env, "question", key, {
 		input: body.input,
@@ -421,8 +441,8 @@ async function open(env: Env, key: string, body: z.infer<typeof call>["body"]) {
 	const input = z
 		.object({
 			item: z.literal("item:42"),
-			part: z.enum(["discussion", "messages", "comments"]),
-			member: z.enum(["review:11", "1712345678.012345", "11"]),
+			partType: z.literal("comment"),
+			partKey: z.enum(["review:11", "1712345678.012345", "11"]),
 			version: z.string(),
 		})
 		.parse(body.input);
@@ -480,23 +500,25 @@ async function open(env: Env, key: string, body: z.infer<typeof call>["body"]) {
 		common: "change",
 		instructions: "",
 		filterHelp: "",
-		parts: {},
+		partTypes: {},
 		relations: {},
 		version: input.version === "v2" ? "v1" : input.version,
-		told: await told(env, input.member),
+		told: await told(env, input.partKey),
 		...(input.version === "truncated" ? { gap: "incomplete", cursor: "1" } : {}),
 		evidence: "comment",
 		content: [
 			{
-				place: "comment",
-				kind: "text",
+				partType: "comment",
+				partKey: input.partKey,
+				version: input.version === "v2" ? "v1" : input.version,
+				format: "text",
 				content:
 					versions[input.version] ??
 					{
 						"review:11": "Did CI pass?",
 						"1712345678.012345": "Which check passed?",
 						"11": "Did that check fail?",
-					}[input.member],
+					}[input.partKey],
 			},
 		],
 	});

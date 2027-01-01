@@ -2,12 +2,12 @@ import type { Workflow, Answer, Read, Meta } from "@hephaestus/workflow";
 
 export const meta = {
 	name: "Change dependencies deliberately",
-	inputs: ["description", "change", "commits", "targets"],
+	inputs: ["text", "changed_file", "commit", "targets"],
 	roles: { judge: { kind: "language", required: true } },
 } satisfies Meta;
 
 export default (async (kit) => {
-	const scopes = ["description", "change", "commits"] as const;
+	const scopes = ["text", "changed_file", "commit"] as const;
 	const evidence: Read[] = [];
 	const missing: Read["receipt"]["omitted"][number][] = [];
 	for (const scope of scopes) {
@@ -16,7 +16,7 @@ export default (async (kit) => {
 		for (;;) {
 			const part = await kit.open({
 				item: kit.pin.work,
-				part: scope,
+				partType: scope,
 				...(cursor === undefined ? {} : { cursor }),
 			});
 			evidence.push(part);
@@ -45,7 +45,7 @@ export default (async (kit) => {
 		const paths = [
 			...new Set(
 				evidence
-					.filter((r) => r.receipt.scope === "change")
+					.filter((r) => r.receipt.scope === "changed_file")
 					.flatMap((r) => r.pages.map((p) => p.path)),
 			),
 		];

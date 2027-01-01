@@ -274,7 +274,7 @@ void test("a Review receives only the allowed reads, with no actions or operatio
 			tool,
 		);
 	}
-	const input = { item: "work", part: "record" };
+	const input = { item: "work", partType: "text" };
 	const read = await receive("open", input);
 	assert.equal(read.state, "usable");
 	assert.deepEqual(JSON.parse(read.answer), { op: "open", ...input });

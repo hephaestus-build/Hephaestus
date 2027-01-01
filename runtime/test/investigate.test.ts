@@ -11,13 +11,16 @@ const pin = {
 	asOf: "2026-01-01T00:00:00Z",
 	manifest: { id: "m", digest: "m" },
 };
-const query = { op: "open", item: "work", part: "description" } as const;
+const query = { op: "open", item: "work", partType: "text" } as const;
 const citation = { source: "s", revision: "r", from: 1, to: 2, quote: "one\n  two" };
 const page = {
 	...citation,
 	text: "  one\n    two",
 	plain: "",
 	path: "a.ts",
+	partType: "text",
+	partKey: "text",
+	version: "r",
 	receipt: "r",
 	id: "a",
 };
@@ -25,7 +28,7 @@ const original: Read = {
 	receipt: {
 		id: "r",
 		query,
-		scope: "description",
+		scope: "text",
 		pin,
 		status: "complete",
 		omitted: [],
@@ -341,7 +344,7 @@ void test("an investigation has no call limit of its own", async () => {
 		},
 		async (_messages, index) =>
 			index < 30
-				? say({ op: "open", item: "work", part: "files", member: String(index + 1) })
+				? say({ op: "open", item: "work", partType: "file", partKey: String(index + 1) })
 				: say(good),
 		undefined,
 		session,
@@ -387,7 +390,7 @@ void test("a conversation above the request size gives up its oldest read and ke
 		async (messages, index) => {
 			sizes.push(JSON.stringify(messages).length);
 			return index < 3
-				? say({ op: "open", item: "work", part: "files", member: String(index + 1) })
+				? say({ op: "open", item: "work", partType: "file", partKey: String(index + 1) })
 				: say(good);
 		},
 		undefined,
@@ -660,7 +663,7 @@ const changeTarget = {
 		name: "Include tests",
 		text: "Include new tests.",
 		whatCountsHere: "",
-		required: ["change"],
+		required: ["changed_file"],
 	},
 	about: { kind: "work" },
 	problems: [],
@@ -669,8 +672,8 @@ const change: Read = {
 	...original,
 	receipt: {
 		...original.receipt,
-		scope: "change",
-		query: { op: "open", item: "work", part: "change" },
+		scope: "changed_file",
+		query: { op: "open", item: "work", partType: "changed_file" },
 	},
 };
 void test("a complete change asks for a verdict with single-line observations and pins the cited page", async () => {
@@ -837,7 +840,7 @@ void test("a complete change and description distinguish no closing links from a
 			...original.receipt,
 			id: "closes",
 			scope: "closes",
-			query: { op: "follow", item: "work", part: "description", relation: "closes" },
+			query: { op: "follow", item: "work", relation: "closes" },
 			matches: 0,
 			scanned: 0,
 			total: 0,
@@ -846,7 +849,7 @@ void test("a complete change and description distinguish no closing links from a
 	};
 	const about = {
 		...changeTarget,
-		practice: { ...changeTarget.practice, required: ["description", "change", "closes"] },
+		practice: { ...changeTarget.practice, required: ["text", "changed_file", "closes"] },
 	} satisfies Target;
 	const description = {
 		...original,
@@ -908,7 +911,7 @@ void test("a missing reference cites the verified empty search without an unrela
 		...original.receipt,
 		id: "no-reference",
 		scope: "closes",
-		query: { op: "follow", item: "work", part: "description", relation: "closes" },
+		query: { op: "follow", item: "work", relation: "closes" },
 		matches: 0,
 	} satisfies Read["receipt"];
 	const draft = {
@@ -945,7 +948,7 @@ void test("a missing reference cites the verified empty search without an unrela
 	assert.equal(finding.kind, "missing");
 	assert.deepEqual(assess(value, [{ receipt, pages: [] }]).faults, []);
 	for (const invalid of [
-		{ scope: "description" },
+		{ scope: "text" },
 		{ expected: "other" },
 		{ search: { ...receipt, query: { ...receipt.query, incoming: true } } },
 		{ search: { ...receipt, query: { ...receipt.query, cursor: "next" } } },
@@ -1212,24 +1215,23 @@ void test("a decision keeps the observation with an exact quote and never the on
 });
 
 void test("only the displayed attribution reaches the model in either Review prompt", async () => {
-	const byline = {
+	const writer = {
 		serverId: "hidden-provider",
 		subject: "hidden-subject",
 		teamId: "hidden-team",
 		accountId: "hidden-account",
 		name: "Nia",
 		time: "2026-01-01T00:00:00Z",
-		version: "comment-v2",
 	};
 	const { quote, ...evidencePage } = page;
-	const attributed = { ...change, pages: [{ ...evidencePage, byline }] };
+	const attributed = { ...change, pages: [{ ...evidencePage, writer }] };
 	const saved = read.parse(attributed);
-	assert.deepEqual(saved.pages[0]?.byline, byline);
+	assert.deepEqual(saved.pages[0]?.writer, writer);
 	assert.ok(
-		!read.safeParse({ ...change, pages: [{ ...evidencePage, author: byline.accountId }] }).success,
+		!read.safeParse({ ...change, pages: [{ ...evidencePage, author: writer.accountId }] }).success,
 	);
 	assert.ok(
-		!read.safeParse({ ...change, pages: [{ ...evidencePage, byline: { ...byline, time: "bad" } }] })
+		!read.safeParse({ ...change, pages: [{ ...evidencePage, writer: { ...writer, time: "bad" } }] })
 			.success,
 	);
 	for (const short of [true, false]) {
@@ -1240,7 +1242,7 @@ void test("only the displayed attribution reaches the model in either Review pro
 			async (messages) => {
 				const content = messages[0]?.content ?? "";
 				assert.doesNotMatch(content, /hidden-/u);
-				for (const visible of [byline.name, byline.time, byline.version]) {
+				for (const visible of [writer.name, writer.time]) {
 					assert.ok(content.includes(visible));
 				}
 				return say(
@@ -1253,7 +1255,7 @@ void test("only the displayed attribution reaches the model in either Review pro
 						: good,
 				);
 			},
-			{ ...changeTarget, about: { kind: "account", role: "reviewer", id: byline.accountId } },
+			{ ...changeTarget, about: { kind: "account", role: "reviewer", id: writer.accountId } },
 		);
 	}
 });

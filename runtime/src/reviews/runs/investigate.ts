@@ -176,15 +176,32 @@ export function numbered(read: Read) {
 		...(image ? { image } : {}),
 		receipt: read.receipt,
 		pages: read.pages.map(
-			({ text, plain, byline, id, path, receipt, source, revision, from, to }) => ({
+			({
+				text,
+				plain,
+				writer,
 				id,
 				path,
+				partType,
+				partKey,
+				version,
 				receipt,
 				source,
 				revision,
 				from,
 				to,
-				...(byline ? { byline: attribution(byline) } : {}),
+			}) => ({
+				id,
+				path,
+				partType,
+				partKey,
+				version,
+				receipt,
+				source,
+				revision,
+				from,
+				to,
+				...(writer ? { writer: attribution(writer) } : {}),
 				lines: text.split(/\r?\n/u).map((line, i) => [from + i, line]),
 				...(plain !== text && plain !== "" ? { marked: plain } : {}),
 			}),
@@ -488,14 +505,14 @@ function shortDecision(options: Options, initial: Read[], target?: Target) {
 			({ receipt }) =>
 				(receipt.query.op === "open" ||
 					(receipt.query.op === "follow" &&
-						receipt.query.part === "description" &&
+						receipt.query.partType === undefined &&
 						receipt.query.relation === "closes" &&
 						receipt.query.incoming !== true)) &&
 				(receipt.status === "complete" ||
 					(receipt.status === "partial" && receipt.cursor !== undefined)) &&
-				["description", "commits", "change", "closes"].includes(receipt.scope),
+				["text", "commit", "changed_file", "closes"].includes(receipt.scope),
 		) &&
-		(target.practice.required.includes("change") ||
+		(target.practice.required.includes("changed_file") ||
 			target.practice.key === "describe-what-and-why") &&
 		target.practice.required.every((scope) =>
 			initial.some(({ receipt }) => receipt.scope === scope),

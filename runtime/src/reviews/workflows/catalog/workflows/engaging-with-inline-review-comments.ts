@@ -2,13 +2,13 @@ import type { Workflow, Answer, Read, Meta } from "@hephaestus/workflow";
 
 export const meta = {
 	name: "Respond to each review comment",
-	inputs: ["description", "discussion", "reviews", "commits", "targets"],
+	inputs: ["text", "comment", "review", "commit", "targets"],
 	roles: { judge: { kind: "language", required: true } },
 } satisfies Meta;
 
 export default (async (kit) => {
 	const { targets, each, answer } = kit;
-	const scopes = ["description", "discussion", "reviews", "commits"] as const;
+	const scopes = ["text", "comment", "review", "commit"] as const;
 	const evidence: Read[] = [];
 	const missing: Read["receipt"]["omitted"][number][] = [];
 	for (const scope of scopes) {
@@ -17,7 +17,7 @@ export default (async (kit) => {
 		for (;;) {
 			const part = await kit.open({
 				item: kit.pin.work,
-				part: scope,
+				partType: scope,
 				...(cursor === undefined ? {} : { cursor }),
 			});
 			evidence.push(part);

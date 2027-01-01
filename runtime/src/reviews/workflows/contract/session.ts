@@ -149,8 +149,8 @@ export type Input =
 			effect: "NOTE" | "TURN" | "REVIEW" | "RECHECK" | "CLARIFY" | "WAKE";
 			version?: Id;
 			message?: Id;
-			messagePart?: Id;
-			messageMember?: Id;
+			messagePartType?: Id;
+			messagePartKey?: Id;
 			messageVersion?: Id;
 			thread?: Id;
 			// `message` was deleted. A session that was told it drops its copy at once. A `NOTE` does only that.

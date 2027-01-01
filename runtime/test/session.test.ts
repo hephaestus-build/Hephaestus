@@ -40,8 +40,8 @@ await test("a note can identify a message independently of its item revision", (
 			thread: "11",
 			version: "head",
 			findings: [],
-			messagePart: "comments",
-			messageMember: "11",
+			messagePartType: "comment",
+			messagePartKey: "11",
 			messageVersion: "comment-v5",
 		},
 	};

@@ -2,24 +2,42 @@ import {
 	arr,
 	bool,
 	compile,
+	int,
 	lit,
 	map,
+	num,
 	obj,
 	oneOf,
 	opt,
 	str,
 	union,
 	type Static,
-	int,
 } from "@earendil-works/pi-schema";
 
 const name = (description: string) =>
 	str({ description, minLength: 1, maxLength: 1024, pattern: String.raw`\S` });
 const cursor = opt(name("Continue the same query with its returned cursor."));
-const part = {
+// The members of a location are those of the server. A location has one or more forms: lines, text, region, cell.
+const location = obj({
+	side: opt(oneOf(["OLD", "NEW"])),
+	startLine: opt(int({ minimum: 1 })),
+	endLine: opt(int({ minimum: 1 })),
+	quote: opt(name("Words of the part, exactly as they are.")),
+	quoteBefore: opt(name("Words directly before the quote, if the quote occurs more than once.")),
+	quoteAfter: opt(name("Words directly after the quote.")),
+	x: opt(num()),
+	y: opt(num()),
+	width: opt(num({ minimum: 0 })),
+	height: opt(num({ minimum: 0 })),
+	row: opt(int({ minimum: 1 })),
+	column: opt(int({ minimum: 1 })),
+});
+const reference = {
 	item: name("Use the item reference that the host or a previous read supplied."),
-	part: name("Choose one of the parts declared for this item."),
-	member: opt(name("Use the returned identifier of a file, comment or other member.")),
+	partType: opt(
+		name("Choose one of the part types declared for this item. Omit it for the item itself."),
+	),
+	partKey: opt(name("Use the returned key of one part of this type.")),
 	version: opt(name("Use a version returned for this item. Omit it to use the bound version.")),
 };
 
@@ -32,17 +50,24 @@ export const readSchemas = {
 		}),
 		cursor,
 	}),
-	open: obj({ ...part, cursor }),
+	open: obj({
+		...reference,
+		field: opt(name("Read one named field of the item or of the part.")),
+		location: opt(location),
+		as: opt(oneOf(["picture"], { description: "Ask for the picture of a part that has one." })),
+		versions: opt(bool({ description: "Also list the saved versions of the item." })),
+		cursor,
+	}),
 	search: obj({
-		...part,
+		...reference,
 		text: str({
-			description: "Search the part. Empty text lists members of a pinned revision.",
+			description: "Search the parts. Empty text lists the keys of a part type at a fixed version.",
 			maxLength: 1024,
 		}),
 		cursor,
 	}),
 	follow: obj({
-		...part,
+		...reference,
 		relation: name(
 			"Choose a relation declared for this item, or links for references in the text.",
 		),
@@ -78,7 +103,7 @@ const refused = obj({
 	// The tool gives no answer now. Without this, the words are gone.
 	away: opt(lit(true)),
 	notSearched,
-	field: opt(oneOf(["kind", "part", "relation"])),
+	field: opt(oneOf(["kind", "partType", "relation"])),
 	valid: opt(arr(str())),
 });
 const item = {
@@ -90,20 +115,24 @@ const item = {
 	common: str(),
 	instructions: str(),
 	filterHelp: str(),
-	parts: map(str()),
+	partTypes: map(str()),
 	relations: map(str()),
-	part: str(),
-	member: opt(str()),
-	place: opt(str()),
-	placeName: opt(str()),
+	partType: opt(str()),
+	partKey: opt(str()),
+	field: opt(str()),
+	location: opt(location),
 };
+const partRef = obj({ partType: str(), partKey: str() });
+export type PartRef = Static<typeof partRef>;
+const fields = opt(map(str()));
 // The item of the repository whose code or history this shows, or "" when nobody can say which. A session records it.
 // No model sees this.
 const code = opt(str());
 const candidates = obj({
 	state: lit("candidates"),
 	code,
-	items: arr(obj({ ...item, version: opt(str()), sourcePlaces: opt(arr(str())) }), {
+	// For a relation: `from` names the parts of the item that state it, `fields` what the tool says about it.
+	items: arr(obj({ ...item, version: opt(str()), from: opt(arr(partRef)), fields }), {
 		maxItems: 100,
 	}),
 	cursor: opt(str()),
@@ -112,16 +141,28 @@ const candidates = obj({
 	completeAt: opt(str()),
 });
 const value = str({ minLength: 1, maxLength: 1024, pattern: String.raw`\S` });
-export const byline = obj({
+const time = str({ pattern: String.raw`^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$` });
+const person = {
 	serverId: value,
 	subject: value,
 	teamId: opt(value),
 	name: opt(value),
-	time: str({ pattern: String.raw`^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$` }),
-	version: value,
 	accountId: opt(value),
-});
-export type Byline = Static<typeof byline>;
+};
+export const writer = obj({ ...person, time });
+export type Writer = Static<typeof writer>;
+const about = obj({ part: partRef, location: opt(location), version: opt(str()) });
+export type About = Static<typeof about>;
+// What the tool says about a part. It comes with the first entry of the part.
+const facts = {
+	fields,
+	writer: opt(writer),
+	parent: opt(partRef),
+	about: opt(about),
+	aboutNow: opt(about),
+};
+export const partFacts = obj(facts);
+export type PartFacts = Static<typeof partFacts>;
 const opened = obj({
 	state: lit("opened"),
 	code,
@@ -135,13 +176,22 @@ const opened = obj({
 		}),
 	),
 	cursor: opt(str()),
+	fields,
+	people: opt(arr(obj({ role: str(), ...person }))),
+	counts: opt(map(int())),
+	// Absent: the versions were not asked for. Empty: the item has none.
+	versions: opt(
+		arr(obj({ id: str(), time: opt(time), name: opt(str()), author: opt(obj(person)) })),
+	),
+	// A long part comes as several entries with the same type and key. The first one carries what the tool says.
 	content: arr(
 		obj({
-			place: str(),
-			placeName: opt(str()),
-			byline: opt(byline),
-			kind: oneOf(["text", "code", "table", "image", "file", "frame", "unreadable"]),
+			partType: str(),
+			partKey: str(),
+			version: str(),
+			format: oneOf(["text", "code", "table", "image", "file", "unreadable"]),
 			content: str(),
+			...facts,
 		}),
 	),
 	gap: opt(gap),
