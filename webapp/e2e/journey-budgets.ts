@@ -56,7 +56,7 @@ export const budgets = {
 			"GET /workspaces",
 		],
 		rounds: 4,
-		moved: ["sidebar"],
+		moved: [],
 	},
 	profileToAsk: {
 		reads: ["GET /w/conversation/entries"],
