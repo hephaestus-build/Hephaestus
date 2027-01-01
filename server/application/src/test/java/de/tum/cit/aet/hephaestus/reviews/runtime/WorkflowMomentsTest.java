@@ -7,11 +7,14 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.reviews.review.AgreedMoment;
+import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
+import de.tum.cit.aet.hephaestus.work.api.ObservedItems;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -27,11 +30,15 @@ class WorkflowMomentsTest {
     private final RuntimeBinding binding = new RuntimeBinding(17, UUID.randomUUID(), "system", 1, "PERSONAL");
     private final ArrayList<AgreedMoment> rows = new ArrayList<>();
     private final AgreedMomentRepository repository = mock();
+    private final Review review = mock();
+    private final ObservedItems items = mock();
     private final WorkflowMoments moments =
-            new WorkflowMoments(repository, mock(), mock(), mock(), mock(), Clock.fixed(start, ZoneOffset.UTC));
+            new WorkflowMoments(repository, mock(), mock(), mock(), mock(), Clock.fixed(start, ZoneOffset.UTC), items);
 
     @BeforeEach
     void bind() {
+        when(review.getItemId()).thenReturn(11L);
+        when(items.acting(17, 11)).thenReturn(Optional.of(3L));
         when(repository.findByWorkspaceIdAndWorkflowId(17, binding.run())).thenReturn(rows);
         when(repository.save(any())).thenAnswer(call -> {
             AgreedMoment row = call.getArgument(0);
@@ -56,12 +63,14 @@ class WorkflowMomentsTest {
 
     @Test
     void sixWeeksPassInOneStepAndOnlyTheTimeoutIsRepeatedUntilReceipt() {
-        moments.invoke(binding, "watch", watch());
-        moments.invoke(binding, "watch", watch());
+        moments.invoke(binding, review, "watch", watch());
+        moments.invoke(binding, review, "watch", watch());
         assertThat(rows).hasSize(1);
         var row = rows.getFirst();
         assertThat(row.getCause()).isEqualTo("inbox:12");
         assertThat(row.getWorkspaceId()).isEqualTo(17);
+        assertThat(row.getItemId()).isEqualTo(11L);
+        assertThat(row.getConnectionId()).isEqualTo(3L);
         assertThat(row.getWorkflowId()).isEqualTo(binding.run());
         assertThat(row.timeout(due.minusMillis(1))).isFalse();
         assertThat(row.timeout(due)).isTrue();
@@ -73,29 +82,29 @@ class WorkflowMomentsTest {
 
     @Test
     void onlyTheFirstMatchingReplyOrRevisionCanClaimTheStep() {
-        moments.invoke(binding, "watch", watch());
+        moments.invoke(binding, review, "watch", watch());
         var reply = request().put("selector", STEP).put("at", start.toString()).put("id", "cause:" + STEP);
-        assertThat(moments.invoke(binding, "reach", reply).path("steps").isEmpty())
+        assertThat(moments.invoke(binding, review, "reach", reply).path("steps").isEmpty())
                 .isTrue();
         reply.put("selector", SELECTOR);
         for (int i = 0; i < 2; i++)
-            assertThat(moments.invoke(binding, "reach", reply)
+            assertThat(moments.invoke(binding, review, "reach", reply)
                             .path("steps")
                             .path(0)
                             .asString())
                     .isEqualTo(STEP);
         reply.put("id", "cause:" + SELECTOR).put("selector", "revision");
-        assertThat(moments.invoke(binding, "reach", reply).path("steps").isEmpty())
+        assertThat(moments.invoke(binding, review, "reach", reply).path("steps").isEmpty())
                 .isTrue();
         assertThat(rows.getFirst().timeout(due)).isFalse();
     }
 
     @Test
     void changingTheDeadlineAndReportingALateReplyBothFail() {
-        moments.invoke(binding, "watch", watch());
-        assertThatThrownBy(() -> moments.invoke(binding, "watch", watch().put("until", start.toString())))
+        moments.invoke(binding, review, "watch", watch());
+        assertThatThrownBy(() -> moments.invoke(binding, review, "watch", watch().put("until", start.toString())))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> moments.invoke(binding, "watch", watch().put("step", "bad")))
+        assertThatThrownBy(() -> moments.invoke(binding, review, "watch", watch().put("step", "bad")))
                 .isInstanceOf(IllegalArgumentException.class);
         var row = rows.getFirst();
         assertThat(row.observe("late", SELECTOR, start, due.plusSeconds(1))).isFalse();
