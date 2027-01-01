@@ -256,9 +256,16 @@ Visible headers name visual data. Icons and color support those names. They shou
 
 Use the available page width for data and the existing prose measure for explanation. Group controls near what they affect. On a small screen, the primary content should follow the minimum explanation needed to interpret it. Compress spacing before removing meaning.
 
+### Counts by day
+
+The server counts by UTC day. A page with counts by day says `Days are in UTC.` one time, beside its period (`UTC_DAYS_NOTE`).
+A chart names UTC only for the day that the pointer is on, and a table names it in its head.
+Do not write UTC on an axis or under each chart.
+
 ### Rows and their actions
 
 A row opens its record. Put each other action of the row into one menu at the end of the row.
+A row that opens nothing and has one or two actions shows them as buttons with words, such as Edit and Delete on a note (`PersonalNotes`).
 `RecordRowActions` is the example: each item has a title and one sentence that says what the action does.
 Do not use a row of icon buttons: an icon alone does not say what changes.
 
@@ -688,6 +695,13 @@ A state that appears and vanishes inside that window reads as a fault.
 [Primer](https://primer.style/product/ui-patterns/loading/) shows nothing under one second.
 [Carbon](https://carbondesignsystem.com/patterns/loading-pattern/#skeleton-states) puts a skeleton only on the first load of a container or data region.
 It never puts one on a toast, a menu, a dialog or a loader.
+
+### One failure, one alert
+
+When a page cannot read its list, it shows one alert with one Retry, not one for each part that depends on the list.
+`combineReadFailures` joins the failed reads, and its Retry reads each of them again.
+A tool view of Work keeps the numbers that it did read.
+The Yours and Workspace views of Work show no chart over a list that they could not read.
 
 ### A list that reads again
 
