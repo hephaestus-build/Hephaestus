@@ -30,6 +30,26 @@ import java.net.URI;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.Map;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+import java.util.ArrayList;
+import java.util.concurrent.atomic.AtomicInteger;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionClients;
+import de.tum.cit.aet.hephaestus.connections.contract.Event;
+import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
+import de.tum.cit.aet.hephaestus.connections.integrations.ActionDispatcher;
+import de.tum.cit.aet.hephaestus.connections.integrations.ActionHandler;
+import de.tum.cit.aet.hephaestus.connections.integrations.ActionInput;
+import de.tum.cit.aet.hephaestus.connections.integrations.Integration;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Follow;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Page;
+import de.tum.cit.aet.hephaestus.connections.integrations.Observation;
+import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
+import de.tum.cit.aet.hephaestus.connections.integrations.UnconfirmedAction;
+import de.tum.cit.aet.hephaestus.connections.integrations.figma.FigmaCatalog.File;
+import de.tum.cit.aet.hephaestus.connections.integrations.figma.FigmaNotice;
+
 import java.util.Objects;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -61,10 +81,26 @@ class FigmaFileIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Autowired private SystemSecrets secrets;
     @Autowired private IdentityRepository identities;
     @Autowired private RecordedFigma figma;
+    @Autowired private ConnectionClients clients;
+    @Autowired private FigmaEvents events;
+    @Autowired private Integration<File,List<File>,FigmaEvent,FigmaFiles.Access> integration;
 
     @TestConfiguration(proxyBeanMethods=false)
     static class RecordedFigma {
         final AtomicBoolean denied = new AtomicBoolean();
+        final AtomicInteger posted = new AtomicInteger();
+
+        private String comments(String method) {
+            if (method.equals("POST")) return switch (posted.incrementAndGet()) {
+                case 1 -> FigmaCourseTest.ROOT;
+                case 2 -> FigmaCourseTest.QUESTION.replace("101","102").replace("author","writer")
+                        .replace("Which button?","Continue.");
+                default -> throw new AssertionError("Unexpected extra comment");
+            };
+            assertThat(method).isEqualTo("GET");
+            return posted.get()==0 ? "{\"comments\":[]}" :
+                    "{\"comments\":["+FigmaCourseTest.ROOT+","+FigmaCourseTest.QUESTION+"]}";
+        }
 
         @Bean WebClientCustomizer figmaAnswers() {
             return builder -> builder.filter((request,next) -> {
@@ -84,12 +120,13 @@ class FigmaFileIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 }
                 boolean personal = "Bearer member".equals(request.headers().getFirst(HttpHeaders.AUTHORIZATION));
                 if (personal && denied.get()) return Mono.just(ClientResponse.create(HttpStatus.FORBIDDEN).build());
-                assertThat(request.method().name()).isEqualTo("GET");
+                if (!uri.getPath().equals("/v1/files/abc123/comments")) assertThat(request.method().name()).isEqualTo("GET");
                 String body = switch (uri.getPath()) {
                     case "/v1/me" -> personal ? "{\"id\":\"reader\",\"handle\":\"Member\"}" : "{\"id\":\"writer\",\"handle\":\"Writer\"}";
                     case "/v1/files/abc123/meta" -> """
                             {"file":{"name":"Checkout","editorType":"figma","version":"41","last_touched_at":"2027-01-01T10:00:00Z"}}
                             """;
+                    case "/v1/files/abc123/comments" -> comments(request.method().name());
                     case "/v1/files/abc123/nodes" -> FigmaCourseTest.NODE;
                     case "/v1/images/abc123" -> FigmaCourseTest.IMAGE;
                     default -> throw new AssertionError("Unexpected Figma request to "+uri.getPath());
@@ -97,6 +134,15 @@ class FigmaFileIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 return Mono.just(ClientResponse.create(HttpStatus.OK).header(HttpHeaders.CONTENT_TYPE,"application/json").body(body).build());
             });
         }
+    }
+
+    private UUID registration() {
+        var app = IntegrationApp.offer(ProviderType.FIGMA,"https://www.figma.com");
+        app.setClientId("client");
+        app.replaceClientSecret(UUID.randomUUID().toString(),secrets);
+        app.setScopes("current_user:read file_metadata:read");
+        transactions.executeWithoutResult(status -> entities.persist(app));
+        return app.getId();
     }
 
     private JsonNode get(String path,long account) {
@@ -110,9 +156,10 @@ class FigmaFileIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var other = persistUser("mentor");
         var workspace = createWorkspace("figma-file","Figma","figma-file",AccountType.ORG,owner);
         ensureMembership(workspace,other,Membership.WorkspaceRole.MEMBER);
-        var app = UUID.randomUUID();
+        var app = registration();
         var opening = new Connection(workspace.getId(),IntegrationKind.FIGMA,new FigmaConfig(app,"writer",false,null));
         opening.setCredentials(new OAuthToken(app,"access","refresh",Instant.now().plusSeconds(3600)),converter);
+        opening.allowActions(Set.of(Integration.Operation.COMMENT,Integration.Operation.REPLY));
         var connection = ConnectionFixtures.connect(lifecycle,connections.saveAndFlush(opening));
         String setup = "/connections/"+connection.getId()+"/figma";
         String files = "/work/figma/files";
@@ -140,6 +187,7 @@ class FigmaFileIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(target.address().item()).isEqualTo(item);
         assertThat(reader.open(target.address())).isInstanceOfSatisfying(Content.class,content ->
                 assertThat(content.value().parts().getLast().content()).contains("Button"));
+        linkedFrameAndDiscussion(workspace.getId(),connection.getId(),link,UUID.fromString(selection.path("id").asString()));
         http.delete().uri("/workspaces/figma-file"+setup+"/selections/"+selection.path("id").asString())
                 .headers(headers -> headers.setBearerAuth("mock-jwt-member-"+admin))
                 .exchange().expectStatus().isNoContent();
@@ -149,6 +197,54 @@ class FigmaFileIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .exchange().expectStatus().isNotFound();
     }
 
+    private void linkedFrameAndDiscussion(long workspace,long connection,URI link,UUID selection) {
+        var reader = reads.bind(workspace,connection,0,Purpose.REVIEW);
+        var frame = reader.resolve(link).orElseThrow().address();
+        var read = new WorkReads.Read(reader,UUID.randomUUID(),WorkReads.Owner.WORK);
+        try {
+            var images = reads.follow(read,new Follow(frame,"image",false,new Page(0,10)));
+            assertThat(images.items()).hasSize(1);
+            var image = images.items().getFirst();
+            assertThat(image.member()).contains("6:7");
+            assertThat(image.version()).contains("41");
+            assertThat(reads.open(read,image)).isInstanceOfSatisfying(WorkReads.Opened.class,opened -> {
+                assertThat(opened.image().orElseThrow().data()).isEqualTo(Base64.getDecoder().decode(FigmaCourseTest.PNG));
+                assertThat(opened.verifies("6:7","Pay")).isTrue();
+            });
+        } finally {
+            reads.release(workspace,read.owner(),read.cause());
+        }
+        var receiver = new Receiver(workspace,connection);
+        var actions = new ActionDispatcher(integration.actions(),key -> Optional.empty());
+        var writes = new ArrayList<String>();
+        var client = clients.open(receiver);
+        var file = new ActionInput.Address(frame.item(),Optional.empty());
+        var comment = new ActionInput.Comment(file,frame.member(),"The button hides the saved card.");
+        var state = integration.current(client,frame.item(),file.thread()).orElseThrow();
+        var pin = new UnconfirmedAction<>(client.principal(),"figma.comment","comment","marker",
+                actions.declaration("figma.comment").target(comment,state));
+        assertThat(actions.perform(pin,client,writes::add)).isEqualTo(
+                new ActionHandler.Performed(List.of(new ActionHandler.Location("100","6:7"))));
+        var notice = new FigmaNotice(selection,"file:abc123","FILE_COMMENT","abc123",Optional.of("101"),Instant.now());
+        var delivery = new Event("figma","file",workspace,notice.at(),"{}",notice,connection);
+        var inbound = events.refresh(receiver,delivery,new FigmaEvent(notice,List.of()),EventSteps.untracked()).orElseThrow();
+        var observed = integration.listen().translate(inbound).getFirst();
+        assertThat(observed.address()).isEqualTo(Observation.Address.REPLY_TO_US);
+        assertThat(observed.actor()).isEqualTo(Observation.Actor.PERSON);
+        assertThat(observed.subject()).contains("author");
+        assertThat(observed.item()).isEqualTo(frame.item());
+        assertThat(observed.thread()).contains("100");
+        var thread = new ActionInput.Address(frame.item(),observed.thread());
+        var reply = new ActionInput.Reply(thread,"Continue.");
+        var current = integration.current(client,frame.item(),thread.thread()).orElseThrow();
+        var answer = new UnconfirmedAction<>(client.principal(),"figma.reply","answer","marker",
+                actions.declaration("figma.reply").target(reply,current));
+        assertThat(actions.perform(answer,client,writes::add)).isEqualTo(
+                new ActionHandler.Performed(List.of(new ActionHandler.Location("102","100"))));
+        assertThat(writes).containsExactly("figma.comment","figma.reply");
+        assertThat(figma.posted.get()).isEqualTo(2);
+    }
+
     @Test void restrictedFilesRequirePersonalConfirmationAndNeverEnterSharedReviews() {
         var owner = persistUser("testuser");
         var other = persistUser("mentor");
@@ -156,13 +252,9 @@ class FigmaFileIntegrationTest extends AbstractWorkspaceIntegrationTest {
         ensureMembership(workspace,other,Membership.WorkspaceRole.MEMBER);
         long admin = accountId(owner);
         long member = accountId(other);
-        var app = IntegrationApp.offer(ProviderType.FIGMA,"https://www.figma.com");
-        app.setClientId("client");
-        app.replaceClientSecret(UUID.randomUUID().toString(),secrets);
-        app.setScopes("current_user:read file_metadata:read");
-        transactions.executeWithoutResult(status -> entities.persist(app));
-        var opening = new Connection(workspace.getId(),IntegrationKind.FIGMA,new FigmaConfig(app.getId(),"writer",false,null));
-        opening.setCredentials(new OAuthToken(app.getId(),"access","refresh",Instant.now().plusSeconds(3600)),converter);
+        var app = registration();
+        var opening = new Connection(workspace.getId(),IntegrationKind.FIGMA,new FigmaConfig(app,"writer",false,null));
+        opening.setCredentials(new OAuthToken(app,"access","refresh",Instant.now().plusSeconds(3600)),converter);
         var connection = ConnectionFixtures.connect(lifecycle,connections.saveAndFlush(opening));
         var identity = new Identity();
         identity.setAccount(accountRepository.findById(member).orElseThrow());

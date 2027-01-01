@@ -195,12 +195,12 @@ class FigmaCourseTest {
             assertThat(FigmaFileLink.parse(URI.create(url))).isEmpty();
     }
 
-    private static final String ROOT = """
+    static final String ROOT = """
             {"file_key":"abc123","id":"100","user":{"id":"writer","handle":"Reviewer"},
             "created_at":"2026-03-05T13:00:00Z","message":"The button hides the saved card.",
             "client_meta":{"node_id":"6:7","node_offset":{"x":0,"y":0}}}
             """;
-    private static final String QUESTION = """
+    static final String QUESTION = """
             {"file_key":"abc123","id":"101","parent_id":"100","user":{"id":"author","handle":"Sam"},
             "created_at":"2026-03-05T13:02:00Z","message":"Which button?"}
             """;
