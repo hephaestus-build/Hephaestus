@@ -1,13 +1,13 @@
 package de.tum.cit.aet.hephaestus.work.integrations.gitlab.sync.status;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.integrations.SyncExecutionHandle;
 import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.sync.GitLabScopeSync;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.sync.backfill.GitLabHistoricalBackfillService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabInitializationService;
 import de.tum.cit.aet.hephaestus.work.spi.IntegrationSyncRunner;
 import de.tum.cit.aet.hephaestus.work.spi.RecentRepositoryReads;
-import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRunFence;
 import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider.SyncTarget;

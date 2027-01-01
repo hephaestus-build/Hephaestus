@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Principal;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Read;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Transport;
+import de.tum.cit.aet.hephaestus.connections.integrations.SyncExecutionHandle;
 import de.tum.cit.aet.hephaestus.connections.integrations.SyncRun;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.net.URI;
@@ -171,7 +172,11 @@ class BoundClients implements ConnectionClients {
     }
 
     @Override
-    public <T, P> SyncRun<T, P> sync(Receiver receiver, Function<String, SyncRun.Coverage<T, P>> selections) {
+    public <T, P> SyncRun<T, P> sync(
+            Receiver receiver,
+            SyncRun.Pass pass,
+            SyncExecutionHandle handle,
+            Function<String, SyncRun.Coverage<T, P>> selections) {
         var bound = bind(receiver);
         return new SyncRun<>(
                 bound.client(),
@@ -193,6 +198,8 @@ class BoundClients implements ConnectionClients {
                         }));
                     }
                 },
+                pass,
+                handle,
                 selections);
     }
 }

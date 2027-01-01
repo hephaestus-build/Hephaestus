@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.work.spi;
+package de.tum.cit.aet.hephaestus.connections.integrations;
 
 import java.time.Instant;
 import org.jspecify.annotations.NonNull;
@@ -12,6 +12,7 @@ import org.jspecify.annotations.Nullable;
  * a runner that tries to be polite about it just starves the progress bar, which is the whole failure
  * this port exists to prevent.
  */
+@org.springframework.modulith.NamedInterface(name = "integrations", propagate = false)
 public interface SyncExecutionHandle {
     /**
      * A first read must not infer deletions from absence. Everything not yet fetched would look deleted.
