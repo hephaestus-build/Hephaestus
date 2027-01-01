@@ -27,6 +27,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.ServiceWorkspace;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.github.check.GitHubCheckSuiteEventHandler;
 import de.tum.cit.aet.hephaestus.work.integrations.github.check.GitHubCommitCheckRuns;
@@ -232,11 +233,10 @@ class GitHubPartialPullRequestIntegrationTest extends BaseIntegrationTest implem
         workspace = workspaces.save(workspace);
         WorkspaceTestFixtures.connectGitHubApp(connections, workspace, 4711L);
         WorkspaceTestFixtures.linkOrganization(workspace, organization.getId());
+        long connectionId = WorkspaceTestFixtures.sourceId(workspace.getId());
+        WorkFixtures.registerServer(workspace.getId(), connectionId);
         monitors.save(connectedRepository(
-                workspace,
-                WorkspaceTestFixtures.sourceId(workspace.getId()),
-                repository.getNameWithOwner(),
-                repository.getNativeId()));
+                workspace, connectionId, repository.getNameWithOwner(), repository.getNativeId()));
     }
 
     @Autowired
