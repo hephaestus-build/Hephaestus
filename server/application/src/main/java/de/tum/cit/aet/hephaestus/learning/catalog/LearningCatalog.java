@@ -146,9 +146,11 @@ public class LearningCatalog implements OfferedTexts {
     }
 
     @Override
-    public Map<String, LearningContentDTO> words() {
+    public Map<Ref, LearningContentDTO> words() {
         return offered().values().stream()
-                .collect(Collectors.toMap(Entry::key, entry -> entry.content().text()));
+                .collect(Collectors.toMap(
+                        entry -> new Ref(entry.kind(), entry.key()),
+                        entry -> entry.content().text()));
     }
 
     private @Nullable CatalogContentDTO content(@Nullable String stored) {

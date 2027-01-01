@@ -149,7 +149,7 @@ public class LearningReads {
         // The version of the last decision, and the words that the catalog has for it now.
         var decided = new HashMap<Long, LearningContentDTO>();
         for (var entry : entries.all(ctx.id())) {
-            var words = entry.catalogKey() == null ? null : offered.get(entry.catalogKey());
+            var words = OfferedTexts.of(entry, offered);
             var version = entry.catalogVersionId();
             if (entry.state() != LearningState.ARCHIVED && words != null && version != null)
                 decided.put(version, words);

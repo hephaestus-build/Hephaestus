@@ -1,11 +1,11 @@
 package de.tum.cit.aet.hephaestus.learning.catalog;
 
-import de.tum.cit.aet.hephaestus.platform.audit.spi.AuditLog;
 import de.tum.cit.aet.hephaestus.learning.catalog.LearningCatalog.Entry;
 import de.tum.cit.aet.hephaestus.learning.catalog.LearningCatalog.State;
 import de.tum.cit.aet.hephaestus.learning.catalog.dto.CatalogContentDTO;
 import de.tum.cit.aet.hephaestus.learning.contract.LearningKind;
 import de.tum.cit.aet.hephaestus.learning.material.LearningTextRules;
+import de.tum.cit.aet.hephaestus.platform.audit.spi.AuditLog;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditEntityType;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditEntry;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
@@ -54,6 +54,11 @@ public class LearningCatalogService {
         check(kind, content);
         var released = before == null ? null : before.released();
         if (content.equals(released)) return restore(Objects.requireNonNull(before));
+        // An entry that a release dropped can leave a row with its kind, its place and its exclusion.
+        if (before == null)
+            jdbc.sql("DELETE FROM public.learning_catalog_entry WHERE key=:key")
+                    .param("key", key)
+                    .update();
         jdbc.sql("""
                 INSERT INTO public.learning_catalog_entry(key,kind,content,base,position)
                 SELECT :key,:kind,CAST(:content AS jsonb),CAST(:base AS jsonb),CAST(:position AS integer)

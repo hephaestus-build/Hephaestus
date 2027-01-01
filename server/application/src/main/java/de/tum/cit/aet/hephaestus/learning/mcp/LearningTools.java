@@ -61,6 +61,8 @@ class LearningTools {
             + " \"minLength\": 3, \"maxLength\": 64, \"description\": \"The key of the competency or practice\"}";
     private static final String CURSOR =
             "\"cursor\": {\"type\": \"string\", \"description\": \"nextCursor of the preceding part\"}";
+    private static final String PICTURE =
+            "\"picture\": {\"type\": \"string\", \"description\": \"The file name of a picture, to get its SVG\"}";
     private static final String PAGE =
             "\"page\": {\"type\": \"integer\", \"minimum\": 0, \"description\": \"Zero-based page of 20\"}";
     private static final String REVISION = "\"expectedRevision\": {\"type\": \"integer\", \"minimum\": 1,"
@@ -80,17 +82,15 @@ class LearningTools {
     private static final String LIST_INPUT =
             input("", PAGE, "\"kind\": {\"enum\": " + names(LearningKind.values()) + "}");
     private static final String KEY_PAGE_INPUT = input("\"key\"", KEY, PAGE);
-    static final String WORDS_INPUT = input(
-            "\"key\"",
-            KEY,
-            CURSOR,
-            "\"picture\": {\"type\": \"string\", \"description\": \"The file name of a picture, to get its SVG\"}");
+    static final String WORDS_INPUT = input("\"key\"", KEY, CURSOR, PICTURE);
     private static final String REVISION_INPUT = input("\"key\", \"expectedRevision\"", KEY, REVISION);
     private static final String VERSION_INPUT = input(
             "\"key\", \"number\", \"currentVersion\"",
             KEY,
             "\"number\": {\"type\": \"integer\", \"minimum\": 1}",
             CURRENT);
+    private static final String VERSION_WORDS_INPUT =
+            input("\"key\", \"number\"", KEY, "\"number\": {\"type\": \"integer\", \"minimum\": 1}", CURSOR, PICTURE);
     private static final String DELETE_INPUT = input(
             "\"key\", \"currentVersion\", \"draftRevision\"",
             KEY,
@@ -603,7 +603,7 @@ class LearningTools {
                     "List published versions",
                     "Lists the published versions of a competency or practice, newest first, 20 to a page. "
                             + "current marks the one that people read. fromCatalog marks a text of the catalog. "
-                            + "use_learning_version puts one in use.",
+                            + "get_learning_version returns its text, and use_learning_version puts one in use.",
                     KEY_PAGE_INPUT,
                     page("versions", VERSION));
         }
@@ -617,6 +617,34 @@ class LearningTools {
                             .map(PublishedVersion::of)
                             .toList(),
                     arguments);
+        }
+    }
+
+    @Component
+    @ConditionalOnServerRole
+    @ConditionalOnBooleanProperty("hephaestus.mcp.enabled")
+    @McpToolFor(controller = LearningEntryController.class, method = "version", scope = McpScope.PRACTICES_READ)
+    @RequiredArgsConstructor
+    static class GetVersion implements McpTool {
+        private final LearningTools tools;
+
+        @Override
+        public McpSchema.Tool definition() {
+            return tools.read(
+                    "get_learning_version",
+                    "Get a published version",
+                    "Returns the words of a published version of a competency or practice: name, summary, page "
+                            + "in Markdown and the names of its pictures. Pass picture to get the SVG of one "
+                            + "picture. list_learning_versions has the numbers.",
+                    VERSION_WORDS_INPUT,
+                    WORDS);
+        }
+
+        @Override
+        @RequireAtLeastWorkspaceAdmin
+        public McpSchema.CallToolResult call(Map<String, Object> arguments) {
+            var version = tools.entries.version(ctx(), key(arguments), McpTools.optionalInt(arguments, "number", 0));
+            return tools.words(arguments, version, version.pictures());
         }
     }
 

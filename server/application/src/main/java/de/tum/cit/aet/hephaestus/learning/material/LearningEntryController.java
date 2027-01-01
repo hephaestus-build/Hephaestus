@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.learning.material.dto.CreateLearningEntryReques
 import de.tum.cit.aet.hephaestus.learning.material.dto.LearningDraftDTO;
 import de.tum.cit.aet.hephaestus.learning.material.dto.LearningEntryDTO;
 import de.tum.cit.aet.hephaestus.learning.material.dto.LearningVersionDTO;
+import de.tum.cit.aet.hephaestus.learning.material.dto.LearningVersionTextDTO;
 import de.tum.cit.aet.hephaestus.learning.material.dto.ManagedLearningEntryDTO;
 import de.tum.cit.aet.hephaestus.learning.material.dto.PublishLearningDraftRequestDTO;
 import de.tum.cit.aet.hephaestus.learning.material.dto.SaveLearningDraftRequestDTO;
@@ -190,6 +191,12 @@ public class LearningEntryController {
     @Operation(operationId = "listLearningVersions", summary = "List the published versions, newest first")
     public List<LearningVersionDTO> versions(WorkspaceContext ctx, @PathVariable String key) {
         return entries.versions(ctx, key);
+    }
+
+    @GetMapping("/{key}/versions/{number}")
+    @Operation(operationId = "getLearningVersion", summary = "Read the words of a published version")
+    public LearningVersionTextDTO version(WorkspaceContext ctx, @PathVariable String key, @PathVariable int number) {
+        return entries.version(ctx, key, number);
     }
 
     @PostMapping("/{key}/versions/{number}/use")

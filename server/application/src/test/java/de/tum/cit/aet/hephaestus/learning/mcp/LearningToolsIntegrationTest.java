@@ -111,6 +111,10 @@ class LearningToolsIntegrationTest extends RealAuthIntegrationTest {
                         .asString())
                 .isEqualTo(SVG);
 
+        assertThat(answer("get_learning_version", Map.of("key", "small-tests", "number", 1))
+                        .path("name")
+                        .asString())
+                .isEqualTo("First words");
         answer("use_learning_version", Map.of("key", "small-tests", "number", 1, "currentVersion", 2));
         assertThat(answer("list_learning_versions", Map.of("key", "small-tests"))
                         .path("versions")

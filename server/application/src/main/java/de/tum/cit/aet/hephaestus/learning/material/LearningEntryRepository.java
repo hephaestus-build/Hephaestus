@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -55,6 +56,17 @@ public class LearningEntryRepository {
             Instant updatedAt,
             int revision,
             @Nullable Instant publishedAt) {}
+
+    /** What a list says of a published version. Its page and its pictures are in {@link #published}. */
+    public record PublishedVersion(
+            long id,
+            int number,
+            String name,
+            String summary,
+            boolean fromCatalog,
+            @Nullable String sourceCommit,
+            @Nullable Long createdBy,
+            Instant publishedAt) {}
 
     private static final String VERSION = """
         SELECT v.*,coalesce((SELECT jsonb_agg(jsonb_build_object('fileName',p.file_name,'svg',p.svg) ORDER BY p.file_name)
@@ -137,14 +149,43 @@ public class LearningEntryRepository {
                 .optional();
     }
 
+    /** The entries that have a draft. */
+    public Set<Long> withDraft(long workspace) {
+        return jdbc.sql("""
+                SELECT learning_entry_id FROM public.learning_entry_version
+                WHERE workspace_id=:workspace AND published_at IS NULL AND NOT from_catalog
+                """).param("workspace", workspace).query(Long.class).set();
+    }
+
     /** The published versions, newest first. */
-    public List<Version> published(long workspace, long entry) {
-        return jdbc.sql(VERSION
-                        + " AND v.learning_entry_id=:entry AND v.published_at IS NOT NULL ORDER BY v.number DESC")
+    public List<PublishedVersion> published(long workspace, long entry) {
+        return jdbc.sql("""
+                SELECT id,number,name,summary,from_catalog,source_commit,created_by_id,published_at
+                FROM public.learning_entry_version
+                WHERE workspace_id=:workspace AND learning_entry_id=:entry AND published_at IS NOT NULL
+                ORDER BY number DESC
+                """)
                 .param("workspace", workspace)
                 .param("entry", entry)
-                .query(this::version)
+                .query((row, _) -> new PublishedVersion(
+                        row.getLong("id"),
+                        row.getInt("number"),
+                        row.getString("name"),
+                        row.getString("summary"),
+                        row.getBoolean("from_catalog"),
+                        row.getString("source_commit"),
+                        row.getObject("created_by_id", Long.class),
+                        row.getTimestamp("published_at").toInstant()))
                 .list();
+    }
+
+    public Optional<Version> published(long workspace, long entry, int number) {
+        return jdbc.sql(VERSION + " AND v.learning_entry_id=:entry AND v.published_at IS NOT NULL AND v.number=:number")
+                .param("workspace", workspace)
+                .param("entry", entry)
+                .param("number", number)
+                .query(this::version)
+                .optional();
     }
 
     private Version version(ResultSet row, int ignored) throws SQLException {

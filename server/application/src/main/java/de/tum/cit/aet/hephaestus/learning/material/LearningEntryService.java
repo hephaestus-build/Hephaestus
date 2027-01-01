@@ -6,11 +6,13 @@ import de.tum.cit.aet.hephaestus.accounts.auth.dto.AccountRefDTO;
 import de.tum.cit.aet.hephaestus.learning.contract.LearningKind;
 import de.tum.cit.aet.hephaestus.learning.contract.LearningState;
 import de.tum.cit.aet.hephaestus.learning.material.LearningEntryRepository.Entry;
+import de.tum.cit.aet.hephaestus.learning.material.LearningEntryRepository.PublishedVersion;
 import de.tum.cit.aet.hephaestus.learning.material.LearningEntryRepository.Version;
 import de.tum.cit.aet.hephaestus.learning.material.dto.CreateLearningEntryRequestDTO;
 import de.tum.cit.aet.hephaestus.learning.material.dto.LearningContentDTO;
 import de.tum.cit.aet.hephaestus.learning.material.dto.LearningDraftDTO;
 import de.tum.cit.aet.hephaestus.learning.material.dto.LearningVersionDTO;
+import de.tum.cit.aet.hephaestus.learning.material.dto.LearningVersionTextDTO;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceQueries;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.AuditLog;
@@ -134,26 +136,36 @@ public class LearningEntryService {
         var people = people(
                 ctx,
                 versions.stream()
-                        .map(Version::createdBy)
+                        .map(PublishedVersion::createdBy)
                         .filter(Objects::nonNull)
                         .collect(Collectors.toSet()));
         return versions.stream()
                 .map(version -> {
                     var by = version.createdBy();
-                    var content = version.content();
                     return new LearningVersionDTO(
                             version.number(),
-                            content.name(),
-                            content.summary(),
-                            content.page(),
-                            content.pictures(),
-                            Objects.requireNonNull(version.publishedAt()),
+                            version.name(),
+                            version.summary(),
+                            version.publishedAt(),
                             by == null ? null : people.get(by),
                             Objects.equals(version.id(), entry.currentVersionId()),
                             version.fromCatalog(),
                             version.sourceCommit());
                 })
                 .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public LearningVersionTextDTO version(WorkspaceContext ctx, String key, int number) {
+        owners.ofWorkspaceJob(ctx.id());
+        var content = published(ctx, require(ctx, key), number).content();
+        return new LearningVersionTextDTO(
+                number, content.name(), content.summary(), content.page(), content.pictures());
+    }
+
+    private Version published(WorkspaceContext ctx, Entry entry, int number) {
+        return entries.published(ctx.id(), entry.id(), number)
+                .orElseThrow(() -> new EntityNotFoundException("Version", String.valueOf(number)));
     }
 
     /**
@@ -166,10 +178,7 @@ public class LearningEntryService {
         change(ctx, key, entry -> {
             // A client that lost the answer sends the same choice again.
             if (Objects.equals(entry.currentVersion(), number)) return;
-            var chosen = entries.published(ctx.id(), entry.id()).stream()
-                    .filter(version -> version.number() == number)
-                    .findFirst()
-                    .orElseThrow(() -> new EntityNotFoundException("Version", String.valueOf(number)));
+            var chosen = published(ctx, entry, number);
             requireInUse(entry, currentVersion);
             entries.use(ctx.id(), entry.id(), chosen.id());
         });
