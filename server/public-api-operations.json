@@ -2519,5 +2519,41 @@
 	{
 		"operation": "PUT /admin/organizations/{id}/first-admin",
 		"access": "internal"
+	},
+	{
+		"operation": "GET /admin/instance/integration-apps",
+		"access": "internal"
+	},
+	{
+		"operation": "POST /admin/instance/integration-apps",
+		"access": "internal"
+	},
+	{
+		"operation": "PATCH /admin/instance/integration-apps/{id}",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /admin/integration-apps",
+		"access": "internal"
+	},
+	{
+		"operation": "POST /admin/integration-apps",
+		"access": "internal"
+	},
+	{
+		"operation": "PATCH /admin/integration-apps/{id}",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/integration-apps",
+		"access": "internal"
+	},
+	{
+		"operation": "POST /workspaces/{workspaceSlug}/integration-apps",
+		"access": "internal"
+	},
+	{
+		"operation": "PATCH /workspaces/{workspaceSlug}/integration-apps/{id}",
+		"access": "internal"
 	}
 ]
