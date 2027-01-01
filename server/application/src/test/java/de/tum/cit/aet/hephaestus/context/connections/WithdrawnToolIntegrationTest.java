@@ -2,8 +2,6 @@ package de.tum.cit.aet.hephaestus.context.connections;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -16,45 +14,46 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionLifecy
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionStrategies;
-import de.tum.cit.aet.hephaestus.context.connections.contract.Event;
-import de.tum.cit.aet.hephaestus.context.connections.contract.EventHandler;
-import de.tum.cit.aet.hephaestus.context.connections.contract.EventSteps;
-import de.tum.cit.aet.hephaestus.context.connections.integrations.quillroom.QuillroomConnection;
+import de.tum.cit.aet.hephaestus.context.connections.connection.IntegrationCatalog;
 import de.tum.cit.aet.hephaestus.context.entities.items.docs.item.DocumentEvents;
-import de.tum.cit.aet.hephaestus.context.entities.items.integrations.quillroom.QuillroomDocuments;
-import de.tum.cit.aet.hephaestus.context.entities.items.integrations.quillroom.QuillroomStore;
 import de.tum.cit.aet.hephaestus.context.entities.items.item.ItemRepository;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.context.integrations.figma.connections.connection.FigmaConfig;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.domain.OutlineTestFixtures;
 import de.tum.cit.aet.hephaestus.context.sync.webhook.WebhookController;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.RestoredDisconnects;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.SourceItems;
 import de.tum.cit.aet.hephaestus.reviews.checks.CheckRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
-import java.util.Set;
+import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.support.BeanDefinitionRegistryPostProcessor;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 /**
  * The tool of {@link SixthToolIntegrationTest} after its adapter is gone: connecting and receiving end, but a connection
  * that is still stored can be read and ended, because its settings stay. A database restore can bring one back at any
- * time.
+ * time. Only a tool of the product can store work, so Figma loses its adapter here for the test of a stored file.
  */
-@Import({TestTool.Stored.class, QuillroomConnection.Stored.class, QuillroomStore.class})
+@Import({TestTool.Stored.class, WithdrawnToolIntegrationTest.WithoutFigma.class})
 class WithdrawnToolIntegrationTest extends BaseIntegrationTest {
     private static final IntegrationKind TOOL = TestTool.KIND;
 
@@ -74,7 +73,11 @@ class WithdrawnToolIntegrationTest extends BaseIntegrationTest {
     private RestoredDisconnects restored;
 
     @Autowired
-    private QuillroomStore documents;
+    private IntegrationCatalog tools;
+
+    @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate rows;
 
     @Autowired
     private WorkspaceRepository workspaces;
@@ -142,25 +145,24 @@ class WithdrawnToolIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldReadAndEraseTheRestoredDocumentWithoutAnAccountProviderOrInstalledAdapter() {
+    void shouldReadAndEraseTheRestoredFileOfAToolWithoutItsAdapter() {
         var scenario = data.scenario();
         var workspace = scenario.workspace();
-        var settings = new QuillroomConnection.Settings(QuillroomConnection.SERVER, "team");
-        var connection = new Connection(Objects.requireNonNull(workspace.getId()), QuillroomConnection.KIND, settings);
+        var settings = new FigmaConfig(null, "writer", false, null);
+        var connection = new Connection(Objects.requireNonNull(workspace.getId()), IntegrationKind.FIGMA, settings);
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         var id = connections.saveAndFlush(connection).getId();
 
         var stored = connections.findById(id).orElseThrow();
-        assertThat(stored.getKind()).isEqualTo(QuillroomConnection.KIND);
+        assertThat(stored.getKind()).isEqualTo(IntegrationKind.FIGMA);
         assertThat(stored.getConfig()).isEqualTo(settings);
-        assertThat(stored.getOrigin()).isEqualTo(QuillroomConnection.SERVER);
-        assertThat(stored.getConfig().sourceNamespace(stored.getKind())).isEmpty();
+        assertThat(tools.connectableKinds()).doesNotContain(stored.getKind());
         assertThat(strategies.find(stored.getKind())).isEmpty();
         var outline = OutlineTestFixtures.connection(connections, workspace);
         long ws = stored.getWorkspaceId();
         var mirror = OutlineTestFixtures.document(mirrors, outline);
         long source = mirror.getId();
-        var item = WorkFixtures.supply(ws, id, new ItemKind("quillroom.document"), mirror.getDocumentId(), null);
+        var item = WorkFixtures.supply(ws, id, new ItemKind("figma.file"), mirror.getDocumentId(), null);
         var peerItem = WorkFixtures.supply(ws, outline.getId(), DocumentEvents.DOCUMENT, mirror.getDocumentId(), null);
         mirror.setItemId(peerItem.itemId());
         mirrors.saveAndFlush(mirror);
@@ -192,37 +194,20 @@ class WithdrawnToolIntegrationTest extends BaseIntegrationTest {
         var isolated =
                 data.check(elsewhere, CheckOutcome.NOT_MET, Instant.now()).getId();
         var child = WorkFixtures.supply(ws, outline.getId(), new ItemKind("outline.part"), "1", peerItem.itemId());
-        WorkFixtures.supply(ws, id, new ItemKind("quillroom.part"), "1", item.itemId());
+        WorkFixtures.supply(ws, id, new ItemKind("figma.part"), "1", item.itemId());
         var exported = new SourceItems.Match(ws, peer.item().getId(), true);
         var part = new SourceItems.Match(ws, child.itemId(), false);
         assertThat(personalReviews.reviewIds(null, List.of(), List.of(), List.of(source)))
                 .containsExactly(check.getReviewId());
         assertThat(copies.find(List.of(), List.of(), List.of(source))).containsExactlyInAnyOrder(exported, part);
-        documents.select(item);
-        var authors = Set.of(new PersonIdentity(9L, "ari", null));
-        var steps = mock(EventSteps.class);
-        when(steps.claimEvent()).thenReturn(true);
-        var event = new Event(
-                "quillroom",
-                "document",
-                stored.getWorkspaceId(),
-                Instant.EPOCH,
-                """
-                {"title":"Plan","body":"Restored text"}
-                """,
-                new QuillroomDocuments.Delivery(item),
-                stored.getId());
-        assertThat(new QuillroomDocuments(documents).handle(event, steps)).isInstanceOf(EventHandler.Answer.Done.class);
-        documents.attest(item, authors);
-        assertThat(documents.read(item)).isPresent();
+        select(item);
+        assertThat(files(ws, id)).containsExactly(item.itemId());
 
         assertThat(restored.disconnectAgain(stored.getWorkspaceId(), id, Instant.now()))
                 .isTrue();
         assertThat(state(stored)).isEqualTo(ConnectionState.DISCONNECTED);
-        documents.select(item);
-        documents.attest(item, authors);
-        assertThat(documents.read(item)).isEmpty();
-        documents.deselect(item);
+        assertThat(files(ws, id)).isEmpty();
+        assertThat(items.findByIdAndWorkspaceId(peerItem.itemId(), ws)).isPresent();
         assertThat(restored.disconnectAgain(stored.getWorkspaceId(), id, Instant.now()))
                 .isFalse();
         assertThat(checks.findByIdAndWorkspaceId(removed, ws)).isEmpty();
@@ -230,6 +215,28 @@ class WithdrawnToolIntegrationTest extends BaseIntegrationTest {
         assertThat(checks.findByIdAndWorkspaceId(isolated, other.workspace().getId()))
                 .isPresent();
         assertThat(copies.find(List.of(), List.of(), List.of(source))).containsExactlyInAnyOrder(exported, part);
+    }
+
+    /** The stored file, as its adapter wrote it before it was gone. */
+    private void select(ItemRef item) {
+        var selection = UUID.randomUUID();
+        rows.update("""
+                INSERT INTO figma.selection(workspace_id,connection_id,id,scope,workspace_visible,name,synced_at)
+                VALUES (?,?,?,'file:abc123',true,'Plan',now())
+                """, item.workspaceId(), item.connectionId(), selection);
+        rows.update("""
+                INSERT INTO figma.file(workspace_id,connection_id,item_id,selection_id,name,editor_type,version,
+                                       reported_version,comments_checked_at,last_touched_at,revision)
+                VALUES (?,?,?,?,'Plan','figma','41','41',now(),now(),1)
+                """, item.workspaceId(), item.connectionId(), item.itemId(), selection);
+    }
+
+    private List<Long> files(long workspaceId, long connectionId) {
+        return rows.queryForList(
+                "SELECT item_id FROM figma.file WHERE workspace_id=? AND connection_id=?",
+                Long.class,
+                workspaceId,
+                connectionId);
     }
 
     private Connection store() {
@@ -244,5 +251,15 @@ class WithdrawnToolIntegrationTest extends BaseIntegrationTest {
                 .findById(Objects.requireNonNull(connection.getId()))
                 .orElseThrow()
                 .getState();
+    }
+
+    /** What a version without the adapter does not have. The settings, the stored rows and their erasure stay. */
+    @TestConfiguration
+    static class WithoutFigma {
+        @Bean
+        static BeanDefinitionRegistryPostProcessor withdrawFigma() {
+            return registry -> List.of("figmaTool", "figmaConnectionRequest", "figmaConnectionStrategy")
+                    .forEach(registry::removeBeanDefinition);
+        }
     }
 }

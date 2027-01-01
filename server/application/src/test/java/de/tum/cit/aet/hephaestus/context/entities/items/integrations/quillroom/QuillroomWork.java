@@ -40,7 +40,7 @@ public class QuillroomWork {
 
             @Override
             public List<WorkType> workTypes() {
-                return List.of(new WorkType(QuillroomPages.TYPE, QuillroomWork.DOCUMENT));
+                return List.of(new WorkType("document", QuillroomWork.DOCUMENT));
             }
 
             @Override

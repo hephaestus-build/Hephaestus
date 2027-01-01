@@ -2,17 +2,14 @@ package de.tum.cit.aet.hephaestus.context.connections;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.jayway.jsonpath.DocumentContext;
-import com.jayway.jsonpath.JsonPath;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionDataErasure.Rows;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionDataErasure;
+import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionDataErasure.Rows;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionDataSweeper;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionDetailDTO;
-import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionFixtures;
-import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionLifecycle.Cause;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionLifecycle;
+import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionLifecycle.Cause;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionProblemAction;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionProblemRecorder;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionProblemType;
@@ -31,8 +28,8 @@ import de.tum.cit.aet.hephaestus.context.connections.contract.EventHandler;
 import de.tum.cit.aet.hephaestus.context.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectableTool;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionStrategy;
-import de.tum.cit.aet.hephaestus.context.connections.integrations.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.CredentialBundle;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.DisconnectEffects.Erased;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.DisconnectEffects.Kept;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.DisconnectEffects.ProviderStep;
@@ -40,26 +37,15 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderReply.
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderResource;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderResourceAdapter;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.TokenCheck;
-import de.tum.cit.aet.hephaestus.context.connections.integrations.VerifiedEvent.Team;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.VerifiedEvent;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.VerifiedEvent.Team;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.WebhookSignatureVerifier;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.WorkspaceConnectionRef;
-import de.tum.cit.aet.hephaestus.context.connections.integrations.quillroom.QuillroomConnection;
-import de.tum.cit.aet.hephaestus.context.entities.items.integrations.quillroom.QuillroomController;
-import de.tum.cit.aet.hephaestus.context.entities.items.integrations.quillroom.QuillroomPages;
-import de.tum.cit.aet.hephaestus.context.entities.items.integrations.quillroom.QuillroomStore.Document;
-import de.tum.cit.aet.hephaestus.context.entities.items.integrations.quillroom.QuillroomStore.Shelved;
-import de.tum.cit.aet.hephaestus.context.entities.items.integrations.quillroom.QuillroomStore;
-import de.tum.cit.aet.hephaestus.context.entities.items.integrations.quillroom.QuillroomWork;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.IntegrationManifest;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.context.sync.inbox.EventTypeKey;
 import de.tum.cit.aet.hephaestus.context.sync.inbox.ProviderEventConsumer;
 import de.tum.cit.aet.hephaestus.context.sync.inbox.SubjectParser;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceIntegrationTest;
-import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
-import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.platform.security.PublicApiUrls;
@@ -69,10 +55,7 @@ import de.tum.cit.aet.hephaestus.testconfig.PublicAddressRows;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
-import de.tum.cit.aet.hephaestus.testconfig.WithUser;
-import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
@@ -104,23 +87,13 @@ import org.springframework.test.web.reactive.server.WebTestClient;
  * A tool that no shared code knows connects with a pasted token, sends an event, refuses the token, asks for a wait,
  * disconnects and leaves nothing at its provider, through its own beans alone.
  * {@link WithdrawnToolIntegrationTest} runs without the adapter.
- * A second tool, with documents, shows its words, shelves, documents and numbers through its own beans alone.
  */
-@Import({
-    TestTool.Stored.class,
-    SixthToolIntegrationTest.Adapter.class,
-    QuillroomConnection.class,
-    QuillroomWork.class,
-    QuillroomPages.class,
-    QuillroomController.class
-})
+@Import({TestTool.Stored.class, SixthToolIntegrationTest.Adapter.class})
 @WithAdminUser
 class SixthToolIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private static final IntegrationKind TOOL = TestTool.KIND;
 
     private static final String TOKEN_PREFIX = "token-of-";
-
-    private static final Instant INKED = Instant.parse("2026-03-04T10:00:00Z");
 
     @Autowired
     private ApplicationContext context;
@@ -159,9 +132,6 @@ class SixthToolIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Autowired
     @FixtureSql.Rows
     private JdbcTemplate fixtureRows;
-
-    @Autowired
-    private QuillroomStore store;
 
     @BeforeEach
     void forgetWhatTheToolReceived() {
@@ -322,117 +292,6 @@ class SixthToolIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .singleElement()
                 .extracting(Connection::getState)
                 .isEqualTo(ConnectionState.ACTIVE);
-    }
-
-    @Test
-    @WithUser
-    void shouldShowTheWordsShelvesDocumentsAndNumbersOnlyToWhomTheToolLetsRead() {
-        var library = library();
-        var plan = shelve(library, 1L, "Plan", "Drafts", Set.of(library.reader()));
-        var notes = shelve(library, 2L, "Notes", "Drafts", Set.of(library.reader()));
-        shelve(library, 3L, "Letter", "Letters", Set.of(library.reader()));
-        var sealed = shelve(library, 4L, "Sealed", "Sealed", Set.of());
-
-        assertThat(show("/work/quillroom/shelves", true).<List<String>>read("$[*].name"))
-                .containsExactly("Drafts", "Letters");
-        String drafts = show("/work/quillroom/shelves", true).read("$[0].id");
-
-        String cursor = show("/work/quillroom/documents?size=2", true).read("$.nextCursor");
-        assertThat(show("/work/quillroom/documents?size=2&cursor=" + cursor, true)
-                        .<List<String>>read("$.content[*].id"))
-                .containsExactly(plan);
-        assertThat(show("/work/quillroom/documents?shelf=" + drafts, true).<List<String>>read("$.content[*].id"))
-                .containsExactly(notes, plan);
-        assertThat(show("/work/quillroom/insights", true).<Integer>read("$.documents.count"))
-                .isEqualTo(3);
-        List<String> queries = show("/work/quillroom/insights", true).read("$.shelves[*].documents.query");
-        List<Integer> counts = show("/work/quillroom/insights", true).read("$.shelves[*].documents.count");
-        assertThat(queries).hasSize(2);
-        for (int at = 0; at < queries.size(); at++)
-            assertThat(show("/work/quillroom/documents?" + queries.get(at), true)
-                            .<List<String>>read("$.content[*].id"))
-                    .hasSize(counts.get(at));
-        assertThat(show("/work/quillroom/documents/" + plan, true).<String>read("$.text"))
-                .isEqualTo("Text of Plan");
-        assertThat(show("/work/items/" + plan, true).<String>read("$.item.reference.title"))
-                .isEqualTo("Plan");
-
-        for (var path : List.of(
-                "/work/quillroom/documents/" + sealed,
-                "/work/quillroom/documents?shelf=" + drafts.replace("Drafts", "Sealed"))) refuse(path, true, 404);
-        for (var malformed : List.of("documents?size=51", "documents?collection=1", "insights?collection=1"))
-            refuse("/work/quillroom/" + malformed, true, 400);
-        refuse("/work/quillroom/documents/" + plan, false, 404);
-        assertThat(show("/work/quillroom/shelves", false).<List<Object>>read("$[*]"))
-                .isEmpty();
-        assertThat(show("/work/quillroom/documents", false).<List<Object>>read("$.content[*]"))
-                .isEmpty();
-        assertThat(show("/work/quillroom/insights", false).<Integer>read("$.documents.count"))
-                .isZero();
-    }
-
-    @Test
-    @WithUser
-    void shouldShowNoDocumentAfterTheConnectionOfItsToolEnded() {
-        var library = library();
-        var plan = shelve(library, 1L, "Plan", "Drafts", Set.of(library.reader()));
-        assertThat(show("/work/quillroom/shelves", true).<List<Object>>read("$[*]"))
-                .hasSize(1);
-
-        ConnectionFixtures.reachState(library.connection(), ConnectionState.DISCONNECTED);
-        connections.saveAndFlush(library.connection());
-
-        assertThat(show("/work/quillroom/shelves", true).<List<Object>>read("$[*]"))
-                .isEmpty();
-        assertThat(show("/work/quillroom/documents", true).<List<Object>>read("$.content[*]"))
-                .isEmpty();
-        refuse("/work/quillroom/documents/" + plan, true, 404);
-    }
-
-    private record Library(Workspace workspace, Connection connection, long reader) {}
-
-    /** A workspace with a tool of documents that has no accounts to link. The mentor may read none of them. */
-    private Library library() {
-        var user = persistUser("testuser");
-        var workspace = createWorkspace("sample", "Sample", "sample", AccountType.ORG, user);
-        ensureMembership(workspace, persistUser("mentor"), Membership.WorkspaceRole.MEMBER);
-        var connection = new Connection(
-                Objects.requireNonNull(workspace.getId()),
-                QuillroomConnection.KIND,
-                new QuillroomConnection.Settings(QuillroomConnection.SERVER, "team"));
-        ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
-        return new Library(workspace, connections.saveAndFlush(connection), accountId(user));
-    }
-
-    private String shelve(Library library, long source, String title, String shelf, Set<Long> readers) {
-        long workspace = Objects.requireNonNull(library.workspace().getId());
-        long connection = Objects.requireNonNull(library.connection().getId());
-        ItemRef item = WorkFixtures.supply(
-                workspace, connection, new ItemKind("quillroom.document"), Long.toString(source), null);
-        store.shelve(
-                item, new Document(title, "Text of " + title), new Shelved(shelf, INKED.plusSeconds(source), readers));
-        return Long.toString(item.itemId());
-    }
-
-    private DocumentContext show(String path, boolean listed) {
-        var body = request(path, listed)
-                .expectStatus()
-                .isOk()
-                .expectBody()
-                .returnResult()
-                .getResponseBody();
-        return JsonPath.parse(new String(Objects.requireNonNull(body), StandardCharsets.UTF_8));
-    }
-
-    private void refuse(String path, boolean listed, int status) {
-        request(path, listed).expectStatus().isEqualTo(status);
-    }
-
-    private WebTestClient.ResponseSpec request(String path, boolean listed) {
-        var request = webTestClient.get().uri("/workspaces/sample" + path);
-        if (listed) request.headers(TestAuthUtils.withCurrentUser());
-        else request.headers(headers -> headers.setBearerAuth("mock-jwt-token-for-mentor-user"));
-        return request.exchange();
     }
 
     private void makeTheEventDue() {

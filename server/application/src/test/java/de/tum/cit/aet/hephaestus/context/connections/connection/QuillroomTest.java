@@ -21,7 +21,6 @@ import de.tum.cit.aet.hephaestus.context.entities.items.registry.IntegrationMani
 import de.tum.cit.aet.hephaestus.context.entities.items.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.IntegrationManifest;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.WorkPins;
-import de.tum.cit.aet.hephaestus.context.queries.AdmittedWorkService;
 import de.tum.cit.aet.hephaestus.context.sync.inbox.ProviderEventKindConverter;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -47,8 +46,6 @@ class QuillroomTest extends BaseUnitTest {
     static class TestAdapters {}
 
     private final ApplicationContextRunner server = new ApplicationContextRunner()
-            .withBean(SyncConnections.class, () -> mock(SyncConnections.class))
-            .withBean(AdmittedWorkService.class, () -> mock(AdmittedWorkService.class))
             .withUserConfiguration(
                     IntegrationCatalog.class,
                     ConnectionStrategies.class,
