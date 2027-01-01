@@ -1550,6 +1550,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest implements 
                     document.setTitle("Archive me");
                     document.setBodyMarkdown("Body");
                     document.setContentHash("archive-hash");
+                    document.setOutlineRevision(1L);
                     document.setOutlineUpdatedAt(T1);
                 },
                 EventSteps.untracked());
@@ -1569,7 +1570,9 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest implements 
                                 },
                                 attempt)))
                 .isInstanceOf(ObjectOptimisticLockingFailureException.class);
-        assertThat(documentById(DOC_ONE).getArchivedAt()).isNull();
+        var live = documentById(DOC_ONE);
+        assertThat(live.getArchivedAt()).isNull();
+        assertThat(searchFinds(live, "Body")).isTrue();
 
         var archivedNotice = new OutlineDocumentNotice(COLLECTION_ID, T2, T2);
         StoredEventHandling.dispatch(
@@ -1582,11 +1585,20 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest implements 
         assertThat(archived.getArchivedAt()).isEqualTo(T2);
         long itemId = Objects.requireNonNull(archived.getItemId());
         assertThat(archived.getTitle()).isEqualTo("Archive me");
+        assertThat(searchFinds(archived, "Body")).isFalse();
         assertThat(archived.getCreatedBySubject()).isNull();
         var version = OutlineDocumentSnapshot.of(archived).itemVersion("archive-hash");
         assertThat(itemEvents.findByWorkspaceIdAndItemIdAndNameAndItemVersion(
                         workspaceId, itemId, DocumentEvents.ARCHIVED.value(), version.value()))
                 .isPresent();
+    }
+
+    private boolean searchFinds(OutlineDocument document, String word) {
+        return Boolean.TRUE.equals(
+                eventJdbc.queryForObject("""
+                SELECT EXISTS (SELECT 1 FROM item_connection WHERE workspace_id = ? AND item_id = ?
+                  AND words @@ plainto_tsquery('simple', ?))
+                """, Boolean.class, workspaceId, document.getItemId(), word));
     }
 
     @Test
@@ -2032,7 +2044,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest implements 
                 row.getId(),
                 row.getVersion(),
                 0,
-                0,
+                Objects.requireNonNull(row.getOutlineRevision()),
                 T0,
                 null,
                 null,

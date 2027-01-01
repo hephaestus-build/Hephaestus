@@ -322,15 +322,13 @@ public class OutlineMirrorTransactions {
                     mutator.accept(doc);
                     OutlineDocument written = documentRepository.saveAndFlush(doc);
                     // After the flush, which holds the row: the other modules take their locks after it.
-                    if (live && written.isDeleted()) {
-                        var item = written.getItemId();
-                        if (item != null) {
-                            itemText.clear(
-                                    new ItemRef(workspaceId, item, DocumentEvents.DOCUMENT, connectionId), "body");
-                            parents(workspaceId, connectionId, documentId);
-                        }
-                        erasure.deletedInOutline(workspaceId, written.getId());
+                    var item = written.getItemId();
+                    // An archive removes the revision, so nobody can open the text. Then no search may find it.
+                    if (live && item != null && (written.isDeleted() || written.getOutlineRevision() == null)) {
+                        itemText.clear(new ItemRef(workspaceId, item, DocumentEvents.DOCUMENT, connectionId), "body");
+                        parents(workspaceId, connectionId, documentId);
                     }
+                    if (live && written.isDeleted()) erasure.deletedInOutline(workspaceId, written.getId());
                     if (live && previousArchive == null) archived(written, attempt);
                     return OutlineDocumentSnapshot.of(written);
                 })

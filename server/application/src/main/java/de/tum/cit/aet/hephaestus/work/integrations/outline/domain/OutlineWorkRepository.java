@@ -273,10 +273,14 @@ public interface OutlineWorkRepository extends Repository<OutlineDocument, Long>
             @Nullable String icon,
             @Nullable String color) {}
 
+    /**
+     * The text of the revision of the snapshot, as for its comments and their number. The version of the row is no
+     * condition: a sync that confirms the same revision raises it, also between two reads of one check.
+     */
     @NativeQuery("SELECT d.id,CASE WHEN d.content_hash IS NOT NULL THEN d.body_markdown END, place.icon, place.color "
             + IMPORTED + " LEFT JOIN outline.collection place " + OutlineDocumentRepository.COLLECTION
             + SELECTED
-            + " AND d.id=:#{#snapshot.documentId()} AND d.version=:#{#snapshot.version()}"
+            + " AND d.id=:#{#snapshot.documentId()}"
             + " AND d.outline_revision=:#{#snapshot.revision()}")
     Optional<Content> content(
             @Param("workspaceId") long workspaceId,
@@ -306,7 +310,7 @@ public interface OutlineWorkRepository extends Repository<OutlineDocument, Long>
         """ + IMPORTED + """
         JOIN outline.comment e ON e.workspace_id=d.workspace_id AND e.connection_id=d.connection_id AND e.document_id=d.id
         """ + SELECTED + """
-          AND d.id=:#{#snapshot.documentId()} AND d.version=:#{#snapshot.version()}
+          AND d.id=:#{#snapshot.documentId()} AND d.outline_revision=:#{#snapshot.revision()}
         """ + CURRENT_COMMENT + """
           AND (e.resolved_at IS NULL OR (btrim(e.resolver_subject)<>''
                AND e.resolved_at<=:#{#reader.now()}))
@@ -329,7 +333,7 @@ public interface OutlineWorkRepository extends Repository<OutlineDocument, Long>
                  WHERE e.workspace_id=d.workspace_id AND e.connection_id=d.connection_id AND e.document_id=d.id) END
         FROM outline.document d
         WHERE d.workspace_id=:workspaceId AND d.connection_id=:connectionId AND d.id=:#{#snapshot.documentId()}
-          AND d.version=:#{#snapshot.version()}
+          AND d.outline_revision=:#{#snapshot.revision()}
         """)
     Optional<Stored> stored(
             @Param("workspaceId") long workspaceId,

@@ -172,7 +172,7 @@ public class OutlineDocumentSyncService {
             if (OutlineCollectionSync.readInJob(handle, collection)) return CollectionOutcome.SYNCED;
             return syncOneCollectionRecordingError(ctx, collection, existing, pass, now, type, cancelled, attempt);
         });
-        if (ctx.mode() == Mode.JOB) readWaitingLists(ctx, cancelled);
+        if (ctx.mode() == Mode.JOB) readWaitingLists(ctx, cancelled, attempt);
         readListsAgain(ctx, pass, now, cancelled, attempt);
         long stale = mirrorWriter.dropStaleTombstones(
                 ctx.grant(), now.minus(properties.removedDocumentRetention()), attempt);
@@ -204,7 +204,7 @@ public class OutlineDocumentSyncService {
         BooleanSupplier cancelled = OutlineCollectionSync.cancellationOf(handle);
         try {
             syncWaitingCollections(ctx, handle, cancelled);
-            readWaitingLists(ctx, cancelled);
+            readWaitingLists(ctx, cancelled, EventSteps.untracked());
         } catch (DeferredUntilException e) {
             logRateLimited(workspaceId, e);
             OutlineCollectionSync.reportWarning(
@@ -1149,14 +1149,14 @@ public class OutlineDocumentSyncService {
     private static final Duration LISTS_TIME = Duration.ofMinutes(20);
 
     /** Outline lists the saved versions only for one document, so each document needs its own requests. */
-    private void readWaitingLists(SyncContext ctx, BooleanSupplier cancelled) {
+    private void readWaitingLists(SyncContext ctx, BooleanSupplier cancelled, EventSteps steps) {
         long start = System.nanoTime();
         while (true) {
             var turns = documentRepository.listsWaiting(ctx.workspaceId(), ctx.connectionId(), LISTS_AT_ONCE);
             if (turns.isEmpty()) return;
             for (long id : turns) {
                 if (cancelled.getAsBoolean() || System.nanoTime() - start > LISTS_TIME.toNanos()) return;
-                if (!readLists(ctx, id, EventSteps.untracked())) return;
+                if (!readLists(ctx, id, steps)) return;
             }
         }
     }

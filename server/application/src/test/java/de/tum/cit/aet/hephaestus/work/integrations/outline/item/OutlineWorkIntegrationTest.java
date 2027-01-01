@@ -41,6 +41,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumen
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumentSnapshot;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineTestFixtures;
+import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineWorkRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.sync.OutlineListingFixture;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.SourceActivityReader.Position;
@@ -576,6 +577,56 @@ class OutlineWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 workspace.getId());
 
         assertThat(caller.call(() -> parts.visibility(body))).isEqualTo(before);
+    }
+
+    /** A Review asks again before each step. One refusal ends it, so a sync in the middle must not look like one. */
+    @Test
+    void shouldStillReadTheTextAndCommentsWhenASyncConfirmsTheSameRevisionBetweenTwoQueries() {
+        var user = persistUser("testuser");
+        var workspace = createWorkspace("outline-work", "Outline work", "outline-work", AccountType.ORG, user);
+        var peer = persistUser("mentor");
+        ensureMembership(workspace, peer, Membership.WorkspaceRole.MEMBER);
+        var connection = OutlineTestFixtures.connection(connections, workspace);
+        link(connection, accountId(user), "writer");
+        link(connection, accountId(peer), "peer");
+        var place = collection(connection);
+        var now = collections.databaseNow();
+        long item = publish(
+                        connection,
+                        place,
+                        "export",
+                        null,
+                        now,
+                        List.of(new Revision("1", now.minusSeconds(1000), "writer")))
+                .itemId();
+        var caller = OrganizationJobs.workspace(workspace.getId());
+        var reading = beans.getBean(OutlineAccess.class);
+        var stored = beans.getBean(OutlineWorkRepository.class);
+        var access = caller.call(() -> reading.of(workspace.getId(), accountId(user), text(connection.getId())))
+                .getFirst();
+        var first = caller.call(() -> reading.rows(access, item, 1)).getFirst();
+        var comments = caller.call(() -> reading.comments(access, first));
+        assertThat(comments).isNotEmpty();
+
+        update(
+                workspace.getId(),
+                "UPDATE outline.document SET version=version+1 WHERE workspace_id=? AND item_id=?",
+                workspace.getId(),
+                item);
+
+        assertThat(caller.call(() -> stored.content(workspace.getId(), access.server(), access.reader(), item, first)))
+                .hasValueSatisfying(content -> assertThat(content.body()).isEqualTo(BODY));
+        assertThat(caller.call(() -> reading.comments(access, first))).isEqualTo(comments);
+        assertThat(caller.call(() -> stored.stored(workspace.getId(), connection.getId(), first)))
+                .hasValueSatisfying(lists -> assertThat(lists.comments()).isNotNull());
+
+        update(
+                workspace.getId(),
+                "UPDATE outline.document SET outline_revision=outline_revision+1 WHERE workspace_id=? AND item_id=?",
+                workspace.getId(),
+                item);
+        assertThat(caller.call(() -> stored.content(workspace.getId(), access.server(), access.reader(), item, first)))
+                .isEmpty();
     }
 
     @Test

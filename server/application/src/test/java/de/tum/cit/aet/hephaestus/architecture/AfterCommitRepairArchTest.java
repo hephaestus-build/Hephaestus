@@ -82,6 +82,14 @@ class AfterCommitRepairArchTest extends HephaestusArchitectureTest {
                             "work.sync.SyncRuns.tick",
                             true)),
             Map.entry(
+                    "work.integrations.outline.sync.OutlineOpenedDocuments.onOpened",
+                    new Repair(
+                            RepairKind.POLL,
+                            "SyncRuns.tick asks the Outline runner which documents still wait for their comments or saved versions."
+                                    + " The signal only puts the opened document before the others.",
+                            "work.sync.SyncRuns.tick",
+                            true)),
+            Map.entry(
                     "work.integrations.github.commit.CommitEnrichmentEventListener.onCommitCreated",
                     new Repair(
                             RepairKind.POLL,
