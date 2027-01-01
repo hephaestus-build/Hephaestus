@@ -305,19 +305,18 @@ record FigmaRead(FigmaFileRepository files, ConnectionClients clients, FigmaSync
         }
     }
 
-    private static Content versions(ConnectionClient client, Selected file, Optional<String> before) {
+    static Content versions(ConnectionClient client, Selected file, Optional<String> before) {
         var response = client.send(FigmaApi.VERSIONS, new FigmaApi.Versions(file.key(), before));
         var versions = response.path("versions");
         if (!versions.isArray()) throw new Failure(FigmaApi.Reason.UNAVAILABLE);
         var parts = new ArrayList<ItemContent.Part>();
         for (var version : versions) {
             String id = required(version, "id");
-            String name = text(version.path("user"), "handle");
+            String description = (text(version, "label") + " " + text(version, "description")).strip();
             parts.add(new ItemContent.Part(
                     id,
                     ItemContent.Kind.TEXT,
-                    (name.isBlank() ? "" : name + " · ") + required(version, "created_at") + " "
-                            + text(version, "label") + " " + text(version, "description"),
+                    description.isEmpty() ? "Version " + id : description,
                     List.of(),
                     FigmaFileComments.byline(client.principal().server(), version, id)));
         }

@@ -74,7 +74,17 @@ public class FigmaFileController {
     public record FigmaPartDTO(
             @NonNull String place,
             ItemContent.@NonNull Kind kind,
-            @NonNull String content) {}
+            @NonNull String content) {
+        static FigmaPartDTO from(ItemContent.Part part) {
+            var byline = part.byline();
+            String body = part.content();
+            if (byline != null) {
+                String name = byline.name();
+                body = (name == null ? "" : name + " · ") + byline.time() + " " + body;
+            }
+            return new FigmaPartDTO(part.place(), part.kind(), body);
+        }
+    }
 
     @Schema(name = "FigmaImage")
     public record FigmaImageDTO(
@@ -179,7 +189,7 @@ public class FigmaFileController {
             List<FigmaPartDTO> parts = content == null
                     ? List.of()
                     : content.value().parts().stream()
-                            .map(value -> new FigmaPartDTO(value.place(), value.kind(), value.content()))
+                            .map(FigmaPartDTO::from)
                             .toList();
             Gap gap = content == null ? (Gap) answer : content.gap().orElse(null);
             FigmaImageDTO image = null;

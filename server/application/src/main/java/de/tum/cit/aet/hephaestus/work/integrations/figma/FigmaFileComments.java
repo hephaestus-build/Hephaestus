@@ -17,6 +17,7 @@ import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.StringJoiner;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ArrayNode;
@@ -133,19 +134,17 @@ record FigmaFileComments(long server, List<JsonNode> messages) {
             String id = required(message, "id");
             String parent = text(message, "parent_id");
             var root = parent.isEmpty() ? message : get(parent).orElseThrow(() -> new Failure(FigmaApi.Reason.MISSING));
-            var user = message.path("user");
             String pin = pin(root.path("client_meta"));
-            var body = new StringBuilder(text(user, "handle")).append(" · ").append(required(message, "created_at"));
-            if (!parent.isEmpty()) body.append(" · reply to ").append(parent);
-            if (!pin.isEmpty()) body.append(" · ").append(pin);
-            if (!text(root, "resolved_at").isEmpty()) body.append(" · resolved");
-            body.append("\n").append(required(message, "message"));
+            var location = new StringJoiner(" · ");
+            if (!parent.isEmpty()) location.add("Reply to " + parent);
+            if (!pin.isEmpty()) location.add(pin);
+            if (!text(root, "resolved_at").isEmpty()) location.add("Resolved");
+            var body = new StringBuilder();
+            if (location.length() > 0) body.append(location).append("\n");
+            body.append(required(message, "message"));
             for (var reaction : message.path("reactions")) {
                 writers.add(new PersonIdentity(server, required(reaction.path("user"), "id"), null));
-                body.append("\n")
-                        .append(text(reaction.path("user"), "handle"))
-                        .append(" ")
-                        .append(required(reaction, "emoji"));
+                body.append("\n").append(required(reaction, "emoji"));
             }
             parts.add(new ItemContent.Part(
                     id,
