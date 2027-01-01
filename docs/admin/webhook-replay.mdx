@@ -71,10 +71,10 @@ In Slack, the deleted item can be a message or a channel. In GitHub, it can be a
 
 A script can do the same steps. [Call the API](./instance-admin#call-the-api) describes the access token.
 
-| Task | Workspace events | Installation events |
-| --- | --- | --- |
-| List a page of up to 100 records | `GET /api/workspaces/<workspace slug>/failed-events` | `GET /api/admin/failed-events` |
-| Replay one record | `POST /api/workspaces/<workspace slug>/failed-events/<id>/replays` | `POST /api/admin/failed-events/<id>/replays` |
+| Task | Request |
+| --- | --- |
+| List a page of up to 100 records | `GET /api/workspaces/<workspace slug>/failed-events` |
+| Replay one record | `POST /api/workspaces/<workspace slug>/failed-events/<id>/replays` |
 
 If a list response has a `nextCursor`, add `?cursor=<nextCursor>` to the path to read the next page.
 

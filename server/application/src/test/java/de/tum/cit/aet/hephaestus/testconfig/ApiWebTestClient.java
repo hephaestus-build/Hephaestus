@@ -39,7 +39,6 @@ public class ApiWebTestClient {
             "/tools",
             "/workspaces/gitlab/**",
             "/github-installations/**",
-            "/admin/github-installations/**",
             "/workspaces/{workspaceSlug}/outline/**",
             "/workspaces/{workspaceSlug}/slack/**",
             "/user/slack/preferences");

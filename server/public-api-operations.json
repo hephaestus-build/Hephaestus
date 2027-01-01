@@ -257,17 +257,6 @@
 		"access": "internal"
 	},
 	{
-		"operation": "GET /admin/github-installations",
-		"access": "internal"
-	},
-	{
-		"operation": "GET /admin/failed-events",
-		"access": "public",
-		"callers": [
-			"operator"
-		]
-	},
-	{
 		"operation": "GET /admin/llm/call-pools",
 		"access": "public",
 		"callers": [
@@ -1410,21 +1399,6 @@
 	{
 		"operation": "POST /admin/email/test",
 		"access": "internal"
-	},
-	{
-		"operation": "POST /admin/github-installations/{installationId}/adopt",
-		"access": "internal"
-	},
-	{
-		"operation": "POST /admin/github-installations/{installationId}/decline",
-		"access": "internal"
-	},
-	{
-		"operation": "POST /admin/failed-events/{id}/replays",
-		"access": "public",
-		"callers": [
-			"operator"
-		]
 	},
 	{
 		"operation": "POST /admin/llm/connections",
