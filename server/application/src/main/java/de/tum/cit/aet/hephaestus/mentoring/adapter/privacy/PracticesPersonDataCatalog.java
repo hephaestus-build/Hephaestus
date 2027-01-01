@@ -109,7 +109,7 @@ public class PracticesPersonDataCatalog implements PersonDataCatalog.Conversatio
      * finding or quote once instead.
      */
     private static String checkHolds(String names) {
-        return "(" + SearchedText.CHECK.holds("review_check", names) + " OR "
+        return "(" + SearchedText.REVIEW_CHECK.holds("review_check", names) + " OR "
                 + aFindingOf(
                         "review_check",
                         "(" + SearchedText.FINDING.holds("s", names)

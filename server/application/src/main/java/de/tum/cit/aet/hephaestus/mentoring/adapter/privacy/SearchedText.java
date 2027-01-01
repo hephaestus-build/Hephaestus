@@ -13,7 +13,7 @@ import java.util.List;
  * not named here is searched.
  */
 enum SearchedText {
-    CHECK(
+    REVIEW_CHECK(
             "workflow_key",
             "item_kind",
             "revision",
@@ -22,8 +22,6 @@ enum SearchedText {
             "source_kinds",
             "recorded_at",
             "replaced_at",
-            "ended_at",
-            "end_reason",
             "warrants.search.consulted",
             "warrants.inapplicability.consulted",
             "facts.read[].source",
