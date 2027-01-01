@@ -14136,6 +14136,22 @@ ALTER TABLE public.agent_action
     ADD FOREIGN KEY (organization_id,target_account_id) REFERENCES public.account(organization_id,id) ON DELETE CASCADE,
     ADD FOREIGN KEY (connection_id,workspace_id) REFERENCES public.connection(id,workspace_id) ON DELETE CASCADE;
 
+CREATE INDEX idx_agent_action_item ON public.agent_action (workspace_id, connection_id, item_id);
+
+-- A write past the fence can still return a receipt. A restore check can still find one.
+CREATE FUNCTION public.withdraw_item_actions() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    UPDATE public.agent_action
+       SET state='CANCELLED', stop_reason='WITHDRAWN', payload=NULL, leased_until=NULL,
+           ended_at=statement_timestamp(), updated_at=statement_timestamp()
+     WHERE (workspace_id, connection_id, item_id) = (OLD.workspace_id, OLD.connection_id, OLD.item_id)
+       AND ended_at IS NULL AND write_started_at IS NULL AND restore_outcome IS DISTINCT FROM 'PENDING';
+    RETURN NULL;
+END $$;
+
+CREATE TRIGGER withdraw_item_actions AFTER DELETE ON public.item_connection
+    FOR EACH ROW EXECUTE FUNCTION public.withdraw_item_actions();
+
 CREATE INDEX idx_agent_action_target ON public.agent_action (organization_id, target_account_id) WHERE target_account_id IS NOT NULL;
 
 CREATE TABLE public.personal_message_place (
@@ -14208,7 +14224,7 @@ GRANT SELECT,INSERT,UPDATE,DELETE ON public.personal_message_delivery TO hephaes
 DO $$
 DECLARE t regclass;
 BEGIN
-    FOREACH t IN ARRAY ARRAY['public.agreed_moment', 'public.agent_action', 'public.artifact_reference',
+    FOREACH t IN ARRAY ARRAY['public.agreed_moment', 'public.artifact_reference',
                             'outline.document', 'slack.thread']::regclass[] LOOP
         EXECUTE format('ALTER TABLE %s ADD FOREIGN KEY (workspace_id, connection_id, item_id)
             REFERENCES public.item_connection(workspace_id, connection_id, item_id) ON DELETE CASCADE', t);
