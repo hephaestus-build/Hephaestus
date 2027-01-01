@@ -25,7 +25,6 @@ import de.tum.cit.aet.hephaestus.reviews.adapter.PracticesWorkspacePurgeAdapter;
 import de.tum.cit.aet.hephaestus.reviews.check.CheckRetentionService;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
-import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
@@ -447,7 +446,6 @@ class SlackAnswerErasureIntegrationTest extends AbstractWorkspaceIntegrationTest
      * Slack keeps answering "not now". The deletes go on until the last time of the removal, 24 hours after the erasure
      * asked for it, however many attempts that takes. Then the erasure stops and lists the reply.
      */
-    @UnboundEntryPoint
     @Test
     void shouldTryAReplyUntilItsLastTimeAndThenListIt() {
         int attempts = 31;
@@ -652,7 +650,6 @@ class SlackAnswerErasureIntegrationTest extends AbstractWorkspaceIntegrationTest
      * answer the Resume: the pass after it asks again with a new last time. Resume needs no confirmation for a reply
      * that Hephaestus deletes; the delete then runs, and the erasure completes.
      */
-    @UnboundEntryPoint
     @Test
     void shouldStopARecoveryRunForAReplyThatNoDeleteSettledAndDeleteItAfterResume() {
         Asked asked = delivered();
@@ -695,7 +692,10 @@ class SlackAnswerErasureIntegrationTest extends AbstractWorkspaceIntegrationTest
         assertThat(stopped.getState()).isEqualTo(PersonDataRequest.State.FAILED);
         assertThat(stopped.getFailureCode()).isEqualTo("EXTERNAL_COPIES_REQUIRE_REMOVAL");
         assertThat(fixtureRows.queryForObject(
-                        "SELECT count(*) FROM agent_action WHERE idempotency_key=?", Long.class, removalKey(asked)))
+                        "SELECT count(*) FROM agent_action WHERE workspace_id=? AND idempotency_key=?",
+                        Long.class,
+                        workspace.getId(),
+                        removalKey(asked)))
                 .isZero();
     }
 
@@ -755,7 +755,8 @@ class SlackAnswerErasureIntegrationTest extends AbstractWorkspaceIntegrationTest
     private Map<String, @Nullable Object> removal(Asked asked) {
         return fixtureRows.queryForMap(
                 "SELECT kind,state,wanted,wanted_revision,subject_account_id,native_recipient,expires_at,"
-                        + "payload->>'erased' AS erased FROM agent_action WHERE idempotency_key=?",
+                        + "payload->>'erased' AS erased FROM agent_action WHERE workspace_id=? AND idempotency_key=?",
+                workspace.getId(),
                 removalKey(asked));
     }
 
@@ -816,10 +817,14 @@ class SlackAnswerErasureIntegrationTest extends AbstractWorkspaceIntegrationTest
         UUID request = previewId();
         personData.requestErasure(request, administrator, false, false);
         personData.run(request);
-        fixtureRows.update(
-                "DELETE FROM feedback_copy_location WHERE workspace_id=? AND locator=?",
+        WorkspaceTestFixtures.inWorkspace(
+                fixtureRows,
                 workspace.getId(),
-                postedReply(CHANNEL, asked));
+                rows -> assertThat(rows.update(
+                                "DELETE FROM feedback_copy_location WHERE workspace_id=? AND locator=?",
+                                workspace.getId(),
+                                postedReply(CHANNEL, asked)))
+                        .isOne());
 
         answerDeletes(request);
         personData.run(request);
@@ -1420,11 +1425,14 @@ class SlackAnswerErasureIntegrationTest extends AbstractWorkspaceIntegrationTest
                 .containsExactly(unconfirmedAnswers(asked, 1));
         transactions.executeWithoutResult(tx -> practicesPurge.deleteWorkspaceData(workspace.getId()));
 
-        assertThat(fixtureRows.queryForObject(
-                        "SELECT count(*) FROM feedback_copy_location WHERE workspace_id=?",
-                        Long.class,
-                        workspace.getId()))
-                .isZero();
+        WorkspaceTestFixtures.inWorkspace(
+                fixtureRows,
+                workspace.getId(),
+                rows -> assertThat(rows.queryForObject(
+                                "SELECT count(*) FROM feedback_copy_location WHERE workspace_id=?",
+                                Long.class,
+                                workspace.getId()))
+                        .isZero());
     }
 
     private static String removalKey(Asked asked) {
@@ -1499,21 +1507,31 @@ class SlackAnswerErasureIntegrationTest extends AbstractWorkspaceIntegrationTest
      */
     private void answerDeletes(UUID request) {
         var answering = answering();
-        await().atMost(Duration.ofSeconds(30)).until(() -> {
+        await().pollInSameThread().atMost(Duration.ofSeconds(30)).until(() -> {
             for (String lane : openLanes(request)) {
-                ActionTestSupport.due(jdbc, lane);
-                ActionTestSupport.runLane(executor, jdbc, lane, answering);
+                makeRemovalDue(lane);
+                ActionTestSupport.runLane(executor, fixtureRows, lane, answering);
             }
             return openLanes(request).isEmpty();
         });
     }
 
+    private void makeRemovalDue(String lane) {
+        fixtureRows.update("""
+            UPDATE agent_action SET next_attempt_at=now()-interval '1 second'
+            WHERE workspace_id=? AND kind='SLACK_REMOVE' AND lane_key=? AND state='ADMITTED'
+            """, workspace.getId(), lane);
+    }
+
     /** The last time of a removal passes, and the outbox ends it. */
     private void expire(Asked asked, UUID request) {
         String key = removalKey(asked);
-        fixtureRows.update("UPDATE agent_action SET expires_at=now()-interval '1 second' WHERE idempotency_key=?", key);
+        fixtureRows.update(
+                "UPDATE agent_action SET expires_at=now()-interval '1 second' WHERE workspace_id=? AND idempotency_key=?",
+                workspace.getId(),
+                key);
         await().atMost(Duration.ofSeconds(30)).until(() -> {
-            ActionTestSupport.due(jdbc, key);
+            makeRemovalDue(key);
             executor.runDue();
             return openLanes(request).isEmpty();
         });
@@ -1524,9 +1542,10 @@ class SlackAnswerErasureIntegrationTest extends AbstractWorkspaceIntegrationTest
         return fixtureRows
                 .queryForList(
                         "SELECT DISTINCT a.lane_key FROM agent_action a JOIN person_data_reply_deletion r"
-                                + " ON a.lane_key='slack_reply:'||substring(r.locator from 'question=(.{36})')"
-                                + " WHERE r.request_id=? AND a.wanted='GONE' AND a.ended_at IS NULL ORDER BY a.lane_key",
+                                + " ON a.workspace_id=r.workspace_id AND a.lane_key='slack_reply:'||substring(r.locator from 'question=(.{36})')"
+                                + " WHERE a.workspace_id=? AND r.request_id=? AND a.wanted='GONE' AND a.ended_at IS NULL ORDER BY a.lane_key",
                         String.class,
+                        workspace.getId(),
                         request)
                 .stream()
                 .map(Objects::requireNonNull)
@@ -1546,9 +1565,10 @@ class SlackAnswerErasureIntegrationTest extends AbstractWorkspaceIntegrationTest
     /** Runs the due head of one lane once, with Slack's next answer. */
     private void answerLane(String lane) {
         var answering = answering();
-        await().atMost(Duration.ofSeconds(30)).until(() -> {
-            ActionTestSupport.due(jdbc, lane);
-            return ActionTestSupport.runLane(executor, jdbc, lane, answering).isPresent();
+        await().pollInSameThread().atMost(Duration.ofSeconds(30)).until(() -> {
+            makeRemovalDue(lane);
+            return ActionTestSupport.runLane(executor, fixtureRows, lane, answering)
+                    .isPresent();
         });
     }
 
