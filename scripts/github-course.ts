@@ -216,6 +216,12 @@ function reply(route: string, raw: string): unknown {
 		case "GET /user/emails": {
 			return [{ email: "writer@example.org", verified: true, primary: true }];
 		}
+		case "GET /user/installations": {
+			return { total_count: 1, installations: [installation] };
+		}
+		case "GET /user/memberships/orgs/course": {
+			return { state: "active", role: "admin" };
+		}
 		case "GET /app/installations": {
 			return [];
 		}
@@ -402,18 +408,25 @@ async function course() {
 	const owner = await Person.signIn("owner", { instanceAdmin: true });
 	await owner.change("/admin/settings/silent-mode", { engaged: false });
 	await linkAuthor(owner);
+	const workspace = asRecord(
+		await owner.json("POST", "/workspaces", { workspaceSlug: "course", displayName: "Course" }),
+		"workspace",
+	);
+	const place = `/workspaces/${asString(workspace.workspaceSlug, "workspace slug")}`;
+	const { url, redirect } = await owner.connect(place, "GITHUB");
+	assert.equal(url.origin, "https://github.com");
+	assert.equal(url.pathname, "/apps/course/installations/new");
+	const callback = new URL("/api/oauth/callback/github", SERVER_URL);
+	callback.searchParams.set("state", asString(url.searchParams.get("state"), "setup state"));
+	callback.searchParams.set("code", "one-time-installation");
+	callback.searchParams.set("installation_id", String(installation.id));
+	callback.searchParams.set("setup_action", "install");
+	const landing = await redirect(callback);
+	assert.ok(
+		landing.searchParams.has("connectionId"),
+		`GitHub setup failed: ${landing.pathname} ${landing.searchParams.get("reason") ?? "no connection"}`,
+	);
 	await webhook("installation", { action: "created", repositories: [repository] });
-	await eventually("GitHub installation", async () =>
-		asArray(await owner.json("GET", "/admin/github-installations"), "installations").find(
-			(value) => asRecord(value, "installation").installationId === installation.id,
-		),
-	);
-	const adopted = asRecord(
-		await owner.json("POST", "/admin/github-installations/123/adopt"),
-		"adoption",
-	);
-	const slug = asString(adopted.workspaceSlug, "workspace");
-	const place = `/workspaces/${slug}`;
 	const connection = asRecord(
 		asArray(await owner.json("GET", `${place}/connections`), "connections")[0],
 		"connection",
