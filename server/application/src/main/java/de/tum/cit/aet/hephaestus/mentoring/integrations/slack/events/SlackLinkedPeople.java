@@ -29,7 +29,7 @@ public class SlackLinkedPeople implements SlackMemberLists.LinkedPeople {
     public List<String> hold(String team, Collection<String> slackUserIds) {
         if (slackUserIds.isEmpty()) return List.of();
         long provider =
-                subjects.nativeSubject(team, slackUserIds.iterator().next()).providerId();
+                subjects.nativeSubject(team, slackUserIds.iterator().next()).serverId();
         var linked = identities.resolveActiveAccountIds(provider, slackUserIds, team).keySet().stream()
                 .sorted()
                 .toList();

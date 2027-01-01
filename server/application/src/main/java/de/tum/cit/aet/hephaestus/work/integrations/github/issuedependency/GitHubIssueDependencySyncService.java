@@ -195,15 +195,14 @@ public class GitHubIssueDependencySyncService {
                 .findId(IdentityProviderType.GITHUB, PersonSourceNamespace.GITHUB_DEFAULT_URL)
                 .orElseThrow(() -> new IllegalStateException("IdentityProvider not found for type=GITHUB, serverUrl="
                         + PersonSourceNamespace.GITHUB_DEFAULT_URL));
-        Long providerId = Objects.requireNonNull(provider);
+        Long serverId = Objects.requireNonNull(provider);
         int totalSynced = 0;
         int completeRepos = 0;
 
         for (var target : targets) {
             if (syncTargetProvider.isRepositoryUnavailable(scopeId, target.id())) continue;
             String repoNameWithOwner = target.repositoryNameWithOwner();
-            Optional<Repository> repoOpt =
-                    repositoryRepository.findByNativeIdAndProviderId(target.nativeId(), providerId);
+            Optional<Repository> repoOpt = repositoryRepository.findByNativeIdAndServerId(target.nativeId(), serverId);
             if (repoOpt.isEmpty()) {
                 log.debug(
                         "Skipped dependency sync: reason=repositoryNotFound, repoName={}",
@@ -212,7 +211,7 @@ public class GitHubIssueDependencySyncService {
             }
 
             try {
-                var result = syncRepositoryDependencies(source, repoOpt.get(), scopeId, providerId);
+                var result = syncRepositoryDependencies(source, repoOpt.get(), scopeId, serverId);
                 totalSynced += result.count();
                 if (result.isCompleted()) completeRepos++;
             } catch (Exception e) {
@@ -238,7 +237,7 @@ public class GitHubIssueDependencySyncService {
         return totalSynced;
     }
 
-    private SyncResult syncRepositoryDependencies(Grant source, Repository repository, Long scopeId, Long providerId) {
+    private SyncResult syncRepositoryDependencies(Grant source, Repository repository, Long scopeId, Long serverId) {
         var path =
                 GitHubRepositoryNameParser.parse(repository.getNameWithOwner()).orElse(null);
         if (path == null) {
@@ -258,7 +257,7 @@ public class GitHubIssueDependencySyncService {
                         return Stop.UNREADABLE;
                     stored.addAndGet(sourceWrites.write(
                             GitHubReads.writeGrant(page.grant()),
-                            () -> processIssueDependencies(page.items(), repository, scopeId, providerId)));
+                            () -> processIssueDependencies(page.items(), repository, scopeId, serverId)));
                     return null;
                 });
         return stop == null ? SyncResult.completed(stored.get()) : SyncResult.abortedError(stored.get());
@@ -272,9 +271,9 @@ public class GitHubIssueDependencySyncService {
     }
 
     /** Stores one page of issues. The caller runs it in one transaction. */
-    private int processIssueDependencies(List<GHIssue> issues, Repository repo, Long scopeId, Long providerId) {
+    private int processIssueDependencies(List<GHIssue> issues, Repository repo, Long scopeId, Long serverId) {
         int synced = 0;
-        for (var issue : issues) synced += processIssueDependencies(issue, repo, scopeId, providerId);
+        for (var issue : issues) synced += processIssueDependencies(issue, repo, scopeId, serverId);
         return synced;
     }
 
@@ -285,7 +284,7 @@ public class GitHubIssueDependencySyncService {
      * we create it from the GraphQL data. This ensures relationships are
      * preserved even before backfill completes.
      */
-    private int processIssueDependencies(GHIssue graphQlIssue, Repository repo, Long scopeId, Long providerId) {
+    private int processIssueDependencies(GHIssue graphQlIssue, Repository repo, Long scopeId, Long serverId) {
         if (graphQlIssue.getFullDatabaseId() == null) {
             return 0;
         }
@@ -301,16 +300,16 @@ public class GitHubIssueDependencySyncService {
         if (duplicate == null) {
             index.duplicate(scopeId, root, null);
         } else {
-            var canonical = references(List.of(duplicate), scopeId, providerId);
+            var canonical = references(List.of(duplicate), scopeId, serverId);
             if (!canonical.isEmpty()) index.duplicate(scopeId, root, canonical.getFirst());
         }
         var related = graphQlIssue.getRelatesTo();
         if (related != null && related.getNodes() != null && related.getNodes().size() == related.getTotalCount()) {
-            var peers = references(related.getNodes(), scopeId, providerId);
+            var peers = references(related.getNodes(), scopeId, serverId);
             if (peers.size() == related.getTotalCount()) index.dependencies(scopeId, root, Inventory.RELATED, peers);
         }
         var blockedBy = graphQlIssue.getBlockedBy();
-        var blockers = references(blockedBy.getNodes(), scopeId, providerId);
+        var blockers = references(blockedBy.getNodes(), scopeId, serverId);
         if (blockers.size() != blockedBy.getTotalCount()) {
             // An inaccessible repository cannot establish which previous blockers disappeared.
             for (var blocker : blockers) index.block(scopeId, root, blocker, true);
@@ -358,7 +357,7 @@ public class GitHubIssueDependencySyncService {
         return issueProcessor.processStub(dto, context);
     }
 
-    private List<IssueLink> references(List<GHIssue> blockerNodes, Long scopeId, Long providerId) {
+    private List<IssueLink> references(List<GHIssue> blockerNodes, Long scopeId, Long serverId) {
         // Native IDs identify the provider response; resolved rows carry the local relationship IDs.
         Map<Long, GHIssue> blockerGraphQlData = new HashMap<>();
         Set<Long> expectedBlockerNativeIds = new HashSet<>();
@@ -375,7 +374,7 @@ public class GitHubIssueDependencySyncService {
         }
 
         List<Issue> existingBlockers =
-                issueRepository.findAllIssuesByProviderIdAndNativeIdIn(providerId, expectedBlockerNativeIds);
+                issueRepository.findAllIssuesByServerIdAndNativeIdIn(serverId, expectedBlockerNativeIds);
         Set<Long> foundBlockerNativeIds =
                 existingBlockers.stream().map(Issue::getNativeId).collect(Collectors.toSet());
 
@@ -387,7 +386,7 @@ public class GitHubIssueDependencySyncService {
         List<Issue> createdBlockers = new ArrayList<>();
         for (Long missingId : missingBlockerNativeIds) {
             GHIssue blockerGraphQl = blockerGraphQlData.get(missingId);
-            Issue createdBlocker = createBlockerIssue(blockerGraphQl, scopeId, providerId);
+            Issue createdBlocker = createBlockerIssue(blockerGraphQl, scopeId, serverId);
             if (createdBlocker != null) {
                 createdBlockers.add(createdBlocker);
                 log.debug(
@@ -414,13 +413,13 @@ public class GitHubIssueDependencySyncService {
      * triggering domain events. These stubs will be hydrated with full data when
      * the regular issue sync runs.
      */
-    private @Nullable Issue createBlockerIssue(@Nullable GHIssue blockerGraphQl, Long scopeId, Long providerId) {
+    private @Nullable Issue createBlockerIssue(@Nullable GHIssue blockerGraphQl, Long scopeId, Long serverId) {
         if (blockerGraphQl == null || blockerGraphQl.getFullDatabaseId() == null) {
             return null;
         }
 
         // The blocker may be in a different repository
-        Repository blockerRepo = resolveBlockerRepository(blockerGraphQl, providerId);
+        Repository blockerRepo = resolveBlockerRepository(blockerGraphQl, serverId);
         if (blockerRepo == null) {
             log.debug(
                     "Skipped creating blocker: reason=repositoryNotFound, blockerId={}, blockerNumber={}",
@@ -447,7 +446,7 @@ public class GitHubIssueDependencySyncService {
      * we just skip blockers in unknown repositories.
      */
     @Nullable
-    private Repository resolveBlockerRepository(GHIssue blockerGraphQl, Long providerId) {
+    private Repository resolveBlockerRepository(GHIssue blockerGraphQl, Long serverId) {
         if (blockerGraphQl.getRepository() == null) {
             return null;
         }
@@ -458,7 +457,7 @@ public class GitHubIssueDependencySyncService {
         }
 
         return repositoryRepository
-                .findByNameWithOwnerAndProviderId(nameWithOwner, providerId)
+                .findByNameWithOwnerAndServerId(nameWithOwner, serverId)
                 .orElse(null);
     }
 }

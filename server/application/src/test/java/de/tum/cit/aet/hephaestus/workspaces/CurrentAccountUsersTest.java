@@ -43,7 +43,7 @@ class CurrentAccountUsersTest extends BaseUnitTest {
         verifyNoInteractions(providers);
     }
 
-    private static ActorProfile actor(long providerId, long actorId) {
-        return new ActorProfile(actorId, providerId, "GITHUB", "https://github.com", "123", "alice", "alice", true);
+    private static ActorProfile actor(long serverId, long actorId) {
+        return new ActorProfile(actorId, serverId, "GITHUB", "https://github.com", "123", "alice", "alice", true);
     }
 }

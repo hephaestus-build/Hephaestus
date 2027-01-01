@@ -554,7 +554,7 @@ class ProjectReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest 
         var place = new StoredWorkFixtures.Place(
                 false,
                 Objects.requireNonNull(project.getId()),
-                project.getProviderId(),
+                project.getServerId(),
                 project.getNativeId(),
                 project.getPathWithNamespace(),
                 Objects.requireNonNull(project.getWebUrl()));
@@ -602,18 +602,18 @@ class ProjectReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest 
     private void discussion(StoredWorkFixtures.Work work) {
         long discussion = Objects.requireNonNull(
                 fixtureRows.queryForObject("""
-                INSERT INTO gitlab.discussion(native_id,provider_id,merge_request_id,resolved)
+                INSERT INTO gitlab.discussion(native_id,server_id,merge_request_id,resolved)
                 VALUES ('6a9c1750b37d',?,?,true) RETURNING id
-                """, Long.class, work.place().providerId(), work.id()));
+                """, Long.class, work.place().serverId(), work.id()));
         for (int turn = 1; turn <= 3; turn++) {
             var at = Timestamp.from(MERGED.plusSeconds(turn));
             fixtureRows.update(
                     """
-                    INSERT INTO gitlab.note(provider_id,native_id,merge_request_id,discussion_id,author_id,body,
+                    INSERT INTO gitlab.note(server_id,native_id,merge_request_id,discussion_id,author_id,body,
                         old_path,new_path,old_line,commit_sha,created_at,updated_at)
                     VALUES (?,?,?,?,?,?,'Route.java','Route.java',7,?,?,?)
                     """,
-                    work.place().providerId(),
+                    work.place().serverId(),
                     NATIVE_IDS.incrementAndGet(),
                     work.id(),
                     discussion,
@@ -638,7 +638,7 @@ class ProjectReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest 
     private Project project(ProjectVisibility visibility) {
         var project = new Project();
         project.setNativeId(NATIVE_IDS.incrementAndGet());
-        project.setProviderId(Objects.requireNonNull(gitLab.getId()));
+        project.setServerId(Objects.requireNonNull(gitLab.getId()));
         project.setPathWithNamespace("readers/project-" + project.getNativeId());
         project.setName("project-" + project.getNativeId());
         project.setWebUrl("https://gitlab.com/" + project.getPathWithNamespace());
@@ -681,7 +681,7 @@ class ProjectReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest 
                         + " public_observation_at = statement_timestamp(), proof_connection_id = s.connection_id,"
                         + " proof_access_generation = s.repository_access_generation FROM active_connection s"
                         + " WHERE s.workspace_id = c.workspace_id AND s.connection_id = c.connection_id"
-                        + " AND s.provider_id = c.provider_id AND c.workspace_id=? AND c.id = ?",
+                        + " AND s.server_id = c.server_id AND c.workspace_id=? AND c.id = ?",
                 workspace.getId(),
                 connected(workspace, project).getId());
     }
@@ -712,7 +712,7 @@ class ProjectReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest 
                         target.getId(),
                         connected(target, project).getId(),
                         project.getNativeId(),
-                        project.getProviderId()),
+                        project.getServerId()),
                 listing);
     }
 

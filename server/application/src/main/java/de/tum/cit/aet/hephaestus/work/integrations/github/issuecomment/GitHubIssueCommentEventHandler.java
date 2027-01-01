@@ -180,9 +180,9 @@ public class GitHubIssueCommentEventHandler extends WorkEventHandling<GitHubIssu
         var author = comment.author();
         Long authorId = author == null || author.bot() ? null : author.id();
         var repository = context.repository();
-        Long providerId = context.providerId();
+        Long serverId = context.serverId();
         Long commentId = comment.id();
-        if (authorId == null || scopeId == null || repository == null || providerId == null || commentId == null) {
+        if (authorId == null || scopeId == null || repository == null || serverId == null || commentId == null) {
             log.info("Skipped review command: reason=unattributed, commentId={}, pullRequest={}", comment.id(), number);
             return;
         }
@@ -192,7 +192,7 @@ public class GitHubIssueCommentEventHandler extends WorkEventHandling<GitHubIssu
                         IntegrationKind.GITHUB,
                         scopeId,
                         connectionId,
-                        providerId,
+                        serverId,
                         pull.getId(),
                         authorId,
                         commentId,

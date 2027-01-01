@@ -106,7 +106,7 @@ public class GitHubPullRequestReviewCommentProcessor {
         }
 
         var existing = commentRepository
-                .findForUpdateByNativeIdAndProviderId(dto.id(), Objects.requireNonNull(context.providerId()))
+                .findForUpdateByNativeIdAndServerId(dto.id(), Objects.requireNonNull(context.serverId()))
                 .orElse(null);
         if (existing != null) {
             linkReview(existing, dto.reviewId(), prDto.getDatabaseId());
@@ -133,8 +133,8 @@ public class GitHubPullRequestReviewCommentProcessor {
             PullRequestReviewThread thread,
             ProcessingContext context) {
         return commentRepository
-                .findForUpdateByNativeIdAndProviderId(
-                        Objects.requireNonNull(dto.id()), Objects.requireNonNull(context.providerId()))
+                .findForUpdateByNativeIdAndServerId(
+                        Objects.requireNonNull(dto.id()), Objects.requireNonNull(context.serverId()))
                 .map(comment -> {
                     linkReview(comment, dto.reviewId(), pr.getNativeId());
                     return comment;
@@ -173,7 +173,7 @@ public class GitHubPullRequestReviewCommentProcessor {
             Long prId,
             @NonNull ProcessingContext context) {
         return commentRepository
-                .findForUpdateByNativeIdAndProviderId(dto.id(), Objects.requireNonNull(context.providerId()))
+                .findForUpdateByNativeIdAndServerId(dto.id(), Objects.requireNonNull(context.serverId()))
                 .map(comment -> {
                     linkReview(comment, dto.reviewId(), prId);
                     // An older edit would restore older words (sync-lifecycle.mdx).
@@ -188,7 +188,7 @@ public class GitHubPullRequestReviewCommentProcessor {
                     // discards it, so the event must not name it.
                     if (comment.getAuthor() == null && !comment.isAuthoredTextErased() && dto.author() != null) {
                         User author = userProcessor.findOrCreateAuthor(
-                                dto.author(), Objects.requireNonNull(context.providerId()));
+                                dto.author(), Objects.requireNonNull(context.serverId()));
                         if (author != null) comment.setAuthor(author);
                     }
                     comment.setBody(dto.body());
@@ -213,7 +213,7 @@ public class GitHubPullRequestReviewCommentProcessor {
                 .findByRepositoryIdAndNumber(repository, pull.number())
                 .orElse(null);
         if (parent == null || !Objects.equals(parent.getNativeId(), pull.getDatabaseId())) return;
-        commentRepository.deleteOnPullRequest(commentId, Objects.requireNonNull(context.providerId()), parent.getId());
+        commentRepository.deleteOnPullRequest(commentId, Objects.requireNonNull(context.serverId()), parent.getId());
         eventPublisher.publishEvent(
                 new ScmDomainEvent.ReviewCommentDeleted(commentId, parent.getId(), nodeId, context.event()));
     }
@@ -224,7 +224,7 @@ public class GitHubPullRequestReviewCommentProcessor {
         var pull = comment.getPullRequest();
         if (pull == null || pull.getId() == null || !pullId.equals(pull.getNativeId())) return;
         reviewRepository
-                .findByNativeIdAndProviderId(reviewId, comment.getProviderId())
+                .findByNativeIdAndServerId(reviewId, comment.getServerId())
                 .filter(review -> review.getPullRequest() != null
                         && Objects.equals(review.getPullRequest().getId(), pull.getId()))
                 .ifPresent(comment::setReview);
@@ -236,7 +236,7 @@ public class GitHubPullRequestReviewCommentProcessor {
             PullRequestReviewThread thread) {
         PullRequestReviewComment comment = new PullRequestReviewComment();
         comment.setNativeId(dto.id());
-        comment.setProviderId(pr.getRepository().getProviderId());
+        comment.setServerId(pr.getRepository().getServerId());
         comment.setBody(dto.body());
         comment.setDiffHunk(dto.diffHunk());
         comment.setPath(dto.path());
@@ -287,7 +287,7 @@ public class GitHubPullRequestReviewCommentProcessor {
         // Link author if present - ensure user exists (create if needed)
         if (dto.author() != null) {
             User author = userProcessor.findOrCreateAuthor(
-                    dto.author(), pr.getRepository().getProviderId());
+                    dto.author(), pr.getRepository().getServerId());
             if (author != null) {
                 comment.setAuthor(author);
             }
@@ -296,8 +296,8 @@ public class GitHubPullRequestReviewCommentProcessor {
         // Link to parent comment if this is a reply
         if (dto.inReplyToId() != null) {
             commentRepository
-                    .findByNativeIdAndProviderId(
-                            dto.inReplyToId(), pr.getRepository().getProviderId())
+                    .findByNativeIdAndServerId(
+                            dto.inReplyToId(), pr.getRepository().getServerId())
                     .ifPresent(comment::setInReplyTo);
         }
 
@@ -320,9 +320,9 @@ public class GitHubPullRequestReviewCommentProcessor {
         // If this is a reply, use the parent comment's thread
         if (dto.inReplyToId() != null) {
             // First try to get the thread from the existing parent comment
-            Long providerId = pr.getRepository().getProviderId();
+            Long serverId = pr.getRepository().getServerId();
             var parentThread = commentRepository
-                    .findByNativeIdAndProviderId(dto.inReplyToId(), providerId)
+                    .findByNativeIdAndServerId(dto.inReplyToId(), serverId)
                     .map(PullRequestReviewComment::getThread)
                     .orElse(null);
 
@@ -351,13 +351,13 @@ public class GitHubPullRequestReviewCommentProcessor {
      */
     private PullRequestReviewThread findOrCreateThreadForParent(
             Long parentCommentId, GitHubPullRequestReviewCommentEventDTO.GitHubReviewCommentDTO dto, PullRequest pr) {
-        Long providerId = pr.getRepository().getProviderId();
+        Long serverId = pr.getRepository().getServerId();
         return threadRepository
-                .findByNativeIdAndProviderId(parentCommentId, providerId)
+                .findByNativeIdAndServerId(parentCommentId, serverId)
                 .orElseGet(() -> {
                     PullRequestReviewThread thread = new PullRequestReviewThread();
                     thread.setNativeId(parentCommentId); // Use parent's ID, not this comment's ID
-                    thread.setProviderId(pr.getRepository().getProviderId());
+                    thread.setServerId(pr.getRepository().getServerId());
                     thread.setPullRequest(pr);
                     thread.setPath(dto.path()); // Use reply's path as best guess
                     thread.setLine(dto.line());
@@ -376,23 +376,21 @@ public class GitHubPullRequestReviewCommentProcessor {
      */
     private PullRequestReviewThread createSyntheticThread(
             GitHubPullRequestReviewCommentEventDTO.GitHubReviewCommentDTO dto, PullRequest pr) {
-        Long providerId = pr.getRepository().getProviderId();
-        return threadRepository
-                .findByNativeIdAndProviderId(dto.id(), providerId)
-                .orElseGet(() -> {
-                    PullRequestReviewThread thread = new PullRequestReviewThread();
-                    thread.setNativeId(dto.id());
-                    thread.setProviderId(pr.getRepository().getProviderId());
-                    thread.setPullRequest(pr);
-                    thread.setPath(dto.path());
-                    thread.setLine(dto.line());
-                    thread.setStartLine(dto.startLine());
-                    thread.setSide(mapSide(Objects.requireNonNullElse(dto.side(), "RIGHT")));
-                    thread.setState(PullRequestReviewThread.State.UNRESOLVED);
-                    thread.setCreatedAt(dto.createdAt());
-                    thread.setUpdatedAt(dto.updatedAt());
-                    return threadRepository.save(thread);
-                });
+        Long serverId = pr.getRepository().getServerId();
+        return threadRepository.findByNativeIdAndServerId(dto.id(), serverId).orElseGet(() -> {
+            PullRequestReviewThread thread = new PullRequestReviewThread();
+            thread.setNativeId(dto.id());
+            thread.setServerId(pr.getRepository().getServerId());
+            thread.setPullRequest(pr);
+            thread.setPath(dto.path());
+            thread.setLine(dto.line());
+            thread.setStartLine(dto.startLine());
+            thread.setSide(mapSide(Objects.requireNonNullElse(dto.side(), "RIGHT")));
+            thread.setState(PullRequestReviewThread.State.UNRESOLVED);
+            thread.setCreatedAt(dto.createdAt());
+            thread.setUpdatedAt(dto.updatedAt());
+            return threadRepository.save(thread);
+        });
     }
 
     /**

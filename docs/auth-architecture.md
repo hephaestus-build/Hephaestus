@@ -39,7 +39,7 @@ For OpenID Connect sign-in, Hephaestus checks the ID token against the issuer's 
 The full issuer and subject identify the account ([ADR 0187, rule 4](decisions/0187-a-person-signs-in-to-one-account-across-workspaces.md#decision)).
 
 Each [`identity`](./auth-glossary.md) row keys an account to one provider user by
-`(provider_id, provider_user_key, provider_team_id)`. Roster sync creates an unclaimed account for each new
+`(server_id, provider_user_key, provider_team_id)`. Roster sync creates an unclaimed account for each new
 provider user, and sign-in claims it.
 For GitHub and GitLab, every sign-in and link first passes the
 [check of the provider account](./admin/instance-admin.mdx#check-of-the-provider-account), before it writes anything.

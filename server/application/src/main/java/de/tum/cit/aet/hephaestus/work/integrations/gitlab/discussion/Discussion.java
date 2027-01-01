@@ -36,7 +36,7 @@ public class Discussion {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    private long providerId;
+    private long serverId;
 
     @Column(length = 128)
     private @Nullable String nativeId;
@@ -68,7 +68,7 @@ public class Discussion {
 
     public static Discussion on(GitLabWork work) {
         var discussion = new Discussion();
-        discussion.providerId = work.getProviderId();
+        discussion.serverId = work.getServerId();
         if (work instanceof MergeRequest parent) discussion.mergeRequest = parent;
         else discussion.issue = (GitLabIssue) work;
         return discussion;

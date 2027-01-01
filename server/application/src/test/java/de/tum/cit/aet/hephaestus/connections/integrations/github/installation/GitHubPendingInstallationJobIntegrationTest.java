@@ -354,7 +354,7 @@ class GitHubPendingInstallationJobIntegrationTest extends AbstractWorkspaceInteg
         Account installer = persistAccount("Installer");
         Identity link = new Identity();
         link.setAccount(installer);
-        link.setProviderId(Objects.requireNonNull(ensureGitHubProvider().getId()));
+        link.setServerId(Objects.requireNonNull(ensureGitHubProvider().getId()));
         link.setProviderUserKey(Long.toString(INSTALLER));
         identities.saveAndFlush(link);
 

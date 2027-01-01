@@ -23,7 +23,7 @@ public final class ConnectedRepositoryFixtures {
         var connected = new ConnectedRepository();
         connected.setWorkspaceId(workspaceId);
         connected.setConnectionId(connectionId);
-        connected.setProviderId(WorkspaceTestFixtures.providerOf(workspaceId, connectionId));
+        connected.setServerId(WorkspaceTestFixtures.providerOf(workspaceId, connectionId));
         connected.setNameWithOwner(nameWithOwner);
         connected.setNativeId(nativeId);
         return connected;

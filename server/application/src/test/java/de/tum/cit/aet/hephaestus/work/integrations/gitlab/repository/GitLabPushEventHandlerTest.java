@@ -150,7 +150,7 @@ class GitLabPushEventHandlerTest extends BaseUnitTest {
 
         handle(handler, createPushEvent(projectInfo));
 
-        verify(projects, never()).findByProviderIdAndPathWithNamespace(anyLong(), anyString());
+        verify(projects, never()).findByServerIdAndPathWithNamespace(anyLong(), anyString());
         verify(commitMergeRequestLinker, never()).linkCommits(any(), eq(repo), any(), any());
     }
 
@@ -160,7 +160,7 @@ class GitLabPushEventHandlerTest extends BaseUnitTest {
 
         onRoute(createPushEvent(projectInfo));
 
-        verify(projects, never()).findByProviderIdAndPathWithNamespace(anyLong(), anyString());
+        verify(projects, never()).findByServerIdAndPathWithNamespace(anyLong(), anyString());
     }
 
     @Test
@@ -209,7 +209,7 @@ class GitLabPushEventHandlerTest extends BaseUnitTest {
 
         onRoute(pushEvent);
 
-        verify(projects, never()).findByProviderIdAndPathWithNamespace(anyLong(), anyString());
+        verify(projects, never()).findByServerIdAndPathWithNamespace(anyLong(), anyString());
     }
 
     @Test
@@ -436,9 +436,9 @@ class GitLabPushEventHandlerTest extends BaseUnitTest {
         String path = Objects.requireNonNull(projectInfo.pathWithNamespace());
         repository.setPathWithNamespace(path);
         repository.setNativeId(Objects.requireNonNull(projectInfo.id()));
-        repository.setProviderId(Objects.requireNonNull(gitLabProvider.getId()));
+        repository.setServerId(Objects.requireNonNull(gitLabProvider.getId()));
         lenient()
-                .when(projects.findByProviderIdAndPathWithNamespace(PROVIDER_ID, path))
+                .when(projects.findByServerIdAndPathWithNamespace(PROVIDER_ID, path))
                 .thenReturn(Optional.of(repository));
         lenient().when(projects.findById(repository.getId())).thenReturn(Optional.of(repository));
         lenient().when(routeWrites.admitProject(ROUTE, repository)).thenReturn(true);

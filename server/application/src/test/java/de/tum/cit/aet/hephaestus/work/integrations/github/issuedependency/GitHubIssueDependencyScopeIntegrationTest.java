@@ -399,7 +399,7 @@ class GitHubIssueDependencyScopeIntegrationTest extends BaseIntegrationTest {
 
     private Issue issue(Repository repository, long providerNativeId, int number) {
         var issue = new Issue();
-        issue.setProviderId(repository.getProviderId());
+        issue.setServerId(repository.getServerId());
         issue.setNativeId(providerNativeId);
         issue.setRepository(repository);
         issue.setNumber(number);
@@ -422,7 +422,7 @@ class GitHubIssueDependencyScopeIntegrationTest extends BaseIntegrationTest {
 
     private Repository repository(IdentityProvider provider, long id, String path) {
         var repository = new Repository();
-        repository.setProviderId(Objects.requireNonNull(provider.getId()));
+        repository.setServerId(Objects.requireNonNull(provider.getId()));
         repository.setNativeId(id);
         repository.setName(path.substring(path.lastIndexOf('/') + 1));
         repository.setNameWithOwner(path);

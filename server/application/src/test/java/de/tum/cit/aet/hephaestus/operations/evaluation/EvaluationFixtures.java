@@ -18,7 +18,7 @@ final class EvaluationFixtures {
         Account account = accounts.save(new Account("Evaluation fixture"));
         var identity = new Identity();
         identity.setAccount(account);
-        identity.setProviderId(Objects.requireNonNull(
+        identity.setServerId(Objects.requireNonNull(
                 IdentityProviderFixtures.gitHub(providers).getId()));
         identity.setProviderUserKey(UUID.randomUUID().toString());
         identities.save(identity);

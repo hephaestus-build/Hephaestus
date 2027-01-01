@@ -122,8 +122,8 @@ public class GitHubBackfillRepair {
     }
 
     public Optional<Repository> findRepository(SyncTarget target) {
-        return ScmReadTarget.providerId(repositorySources, target.scopeId(), IntegrationKind.GITHUB)
-                .flatMap(providerId -> repositories.findByNativeIdAndProviderId(target.nativeId(), providerId));
+        return ScmReadTarget.serverId(repositorySources, target.scopeId(), IntegrationKind.GITHUB)
+                .flatMap(serverId -> repositories.findByNativeIdAndServerId(target.nativeId(), serverId));
     }
 
     private boolean isSuspicious(SyncTarget target, Repository repo) {

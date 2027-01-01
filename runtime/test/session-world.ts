@@ -92,7 +92,7 @@ const always = new Map<string, object>([
 						name: "Pat",
 						time: "2026-01-01T00:00:00Z",
 						version: "message-v2",
-						providerId: "hidden-provider",
+						serverId: "hidden-provider",
 						subject: "hidden-subject",
 						teamId: "hidden-team",
 						accountId: "hidden-account",

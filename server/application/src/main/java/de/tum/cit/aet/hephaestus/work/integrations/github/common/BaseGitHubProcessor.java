@@ -61,22 +61,22 @@ public abstract class BaseGitHubProcessor {
      * and automatic login conflict resolution.
      *
      * @param dto the GitHub user DTO
-     * @param providerId the git provider ID for multi-provider scoping
+     * @param serverId the git provider ID for multi-provider scoping
      */
     @Nullable
-    protected User findOrCreateUser(GitHubUserDTO dto, Long providerId) {
-        return gitHubUserProcessor.findOrCreate(dto, providerId);
+    protected User findOrCreateUser(GitHubUserDTO dto, Long serverId) {
+        return gitHubUserProcessor.findOrCreate(dto, serverId);
     }
 
     /** As {@link #findOrCreateUser}, for the author of an item (#6208). */
     @Nullable
-    protected User findOrCreateAuthor(GitHubUserDTO dto, Long providerId) {
-        return gitHubUserProcessor.findOrCreateAuthor(dto, providerId);
+    protected User findOrCreateAuthor(GitHubUserDTO dto, Long serverId) {
+        return gitHubUserProcessor.findOrCreateAuthor(dto, serverId);
     }
 
     /** Whether the person is erased: an item refresh assigns them to nothing and asks them for no review (#6188). */
-    protected boolean erased(GitHubUserDTO dto, Long providerId) {
-        return gitHubUserProcessor.erased(providerId, dto.getDatabaseId());
+    protected boolean erased(GitHubUserDTO dto, Long serverId) {
+        return gitHubUserProcessor.erased(serverId, dto.getDatabaseId());
     }
 
     /**
@@ -105,8 +105,8 @@ public abstract class BaseGitHubProcessor {
 
         // Fall back to nativeId lookup if name lookup didn't find it (handles label renames)
         if (existingOpt.isEmpty() && dto.id() != null) {
-            Long providerId = repository.getProviderId();
-            existingOpt = labels.findByNativeIdAndProviderId(dto.id(), providerId);
+            Long serverId = repository.getServerId();
+            existingOpt = labels.findByNativeIdAndServerId(dto.id(), serverId);
         }
 
         if (existingOpt.isPresent()) {
@@ -115,8 +115,8 @@ public abstract class BaseGitHubProcessor {
 
         // Use atomic insert to prevent race conditions.
         // If another thread inserted first, this returns 0 and we fetch the winner.
-        Long providerId = repository.getProviderId();
-        labels.insertIfAbsent(dto.id(), providerId, dto.name(), dto.color(), repository.getId());
+        Long serverId = repository.getServerId();
+        labels.insertIfAbsent(dto.id(), serverId, dto.name(), dto.color(), repository.getId());
 
         // Always fetch by business key — the PK is auto-generated and unknown here.
         return labels.findByRepositoryIdAndName(repository.getId(), dto.name()).orElse(null);
@@ -160,10 +160,10 @@ public abstract class BaseGitHubProcessor {
         String state =
                 parseMilestoneState(dto.state() == null ? "open" : dto.state()).name();
 
-        Long providerId = repository.getProviderId();
+        Long serverId = repository.getServerId();
         int inserted = milestones.insertIfAbsent(
                 dto.id(),
-                providerId,
+                serverId,
                 dto.number(),
                 title,
                 dto.description(),
@@ -230,7 +230,7 @@ public abstract class BaseGitHubProcessor {
      * @return true if assignments changed, false otherwise
      */
     protected boolean updateAssignees(
-            @Nullable List<GitHubUserDTO> assigneeDtos, Set<User> currentAssignees, Long providerId) {
+            @Nullable List<GitHubUserDTO> assigneeDtos, Set<User> currentAssignees, Long serverId) {
         if (assigneeDtos == null) {
             return false;
         }
@@ -238,8 +238,8 @@ public abstract class BaseGitHubProcessor {
         Set<User> newAssignees = new HashSet<>();
         for (GitHubUserDTO assigneeDto : assigneeDtos) {
             // A null entry names nobody; an erased person is assigned to nothing again (#6188).
-            if (assigneeDto == null || erased(assigneeDto, providerId)) continue;
-            User assignee = findOrCreateUser(assigneeDto, providerId);
+            if (assigneeDto == null || erased(assigneeDto, serverId)) continue;
+            User assignee = findOrCreateUser(assigneeDto, serverId);
             if (assignee != null) {
                 newAssignees.add(assignee);
             }
@@ -293,16 +293,16 @@ public abstract class BaseGitHubProcessor {
      * @return true if reviewers changed, false otherwise
      */
     protected boolean updateRequestedReviewers(
-            @Nullable List<GitHubUserDTO> reviewerDtos, PullRequest pullRequest, Long providerId, Instant observedAt) {
+            @Nullable List<GitHubUserDTO> reviewerDtos, PullRequest pullRequest, Long serverId, Instant observedAt) {
         if (reviewerDtos == null) {
             return false;
         }
         Set<User> reviewers = new HashSet<>();
         for (GitHubUserDTO reviewerDto : reviewerDtos) {
-            if (reviewerDto == null || reviewerDto.type() == User.Type.BOT || erased(reviewerDto, providerId)) {
+            if (reviewerDto == null || reviewerDto.type() == User.Type.BOT || erased(reviewerDto, serverId)) {
                 continue;
             }
-            User reviewer = findOrCreateUser(reviewerDto, providerId);
+            User reviewer = findOrCreateUser(reviewerDto, serverId);
             if (reviewer != null) {
                 reviewers.add(reviewer);
             }

@@ -74,7 +74,7 @@ class GitHubSourceReader implements SourceOperationManifest.Reader {
             account.ifPresent(accounts::add);
             dependencies.add(SourceDependencies.writer(writer));
             dependencies.add(ScmVersion.ofContentDigest(
-                            Long.toString(writer.providerId()),
+                            Long.toString(writer.serverId()),
                             writer.subject(),
                             account.map(Object::toString).orElse(null))
                     .value());

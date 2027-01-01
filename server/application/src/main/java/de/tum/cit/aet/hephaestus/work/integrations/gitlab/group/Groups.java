@@ -108,30 +108,30 @@ public class Groups {
 
     /** Stores the groups, each one after its parent. */
     @Transactional
-    public List<Group> storeTopDown(long connectionId, long providerId, Collection<Seen> seen) {
+    public List<Group> storeTopDown(long connectionId, long serverId, Collection<Seen> seen) {
         return seen.stream()
                 .sorted((a, b) -> Integer.compare(a.depth(), b.depth()))
-                .map(group -> stored(connectionId, providerId, group))
+                .map(group -> stored(connectionId, serverId, group))
                 .toList();
     }
 
     /** Stores one group. A parent that GitLab does not show says nothing about the stored one. */
     @Transactional
-    public Group store(long connectionId, long providerId, Seen seen) {
-        return stored(connectionId, providerId, seen);
+    public Group store(long connectionId, long serverId, Seen seen) {
+        return stored(connectionId, serverId, seen);
     }
 
-    private Group stored(long connectionId, long providerId, Seen seen) {
-        Group group = groups.findByConnectionIdAndProviderIdAndNativeId(connectionId, providerId, seen.nativeId())
+    private Group stored(long connectionId, long serverId, Seen seen) {
+        Group group = groups.findByConnectionIdAndServerIdAndNativeId(connectionId, serverId, seen.nativeId())
                 .orElseGet(() -> {
-                    groups.insertIfAbsent(connectionId, providerId, seen.nativeId(), seen.fullPath(), seen.createdAt());
-                    return groups.findByConnectionIdAndProviderIdAndNativeId(connectionId, providerId, seen.nativeId())
+                    groups.insertIfAbsent(connectionId, serverId, seen.nativeId(), seen.fullPath(), seen.createdAt());
+                    return groups.findByConnectionIdAndServerIdAndNativeId(connectionId, serverId, seen.nativeId())
                             .orElseThrow();
                 });
         if (seen.parentNativeId() != null) {
             // A parent that is not stored yet proves no move: a list can stop before it, and a list of this group alone
             // never names it. The whole list of the group above decides whether this one left.
-            groups.findByConnectionIdAndProviderIdAndNativeId(connectionId, providerId, seen.parentNativeId())
+            groups.findByConnectionIdAndServerIdAndNativeId(connectionId, serverId, seen.parentNativeId())
                     .ifPresent(group::setParentGroup);
         } else if (seen.topLevel()) {
             group.setParentGroup(null);
@@ -147,8 +147,8 @@ public class Groups {
     }
 
     @Transactional(readOnly = true)
-    public Optional<Group> find(long connectionId, long providerId, long nativeId) {
-        return groups.findByConnectionIdAndProviderIdAndNativeId(connectionId, providerId, nativeId);
+    public Optional<Group> find(long connectionId, long serverId, long nativeId) {
+        return groups.findByConnectionIdAndServerIdAndNativeId(connectionId, serverId, nativeId);
     }
 
     /** Stores members that GitLab named. It removes nobody. */
@@ -201,8 +201,8 @@ public class Groups {
      * holds stays until that workspace lets it go.
      */
     @Transactional
-    public void delete(long connectionId, long providerId, long nativeId) {
-        groups.findByConnectionIdAndProviderIdAndNativeId(connectionId, providerId, nativeId)
+    public void delete(long connectionId, long serverId, long nativeId) {
+        groups.findByConnectionIdAndServerIdAndNativeId(connectionId, serverId, nativeId)
                 .map(Group::getId)
                 .filter(id -> workspaceGroups.findByGroupId(id).isEmpty())
                 .ifPresent(id -> erasure.delete(List.of(id)));

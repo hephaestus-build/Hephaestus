@@ -149,7 +149,7 @@ class IssueDetailsTest extends BaseUnitTest {
         var user = new User();
         user.setId(nativeId);
         user.setNativeId(nativeId);
-        user.setProviderId(8L);
+        user.setServerId(8L);
         user.setLogin("person-" + nativeId);
         return user;
     }

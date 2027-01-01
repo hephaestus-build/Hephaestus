@@ -123,7 +123,7 @@ class GitLabPipelineEventHandlerIntegrationTest extends BaseIntegrationTest {
         repository.setDefaultBranch("main");
         repository.setCreatedAt(Instant.now());
         repository.setUpdatedAt(Instant.now());
-        repository.setProviderId(Objects.requireNonNull(provider.getId()));
+        repository.setServerId(Objects.requireNonNull(provider.getId()));
         repository = repositoryRepository.save(repository);
         Workspace workspace = new Workspace();
         workspace.setWorkspaceSlug("hephaestus-test-gitlab");
@@ -143,7 +143,7 @@ class GitLabPipelineEventHandlerIntegrationTest extends BaseIntegrationTest {
         var monitor = new ConnectedProject();
         monitor.setWorkspaceId(workspace.getId());
         monitor.setConnectionId(WorkspaceTestFixtures.sourceId(workspace.getId()));
-        monitor.setProviderId(repository.getProviderId());
+        monitor.setServerId(repository.getServerId());
         monitor.setPathWithNamespace(repository.getPathWithNamespace());
         monitor.setNativeId(repository.getNativeId());
         monitors.saveAndFlush(monitor);
@@ -288,7 +288,7 @@ class GitLabPipelineEventHandlerIntegrationTest extends BaseIntegrationTest {
         pr.setHeadSha(PIPELINE_SHA);
         pr.setCreatedAt(Instant.now());
         pr.setUpdatedAt(Instant.now());
-        pr.setProviderId(Objects.requireNonNull(provider.getId()));
+        pr.setServerId(Objects.requireNonNull(provider.getId()));
         return pullRequestRepository.save(pr);
     }
 

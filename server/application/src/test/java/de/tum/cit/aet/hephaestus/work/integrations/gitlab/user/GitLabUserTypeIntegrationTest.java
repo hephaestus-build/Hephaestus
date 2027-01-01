@@ -74,7 +74,7 @@ class GitLabUserTypeIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private TransactionTemplate transactionTemplate;
 
-    private long providerId;
+    private long serverId;
 
     @BeforeEach
     void provider() {
@@ -83,7 +83,7 @@ class GitLabUserTypeIntegrationTest extends BaseIntegrationTest {
                 .findByTypeAndServerUrl(IdentityProviderType.GITLAB, SERVER_URL)
                 .orElseGet(() ->
                         identityProviderRepository.save(new IdentityProvider(IdentityProviderType.GITLAB, SERVER_URL)));
-        providerId = Objects.requireNonNull(provider.getId());
+        serverId = Objects.requireNonNull(provider.getId());
     }
 
     @Test
@@ -121,7 +121,7 @@ class GitLabUserTypeIntegrationTest extends BaseIntegrationTest {
         // A member webhook or listing without the flag, whose login-based guess applies only to a new user.
         transactionTemplate.executeWithoutResult(status -> userRepository.upsertUser(
                 SERVICE_ACCOUNT,
-                providerId,
+                serverId,
                 login,
                 "Account",
                 "",
@@ -132,8 +132,8 @@ class GitLabUserTypeIntegrationTest extends BaseIntegrationTest {
                 null,
                 null));
         // A saved sign-in profile, which states no type.
-        transactionTemplate.executeWithoutResult(status -> userRepository.upsertUser(
-                SERVICE_ACCOUNT, providerId, login, "Account", "", "", null, null, null, null));
+        transactionTemplate.executeWithoutResult(status ->
+                userRepository.upsertUser(SERVICE_ACCOUNT, serverId, login, "Account", "", "", null, null, null, null));
         assertThat(type(SERVICE_ACCOUNT)).isEqualTo(stated);
 
         store(canonicalUsers(List.of(node(SERVICE_ACCOUNT, login, !bot))).get(SERVICE_ACCOUNT));
@@ -144,12 +144,12 @@ class GitLabUserTypeIntegrationTest extends BaseIntegrationTest {
     void shouldResolveAReusedLoginFromProviderEvidenceWithoutChangingEitherNativeIdentity() {
         store(new GitLabUserLookup(gid(STUDENT), "original", "First", null, null, null, false));
         long first = userRepository
-                .findByNativeIdAndProviderId(STUDENT, providerId)
+                .findByNativeIdAndServerId(STUDENT, serverId)
                 .orElseThrow()
                 .getId();
         store(new GitLabUserLookup(gid(SERVICE_ACCOUNT), "other", "Second", null, null, null, false));
         long second = userRepository
-                .findByNativeIdAndProviderId(SERVICE_ACCOUNT, providerId)
+                .findByNativeIdAndServerId(SERVICE_ACCOUNT, serverId)
                 .orElseThrow()
                 .getId();
 
@@ -158,9 +158,9 @@ class GitLabUserTypeIntegrationTest extends BaseIntegrationTest {
         store(new GitLabUserLookup(gid(STUDENT), "renamed", "First", null, null, null, false));
 
         var original =
-                userRepository.findByNativeIdAndProviderId(STUDENT, providerId).orElseThrow();
+                userRepository.findByNativeIdAndServerId(STUDENT, serverId).orElseThrow();
         var replacement = userRepository
-                .findByNativeIdAndProviderId(SERVICE_ACCOUNT, providerId)
+                .findByNativeIdAndServerId(SERVICE_ACCOUNT, serverId)
                 .orElseThrow();
         assertThat(original.getId()).isEqualTo(first);
         assertThat(original.getLogin()).isEqualTo("renamed");
@@ -198,21 +198,20 @@ class GitLabUserTypeIntegrationTest extends BaseIntegrationTest {
     /** A webhook's user on an admitted route, which GitLab reports with the webhook's profile and no bot flag. */
     private void storeHookUser(GitLabWebhookUser user) {
         long id = Objects.requireNonNull(user.id());
-        var route =
-                new GitLabEventPreparation.AdmittedRoute(1L, 1L, providerId, 1L, "group", new Event.Connection() {});
+        var route = new GitLabEventPreparation.AdmittedRoute(1L, 1L, serverId, 1L, "group", new Event.Connection() {});
         var reported = new GitLabUserLookup(gid(id), user.username(), user.name(), null, null, null, null);
         transactionTemplate.executeWithoutResult(status -> GitLabRouteTestFixtures.handle(
-                route, Map.of(id, reported), null, () -> gitLabUserService.findOrCreateUser(user, providerId)));
+                route, Map.of(id, reported), null, () -> gitLabUserService.findOrCreateUser(user, serverId)));
     }
 
     private void store(@Nullable GitLabUserLookup lookup) {
         transactionTemplate.executeWithoutResult(
-                status -> gitLabUserService.findOrCreateUser(Objects.requireNonNull(lookup), providerId));
+                status -> gitLabUserService.findOrCreateUser(Objects.requireNonNull(lookup), serverId));
     }
 
     private User.Type type(long nativeId) {
         return userRepository
-                .findByNativeIdAndProviderId(nativeId, providerId)
+                .findByNativeIdAndServerId(nativeId, serverId)
                 .orElseThrow()
                 .getType();
     }

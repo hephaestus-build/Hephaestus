@@ -35,9 +35,9 @@ public class GitLabLabelProcessor {
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public boolean process(GitLabLabelDTO listed, Project project, ProjectRead read) {
         if (!admission.hold(read)) return false;
-        long providerId = project.getProviderId();
-        GitLabLabel label = labels.findByProviderIdAndNativeId(providerId, listed.nativeId())
-                .orElseGet(GitLabLabel::new);
+        long serverId = project.getServerId();
+        GitLabLabel label =
+                labels.findByServerIdAndNativeId(serverId, listed.nativeId()).orElseGet(GitLabLabel::new);
         GitLabLabel named =
                 labels.findByProject_IdAndName(project.getId(), listed.title()).orElse(null);
         if (named != null && !named.getId().equals(label.getId())) {
@@ -45,10 +45,10 @@ public class GitLabLabelProcessor {
                 // The row has no id of GitLab yet, or GitLab deleted its label and made a new one with the title.
                 label = named;
             } else {
-                label = replace(named, label, providerId, listed);
+                label = replace(named, label, serverId, listed);
             }
         }
-        label.setProviderId(providerId);
+        label.setServerId(serverId);
         label.setNativeId(listed.nativeId());
         label.setProject(listed.ofGroup() ? null : project);
         label.setName(listed.title());
@@ -62,11 +62,11 @@ public class GitLabLabelProcessor {
     }
 
     /** The project's row holds the title of another label. Its work goes to that label, and the row goes. */
-    private GitLabLabel replace(GitLabLabel named, GitLabLabel label, long providerId, GitLabLabelDTO listed) {
+    private GitLabLabel replace(GitLabLabel named, GitLabLabel label, long serverId, GitLabLabelDTO listed) {
         long from = named.getId();
         GitLabLabel to = label;
         if (to.getId() == null) {
-            to.setProviderId(providerId);
+            to.setServerId(serverId);
             to.setNativeId(listed.nativeId());
             to.setName(listed.title());
             to = labels.saveAndFlush(to);
@@ -115,13 +115,13 @@ public class GitLabLabelProcessor {
         if (title == null || title.isBlank()) return null;
         Optional<GitLabLabel> stored = find(nativeId, title, project);
         if (stored.isPresent()) return stored.get();
-        labels.insertIfAbsent(project.getProviderId(), nativeId, project.getId(), title, color);
+        labels.insertIfAbsent(project.getServerId(), nativeId, project.getId(), title, color);
         return find(nativeId, title, project).orElse(null);
     }
 
     private Optional<GitLabLabel> find(@Nullable Long nativeId, String title, Project project) {
         return Optional.ofNullable(nativeId)
-                .flatMap(id -> labels.findByProviderIdAndNativeId(project.getProviderId(), id))
+                .flatMap(id -> labels.findByServerIdAndNativeId(project.getServerId(), id))
                 .or(() -> labels.findByProject_IdAndName(project.getId(), title));
     }
 }

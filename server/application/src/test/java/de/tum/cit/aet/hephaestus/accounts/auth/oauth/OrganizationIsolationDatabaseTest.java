@@ -69,7 +69,7 @@ class OrganizationIsolationDatabaseTest {
                 """, a.id());
         owner.update("UPDATE connection SET server_id = ? WHERE workspace_id = ?", workspaceServer, a.workspace());
         assertThat(owner.queryForList(
-                        "SELECT provider_id FROM active_connection WHERE workspace_id=? AND kind='GITHUB'",
+                        "SELECT server_id FROM active_connection WHERE workspace_id=? AND kind='GITHUB'",
                         Long.class,
                         a.workspace()))
                 .containsExactly(workspaceServer);
@@ -201,7 +201,7 @@ class OrganizationIsolationDatabaseTest {
                 """, a.id(), a.workspace(), server);
         long channel = insert(owner, """
                 INSERT INTO slack.channel(workspace_id,connection_id,server_id,slack_team_id,slack_channel_id)
-                SELECT workspace_id,connection_id,provider_id,provider_team_id,'C1' FROM active_connection
+                SELECT workspace_id,connection_id,server_id,provider_team_id,'C1' FROM active_connection
                 WHERE workspace_id=? AND connection_id=? RETURNING id
                 """, a.workspace(), source);
         refuse(owner, "UPDATE slack.channel SET server_id=? WHERE id=?", a.server(), channel);
@@ -231,10 +231,10 @@ class OrganizationIsolationDatabaseTest {
                         "SELECT * FROM active_connection WHERE workspace_id=? AND connection_id=?",
                         a.workspace(),
                         fileSource))
-                .containsEntry("provider_id", server)
+                .containsEntry("server_id", server)
                 .containsOnlyKeys(
                         "workspace_id",
-                        "provider_id",
+                        "server_id",
                         "connection_id",
                         "kind",
                         "app_id",
@@ -265,8 +265,8 @@ class OrganizationIsolationDatabaseTest {
         // Use the schema owner so row policies cannot hide a missing foreign key.
         refuse(owner, "UPDATE membership SET account_id = ? WHERE workspace_id = ?", b.account(), a.workspace());
         refuse(owner, "UPDATE membership SET workspace_id = ? WHERE account_id = ?", b.workspace(), a.account());
-        refuse(owner, "UPDATE identity SET provider_id = ? WHERE account_id = ?", b.server(), a.account());
-        refuse(owner, "UPDATE identity SET account_id = ? WHERE provider_id = ?", b.account(), a.server());
+        refuse(owner, "UPDATE identity SET server_id = ? WHERE account_id = ?", b.server(), a.account());
+        refuse(owner, "UPDATE identity SET account_id = ? WHERE server_id = ?", b.account(), a.server());
         refuse(owner, "UPDATE membership SET organization_id = ? WHERE account_id = ?", b.id(), a.account());
         refuse(owner, "UPDATE identity SET organization_id = ? WHERE account_id = ?", b.id(), a.account());
         refuse(owner, "UPDATE login_provider SET app_id = ? WHERE server_id = ?", b.app(), a.server());

@@ -86,7 +86,7 @@ class FeedbackPlans {
         var actor = actors.actors(List.of(author)).get(author);
         return actor != null
                 && identities
-                        .accountFor(new PersonIdentity(actor.providerId(), actor.providerUserKey(), null))
+                        .accountFor(new PersonIdentity(actor.serverId(), actor.providerUserKey(), null))
                         .filter(account -> account == person)
                         .isPresent();
     }

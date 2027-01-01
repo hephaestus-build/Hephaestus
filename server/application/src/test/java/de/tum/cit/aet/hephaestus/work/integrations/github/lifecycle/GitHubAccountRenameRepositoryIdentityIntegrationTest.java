@@ -114,7 +114,7 @@ class GitHubAccountRenameRepositoryIdentityIntegrationTest extends BaseIntegrati
 
     private Repository repository(IdentityProvider provider, long nativeId, String path) {
         var repository = new Repository();
-        repository.setProviderId(Objects.requireNonNull(provider.getId()));
+        repository.setServerId(Objects.requireNonNull(provider.getId()));
         repository.setNativeId(nativeId);
         repository.setName(path.substring(path.indexOf('/') + 1));
         repository.setNameWithOwner(path);
@@ -132,10 +132,10 @@ class GitHubAccountRenameRepositoryIdentityIntegrationTest extends BaseIntegrati
         return new RepositoryState(
                 Objects.requireNonNull(repository.getId()),
                 Objects.requireNonNull(repository.getNativeId()),
-                repository.getProviderId(),
+                repository.getServerId(),
                 repository.getNameWithOwner(),
                 repository.getHtmlUrl());
     }
 
-    private record RepositoryState(long id, long nativeId, long providerId, String path, String url) {}
+    private record RepositoryState(long id, long nativeId, long serverId, String path, String url) {}
 }

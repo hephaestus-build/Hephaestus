@@ -141,7 +141,7 @@ class SourceProviderNamespacesIntegrationTest extends BaseIntegrationTest {
                 assertThat(writer.isDone()).isFalse();
                 jdbc.update(
                         "INSERT INTO"
-                                + " identity_restriction(id,provider_id,provider_user_key,provider_team_id,kind)"
+                                + " identity_restriction(id,server_id,provider_user_key,provider_team_id,kind)"
                                 + " VALUES (?,?,?,?,'ERASED')",
                         UUID.randomUUID(),
                         original.getId(),
@@ -155,7 +155,7 @@ class SourceProviderNamespacesIntegrationTest extends BaseIntegrationTest {
                 .orElseThrow()
                 .getId());
         assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM identity_restriction WHERE provider_id=? AND"
+                        "SELECT count(*) FROM identity_restriction WHERE server_id=? AND"
                                 + " provider_user_key='native-42' AND provider_team_id=''",
                         Long.class,
                         aliasId))
@@ -247,7 +247,7 @@ class SourceProviderNamespacesIntegrationTest extends BaseIntegrationTest {
                 Map.of(
                         "id",
                         812501L,
-                        "provider_id",
+                        "server_id",
                         provider.getId(),
                         "native_id",
                         812501L,
@@ -265,9 +265,9 @@ class SourceProviderNamespacesIntegrationTest extends BaseIntegrationTest {
                             c.getWorkspaceId(),
                             "connection_id",
                             c.getId(),
-                            "provider_id",
+                            "server_id",
                             Objects.requireNonNull(jdbc.queryForObject(
-                                    "SELECT provider_id FROM active_connection WHERE kind IN ('GITHUB','GITLAB') AND workspace_id=? AND connection_id=?",
+                                    "SELECT server_id FROM active_connection WHERE kind IN ('GITHUB','GITLAB') AND workspace_id=? AND connection_id=?",
                                     Long.class,
                                     c.getWorkspaceId(),
                                     c.getId())),
@@ -280,7 +280,7 @@ class SourceProviderNamespacesIntegrationTest extends BaseIntegrationTest {
                 Map.of(
                         "id",
                         812502L,
-                        "provider_id",
+                        "server_id",
                         provider.getId(),
                         "native_id",
                         812502L,
@@ -305,27 +305,19 @@ class SourceProviderNamespacesIntegrationTest extends BaseIntegrationTest {
         var workspace =
                 workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("two-servers-" + UUID.randomUUID()));
         var seed = new SchemaRowSeeder(jdbc);
-        var providerIds = new ArrayList<Long>();
+        var serverIds = new ArrayList<Long>();
         var issueIds = new ArrayList<Long>();
         for (long number : List.of(1L, 2L)) {
             String url = "https://server-" + number + "-" + UUID.randomUUID() + ".example.test";
             var provider = providers.saveAndFlush(new IdentityProvider(IdentityProviderType.GITLAB, url));
             var source = activate(connections.saveAndFlush(
                     new Connection(workspace.getId(), IntegrationKind.GITLAB, new GitLabConfig(url, 42L, null))));
-            long providerId = Objects.requireNonNull(provider.getId());
+            long serverId = Objects.requireNonNull(provider.getId());
             var author = users.saveAndFlush(TestUserFactory.createUser(42L, "same-name", provider));
             long row = 812_600_000L + author.getId();
             seed.insert(
                     "gitlab.project",
-                    Map.of(
-                            "id",
-                            row,
-                            "provider_id",
-                            providerId,
-                            "native_id",
-                            7L,
-                            "path_with_namespace",
-                            "team/source"));
+                    Map.of("id", row, "server_id", serverId, "native_id", 7L, "path_with_namespace", "team/source"));
             seed.insert(
                     "gitlab.connected_project",
                     Map.of(
@@ -337,8 +329,8 @@ class SourceProviderNamespacesIntegrationTest extends BaseIntegrationTest {
                             workspace.getId(),
                             "connection_id",
                             source.getId(),
-                            "provider_id",
-                            providerId,
+                            "server_id",
+                            serverId,
                             "path_with_namespace",
                             "team/source",
                             "generated_paths",
@@ -348,8 +340,8 @@ class SourceProviderNamespacesIntegrationTest extends BaseIntegrationTest {
                     Map.of(
                             "id",
                             row,
-                            "provider_id",
-                            providerId,
+                            "server_id",
+                            serverId,
                             "native_id",
                             8L,
                             "project_id",
@@ -360,17 +352,17 @@ class SourceProviderNamespacesIntegrationTest extends BaseIntegrationTest {
                             12,
                             "state",
                             "opened"));
-            providerIds.add(providerId);
+            serverIds.add(serverId);
             issueIds.add(row);
         }
 
-        databaseTestUtils.erase(providerIds.getFirst(), "42", "");
+        databaseTestUtils.erase(serverIds.getFirst(), "42", "");
         assertThat(sources.isSuppressed(workspace.getId(), "scm.issue", issueIds.getFirst()))
                 .isTrue();
         assertThat(sources.isSuppressed(workspace.getId(), "scm.issue", issueIds.getLast()))
                 .isFalse();
 
-        databaseTestUtils.erase(providerIds.getLast(), "42", "");
+        databaseTestUtils.erase(serverIds.getLast(), "42", "");
         assertThat(sources.isSuppressed(workspace.getId(), "scm.issue", issueIds.getLast()))
                 .isTrue();
     }

@@ -201,7 +201,7 @@ class RepositoryMethodsTenancyIntegrationTest extends BaseIntegrationTest {
         var organization = new Organization();
         organization.setId(0L);
         organization.setNativeId(0L);
-        organization.setProviderId(0L);
+        organization.setServerId(0L);
         return organization;
     }
 

@@ -69,9 +69,9 @@ class GitHubWorkPeople implements ToolWorkPeople {
         if (parts.isEmpty()) return List.of();
         String roles = union(parts);
         return jdbc.query(
-                "SELECT DISTINCT w.id,u.id,u.provider_id,u.native_id::text FROM github.issue w JOIN ("
+                "SELECT DISTINCT w.id,u.id,u.server_id,u.native_id::text FROM github.issue w JOIN ("
                         + roles + ") r ON r.item_id=w.id JOIN \"user\" u ON u.id=r.user_id WHERE w.id=ANY(?)"
-                        + " UNION ALL SELECT DISTINCT w.id,u.id,u.provider_id,u.native_id::text FROM github.pull_request w JOIN ("
+                        + " UNION ALL SELECT DISTINCT w.id,u.id,u.server_id,u.native_id::text FROM github.pull_request w JOIN ("
                         + roles + ") r ON r.item_id=w.id JOIN \"user\" u ON u.id=r.user_id WHERE w.id=ANY(?)",
                 (rs, row) -> new Role(
                         rs.getLong(1), rs.getLong(2), person(rs.getLong(3), Objects.requireNonNull(rs.getString(4)))),
@@ -91,14 +91,14 @@ class GitHubWorkPeople implements ToolWorkPeople {
     public List<StoredWork> stored(Collection<Long> itemIds) {
         return jdbc.query(
                 """
-                SELECT w.id,false AS change,w.authored_text_erased,r.id,r.provider_id,r.native_id,s.type,s.server_url
+                SELECT w.id,false AS change,w.authored_text_erased,r.id,r.server_id,r.native_id,s.type,s.server_url
                 FROM github.issue w
-                JOIN github.repository r ON r.id=w.repository_id JOIN integration_server_view s ON s.id=r.provider_id
+                JOIN github.repository r ON r.id=w.repository_id JOIN integration_server_view s ON s.id=r.server_id
                 WHERE w.id=ANY(?)
                 UNION ALL
-                SELECT w.id,true AS change,w.authored_text_erased,r.id,r.provider_id,r.native_id,s.type,s.server_url
+                SELECT w.id,true AS change,w.authored_text_erased,r.id,r.server_id,r.native_id,s.type,s.server_url
                 FROM github.pull_request w
-                JOIN github.repository r ON r.id=w.repository_id JOIN integration_server_view s ON s.id=r.provider_id
+                JOIN github.repository r ON r.id=w.repository_id JOIN integration_server_view s ON s.id=r.server_id
                 WHERE w.id=ANY(?)
                 """,
                 (rs, row) -> new StoredWork(
@@ -120,7 +120,7 @@ class GitHubWorkPeople implements ToolWorkPeople {
         return jdbc.query(
                 """
                 SELECT review.id,review.pull_request_id,review.authored_text_erased,pull.authored_text_erased,
-                    u.provider_id,u.native_id::text
+                    u.server_id,u.native_id::text
                 FROM github.review review JOIN github.pull_request pull ON pull.id=review.pull_request_id
                 LEFT JOIN "user" u ON u.id=review.author_id WHERE review.id=ANY(?)
                 """,
@@ -183,8 +183,8 @@ class GitHubWorkPeople implements ToolWorkPeople {
         return jdbc.query(sql, (rs, row) -> rs.getLong(1), bigints(asked));
     }
 
-    private static PersonIdentity person(long providerId, String nativeId) {
-        return new PersonIdentity(providerId, nativeId, null);
+    private static PersonIdentity person(long serverId, String nativeId) {
+        return new PersonIdentity(serverId, nativeId, null);
     }
 
     private static SqlArrayValue bigints(Collection<Long> ids) {

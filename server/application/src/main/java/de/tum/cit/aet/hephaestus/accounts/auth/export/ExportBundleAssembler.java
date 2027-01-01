@@ -122,11 +122,11 @@ public class ExportBundleAssembler {
 
     private static GitProviderRegistry.IdentityKey key(Identity identity) {
         return new GitProviderRegistry.IdentityKey(
-                identity.getProviderId(), identity.getProviderUserKey(), identity.getProviderTeamId());
+                identity.getServerId(), identity.getProviderUserKey(), identity.getProviderTeamId());
     }
 
     private ExportBundle.Identity toIdentity(Identity il, GitProviderRegistry.@Nullable IdentityProfile profile) {
-        String provider = gitProviderRegistry.providerTypeName(il.getProviderId());
+        String provider = gitProviderRegistry.providerTypeName(il.getServerId());
         return new ExportBundle.Identity(
                 provider,
                 il.getProviderUserKey(),

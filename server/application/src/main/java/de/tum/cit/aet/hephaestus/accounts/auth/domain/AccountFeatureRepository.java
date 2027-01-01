@@ -22,10 +22,10 @@ public interface AccountFeatureRepository extends JpaRepository<AccountFeature, 
            AND il.disabledAt IS NULL
            AND il.providerTeamId = ''
            AND il.account.status = 'ACTIVE'
-           AND il.providerId = :gitProviderId
+           AND il.serverId = :gitServerId
            AND il.providerUserKey = :subject
            AND f.id.flag = :flag
         """)
     boolean existsActiveFeatureForProviderSubject(
-            @Param("gitProviderId") Long gitProviderId, @Param("subject") String subject, @Param("flag") String flag);
+            @Param("gitServerId") Long gitServerId, @Param("subject") String subject, @Param("flag") String flag);
 }

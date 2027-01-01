@@ -56,8 +56,8 @@ import tools.jackson.databind.json.JsonMapper;
 class LeftoverOutlineErasureIntegrationTest extends BaseIntegrationTest {
     /** The detection query of the admin runbook (the Revision section of the #5225 design). */
     private static final String DETECTION = """
-            SELECT r.provider_id, r.provider_user_key
-            FROM identity_restriction r JOIN integration_server p ON p.id=r.provider_id
+            SELECT r.server_id, r.provider_user_key
+            FROM identity_restriction r JOIN integration_server p ON p.id=r.server_id
             WHERE r.kind='ERASED' AND p.type='OUTLINE' AND r.provider_team_id='' AND r.active_request_id IS NULL
             """;
 
@@ -147,7 +147,7 @@ class LeftoverOutlineErasureIntegrationTest extends BaseIntegrationTest {
                                 + "\"administratorAccountId\":" + admin + "}}")
                 .update();
         UUID restrictionId = UUID.randomUUID();
-        jdbc.sql("INSERT INTO identity_restriction(id,provider_id,provider_user_key,provider_team_id,kind)"
+        jdbc.sql("INSERT INTO identity_restriction(id,server_id,provider_user_key,provider_team_id,kind)"
                         + " VALUES(:id,:provider,:subject,'','ERASED')")
                 .param("id", restrictionId)
                 .param("provider", provider)
@@ -280,7 +280,7 @@ class LeftoverOutlineErasureIntegrationTest extends BaseIntegrationTest {
         restrict(outline, "completed", "", "ERASED");
         restrict(outline, "resumable", "", "ERASED");
         jdbc.sql("UPDATE identity_restriction SET active_request_id=:request"
-                        + " WHERE provider_id=:provider AND provider_user_key='resumable'")
+                        + " WHERE server_id=:provider AND provider_user_key='resumable'")
                 .param("request", failed)
                 .param("provider", outline)
                 .update();
@@ -406,7 +406,7 @@ class LeftoverOutlineErasureIntegrationTest extends BaseIntegrationTest {
 
     private Restriction restriction(long provider, String subject) {
         return jdbc.sql("SELECT id,kind,active_request_id FROM identity_restriction"
-                        + " WHERE provider_id=:provider AND provider_user_key=:subject AND provider_team_id=''")
+                        + " WHERE server_id=:provider AND provider_user_key=:subject AND provider_team_id=''")
                 .param("provider", provider)
                 .param("subject", subject)
                 .query((rs, row) -> new Restriction(
@@ -417,7 +417,7 @@ class LeftoverOutlineErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     private void restrict(long provider, String subject, String team, String kind) {
-        jdbc.sql("INSERT INTO identity_restriction(id,provider_id,provider_user_key,provider_team_id,kind)"
+        jdbc.sql("INSERT INTO identity_restriction(id,server_id,provider_user_key,provider_team_id,kind)"
                         + " VALUES(:id,:provider,:subject,:team,:kind)")
                 .param("id", UUID.randomUUID())
                 .param("provider", provider)

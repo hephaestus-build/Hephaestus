@@ -266,7 +266,7 @@ class ScmDisconnectEffectsIntegrationTest extends AbstractWorkspaceIntegrationTe
                         workspace.getId(),
                         "connected_repository_id",
                         connected,
-                        "provider_id",
+                        "server_id",
                         Objects.requireNonNull(provider.getId()),
                         "reader_native_id",
                         77L));
@@ -372,7 +372,7 @@ class ScmDisconnectEffectsIntegrationTest extends AbstractWorkspaceIntegrationTe
                         workspace.getId(),
                         "connected_project_id",
                         connected,
-                        "provider_id",
+                        "server_id",
                         Objects.requireNonNull(provider.getId()),
                         "reader_native_id",
                         77L));
@@ -403,7 +403,7 @@ class ScmDisconnectEffectsIntegrationTest extends AbstractWorkspaceIntegrationTe
                 Map.of(
                         "id",
                         discussion,
-                        "provider_id",
+                        "server_id",
                         Objects.requireNonNull(provider.getId()),
                         "merge_request_id",
                         request,
@@ -467,7 +467,7 @@ class ScmDisconnectEffectsIntegrationTest extends AbstractWorkspaceIntegrationTe
         var values = new HashMap<String, Object>();
         values.put("id", id);
         values.put("native_id", id);
-        values.put("provider_id", Objects.requireNonNull(provider.getId()));
+        values.put("server_id", Objects.requireNonNull(provider.getId()));
         for (int column = 0; column < columns.length; column += 2) {
             values.put((String) columns[column], columns[column + 1]);
         }

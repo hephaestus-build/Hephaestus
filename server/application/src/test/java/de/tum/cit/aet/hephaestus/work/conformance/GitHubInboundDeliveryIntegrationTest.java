@@ -93,7 +93,7 @@ class GitHubInboundDeliveryIntegrationTest extends InboundDeliveryContract {
         String owner = Objects.requireNonNull(workspace(connection).getAccountLogin());
         long nativeId = Long.parseLong(Objects.requireNonNull(connection.getProviderAccountId()));
         var repository = new Repository();
-        repository.setProviderId(Objects.requireNonNull(
+        repository.setServerId(Objects.requireNonNull(
                 IdentityProviderFixtures.gitHub(providers).getId()));
         repository.setNativeId(nativeId);
         repository.setName("app");

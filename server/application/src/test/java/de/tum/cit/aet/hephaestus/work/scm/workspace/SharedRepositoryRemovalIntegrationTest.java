@@ -171,17 +171,17 @@ class SharedRepositoryRemovalIntegrationTest extends BaseIntegrationTest {
             """, Long.class, workspaceId, url, url));
         long retired = Objects.requireNonNull(fixtureRows.queryForObject(
                 """
-                INSERT INTO github.repository(provider_id,native_id,name,name_with_owner,html_url,is_private,is_archived,is_disabled,visibility)
+                INSERT INTO github.repository(server_id,native_id,name,name_with_owner,html_url,is_private,is_archived,is_disabled,visibility)
                 VALUES (?,?,'retired','old/retired',?,true,false,false,'PRIVATE') RETURNING id
                 """, Long.class, provider.getId(), current.repository().getNativeId(), url + "/old/retired"));
         fixtureRows.update(
                 """
-                INSERT INTO github.connected_repository(workspace_id,connection_id,provider_id,native_id,name_with_owner,generated_paths)
+                INSERT INTO github.connected_repository(workspace_id,connection_id,server_id,native_id,name_with_owner,generated_paths)
                 VALUES (?,?,?,?,'before/rename','[]')
                 """, workspaceId, ended, provider.getId(), current.repository().getNativeId());
         long keptItem = importWithEvidence(workspaceId, active, stopped.id());
         long oldItem = importWithEvidence(workspaceId, ended, retired);
-        long keptTeam = linkedTeam(workspaceId, active, current.repository().getProviderId());
+        long keptTeam = linkedTeam(workspaceId, active, current.repository().getServerId());
         long oldTeam = linkedTeam(workspaceId, ended, Objects.requireNonNull(provider.getId()));
 
         assertThat(eraser.repositoryIds(workspaceId, ended)).containsExactly(retired);
@@ -225,19 +225,19 @@ class SharedRepositoryRemovalIntegrationTest extends BaseIntegrationTest {
                 """, Long.class, workspaceId, selected.itemId()));
     }
 
-    private long linkedTeam(long workspaceId, long connectionId, long providerId) {
+    private long linkedTeam(long workspaceId, long connectionId, long serverId) {
         long organizationId = Objects.requireNonNull(
                 fixtureRows.queryForObject("""
-                    INSERT INTO github.organization(provider_id,native_id,login) VALUES (?,?,?) RETURNING id
-                    """, Long.class, providerId, randomId(), "org-" + UUID.randomUUID()));
+                    INSERT INTO github.organization(server_id,native_id,login) VALUES (?,?,?) RETURNING id
+                    """, Long.class, serverId, randomId(), "org-" + UUID.randomUUID()));
         WorkspaceTestFixtures.inWorkspace(
                 jdbc, workspaceId, bound -> bound.update("""
                     INSERT INTO github.workspace_organization(workspace_id,connection_id,organization_id) VALUES (?,?,?)
                     """, workspaceId, connectionId, organizationId));
         return Objects.requireNonNull(fixtureRows.queryForObject(
                 """
-                INSERT INTO github.team(provider_id,native_id,organization_id,name,slug) VALUES (?,?,?,'dev',?) RETURNING id
-                """, Long.class, providerId, randomId(), organizationId, "dev-" + UUID.randomUUID()));
+                INSERT INTO github.team(server_id,native_id,organization_id,name,slug) VALUES (?,?,?,'dev',?) RETURNING id
+                """, Long.class, serverId, randomId(), organizationId, "dev-" + UUID.randomUUID()));
     }
 
     private List<@Nullable Long> teams(long oldTeam, long keptTeam) {
@@ -355,7 +355,7 @@ class SharedRepositoryRemovalIntegrationTest extends BaseIntegrationTest {
         return Boolean.TRUE.equals(fixtureRows.queryForObject(
                 "SELECT EXISTS (SELECT FROM item WHERE kind='github.repository' AND server_id=? AND native_id=? AND removed_at IS NULL)",
                 Boolean.class,
-                mirror.repository().getProviderId(),
+                mirror.repository().getServerId(),
                 Long.toString(mirror.repository().getNativeId())));
     }
 
@@ -518,7 +518,7 @@ class SharedRepositoryRemovalIntegrationTest extends BaseIntegrationTest {
         String name = "repo-" + UUID.randomUUID();
         var repository = new Repository();
         repository.setNativeId(randomId());
-        repository.setProviderId(Objects.requireNonNull(gitHub.getId()));
+        repository.setServerId(Objects.requireNonNull(gitHub.getId()));
         repository.setName(name);
         repository.setNameWithOwner("shared-org/" + name);
         repository.setHtmlUrl("https://github.com/shared-org/" + name);
@@ -530,7 +530,7 @@ class SharedRepositoryRemovalIntegrationTest extends BaseIntegrationTest {
 
         var issue = new Issue();
         issue.setNativeId(randomId());
-        issue.setProviderId(Objects.requireNonNull(gitHub.getId()));
+        issue.setServerId(Objects.requireNonNull(gitHub.getId()));
         issue.setRepository(repository);
         issue.setNumber(1);
         issue.setTitle("Shared issue");

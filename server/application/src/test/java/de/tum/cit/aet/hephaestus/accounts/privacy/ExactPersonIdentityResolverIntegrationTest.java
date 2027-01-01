@@ -242,7 +242,7 @@ class ExactPersonIdentityResolverIntegrationTest extends BaseIntegrationTest {
                 Map.of(
                         "id",
                         repositoryId,
-                        "provider_id",
+                        "server_id",
                         provider.getId(),
                         "native_id",
                         repositoryId,
@@ -282,7 +282,7 @@ class ExactPersonIdentityResolverIntegrationTest extends BaseIntegrationTest {
                         "other/source-repository",
                         "generated_paths",
                         "[]",
-                        "provider_id",
+                        "server_id",
                         provider.getId(),
                         "connection_id",
                         995207L));
@@ -294,7 +294,7 @@ class ExactPersonIdentityResolverIntegrationTest extends BaseIntegrationTest {
             var source = new HashMap<String, Object>(Map.of(
                     "id",
                     nativeId,
-                    "provider_id",
+                    "server_id",
                     provider.getId(),
                     "native_id",
                     nativeId,
@@ -349,7 +349,7 @@ class ExactPersonIdentityResolverIntegrationTest extends BaseIntegrationTest {
                         995212L,
                         "native_id",
                         995212L,
-                        "provider_id",
+                        "server_id",
                         provider.getId(),
                         "pull_request_id",
                         995210L,
@@ -364,7 +364,7 @@ class ExactPersonIdentityResolverIntegrationTest extends BaseIntegrationTest {
                         995213L,
                         "native_id",
                         995213L,
-                        "provider_id",
+                        "server_id",
                         provider.getId(),
                         "pull_request_id",
                         995211L,
@@ -381,7 +381,7 @@ class ExactPersonIdentityResolverIntegrationTest extends BaseIntegrationTest {
                         995209L,
                         "native_id",
                         995209L,
-                        "provider_id",
+                        "server_id",
                         provider.getId(),
                         "pull_request_id",
                         995208L,
@@ -531,7 +531,7 @@ class ExactPersonIdentityResolverIntegrationTest extends BaseIntegrationTest {
                 .filteredOn(sql -> sql.contains("FROM integration_server"))
                 .hasSize(1);
         assertThat(read.sql())
-                .filteredOn(sql -> sql.contains("FROM identity WHERE provider_id"))
+                .filteredOn(sql -> sql.contains("FROM identity WHERE server_id"))
                 .hasSize(1);
         assertThat(elapsed).isLessThan(Duration.ofSeconds(5));
     }
@@ -664,7 +664,7 @@ class ExactPersonIdentityResolverIntegrationTest extends BaseIntegrationTest {
     private Identity link(Account account, IdentityProvider provider, String subject, @Nullable String teamId) {
         var link = new Identity();
         link.setAccount(account);
-        link.setProviderId(Objects.requireNonNull(provider.getId()));
+        link.setServerId(Objects.requireNonNull(provider.getId()));
         link.setProviderUserKey(subject);
         link.setProviderTeamId(teamId == null ? "" : teamId);
 

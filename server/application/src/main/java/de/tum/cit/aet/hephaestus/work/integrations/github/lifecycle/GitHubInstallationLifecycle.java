@@ -145,12 +145,11 @@ public class GitHubInstallationLifecycle {
         }
 
         String prefix = oldLogin + "/";
-        Long providerId = identityProviders
+        Long serverId = identityProviders
                 .findId(IdentityProviderType.GITHUB, PersonSourceNamespace.GITHUB_DEFAULT_URL)
                 .orElseThrow(() -> new IllegalStateException("IdentityProvider for GitHub not found"));
-        var repositories =
-                repositoryRepository.findByNameWithOwnerStartingWithIgnoreCaseAndProviderIdOrderByNativeIdAsc(
-                        prefix, providerId);
+        var repositories = repositoryRepository.findByNameWithOwnerStartingWithIgnoreCaseAndServerIdOrderByNativeIdAsc(
+                prefix, serverId);
         if (repositories.isEmpty()) {
             return Set.of();
         }
@@ -168,7 +167,7 @@ public class GitHubInstallationLifecycle {
             String suffix = current.substring(slashIndex);
             String path = newLogin + suffix;
             var result = observations.observe(
-                    RepositoryObservationStore.providerEvent(providerId, repository.getNativeId(), observedAt),
+                    RepositoryObservationStore.providerEvent(serverId, repository.getNativeId(), observedAt),
                     Observation.metadata(Map.of("name_with_owner", path, "html_url", "https://github.com/" + path)));
             if (!result.applied()) stale.add(current.toLowerCase(Locale.ENGLISH));
         });

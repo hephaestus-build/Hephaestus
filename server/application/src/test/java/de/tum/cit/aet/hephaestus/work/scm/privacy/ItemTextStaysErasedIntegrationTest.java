@@ -133,7 +133,7 @@ class ItemTextStaysErasedIntegrationTest extends BaseIntegrationTest {
         organization.setCreatedAt(CREATED);
         organization.setUpdatedAt(CREATED);
         organization.setHtmlUrl("https://github.com/erased-text-org");
-        organization.setProviderId(Objects.requireNonNull(gitHub.getId()));
+        organization.setServerId(Objects.requireNonNull(gitHub.getId()));
         organization = organizations.save(organization);
 
         repository = new Repository();
@@ -146,7 +146,7 @@ class ItemTextStaysErasedIntegrationTest extends BaseIntegrationTest {
         repository.setCreatedAt(CREATED);
         repository.setUpdatedAt(CREATED);
         repository.setOrganization(organization);
-        repository.setProviderId(Objects.requireNonNull(gitHub.getId()));
+        repository.setServerId(Objects.requireNonNull(gitHub.getId()));
         repository = repositories.save(repository);
 
         workspace = new Workspace();
@@ -218,12 +218,11 @@ class ItemTextStaysErasedIntegrationTest extends BaseIntegrationTest {
             users.storeErasedTombstone(held, provider);
         });
 
-        assertThat(users.findByNativeIdAndProviderId(OTHER_ID, provider))
+        assertThat(users.findByNativeIdAndServerId(OTHER_ID, provider))
                 .as("a live person")
                 .isEmpty();
         assertTombstone(ERASED_ID);
-        assertThat(jdbc.queryForMap(
-                        "SELECT id,login FROM \"user\" WHERE native_id=? AND provider_id=?", held, provider))
+        assertThat(jdbc.queryForMap("SELECT id,login FROM \"user\" WHERE native_id=? AND server_id=?", held, provider))
                 .as("a row the mirror holds")
                 .containsEntry("id", heldRow)
                 .containsEntry("login", "erased-text-" + held);
@@ -611,15 +610,15 @@ class ItemTextStaysErasedIntegrationTest extends BaseIntegrationTest {
         assertThat(item(itemId(48)).get("title"))
                 .as("the live author's pull request")
                 .isNotEqualTo("Erased work");
-        assertThat(users.findByNativeIdAndProviderId(ERASED_ID, Objects.requireNonNull(gitHub.getId())))
+        assertThat(users.findByNativeIdAndServerId(ERASED_ID, Objects.requireNonNull(gitHub.getId())))
                 .as("no row for the erased merger")
                 .isEmpty();
     }
 
     /** The row holds the provider's user ID and no value of the payload. */
     private void assertTombstone(long nativeId) {
-        Map<String, @Nullable Object> row = jdbc.queryForMap(
-                "SELECT * FROM \"user\" WHERE native_id=? AND provider_id=?", nativeId, gitHub.getId());
+        Map<String, @Nullable Object> row =
+                jdbc.queryForMap("SELECT * FROM \"user\" WHERE native_id=? AND server_id=?", nativeId, gitHub.getId());
         assertThat(row)
                 .containsEntry("login", "erased:" + row.get("id"))
                 .containsEntry("type", "USER")
@@ -629,7 +628,7 @@ class ItemTextStaysErasedIntegrationTest extends BaseIntegrationTest {
                 .as("the columns that hold a value")
                 .filteredOn(column -> column.getValue() != null && !"".equals(column.getValue()))
                 .extracting(Map.Entry::getKey)
-                .containsExactlyInAnyOrder("id", "native_id", "provider_id", "login", "type");
+                .containsExactlyInAnyOrder("id", "native_id", "server_id", "login", "type");
     }
 
     /** A comment, review or review comment row that keeps its live author and their text, without the mark. */
@@ -683,7 +682,7 @@ class ItemTextStaysErasedIntegrationTest extends BaseIntegrationTest {
                 Map.of(
                         "id", id,
                         "native_id", id,
-                        "provider_id", provider,
+                        "server_id", provider,
                         "repository_id", repositoryId,
                         "number", (int) (id % 100_000),
                         "state", "OPEN",
@@ -694,7 +693,7 @@ class ItemTextStaysErasedIntegrationTest extends BaseIntegrationTest {
                 Map.of(
                         "id", id,
                         "native_id", id,
-                        "provider_id", provider,
+                        "server_id", provider,
                         "repository_id", repositoryId,
                         "number", (int) (id % 100_000),
                         "state", "OPEN",
@@ -705,7 +704,7 @@ class ItemTextStaysErasedIntegrationTest extends BaseIntegrationTest {
                 Map.of(
                         "id", id,
                         "native_id", id,
-                        "provider_id", provider,
+                        "server_id", provider,
                         "state", "COMMENTED",
                         "body", text,
                         "author_id", person);
@@ -714,11 +713,11 @@ class ItemTextStaysErasedIntegrationTest extends BaseIntegrationTest {
                 Map.of(
                         "id", id,
                         "native_id", id,
-                        "provider_id", provider,
+                        "server_id", provider,
                         "issue_id", id,
                         "body", text,
                         "author_id", person);
-            default -> Map.of("id", id, "native_id", id, "provider_id", provider, "body", text, "author_id", person);
+            default -> Map.of("id", id, "native_id", id, "server_id", provider, "body", text, "author_id", person);
         };
         transactions.executeWithoutResult(status -> {
             jdbc.execute("SET LOCAL session_replication_role = 'replica'");
@@ -893,10 +892,10 @@ class ItemTextStaysErasedIntegrationTest extends BaseIntegrationTest {
     }
 
     private long user(long nativeId) {
-        return users.findByNativeIdAndProviderId(nativeId, Objects.requireNonNull(gitHub.getId()))
+        return users.findByNativeIdAndServerId(nativeId, Objects.requireNonNull(gitHub.getId()))
                 .map(User::getId)
                 .orElseGet(() -> Objects.requireNonNull(jdbc.queryForObject(
-                        "INSERT INTO \"user\"(native_id,provider_id,login,type) VALUES (?,?,?,'USER') RETURNING id",
+                        "INSERT INTO \"user\"(native_id,server_id,login,type) VALUES (?,?,?,'USER') RETURNING id",
                         Long.class,
                         nativeId,
                         gitHub.getId(),
@@ -905,7 +904,7 @@ class ItemTextStaysErasedIntegrationTest extends BaseIntegrationTest {
 
     private void restrict(long nativeId) {
         jdbc.update(
-                "INSERT INTO identity_restriction(id,provider_id,provider_user_key,provider_team_id,kind)"
+                "INSERT INTO identity_restriction(id,server_id,provider_user_key,provider_team_id,kind)"
                         + " VALUES (?,?,?,'','ERASED')",
                 UUID.randomUUID(),
                 gitHub.getId(),
@@ -924,7 +923,7 @@ class ItemTextStaysErasedIntegrationTest extends BaseIntegrationTest {
     }
 
     private long userId(long nativeId) {
-        return users.findByNativeIdAndProviderId(nativeId, Objects.requireNonNull(gitHub.getId()))
+        return users.findByNativeIdAndServerId(nativeId, Objects.requireNonNull(gitHub.getId()))
                 .map(User::getId)
                 .orElseThrow();
     }

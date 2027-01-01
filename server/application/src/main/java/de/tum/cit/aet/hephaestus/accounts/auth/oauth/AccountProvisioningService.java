@@ -117,7 +117,7 @@ public class AccountProvisioningService {
         if (oidc) requireIssuerOf(provider, principal);
         AuthIntentCookie.Intent.Mode mode = (intent != null) ? intent.mode() : AuthIntentCookie.Intent.Mode.LOGIN;
         boolean allowCreation = auth.allowsAccountCreation(provider);
-        long providerId = provider.getServerId();
+        long serverId = provider.getServerId();
         // Recheck the provider at the callback, even though AuthBeginController checks it at the start.
         if (!IdentitySignIn.allowsIntent(provider.getType().isLinkOnly(), mode == AuthIntentCookie.Intent.Mode.LINK)) {
             throw new LinkOnlyProviderLoginException(registrationId);
@@ -127,21 +127,21 @@ public class AccountProvisioningService {
             throw new IllegalStateException(provider.getType() + " identity is missing team_id");
         }
 
-        var verifiedIdentity = new PersonIdentity(providerId, subject, teamId);
+        var verifiedIdentity = new PersonIdentity(serverId, subject, teamId);
         if (!removals.holdForWrite(List.of(verifiedIdentity))) {
             throw new OAuth2AuthenticationException("identity_processing_suppressed");
         }
         // Before any read of the identity, and held until the transaction ends. No other sign-in, link or member sync
         // can store or claim the identity between what this one reads and what it writes.
         identityRepository.lockOwnership(
-                new Long[] {providerId}, new String[] {subject}, new String[] {verifiedIdentity.providerTeamId()});
+                new Long[] {serverId}, new String[] {subject}, new String[] {verifiedIdentity.providerTeamId()});
         if (OrganizationContext.privacyOnly()) {
             // A callback started before suspension must not link, claim a roster account or create a new account.
             if (mode != AuthIntentCookie.Intent.Mode.LOGIN) throw new OAuth2AuthenticationException("no_account");
             if (provider.getType().datesAccountCreation())
                 requireSamePerson(verifiedIdentity, accountCreatedAt(principal), null);
             var account = identityRepository
-                    .findActiveByProviderSubject(providerId, subject, teamId)
+                    .findActiveByProviderSubject(serverId, subject, teamId)
                     .map(Identity::getAccount)
                     .filter(candidate -> candidate.getStatus() == Account.Status.ACTIVE)
                     .orElseThrow(() -> new OAuth2AuthenticationException("no_account"));
@@ -157,13 +157,13 @@ public class AccountProvisioningService {
         }
 
         ProvisionResult result = provision(provider, principal, intent, mode, verifiedIdentity, oidc);
-        if (mode == AuthIntentCookie.Intent.Mode.LOGIN) firstAdministrator.claim(providerId, subject, result.account());
+        if (mode == AuthIntentCookie.Intent.Mode.LOGIN) firstAdministrator.claim(serverId, subject, result.account());
         if (oidc && principal instanceof OidcUser oidcUser && result.account().getStatus() == Account.Status.ACTIVE) {
             String claim = provider.getIdentifierClaim();
             Object value =
                     claim == null ? null : oidcUser.getIdToken().getClaims().get(claim);
             identityRepository.updateOidcIdentifier(
-                    providerId,
+                    serverId,
                     subject,
                     Objects.requireNonNull(result.account().getId()),
                     IdentifierClaim.normalize(identifierText(value)).orElse(null));
@@ -181,7 +181,7 @@ public class AccountProvisioningService {
 
     /** A disconnected identity can only be restored by an explicit link from its account. */
     private ProvisionResult signInDirectly(LoginProvider provider, PersonIdentity key, boolean allowCreation) {
-        var existing = identityRepository.findByExactKey(key.providerId(), key.subject(), key.providerTeamId()).stream()
+        var existing = identityRepository.findByExactKey(key.serverId(), key.subject(), key.providerTeamId()).stream()
                 .findFirst()
                 .orElse(null);
         Account account;
@@ -192,14 +192,14 @@ public class AccountProvisioningService {
             // unclaimed account, so this path saves the account and its identity itself.
             // No roster or contact details. Create the active account and its sign-in identity together.
             account = accountRepository.saveAndFlush(new Account(provider.getDisplayName() + " account"));
-            existing = newIdentity(account, key.providerId(), key.subject(), null);
+            existing = newIdentity(account, key.serverId(), key.subject(), null);
             existing.setLastLoginAt(clock.instant());
             identityRepository.saveAndFlush(existing);
         } else {
             account = existing.getAccount();
             long id = Objects.requireNonNull(account.getId());
             requireActiveAccountForWrite(id);
-            if (!identityRepository.isActiveLink(id, key.providerId(), key.subject(), key.providerTeamId()))
+            if (!identityRepository.isActiveLink(id, key.serverId(), key.subject(), key.providerTeamId()))
                 throw new OAuth2AuthenticationException("no_account");
             identityRepository.touchLastLogin(existing.getId(), clock.instant());
         }
@@ -210,7 +210,7 @@ public class AccountProvisioningService {
     private ProvisionResult linkDirectly(LoginProvider provider, PersonIdentity key, long accountId) {
         people.releaseDisconnectedLinks(key, accountId);
         requireActiveAccountForWrite(accountId);
-        var existing = identityRepository.findByExactKey(key.providerId(), key.subject(), key.providerTeamId()).stream()
+        var existing = identityRepository.findByExactKey(key.serverId(), key.subject(), key.providerTeamId()).stream()
                 .findFirst()
                 .orElse(null);
         if (existing != null
@@ -225,10 +225,10 @@ public class AccountProvisioningService {
         if (existing != null && existing.getDisabledAt() == null) return new ProvisionResult(account, null);
         if (identityRepository.findActiveByAccountId(accountId).stream()
                 .anyMatch(row ->
-                        provider.getType().name().equals(gitProviderRegistry.providerTypeName(row.getProviderId())))) {
+                        provider.getType().name().equals(gitProviderRegistry.providerTypeName(row.getServerId())))) {
             throw new OAuth2AuthenticationException("provider_already_linked");
         }
-        var linked = existing == null ? newIdentity(account, key.providerId(), key.subject(), null) : existing;
+        var linked = existing == null ? newIdentity(account, key.serverId(), key.subject(), null) : existing;
         linked.setDisabledAt(null);
         linked.setLinkedVia(Identity.LinkedVia.MANUAL);
         linked.setLastLoginAt(clock.instant());
@@ -245,7 +245,7 @@ public class AccountProvisioningService {
             PersonIdentity verifiedIdentity,
             boolean oidc) {
         String registrationId = provider.getRegistrationId();
-        long providerId = verifiedIdentity.providerId();
+        long serverId = verifiedIdentity.serverId();
         String subject = verifiedIdentity.subject();
         String teamId = verifiedIdentity.teamId();
         // A username can change and is not unique (OpenID Connect Core § 5.7), so it grants no bootstrap admin.
@@ -262,10 +262,10 @@ public class AccountProvisioningService {
         if (statesCreation) requireSamePerson(verifiedIdentity, accountCreatedAt, linkingAccountId);
         if (linkingAccountId != null) people.releaseDisconnectedLinks(verifiedIdentity, linkingAccountId);
         Identity link = identityRepository
-                .findActiveByProviderSubject(providerId, subject, teamId)
+                .findActiveByProviderSubject(serverId, subject, teamId)
                 .orElseGet(() ->
                         identityRepository
-                                .findByExactKey(providerId, subject, PersonIdentity.providerTeamId(teamId))
+                                .findByExactKey(serverId, subject, PersonIdentity.providerTeamId(teamId))
                                 .stream()
                                 .findFirst()
                                 .orElse(null));
@@ -318,7 +318,7 @@ public class AccountProvisioningService {
             people.claim(verifiedIdentity);
             Account account = accountRepository.findById(linkingAccountId).orElseThrow();
             var linked = identityRepository
-                    .findActiveByProviderSubject(providerId, subject, teamId)
+                    .findActiveByProviderSubject(serverId, subject, teamId)
                     .orElseThrow();
             linked.setLinkedVia(Identity.LinkedVia.MANUAL);
             linked.setLastLoginAt(clock.instant());
@@ -336,7 +336,7 @@ public class AccountProvisioningService {
         if (resolvedEmail.verified()) {
             account.setPrimaryEmailVerifiedAt(clock.instant());
         }
-        Identity newLink = newIdentity(account, providerId, subject, teamId);
+        Identity newLink = newIdentity(account, serverId, subject, teamId);
         Account created = accountJitCreator.create(account, newLink);
         storedNotBefore(accountCreatedAt, verifiedIdentity);
         log.info(
@@ -439,8 +439,8 @@ public class AccountProvisioningService {
      */
     private void requireSamePerson(
             PersonIdentity identity, @Nullable Instant accountCreatedAt, @Nullable Long linkingAccountId) {
-        for (Identity stored : identityRepository.findByExactKey(
-                identity.providerId(), identity.subject(), identity.providerTeamId())) {
+        for (Identity stored :
+                identityRepository.findByExactKey(identity.serverId(), identity.subject(), identity.providerTeamId())) {
             if (accountCreatedAt != null) {
                 if (!IdentitySignIn.matchesCreationDate(stored.getLinkedAt(), accountCreatedAt))
                     throw uncertain(stored, "the provider account is newer than the stored identity");
@@ -462,7 +462,7 @@ public class AccountProvisioningService {
     private void storedNotBefore(@Nullable Instant accountCreatedAt, PersonIdentity identity) {
         if (accountCreatedAt != null)
             identityRepository.raiseLinkedAt(
-                    identity.providerId(), identity.subject(), identity.providerTeamId(), accountCreatedAt);
+                    identity.serverId(), identity.subject(), identity.providerTeamId(), accountCreatedAt);
     }
 
     /** The date that the provider states, or null if it states none that can be read. */
@@ -480,10 +480,10 @@ public class AccountProvisioningService {
         return stringAttr(principal, "login", "preferred_username", "username");
     }
 
-    private Identity newIdentity(Account account, long providerId, String subject, @Nullable String teamId) {
+    private Identity newIdentity(Account account, long serverId, String subject, @Nullable String teamId) {
         Identity link = new Identity();
         link.setAccount(account);
-        link.setProviderId(providerId);
+        link.setServerId(serverId);
         link.setProviderUserKey(subject);
         link.setProviderTeamId(PersonIdentity.providerTeamId(teamId));
         return link;

@@ -109,14 +109,14 @@ class ConnectionMembers {
                             workspaceId, source.connectionId(), () -> members.listed(workspaceId)));
         }
         Long account = source.accountId() == null ? GroupFacts.groupOf(source).orElse(null) : source.accountId();
-        Long provider = repositorySources.providerIds(workspaceId).get(source.connectionId());
+        Long provider = repositorySources.serverIds(workspaceId).get(source.connectionId());
         if (account == null || provider == null) return Optional.empty();
         Set<Long> users = rosters.stream()
                 .flatMap(tool -> tool.people(source.connectionId(), provider, account).stream())
                 .collect(Collectors.toSet());
         List<PersonIdentity> people = providers.actors(users).values().stream()
                 .filter(GitProviderRegistry.ActorProfile::human)
-                .map(actor -> new PersonIdentity(actor.providerId(), actor.providerUserKey(), null))
+                .map(actor -> new PersonIdentity(actor.serverId(), actor.providerUserKey(), null))
                 .toList();
         // An organization has at least the member who connected it, so an empty list was never read.
         return people.isEmpty() ? Optional.empty() : Optional.of(people);

@@ -386,7 +386,7 @@ class SlackPreviewIntegrationTest extends BaseIntegrationTest {
         var person = accounts.saveAndFlush(new Account("Slack reader " + UUID.randomUUID()));
         var identity = new Identity();
         identity.setAccount(person);
-        identity.setProviderId(Objects.requireNonNull(provider.getId()));
+        identity.setServerId(Objects.requireNonNull(provider.getId()));
         identity.setProviderUserKey(user);
         identity.setProviderTeamId(team);
         identity.setLinkedVia(Identity.LinkedVia.ROSTER);
@@ -418,7 +418,7 @@ class SlackPreviewIntegrationTest extends BaseIntegrationTest {
         long account = Objects.requireNonNull(reader.getId());
         var identity = new Identity();
         identity.setAccount(reader);
-        identity.setProviderId(Objects.requireNonNull(provider.getId()));
+        identity.setServerId(Objects.requireNonNull(provider.getId()));
         identity.setProviderUserKey("U1");
         identity.setProviderTeamId(team);
         identity.setLinkedVia(Identity.LinkedVia.ROSTER);

@@ -330,7 +330,7 @@ public interface SlackThreadRepository extends JpaRepository<SlackThread, Long>,
             @Param("workspaceId") long workspaceId, @Param("threadId") long threadId, @Param("lastTs") String lastTs);
 
     interface PersonSourceIdentityRow {
-        long getProviderId();
+        long getServerId();
 
         String getSubject();
 
@@ -346,13 +346,13 @@ public interface SlackThreadRepository extends JpaRepository<SlackThread, Long>,
                 JOIN item_connection selected ON selected.workspace_id=t.workspace_id
                     AND selected.connection_id=t.connection_id AND selected.item_id=t.item_id
                 JOIN integration_server_view p ON p.id=selected.server_id AND p.type='SLACK' AND p.server_url='https://slack.com'
-                 WHERE p.id=:providerId AND m.author_slack_user_id=:subject AND m.slack_team_id=:teamId
+                 WHERE p.id=:serverId AND m.author_slack_user_id=:subject AND m.slack_team_id=:teamId
         """, nativeQuery = true)
     List<Long> findPersonSourceIds(
-            @Param("providerId") long providerId, @Param("subject") String subject, @Param("teamId") String teamId);
+            @Param("serverId") long serverId, @Param("subject") String subject, @Param("teamId") String teamId);
 
     @Query(value = """
-        SELECT DISTINCT p.id AS providerId,m.author_slack_user_id AS subject,m.slack_team_id AS teamId
+        SELECT DISTINCT p.id AS serverId,m.author_slack_user_id AS subject,m.slack_team_id AS teamId
                 FROM slack.message m JOIN slack.thread t ON t.workspace_id=m.workspace_id AND t.connection_id IS NOT DISTINCT FROM m.connection_id AND t.slack_team_id=m.slack_team_id
                     AND t.slack_channel_id=m.slack_channel_id
                     AND t.slack_thread_ts=COALESCE(m.slack_thread_ts,m.slack_ts)

@@ -37,8 +37,8 @@ public class SlackRosterIdentityResolver {
      */
     public Optional<String> displayName(long workspaceId, String teamId, String subject) {
         if (teamId.isBlank() || subject.isBlank()) return Optional.empty();
-        long providerId = providers.resolveProviderId("SLACK", "https://slack.com");
-        if (removals.isRemoved(providerId, subject, teamId)) return Optional.empty();
+        long serverId = providers.resolveServerId("SLACK", "https://slack.com");
+        if (removals.isRemoved(serverId, subject, teamId)) return Optional.empty();
         return slack.humanDisplayName(workspaceId, teamId, subject);
     }
 
@@ -48,9 +48,9 @@ public class SlackRosterIdentityResolver {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public Optional<Long> humanAccountId(long workspaceId, String teamId, String subject, String name) {
-        long providerId = providers.resolveProviderId("SLACK", "https://slack.com");
-        if (removals.isRemoved(providerId, subject, teamId)) return Optional.empty();
-        var person = new PersonIdentity(providerId, subject, teamId);
+        long serverId = providers.resolveServerId("SLACK", "https://slack.com");
+        if (removals.isRemoved(serverId, subject, teamId)) return Optional.empty();
+        var person = new PersonIdentity(serverId, subject, teamId);
         return Optional.ofNullable(
                 memberships.admitMembers(workspaceId, Map.of(person, name)).get(person));
     }

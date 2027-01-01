@@ -122,7 +122,7 @@ public final class OutlineTestFixtures {
                         """
           INSERT INTO outline.document_user(workspace_id,connection_id,document_id,identity_id,revision,checked_at,guest)
           SELECT ?,?,?,i.id,?,now()-interval '30 seconds',false FROM identity i
-          JOIN integration_server p ON p.id=i.provider_id AND p.organization_id=i.organization_id AND p.type='OUTLINE'
+          JOIN integration_server p ON p.id=i.server_id AND p.organization_id=i.organization_id AND p.type='OUTLINE'
           JOIN workspace w ON w.organization_id=p.organization_id AND w.id=?
           WHERE i.disabled_at IS NULL AND i.provider_team_id=? AND i.provider_user_key=? AND p.server_url=?
           """,
@@ -146,7 +146,7 @@ public final class OutlineTestFixtures {
                 .findByTypeAndServerUrl(IdentityProviderType.OUTLINE, origin)
                 .orElseGet(() -> providers.saveAndFlush(new IdentityProvider(IdentityProviderType.OUTLINE, origin)));
         return identities.findActiveByAccountId(accountId).stream()
-                .filter(link -> link.getProviderId().equals(provider.getId()) && team.equals(link.getProviderTeamId()))
+                .filter(link -> link.getServerId().equals(provider.getId()) && team.equals(link.getProviderTeamId()))
                 .map(Identity::getProviderUserKey)
                 .findFirst()
                 .orElseGet(() -> {
@@ -154,7 +154,7 @@ public final class OutlineTestFixtures {
                     link.setAccount(beans.getBean(AccountRepository.class)
                             .findById(accountId)
                             .orElseThrow());
-                    link.setProviderId(Objects.requireNonNull(provider.getId()));
+                    link.setServerId(Objects.requireNonNull(provider.getId()));
                     link.setProviderUserKey(UUID.randomUUID().toString());
                     link.setProviderTeamId(team);
                     link.setLinkedVia(Identity.LinkedVia.ROSTER);

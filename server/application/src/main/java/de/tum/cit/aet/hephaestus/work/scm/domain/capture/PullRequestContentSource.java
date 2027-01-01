@@ -51,7 +51,7 @@ public class PullRequestContentSource {
         // still matches.
         result.put("repository_id", work.repositoryId());
         if (stored.repository().id() == work.repositoryId())
-            result.put("provider_id", stored.repository().providerId());
+            result.put("server_id", stored.repository().serverId());
         result.put("source_branch", work.sourceBranch());
         result.put("target_branch", work.targetBranch());
         String reviewedHead = Objects.requireNonNull(work.head(), "Pinned pull request has no head");

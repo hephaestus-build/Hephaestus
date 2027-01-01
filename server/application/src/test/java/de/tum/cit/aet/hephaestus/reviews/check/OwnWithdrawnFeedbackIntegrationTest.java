@@ -69,7 +69,7 @@ class OwnWithdrawnFeedbackIntegrationTest extends BaseIntegrationTest {
     @Autowired
     IdentityProviderRepository providers;
 
-    long providerId;
+    long serverId;
 
     // ReviewIntegrationData records no source custody, so the review drawer would find no permitted row; permit
     // same-workspace rows as the other review-evidence tests do. The own feedback read does not depend on it.
@@ -96,7 +96,7 @@ class OwnWithdrawnFeedbackIntegrationTest extends BaseIntegrationTest {
                 });
         databaseTestUtils.cleanDatabase();
         scenario = data.scenario();
-        providerId = Objects.requireNonNull(providers
+        serverId = Objects.requireNonNull(providers
                 .saveAndFlush(new IdentityProvider(
                         IdentityProviderType.GITHUB, "https://withdrawal-" + UUID.randomUUID() + ".example.test"))
                 .getId());
@@ -288,7 +288,7 @@ class OwnWithdrawnFeedbackIntegrationTest extends BaseIntegrationTest {
     private void identify(Account account) {
         var identity = new Identity();
         identity.setAccount(account);
-        identity.setProviderId(providerId);
+        identity.setServerId(serverId);
         identity.setProviderUserKey(Objects.requireNonNull(account.getId()).toString());
         identities.saveAndFlush(identity);
     }

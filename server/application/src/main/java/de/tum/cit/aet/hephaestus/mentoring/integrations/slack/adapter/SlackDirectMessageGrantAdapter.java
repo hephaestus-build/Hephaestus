@@ -42,7 +42,7 @@ class SlackDirectMessageGrantAdapter implements DirectMessagePermission {
             var bot = team.botUserId();
             if (bot == null) return Optional.empty();
             return providers
-                    .findProviderId("SLACK", SlackConversationIdentityResolver.SLACK_SERVER_URL)
+                    .findServerId("SLACK", SlackConversationIdentityResolver.SLACK_SERVER_URL)
                     .map(server ->
                             new Principal(workspaceId, grant.connectionId(), server, "slack", team.teamId(), bot))
                     .filter(owner -> allows(owner, accountId, grant.slackUserId()))
@@ -89,7 +89,7 @@ class SlackDirectMessageGrantAdapter implements DirectMessagePermission {
     @Transactional(propagation = Propagation.MANDATORY)
     public void onUnlink(AccountSecurityChangedEvent event) {
         if (event.kind() != AccountSecurityChangedEvent.Kind.IDENTITY_UNLINKED) return;
-        var provider = providers.findProviderId("SLACK", SlackConversationIdentityResolver.SLACK_SERVER_URL);
+        var provider = providers.findServerId("SLACK", SlackConversationIdentityResolver.SLACK_SERVER_URL);
         var linked = identities.activeLinksForAccount(event.accountId());
         for (var grant : grants.findByAccountId(event.accountId())) {
             var active = teams.findActive(grant.workspaceId())
@@ -98,8 +98,7 @@ class SlackDirectMessageGrantAdapter implements DirectMessagePermission {
                     || linked.stream()
                             .noneMatch(link -> grant.slackUserId().equals(link.providerUserKey())
                                     && active.orElseThrow().teamId().equals(link.providerTeamId())
-                                    && provider.filter(link.providerId()::equals)
-                                            .isPresent())) {
+                                    && provider.filter(link.serverId()::equals).isPresent())) {
                 grants.revokeMember(grant.workspaceId(), event.accountId());
             }
         }

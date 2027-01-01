@@ -17,7 +17,7 @@ public record SyncedReviewCommand(
         long workspaceId,
         long connectionId,
         long pullRequestId,
-        long providerId,
+        long serverId,
         long authorId,
         long commentId,
         long repositoryNativeId,

@@ -52,14 +52,14 @@ public class SlackAccess {
             boolean complete) {}
 
     private static final String THREADS = """
-        SELECT t.item_id, k.provider_id, t.slack_team_id, t.slack_channel_id, t.slack_thread_ts, t.last_ts,
+        SELECT t.item_id, k.server_id, t.slack_team_id, t.slack_channel_id, t.slack_thread_ts, t.last_ts,
                c.is_public, (c.members_complete AND c.team_members_complete)
         FROM slack.thread t
         JOIN item_connection i ON i.workspace_id=t.workspace_id AND i.connection_id=t.connection_id AND i.item_id=t.item_id
-        JOIN active_connection k ON k.workspace_id=i.workspace_id AND k.connection_id=i.connection_id AND k.provider_id=i.server_id
+        JOIN active_connection k ON k.workspace_id=i.workspace_id AND k.connection_id=i.connection_id AND k.server_id=i.server_id
              AND k.kind='SLACK' AND k.provider_team_id=t.slack_team_id
         JOIN slack.channel c ON c.workspace_id=t.workspace_id AND c.connection_id=t.connection_id
-             AND c.server_id=k.provider_id AND c.slack_team_id=t.slack_team_id AND c.slack_channel_id=t.slack_channel_id
+             AND c.server_id=k.server_id AND c.slack_team_id=t.slack_team_id AND c.slack_channel_id=t.slack_channel_id
         WHERE t.workspace_id=:workspaceId AND t.connection_id=:connectionId AND t.last_ts IS NOT NULL
           AND c.consent_state='ACTIVE' AND c.archived_at IS NULL AND c.readers_notice_at IS NOT NULL
           AND (:system OR EXISTS (
@@ -181,7 +181,7 @@ public class SlackAccess {
         if (!"slack".equals(principal.integration()) || (item == 0 && (channel.isBlank() || root.isBlank())))
             return Optional.empty();
         var rows = rows(base(principal.workspace(), principal.connection(), true, Set.of(), THREADS + """
-            AND k.provider_id=:server AND t.slack_team_id=:team
+            AND k.server_id=:server AND t.slack_team_id=:team
             AND (:item=0 OR t.item_id=:item) AND (:channel='' OR t.slack_channel_id=:channel)
             AND (:root='' OR t.slack_thread_ts=:root)
             """)
@@ -232,7 +232,7 @@ public class SlackAccess {
              FROM slack.channel_member cm
              LEFT JOIN slack.team_member tm ON tm.workspace_id=cm.workspace_id AND tm.connection_id=cm.connection_id
                  AND tm.slack_team_id=cm.slack_team_id AND tm.slack_user_id=cm.slack_user_id AND NOT tm.guest
-             LEFT JOIN person_view p ON p.provider_id=:server
+             LEFT JOIN person_view p ON p.server_id=:server
                  AND p.provider_team_id=tm.slack_team_id AND p.provider_user_key=tm.slack_user_id AND p.link_stands
              WHERE cm.workspace_id=:workspaceId AND cm.connection_id=:connectionId AND cm.slack_team_id=:team
                  AND cm.slack_channel_id=:channel AND cm.slack_user_id<>:bot

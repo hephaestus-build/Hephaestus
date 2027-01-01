@@ -71,12 +71,12 @@ public class PersonDataAdminController {
 
     public record IdentityDTO(
             @Schema(requiredMode = RequiredMode.REQUIRED) @Positive
-            long providerId,
+            long serverId,
 
             @NonNull @Size(min = 1, max = 255) String subject,
             @Nullable @Size(min = 1, max = 255) String providerTeamId) {
         PersonIdentity identity() {
-            return new PersonIdentity(providerId, subject, providerTeamId);
+            return new PersonIdentity(serverId, subject, providerTeamId);
         }
     }
 
@@ -103,7 +103,7 @@ public class PersonDataAdminController {
 
     /** One identity of the person. The login lets the administrator check that the ID belongs to the right person. */
     public record ResolvedIdentityDTO(
-            @Schema(requiredMode = RequiredMode.REQUIRED) long providerId,
+            @Schema(requiredMode = RequiredMode.REQUIRED) long serverId,
             @NonNull String subject,
             @Nullable String providerTeamId,
 

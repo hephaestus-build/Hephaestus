@@ -39,13 +39,13 @@ public class GitHubTeamProcessor {
     public @Nullable Organization findOrganization(String login) {
         var github = providers.findIdsByType(IdentityProviderType.GITHUB);
         return organizationRepository
-                .findByLoginIgnoreCaseAndProviderIdIn(login, github)
+                .findByLoginIgnoreCaseAndServerIdIn(login, github)
                 .orElse(null);
     }
 
     /** The stored GitHub organization with this ID. */
-    public Optional<Organization> findOrganization(long nativeId, long providerId) {
-        return organizationRepository.findByNativeIdAndProviderId(nativeId, providerId);
+    public Optional<Organization> findOrganization(long nativeId, long serverId) {
+        return organizationRepository.findByNativeIdAndServerId(nativeId, serverId);
     }
 
     /**
@@ -111,15 +111,15 @@ public class GitHubTeamProcessor {
      * persistence context.
      *
      * @param nativeId the team's native provider ID
-     * @param providerId the provider that issued the native ID
+     * @param serverId the provider that issued the native ID
      */
     @Transactional
-    public void delete(Long nativeId, long providerId) {
+    public void delete(Long nativeId, long serverId) {
         if (nativeId == null) {
             return;
         }
 
-        teamRepository.findByNativeIdAndProviderId(nativeId, providerId).ifPresent(team -> {
+        teamRepository.findByNativeIdAndServerId(nativeId, serverId).ifPresent(team -> {
             Long teamId = team.getId();
             String teamName = team.getName();
 

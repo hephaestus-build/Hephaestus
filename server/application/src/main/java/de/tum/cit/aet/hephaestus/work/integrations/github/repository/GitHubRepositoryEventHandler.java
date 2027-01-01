@@ -190,7 +190,7 @@ public class GitHubRepositoryEventHandler extends WorkEventHandling<GitHubReposi
     private void deleteRepository(@Nullable Long nativeId, String fullName, String safeFullName, Instant arrivedAt) {
         findGitHubRepository(nativeId, fullName).ifPresent(repository -> {
             observations.observe(
-                    RepositoryObservationStore.providerEvent(githubProviderId(), repository.getNativeId(), arrivedAt),
+                    RepositoryObservationStore.providerEvent(githubServerId(), repository.getNativeId(), arrivedAt),
                     Observation.deleted());
             log.info("Deleted repository directly: repoName={}", safeFullName);
         });
@@ -207,7 +207,7 @@ public class GitHubRepositoryEventHandler extends WorkEventHandling<GitHubReposi
                 .ifPresentOrElse(
                         repository -> {
                             var read = RepositoryObservationStore.providerEvent(
-                                    githubProviderId(), repository.getNativeId(), arrivedAt);
+                                    githubServerId(), repository.getNativeId(), arrivedAt);
                             var patch = Map.<String, @Nullable Object>of("is_archived", archived);
                             var stored = observations.observe(
                                     read,
@@ -226,7 +226,7 @@ public class GitHubRepositoryEventHandler extends WorkEventHandling<GitHubReposi
                                 archived));
     }
 
-    private long githubProviderId() {
+    private long githubServerId() {
         return identityProviders
                 .findId(IdentityProviderType.GITHUB, GITHUB_SERVER_URL)
                 .orElseThrow();
@@ -236,9 +236,9 @@ public class GitHubRepositoryEventHandler extends WorkEventHandling<GitHubReposi
         return identityProviders
                 .findId(IdentityProviderType.GITHUB, GITHUB_SERVER_URL)
                 .flatMap(provider -> nativeId == null
-                        ? repositoryRepository.findByNameWithOwnerAndProviderId(
+                        ? repositoryRepository.findByNameWithOwnerAndServerId(
                                 nameWithOwner, Objects.requireNonNull(provider))
-                        : repositoryRepository.findByNativeIdAndProviderId(nativeId, Objects.requireNonNull(provider)));
+                        : repositoryRepository.findByNativeIdAndServerId(nativeId, Objects.requireNonNull(provider)));
     }
 
     /**
@@ -280,10 +280,10 @@ public class GitHubRepositoryEventHandler extends WorkEventHandling<GitHubReposi
         }
 
         // Native ids and repository names are unique only within a provider instance.
-        Long providerId = identityProviders
+        Long serverId = identityProviders
                 .findId(IdentityProviderType.GITHUB, GITHUB_SERVER_URL)
                 .orElse(null);
-        if (providerId == null) {
+        if (serverId == null) {
             log.debug(
                     "No provider registered for repository {}; nothing of it is mirrored: newRepoName={}",
                     event.action(),
@@ -291,10 +291,10 @@ public class GitHubRepositoryEventHandler extends WorkEventHandling<GitHubReposi
             return;
         }
 
-        var resolved = resolveMovedRepository(providerId, nativeId, previousNameWithOwner);
+        var resolved = resolveMovedRepository(serverId, nativeId, previousNameWithOwner);
         if (resolved.isPresent()) {
             var repository = resolved.orElseThrow();
-            var read = RepositoryObservationStore.providerEvent(providerId, repository.getNativeId(), arrivedAt);
+            var read = RepositoryObservationStore.providerEvent(serverId, repository.getNativeId(), arrivedAt);
             var patch = RepositoryObservationStore.path(newFullName, newName, GITHUB_SERVER_URL + "/" + newFullName);
             var result = observations.observe(
                     read,
@@ -312,22 +312,22 @@ public class GitHubRepositoryEventHandler extends WorkEventHandling<GitHubReposi
 
         // Always attempt the monitor re-key, even when no domain row is mirrored yet: the monitor
         // is what the provider inbox filter is built from, so leaving it stale is the actual data-loss path.
-        syncTargetProvider.reconcileSyncTargetsForRepository(providerId, nativeId, newFullName);
+        syncTargetProvider.reconcileSyncTargetsForRepository(serverId, nativeId, newFullName);
     }
 
     /**
      * Locates this provider's mirrored row for a repository whose name has just moved. Prefers the stable
-     * {@code (nativeId, providerId)} key — the only identity a transfer preserves — and falls back to
+     * {@code (nativeId, serverId)} key — the only identity a transfer preserves — and falls back to
      * the previous {@code owner/name} on the same provider only when the event itself has no native id.
      */
     private Optional<Repository> resolveMovedRepository(
-            Long providerId, @Nullable Long nativeId, @Nullable String previousNameWithOwner) {
+            Long serverId, @Nullable Long nativeId, @Nullable String previousNameWithOwner) {
         if (nativeId != null) {
-            return repositoryRepository.findByNativeIdAndProviderId(nativeId, providerId);
+            return repositoryRepository.findByNativeIdAndServerId(nativeId, serverId);
         }
         return previousNameWithOwner == null
                 ? Optional.empty()
-                : repositoryRepository.findByNameWithOwnerAndProviderId(previousNameWithOwner, providerId);
+                : repositoryRepository.findByNameWithOwnerAndServerId(previousNameWithOwner, serverId);
     }
 
     private void handlePrivatized(@Nullable Long nativeId, String fullName, Instant arrivedAt) {
@@ -336,12 +336,12 @@ public class GitHubRepositoryEventHandler extends WorkEventHandling<GitHubReposi
                 : findGitHubRepository(null, fullName)
                         .map(Repository::getNativeId)
                         .orElse(null);
-        Long providerId = identityProviders
+        Long serverId = identityProviders
                 .findId(IdentityProviderType.GITHUB, GITHUB_SERVER_URL)
                 .orElse(null);
-        if (providerId != null && resolved != null) {
+        if (serverId != null && resolved != null) {
             observations.observe(
-                    RepositoryObservationStore.providerEvent(providerId, resolved, arrivedAt),
+                    RepositoryObservationStore.providerEvent(serverId, resolved, arrivedAt),
                     Observation.privateRepository());
         }
     }

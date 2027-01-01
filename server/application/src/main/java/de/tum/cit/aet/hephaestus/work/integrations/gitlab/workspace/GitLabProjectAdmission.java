@@ -31,7 +31,7 @@ public class GitLabProjectAdmission {
     public record ConnectionRead(
             ConnectionFencingToken fencingToken,
             long workspaceId,
-            long providerId,
+            long serverId,
             String serverUrl,
             String groupPath,
             Map<String, Set<Long>> originalMonitors) {
@@ -58,17 +58,17 @@ public class GitLabProjectAdmission {
     private final GitLabConnectionReads connections;
 
     public RepositoryReads beginRepositoryReads(ConnectionRead connection) {
-        return observations.capture(connection.workspaceId(), connection.providerId(), connection.connectionId(), null);
+        return observations.capture(connection.workspaceId(), connection.serverId(), connection.connectionId(), null);
     }
 
     @Transactional(readOnly = true)
-    public Optional<ConnectionRead> captureConnection(long workspaceId, long providerId) {
-        return connections.capture(workspaceId, providers.findById(providerId).orElseThrow(), true, null);
+    public Optional<ConnectionRead> captureConnection(long workspaceId, long serverId) {
+        return connections.capture(workspaceId, providers.findById(serverId).orElseThrow(), true, null);
     }
 
     @Transactional(readOnly = true)
-    public Optional<ConnectionRead> captureConnection(long workspaceId, long providerId, long connectionId) {
-        return connections.capture(workspaceId, providers.findById(providerId).orElseThrow(), true, connectionId);
+    public Optional<ConnectionRead> captureConnection(long workspaceId, long serverId, long connectionId) {
+        return connections.capture(workspaceId, providers.findById(serverId).orElseThrow(), true, connectionId);
     }
 
     public Map<Long, IdentityProviderLookup.Provider> providersFor(Set<Long> ids) {
@@ -82,7 +82,7 @@ public class GitLabProjectAdmission {
 
     private Optional<ProjectRead> captureProject(long workspaceId, long projectId, @Nullable Long connectionId) {
         return projects.findById(projectId).flatMap(project -> {
-            var provider = providers.findById(project.getProviderId()).orElseThrow();
+            var provider = providers.findById(project.getServerId()).orElseThrow();
             return connections
                     .capture(workspaceId, provider, false, connectionId)
                     .flatMap(connection -> captureProject(connection, project));
@@ -94,16 +94,12 @@ public class GitLabProjectAdmission {
             long workspaceId, long projectId, Map<Long, IdentityProviderLookup.Provider> instances) {
         return projects.findById(projectId)
                 .flatMap(project -> connections
-                        .capture(
-                                workspaceId,
-                                Objects.requireNonNull(instances.get(project.getProviderId())),
-                                false,
-                                null)
+                        .capture(workspaceId, Objects.requireNonNull(instances.get(project.getServerId())), false, null)
                         .flatMap(connection -> captureProject(connection, project)));
     }
 
     private Optional<ProjectRead> captureProject(ConnectionRead connection, Project project) {
-        if (!Objects.equals(project.getProviderId(), connection.providerId())
+        if (!Objects.equals(project.getServerId(), connection.serverId())
                 || !connections.allowed(
                         connection, project.getNativeId(), project.getPathWithNamespace(), connection.serverUrl()))
             return Optional.empty();
@@ -135,7 +131,7 @@ public class GitLabProjectAdmission {
         if (!held(connection)) return false;
         return projects.findById(read.repositoryId())
                 .filter(project -> Objects.equals(project.getNativeId(), read.nativeId())
-                        && Objects.equals(project.getProviderId(), connection.providerId())
+                        && Objects.equals(project.getServerId(), connection.serverId())
                         && connections.allowed(
                                 connection,
                                 project.getNativeId(),
@@ -222,7 +218,7 @@ public class GitLabProjectAdmission {
     public boolean allowsReference(ProjectRead read, Project project) {
         long workspaceId = read.connection().workspaceId();
         long connectionId = read.connection().connectionId();
-        return Objects.equals(project.getProviderId(), read.connection().providerId())
+        return Objects.equals(project.getServerId(), read.connection().serverId())
                 && (!states.followsSelectedOnly(workspaceId, connectionId)
                         || connected
                                 .findIdCovering(workspaceId, connectionId, project.getId())

@@ -104,7 +104,7 @@ class ThreadItemSourceTest extends BaseUnitTest {
         lenient()
                 .when(messages.findThreadMessages(anyLong(), any(), any(), any(), any()))
                 .thenReturn(List.of(turn("First", "U1", 55L), turn("Second", "U1", 55L)));
-        lenient().when(providers.findProviderId("SLACK", "https://slack.com")).thenReturn(Optional.of(3L));
+        lenient().when(providers.findServerId("SLACK", "https://slack.com")).thenReturn(Optional.of(3L));
     }
 
     private void allowCapture() {
@@ -286,9 +286,9 @@ class ThreadItemSourceTest extends BaseUnitTest {
     @Test
     void shouldNotCreateAnIdentityNamespaceWhilePinningAThread() {
         readableThread();
-        when(providers.findProviderId("SLACK", "https://slack.com")).thenReturn(Optional.empty());
+        when(providers.findServerId("SLACK", "https://slack.com")).thenReturn(Optional.empty());
         assertCode(item, ItemCaptureCode.ITEM_NOT_VISIBLE);
-        verify(providers, never()).resolveProviderId("SLACK", "https://slack.com");
+        verify(providers, never()).resolveServerId("SLACK", "https://slack.com");
         verify(messages, never()).findThreadMessages(anyLong(), any(), any(), any(), any());
     }
 

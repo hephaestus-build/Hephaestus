@@ -94,8 +94,8 @@ class GitHubStoredWork implements ToolStoredWork, ToolStoredRepositories {
     }
 
     @Override
-    public Optional<Long> repositoryId(long providerId, long nativeId) {
-        return repositories.findByNativeIdAndProviderId(nativeId, providerId).map(Repository::getId);
+    public Optional<Long> repositoryId(long serverId, long nativeId) {
+        return repositories.findByNativeIdAndServerId(nativeId, serverId).map(Repository::getId);
     }
 
     @Override
@@ -105,7 +105,7 @@ class GitHubStoredWork implements ToolStoredWork, ToolStoredRepositories {
 
     @Override
     public List<Reader> claimReaders(StoredRepository repository, @Nullable Long workspaceId) {
-        return sources.claimReaders(repository.providerId(), repository.nativeId(), repository.path(), workspaceId);
+        return sources.claimReaders(repository.serverId(), repository.nativeId(), repository.path(), workspaceId);
     }
 
     @Override
@@ -239,7 +239,7 @@ class GitHubStoredWork implements ToolStoredWork, ToolStoredRepositories {
     private static StoredRepository stored(Repository repository) {
         return new StoredRepository(
                 Objects.requireNonNull(repository.getId()),
-                Objects.requireNonNull(repository.getProviderId()),
+                Objects.requireNonNull(repository.getServerId()),
                 repository.getNativeId(),
                 repository.getNameWithOwner(),
                 repository.getHtmlUrl(),

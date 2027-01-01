@@ -25,7 +25,7 @@ public final class StoredWorkFixtures {
     private StoredWorkFixtures() {}
 
     /** A repository of GitHub or a project of GitLab. */
-    public record Place(boolean gitHub, long id, long providerId, long nativeId, String path, String url) {
+    public record Place(boolean gitHub, long id, long serverId, long nativeId, String path, String url) {
         public String table() {
             return gitHub ? "github.repository" : "gitlab.project";
         }
@@ -218,12 +218,12 @@ public final class StoredWorkFixtures {
     public static long mirrorId(JdbcTemplate jdbc, long workspaceId, long itemId) {
         return Objects.requireNonNull(jdbc.queryForObject("""
                 SELECT w.id FROM item i JOIN (
-                    SELECT 'github.issue' AS kind, provider_id, native_id, id FROM github.issue
-                    UNION ALL SELECT 'github.pull_request', provider_id, native_id, id FROM github.pull_request
-                    UNION ALL SELECT 'gitlab.work_item', provider_id, native_id, id FROM gitlab.issue
-                    UNION ALL SELECT 'gitlab.merge_request', provider_id, native_id, id FROM gitlab.merge_request
-                    UNION ALL SELECT 'github.pull_request_review', provider_id, native_id, id FROM github.review
-                ) w ON w.kind=i.kind AND w.provider_id=i.server_id AND CAST(w.native_id AS text)=i.native_id
+                    SELECT 'github.issue' AS kind, server_id, native_id, id FROM github.issue
+                    UNION ALL SELECT 'github.pull_request', server_id, native_id, id FROM github.pull_request
+                    UNION ALL SELECT 'gitlab.work_item', server_id, native_id, id FROM gitlab.issue
+                    UNION ALL SELECT 'gitlab.merge_request', server_id, native_id, id FROM gitlab.merge_request
+                    UNION ALL SELECT 'github.pull_request_review', server_id, native_id, id FROM github.review
+                ) w ON w.kind=i.kind AND w.server_id=i.server_id AND CAST(w.native_id AS text)=i.native_id
                 WHERE i.workspace_id=? AND i.id=?
                 """, Long.class, workspaceId, itemId));
     }
@@ -241,21 +241,21 @@ public final class StoredWorkFixtures {
     public static Place place(
             JdbcTemplate jdbc, IdentityProvider provider, String path, long nativeId, String visibility) {
         boolean gitHub = provider.getType() == IdentityProviderType.GITHUB;
-        long providerId = Objects.requireNonNull(provider.getId());
+        long serverId = Objects.requireNonNull(provider.getId());
         String url = provider.getServerUrl() + "/" + path;
         String name = path.substring(path.lastIndexOf('/') + 1);
         long id = gitHub
                 ? inserted(jdbc, """
-                        INSERT INTO github.repository (provider_id, native_id, name, name_with_owner, html_url,
+                        INSERT INTO github.repository (server_id, native_id, name, name_with_owner, html_url,
                             default_branch, visibility, is_private, is_archived, is_disabled, created_at, updated_at)
                         VALUES (?, ?, ?, ?, ?, 'main', ?, ?, false, false, now(), now()) RETURNING id
-                        """, providerId, nativeId, name, path, url, visibility, !visibility.equals("PUBLIC"))
+                        """, serverId, nativeId, name, path, url, visibility, !visibility.equals("PUBLIC"))
                 : inserted(jdbc, """
-                        INSERT INTO gitlab.project (provider_id, native_id, name, path_with_namespace, web_url,
+                        INSERT INTO gitlab.project (server_id, native_id, name, path_with_namespace, web_url,
                             default_branch, visibility, archived, created_at, updated_at)
                         VALUES (?, ?, ?, ?, ?, 'main', ?, false, now(), now()) RETURNING id
-                        """, providerId, nativeId, name, path, url, visibility);
-        return new Place(gitHub, id, providerId, nativeId, path, url);
+                        """, serverId, nativeId, name, path, url, visibility);
+        return new Place(gitHub, id, serverId, nativeId, path, url);
     }
 
     /** The workspace takes the place through this connection. */
@@ -267,7 +267,7 @@ public final class StoredWorkFixtures {
                 new Place(
                         true,
                         repository.getId(),
-                        repository.getProviderId(),
+                        repository.getServerId(),
                         repository.getNativeId(),
                         repository.getNameWithOwner(),
                         repository.getHtmlUrl()));
@@ -277,12 +277,12 @@ public final class StoredWorkFixtures {
         WorkFixtures.registerServer(workspaceId, connectionId);
         return inserted(
                 jdbc,
-                "INSERT INTO " + place.connectedTable() + " (workspace_id, connection_id, provider_id, native_id, "
+                "INSERT INTO " + place.connectedTable() + " (workspace_id, connection_id, server_id, native_id, "
                         + (place.gitHub() ? "name_with_owner" : "path_with_namespace")
                         + ", generated_paths) VALUES (?, ?, ?, ?, ?, '[]') RETURNING id",
                 workspaceId,
                 connectionId,
-                place.providerId(),
+                place.serverId(),
                 place.nativeId(),
                 place.path());
     }
@@ -307,7 +307,7 @@ public final class StoredWorkFixtures {
         String url = place.workUrl(change, number);
         boolean gitHub = place.gitHub();
         var values = new LinkedHashMap<String, @Nullable Object>();
-        values.put("provider_id", place.providerId());
+        values.put("server_id", place.serverId());
         values.put("native_id", nativeId);
         values.put(gitHub ? "repository_id" : "project_id", place.id());
         values.put(gitHub ? "number" : "iid", number);
@@ -342,10 +342,10 @@ public final class StoredWorkFixtures {
         boolean gitHub = work.place().gitHub();
         String owner = !work.change() ? "issue_id" : gitHub ? "pull_request_id" : "merge_request_id";
         jdbc.update(
-                "INSERT INTO " + (gitHub ? "github.comment" : "gitlab.note") + " (provider_id, native_id, " + owner
+                "INSERT INTO " + (gitHub ? "github.comment" : "gitlab.note") + " (server_id, native_id, " + owner
                         + ", author_id, body, " + (gitHub ? "html_url" : "web_url")
                         + ", created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                work.place().providerId(),
+                work.place().serverId(),
                 nativeId,
                 work.id(),
                 authorId,

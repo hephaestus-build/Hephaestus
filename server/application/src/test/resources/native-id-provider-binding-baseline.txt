@@ -32,8 +32,8 @@ src/main/resources/db/changelog/1.0.0/baseline.sql | t.subject = | 3ee436f5efb2d
 # The subject is the name of an account in a feedback plan. No provider gives it.
 src/main/resources/db/changelog/1.0.0/baseline.sql | s.subject = | 2aee66a5c136ad8a88d6c2922ced3d098bf2e1710aaa14b8b068c5fc0834c234
 
-# The join to github.repository also compares r.provider_id and m.provider_id.
+# The join to github.repository also compares r.server_id and m.server_id.
 src/main/resources/db/changelog/1.0.0/baseline.sql | r.native_id = m.native_id | 5826873d2655dcc9dd771ec5daae543f2f69a26608eb453f8417ca7a6dcec5cf
 
-# The join to gitlab.project also compares r.provider_id and m.provider_id.
+# The join to gitlab.project also compares r.server_id and m.server_id.
 src/main/resources/db/changelog/1.0.0/baseline.sql | r.native_id = m.native_id | 5826873d2655dcc9dd771ec5daae543f2f69a26608eb453f8417ca7a6dcec5cf

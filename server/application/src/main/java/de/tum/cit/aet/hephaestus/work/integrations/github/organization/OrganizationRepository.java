@@ -21,47 +21,46 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Transactional(readOnly = true)
 public interface OrganizationRepository extends JpaRepository<Organization, Long> {
-    @Query("SELECT o.id FROM Organization o WHERE o.nativeId = :nativeId AND o.providerId = :providerId")
-    Optional<Long> findIdByNativeIdAndProviderId(
-            @Param("nativeId") Long nativeId, @Param("providerId") Long providerId);
+    @Query("SELECT o.id FROM Organization o WHERE o.nativeId = :nativeId AND o.serverId = :serverId")
+    Optional<Long> findIdByNativeIdAndServerId(@Param("nativeId") Long nativeId, @Param("serverId") Long serverId);
 
-    Optional<Organization> findByNativeIdAndProviderId(Long nativeId, Long providerId);
+    Optional<Organization> findByNativeIdAndServerId(Long nativeId, Long serverId);
 
-    Optional<Organization> findByLoginIgnoreCaseAndProviderId(String login, Long providerId);
+    Optional<Organization> findByLoginIgnoreCaseAndServerId(String login, Long serverId);
 
     /**
      * Lookup among the providers of one kind, whose IDs Accounts names. Use this from kind-specific code paths
      * where the specific provider instance may not be known (e.g. github.com is the only
      * GitHub instance today, so the kind alone disambiguates). For GitLab where multiple
      * instances may host the same login, prefer
-     * {@link #findByLoginIgnoreCaseAndProviderId(String, Long)} with a workspace-derived
+     * {@link #findByLoginIgnoreCaseAndServerId(String, Long)} with a workspace-derived
      * provider id.
      */
-    Optional<Organization> findByLoginIgnoreCaseAndProviderIdIn(String login, Collection<Long> providerIds);
+    Optional<Organization> findByLoginIgnoreCaseAndServerIdIn(String login, Collection<Long> serverIds);
 
     /** Inserts the organization unless a concurrent writer already did; the caller then reads it. */
     @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """
-        INSERT INTO github.organization (native_id, provider_id, login)
-        VALUES (:nativeId, :providerId, :login)
-        ON CONFLICT (provider_id, native_id) DO NOTHING
+        INSERT INTO github.organization (native_id, server_id, login)
+        VALUES (:nativeId, :serverId, :login)
+        ON CONFLICT (server_id, native_id) DO NOTHING
         """, nativeQuery = true)
     int insertIfAbsent(
-            @Param("nativeId") Long nativeId, @Param("providerId") Long providerId, @Param("login") String login);
+            @Param("nativeId") Long nativeId, @Param("serverId") Long serverId, @Param("login") String login);
 
     /**
      * Upsert an organization using PostgreSQL ON CONFLICT.
      * <p>
-     * The {@code id} column is auto-generated on insert. On conflict (provider_id, native_id),
+     * The {@code id} column is auto-generated on insert. On conflict (server_id, native_id),
      * the existing row is updated.
      */
     @Modifying
     @Transactional
     @Query(value = """
-        INSERT INTO github.organization (native_id, provider_id, login, name, avatar_url, html_url)
-        VALUES (:nativeId, :providerId, :login, :name, :avatarUrl, :htmlUrl)
-        ON CONFLICT (provider_id, native_id) DO UPDATE SET
+        INSERT INTO github.organization (native_id, server_id, login, name, avatar_url, html_url)
+        VALUES (:nativeId, :serverId, :login, :name, :avatarUrl, :htmlUrl)
+        ON CONFLICT (server_id, native_id) DO UPDATE SET
             login = EXCLUDED.login,
             name = EXCLUDED.name,
             avatar_url = EXCLUDED.avatar_url,
@@ -69,7 +68,7 @@ public interface OrganizationRepository extends JpaRepository<Organization, Long
         """, nativeQuery = true)
     void upsert(
             @Param("nativeId") Long nativeId,
-            @Param("providerId") Long providerId,
+            @Param("serverId") Long serverId,
             @Param("login") String login,
             @Param("name") String name,
             @Param("avatarUrl") @Nullable String avatarUrl,

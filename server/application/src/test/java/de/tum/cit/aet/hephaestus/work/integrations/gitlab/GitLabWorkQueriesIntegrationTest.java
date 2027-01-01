@@ -79,12 +79,12 @@ class GitLabWorkQueriesIntegrationTest extends AbstractWorkspaceIntegrationTest 
         var link = new ConnectedProject();
         link.setWorkspaceId(space);
         link.setConnectionId(connection);
-        link.setProviderId(provider);
+        link.setServerId(provider);
         link.setNativeId(project.getNativeId());
         link.setPathWithNamespace(project.getPathWithNamespace());
         followed.saveAndFlush(link);
         request = new MergeRequest();
-        request.setProviderId(provider);
+        request.setServerId(provider);
         request.setNativeId(101L);
         request.setProject(project);
         request.setAuthor(author);
@@ -101,7 +101,7 @@ class GitLabWorkQueriesIntegrationTest extends AbstractWorkspaceIntegrationTest 
         discussion = discussions.saveAndFlush(discussion);
         note = new Note();
         note.setWork(request);
-        note.setProviderId(provider);
+        note.setServerId(provider);
         note.setNativeId(201L);
         note.setAuthor(reviewer);
         note.setDiscussion(discussion);
@@ -168,7 +168,7 @@ class GitLabWorkQueriesIntegrationTest extends AbstractWorkspaceIntegrationTest 
     private Project project(long nativeId, String path) {
         var row = new Project();
         row.setNativeId(nativeId);
-        row.setProviderId(provider);
+        row.setServerId(provider);
         row.setPathWithNamespace(path);
         row.setWebUrl("https://gitlab.com/" + path);
         return projects.saveAndFlush(row);
@@ -178,7 +178,7 @@ class GitLabWorkQueriesIntegrationTest extends AbstractWorkspaceIntegrationTest 
         var row = new GitLabIssue();
         row.setNativeId(300L + iid);
         row.setIid(iid);
-        row.setProviderId(provider);
+        row.setServerId(provider);
         row.setProject(parent);
         row.setAuthor(author);
         row.setTitle("Issue " + iid);

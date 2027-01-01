@@ -57,7 +57,7 @@ class RestoredPersonErasures {
         if (!people.neverClaimed(accountId)) return false;
         return person.containsAll(jdbc.query(
                 """
-                SELECT provider_id, provider_user_key, NULLIF(provider_team_id, '') FROM identity WHERE account_id = ?
+                SELECT server_id, provider_user_key, NULLIF(provider_team_id, '') FROM identity WHERE account_id = ?
                 """,
                 (row, index) ->
                         new PersonIdentity(row.getLong(1), Objects.requireNonNull(row.getString(2)), row.getString(3)),
@@ -78,12 +78,12 @@ class RestoredPersonErasures {
                         """
                         SELECT q.id, ((q.scope_json::jsonb) ->> 'accountId')::bigint
                         FROM identity_restriction r JOIN person_data_request q ON q.id = r.active_request_id
-                        WHERE r.provider_id = ? AND r.provider_user_key = ? AND r.provider_team_id = COALESCE(?, '')
+                        WHERE r.server_id = ? AND r.provider_user_key = ? AND r.provider_team_id = COALESCE(?, '')
                           AND r.kind = 'ERASED' AND (q.scope_json::jsonb) ->> 'accountId' IS NOT NULL
                         """,
                         (row, index) ->
                                 new Erasing(Objects.requireNonNull(row.getObject(1, UUID.class)), row.getLong(2)),
-                        identity.providerId(),
+                        identity.serverId(),
                         identity.subject(),
                         identity.teamId())
                 .stream()
@@ -99,7 +99,7 @@ class RestoredPersonErasures {
     private List<PersonIdentity> scopeIdentities(UUID request) {
         return jdbc.query(
                 """
-                SELECT (i.value ->> 'providerId')::bigint, i.value ->> 'subject', NULLIF(i.value ->> 'teamId', '')
+                SELECT (i.value ->> 'serverId')::bigint, i.value ->> 'subject', NULLIF(i.value ->> 'teamId', '')
                 FROM person_data_request q, jsonb_array_elements((q.scope_json::jsonb) -> 'identities') i
                 WHERE q.id = ?
                 """,
@@ -123,13 +123,13 @@ class RestoredPersonErasures {
                 SELECT EXISTS(
                     SELECT 1 FROM identity_restriction r
                     LEFT JOIN person_data_request q ON q.id = r.active_request_id
-                    WHERE r.provider_id = ? AND r.provider_user_key = ? AND r.provider_team_id = COALESCE(?, '')
+                    WHERE r.server_id = ? AND r.provider_user_key = ? AND r.provider_team_id = COALESCE(?, '')
                       AND r.kind = 'ERASED'
                       AND (r.active_request_id IS NULL
                            OR (q.scope_json IS NOT NULL AND (q.scope_json::jsonb) ->> 'accountId' = ?)))
                 """,
                 Boolean.class,
-                identity.providerId(),
+                identity.serverId(),
                 identity.subject(),
                 identity.teamId(),
                 Long.toString(accountId)));

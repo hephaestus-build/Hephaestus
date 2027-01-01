@@ -111,7 +111,7 @@ class AccountActorsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var otherServer = gitProviderRepository.save(
                 new IdentityProvider(IdentityProviderType.GITLAB, "https://gitlab.actors.example.test"));
         User stranger = persistUser("actors-other-server");
-        stranger.setProviderId(Objects.requireNonNull(otherServer.getId()));
+        stranger.setServerId(Objects.requireNonNull(otherServer.getId()));
         stranger.setNativeId(linked.getNativeId());
         userRepository.save(stranger);
         Account account = persistAccount("actors-one-server");
@@ -119,7 +119,7 @@ class AccountActorsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         Account both = persistAccount("actors-two-servers");
         User own = gitLabUser("actors-both-first");
         User ownElsewhere = persistUser("actors-both-second");
-        ownElsewhere.setProviderId(Objects.requireNonNull(otherServer.getId()));
+        ownElsewhere.setServerId(Objects.requireNonNull(otherServer.getId()));
         userRepository.save(ownElsewhere);
         link(both, own, "", null);
         link(both, ownElsewhere, "", null);
@@ -171,24 +171,24 @@ class AccountActorsIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     private User gitLabUser(String login) {
         User user = persistUser(login);
-        user.setProviderId(Objects.requireNonNull(ensureGitLabProvider().getId()));
+        user.setServerId(Objects.requireNonNull(ensureGitLabProvider().getId()));
         return userRepository.save(user);
     }
 
     private void link(Account account, User user, String providerTeamId, @Nullable Instant disabledAt) {
         Identity identity = new Identity();
         identity.setAccount(account);
-        identity.setProviderId(user.getProviderId());
+        identity.setServerId(user.getServerId());
         identity.setProviderUserKey(user.getNativeId().toString());
         identity.setProviderTeamId(providerTeamId);
         identity.setDisabledAt(disabledAt);
         identities.saveAndFlush(identity);
     }
 
-    private void linkSubject(Account account, long providerId, String subject) {
+    private void linkSubject(Account account, long serverId, String subject) {
         Identity identity = new Identity();
         identity.setAccount(account);
-        identity.setProviderId(providerId);
+        identity.setServerId(serverId);
         identity.setProviderUserKey(subject);
         identities.saveAndFlush(identity);
     }

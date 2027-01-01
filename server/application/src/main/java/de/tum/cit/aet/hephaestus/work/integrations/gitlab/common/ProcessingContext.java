@@ -49,8 +49,8 @@ public record ProcessingContext(
                 workspaceId, project, observedAt, correlationId, webhookAction, source, actorUserId);
     }
 
-    public long providerId() {
-        return project.getProviderId();
+    public long serverId() {
+        return project.getServerId();
     }
 
     public boolean isSync() {

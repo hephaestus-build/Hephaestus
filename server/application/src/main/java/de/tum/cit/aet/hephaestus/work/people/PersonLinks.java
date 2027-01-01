@@ -66,7 +66,7 @@ class PersonLinks {
 
         private boolean linked(long accountId, Server server) {
             return links.getOrDefault(accountId, List.of()).stream()
-                    .anyMatch(link -> server.holds(link, providers.get(link.providerId())));
+                    .anyMatch(link -> server.holds(link, providers.get(link.serverId())));
         }
 
         /** Whether a connected server of one of these tools has no linked account of this person. */
@@ -105,7 +105,7 @@ class PersonLinks {
                 : identities.activeLinksForAccounts(accountIds);
         Set<Long> ids = links.values().stream()
                 .flatMap(List::stream)
-                .map(IdentityView::providerId)
+                .map(IdentityView::serverId)
                 .collect(Collectors.toSet());
         return new Links(servers, links, providers.requireByIds(ids));
     }

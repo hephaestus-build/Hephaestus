@@ -111,11 +111,11 @@ public class GitHubInstallationClaimService {
                     "GitHub could not confirm your access to this installation. Install the app again.",
                     e);
         }
-        long providerId = providers
-                .findProviderId("GITHUB", GitHubInstallations.GITHUB_SERVER_URL)
+        long serverId = providers
+                .findServerId("GITHUB", GitHubInstallations.GITHUB_SERVER_URL)
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.SERVICE_UNAVAILABLE, "GitHub is not set up on this instance."));
-        Optional<Long> linkedAccount = identities.resolveActiveAccountId(providerId, Long.toString(githubUserId), null);
+        Optional<Long> linkedAccount = identities.resolveActiveAccountId(serverId, Long.toString(githubUserId), null);
         if (linkedAccount.isEmpty() || linkedAccount.get() != callerAccountId) {
             throw new ResponseStatusException(
                     HttpStatus.FORBIDDEN, "Sign in to Hephaestus with the GitHub account that installed the app.");

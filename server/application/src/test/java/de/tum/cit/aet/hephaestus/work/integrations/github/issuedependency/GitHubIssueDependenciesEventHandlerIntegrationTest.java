@@ -78,7 +78,7 @@ class GitHubIssueDependenciesEventHandlerIntegrationTest extends BaseIntegration
 
         Organization organization = new Organization();
         organization.setNativeId(215361191L);
-        organization.setProviderId(Objects.requireNonNull(provider.getId()));
+        organization.setServerId(Objects.requireNonNull(provider.getId()));
         organization.setLogin("HephaestusTest");
         organization.setName("Hephaestus Test");
         organization.setAvatarUrl("https://avatars.githubusercontent.com/u/215361191?v=4");
@@ -88,7 +88,7 @@ class GitHubIssueDependenciesEventHandlerIntegrationTest extends BaseIntegration
 
         repository = new Repository();
         repository.setNativeId(1134507394L);
-        repository.setProviderId(Objects.requireNonNull(provider.getId()));
+        repository.setServerId(Objects.requireNonNull(provider.getId()));
         repository.setName("NewRepository");
         repository.setNameWithOwner("HephaestusTest/NewRepository");
         repository.setHtmlUrl("https://github.com/HephaestusTest/NewRepository");

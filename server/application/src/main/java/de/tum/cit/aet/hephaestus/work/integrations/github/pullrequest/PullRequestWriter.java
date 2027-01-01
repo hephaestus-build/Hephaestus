@@ -95,7 +95,7 @@ public class PullRequestWriter {
         var revision = change.revision();
         int written = pullRequests.upsertCore(
                 identity.nativeId(),
-                identity.repository().getProviderId(),
+                identity.repository().getServerId(),
                 identity.number(),
                 Objects.requireNonNullElse(sanitize(change.title()), ""),
                 sanitize(change.body()),

@@ -10,8 +10,8 @@ import org.jspecify.annotations.Nullable;
  *     the work of every connection of the workspace ends
  */
 public record RepositoryDeletedInToolEvent(
-        long workspaceId, @Nullable Long connectionId, long providerId, long nativeId) {
-    public RepositoryDeletedInToolEvent(long workspaceId, long providerId, long nativeId) {
-        this(workspaceId, null, providerId, nativeId);
+        long workspaceId, @Nullable Long connectionId, long serverId, long nativeId) {
+    public RepositoryDeletedInToolEvent(long workspaceId, long serverId, long nativeId) {
+        this(workspaceId, null, serverId, nativeId);
     }
 }

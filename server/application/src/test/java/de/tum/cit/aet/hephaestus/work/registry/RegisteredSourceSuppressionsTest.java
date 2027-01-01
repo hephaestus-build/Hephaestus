@@ -172,7 +172,7 @@ class RegisteredSourceSuppressionsTest extends BaseUnitTest {
     void shouldSuppressEverySourceThatNamesARestrictedPersonAndCheckEachPersonOnce() {
         when(holder.identitiesForSources(WORKSPACE, KIND, List.of(1L, 2L, 3L)))
                 .thenReturn(Map.of(1L, List.of(FREE, RESTRICTED), 2L, List.of(RESTRICTED), 3L, List.of(FREE)));
-        when(people.isRemoved(FREE.providerId(), FREE.subject(), FREE.teamId())).thenReturn(false);
+        when(people.isRemoved(FREE.serverId(), FREE.subject(), FREE.teamId())).thenReturn(false);
         when(people.isRemoved(31L, "restricted", "team-a")).thenReturn(true);
 
         assertThat(suppressions.suppressed(WORKSPACE, KIND, List.of(1L, 2L, 3L)))

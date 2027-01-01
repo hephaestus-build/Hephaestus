@@ -71,8 +71,8 @@ public class CorePrivacyPersonDataCatalog implements PersonDataCatalog {
          )
          OR (t.event_type = 'de.tum.cit.aet.hephaestus.reviews.events.BotCommandReceivedEvent' AND EXISTS (
             SELECT 1 FROM jsonb_to_recordset(CAST(:identities AS jsonb))
-                AS author("providerId" text, subject text, "teamId" text)
-            WHERE author."providerId" = t.serialized_event::jsonb ->> 'providerId'
+                AS author("serverId" text, subject text, "teamId" text)
+            WHERE author."serverId" = t.serialized_event::jsonb ->> 'serverId'
               AND author.subject = t.serialized_event::jsonb ->> 'authorNativeId'
               AND author."teamId" IS NULL
          )))
@@ -94,7 +94,7 @@ public class CorePrivacyPersonDataCatalog implements PersonDataCatalog {
         var providers = identities.providersOf(scope);
         return scope.identities().stream()
                 .flatMap(identity -> providers.stream()
-                        .filter(provider -> provider.id() == identity.providerId())
+                        .filter(provider -> provider.id() == identity.serverId())
                         .map(provider -> new PersonDataRecovery.NativeIdentity(
                                 provider.type(), provider.id(), identity.subject(), identity.teamId())))
                 .toList();
@@ -229,7 +229,7 @@ public class CorePrivacyPersonDataCatalog implements PersonDataCatalog {
                         "identity",
                         "identity",
                         "t.account_id = :account",
-                        "id,account_id,provider_id,provider_user_key,provider_team_id,identifier,linked_at,linked_via,last_login_at,disabled_at",
+                        "id,account_id,server_id,provider_user_key,provider_team_id,identifier,linked_at,linked_via,last_login_at,disabled_at",
                         "id",
                         ""),
                 new JdbcPersonDataStore(
@@ -303,7 +303,7 @@ public class CorePrivacyPersonDataCatalog implements PersonDataCatalog {
                         "auth_event",
                         "auth_event",
                         "t.account_id = :account OR t.acting_account_id = :account",
-                        "id,occurred_at,event_type,result,failure_reason,provider_id,workspace_id,ip_inet,user_agent",
+                        "id,occurred_at,event_type,result,failure_reason,server_id,workspace_id,ip_inet,user_agent",
                         "id,occurred_at",
                         "ip_inet=NULL,user_agent=NULL,details=NULL,account_id=CASE WHEN"
                                 + " account_id=:account THEN NULL ELSE account_id"
@@ -317,7 +317,7 @@ public class CorePrivacyPersonDataCatalog implements PersonDataCatalog {
                         return querySelected(
                                         "jsonb_build_object('id',t.id,'occurred_at',t.occurred_at,'event_type',"
                                                 + "t.event_type,'result',t.result,'failure_reason',t.failure_reason,"
-                                                + "'provider_id',t.provider_id,'workspace_id',t.workspace_id,"
+                                                + "'server_id',t.server_id,'workspace_id',t.workspace_id,"
                                                 + "'ip_inet',CASE WHEN " + own + " THEN t.ip_inet END,"
                                                 + "'user_agent',CASE WHEN " + own + " THEN t.user_agent END)::text",
                                         "auth_event t",
@@ -416,10 +416,10 @@ public class CorePrivacyPersonDataCatalog implements PersonDataCatalog {
                         "identity_restriction",
                         "identity_restriction",
                         "EXISTS(SELECT 1 FROM jsonb_to_recordset(CAST(:identities AS jsonb))"
-                                + " i(\"providerId\" bigint,subject text,\"teamId\" text) WHERE"
-                                + " i.\"providerId\"=t.provider_id AND i.subject=t.provider_user_key"
+                                + " i(\"serverId\" bigint,subject text,\"teamId\" text) WHERE"
+                                + " i.\"serverId\"=t.server_id AND i.subject=t.provider_user_key"
                                 + " AND COALESCE(i.\"teamId\",'')=t.provider_team_id)",
-                        "id,provider_id,provider_user_key,provider_team_id,kind",
+                        "id,server_id,provider_user_key,provider_team_id,kind",
                         "id",
                         "") {
                     @Override

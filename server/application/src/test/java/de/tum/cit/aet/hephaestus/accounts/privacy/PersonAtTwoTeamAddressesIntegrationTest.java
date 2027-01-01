@@ -446,7 +446,7 @@ class PersonAtTwoTeamAddressesIntegrationTest extends BaseIntegrationTest {
 
     private long links(long provider) {
         return Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT count(*) FROM identity WHERE provider_id = ? AND provider_user_key = ?",
+                "SELECT count(*) FROM identity WHERE server_id = ? AND provider_user_key = ?",
                 Long.class,
                 provider,
                 subject));
@@ -454,7 +454,7 @@ class PersonAtTwoTeamAddressesIntegrationTest extends BaseIntegrationTest {
 
     private long owner(long provider) {
         return Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT account_id FROM identity WHERE provider_id = ? AND provider_user_key = ?",
+                "SELECT account_id FROM identity WHERE server_id = ? AND provider_user_key = ?",
                 Long.class,
                 provider,
                 subject));
@@ -477,7 +477,7 @@ class PersonAtTwoTeamAddressesIntegrationTest extends BaseIntegrationTest {
         var account = accounts.saveAndFlush(new Account(name));
         var link = new Identity();
         link.setAccount(account);
-        link.setProviderId(provider);
+        link.setServerId(provider);
         link.setProviderUserKey(subject);
         link.setProviderTeamId(team);
         identities.saveAndFlush(link);

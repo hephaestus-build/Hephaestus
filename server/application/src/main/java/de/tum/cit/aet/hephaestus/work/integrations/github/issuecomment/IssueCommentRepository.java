@@ -35,7 +35,7 @@ public interface IssueCommentRepository extends JpaRepository<IssueComment, Long
     @WorkspaceAgnostic("Deletes every workspace's mirror rows; only tests call it, to start from an empty mirror")
     void deleteAll();
 
-    Optional<IssueComment> findByNativeIdAndProviderId(Long nativeId, Long providerId);
+    Optional<IssueComment> findByNativeIdAndServerId(Long nativeId, Long serverId);
 
     /**
      * Leaves a note as its author's erasure does: no author, no words, and the erased-text mark, so a later write that
@@ -55,9 +55,9 @@ public interface IssueCommentRepository extends JpaRepository<IssueComment, Long
 
     /** Locks the comment, so a compare with its stored {@code updated_at} and the write after it are atomic. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("SELECT c FROM IssueComment c WHERE c.nativeId = :nativeId AND c.providerId = :providerId")
-    Optional<IssueComment> findForUpdateByNativeIdAndProviderId(
-            @Param("nativeId") Long nativeId, @Param("providerId") Long providerId);
+    @Query("SELECT c FROM IssueComment c WHERE c.nativeId = :nativeId AND c.serverId = :serverId")
+    Optional<IssueComment> findForUpdateByNativeIdAndServerId(
+            @Param("nativeId") Long nativeId, @Param("serverId") Long serverId);
 
     /**
      * The comments on the issue or the pull request itself, newest first, as stored. A projection rather than entities:
@@ -86,30 +86,30 @@ public interface IssueCommentRepository extends JpaRepository<IssueComment, Long
      */
     @NativeQuery("""
         WITH target AS (
-            SELECT id, provider_id FROM github.issue WHERE id = :workId AND deleted_at IS NULL
+            SELECT id, server_id FROM github.issue WHERE id = :workId AND deleted_at IS NULL
             UNION ALL
-            SELECT id, provider_id FROM github.pull_request WHERE id = :workId AND deleted_at IS NULL
+            SELECT id, server_id FROM github.pull_request WHERE id = :workId AND deleted_at IS NULL
         )
         SELECT 'ISSUE_COMMENT' AS kind, c.native_id AS id
-        FROM target t JOIN github.comment c ON t.id IN (c.issue_id, c.pull_request_id) AND c.provider_id = t.provider_id
+        FROM target t JOIN github.comment c ON t.id IN (c.issue_id, c.pull_request_id) AND c.server_id = t.server_id
         WHERE c.native_id = ANY(CAST(:messages AS bigint[])) AND c.body ~ '[^[:space:]]'
         UNION ALL
         SELECT 'INLINE_COMMENT', c.native_id
-        FROM target t JOIN github.review_comment c ON c.pull_request_id = t.id AND c.provider_id = t.provider_id
+        FROM target t JOIN github.review_comment c ON c.pull_request_id = t.id AND c.server_id = t.server_id
         WHERE c.native_id = ANY(CAST(:lineComments AS bigint[])) AND c.body ~ '[^[:space:]]' AND EXISTS (
             SELECT FROM github.review r
-            WHERE r.id = c.review_id AND r.provider_id = c.provider_id AND r.pull_request_id = c.pull_request_id
+            WHERE r.id = c.review_id AND r.server_id = c.server_id AND r.pull_request_id = c.pull_request_id
               AND r.state NOT IN ('PENDING', 'UNKNOWN'))
         UNION ALL
         SELECT 'REVIEW_DECISION', r.native_id
-        FROM target t JOIN github.review r ON r.pull_request_id = t.id AND r.provider_id = t.provider_id
+        FROM target t JOIN github.review r ON r.pull_request_id = t.id AND r.server_id = t.server_id
         WHERE r.native_id = ANY(CAST(:decisions AS bigint[]))
         UNION ALL
         SELECT 'LINKED_ISSUE', i.id
-        FROM target t JOIN github.issue i ON i.provider_id = t.provider_id
-        JOIN github.repository place ON place.id=i.repository_id AND place.provider_id=i.provider_id
+        FROM target t JOIN github.issue i ON i.server_id = t.server_id
+        JOIN github.repository place ON place.id=i.repository_id AND place.server_id=i.server_id
             JOIN item repository ON repository.workspace_id=:workspaceId AND repository.kind='github.repository'
-                AND repository.server_id=place.provider_id AND repository.native_id=CAST(place.native_id AS text)
+                AND repository.server_id=place.server_id AND repository.native_id=CAST(place.native_id AS text)
                 AND repository.removed_at IS NULL
         WHERE i.id = ANY(CAST(:issues AS bigint[])) AND i.deleted_at IS NULL
         """)

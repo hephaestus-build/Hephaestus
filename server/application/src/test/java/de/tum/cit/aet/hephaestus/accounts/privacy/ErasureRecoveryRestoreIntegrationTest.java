@@ -744,7 +744,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         assertThatThrownBy(() -> signIn(closed, "known")).isInstanceOf(OAuth2AuthenticationException.class);
         assertThatThrownBy(() -> signIn(closed, "new-person")).isInstanceOf(OAuth2AuthenticationException.class);
         assertThat(fixtureRows.queryForObject(
-                        "SELECT count(*) FROM identity WHERE provider_id = ? AND provider_user_key = 'new-person'",
+                        "SELECT count(*) FROM identity WHERE server_id = ? AND provider_user_key = 'new-person'",
                         Long.class,
                         namespace(closed)))
                 .isZero();
@@ -821,8 +821,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         provider.setType(LoginProvider.ProviderType.GITLAB);
         provider.setDisplayName("Recovery GitLab");
         provider.setBaseUrl("https://" + registrationId + ".example");
-        provider.setServerId(
-                providerRegistry.resolveProviderId(provider.getType().name(), provider.getBaseUrl()));
+        provider.setServerId(providerRegistry.resolveServerId(provider.getType().name(), provider.getBaseUrl()));
         provider.setClientId("client-of-" + registrationId);
         provider.replaceClientSecret("test-client-secret", systemSecrets);
         provider.setScopes("read_user");
@@ -855,13 +854,13 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     private void link(long account, LoginProvider provider) {
         var link = new Identity();
         link.setAccount(accounts.findById(account).orElseThrow());
-        link.setProviderId(namespace(provider));
+        link.setServerId(namespace(provider));
         link.setProviderUserKey("linked-elsewhere-" + account);
         identities.saveAndFlush(link);
     }
 
     private long namespace(LoginProvider provider) {
-        return providerRegistry.resolveProviderId(provider.getType().name(), provider.getBaseUrl());
+        return providerRegistry.resolveServerId(provider.getType().name(), provider.getBaseUrl());
     }
 
     private UUID session(long account) {
@@ -1700,7 +1699,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         syncTargets.reconcileSyncTargetIdentity(monitor, project.nativeId(), project.path());
         long item = items.findNative(
                         workspaceId,
-                        project.providerId(),
+                        project.serverId(),
                         new ItemKind(ItemKind.GITLAB_PROJECT),
                         Long.toString(project.nativeId()))
                 .orElseThrow();
@@ -2042,10 +2041,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                  {"kind":"PERSON_ERASED","recordedAt":"%s","refs":{"accountId":%d,"externalCopiesRemoved":false,
                   "identities":[{"providerType":"GITHUB","serverId":%d,"subject":"%d","teamId":null}]}}]}
                 """.formatted(
-                        Instant.now().truncatedTo(ChronoUnit.MICROS),
-                        used,
-                        developer.getProviderId(),
-                        developer.getNativeId()));
+                Instant.now().truncatedTo(ChronoUnit.MICROS), used, developer.getServerId(), developer.getNativeId()));
 
         assertThat(admits(consent, developer)).as("after the recovery").isFalse();
         assertThat(hasCase(named)).isFalse();
@@ -2243,7 +2239,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         var colleague = syncedUser(tool, "restore-synced-colleague-" + System.nanoTime());
         long account = signedInMember(people, developer);
         long other = signedInMember(people, colleague);
-        long provider = developer.getProviderId();
+        long provider = developer.getServerId();
         long developerId = Objects.requireNonNull(developer.getId());
         long colleagueId = Objects.requireNonNull(colleague.getId());
         // Commits of both tools are in one table, so each tool has its own IDs.
@@ -2286,11 +2282,12 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         var backup = AccountBackup.of(this, List.of(account));
         var synced = theirs.held();
         var profile = fixtureRows.queryForMap("SELECT * FROM \"user\" WHERE id = ?", developerId);
-        var restrictions = fixtureRows
-                .queryForList("SELECT id FROM identity_restriction WHERE provider_id = ?", UUID.class, provider)
-                .stream()
-                .map(Objects::requireNonNull)
-                .toList();
+        var restrictions =
+                fixtureRows
+                        .queryForList("SELECT id FROM identity_restriction WHERE server_id = ?", UUID.class, provider)
+                        .stream()
+                        .map(Objects::requireNonNull)
+                        .toList();
         long mark = journalMark();
 
         long administrator = Objects.requireNonNull(
@@ -2309,7 +2306,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         asARestore(restore -> {
             restore.update("DELETE FROM person_data_request WHERE id = ?", request);
             restore.update(
-                    "DELETE FROM identity_restriction WHERE provider_id = ? AND id <> ALL(?)",
+                    "DELETE FROM identity_restriction WHERE server_id = ? AND id <> ALL(?)",
                     provider,
                     new SqlArrayValue("uuid", restrictions.toArray()));
             restore.update("DELETE FROM \"user\" WHERE id = ?", developerId);
@@ -2591,7 +2588,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     }
 
     private static PersonIdentity identityOf(User developer) {
-        return new PersonIdentity(developer.getProviderId(), Long.toString(developer.getNativeId()), null);
+        return new PersonIdentity(developer.getServerId(), Long.toString(developer.getNativeId()), null);
     }
 
     /** An older fact names only the identities of its day. Each link records the choice again, with its first time. */
@@ -2754,7 +2751,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         long erased = above(JournalIdSequence.ACCOUNT);
         String identities = identitiesOf(provider, "119");
         String erasureFact = "";
-        if (erasure.equals("in the backup")) databaseTestUtils.erase(identity.providerId(), "119", "");
+        if (erasure.equals("in the backup")) databaseTestUtils.erase(identity.serverId(), "119", "");
         else erasureFact = """
                 {"kind":"PERSON_ERASED","recordedAt":"%s","refs":{"accountId":%d,"externalCopiesRemoved":false,
                  "identities":%s}},""".formatted(Instant.now().truncatedTo(ChronoUnit.MICROS), erased, identities);
@@ -2782,7 +2779,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                 .requireAccountId();
         var second = new Identity();
         second.setAccount(accounts.findById(unclaimed).orElseThrow());
-        second.setProviderId(namespace(loginProvider("shared-other-" + System.nanoTime())));
+        second.setServerId(namespace(loginProvider("shared-other-" + System.nanoTime())));
         second.setProviderUserKey("108");
         second.setLinkedVia(Identity.LinkedVia.ROSTER);
         identities.saveAndFlush(second);
@@ -3680,7 +3677,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     private boolean repositoryItemActive(Workspace gitLabWorkspace, Place project) {
         return items.findNative(
                         gitLabWorkspace.getId(),
-                        project.providerId(),
+                        project.serverId(),
                         new ItemKind(ItemKind.GITLAB_PROJECT),
                         Long.toString(project.nativeId()))
                 .flatMap(item -> items.find(gitLabWorkspace.getId(), item))
@@ -3698,7 +3695,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         long member = member();
         var identity = new Identity();
         identity.setAccount(accounts.getReferenceById(member));
-        identity.setProviderId(Objects.requireNonNull(provider.getId()));
+        identity.setServerId(Objects.requireNonNull(provider.getId()));
         identity.setProviderUserKey(slackUserId);
         identity.setProviderTeamId("T-restore");
         identity.setLinkedVia(Identity.LinkedVia.MANUAL);

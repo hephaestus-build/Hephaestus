@@ -31,8 +31,8 @@ class GitCommitAuthors {
         var erased = new HashSet<String>();
         jdbc.sql("""
                 SELECT gc.sha, gc.authored_text_erased OR gc.author_erased OR
-                      public.person_identity_erased(u.provider_id,CAST(u.native_id AS text),'') AS erased,
-                      u.provider_id,u.native_id,u.id=gc.author_id AS primary_author
+                      public.person_identity_erased(u.server_id,CAST(u.native_id AS text),'') AS erased,
+                      u.server_id,u.native_id,u.id=gc.author_id AS primary_author
                 FROM public.git_commit gc
                 JOIN LATERAL (
                     SELECT gc.author_id AS user_id UNION
@@ -52,7 +52,7 @@ class GitCommitAuthors {
                     String sha = row.getString("sha");
                     if (row.getBoolean("erased")) erased.add(sha);
                     else {
-                        var writer = new PersonIdentity(row.getLong("provider_id"), row.getString("native_id"), null);
+                        var writer = new PersonIdentity(row.getLong("server_id"), row.getString("native_id"), null);
                         var people = contributors.computeIfAbsent(sha, ignored -> new HashSet<>());
                         people.add(writer);
                         if (row.getBoolean("primary_author")) authors.put(sha, new Authors(writer, people));

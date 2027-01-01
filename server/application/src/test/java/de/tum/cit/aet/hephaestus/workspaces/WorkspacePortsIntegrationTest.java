@@ -266,7 +266,7 @@ class WorkspacePortsIntegrationTest extends BaseIntegrationTest {
         var organization = new Organization();
         organization.setNativeId(nativeId);
         organization.setLogin("org-" + nativeId);
-        organization.setProviderId(Objects.requireNonNull(provider.getId()));
+        organization.setServerId(Objects.requireNonNull(provider.getId()));
         return organizations.save(organization).getId();
     }
 

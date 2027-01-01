@@ -46,14 +46,14 @@ public class GitLabMilestoneProcessor {
      */
     @Transactional
     public @Nullable GitLabMilestone process(
-            GitLabMilestoneDTO dto, long providerId, @Nullable Project project, @Nullable Instant readStartedAt) {
+            GitLabMilestoneDTO dto, long serverId, @Nullable Project project, @Nullable Instant readStartedAt) {
         if (dto.iid() <= 0 || (project == null && !dto.groupMilestone())) {
-            log.warn("Skipped milestone: reason=noOwnerOrNumber, providerId={}", providerId);
+            log.warn("Skipped milestone: reason=noOwnerOrNumber, serverId={}", serverId);
             return null;
         }
-        String webUrl = webUrl(dto, providerId);
-        Group group = groupOf(dto, providerId);
-        GitLabMilestone milestone = milestones.lock(providerId, dto.nativeId()).orElse(null);
+        String webUrl = webUrl(dto, serverId);
+        Group group = groupOf(dto, serverId);
+        GitLabMilestone milestone = milestones.lock(serverId, dto.nativeId()).orElse(null);
 
         // GitLab gives a number once, so two milestones with one number are two in time, and the later has the higher
         // id.
@@ -86,7 +86,7 @@ public class GitLabMilestoneProcessor {
 
         boolean isNew = milestone == null;
         if (milestone == null) milestone = new GitLabMilestone();
-        milestone.setProviderId(providerId);
+        milestone.setServerId(serverId);
         milestone.setNativeId(dto.nativeId());
         milestone.setIid(dto.iid());
         milestone.setProject(dto.groupMilestone() ? null : project);
@@ -127,19 +127,19 @@ public class GitLabMilestoneProcessor {
     @Transactional
     public @Nullable GitLabMilestone findOrCreate(@Nullable GitLabMilestoneDTO dto, Project project) {
         if (dto == null || dto.iid() <= 0) return null;
-        long providerId = project.getProviderId();
-        String webUrl = webUrl(dto, providerId);
+        long serverId = project.getServerId();
+        String webUrl = webUrl(dto, serverId);
         Optional<GitLabMilestone> stored = milestones
-                .findByProviderIdAndNativeId(providerId, dto.nativeId())
+                .findByServerIdAndNativeId(serverId, dto.nativeId())
                 .or(() -> dto.groupMilestone() && webUrl != null
                         ? milestones.findFirstByProject_IdAndNativeIdIsNullAndIidIsNullAndWebUrlOrderById(
                                 project.getId(), webUrl)
                         : Optional.empty());
         if (stored.isPresent()) return stored.get();
-        Group group = groupOf(dto, providerId);
+        Group group = groupOf(dto, serverId);
         // A webhook can store it at the same time; then its row stays.
         milestones.insertIfAbsent(
-                providerId,
+                serverId,
                 dto.nativeId(),
                 dto.groupMilestone() ? null : project.getId(),
                 group == null ? null : group.getId(),
@@ -150,7 +150,7 @@ public class GitLabMilestoneProcessor {
                         webUrl),
                 Instant.now());
         return milestones
-                .findByProviderIdAndNativeId(providerId, dto.nativeId())
+                .findByServerIdAndNativeId(serverId, dto.nativeId())
                 .or(() -> Optional.ofNullable(sameNumber(dto, project, group)))
                 .orElse(null);
     }
@@ -163,7 +163,7 @@ public class GitLabMilestoneProcessor {
     public @Nullable GitLabMilestone stored(@Nullable Long nativeId, Project project) {
         if (nativeId == null) return null;
         return milestones
-                .findByProviderIdAndNativeId(project.getProviderId(), nativeId)
+                .findByServerIdAndNativeId(project.getServerId(), nativeId)
                 .filter(milestone -> milestone.getProject() == null
                         || project.getId().equals(milestone.getProject().getId()))
                 .orElse(null);
@@ -193,9 +193,9 @@ public class GitLabMilestoneProcessor {
                 : milestones.findByGroup_IdAndIid(group.getId(), dto.iid()).orElse(null);
     }
 
-    private @Nullable Group groupOf(GitLabMilestoneDTO dto, long providerId) {
+    private @Nullable Group groupOf(GitLabMilestoneDTO dto, long serverId) {
         String path = dto.groupPath();
-        return path == null ? null : milestones.findGroup(providerId, path).orElse(null);
+        return path == null ? null : milestones.findGroup(serverId, path).orElse(null);
     }
 
     static GitLabMilestone.State stateOf(@Nullable String state) {
@@ -206,10 +206,10 @@ public class GitLabMilestoneProcessor {
     }
 
     /** A list names the path on the server. A webhook names the address of the project. */
-    private @Nullable String webUrl(GitLabMilestoneDTO dto, long providerId) {
+    private @Nullable String webUrl(GitLabMilestoneDTO dto, long serverId) {
         if (dto.webPath() != null && !dto.webPath().isBlank()) {
             return GitLabCalls.serverUrlOf(
-                            identityProviders.findById(providerId).orElseThrow().serverUrl())
+                            identityProviders.findById(serverId).orElseThrow().serverUrl())
                     + dto.webPath();
         }
         if (dto.projectWebUrl() != null && !dto.projectWebUrl().isBlank()) {

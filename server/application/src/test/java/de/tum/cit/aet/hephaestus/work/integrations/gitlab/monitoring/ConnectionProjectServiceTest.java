@@ -242,7 +242,7 @@ class ConnectionProjectServiceTest extends BaseUnitTest {
         project.setId(5L);
         project.setWorkspaceId(WORKSPACE);
         project.setConnectionId(CONNECTION);
-        project.setProviderId(PROVIDER);
+        project.setServerId(PROVIDER);
         project.setNativeId(NATIVE);
         project.setPathWithNamespace(PATH);
         read.add(project);
@@ -250,7 +250,7 @@ class ConnectionProjectServiceTest extends BaseUnitTest {
             var stored = new Project();
             ReflectionTestUtils.setField(stored, "id", 9L);
             ReflectionTestUtils.setField(stored, "nativeId", NATIVE);
-            when(projects.findAllByProviderIdAndNativeIdIn(PROVIDER, List.of(NATIVE)))
+            when(projects.findAllByServerIdAndNativeIdIn(PROVIDER, List.of(NATIVE)))
                     .thenReturn(List.of(stored));
         }
         return project;
@@ -275,7 +275,7 @@ class ConnectionProjectServiceTest extends BaseUnitTest {
     private void group(long id, long provider, String path) {
         var group = new Group();
         ReflectionTestUtils.setField(group, "id", id);
-        ReflectionTestUtils.setField(group, "providerId", provider);
+        ReflectionTestUtils.setField(group, "serverId", provider);
         group.setFullPath(path);
         when(groups.findById(id)).thenReturn(Optional.of(group));
     }

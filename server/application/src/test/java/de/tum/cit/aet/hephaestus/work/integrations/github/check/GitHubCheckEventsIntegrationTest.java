@@ -118,7 +118,7 @@ class GitHubCheckEventsIntegrationTest extends BaseIntegrationTest {
         org.setUpdatedAt(Instant.now());
         org.setName("Hephaestus Test");
         org.setAvatarUrl("https://avatars.githubusercontent.com/u/215361191?v=4");
-        org.setProviderId(Objects.requireNonNull(gitProvider.getId()));
+        org.setServerId(Objects.requireNonNull(gitProvider.getId()));
         org = organizationRepository.save(org);
         repository = new Repository();
         repository.setNativeId(1087937297L);
@@ -130,7 +130,7 @@ class GitHubCheckEventsIntegrationTest extends BaseIntegrationTest {
         repository.setCreatedAt(Instant.now());
         repository.setUpdatedAt(Instant.now());
         repository.setOrganization(org);
-        repository.setProviderId(Objects.requireNonNull(gitProvider.getId()));
+        repository.setServerId(Objects.requireNonNull(gitProvider.getId()));
         repository = repositoryRepository.save(repository);
         Workspace workspace = new Workspace();
         workspace.setWorkspaceSlug("hephaestus-test");
@@ -276,7 +276,7 @@ class GitHubCheckEventsIntegrationTest extends BaseIntegrationTest {
         sameName.setDefaultBranch("main");
         sameName.setCreatedAt(Instant.now());
         sameName.setUpdatedAt(Instant.now());
-        sameName.setProviderId(Objects.requireNonNull(enterprise.getId()));
+        sameName.setServerId(Objects.requireNonNull(enterprise.getId()));
         repositoryRepository.save(sameName);
         PullRequest onHead = persistPullRequest(9, CHECKED_SHA);
         var running = new HeadCheckRuns.Run("build", "GitHub Actions", "in_progress", false, null, null, null);
@@ -332,7 +332,7 @@ class GitHubCheckEventsIntegrationTest extends BaseIntegrationTest {
         pr.setHeadRefOid(headSha);
         pr.setCreatedAt(Instant.now());
         pr.setUpdatedAt(Instant.now());
-        pr.setProviderId(Objects.requireNonNull(gitProvider.getId()));
+        pr.setServerId(Objects.requireNonNull(gitProvider.getId()));
         return pullRequestRepository.save(pr);
     }
 

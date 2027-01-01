@@ -108,7 +108,7 @@ public class GitHubOrganizationEventHandler extends WorkEventHandling<GitHubOrga
         log.debug("Received organization event: action={}, orgId={}", event.action(), orgDto.id());
 
         // Resolve GitHub provider ID for user upsert
-        Long providerId = identityProviders
+        Long serverId = identityProviders
                 .findId(IdentityProviderType.GITHUB, GITHUB_SERVER_URL)
                 .orElseThrow(() -> new IllegalStateException("IdentityProvider not found for GitHub"));
         // The payload carries GitHub's ids. Memberships and their events use the stored organization's and person's
@@ -122,10 +122,9 @@ public class GitHubOrganizationEventHandler extends WorkEventHandling<GitHubOrga
             case GitHubEventAction.Organization.MEMBER_ADDED, GitHubEventAction.Organization.MEMBER_REMOVED ->
                 log.warn("Received organization member event with missing membership: action={}", event.action());
             case GitHubEventAction.Organization.RENAMED ->
-                organizationProcessor.rename(nativeOrganizationId, orgDto.login(), providerId);
-            case GitHubEventAction.Organization.DELETED ->
-                organizationProcessor.delete(nativeOrganizationId, providerId);
-            default -> organizationProcessor.process(orgDto, providerId);
+                organizationProcessor.rename(nativeOrganizationId, orgDto.login(), serverId);
+            case GitHubEventAction.Organization.DELETED -> organizationProcessor.delete(nativeOrganizationId, serverId);
+            default -> organizationProcessor.process(orgDto, serverId);
         }
     }
 
@@ -185,13 +184,13 @@ public class GitHubOrganizationEventHandler extends WorkEventHandling<GitHubOrga
     }
 
     private void applyMembership(GitHubOrganizationEventDTO event, CurrentMembership current) {
-        Long providerId = identityProviders
+        Long serverId = identityProviders
                 .findId(IdentityProviderType.GITHUB, GITHUB_SERVER_URL)
                 .orElseThrow(() -> new IllegalStateException("IdentityProvider not found for GitHub"));
         var orgDto = event.organization();
         var userDto = event.membership().user();
         long nativeOrganizationId = Objects.requireNonNull(orgDto.id());
-        Long organizationId = organizationProcessor.storedId(nativeOrganizationId, providerId);
+        Long organizationId = organizationProcessor.storedId(nativeOrganizationId, serverId);
         if (organizationId == null) {
             log.debug(
                     "Skipped organization member event: reason=unknownOrganization, action={}, nativeOrgId={}",
@@ -203,11 +202,11 @@ public class GitHubOrganizationEventHandler extends WorkEventHandling<GitHubOrga
         if (current.role() != null && grant != null) {
             Long nativeUserId = Objects.requireNonNull(userDto.getDatabaseId());
             // Held before the person is stored, because that row commits in a transaction of its own.
-            if (!memberHold.hold(grant, new PersonIdentity(providerId, Long.toString(nativeUserId), null))) {
+            if (!memberHold.hold(grant, new PersonIdentity(serverId, Long.toString(nativeUserId), null))) {
                 // A return would commit the step, and no later delivery of the event could store the member.
                 throw new ConnectionEndedException(grant.workspaceId());
             }
-            User user = userProcessor.ensureExists(userDto, providerId);
+            User user = userProcessor.ensureExists(userDto, serverId);
             if (user == null) {
                 // An erased person with no mirror row: there is nothing to store, and nothing stored to remove.
                 log.debug(
@@ -218,7 +217,7 @@ public class GitHubOrganizationEventHandler extends WorkEventHandling<GitHubOrga
             }
             Long userId = Objects.requireNonNull(user.getId());
             OrganizationMemberRole role = parseRole(current.role());
-            boolean erasedPerson = userProcessor.erased(providerId, nativeUserId);
+            boolean erasedPerson = userProcessor.erased(serverId, nativeUserId);
             if (erasedPerson || membershipRepository.upsertMembership(organizationId, userId, role) == 0) {
                 // An erased person gets no membership. A stored one is removed, and so is the grant it gave (#6185).
                 membershipRepository.deleteByOrganizationIdAndUserIdIn(organizationId, List.of(userId));
@@ -237,8 +236,8 @@ public class GitHubOrganizationEventHandler extends WorkEventHandling<GitHubOrga
             return;
         }
         // Also when the mirror knows no such user: a listing that found the person may not have stored them yet.
-        readerRemovals.removedFromOrganization(providerId, userDto.id(), orgDto.login());
-        var user = userRepository.findByNativeIdAndProviderId(Objects.requireNonNull(userDto.id()), providerId);
+        readerRemovals.removedFromOrganization(serverId, userDto.id(), orgDto.login());
+        var user = userRepository.findByNativeIdAndServerId(Objects.requireNonNull(userDto.id()), serverId);
         if (user.isEmpty()) {
             log.debug(
                     "Skipped member removal: reason=unknownUser, orgId={}, userNativeId={}",

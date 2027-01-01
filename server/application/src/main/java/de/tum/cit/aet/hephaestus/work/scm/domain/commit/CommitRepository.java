@@ -58,7 +58,7 @@ public interface CommitRepository extends JpaRepository<Commit, Long> {
             SELECT :author AND NOT EXISTS (
                 SELECT 1 FROM "user" u
                 WHERE lower(btrim(u.email)) = lower(btrim(git_commit.author_email)) AND btrim(u.email) <> ''
-                  AND NOT public.person_identity_erased(u.provider_id, CAST(u.native_id AS text), '')
+                  AND NOT public.person_identity_erased(u.server_id, CAST(u.native_id AS text), '')
                   AND (u.id = git_commit.author_id
                     OR (u.id = git_commit.committer_id
                         AND lower(git_commit.committer_email) = lower(git_commit.author_email))
@@ -69,7 +69,7 @@ public interface CommitRepository extends JpaRepository<Commit, Long> {
               :committer AND NOT EXISTS (
                 SELECT 1 FROM "user" u
                 WHERE lower(btrim(u.email)) = lower(btrim(git_commit.committer_email)) AND btrim(u.email) <> ''
-                  AND NOT public.person_identity_erased(u.provider_id, CAST(u.native_id AS text), '')
+                  AND NOT public.person_identity_erased(u.server_id, CAST(u.native_id AS text), '')
                   AND ((u.id = git_commit.author_id
                         AND lower(git_commit.author_email) = lower(git_commit.committer_email))
                     OR u.id = git_commit.committer_id
@@ -101,7 +101,7 @@ public interface CommitRepository extends JpaRepository<Commit, Long> {
      */
     @WorkspaceAgnostic("The commit mirror checks its contributor within the provider of its stored repository")
     @Query(value = """
-        SELECT public.person_identity_erased(r.provider_id, CAST(:nativeUserId AS text), '')
+        SELECT public.person_identity_erased(r.server_id, CAST(:nativeUserId AS text), '')
         FROM git_commit c JOIN git_repository r ON r.id = c.repository_id
         WHERE c.id = :commitId
         """, nativeQuery = true)
@@ -111,10 +111,10 @@ public interface CommitRepository extends JpaRepository<Commit, Long> {
     /** The provider of a stored commit's repository; null when the commit is gone. */
     @WorkspaceAgnostic("The commit mirror reads the provider of one stored commit's repository")
     @Query(value = """
-        SELECT r.provider_id FROM git_commit c JOIN git_repository r ON r.id = c.repository_id WHERE c.id = :commitId
+        SELECT r.server_id FROM git_commit c JOIN git_repository r ON r.id = c.repository_id WHERE c.id = :commitId
         """, nativeQuery = true)
     @Nullable
-    Long providerIdOfCommit(@Param("commitId") long commitId);
+    Long serverIdOfCommit(@Param("commitId") long commitId);
 
     /** Sets {@code author_id} only where still NULL, so a concurrent resolver's write is never clobbered. */
     @WorkspaceAgnostic("Author resolution links the commits of one shared repository to the user an email resolves to")

@@ -31,9 +31,9 @@ CREATE FUNCTION github.any_workspace_awaits_team_sync(workspaces bigint[], since
     SELECT EXISTS (
         SELECT FROM unnest(workspaces) AS asked(id)
         JOIN public.workspace w ON w.id=asked.id AND w.organization_id=public.current_organization()
-        LEFT JOIN public.active_connection src ON src.workspace_id=asked.id AND src.provider_id=provider AND src.kind='GITHUB'
+        LEFT JOIN public.active_connection src ON src.workspace_id=asked.id AND src.server_id=provider AND src.kind='GITHUB'
         LEFT JOIN github.workspace_organization link ON link.workspace_id=asked.id AND link.connection_id=src.connection_id
-        LEFT JOIN github.organization org ON org.id=link.organization_id AND org.provider_id=provider
+        LEFT JOIN github.organization org ON org.id=link.organization_id AND org.server_id=provider
         LEFT JOIN public.workspace_sync_state s ON s.workspace_id=asked.id AND s.connection_id=src.connection_id
         WHERE org.id IS NULL OR s.teams_synced_at IS NULL OR s.teams_synced_at <= since)
 $$;
@@ -60,7 +60,7 @@ CREATE FUNCTION github.end_listings_of_deleted_repository() RETURNS trigger
     AS $$
 BEGIN
     PERFORM 1 FROM github.connected_repository m
-    WHERE m.provider_id = OLD.provider_id AND m.native_id = OLD.native_id
+    WHERE m.server_id = OLD.server_id AND m.native_id = OLD.native_id
     ORDER BY m.id FOR UPDATE OF m;
     UPDATE github.connected_repository m
     SET proof_generation = m.proof_generation + 1,
@@ -68,7 +68,7 @@ BEGIN
         visibility_class = 'UNPROVEN',
         proof_state = CASE WHEN m.visibility_class = 'UNPROVEN' THEN m.proof_state ELSE 'PENDING' END,
         proof_reason = CASE WHEN m.visibility_class = 'UNPROVEN' THEN m.proof_reason ELSE 'AWAITING_READERS' END
-    WHERE m.provider_id = OLD.provider_id AND m.native_id = OLD.native_id;
+    WHERE m.server_id = OLD.server_id AND m.native_id = OLD.native_id;
     RETURN NULL;
 END
 $$;
@@ -93,14 +93,14 @@ DECLARE
     ended integer;
 BEGIN
     PERFORM 1 FROM github.connected_repository AS m
-    WHERE m.provider_id = p_provider AND m.native_id = p_native
+    WHERE m.server_id = p_provider AND m.native_id = p_native
     ORDER BY m.id FOR UPDATE OF m;
     UPDATE github.connected_repository AS m
     SET proof_generation = m.proof_generation + 1,
         visibility_class = CASE WHEN m.visibility_class = 'RESTRICTED' THEN 'UNPROVEN' ELSE m.visibility_class END,
         proof_state = CASE WHEN m.visibility_class = 'RESTRICTED' THEN 'PENDING' ELSE m.proof_state END,
         proof_reason = CASE WHEN m.visibility_class = 'RESTRICTED' THEN 'AWAITING_READERS' ELSE m.proof_reason END
-    WHERE m.provider_id = p_provider AND m.native_id = p_native;
+    WHERE m.server_id = p_provider AND m.native_id = p_native;
     GET DIAGNOSTICS ended = ROW_COUNT;
     RETURN ended;
 END
@@ -114,7 +114,7 @@ CREATE FUNCTION github.erase_repository_readers(identities jsonb) RETURNS bigint
         DELETE FROM github.repository_access r USING github.repository_reader_keys(identities) k
     JOIN public.workspace w ON w.id=k.workspace_id AND w.organization_id=public.current_organization()
         WHERE r.workspace_id = k.workspace_id AND r.connected_repository_id = k.connected_repository_id
-          AND r.provider_id = k.provider_id AND r.reader_native_id = k.reader_native_id RETURNING 1
+          AND r.server_id = k.server_id AND r.reader_native_id = k.reader_native_id RETURNING 1
     ) SELECT count(*) FROM erased
 $$;
 
@@ -128,9 +128,9 @@ DECLARE
     previous_workspace text := current_setting('hephaestus.owner_workspace', true);
     target record;
 BEGIN
-    PERFORM FROM github.connected_repository m WHERE m.provider_id = NEW.provider_id AND m.native_id = NEW.native_id ORDER BY m.id FOR UPDATE OF m;
-    UPDATE github.connected_repository m SET proof_generation = m.proof_generation + 1 WHERE m.provider_id = NEW.provider_id AND m.native_id = NEW.native_id;
-    FOR target IN SELECT m.workspace_id, m.id FROM github.connected_repository m WHERE m.provider_id = NEW.provider_id AND m.native_id = NEW.native_id ORDER BY m.id LOOP
+    PERFORM FROM github.connected_repository m WHERE m.server_id = NEW.server_id AND m.native_id = NEW.native_id ORDER BY m.id FOR UPDATE OF m;
+    UPDATE github.connected_repository m SET proof_generation = m.proof_generation + 1 WHERE m.server_id = NEW.server_id AND m.native_id = NEW.native_id;
+    FOR target IN SELECT m.workspace_id, m.id FROM github.connected_repository m WHERE m.server_id = NEW.server_id AND m.native_id = NEW.native_id ORDER BY m.id LOOP
         PERFORM set_config('hephaestus.owner_workspace', target.workspace_id::text, true);
         DELETE FROM github.repository_access a WHERE a.workspace_id = target.workspace_id AND a.connected_repository_id = target.id;
     END LOOP;
@@ -149,15 +149,15 @@ BEGIN
         RETURN;
     END IF;
     FOR target IN
-        SELECT r.provider_id AS provider, array_agg(r.native_id ORDER BY r.native_id) AS repositories
+        SELECT r.server_id AS provider, array_agg(r.native_id ORDER BY r.native_id) AS repositories
         FROM github.repository AS r
         WHERE r.id = ANY (p_repository_ids)
-        GROUP BY r.provider_id
-        ORDER BY r.provider_id
+        GROUP BY r.server_id
+        ORDER BY r.server_id
     LOOP
         PERFORM github.forget_repository_reader(target.provider, target.repositories, u.native_id)
         FROM public."user" AS u
-        WHERE u.id = ANY (p_user_ids) AND u.provider_id = target.provider;
+        WHERE u.id = ANY (p_user_ids) AND u.server_id = target.provider;
     END LOOP;
 END
 $$;
@@ -216,19 +216,19 @@ DECLARE
 BEGIN
     FOR target_native IN SELECT DISTINCT r FROM unnest(p_repositories) AS r ORDER BY r LOOP
         PERFORM 1 FROM github.connected_repository AS m
-        WHERE m.provider_id = p_provider AND m.native_id = target_native
+        WHERE m.server_id = p_provider AND m.native_id = target_native
         ORDER BY m.id FOR UPDATE OF m;
         UPDATE github.connected_repository AS m
         SET proof_generation = m.proof_generation + 1
-        WHERE m.provider_id = p_provider AND m.native_id = target_native;
+        WHERE m.server_id = p_provider AND m.native_id = target_native;
         GET DIAGNOSTICS counted = ROW_COUNT;
         moved := moved + counted;
         FOR target IN SELECT m.workspace_id, m.id FROM github.connected_repository m
-            WHERE m.provider_id = p_provider AND m.native_id = target_native ORDER BY m.id LOOP
+            WHERE m.server_id = p_provider AND m.native_id = target_native ORDER BY m.id LOOP
             PERFORM pg_catalog.set_config('hephaestus.owner_workspace', target.workspace_id::text, true);
             DELETE FROM github.repository_access AS rr
             WHERE rr.workspace_id = target.workspace_id AND rr.connected_repository_id = target.id
-                AND rr.provider_id = p_provider AND rr.reader_native_id = p_reader;
+                AND rr.server_id = p_provider AND rr.reader_native_id = p_reader;
         END LOOP;
     END LOOP;
     PERFORM pg_catalog.set_config('hephaestus.owner_workspace', COALESCE(previous_workspace, ''), true);
@@ -269,7 +269,7 @@ BEGIN
 END
 $$;
 
-CREATE FUNCTION github.narrow_connected_repositories(p_provider_id bigint, p_native_id bigint) RETURNS integer
+CREATE FUNCTION github.narrow_connected_repositories(p_server_id bigint, p_native_id bigint) RETURNS integer
     LANGUAGE plpgsql
     AS $_$
 DECLARE
@@ -281,7 +281,7 @@ BEGIN
         visibility_class = CASE WHEN m.visibility_class = 'WORKSPACE' THEN 'UNPROVEN' ELSE m.visibility_class END,
         proof_state = CASE WHEN m.visibility_class = 'WORKSPACE' THEN 'PENDING' ELSE m.proof_state END,
         proof_reason = CASE WHEN m.visibility_class = 'WORKSPACE' THEN 'AWAITING_READERS' ELSE m.proof_reason END
-    WHERE m.provider_id = p_provider_id AND m.native_id = $2;
+    WHERE m.server_id = p_server_id AND m.native_id = $2;
     GET DIAGNOSTICS narrowed = ROW_COUNT;
     RETURN narrowed;
 END
@@ -292,9 +292,9 @@ CREATE FUNCTION github.narrow_connections_of_repository() RETURNS trigger
     AS $$
 BEGIN
     IF TG_OP = 'DELETE' THEN
-        PERFORM github.narrow_connected_repositories(OLD.provider_id, OLD.native_id);
+        PERFORM github.narrow_connected_repositories(OLD.server_id, OLD.native_id);
     ELSE
-        PERFORM github.narrow_connected_repositories(NEW.provider_id, NEW.native_id);
+        PERFORM github.narrow_connected_repositories(NEW.server_id, NEW.native_id);
     END IF;
     RETURN NULL;
 END
@@ -348,15 +348,15 @@ BEGIN
 END
 $$;
 
-CREATE FUNCTION github.repository_reader_keys(identities jsonb) RETURNS TABLE(workspace_id bigint, connected_repository_id bigint, provider_id bigint, reader_native_id bigint)
+CREATE FUNCTION github.repository_reader_keys(identities jsonb) RETURNS TABLE(workspace_id bigint, connected_repository_id bigint, server_id bigint, reader_native_id bigint)
     LANGUAGE sql STABLE SECURITY DEFINER
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
-    SELECT r.workspace_id, r.connected_repository_id, r.provider_id, r.reader_native_id
+    SELECT r.workspace_id, r.connected_repository_id, r.server_id, r.reader_native_id
     FROM github.repository_access r
     JOIN public.workspace w ON w.id=r.workspace_id AND w.organization_id=public.current_organization()
-    WHERE EXISTS (SELECT 1 FROM jsonb_to_recordset(identities) i("providerId" bigint, subject text)
-                  WHERE i."providerId" = r.provider_id AND i.subject = r.reader_native_id::text)
+    WHERE EXISTS (SELECT 1 FROM jsonb_to_recordset(identities) i("serverId" bigint, subject text)
+                  WHERE i."serverId" = r.server_id AND i.subject = r.reader_native_id::text)
 $$;
 
 ALTER FUNCTION github.repository_reader_keys(identities jsonb) OWNER TO hephaestus_owner;
@@ -442,14 +442,14 @@ BEGIN
     PERFORM pg_advisory_xact_lock(hashtextextended('repository:' || p_provider || ':' || p_native, 0));
     -- All observations lock the mirror before its monitors, including restrictions that change no fields.
     SELECT r.* INTO current_row FROM github.repository AS r
-    WHERE r.provider_id = p_provider AND r.native_id = p_native
+    WHERE r.server_id = p_provider AND r.native_id = p_native
     FOR NO KEY UPDATE;
 
     IF p_monitor IS NOT NULL THEN
         SELECT m.proof_generation = p_generation AND m.proof_generation_at <= p_observed_at, m.native_id
         INTO monitor_current, monitor_native
         FROM github.connected_repository AS m
-        WHERE m.workspace_id = p_workspace AND m.connection_id = p_connection AND m.provider_id = p_provider AND m.id = p_monitor
+        WHERE m.workspace_id = p_workspace AND m.connection_id = p_connection AND m.server_id = p_provider AND m.id = p_monitor
         FOR UPDATE OF m;
         IF NOT FOUND OR monitor_native IS DISTINCT FROM p_native THEN RETURN -1; END IF;
         -- A read that began with an earlier access can end a proof but cannot give one.
@@ -462,7 +462,7 @@ BEGIN
         SELECT GREATEST(m.proof_generation_at, p_access_changed_at) < p_observed_at INTO metadata_current
         FROM github.connected_repository AS m
         WHERE m.workspace_id = p_workspace AND m.connection_id = p_connection
-            AND m.provider_id = p_provider AND m.native_id = p_native
+            AND m.server_id = p_provider AND m.native_id = p_native
         FOR UPDATE OF m;
         IF NOT FOUND THEN metadata_current := true; END IF;
     END IF;
@@ -477,7 +477,7 @@ BEGIN
             proof_generation = proof_generation + 1,
             visibility_class = 'UNPROVEN', proof_state = 'FAILED', proof_reason = 'RESOURCE_UNAVAILABLE'
         WHERE m.workspace_id = p_workspace AND m.connection_id = p_connection AND m.id = p_monitor
-            AND m.provider_id = p_provider AND m.native_id = p_native;
+            AND m.server_id = p_provider AND m.native_id = p_native;
         RETURN COALESCE(current_row.id, 0);
     END IF;
 
@@ -498,20 +498,20 @@ BEGIN
                     SET name_with_owner = left(r.name_with_owner, 129) || '~' || r.native_id
                     WHERE r.id = (
                         SELECT held.id FROM github.repository AS held
-                        WHERE held.provider_id = p_provider AND held.name_with_owner = candidate.name_with_owner
+                        WHERE held.server_id = p_provider AND held.name_with_owner = candidate.name_with_owner
                             AND held.native_id <> p_native
                             AND (held.metadata_observed_at IS NULL OR held.metadata_observed_at < p_observed_at)
                         FOR UPDATE SKIP LOCKED)
-                    RETURNING r.provider_id, r.native_id, r.name_with_owner
+                    RETURNING r.server_id, r.native_id, r.name_with_owner
                 )
                 UPDATE github.connected_repository AS m
                 SET name_with_owner = moved.name_with_owner
-                FROM moved WHERE m.provider_id = moved.provider_id AND m.native_id = moved.native_id
+                FROM moved WHERE m.server_id = moved.server_id AND m.native_id = moved.native_id
                     AND m.name_with_owner = candidate.name_with_owner;
             END IF;
             IF current_row.id IS NULL AND candidate.name_with_owner IS NOT NULL AND p_workspace <> 0 THEN
                 INSERT INTO github.repository (
-                    provider_id, native_id, name_with_owner, name, html_url, description, organization_id,
+                    server_id, native_id, name_with_owner, name, html_url, description, organization_id,
                     default_branch, is_archived, is_disabled, visibility, is_private, created_at, updated_at,
                     last_sync_at, metadata_observed_at
                 ) VALUES (
@@ -548,7 +548,7 @@ BEGIN
             -- The path can lose its ordering check or collide. Narrow the known source even then.
             UPDATE github.repository AS r
             SET visibility = p_visibility, is_private = p_visibility = 'PRIVATE'
-            WHERE r.provider_id = p_provider AND r.native_id = p_native AND r.visibility = 'PUBLIC';
+            WHERE r.server_id = p_provider AND r.native_id = p_native AND r.visibility = 'PUBLIC';
             -- A write of a non-public mirror already invalidates its monitors through the mirror trigger.
             IF NOT FOUND THEN PERFORM github.narrow_connected_repositories(p_provider, p_native); END IF;
         END IF;
@@ -599,7 +599,7 @@ BEGIN
            m.native_id
     INTO monitor_current, monitor_native
     FROM github.connected_repository AS m
-    WHERE m.workspace_id = p_workspace AND m.connection_id = p_connection AND m.provider_id = p_provider AND m.id = p_monitor
+    WHERE m.workspace_id = p_workspace AND m.connection_id = p_connection AND m.server_id = p_provider AND m.id = p_monitor
     FOR UPDATE OF m;
     IF NOT FOUND OR monitor_native IS DISTINCT FROM p_native THEN RETURN false; END IF;
     PERFORM github.settle_repository_proofs(p_workspace, p_monitor, p_connection);
@@ -614,9 +614,9 @@ BEGIN
         -- Rows that the listing names again keep their key, so an erasure that selected them still finds them.
         DELETE FROM github.repository_access AS rr
         WHERE rr.workspace_id = p_workspace AND rr.connected_repository_id = p_monitor
-            AND (rr.provider_id <> p_provider
-                OR (rr.provider_id = p_provider AND NOT (rr.reader_native_id = ANY (COALESCE(p_readers, '{}')))));
-        INSERT INTO github.repository_access (workspace_id, connected_repository_id, provider_id, reader_native_id)
+            AND (rr.server_id <> p_provider
+                OR (rr.server_id = p_provider AND NOT (rr.reader_native_id = ANY (COALESCE(p_readers, '{}')))));
+        INSERT INTO github.repository_access (workspace_id, connected_repository_id, server_id, reader_native_id)
         SELECT p_workspace, p_monitor, p_provider, reader FROM unnest(COALESCE(p_readers, '{}')) AS reader
         ON CONFLICT ON CONSTRAINT uk_repository_access_reader DO NOTHING;
         PERFORM pg_catalog.set_config('hephaestus.owner_workspace', COALESCE(previous_workspace, ''), true);
@@ -668,7 +668,7 @@ CREATE FUNCTION gitlab.connections_of_project(p_provider bigint, p_native bigint
     SELECT m.workspace_id, m.connection_id, proof.connection_id IS NOT NULL AND proof.public_observation_at IS NOT NULL
     FROM gitlab.connected_project m JOIN gitlab.project_proof proof ON proof.monitor_id = m.id
     WHERE m.workspace_id IN (SELECT id FROM public.workspace WHERE organization_id=public.current_organization())
-      AND m.provider_id = p_provider AND m.native_id = p_native
+      AND m.server_id = p_provider AND m.native_id = p_native
 $$;
 
 ALTER FUNCTION gitlab.connections_of_project(p_provider bigint, p_native bigint) OWNER TO hephaestus_owner;
@@ -680,7 +680,7 @@ CREATE FUNCTION gitlab.end_listings_of_deleted_project() RETURNS trigger
 BEGIN
     PERFORM 1 FROM gitlab.connected_project m
     WHERE m.workspace_id IN (SELECT id FROM public.workspace WHERE organization_id=public.current_organization())
-      AND m.provider_id = OLD.provider_id AND m.native_id = OLD.native_id
+      AND m.server_id = OLD.server_id AND m.native_id = OLD.native_id
     ORDER BY m.id FOR UPDATE OF m;
     UPDATE gitlab.connected_project m
     SET proof_generation = m.proof_generation + 1,
@@ -689,7 +689,7 @@ BEGIN
         proof_state = CASE WHEN m.visibility_class = 'UNPROVEN' THEN m.proof_state ELSE 'PENDING' END,
         proof_reason = CASE WHEN m.visibility_class = 'UNPROVEN' THEN m.proof_reason ELSE 'AWAITING_READERS' END
     WHERE m.workspace_id IN (SELECT id FROM public.workspace WHERE organization_id=public.current_organization())
-      AND m.provider_id = OLD.provider_id AND m.native_id = OLD.native_id;
+      AND m.server_id = OLD.server_id AND m.native_id = OLD.native_id;
     RETURN NULL;
 END
 $$;
@@ -717,7 +717,7 @@ CREATE FUNCTION gitlab.erase_project_readers(identities jsonb) RETURNS bigint
         DELETE FROM gitlab.project_access r USING gitlab.project_reader_keys(identities) k
     JOIN public.workspace w ON w.id=k.workspace_id AND w.organization_id=public.current_organization()
         WHERE r.workspace_id = k.workspace_id AND r.connected_project_id = k.connected_project_id
-          AND r.provider_id = k.provider_id AND r.reader_native_id = k.reader_native_id RETURNING 1
+          AND r.server_id = k.server_id AND r.reader_native_id = k.reader_native_id RETURNING 1
     ) SELECT count(*) FROM erased
 $$;
 
@@ -732,17 +732,17 @@ DECLARE
 BEGIN
     PERFORM 1 FROM gitlab.connected_project AS m
     WHERE m.workspace_id IN (SELECT id FROM public.workspace WHERE organization_id=public.current_organization())
-      AND m.provider_id = p_provider AND m.native_id = ANY (p_projects)
+      AND m.server_id = p_provider AND m.native_id = ANY (p_projects)
     ORDER BY m.native_id, m.id FOR UPDATE OF m;
     UPDATE gitlab.connected_project AS m
     SET proof_generation = m.proof_generation + 1
     WHERE m.workspace_id IN (SELECT id FROM public.workspace WHERE organization_id=public.current_organization())
-      AND m.provider_id = p_provider AND m.native_id = ANY (p_projects);
+      AND m.server_id = p_provider AND m.native_id = ANY (p_projects);
     GET DIAGNOSTICS moved = ROW_COUNT;
     DELETE FROM gitlab.project_access AS rr USING gitlab.connected_project m
     WHERE m.workspace_id IN (SELECT id FROM public.workspace WHERE organization_id=public.current_organization())
-      AND m.provider_id = p_provider AND m.native_id = ANY (p_projects)
-        AND rr.workspace_id = m.workspace_id AND rr.connected_project_id = m.id AND rr.provider_id = p_provider
+      AND m.server_id = p_provider AND m.native_id = ANY (p_projects)
+        AND rr.workspace_id = m.workspace_id AND rr.connected_project_id = m.id AND rr.server_id = p_provider
         AND (p_readers IS NULL OR rr.reader_native_id = ANY (p_readers));
     RETURN moved;
 END
@@ -766,8 +766,8 @@ BEGIN
     -- A group takes along what lies under it now, and what still names its old path: a project or a group whose own parent was never read hangs
     -- higher up, and only its path says that it lay in this group.
     projects := CASE TG_TABLE_NAME WHEN 'project' THEN ARRAY[NEW.id] ELSE gitlab.projects_given_by_group(NEW.id, NULL)
-        || ARRAY(SELECT p.id FROM gitlab.project p WHERE p.provider_id = NEW.provider_id
-        AND EXISTS (SELECT 1 FROM gitlab.connected_project cp WHERE cp.provider_id=p.provider_id AND cp.native_id=p.native_id
+        || ARRAY(SELECT p.id FROM gitlab.project p WHERE p.server_id = NEW.server_id
+        AND EXISTS (SELECT 1 FROM gitlab.connected_project cp WHERE cp.server_id=p.server_id AND cp.native_id=p.native_id
             AND cp.connection_id=NEW.connection_id AND cp.workspace_id=NEW.workspace_id)
         AND starts_with(p.path_with_namespace, (was ->> path) || '/'))
         || ARRAY(SELECT unnest(gitlab.projects_given_by_group(g.id, NULL)) FROM gitlab."group" g
@@ -781,10 +781,10 @@ CREATE FUNCTION gitlab.forget_readers_of_projects(p_project_ids bigint[], p_user
     LANGUAGE plpgsql
     AS $$
 BEGIN
-    PERFORM gitlab.forget_project_readers(target.provider_id, target.projects,
-        CASE WHEN p_user_ids IS NOT NULL THEN ARRAY(SELECT u.native_id FROM public."user" u WHERE u.id = ANY (p_user_ids) AND u.provider_id = target.provider_id) END)
-    FROM (SELECT r.provider_id, array_agg(r.native_id) AS projects FROM gitlab.project r WHERE r.id = ANY (p_project_ids)
-          GROUP BY r.provider_id ORDER BY r.provider_id) target;
+    PERFORM gitlab.forget_project_readers(target.server_id, target.projects,
+        CASE WHEN p_user_ids IS NOT NULL THEN ARRAY(SELECT u.native_id FROM public."user" u WHERE u.id = ANY (p_user_ids) AND u.server_id = target.server_id) END)
+    FROM (SELECT r.server_id, array_agg(r.native_id) AS projects FROM gitlab.project r WHERE r.id = ANY (p_project_ids)
+          GROUP BY r.server_id ORDER BY r.server_id) target;
 END
 $$;
 
@@ -854,8 +854,8 @@ CREATE FUNCTION gitlab.move_connected_projects(p_provider bigint, p_native bigin
     AS $$
     UPDATE gitlab.connected_project m SET path_with_namespace = p.path_with_namespace
     FROM gitlab.project p WHERE m.workspace_id IN (SELECT id FROM public.workspace WHERE organization_id=public.current_organization())
-        AND p.provider_id = p_provider AND p.native_id = p_native
-        AND m.provider_id = p.provider_id AND m.native_id = p.native_id AND m.path_with_namespace = p_from
+        AND p.server_id = p_provider AND p.native_id = p_native
+        AND m.server_id = p.server_id AND m.native_id = p.native_id AND m.path_with_namespace = p_from
 $$;
 
 ALTER FUNCTION gitlab.move_connected_projects(p_provider bigint, p_native bigint, p_from text) OWNER TO hephaestus_owner;
@@ -865,7 +865,7 @@ CREATE FUNCTION gitlab.namespace_of(path text) RETURNS text
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $_$ SELECT regexp_replace(path, '/?[^/]*$', '') $_$;
 
-CREATE FUNCTION gitlab.narrow_connected_projects(p_provider_id bigint, p_native_id bigint) RETURNS integer
+CREATE FUNCTION gitlab.narrow_connected_projects(p_server_id bigint, p_native_id bigint) RETURNS integer
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $_$
@@ -879,22 +879,22 @@ BEGIN
         proof_state = CASE WHEN m.visibility_class = 'WORKSPACE' THEN 'PENDING' ELSE m.proof_state END,
         proof_reason = CASE WHEN m.visibility_class = 'WORKSPACE' THEN 'AWAITING_READERS' ELSE m.proof_reason END
     WHERE m.workspace_id IN (SELECT id FROM public.workspace WHERE organization_id=public.current_organization())
-      AND m.provider_id = p_provider_id AND m.native_id = $2;
+      AND m.server_id = p_server_id AND m.native_id = $2;
     GET DIAGNOSTICS narrowed = ROW_COUNT;
     RETURN narrowed;
 END
 $_$;
 
-ALTER FUNCTION gitlab.narrow_connected_projects(p_provider_id bigint, p_native_id bigint) OWNER TO hephaestus_owner;
+ALTER FUNCTION gitlab.narrow_connected_projects(p_server_id bigint, p_native_id bigint) OWNER TO hephaestus_owner;
 
 CREATE FUNCTION gitlab.narrow_connections_of_project() RETURNS trigger
     LANGUAGE plpgsql
     AS $$
 BEGIN
     IF TG_OP = 'DELETE' THEN
-        PERFORM gitlab.narrow_connected_projects(OLD.provider_id, OLD.native_id);
+        PERFORM gitlab.narrow_connected_projects(OLD.server_id, OLD.native_id);
     ELSE
-        PERFORM gitlab.narrow_connected_projects(NEW.provider_id, NEW.native_id);
+        PERFORM gitlab.narrow_connected_projects(NEW.server_id, NEW.native_id);
     END IF;
     RETURN NULL;
 END
@@ -912,15 +912,15 @@ BEGIN
     RETURN NEW;
 END $$;
 
-CREATE FUNCTION gitlab.project_reader_keys(identities jsonb) RETURNS TABLE(workspace_id bigint, connected_project_id bigint, provider_id bigint, reader_native_id bigint)
+CREATE FUNCTION gitlab.project_reader_keys(identities jsonb) RETURNS TABLE(workspace_id bigint, connected_project_id bigint, server_id bigint, reader_native_id bigint)
     LANGUAGE sql STABLE SECURITY DEFINER
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
-    SELECT r.workspace_id, r.connected_project_id, r.provider_id, r.reader_native_id
+    SELECT r.workspace_id, r.connected_project_id, r.server_id, r.reader_native_id
     FROM gitlab.project_access r
     JOIN public.workspace w ON w.id=r.workspace_id AND w.organization_id=public.current_organization()
-    WHERE EXISTS (SELECT 1 FROM jsonb_to_recordset(identities) i("providerId" bigint, subject text)
-                  WHERE i."providerId" = r.provider_id AND i.subject = r.reader_native_id::text)
+    WHERE EXISTS (SELECT 1 FROM jsonb_to_recordset(identities) i("serverId" bigint, subject text)
+                  WHERE i."serverId" = r.server_id AND i.subject = r.reader_native_id::text)
 $$;
 
 ALTER FUNCTION gitlab.project_reader_keys(identities jsonb) OWNER TO hephaestus_owner;
@@ -931,13 +931,13 @@ CREATE FUNCTION gitlab.projects_given_by_group(p_group bigint, p_user_ids bigint
     AS $$
     WITH RECURSIVE invited AS MATERIALIZED (SELECT m.group_id, m.from_group_native_id FROM gitlab.group_member m WHERE m.from_group_native_id IS NOT NULL AND (p_user_ids IS NULL OR m.user_id = ANY (p_user_ids))),
     shared AS MATERIALIZED (SELECT m.project_id, m.from_group_native_id FROM gitlab.project_member m WHERE m.from_group_native_id IS NOT NULL AND (p_user_ids IS NULL OR m.user_id = ANY (p_user_ids))),
-    reach (id, provider_id, native_id, full_path, connection_id, workspace_id) AS (
-        SELECT g.id, g.provider_id, g.native_id, g.full_path, g.connection_id, g.workspace_id FROM gitlab."group" g WHERE g.id = p_group
+    reach (id, server_id, native_id, full_path, connection_id, workspace_id) AS (
+        SELECT g.id, g.server_id, g.native_id, g.full_path, g.connection_id, g.workspace_id FROM gitlab."group" g WHERE g.id = p_group
         UNION
-        SELECT g.id, g.provider_id, g.native_id, g.full_path, g.connection_id, g.workspace_id FROM reach r JOIN gitlab."group" g ON g.connection_id = r.connection_id AND g.workspace_id = r.workspace_id
+        SELECT g.id, g.server_id, g.native_id, g.full_path, g.connection_id, g.workspace_id FROM reach r JOIN gitlab."group" g ON g.connection_id = r.connection_id AND g.workspace_id = r.workspace_id
             AND (g.parent_group_id = r.id OR starts_with(g.full_path, r.full_path || '/') OR (g.id, r.native_id) IN (SELECT i.group_id, i.from_group_native_id FROM invited i)))
-    SELECT ARRAY(SELECT DISTINCT p.id FROM reach r JOIN gitlab.project p ON p.provider_id = r.provider_id
-        AND EXISTS (SELECT 1 FROM gitlab.connected_project cp WHERE cp.provider_id=p.provider_id AND cp.native_id=p.native_id
+    SELECT ARRAY(SELECT DISTINCT p.id FROM reach r JOIN gitlab.project p ON p.server_id = r.server_id
+        AND EXISTS (SELECT 1 FROM gitlab.connected_project cp WHERE cp.server_id=p.server_id AND cp.native_id=p.native_id
             AND cp.connection_id=r.connection_id AND cp.workspace_id=r.workspace_id)
         AND (p.group_id = r.id OR starts_with(p.path_with_namespace, r.full_path || '/') OR (p.id, r.native_id) IN (SELECT s.project_id, s.from_group_native_id FROM shared s))
     ORDER BY p.id)
@@ -1032,14 +1032,14 @@ BEGIN
     PERFORM pg_advisory_xact_lock(hashtextextended('project:' || p_provider || ':' || p_native, 0));
     -- All observations lock the mirror before its monitors, including restrictions that change no fields.
     SELECT r.* INTO current_row FROM gitlab.project AS r
-    WHERE r.provider_id = p_provider AND r.native_id = p_native
+    WHERE r.server_id = p_provider AND r.native_id = p_native
     FOR NO KEY UPDATE;
 
     IF p_monitor IS NOT NULL THEN
         SELECT m.proof_generation = p_generation AND m.proof_generation_at <= p_observed_at, m.native_id
         INTO monitor_current, monitor_native
         FROM gitlab.connected_project AS m
-        WHERE m.workspace_id = p_workspace AND m.connection_id = p_connection AND m.provider_id = p_provider AND m.id = p_monitor
+        WHERE m.workspace_id = p_workspace AND m.connection_id = p_connection AND m.server_id = p_provider AND m.id = p_monitor
         FOR UPDATE OF m;
         IF NOT FOUND OR monitor_native IS DISTINCT FROM p_native THEN RETURN -1; END IF;
         -- A read that began with an earlier access can end a proof but cannot give one.
@@ -1052,7 +1052,7 @@ BEGIN
         SELECT GREATEST(m.proof_generation_at, p_access_changed_at) < p_observed_at INTO metadata_current
         FROM gitlab.connected_project AS m
         WHERE m.workspace_id = p_workspace AND m.connection_id = p_connection
-            AND m.provider_id = p_provider AND m.native_id = p_native
+            AND m.server_id = p_provider AND m.native_id = p_native
         FOR UPDATE OF m;
         IF NOT FOUND THEN metadata_current := true; END IF;
     END IF;
@@ -1067,7 +1067,7 @@ BEGIN
             proof_generation = proof_generation + 1,
             visibility_class = 'UNPROVEN', proof_state = 'FAILED', proof_reason = 'RESOURCE_UNAVAILABLE'
         WHERE m.workspace_id = p_workspace AND m.connection_id = p_connection AND m.id = p_monitor
-            AND m.provider_id = p_provider AND m.native_id = p_native;
+            AND m.server_id = p_provider AND m.native_id = p_native;
         RETURN COALESCE(current_row.id, 0);
     END IF;
 
@@ -1087,7 +1087,7 @@ BEGIN
                 SET path_with_namespace = left(r.path_with_namespace, 129) || '~' || r.native_id
                 WHERE r.id = (
                     SELECT held.id FROM gitlab.project AS held
-                    WHERE held.provider_id = p_provider AND held.path_with_namespace = candidate.path_with_namespace
+                    WHERE held.server_id = p_provider AND held.path_with_namespace = candidate.path_with_namespace
                         AND held.native_id <> p_native
                         AND (held.metadata_observed_at IS NULL OR held.metadata_observed_at < p_observed_at)
                     FOR UPDATE SKIP LOCKED)
@@ -1096,7 +1096,7 @@ BEGIN
             END IF;
             IF current_row.id IS NULL AND candidate.path_with_namespace IS NOT NULL AND p_workspace <> 0 THEN
                 INSERT INTO gitlab.project (
-                    provider_id, native_id, path_with_namespace, name, web_url, description, group_id,
+                    server_id, native_id, path_with_namespace, name, web_url, description, group_id,
                     default_branch, archived, visibility, created_at, updated_at,
                     last_sync_at, metadata_observed_at
                 ) VALUES (
@@ -1131,7 +1131,7 @@ BEGIN
             -- The path can lose its ordering check or collide. Narrow the known source even then.
             UPDATE gitlab.project AS r
             SET visibility = p_visibility
-            WHERE r.provider_id = p_provider AND r.native_id = p_native AND r.visibility = 'PUBLIC';
+            WHERE r.server_id = p_provider AND r.native_id = p_native AND r.visibility = 'PUBLIC';
             -- A write of a non-public mirror already invalidates its monitors through the mirror trigger.
             IF NOT FOUND THEN PERFORM gitlab.narrow_connected_projects(p_provider, p_native); END IF;
         END IF;
@@ -1182,7 +1182,7 @@ BEGIN
            m.native_id
     INTO monitor_current, monitor_native
     FROM gitlab.connected_project AS m
-    WHERE m.workspace_id = p_workspace AND m.connection_id = p_connection AND m.provider_id = p_provider AND m.id = p_monitor
+    WHERE m.workspace_id = p_workspace AND m.connection_id = p_connection AND m.server_id = p_provider AND m.id = p_monitor
     FOR UPDATE OF m;
     IF NOT FOUND OR monitor_native IS DISTINCT FROM p_native THEN RETURN false; END IF;
     PERFORM gitlab.settle_project_proofs(p_workspace, p_monitor, p_connection);
@@ -1197,9 +1197,9 @@ BEGIN
         -- Rows that the listing names again keep their key, so an erasure that selected them still finds them.
         DELETE FROM gitlab.project_access AS rr
         WHERE rr.workspace_id = p_workspace AND rr.connected_project_id = p_monitor
-            AND (rr.provider_id <> p_provider
-                OR (rr.provider_id = p_provider AND NOT (rr.reader_native_id = ANY (COALESCE(p_readers, '{}')))));
-        INSERT INTO gitlab.project_access (workspace_id, connected_project_id, provider_id, reader_native_id)
+            AND (rr.server_id <> p_provider
+                OR (rr.server_id = p_provider AND NOT (rr.reader_native_id = ANY (COALESCE(p_readers, '{}')))));
+        INSERT INTO gitlab.project_access (workspace_id, connected_project_id, server_id, reader_native_id)
         SELECT p_workspace, p_monitor, p_provider, reader FROM unnest(COALESCE(p_readers, '{}')) AS reader
         ON CONFLICT ON CONSTRAINT project_access_pkey DO NOTHING;
         PERFORM pg_catalog.set_config('hephaestus.owner_workspace', COALESCE(previous_workspace, ''), true);
@@ -2226,8 +2226,8 @@ CREATE FUNCTION public.git_repository_gives_its_id() RETURNS trigger
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
 BEGIN
-    INSERT INTO public.git_repository (id, provider_id, native_id) VALUES (NEW.id, NEW.provider_id, NEW.native_id) ON CONFLICT (provider_id, native_id) DO NOTHING;
-    SELECT g.id INTO STRICT NEW.id FROM public.git_repository g WHERE g.provider_id = NEW.provider_id AND g.native_id = NEW.native_id;
+    INSERT INTO public.git_repository (id, server_id, native_id) VALUES (NEW.id, NEW.server_id, NEW.native_id) ON CONFLICT (server_id, native_id) DO NOTHING;
+    SELECT g.id INTO STRICT NEW.id FROM public.git_repository g WHERE g.server_id = NEW.server_id AND g.native_id = NEW.native_id;
     RETURN NEW;
 END $$;
 
@@ -2719,8 +2719,8 @@ CREATE FUNCTION public.identity_unlink_narrows_authority() RETURNS trigger
     AS $$
 BEGIN
     IF OLD.disabled_at IS NULL AND (TG_OP = 'DELETE' OR NEW.disabled_at IS NOT NULL
-            OR ROW(NEW.account_id, NEW.provider_id, NEW.provider_user_key, NEW.provider_team_id)
-                IS DISTINCT FROM ROW(OLD.account_id, OLD.provider_id, OLD.provider_user_key, OLD.provider_team_id)) THEN
+            OR ROW(NEW.account_id, NEW.server_id, NEW.provider_user_key, NEW.provider_team_id)
+                IS DISTINCT FROM ROW(OLD.account_id, OLD.server_id, OLD.provider_user_key, OLD.provider_team_id)) THEN
         UPDATE public.account SET authority_generation = authority_generation + 1
             WHERE id = OLD.account_id AND status NOT IN ('DELETING', 'DELETED');
     END IF;
@@ -2755,7 +2755,7 @@ CREATE TABLE github.comment (
     issue_id bigint,
     body text,
     native_id bigint CONSTRAINT issue_comment_native_id_not_null NOT NULL,
-    provider_id bigint CONSTRAINT issue_comment_provider_id_not_null NOT NULL,
+    server_id bigint CONSTRAINT issue_comment_server_id_not_null NOT NULL,
     authored_text_erased boolean DEFAULT false CONSTRAINT issue_comment_authored_text_erased_not_null NOT NULL,
     pull_request_id bigint,
     CONSTRAINT ck_comment_work CHECK ((num_nonnulls(issue_id, pull_request_id) = 1))
@@ -3182,7 +3182,7 @@ CREATE TABLE github.milestone (
     description text,
     last_sync_at timestamp with time zone,
     native_id bigint,
-    provider_id bigint NOT NULL,
+    server_id bigint NOT NULL,
     authored_text_erased boolean DEFAULT false NOT NULL,
     CONSTRAINT ck_milestone_state CHECK (((state)::text = ANY (ARRAY[('CLOSED'::character varying)::text, ('OPEN'::character varying)::text])))
 );
@@ -3297,8 +3297,8 @@ CREATE FUNCTION public.person_identity_erased(provider bigint, user_key text, te
     AS $$
     SELECT EXISTS (
         SELECT 1 FROM public.identity_restriction r
-        JOIN public.integration_server p ON p.id = r.provider_id
-        WHERE r.kind = 'ERASED' AND r.provider_id = provider AND r.provider_user_key = user_key
+        JOIN public.integration_server p ON p.id = r.server_id
+        WHERE r.kind = 'ERASED' AND r.server_id = provider AND r.provider_user_key = user_key
           AND (r.provider_team_id = COALESCE(team, '') OR (p.type = 'OUTLINE' AND r.provider_team_id = '')))
 $$;
 
@@ -3888,7 +3888,7 @@ CREATE TABLE github.review (
     created_at timestamp(6) with time zone,
     updated_at timestamp(6) with time zone,
     native_id bigint CONSTRAINT pull_request_review_native_id_not_null NOT NULL,
-    provider_id bigint CONSTRAINT pull_request_review_provider_id_not_null NOT NULL,
+    server_id bigint CONSTRAINT pull_request_review_server_id_not_null NOT NULL,
     authored_text_erased boolean DEFAULT false CONSTRAINT pull_request_review_authored_text_erased_not_null NOT NULL,
     CONSTRAINT ck_review_state CHECK (((state)::text = ANY (ARRAY[('APPROVED'::character varying)::text, ('CHANGES_REQUESTED'::character varying)::text, ('COMMENTED'::character varying)::text, ('DISMISSED'::character varying)::text, ('PENDING'::character varying)::text, ('UNKNOWN'::character varying)::text])))
 );
@@ -3926,7 +3926,7 @@ CREATE TABLE github.review_comment (
     diff_hunk text,
     outdated boolean,
     native_id bigint CONSTRAINT pull_request_review_comment_native_id_not_null NOT NULL,
-    provider_id bigint CONSTRAINT pull_request_review_comment_provider_id_not_null NOT NULL,
+    server_id bigint CONSTRAINT pull_request_review_comment_server_id_not_null NOT NULL,
     side character varying(16),
     start_side character varying(16),
     authored_text_erased boolean DEFAULT false CONSTRAINT pull_request_review_comment_authored_text_erased_not_null NOT NULL,
@@ -4147,7 +4147,7 @@ CREATE FUNCTION public.roster_skips_erased_user() RETURNS trigger
     AS $$
 BEGIN
     IF EXISTS (SELECT 1 FROM public."user" u WHERE u.id = NEW.user_id
-               AND public.person_identity_erased(u.provider_id, u.native_id::text, '')) THEN
+               AND public.person_identity_erased(u.server_id, u.native_id::text, '')) THEN
         RETURN NULL;
     END IF;
     RETURN NEW;
@@ -4253,7 +4253,7 @@ CREATE FUNCTION public.scm_user_erased(target_id bigint) RETURNS boolean
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
     SELECT EXISTS (SELECT 1 FROM public."user" u WHERE u.id = target_id
-                   AND public.person_identity_erased(u.provider_id, u.native_id::text, ''))
+                   AND public.person_identity_erased(u.server_id, u.native_id::text, ''))
 $$;
 
 CREATE FUNCTION public.set_practice_version_meaning_key() RETURNS trigger
@@ -4401,7 +4401,7 @@ CREATE FUNCTION public.user_keeps_erasure_tombstone() RETURNS trigger
     AS $$
 BEGIN
     IF TG_OP = 'INSERT' THEN
-        IF public.person_identity_erased(NEW.provider_id, NEW.native_id::text, '') THEN
+        IF public.person_identity_erased(NEW.server_id, NEW.native_id::text, '') THEN
             NEW.login := 'erased:' || NEW.id;
             NEW.name := NULL;
             NEW.email := NULL;
@@ -4410,8 +4410,8 @@ BEGIN
         END IF;
         RETURN NEW;
     END IF;
-    IF NOT (public.person_identity_erased(NEW.provider_id, NEW.native_id::text, '')
-            OR public.person_identity_erased(OLD.provider_id, OLD.native_id::text, '')) THEN
+    IF NOT (public.person_identity_erased(NEW.server_id, NEW.native_id::text, '')
+            OR public.person_identity_erased(OLD.server_id, OLD.native_id::text, '')) THEN
         RETURN NEW;
     END IF;
     IF NEW.login IS DISTINCT FROM OLD.login AND NEW.login IS NOT NULL
@@ -4611,7 +4611,7 @@ CREATE TABLE github.connected_repository (
     proof_connection_id bigint,
     proof_access_generation bigint,
     connection_id bigint CONSTRAINT repository_to_monitor_connection_id_not_null NOT NULL,
-    provider_id bigint CONSTRAINT repository_to_monitor_provider_id_not_null NOT NULL,
+    server_id bigint CONSTRAINT repository_to_monitor_server_id_not_null NOT NULL,
     chosen_to_act boolean DEFAULT false CONSTRAINT repository_to_monitor_chosen_to_act_not_null NOT NULL,
     CONSTRAINT ck_connected_repository_generated_paths_shape CHECK (((generated_paths IS NULL) OR (jsonb_typeof(generated_paths) = 'array'::text))),
     CONSTRAINT ck_connected_repository_native_id CHECK ((native_id > 0)),
@@ -4666,7 +4666,7 @@ CREATE TABLE github.issue (
     sub_issues_completed integer,
     issue_type_id bigint,
     native_id bigint,
-    provider_id bigint NOT NULL,
+    server_id bigint NOT NULL,
     deleted_at timestamp with time zone,
     discussions_observed_at timestamp(6) with time zone,
     discussion_read_whole boolean,
@@ -4723,7 +4723,7 @@ CREATE TABLE github.repository (
     organization_id bigint,
     last_sync_at timestamp with time zone,
     native_id bigint NOT NULL,
-    provider_id bigint NOT NULL,
+    server_id bigint NOT NULL,
     metadata_observed_at timestamp with time zone,
     readers_listed_at timestamp(6) with time zone,
     readers_generation bigint DEFAULT 0 NOT NULL,
@@ -4733,7 +4733,7 @@ CREATE TABLE github.repository (
 CREATE TABLE github.pull_request (
     node_id text,
     id bigint DEFAULT nextval('public.tool_row_id_seq'::regclass) NOT NULL,
-    provider_id bigint NOT NULL,
+    server_id bigint NOT NULL,
     repository_id bigint NOT NULL,
     number integer NOT NULL,
     native_id bigint,
@@ -4814,7 +4814,7 @@ CREATE TABLE github.label (
     created_at timestamp with time zone,
     updated_at timestamp with time zone,
     native_id bigint,
-    provider_id bigint NOT NULL
+    server_id bigint NOT NULL
 );
 
 CREATE TABLE github.organization (
@@ -4827,7 +4827,7 @@ CREATE TABLE github.organization (
     login character varying(255) NOT NULL,
     name character varying(255),
     last_sync_at timestamp with time zone,
-    provider_id bigint NOT NULL
+    server_id bigint NOT NULL
 );
 
 CREATE TABLE github.organization_member (
@@ -4849,7 +4849,7 @@ CREATE TABLE github.pull_request_label (
 
 CREATE TABLE github.repository_access (
     id bigint CONSTRAINT resource_reader_id_not_null NOT NULL,
-    provider_id bigint CONSTRAINT resource_reader_provider_id_not_null NOT NULL,
+    server_id bigint CONSTRAINT resource_reader_server_id_not_null NOT NULL,
     reader_native_id bigint CONSTRAINT resource_reader_reader_native_id_not_null NOT NULL,
     connected_repository_id bigint CONSTRAINT resource_reader_repository_to_monitor_id_not_null NOT NULL,
     workspace_id bigint CONSTRAINT resource_reader_workspace_id_not_null NOT NULL
@@ -4876,7 +4876,7 @@ CREATE TABLE public.integration_server (
 
 CREATE VIEW public.active_connection WITH (security_invoker='true') AS
  SELECT c.workspace_id,
-    p.id AS provider_id,
+    p.id AS server_id,
     c.id AS connection_id,
     c.kind,
     c.app_id,
@@ -4916,7 +4916,7 @@ CREATE VIEW github.repository_proof WITH (security_invoker='true') AS
             ELSE GREATEST(m.proof_changed_at, source.repository_access_changed_at)
         END AS proof_changed_at
    FROM ((((github.connected_repository m
-     LEFT JOIN public.active_connection source ON (((source.workspace_id = m.workspace_id) AND (source.connection_id = m.connection_id) AND (source.provider_id = m.provider_id))))
+     LEFT JOIN public.active_connection source ON (((source.workspace_id = m.workspace_id) AND (source.connection_id = m.connection_id) AND (source.server_id = m.server_id))))
      CROSS JOIN LATERAL ( SELECT COALESCE(((source.connection_id = m.proof_connection_id) AND (source.repository_access_generation = m.proof_access_generation) AND (source.sync_problem IS NULL)), false) AS is_current) k)
      CROSS JOIN LATERAL ( SELECT (k.is_current OR ((source.sync_problem IS NULL) AND (m.unavailable_since IS NULL) AND ((m.visibility_class)::text = 'UNPROVEN'::text) AND ((m.proof_reason)::text <> ALL ((ARRAY['CREDENTIAL_REVOKED'::character varying, 'PROVIDER_SUSPENDED'::character varying])::text[])))) AS as_stored) s)
      CROSS JOIN LATERAL ( SELECT
@@ -4963,7 +4963,7 @@ CREATE TABLE github.review_thread (
     outdated boolean,
     resolved_by_id bigint,
     native_id bigint CONSTRAINT pull_request_review_thread_native_id_not_null NOT NULL,
-    provider_id bigint CONSTRAINT pull_request_review_thread_provider_id_not_null NOT NULL,
+    server_id bigint CONSTRAINT pull_request_review_thread_server_id_not_null NOT NULL,
     commit_sha character varying(64),
     resolved_at timestamp(6) with time zone,
     resolution_changed_at timestamp(6) with time zone,
@@ -4983,7 +4983,7 @@ CREATE TABLE github.team (
     privacy character varying(32),
     updated_at timestamp(6) with time zone,
     native_id bigint NOT NULL,
-    provider_id bigint NOT NULL,
+    server_id bigint NOT NULL,
     slug character varying(512),
     organization_id bigint,
     organization_missing_since timestamp(6) with time zone,
@@ -5069,7 +5069,7 @@ CREATE TABLE gitlab.connected_project (
     proof_connection_id bigint,
     proof_access_generation bigint,
     connection_id bigint CONSTRAINT repository_to_monitor_connection_id_not_null NOT NULL,
-    provider_id bigint CONSTRAINT repository_to_monitor_provider_id_not_null NOT NULL,
+    server_id bigint CONSTRAINT repository_to_monitor_server_id_not_null NOT NULL,
     chosen_to_act boolean DEFAULT false CONSTRAINT repository_to_monitor_chosen_to_act_not_null NOT NULL,
     CONSTRAINT ck_connected_project_generated_paths_shape CHECK (((generated_paths IS NULL) OR (jsonb_typeof(generated_paths) = 'array'::text))),
     CONSTRAINT ck_connected_project_native_id CHECK ((native_id > 0)),
@@ -5090,7 +5090,7 @@ CREATE TABLE gitlab.deleted_item (
 
 CREATE TABLE gitlab.discussion (
     id bigint DEFAULT nextval('public.tool_row_id_seq'::regclass) NOT NULL,
-    provider_id bigint NOT NULL,
+    server_id bigint NOT NULL,
     native_id character varying(128),
     merge_request_id bigint,
     issue_id bigint,
@@ -5108,7 +5108,7 @@ CREATE TABLE gitlab."group" (
     connection_id bigint NOT NULL,
     CONSTRAINT uq_group_connection UNIQUE (connection_id, workspace_id, id),
     id bigint DEFAULT nextval('public.tool_row_id_seq'::regclass) NOT NULL,
-    provider_id bigint NOT NULL,
+    server_id bigint NOT NULL,
     native_id bigint NOT NULL,
     parent_group_id bigint,
     full_path character varying(512) NOT NULL,
@@ -5134,7 +5134,7 @@ CREATE TABLE gitlab.group_member (
 
 CREATE TABLE gitlab.issue (
     id bigint DEFAULT nextval('public.tool_row_id_seq'::regclass) NOT NULL,
-    provider_id bigint NOT NULL,
+    server_id bigint NOT NULL,
     native_id bigint NOT NULL,
     project_id bigint NOT NULL,
     iid integer NOT NULL,
@@ -5178,7 +5178,7 @@ CREATE TABLE gitlab.issue_label (
 
 CREATE TABLE gitlab.project (
     id bigint DEFAULT nextval('public.tool_row_id_seq'::regclass) NOT NULL,
-    provider_id bigint NOT NULL,
+    server_id bigint NOT NULL,
     native_id bigint NOT NULL,
     group_id bigint,
     path_with_namespace character varying(512) NOT NULL,
@@ -5206,7 +5206,7 @@ CREATE TABLE gitlab.project (
 
 CREATE TABLE gitlab.merge_request (
     id bigint DEFAULT nextval('public.tool_row_id_seq'::regclass) NOT NULL,
-    provider_id bigint NOT NULL,
+    server_id bigint NOT NULL,
     native_id bigint NOT NULL,
     project_id bigint NOT NULL,
     iid integer NOT NULL,
@@ -5261,7 +5261,7 @@ CREATE TABLE gitlab.merge_request (
 
 CREATE TABLE gitlab.note (
     id bigint DEFAULT nextval('public.tool_row_id_seq'::regclass) NOT NULL,
-    provider_id bigint NOT NULL,
+    server_id bigint NOT NULL,
     native_id bigint NOT NULL,
     merge_request_id bigint,
     issue_id bigint,
@@ -5309,7 +5309,7 @@ CREATE TABLE gitlab.item_retry (
 
 CREATE TABLE gitlab.label (
     id bigint DEFAULT nextval('public.tool_row_id_seq'::regclass) NOT NULL,
-    provider_id bigint NOT NULL,
+    server_id bigint NOT NULL,
     native_id bigint,
     project_id bigint,
     group_id bigint,
@@ -5334,7 +5334,7 @@ CREATE TABLE gitlab.merge_request_label (
 
 CREATE TABLE gitlab.milestone (
     id bigint DEFAULT nextval('public.tool_row_id_seq'::regclass) NOT NULL,
-    provider_id bigint NOT NULL,
+    server_id bigint NOT NULL,
     native_id bigint,
     project_id bigint,
     group_id bigint,
@@ -5356,7 +5356,7 @@ CREATE TABLE gitlab.milestone (
 CREATE TABLE gitlab.project_access (
     connected_project_id bigint NOT NULL,
     workspace_id bigint NOT NULL,
-    provider_id bigint NOT NULL,
+    server_id bigint NOT NULL,
     reader_native_id bigint NOT NULL
 );
 
@@ -5393,7 +5393,7 @@ CREATE VIEW gitlab.project_proof WITH (security_invoker='true') AS
             ELSE GREATEST(m.proof_changed_at, source.repository_access_changed_at)
         END AS proof_changed_at
    FROM ((((gitlab.connected_project m
-     LEFT JOIN public.active_connection source ON (((source.workspace_id = m.workspace_id) AND (source.connection_id = m.connection_id) AND (source.provider_id = m.provider_id))))
+     LEFT JOIN public.active_connection source ON (((source.workspace_id = m.workspace_id) AND (source.connection_id = m.connection_id) AND (source.server_id = m.server_id))))
      CROSS JOIN LATERAL ( SELECT COALESCE(((source.connection_id = m.proof_connection_id) AND (source.repository_access_generation = m.proof_access_generation) AND (source.sync_problem IS NULL)), false) AS is_current) k)
      CROSS JOIN LATERAL ( SELECT (k.is_current OR ((source.sync_problem IS NULL) AND (m.unavailable_since IS NULL) AND ((m.visibility_class)::text = 'UNPROVEN'::text) AND ((m.proof_reason)::text <> ALL (ARRAY[('CREDENTIAL_REVOKED'::character varying)::text, ('PROVIDER_SUSPENDED'::character varying)::text])))) AS as_stored) s)
      CROSS JOIN LATERAL ( SELECT
@@ -5415,7 +5415,7 @@ CREATE VIEW gitlab.project_proof WITH (security_invoker='true') AS
 
 CREATE TABLE gitlab.stopped_project (
     workspace_id bigint CONSTRAINT stopped_repository_workspace_id_not_null NOT NULL,
-    provider_id bigint CONSTRAINT stopped_repository_provider_id_not_null NOT NULL,
+    server_id bigint CONSTRAINT stopped_repository_server_id_not_null NOT NULL,
     native_id bigint CONSTRAINT stopped_repository_native_id_not_null NOT NULL,
     receipt uuid,
     id bigint DEFAULT nextval('public.tool_row_id_seq'::regclass) CONSTRAINT stopped_repository_id_not_null NOT NULL,
@@ -5743,7 +5743,7 @@ CREATE TABLE public.auth_event (
     event_type character varying(48) NOT NULL,
     result character varying(16) NOT NULL,
     failure_reason character varying(64),
-    provider_id bigint,
+    server_id bigint,
     workspace_id bigint,
     identity_id bigint,
     ip_inet inet,
@@ -6479,7 +6479,7 @@ ALTER TABLE public.integration_server ALTER COLUMN id ADD GENERATED BY DEFAULT A
 
 CREATE TABLE public.git_repository (
     id bigint DEFAULT nextval('public.tool_row_id_seq'::regclass) NOT NULL,
-    provider_id bigint NOT NULL,
+    server_id bigint NOT NULL,
     native_id bigint NOT NULL
 );
 
@@ -6505,7 +6505,7 @@ CREATE TABLE public.identity (
     organization_id bigint DEFAULT nullif(current_setting('hephaestus.organization_id', true), '')::bigint NOT NULL,
     id bigint NOT NULL,
     account_id bigint NOT NULL,
-    provider_id bigint NOT NULL,
+    server_id bigint NOT NULL,
     provider_user_key character varying(255) NOT NULL,
     provider_team_id character varying(255) DEFAULT ''::character varying NOT NULL,
     linked_via character varying(16) NOT NULL,
@@ -6538,7 +6538,7 @@ COMMENT ON COLUMN public.integration_server_view.server_url IS 'The address as i
 
 CREATE TABLE public.identity_restriction (
     id uuid NOT NULL,
-    provider_id bigint NOT NULL,
+    server_id bigint NOT NULL,
     provider_user_key character varying(255) NOT NULL,
     provider_team_id character varying(255) DEFAULT ''::character varying NOT NULL,
     kind character varying(16) NOT NULL,
@@ -7102,13 +7102,13 @@ CREATE TABLE public.person_quiet (
 );
 
 CREATE VIEW public.person_view WITH (security_invoker='true') AS
- SELECT i.provider_id,
+ SELECT i.server_id,
     i.provider_team_id,
     i.provider_user_key,
     i.account_id,
     ( SELECT p.outline_origin
            FROM public.integration_server p
-          WHERE ((p.id = i.provider_id) AND ((p.type)::text = 'OUTLINE'::text))) AS outline_origin,
+          WHERE ((p.id = i.server_id) AND ((p.type)::text = 'OUTLINE'::text))) AS outline_origin,
     ( SELECT
                 CASE
                     WHEN (((a.status)::text = 'DELETING'::text) OR ((a.status)::text = 'DELETED'::text)) THEN 'HIDDEN'::text
@@ -7125,13 +7125,13 @@ CREATE VIEW public.person_view WITH (security_invoker='true') AS
     (i.disabled_at IS NULL) AS link_stands
    FROM public.identity i
 UNION ALL
- SELECT r.provider_id,
+ SELECT r.server_id,
     r.provider_team_id,
     r.provider_user_key,
     NULL::bigint AS account_id,
     ( SELECT p.outline_origin
            FROM public.integration_server p
-          WHERE ((p.id = r.provider_id) AND ((p.type)::text = 'OUTLINE'::text))) AS outline_origin,
+          WHERE ((p.id = r.server_id) AND ((p.type)::text = 'OUTLINE'::text))) AS outline_origin,
     'HIDDEN'::text AS public_activity,
     false AS refuses_ai,
     ((r.kind)::text = 'ERASED'::text) AS refuses_records,
@@ -8054,7 +8054,7 @@ CREATE TABLE public.silent_mode (
 CREATE VIEW public.standing_link_view WITH (security_invoker='true') AS
  SELECT account_id,
     id AS link_id,
-    provider_id,
+    server_id,
     provider_team_id,
     provider_user_key
    FROM public.identity i
@@ -8170,7 +8170,7 @@ CREATE TABLE public."user" (
     name character varying(255),
     type character varying(255),
     native_id bigint NOT NULL,
-    provider_id bigint NOT NULL,
+    server_id bigint NOT NULL,
     CONSTRAINT ck_user_type CHECK (((type)::text = ANY (ARRAY[('BOT'::character varying)::text, ('ORGANIZATION'::character varying)::text, ('USER'::character varying)::text])))
 );
 
@@ -8722,13 +8722,13 @@ ALTER TABLE ONLY github.milestone
     ADD CONSTRAINT uk_milestone_number_repository UNIQUE (number, repository_id);
 
 ALTER TABLE ONLY github.repository_access
-    ADD CONSTRAINT uk_repository_access_reader UNIQUE (connected_repository_id, workspace_id, provider_id, reader_native_id);
+    ADD CONSTRAINT uk_repository_access_reader UNIQUE (connected_repository_id, workspace_id, server_id, reader_native_id);
 
 ALTER TABLE ONLY github.team
     ADD CONSTRAINT uk_team_organization_slug UNIQUE (organization_id, slug);
 
 ALTER TABLE ONLY github.comment
-    ADD CONSTRAINT uq_comment_provider_native_id UNIQUE (provider_id, native_id);
+    ADD CONSTRAINT uq_comment_provider_native_id UNIQUE (server_id, native_id);
 
 ALTER TABLE ONLY github.issue
     ADD CONSTRAINT uq_issue UNIQUE (repository_id, number);
@@ -8740,34 +8740,34 @@ ALTER TABLE ONLY github.label
     ADD CONSTRAINT uq_label_repository_name UNIQUE (repository_id, name);
 
 ALTER TABLE ONLY github.organization
-    ADD CONSTRAINT uq_organization_provider_login UNIQUE (provider_id, login);
+    ADD CONSTRAINT uq_organization_provider_login UNIQUE (server_id, login);
 
 ALTER TABLE ONLY github.organization
-    ADD CONSTRAINT uq_organization_provider_native_id UNIQUE (provider_id, native_id);
+    ADD CONSTRAINT uq_organization_provider_native_id UNIQUE (server_id, native_id);
 
 ALTER TABLE ONLY github.pull_request
     ADD CONSTRAINT uq_pull_request UNIQUE (repository_id, number);
 
 ALTER TABLE ONLY github.repository
-    ADD CONSTRAINT uq_repository_provider_name_with_owner UNIQUE (provider_id, name_with_owner);
+    ADD CONSTRAINT uq_repository_provider_name_with_owner UNIQUE (server_id, name_with_owner);
 
 ALTER TABLE ONLY github.repository
-    ADD CONSTRAINT uq_repository_provider_native_id UNIQUE (provider_id, native_id);
+    ADD CONSTRAINT uq_repository_provider_native_id UNIQUE (server_id, native_id);
 
 ALTER TABLE ONLY github.review_comment
-    ADD CONSTRAINT uq_review_comment_provider_native_id UNIQUE (provider_id, native_id);
+    ADD CONSTRAINT uq_review_comment_provider_native_id UNIQUE (server_id, native_id);
 
 ALTER TABLE ONLY github.review
-    ADD CONSTRAINT uq_review_provider_native_id UNIQUE (provider_id, native_id);
+    ADD CONSTRAINT uq_review_provider_native_id UNIQUE (server_id, native_id);
 
 ALTER TABLE ONLY github.review_thread
-    ADD CONSTRAINT uq_review_thread_provider_native_id UNIQUE (provider_id, native_id);
+    ADD CONSTRAINT uq_review_thread_provider_native_id UNIQUE (server_id, native_id);
 
 ALTER TABLE ONLY github.review_thread
     ADD CONSTRAINT uq_review_thread_root_comment UNIQUE (root_comment_id);
 
 ALTER TABLE ONLY github.team
-    ADD CONSTRAINT uq_team_provider_native_id UNIQUE (provider_id, native_id);
+    ADD CONSTRAINT uq_team_provider_native_id UNIQUE (server_id, native_id);
 
 ALTER TABLE ONLY github.webhook_redelivery_position
     ADD CONSTRAINT webhook_redelivery_position_pkey PRIMARY KEY (id);
@@ -8851,7 +8851,7 @@ ALTER TABLE ONLY gitlab.connected_project
     ADD CONSTRAINT uk_connected_project_workspace UNIQUE (workspace_id, id);
 
 ALTER TABLE ONLY gitlab.stopped_project
-    ADD CONSTRAINT uk_stopped_project UNIQUE NULLS NOT DISTINCT (workspace_id, connection_id, provider_id, native_id);
+    ADD CONSTRAINT uk_stopped_project UNIQUE NULLS NOT DISTINCT (workspace_id, connection_id, server_id, native_id);
 
 ALTER TABLE ONLY gitlab.workspace_group
     ADD CONSTRAINT uk_workspace_group_connection UNIQUE NULLS NOT DISTINCT (workspace_id, connection_id);
@@ -8863,25 +8863,25 @@ ALTER TABLE ONLY gitlab."group"
     ADD CONSTRAINT uq_group UNIQUE (connection_id, native_id);
 
 ALTER TABLE ONLY gitlab.issue
-    ADD CONSTRAINT uq_issue UNIQUE (provider_id, native_id);
+    ADD CONSTRAINT uq_issue UNIQUE (server_id, native_id);
 
 ALTER TABLE ONLY gitlab.label
-    ADD CONSTRAINT uq_label UNIQUE (provider_id, native_id);
+    ADD CONSTRAINT uq_label UNIQUE (server_id, native_id);
 
 ALTER TABLE ONLY gitlab.merge_request
-    ADD CONSTRAINT uq_merge_request UNIQUE (provider_id, native_id);
+    ADD CONSTRAINT uq_merge_request UNIQUE (server_id, native_id);
 
 ALTER TABLE ONLY gitlab.milestone
-    ADD CONSTRAINT uq_milestone UNIQUE (provider_id, native_id);
+    ADD CONSTRAINT uq_milestone UNIQUE (server_id, native_id);
 
 ALTER TABLE ONLY gitlab.note
-    ADD CONSTRAINT uq_note UNIQUE (provider_id, native_id);
+    ADD CONSTRAINT uq_note UNIQUE (server_id, native_id);
 
 ALTER TABLE ONLY gitlab.project
-    ADD CONSTRAINT uq_project UNIQUE (provider_id, native_id);
+    ADD CONSTRAINT uq_project UNIQUE (server_id, native_id);
 
 ALTER TABLE ONLY gitlab.project
-    ADD CONSTRAINT uq_project_path UNIQUE (provider_id, path_with_namespace);
+    ADD CONSTRAINT uq_project_path UNIQUE (server_id, path_with_namespace);
 
 ALTER TABLE ONLY gitlab.workspace_group
     ADD CONSTRAINT workspace_group_pkey PRIMARY KEY (group_id);
@@ -9445,7 +9445,7 @@ ALTER TABLE ONLY public.host_pairing
     ADD CONSTRAINT uk_host_pairing_code UNIQUE (code_hash);
 
 ALTER TABLE ONLY public.identity_restriction
-    ADD CONSTRAINT uk_identity_restriction_key UNIQUE (provider_id, provider_user_key, provider_team_id, kind);
+    ADD CONSTRAINT uk_identity_restriction_key UNIQUE (server_id, provider_user_key, provider_team_id, kind);
 
 ALTER TABLE ONLY public.item_event
     ADD CONSTRAINT uk_item_event_source UNIQUE (workspace_id, item_id, name, source_key);
@@ -9628,10 +9628,10 @@ ALTER TABLE ONLY public.git_commit
     ADD CONSTRAINT uq_git_commit_sha_repository UNIQUE (sha, repository_id);
 
 ALTER TABLE ONLY public.git_repository
-    ADD CONSTRAINT uq_git_repository UNIQUE (provider_id, native_id);
+    ADD CONSTRAINT uq_git_repository UNIQUE (server_id, native_id);
 
 ALTER TABLE ONLY public.git_repository
-    ADD CONSTRAINT uq_git_repository_identity UNIQUE (id, provider_id, native_id);
+    ADD CONSTRAINT uq_git_repository_identity UNIQUE (id, server_id, native_id);
 
 ALTER TABLE ONLY public.integration_server
     ADD CONSTRAINT uq_integration_server UNIQUE (organization_id, type, server_url);
@@ -9655,7 +9655,7 @@ ALTER TABLE ONLY public.provider_resource_operation
     ADD CONSTRAINT uq_provider_resource_operation_identity UNIQUE (identity_hash);
 
 ALTER TABLE ONLY public."user"
-    ADD CONSTRAINT uq_user_provider_native_id UNIQUE (provider_id, native_id);
+    ADD CONSTRAINT uq_user_provider_native_id UNIQUE (server_id, native_id);
 
 ALTER TABLE ONLY public."user"
     ADD CONSTRAINT user_pkey PRIMARY KEY (id);
@@ -9773,7 +9773,7 @@ CREATE INDEX idx_comment_issue ON github.comment USING btree (issue_id, id);
 
 CREATE INDEX idx_comment_pull_request ON github.comment USING btree (pull_request_id, id);
 
-CREATE INDEX idx_connected_repository_provider_native ON github.connected_repository USING btree (provider_id, native_id, id);
+CREATE INDEX idx_connected_repository_provider_native ON github.connected_repository USING btree (server_id, native_id, id);
 
 CREATE INDEX idx_installation_decided_by ON github.installation USING btree (decided_by_account_id);
 
@@ -9793,13 +9793,13 @@ CREATE INDEX idx_issue_live ON github.issue USING btree (repository_id) WHERE (d
 
 CREATE INDEX idx_issue_milestone_id ON github.issue USING btree (milestone_id);
 
-CREATE INDEX idx_issue_native ON github.issue USING btree (provider_id, native_id);
+CREATE INDEX idx_issue_native ON github.issue USING btree (server_id, native_id);
 
-CREATE INDEX idx_label_provider ON github.label USING btree (provider_id);
+CREATE INDEX idx_label_provider ON github.label USING btree (server_id);
 
 CREATE INDEX idx_milestone_creator_id ON github.milestone USING btree (creator_id);
 
-CREATE INDEX idx_milestone_provider ON github.milestone USING btree (provider_id);
+CREATE INDEX idx_milestone_provider ON github.milestone USING btree (server_id);
 
 CREATE INDEX idx_milestone_repository_id ON github.milestone USING btree (repository_id);
 
@@ -9821,13 +9821,13 @@ CREATE INDEX idx_pull_request_merged_by ON github.pull_request USING btree (merg
 
 CREATE INDEX idx_pull_request_milestone ON github.pull_request USING btree (milestone_id);
 
-CREATE INDEX idx_pull_request_native ON github.pull_request USING btree (provider_id, native_id);
+CREATE INDEX idx_pull_request_native ON github.pull_request USING btree (server_id, native_id);
 
-CREATE INDEX idx_repository_access_provider_reader ON github.repository_access USING btree (provider_id, reader_native_id);
+CREATE INDEX idx_repository_access_provider_reader ON github.repository_access USING btree (server_id, reader_native_id);
 
 CREATE INDEX idx_repository_collaborator_user_id ON github.repository_collaborator USING btree (user_id);
 
-CREATE INDEX idx_repository_git_repository ON github.repository USING btree (id, provider_id, native_id);
+CREATE INDEX idx_repository_git_repository ON github.repository USING btree (id, server_id, native_id);
 
 CREATE INDEX idx_repository_name_with_owner ON github.repository USING btree (name_with_owner);
 
@@ -9867,7 +9867,7 @@ CREATE INDEX idx_team_repository_team ON github.team_repository USING btree (tea
 
 CREATE INDEX idx_workspace_team_workspace ON github.workspace_team USING btree (workspace_id);
 
-CREATE UNIQUE INDEX uk_connected_repository_chosen ON github.connected_repository USING btree (workspace_id, provider_id, native_id) WHERE chosen_to_act;
+CREATE UNIQUE INDEX uk_connected_repository_chosen ON github.connected_repository USING btree (workspace_id, server_id, native_id) WHERE chosen_to_act;
 
 CREATE UNIQUE INDEX uk_connected_repository_path ON github.connected_repository USING btree (workspace_id, connection_id, lower((name_with_owner)::text));
 
@@ -9875,13 +9875,13 @@ CREATE UNIQUE INDEX uk_workspace_organization_connection ON github.workspace_org
 
 CREATE INDEX idx_approval_user ON gitlab.approval USING btree (user_id);
 
-CREATE INDEX idx_connected_project_native ON gitlab.connected_project USING btree (provider_id, native_id, id);
+CREATE INDEX idx_connected_project_native ON gitlab.connected_project USING btree (server_id, native_id, id);
 
 CREATE INDEX idx_discussion_issue ON gitlab.discussion USING btree (issue_id);
 
 CREATE INDEX idx_discussion_merge_request ON gitlab.discussion USING btree (merge_request_id);
 
-CREATE INDEX idx_discussion_provider ON gitlab.discussion USING btree (provider_id);
+CREATE INDEX idx_discussion_provider ON gitlab.discussion USING btree (server_id);
 
 CREATE INDEX idx_discussion_resolved_by ON gitlab.discussion USING btree (resolved_by_id);
 
@@ -9927,9 +9927,9 @@ CREATE INDEX idx_note_merge_request ON gitlab.note USING btree (merge_request_id
 
 CREATE INDEX idx_project_access_connected_project ON gitlab.project_access USING btree (workspace_id, connected_project_id);
 
-CREATE INDEX idx_project_access_reader ON gitlab.project_access USING btree (provider_id, reader_native_id);
+CREATE INDEX idx_project_access_reader ON gitlab.project_access USING btree (server_id, reader_native_id);
 
-CREATE INDEX idx_project_git_repository ON gitlab.project USING btree (id, provider_id, native_id);
+CREATE INDEX idx_project_git_repository ON gitlab.project USING btree (id, server_id, native_id);
 
 CREATE INDEX idx_project_group ON gitlab.project USING btree (group_id);
 
@@ -9939,11 +9939,11 @@ CREATE INDEX idx_reviewer_requested_by ON gitlab.reviewer USING btree (requested
 
 CREATE INDEX idx_reviewer_user ON gitlab.reviewer USING btree (user_id);
 
-CREATE INDEX idx_stopped_project_provider ON gitlab.stopped_project USING btree (provider_id);
+CREATE INDEX idx_stopped_project_provider ON gitlab.stopped_project USING btree (server_id);
 
 CREATE INDEX idx_workspace_group_settings_group ON gitlab.workspace_group_settings USING btree (group_id);
 
-CREATE UNIQUE INDEX uk_connected_project_chosen ON gitlab.connected_project USING btree (workspace_id, provider_id, native_id) WHERE chosen_to_act;
+CREATE UNIQUE INDEX uk_connected_project_chosen ON gitlab.connected_project USING btree (workspace_id, server_id, native_id) WHERE chosen_to_act;
 
 CREATE UNIQUE INDEX uk_connected_project_path ON gitlab.connected_project USING btree (workspace_id, connection_id, lower((path_with_namespace)::text));
 
@@ -10125,7 +10125,7 @@ CREATE INDEX idx_host_pairing_approved_account ON public.host_pairing USING btre
 
 CREATE INDEX idx_identity_account ON public.identity USING btree (account_id);
 
-CREATE INDEX idx_identity_active_identifier ON public.identity USING btree (provider_id, identifier) WHERE ((disabled_at IS NULL) AND (identifier IS NOT NULL));
+CREATE INDEX idx_identity_active_identifier ON public.identity USING btree (server_id, identifier) WHERE ((disabled_at IS NULL) AND (identifier IS NOT NULL));
 
 CREATE INDEX idx_item_event_actor_user_id ON public.item_event USING btree (actor_user_id);
 
@@ -10417,7 +10417,7 @@ CREATE INDEX ix_connection_credential_reencryption ON public.connection USING bt
 
 CREATE INDEX ix_consent_decision_latest ON public.consent_decision USING btree (account_id, purpose, occurred_at DESC, id DESC);
 
-CREATE INDEX ix_identity_person ON public.identity USING btree (provider_id, provider_user_key, provider_team_id);
+CREATE INDEX ix_identity_person ON public.identity USING btree (server_id, provider_user_key, provider_team_id);
 
 CREATE INDEX ix_issued_jwt_account_active ON public.issued_jwt USING btree (account_id) WHERE (revoked_at IS NULL);
 
@@ -10471,9 +10471,9 @@ CREATE INDEX ix_tool_action_item ON public.tool_action USING btree (workspace_id
 
 CREATE UNIQUE INDEX uk_feedback_copy_location_answer ON public.feedback_copy_location USING btree (workspace_id, copy_id, locator) WHERE (recorded_at IS NULL);
 
-CREATE UNIQUE INDEX uk_identity_account_provider ON public.identity USING btree (account_id, provider_id, provider_team_id) WHERE (disabled_at IS NULL);
+CREATE UNIQUE INDEX uk_identity_account_provider ON public.identity USING btree (account_id, server_id, provider_team_id) WHERE (disabled_at IS NULL);
 
-CREATE UNIQUE INDEX uk_identity_provider_key ON public.identity USING btree (organization_id, provider_id, provider_user_key, provider_team_id) WHERE (disabled_at IS NULL);
+CREATE UNIQUE INDEX uk_identity_provider_key ON public.identity USING btree (organization_id, server_id, provider_user_key, provider_team_id) WHERE (disabled_at IS NULL);
 
 CREATE UNIQUE INDEX uk_item_event_version ON public.item_event USING btree (workspace_id, item_id, name, item_version) WHERE ((name)::text <> 'github.pull_request.checks_completed'::text);
 
@@ -10493,7 +10493,7 @@ CREATE UNIQUE INDEX uk_text_source_goal ON public.text_source USING btree (basis
 
 CREATE UNIQUE INDEX uk_text_source_ref ON public.text_source USING btree (feedback_id, check_id, problem_id) NULLS NOT DISTINCT WHERE (feedback_id IS NOT NULL);
 
-CREATE UNIQUE INDEX uk_user_provider_login ON public."user" USING btree (provider_id, lower((login)::text));
+CREATE UNIQUE INDEX uk_user_provider_login ON public."user" USING btree (server_id, lower((login)::text));
 
 CREATE UNIQUE INDEX uq_account_export_in_flight ON public.account_export USING btree (account_id) WHERE ((status)::text = ANY (ARRAY[('PENDING'::character varying)::text, ('PROCESSING'::character varying)::text]));
 
@@ -10807,7 +10807,7 @@ CREATE TRIGGER feedback_response_append_only AFTER UPDATE ON public.feedback_res
 
 CREATE TRIGGER feedback_review_facts BEFORE INSERT ON public.feedback FOR EACH ROW EXECUTE FUNCTION public.copy_review_facts_to_feedback();
 
-CREATE TRIGGER identity_unlink_narrows_authority AFTER DELETE OR UPDATE OF disabled_at, account_id, provider_id, provider_user_key, provider_team_id ON public.identity FOR EACH ROW EXECUTE FUNCTION public.identity_unlink_narrows_authority();
+CREATE TRIGGER identity_unlink_narrows_authority AFTER DELETE OR UPDATE OF disabled_at, account_id, server_id, provider_user_key, provider_team_id ON public.identity FOR EACH ROW EXECUTE FUNCTION public.identity_unlink_narrows_authority();
 
 CREATE TRIGGER item_event_facts AFTER UPDATE ON public.item_event FOR EACH ROW EXECUTE FUNCTION public.guard_item_event_facts();
 
@@ -11157,13 +11157,13 @@ ALTER TABLE ONLY github.workspace_team
     ADD CONSTRAINT fk_workspace_team_team FOREIGN KEY (team_id) REFERENCES github.team(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY github.comment
-    ADD CONSTRAINT sfk_comment_provider FOREIGN KEY (provider_id) REFERENCES public.integration_server(id);
+    ADD CONSTRAINT sfk_comment_provider FOREIGN KEY (server_id) REFERENCES public.integration_server(id);
 
 ALTER TABLE ONLY github.connected_repository
     ADD CONSTRAINT sfk_connected_repository_connection FOREIGN KEY (connection_id, workspace_id) REFERENCES public.connection(id, workspace_id);
 
 ALTER TABLE ONLY github.connected_repository
-    ADD CONSTRAINT sfk_connected_repository_provider FOREIGN KEY (provider_id) REFERENCES public.integration_server(id);
+    ADD CONSTRAINT sfk_connected_repository_provider FOREIGN KEY (server_id) REFERENCES public.integration_server(id);
 
 ALTER TABLE ONLY github.connected_repository
     ADD CONSTRAINT sfk_connected_repository_workspace FOREIGN KEY (workspace_id) REFERENCES public.workspace(id);
@@ -11175,13 +11175,13 @@ ALTER TABLE ONLY github.installation
     ADD CONSTRAINT sfk_installation_workspace FOREIGN KEY (workspace_id) REFERENCES public.workspace(id) ON DELETE SET NULL;
 
 ALTER TABLE ONLY github.issue
-    ADD CONSTRAINT sfk_issue_provider FOREIGN KEY (provider_id) REFERENCES public.integration_server(id);
+    ADD CONSTRAINT sfk_issue_provider FOREIGN KEY (server_id) REFERENCES public.integration_server(id);
 
 ALTER TABLE ONLY github.label
-    ADD CONSTRAINT sfk_label_provider FOREIGN KEY (provider_id) REFERENCES public.integration_server(id);
+    ADD CONSTRAINT sfk_label_provider FOREIGN KEY (server_id) REFERENCES public.integration_server(id);
 
 ALTER TABLE ONLY github.milestone
-    ADD CONSTRAINT sfk_milestone_provider FOREIGN KEY (provider_id) REFERENCES public.integration_server(id);
+    ADD CONSTRAINT sfk_milestone_provider FOREIGN KEY (server_id) REFERENCES public.integration_server(id);
 
 ALTER TABLE ONLY github.organization_member
     ADD CONSTRAINT sfk_organization_member_organization FOREIGN KEY (organization_id) REFERENCES github.organization(id) ON DELETE CASCADE;
@@ -11190,31 +11190,31 @@ ALTER TABLE ONLY github.organization_member
     ADD CONSTRAINT sfk_organization_member_user FOREIGN KEY (user_id) REFERENCES public."user"(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY github.organization
-    ADD CONSTRAINT sfk_organization_provider FOREIGN KEY (provider_id) REFERENCES public.integration_server(id);
+    ADD CONSTRAINT sfk_organization_provider FOREIGN KEY (server_id) REFERENCES public.integration_server(id);
 
 ALTER TABLE ONLY github.pull_request
-    ADD CONSTRAINT sfk_pull_request_provider FOREIGN KEY (provider_id) REFERENCES public.integration_server(id);
+    ADD CONSTRAINT sfk_pull_request_provider FOREIGN KEY (server_id) REFERENCES public.integration_server(id);
 
 ALTER TABLE ONLY github.repository_access
-    ADD CONSTRAINT sfk_repository_access_provider FOREIGN KEY (provider_id) REFERENCES public.integration_server(id) ON DELETE CASCADE;
+    ADD CONSTRAINT sfk_repository_access_provider FOREIGN KEY (server_id) REFERENCES public.integration_server(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY github.repository
-    ADD CONSTRAINT sfk_repository_git_repository FOREIGN KEY (id, provider_id, native_id) REFERENCES public.git_repository(id, provider_id, native_id) ON DELETE CASCADE;
+    ADD CONSTRAINT sfk_repository_git_repository FOREIGN KEY (id, server_id, native_id) REFERENCES public.git_repository(id, server_id, native_id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY github.repository
-    ADD CONSTRAINT sfk_repository_provider FOREIGN KEY (provider_id) REFERENCES public.integration_server(id);
+    ADD CONSTRAINT sfk_repository_provider FOREIGN KEY (server_id) REFERENCES public.integration_server(id);
 
 ALTER TABLE ONLY github.review_comment
-    ADD CONSTRAINT sfk_review_comment_provider FOREIGN KEY (provider_id) REFERENCES public.integration_server(id);
+    ADD CONSTRAINT sfk_review_comment_provider FOREIGN KEY (server_id) REFERENCES public.integration_server(id);
 
 ALTER TABLE ONLY github.review
-    ADD CONSTRAINT sfk_review_provider FOREIGN KEY (provider_id) REFERENCES public.integration_server(id);
+    ADD CONSTRAINT sfk_review_provider FOREIGN KEY (server_id) REFERENCES public.integration_server(id);
 
 ALTER TABLE ONLY github.review_thread
-    ADD CONSTRAINT sfk_review_thread_provider FOREIGN KEY (provider_id) REFERENCES public.integration_server(id);
+    ADD CONSTRAINT sfk_review_thread_provider FOREIGN KEY (server_id) REFERENCES public.integration_server(id);
 
 ALTER TABLE ONLY github.team
-    ADD CONSTRAINT sfk_team_provider FOREIGN KEY (provider_id) REFERENCES public.integration_server(id);
+    ADD CONSTRAINT sfk_team_provider FOREIGN KEY (server_id) REFERENCES public.integration_server(id);
 
 ALTER TABLE ONLY github.workspace_organization
     ADD CONSTRAINT sfk_workspace_organization_connection FOREIGN KEY (connection_id, workspace_id) REFERENCES public.connection(id, workspace_id);
@@ -11358,7 +11358,7 @@ ALTER TABLE ONLY gitlab.connected_project
     ADD CONSTRAINT sfk_connected_project_connection FOREIGN KEY (connection_id, workspace_id) REFERENCES public.connection(id, workspace_id);
 
 ALTER TABLE ONLY gitlab.connected_project
-    ADD CONSTRAINT sfk_connected_project_provider FOREIGN KEY (provider_id) REFERENCES public.integration_server(id);
+    ADD CONSTRAINT sfk_connected_project_provider FOREIGN KEY (server_id) REFERENCES public.integration_server(id);
 
 ALTER TABLE ONLY gitlab.connected_project
     ADD CONSTRAINT sfk_connected_project_workspace FOREIGN KEY (workspace_id) REFERENCES public.workspace(id);
@@ -11367,46 +11367,46 @@ ALTER TABLE ONLY gitlab.deleted_item
     ADD CONSTRAINT sfk_deleted_item_project FOREIGN KEY (project_id) REFERENCES gitlab.project(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY gitlab.discussion
-    ADD CONSTRAINT sfk_discussion_provider FOREIGN KEY (provider_id) REFERENCES public.integration_server(id);
+    ADD CONSTRAINT sfk_discussion_provider FOREIGN KEY (server_id) REFERENCES public.integration_server(id);
 
 ALTER TABLE ONLY gitlab."group"
-    ADD CONSTRAINT sfk_group_provider FOREIGN KEY (provider_id) REFERENCES public.integration_server(id);
+    ADD CONSTRAINT sfk_group_provider FOREIGN KEY (server_id) REFERENCES public.integration_server(id);
 
 ALTER TABLE ONLY gitlab.issue
-    ADD CONSTRAINT sfk_issue_provider FOREIGN KEY (provider_id) REFERENCES public.integration_server(id);
+    ADD CONSTRAINT sfk_issue_provider FOREIGN KEY (server_id) REFERENCES public.integration_server(id);
 
 ALTER TABLE ONLY gitlab.item_retry
     ADD CONSTRAINT sfk_item_retry_connected_project FOREIGN KEY (workspace_id, connected_project_id) REFERENCES gitlab.connected_project(workspace_id, id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY gitlab.label
-    ADD CONSTRAINT sfk_label_provider FOREIGN KEY (provider_id) REFERENCES public.integration_server(id);
+    ADD CONSTRAINT sfk_label_provider FOREIGN KEY (server_id) REFERENCES public.integration_server(id);
 
 ALTER TABLE ONLY gitlab.merge_request
-    ADD CONSTRAINT sfk_merge_request_provider FOREIGN KEY (provider_id) REFERENCES public.integration_server(id);
+    ADD CONSTRAINT sfk_merge_request_provider FOREIGN KEY (server_id) REFERENCES public.integration_server(id);
 
 ALTER TABLE ONLY gitlab.milestone
-    ADD CONSTRAINT sfk_milestone_provider FOREIGN KEY (provider_id) REFERENCES public.integration_server(id);
+    ADD CONSTRAINT sfk_milestone_provider FOREIGN KEY (server_id) REFERENCES public.integration_server(id);
 
 ALTER TABLE ONLY gitlab.note
-    ADD CONSTRAINT sfk_note_provider FOREIGN KEY (provider_id) REFERENCES public.integration_server(id);
+    ADD CONSTRAINT sfk_note_provider FOREIGN KEY (server_id) REFERENCES public.integration_server(id);
 
 ALTER TABLE ONLY gitlab.project_access
     ADD CONSTRAINT sfk_project_access_connected_project FOREIGN KEY (workspace_id, connected_project_id) REFERENCES gitlab.connected_project(workspace_id, id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY gitlab.project_access
-    ADD CONSTRAINT sfk_project_access_provider FOREIGN KEY (provider_id) REFERENCES public.integration_server(id) ON DELETE CASCADE;
+    ADD CONSTRAINT sfk_project_access_provider FOREIGN KEY (server_id) REFERENCES public.integration_server(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY gitlab.project
-    ADD CONSTRAINT sfk_project_git_repository FOREIGN KEY (id, provider_id, native_id) REFERENCES public.git_repository(id, provider_id, native_id) ON DELETE CASCADE;
+    ADD CONSTRAINT sfk_project_git_repository FOREIGN KEY (id, server_id, native_id) REFERENCES public.git_repository(id, server_id, native_id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY gitlab.project
-    ADD CONSTRAINT sfk_project_provider FOREIGN KEY (provider_id) REFERENCES public.integration_server(id);
+    ADD CONSTRAINT sfk_project_provider FOREIGN KEY (server_id) REFERENCES public.integration_server(id);
 
 ALTER TABLE ONLY gitlab.stopped_project
     ADD CONSTRAINT sfk_stopped_project_connection FOREIGN KEY (connection_id, workspace_id) REFERENCES public.connection(id, workspace_id);
 
 ALTER TABLE ONLY gitlab.stopped_project
-    ADD CONSTRAINT sfk_stopped_project_provider FOREIGN KEY (provider_id) REFERENCES public.integration_server(id) ON DELETE CASCADE;
+    ADD CONSTRAINT sfk_stopped_project_provider FOREIGN KEY (server_id) REFERENCES public.integration_server(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY gitlab.stopped_project
     ADD CONSTRAINT sfk_stopped_project_workspace FOREIGN KEY (workspace_id) REFERENCES public.workspace(id) ON DELETE CASCADE;
@@ -11535,7 +11535,7 @@ ALTER TABLE public.auth_event
     ADD CONSTRAINT sfk_auth_event_acting_account_id FOREIGN KEY (acting_account_id) REFERENCES public.account(id) ON DELETE SET NULL;
 
 ALTER TABLE public.auth_event
-    ADD CONSTRAINT sfk_auth_event_git_provider_id FOREIGN KEY (provider_id) REFERENCES public.integration_server(id);
+    ADD CONSTRAINT sfk_auth_event_git_server_id FOREIGN KEY (server_id) REFERENCES public.integration_server(id);
 
 ALTER TABLE public.auth_event
     ADD CONSTRAINT sfk_auth_event_identity FOREIGN KEY (identity_id) REFERENCES public.identity(id) ON DELETE SET NULL;
@@ -11720,7 +11720,7 @@ ALTER TABLE ONLY public.git_commit
     ADD CONSTRAINT sfk_git_commit_git_repository FOREIGN KEY (repository_id) REFERENCES public.git_repository(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY public.git_repository
-    ADD CONSTRAINT sfk_git_repository_provider FOREIGN KEY (provider_id) REFERENCES public.integration_server(id);
+    ADD CONSTRAINT sfk_git_repository_provider FOREIGN KEY (server_id) REFERENCES public.integration_server(id);
 
 ALTER TABLE ONLY public.host_pairing
     ADD CONSTRAINT sfk_host_pairing_account FOREIGN KEY (approved_account_id) REFERENCES public.account(id) ON DELETE CASCADE;
@@ -11729,10 +11729,10 @@ ALTER TABLE ONLY public.identity
     ADD CONSTRAINT sfk_identity_account FOREIGN KEY (organization_id, account_id) REFERENCES public.account(organization_id, id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY public.identity
-    ADD CONSTRAINT sfk_identity_provider FOREIGN KEY (organization_id, provider_id) REFERENCES public.integration_server(organization_id, id) ON DELETE RESTRICT;
+    ADD CONSTRAINT sfk_identity_provider FOREIGN KEY (organization_id, server_id) REFERENCES public.integration_server(organization_id, id) ON DELETE RESTRICT;
 
 ALTER TABLE ONLY public.identity_restriction
-    ADD CONSTRAINT sfk_identity_restriction_provider FOREIGN KEY (provider_id) REFERENCES public.integration_server(id) ON DELETE RESTRICT;
+    ADD CONSTRAINT sfk_identity_restriction_provider FOREIGN KEY (server_id) REFERENCES public.integration_server(id) ON DELETE RESTRICT;
 
 ALTER TABLE ONLY public.identity_restriction
     ADD CONSTRAINT sfk_identity_restriction_request FOREIGN KEY (active_request_id) REFERENCES public.person_data_request(id) ON DELETE SET NULL;
@@ -12159,7 +12159,7 @@ ALTER TABLE ONLY public.tool_action
     ADD CONSTRAINT sfk_tool_action_workspace FOREIGN KEY (workspace_id) REFERENCES public.workspace(id) ON DELETE RESTRICT;
 
 ALTER TABLE ONLY public."user"
-    ADD CONSTRAINT sfk_user_provider FOREIGN KEY (provider_id) REFERENCES public.integration_server(id);
+    ADD CONSTRAINT sfk_user_provider FOREIGN KEY (server_id) REFERENCES public.integration_server(id);
 
 ALTER TABLE ONLY public.work_copy_generation
     ADD CONSTRAINT sfk_work_copy_generation_account FOREIGN KEY (account_id) REFERENCES public.account(id);
@@ -12626,8 +12626,8 @@ GRANT ALL ON FUNCTION github.invalidate_activity_listing() TO hephaestus_app;
 REVOKE ALL ON FUNCTION github.milestone_keeps_authored_text_erased() FROM PUBLIC;
 GRANT ALL ON FUNCTION github.milestone_keeps_authored_text_erased() TO hephaestus_app;
 
-REVOKE ALL ON FUNCTION github.narrow_connected_repositories(p_provider_id bigint, p_native_id bigint) FROM PUBLIC;
-GRANT ALL ON FUNCTION github.narrow_connected_repositories(p_provider_id bigint, p_native_id bigint) TO hephaestus_app;
+REVOKE ALL ON FUNCTION github.narrow_connected_repositories(p_server_id bigint, p_native_id bigint) FROM PUBLIC;
+GRANT ALL ON FUNCTION github.narrow_connected_repositories(p_server_id bigint, p_native_id bigint) TO hephaestus_app;
 
 REVOKE ALL ON FUNCTION github.narrow_connections_of_repository() FROM PUBLIC;
 GRANT ALL ON FUNCTION github.narrow_connections_of_repository() TO hephaestus_app;
@@ -12709,8 +12709,8 @@ GRANT ALL ON FUNCTION gitlab.move_connected_projects(p_provider bigint, p_native
 REVOKE ALL ON FUNCTION gitlab.namespace_of(path text) FROM PUBLIC;
 GRANT ALL ON FUNCTION gitlab.namespace_of(path text) TO hephaestus_app;
 
-REVOKE ALL ON FUNCTION gitlab.narrow_connected_projects(p_provider_id bigint, p_native_id bigint) FROM PUBLIC;
-GRANT ALL ON FUNCTION gitlab.narrow_connected_projects(p_provider_id bigint, p_native_id bigint) TO hephaestus_app;
+REVOKE ALL ON FUNCTION gitlab.narrow_connected_projects(p_server_id bigint, p_native_id bigint) FROM PUBLIC;
+GRANT ALL ON FUNCTION gitlab.narrow_connected_projects(p_server_id bigint, p_native_id bigint) TO hephaestus_app;
 
 REVOKE ALL ON FUNCTION gitlab.narrow_connections_of_project() FROM PUBLIC;
 GRANT ALL ON FUNCTION gitlab.narrow_connections_of_project() TO hephaestus_app;
@@ -13447,7 +13447,7 @@ CREATE POLICY group_owner ON gitlab."group" TO hephaestus_app
 
 -- Ordinary account and workspace requests bind no verified person. A restore can bind identities without an account.
 CREATE FUNCTION public.tool_person_subjects(tool text)
-RETURNS TABLE(workspace_id bigint, connection_id bigint, subject text, identity_id bigint, provider_id bigint, team_id text)
+RETURNS TABLE(workspace_id bigint, connection_id bigint, subject text, identity_id bigint, server_id bigint, team_id text)
 LANGUAGE sql STABLE SECURITY INVOKER SET search_path = pg_catalog, pg_temp AS $$
     WITH bound AS (
         SELECT nullif(current_setting('hephaestus.owner_person',true),'')::jsonb AS person
@@ -13460,7 +13460,7 @@ LANGUAGE sql STABLE SECURITY INVOKER SET search_path = pg_catalog, pg_temp AS $$
     JOIN public.workspace w ON w.id=c.workspace_id AND w.organization_id=p.organization_id
         AND (p.workspace_id IS NULL OR p.workspace_id=w.id)
         AND (s.team IS NULL OR c.provider_team_id=s.team)
-    LEFT JOIN public.identity i ON i.provider_id=p.id AND i.provider_user_key=s.subject
+    LEFT JOIN public.identity i ON i.server_id=p.id AND i.provider_user_key=s.subject
         AND (i.provider_team_id='' OR i.provider_team_id=c.provider_team_id)
     WHERE public.current_owner_workspace() IS NULL AND public.current_owner_board() IS NULL
       AND (b.person->>'account')::bigint IS NOT DISTINCT FROM public.current_owner_account()
@@ -13935,7 +13935,7 @@ BEGIN
     WITH copies AS (
         UPDATE public.item_connection c SET words = NULL, link_keys = NULL
         FROM public.item i
-        WHERE i.server_id = OLD.provider_id AND i.kind = TG_ARGV[0] AND i.native_id = OLD.native_id::text
+        WHERE i.server_id = OLD.server_id AND i.kind = TG_ARGV[0] AND i.native_id = OLD.native_id::text
           AND c.workspace_id = i.workspace_id AND c.item_id = i.id
         RETURNING c.workspace_id, c.connection_id, c.item_id
     )
@@ -14241,8 +14241,8 @@ BEGIN
                 THEN 'feedback_id IN (SELECT id FROM public.product_feedback)'
             WHEN t.relation='public.provider_event_step'::regclass
                 THEN 'event_id IN (SELECT id FROM public.provider_event)'
-            WHEN 'provider_id'=ANY(t.required)
-                THEN 'provider_id IN (SELECT id FROM public.integration_server)'
+            WHEN 'server_id'=ANY(t.required)
+                THEN 'server_id IN (SELECT id FROM public.integration_server)'
             WHEN 'server_id'=ANY(t.required)
                 THEN 'server_id IN (SELECT id FROM public.integration_server)'
             WHEN t.relation='public.commit_identity_change'::regclass
@@ -14457,7 +14457,7 @@ BEGIN
     DELETE FROM public.passkey_recovery_code WHERE account_id=ANY(people);
     DELETE FROM public.operator_statement WHERE organization_id=target;
     DELETE FROM public.identity WHERE organization_id=target;
-    DELETE FROM public.identity_restriction WHERE provider_id=ANY(servers);
+    DELETE FROM public.identity_restriction WHERE server_id=ANY(servers);
     DELETE FROM public.login_provider WHERE organization_id=target;
     DELETE FROM public.first_admin WHERE organization_id=target;
     DELETE FROM public.llm_call_permit WHERE organization_id=target;
@@ -14482,15 +14482,15 @@ BEGIN
     DELETE FROM gitlab.workspace_group WHERE workspace_id=ANY(spaces);
 
     -- A provider account can have the same native ID in a different organization.
-    DELETE FROM github.team_member WHERE team_id IN (SELECT id FROM github.team WHERE provider_id=ANY(servers));
-    DELETE FROM github.team_repository WHERE team_id IN (SELECT id FROM github.team WHERE provider_id=ANY(servers));
-    DELETE FROM github.team WHERE provider_id=ANY(servers);
-    DELETE FROM github.repository WHERE provider_id=ANY(servers);
-    DELETE FROM github.organization WHERE provider_id=ANY(servers);
-    DELETE FROM gitlab.project WHERE provider_id=ANY(servers);
-    DELETE FROM gitlab."group" WHERE provider_id=ANY(servers);
-    DELETE FROM public.git_repository WHERE provider_id=ANY(servers);
-    DELETE FROM public."user" WHERE provider_id=ANY(servers);
+    DELETE FROM github.team_member WHERE team_id IN (SELECT id FROM github.team WHERE server_id=ANY(servers));
+    DELETE FROM github.team_repository WHERE team_id IN (SELECT id FROM github.team WHERE server_id=ANY(servers));
+    DELETE FROM github.team WHERE server_id=ANY(servers);
+    DELETE FROM github.repository WHERE server_id=ANY(servers);
+    DELETE FROM github.organization WHERE server_id=ANY(servers);
+    DELETE FROM gitlab.project WHERE server_id=ANY(servers);
+    DELETE FROM gitlab."group" WHERE server_id=ANY(servers);
+    DELETE FROM public.git_repository WHERE server_id=ANY(servers);
+    DELETE FROM public."user" WHERE server_id=ANY(servers);
     DELETE FROM public.connection WHERE workspace_id=ANY(spaces);
     DELETE FROM public.integration_app WHERE organization_id=target;
     DELETE FROM public.integration_server WHERE organization_id=target;
@@ -14541,7 +14541,7 @@ CREATE TRIGGER trg_feedback_receipt_changed_exports AFTER UPDATE ON public.feedb
     EXECUTE FUNCTION public.account_export_receipt_changed();
 
 CREATE INDEX idx_group_connection_id_workspace_id_parent_group_id ON gitlab."group" (connection_id, workspace_id, parent_group_id);
-CREATE INDEX idx_group_provider_id ON gitlab."group" (provider_id);
+CREATE INDEX idx_group_server_id ON gitlab."group" (server_id);
 CREATE INDEX idx_workspace_group_connection_id_workspace_id_group_id ON gitlab.workspace_group (connection_id, workspace_id, group_id);
 CREATE INDEX idx_agent_action_organization_id_subject_account_id ON public.agent_action (organization_id, subject_account_id);
 CREATE INDEX idx_agent_action_organization_id_workspace_id ON public.agent_action (organization_id, workspace_id);

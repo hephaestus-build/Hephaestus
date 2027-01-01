@@ -314,7 +314,7 @@ class StaffReadOfRefusedWorkIntegrationTest extends BaseIntegrationTest {
         long provider = provider(IdentityProviderType.GITHUB, "https://github.com");
         long writer = human(scenario, provider, "", Long.toString(number));
         var author = new User();
-        author.setProviderId(provider);
+        author.setServerId(provider);
         author.setNativeId(number);
         author.setLogin("writer-" + number);
         author.setType(User.Type.USER);
@@ -322,7 +322,7 @@ class StaffReadOfRefusedWorkIntegrationTest extends BaseIntegrationTest {
         author.setAvatarUrl("");
         author = users.saveAndFlush(author);
         var repository = new Repository();
-        repository.setProviderId(provider);
+        repository.setServerId(provider);
         repository.setNativeId(number);
         repository.setName("work");
         repository.setNameWithOwner(scenario.workspace().getWorkspaceSlug() + "/work");
@@ -333,7 +333,7 @@ class StaffReadOfRefusedWorkIntegrationTest extends BaseIntegrationTest {
         var monitor = monitors.saveAndFlush(
                 connectedRepository(scenario.workspace(), repository.getNameWithOwner(), repository.getNativeId()));
         var pull = new PullRequest();
-        pull.setProviderId(provider);
+        pull.setServerId(provider);
         pull.setNativeId(number);
         pull.setRepository(repository);
         pull.setAuthor(author);
@@ -431,7 +431,7 @@ class StaffReadOfRefusedWorkIntegrationTest extends BaseIntegrationTest {
         var account = accounts.saveAndFlush(new Account("Human " + subject));
         var identity = new Identity();
         identity.setAccount(account);
-        identity.setProviderId(provider);
+        identity.setServerId(provider);
         identity.setProviderUserKey(subject);
         identity.setProviderTeamId(team);
         identity.setLinkedVia(Identity.LinkedVia.ROSTER);

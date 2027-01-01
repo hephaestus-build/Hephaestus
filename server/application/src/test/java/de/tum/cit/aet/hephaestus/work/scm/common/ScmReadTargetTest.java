@@ -25,10 +25,10 @@ class ScmReadTargetTest extends BaseUnitTest {
         var sources = mock(RepositorySources.class);
         var gitlab = mock(GitLabCalls.class);
         var github = mock(GitHubCalls.class);
-        when(sources.providerIds(1L)).thenReturn(Map.of(2L, 10L, 3L, 11L));
+        when(sources.serverIds(1L)).thenReturn(Map.of(2L, 10L, 3L, 11L));
 
         WorkReadTarget.withConnection(1L, 3L, () -> {
-            assertThat(ScmReadTarget.providerId(sources, 1L, IntegrationKind.GITLAB))
+            assertThat(ScmReadTarget.serverId(sources, 1L, IntegrationKind.GITLAB))
                     .contains(11L);
             GitLabReadTarget.access(gitlab, 1L);
             ScmReadTarget.limit(gitlab, 1L);

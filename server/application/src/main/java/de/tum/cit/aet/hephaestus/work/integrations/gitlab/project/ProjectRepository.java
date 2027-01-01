@@ -17,23 +17,23 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 public interface ProjectRepository extends JpaRepository<Project, Long> {
     /** What the adapter checks before a workspace connects a project. */
-    record Candidate(long id, long nativeId, long providerId, String path) {}
+    record Candidate(long id, long nativeId, long serverId, String path) {}
 
     /** Reads the present identities of the projects under the lock of the connection. */
     @Query("""
             SELECT new de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ProjectRepository$Candidate(
-                p.id, p.nativeId, p.providerId, p.pathWithNamespace)
+                p.id, p.nativeId, p.serverId, p.pathWithNamespace)
             FROM Project p WHERE p.id IN :ids
             """)
     List<Candidate> findCandidates(@Param("ids") Collection<Long> ids);
 
-    Optional<Project> findByProviderIdAndNativeId(long providerId, long nativeId);
+    Optional<Project> findByServerIdAndNativeId(long serverId, long nativeId);
 
-    List<Project> findAllByProviderIdAndNativeIdIn(long providerId, Collection<Long> nativeIds);
+    List<Project> findAllByServerIdAndNativeIdIn(long serverId, Collection<Long> nativeIds);
 
-    Optional<Project> findByProviderIdAndPathWithNamespace(long providerId, String pathWithNamespace);
+    Optional<Project> findByServerIdAndPathWithNamespace(long serverId, String pathWithNamespace);
 
-    Optional<Project> findByProviderIdAndPathWithNamespaceIgnoreCase(long providerId, String pathWithNamespace);
+    Optional<Project> findByServerIdAndPathWithNamespaceIgnoreCase(long serverId, String pathWithNamespace);
 
     /** The shared lock of a new item for the project; it fails at once when a deletion holds the row. */
     @Query(value = "SELECT p.id FROM gitlab.project p WHERE p.id = :id FOR KEY SHARE NOWAIT", nativeQuery = true)

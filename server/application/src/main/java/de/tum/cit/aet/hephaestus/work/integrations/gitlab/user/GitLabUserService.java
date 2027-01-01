@@ -141,19 +141,19 @@ public class GitLabUserService {
      * Resolves a GitLab avatar URL, prepending the server base URL for relative paths.
      * GitLab self-hosted instances return relative paths like {@code /uploads/-/system/user/avatar/123/avatar.png}.
      */
-    private String resolveAvatarUrl(@Nullable String avatarUrl, long providerId) {
+    private String resolveAvatarUrl(@Nullable String avatarUrl, long serverId) {
         if (avatarUrl == null || avatarUrl.isEmpty()) {
             return "";
         }
         if (avatarUrl.startsWith("/")) {
-            return serverUrlOf(providerId) + avatarUrl;
+            return serverUrlOf(serverId) + avatarUrl;
         }
         return avatarUrl;
     }
 
-    private String serverUrlOf(long providerId) {
+    private String serverUrlOf(long serverId) {
         return GitLabCalls.serverUrlOf(
-                identityProviders.findById(providerId).orElseThrow().serverUrl());
+                identityProviders.findById(serverId).orElseThrow().serverUrl());
     }
 
     /**
@@ -162,7 +162,7 @@ public class GitLabUserService {
      * could shape it, and a user row is shared by every workspace, so the body's profile is never written.
      */
     @Nullable
-    public User findOrCreateUser(@Nullable GitLabWebhookUser dto, Long providerId) {
+    public User findOrCreateUser(@Nullable GitLabWebhookUser dto, Long serverId) {
         if (dto == null || dto.id() == null) {
             return null;
         }
@@ -170,7 +170,7 @@ public class GitLabUserService {
             log.warn("Skipped user: reason=noAdmittedRoute");
             return null;
         }
-        return storeReportedUser(dto.id(), providerId);
+        return storeReportedUser(dto.id(), serverId);
     }
 
     /**
@@ -181,18 +181,18 @@ public class GitLabUserService {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     @Nullable
-    public User findOrCreateReportedUser(long nativeId, Long providerId) {
-        return storeReportedUser(nativeId, providerId);
+    public User findOrCreateReportedUser(long nativeId, Long serverId) {
+        return storeReportedUser(nativeId, serverId);
     }
 
-    private @Nullable User storeReportedUser(long nativeId, Long providerId) {
+    private @Nullable User storeReportedUser(long nativeId, Long serverId) {
         Optional<GitLabUserLookup> reported = GitLabEventPreparation.reportedUser(nativeId);
         String login = reported.map(GitLabUserLookup::username).orElse(null);
         if (reported.isEmpty() || login == null) {
             log.warn("Skipped user: reason=notReportedByGitLab");
             return null;
         }
-        return upsertLookup(reported.get(), providerId);
+        return upsertLookup(reported.get(), serverId);
     }
 
     /**
@@ -205,8 +205,8 @@ public class GitLabUserService {
      */
     @Transactional
     @Nullable
-    public User findOrCreateUser(GitLabUserLookup lookup, Long providerId) {
-        return upsertLookup(lookup, providerId);
+    public User findOrCreateUser(GitLabUserLookup lookup, Long serverId) {
+        return upsertLookup(lookup, serverId);
     }
 
     /**
@@ -216,10 +216,10 @@ public class GitLabUserService {
      */
     @Transactional
     @Nullable
-    public User erasedAuthor(@Nullable Long nativeId, Long providerId) {
-        if (nativeId == null || !erased.erased(providerId, nativeId)) return null;
-        userRepository.storeErasedTombstone(nativeId, providerId);
-        return userRepository.findByNativeIdAndProviderId(nativeId, providerId).orElse(null);
+    public User erasedAuthor(@Nullable Long nativeId, Long serverId) {
+        if (nativeId == null || !erased.erased(serverId, nativeId)) return null;
+        userRepository.storeErasedTombstone(nativeId, serverId);
+        return userRepository.findByNativeIdAndServerId(nativeId, serverId).orElse(null);
     }
 
     /**
@@ -227,45 +227,43 @@ public class GitLabUserService {
      * reviewer again (#6188). The database triggers refuse such a row too, but a skipped row would stay in the session's
      * collection.
      */
-    public boolean erased(long providerId, @Nullable Long nativeId) {
-        return nativeId != null && erased.erased(providerId, nativeId);
+    public boolean erased(long serverId, @Nullable Long nativeId) {
+        return nativeId != null && erased.erased(serverId, nativeId);
     }
 
     /**
      * Whether a roster listing names an erased person (#6185). A roster sync leaves that person out before it stores
      * anything, so the listing stays complete without them and stale removal ends what they held.
      */
-    public boolean isErased(GitLabUserLookup lookup, Long providerId) {
-        return erased(providerId, userId(lookup));
+    public boolean isErased(GitLabUserLookup lookup, Long serverId) {
+        return erased(serverId, userId(lookup));
     }
 
     /** The person whom a lookup names, as their person-data fence knows them, or empty when it names no readable user. */
-    public Optional<PersonIdentity> identity(GitLabUserLookup lookup, long providerId) {
-        return Optional.ofNullable(nativeId(lookup)).map(id -> new PersonIdentity(providerId, Long.toString(id), null));
+    public Optional<PersonIdentity> identity(GitLabUserLookup lookup, long serverId) {
+        return Optional.ofNullable(nativeId(lookup)).map(id -> new PersonIdentity(serverId, Long.toString(id), null));
     }
 
-    private @Nullable User upsertLookup(@Nullable GitLabUserLookup lookup, Long providerId) {
+    private @Nullable User upsertLookup(@Nullable GitLabUserLookup lookup, Long serverId) {
         Long nativeId = nativeId(lookup);
         if (nativeId == null) return null;
         // An erased person's row keeps its tombstone, and their stale login must not rename another person's row
         // (#6185).
-        if (erased.erased(providerId, nativeId))
-            return userRepository
-                    .findByNativeIdAndProviderId(nativeId, providerId)
-                    .orElse(null);
+        if (erased.erased(serverId, nativeId))
+            return userRepository.findByNativeIdAndServerId(nativeId, serverId).orElse(null);
         String username = Objects.requireNonNull(Objects.requireNonNull(lookup).username());
-        if (userRepository.tryAcquireLoginLock(username, providerId)) {
-            userRepository.freeLoginConflicts(username, nativeId, providerId);
+        if (userRepository.tryAcquireLoginLock(username, serverId)) {
+            userRepository.freeLoginConflicts(username, nativeId, serverId);
         }
         String resolvedName = lookup.name() != null ? lookup.name() : username;
-        String resolvedAvatarUrl = resolveAvatarUrl(lookup.avatarUrl(), providerId);
-        String resolvedHtmlUrl = lookup.webUrl() != null ? lookup.webUrl() : (serverUrlOf(providerId) + "/" + username);
+        String resolvedAvatarUrl = resolveAvatarUrl(lookup.avatarUrl(), serverId);
+        String resolvedHtmlUrl = lookup.webUrl() != null ? lookup.webUrl() : (serverUrlOf(serverId) + "/" + username);
         String resolvedEmail =
                 (lookup.publicEmail() != null && !lookup.publicEmail().isBlank()) ? lookup.publicEmail() : null;
 
         userRepository.upsertUser(
                 nativeId,
-                providerId,
+                serverId,
                 username,
                 resolvedName,
                 resolvedAvatarUrl,
@@ -277,7 +275,7 @@ public class GitLabUserService {
                 null // updatedAt — not in GraphQL user data
                 );
 
-        return userRepository.findByNativeIdAndProviderId(nativeId, providerId).orElse(null);
+        return userRepository.findByNativeIdAndServerId(nativeId, serverId).orElse(null);
     }
 
     /** The native ID a lookup names, or null when it names no readable user. */

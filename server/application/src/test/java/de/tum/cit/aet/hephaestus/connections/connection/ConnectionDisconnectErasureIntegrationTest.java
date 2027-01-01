@@ -748,7 +748,7 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
         organization.setNativeId(System.nanoTime());
         organization.setLogin(Objects.requireNonNull(workspace.getAccountLogin()));
         organization.setHtmlUrl("https://github.com/" + workspace.getAccountLogin());
-        organization.setProviderId(Objects.requireNonNull(ensureGitHubProvider().getId()));
+        organization.setServerId(Objects.requireNonNull(ensureGitHubProvider().getId()));
         workspace = workspaceRepository.save(workspace);
         WorkspaceTestFixtures.linkOrganization(
                 workspace, organizations.save(organization).getId());

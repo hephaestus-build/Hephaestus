@@ -193,7 +193,7 @@ class SlackAppHomeOptOutErasureIntegrationTest extends BaseIntegrationTest {
     private SlackInteractivityHandler handler;
     private SlackConversationIdentityResolver identityResolver;
     private GitProviderRegistry providers;
-    private long slackProviderId;
+    private long slackServerId;
 
     @Autowired
     private ConnectionRepository connections;
@@ -212,7 +212,7 @@ class SlackAppHomeOptOutErasureIntegrationTest extends BaseIntegrationTest {
                 .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
                 .orElseGet(() -> identityProviderRepository.save(
                         new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com")));
-        slackProviderId = Objects.requireNonNull(identityProviderRepository
+        slackServerId = Objects.requireNonNull(identityProviderRepository
                 .saveAndFlush(new IdentityProvider(IdentityProviderType.SLACK, "https://slack.com"))
                 .getId());
         Workspace workspace = workspaceRepository.save(WorkspaceTestFixtures.activeWorkspace("slack-optout-erase"));
@@ -236,17 +236,17 @@ class SlackAppHomeOptOutErasureIntegrationTest extends BaseIntegrationTest {
         when(identityResolver.resolveAccountId(workspaceId, TEAM, OPTING_OUT_SLACK_USER))
                 .thenReturn(Optional.of(meMemberId));
         when(identityResolver.nativeSubject(eq(TEAM), anyString()))
-                .thenAnswer(invocation -> new PersonIdentity(slackProviderId, invocation.getArgument(1), TEAM));
+                .thenAnswer(invocation -> new PersonIdentity(slackServerId, invocation.getArgument(1), TEAM));
         when(identityResolver.resolveActiveAccountId(any(Long.class), any(), any()))
                 .thenReturn(Optional.empty());
         when(identityResolver.resolveLinkHolderAccountId(any(), anyString()))
                 .thenAnswer(invocation -> accountIdentities.resolveHolderAccountId(
-                        slackProviderId, invocation.getArgument(1), invocation.getArgument(0)));
+                        slackServerId, invocation.getArgument(1), invocation.getArgument(0)));
         providers = mock(GitProviderRegistry.class);
-        when(providers.findProviderId("SLACK", SlackConversationIdentityResolver.SLACK_SERVER_URL))
-                .thenReturn(Optional.of(slackProviderId));
-        when(providers.resolveProviderId("SLACK", SlackConversationIdentityResolver.SLACK_SERVER_URL))
-                .thenReturn(slackProviderId);
+        when(providers.findServerId("SLACK", SlackConversationIdentityResolver.SLACK_SERVER_URL))
+                .thenReturn(Optional.of(slackServerId));
+        when(providers.resolveServerId("SLACK", SlackConversationIdentityResolver.SLACK_SERVER_URL))
+                .thenReturn(slackServerId);
 
         handler = handlerWith(identityResolver);
     }
@@ -290,7 +290,7 @@ class SlackAppHomeOptOutErasureIntegrationTest extends BaseIntegrationTest {
     void shouldEraseTheConversationResultsWhenThePersonDisconnectedSlackBeforeTheOptOut() {
         var identity = new Identity();
         identity.setAccount(accounts.findById(meMemberId).orElseThrow());
-        identity.setProviderId(slackProviderId);
+        identity.setServerId(slackServerId);
         identity.setProviderUserKey(OPTING_OUT_SLACK_USER);
         identity.setProviderTeamId(TEAM);
         identity.setLinkedVia(Identity.LinkedVia.MANUAL);
@@ -404,7 +404,7 @@ class SlackAppHomeOptOutErasureIntegrationTest extends BaseIntegrationTest {
      */
     @Test
     void shouldEraseTheResultsOfTheAbsorbingAccountWhenAnAbsorptionMovesThemBeforeTheRedelivery() throws Exception {
-        var slackIdentity = new PersonIdentity(slackProviderId, OPTING_OUT_SLACK_USER, TEAM);
+        var slackIdentity = new PersonIdentity(slackServerId, OPTING_OUT_SLACK_USER, TEAM);
         long unclaimed = people.ensureHuman(slackIdentity, "Slack author").requireAccountId();
         fixtureRows.update(
                 "INSERT INTO membership(workspace_id,account_id,role) VALUES (?,?,'MEMBER')", workspaceId, unclaimed);
@@ -430,8 +430,8 @@ class SlackAppHomeOptOutErasureIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(meMemberId);
         assertThat(fixtureRows.update(
                         "UPDATE identity SET disabled_at = now()"
-                                + " WHERE provider_id = ? AND provider_user_key = ? AND provider_team_id = ?",
-                        slackProviderId,
+                                + " WHERE server_id = ? AND provider_user_key = ? AND provider_team_id = ?",
+                        slackServerId,
                         OPTING_OUT_SLACK_USER,
                         TEAM))
                 .isEqualTo(1);
@@ -462,7 +462,7 @@ class SlackAppHomeOptOutErasureIntegrationTest extends BaseIntegrationTest {
     @UnboundEntryPoint
     @Test
     void shouldLeaveNoResultWhenAnAbsorptionCommitsRightAfterTheErasureReadsTheLinkHolder() throws Exception {
-        var slackIdentity = new PersonIdentity(slackProviderId, OPTING_OUT_SLACK_USER, TEAM);
+        var slackIdentity = new PersonIdentity(slackServerId, OPTING_OUT_SLACK_USER, TEAM);
         long unclaimed = people.ensureHuman(slackIdentity, "Slack author").requireAccountId();
         fixtureRows.update(
                 "INSERT INTO membership(workspace_id,account_id,role) VALUES (?,?,'MEMBER')", workspaceId, unclaimed);
@@ -473,7 +473,7 @@ class SlackAppHomeOptOutErasureIntegrationTest extends BaseIntegrationTest {
         var racing = mock(SlackConversationIdentityResolver.class);
         when(racing.resolveLinkHolderAccountId(any(), anyString())).thenAnswer(invocation -> {
             Optional<Long> holder = accountIdentities.resolveHolderAccountId(
-                    slackProviderId, invocation.getArgument(1), invocation.getArgument(0));
+                    slackServerId, invocation.getArgument(1), invocation.getArgument(0));
             long erasureSession =
                     Objects.requireNonNull(fixtureRows.queryForObject("SELECT pg_backend_pid()", Long.class));
             var absorbing = CompletableFuture.runAsync(
@@ -510,7 +510,7 @@ class SlackAppHomeOptOutErasureIntegrationTest extends BaseIntegrationTest {
 
         assertThat(absorptionWaitedForTheErasure).isTrue();
 
-        assertThat(accountIdentities.resolveHolderAccountId(slackProviderId, OPTING_OUT_SLACK_USER, TEAM))
+        assertThat(accountIdentities.resolveHolderAccountId(slackServerId, OPTING_OUT_SLACK_USER, TEAM))
                 .contains(meMemberId);
         assertThat(practiceCheckRepository.findById(slackConv.checkId())).isEmpty();
         assertThat(responses.findById(slackConv.responseId())).isEmpty();

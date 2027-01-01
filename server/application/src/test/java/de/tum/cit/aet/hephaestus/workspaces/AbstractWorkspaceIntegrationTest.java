@@ -169,7 +169,7 @@ public abstract class AbstractWorkspaceIntegrationTest extends BaseIntegrationTe
         User user = new User();
         long nativeId = userIdGenerator.incrementAndGet();
         user.setNativeId(nativeId);
-        user.setProviderId(Objects.requireNonNull(provider.getId()));
+        user.setServerId(Objects.requireNonNull(provider.getId()));
         user.setLogin(login);
         user.setName("User " + login);
         user.setAvatarUrl("https://example.com/" + login + ".png");

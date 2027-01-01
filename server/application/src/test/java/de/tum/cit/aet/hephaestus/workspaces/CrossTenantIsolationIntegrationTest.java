@@ -164,7 +164,7 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
         org.setNativeId(nativeId);
         org.setLogin(login);
         org.setHtmlUrl("https://example.com/" + login);
-        org.setProviderId(Objects.requireNonNull(provider.getId()));
+        org.setServerId(Objects.requireNonNull(provider.getId()));
         return organizationRepository.save(org);
     }
 
@@ -176,7 +176,7 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
         team.setOrganization(organization);
         team.setHtmlUrl("https://example.com/teams/" + name);
         team.setPrivacy(Team.Privacy.VISIBLE);
-        team.setProviderId(organization.getProviderId());
+        team.setServerId(organization.getServerId());
         return teamRepository.save(team);
     }
 

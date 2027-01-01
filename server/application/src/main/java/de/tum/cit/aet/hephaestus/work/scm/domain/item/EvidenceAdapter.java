@@ -143,7 +143,7 @@ class EvidenceAdapter implements Evidence, ActionTargets {
                 || connection == null
                 || !stored.monitors(
                         item.workspaceId(), connection, work.repository().id(), true)) return Optional.empty();
-        return providers.findById(work.repository().providerId()).flatMap(instance -> {
+        return providers.findById(work.repository().serverId()).flatMap(instance -> {
             var provider = IntegrationKind.of(instance.type());
             if (provider == null || !provider.name().equals(item.sourceTool())) return Optional.empty();
             return ScmManifest.find(manifests, provider)

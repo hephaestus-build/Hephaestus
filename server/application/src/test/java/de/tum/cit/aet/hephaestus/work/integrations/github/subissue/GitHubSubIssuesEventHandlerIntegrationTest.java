@@ -90,7 +90,7 @@ class GitHubSubIssuesEventHandlerIntegrationTest extends BaseIntegrationTest {
         // Create organization
         Organization org = new Organization();
         org.setNativeId(215361191L);
-        org.setProviderId(Objects.requireNonNull(gitProvider.getId()));
+        org.setServerId(Objects.requireNonNull(gitProvider.getId()));
         org.setLogin("HephaestusTest");
         org.setCreatedAt(Instant.now());
         org.setUpdatedAt(Instant.now());
@@ -101,7 +101,7 @@ class GitHubSubIssuesEventHandlerIntegrationTest extends BaseIntegrationTest {
         // Create repository
         testRepository = new Repository();
         testRepository.setNativeId(998279771L);
-        testRepository.setProviderId(Objects.requireNonNull(gitProvider.getId()));
+        testRepository.setServerId(Objects.requireNonNull(gitProvider.getId()));
         testRepository.setName("TestRepository");
         testRepository.setNameWithOwner("HephaestusTest/TestRepository");
         testRepository.setHtmlUrl("https://github.com/HephaestusTest/TestRepository");
@@ -126,7 +126,7 @@ class GitHubSubIssuesEventHandlerIntegrationTest extends BaseIntegrationTest {
     private Issue createTestIssue(Long issueId, int number, String title) {
         Issue issue = new Issue();
         issue.setNativeId(issueId);
-        issue.setProviderId(Objects.requireNonNull(gitProvider.getId()));
+        issue.setServerId(Objects.requireNonNull(gitProvider.getId()));
         issue.setNumber(number);
         issue.setTitle(title);
         issue.setState(GitHubWork.State.OPEN);
@@ -254,7 +254,7 @@ class GitHubSubIssuesEventHandlerIntegrationTest extends BaseIntegrationTest {
                 .queryForList(
                         "SELECT e.id FROM item_event e JOIN item i"
                                 + " ON i.id=e.item_id AND i.workspace_id=e.workspace_id"
-                                + " JOIN github.issue w ON w.provider_id=i.server_id AND CAST(w.native_id AS text)=i.native_id"
+                                + " JOIN github.issue w ON w.server_id=i.server_id AND CAST(w.native_id AS text)=i.native_id"
                                 + " WHERE e.workspace_id=? AND i.kind=? AND w.id=? AND e.name=?",
                         UUID.class,
                         workspace.getId(),

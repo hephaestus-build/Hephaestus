@@ -330,7 +330,7 @@ class LateGitHubAnswerIntegrationTest extends BaseIntegrationTest {
             organizationSync.syncOrganization(workspaceId, login);
         }
 
-        var stored = organizations.findByLoginIgnoreCaseAndProviderId(login, repository.getProviderId());
+        var stored = organizations.findByLoginIgnoreCaseAndServerId(login, repository.getServerId());
         assertThat(stored.isPresent()).isEqualTo(!disconnects);
         stored.ifPresent(found ->
                 assertThat(members.findUserIdsByOrganizationId(found.getId())).hasSize(1));
@@ -349,13 +349,12 @@ class LateGitHubAnswerIntegrationTest extends BaseIntegrationTest {
         List<Long> attempts = new ArrayList<>();
         when(observed.ensureExists(any(), any())).thenAnswer(invocation -> {
             GitHubUserDTO member = invocation.getArgument(0);
-            long providerId = invocation.<Long>getArgument(1);
+            long serverId = invocation.<Long>getArgument(1);
             attempts.add(Objects.requireNonNull(jdbc.queryForObject("SELECT txid_current()", Long.class)));
-            if (attempts.size() > 1) return users.ensureExists(member, providerId);
+            if (attempts.size() > 1) return users.ensureExists(member, serverId);
             return separately.execute(status -> {
-                assertThat(stored.tryAcquireLoginLock(member.login(), providerId))
-                        .isTrue();
-                return users.ensureExists(member, providerId);
+                assertThat(stored.tryAcquireLoginLock(member.login(), serverId)).isTrue();
+                return users.ensureExists(member, serverId);
             });
         });
 
@@ -364,7 +363,7 @@ class LateGitHubAnswerIntegrationTest extends BaseIntegrationTest {
 
         assertThat(attempts).hasSize(2).doesNotHaveDuplicates();
         var found = organizations
-                .findByLoginIgnoreCaseAndProviderId(login, repository.getProviderId())
+                .findByLoginIgnoreCaseAndServerId(login, repository.getServerId())
                 .orElseThrow();
         assertThat(members.findUserIdsByOrganizationId(found.getId())).hasSize(1);
     }
@@ -383,7 +382,7 @@ class LateGitHubAnswerIntegrationTest extends BaseIntegrationTest {
             assertThat(teamSync.syncTeamsForOrganization(workspaceId, login)).hasValue(1);
         }
 
-        assertThat(teams.findAllByOrganizationIdAndProviderId(organizationId(login), repository.getProviderId()))
+        assertThat(teams.findAllByOrganizationIdAndServerId(organizationId(login), repository.getServerId()))
                 .hasSize(disconnects ? 0 : 1);
     }
 
@@ -413,7 +412,7 @@ class LateGitHubAnswerIntegrationTest extends BaseIntegrationTest {
 
     private long organizationId(String login) {
         return Objects.requireNonNull(organizations
-                .findByLoginIgnoreCaseAndProviderId(login, repository.getProviderId())
+                .findByLoginIgnoreCaseAndServerId(login, repository.getServerId())
                 .orElseThrow()
                 .getId());
     }
@@ -422,7 +421,7 @@ class LateGitHubAnswerIntegrationTest extends BaseIntegrationTest {
         String login = "late-teams-" + UUID.randomUUID();
         var organization = new Organization();
         organization.setNativeId(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
-        organization.setProviderId(repository.getProviderId());
+        organization.setServerId(repository.getServerId());
         organization.setLogin(login);
         organization.setCreatedAt(Instant.now());
         organization.setUpdatedAt(Instant.now());
@@ -461,7 +460,7 @@ class LateGitHubAnswerIntegrationTest extends BaseIntegrationTest {
         page.setTotalCount(listed.size());
         page.setPageInfo(lastPage());
         var nativeId = organizations
-                .findByLoginIgnoreCaseAndProviderId(login, repository.getProviderId())
+                .findByLoginIgnoreCaseAndServerId(login, repository.getServerId())
                 .orElseThrow()
                 .getNativeId();
         answerAfter(event, "GetOrganizationTeams", answer("organization.teams", page, nativeId));
@@ -631,7 +630,7 @@ class LateGitHubAnswerIntegrationTest extends BaseIntegrationTest {
         String name = "repo-" + UUID.randomUUID();
         var stored = new Repository();
         stored.setNativeId(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
-        stored.setProviderId(Objects.requireNonNull(gitHub.getId()));
+        stored.setServerId(Objects.requireNonNull(gitHub.getId()));
         stored.setName(name);
         stored.setNameWithOwner("late-org/" + name);
         stored.setHtmlUrl("https://github.com/late-org/" + name);

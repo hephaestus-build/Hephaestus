@@ -68,8 +68,7 @@ public class SlackPersonSourceIdentityContributor implements SourcePeople.Indexe
         Set<Long> ids = new TreeSet<>();
         for (var identity : person.identities()) {
             if (identity.teamId() != null)
-                ids.addAll(
-                        repository.findPersonSourceIds(identity.providerId(), identity.subject(), identity.teamId()));
+                ids.addAll(repository.findPersonSourceIds(identity.serverId(), identity.subject(), identity.teamId()));
         }
         return List.copyOf(ids);
     }
@@ -77,7 +76,7 @@ public class SlackPersonSourceIdentityContributor implements SourcePeople.Indexe
     @Override
     public List<PersonIdentity> identitiesForSource(long workspaceId, String itemKind, long threadId) {
         return repository.findPersonSourceIdentities(workspaceId, threadId).stream()
-                .map(row -> new PersonIdentity(row.getProviderId(), row.getSubject(), row.getTeamId()))
+                .map(row -> new PersonIdentity(row.getServerId(), row.getSubject(), row.getTeamId()))
                 .toList();
     }
 

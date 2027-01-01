@@ -32,7 +32,7 @@ class ScmAccountSettings implements AccountSettings {
     public Set<String> automatedAccounts(long workspaceId) {
         var kinds = references.page(workspaceId).kinds();
         return scm.users(personSettings.automated(workspaceId)).stream()
-                .flatMap(user -> Stream.ofNullable(kinds.get(user.getProviderId()))
+                .flatMap(user -> Stream.ofNullable(kinds.get(user.getServerId()))
                         .map(kind -> PlaceReader.key(kind, ScmPlaces.ACCOUNT, user.getId())))
                 .collect(Collectors.toSet());
     }

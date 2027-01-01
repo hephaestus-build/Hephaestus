@@ -240,7 +240,7 @@ class OutlineWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         () -> gitProviderRepository.save(new IdentityProvider(IdentityProviderType.OUTLINE, origin)));
         var identity = new Identity();
         identity.setAccount(account);
-        identity.setProviderId(Objects.requireNonNull(provider.getId()));
+        identity.setServerId(Objects.requireNonNull(provider.getId()));
         identity.setProviderUserKey(subject);
         identity.setProviderTeamId(Objects.requireNonNull(connection.getProviderAccountId()));
         identity.setLinkedVia(Identity.LinkedVia.ROSTER);

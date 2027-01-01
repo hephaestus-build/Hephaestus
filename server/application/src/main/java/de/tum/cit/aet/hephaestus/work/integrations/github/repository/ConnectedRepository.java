@@ -30,7 +30,7 @@ import org.jspecify.annotations.Nullable;
 @Table(
         schema = "github",
         name = "connected_repository",
-        indexes = @Index(name = "idx_connected_repository_provider_native", columnList = "provider_id,native_id,id"),
+        indexes = @Index(name = "idx_connected_repository_provider_native", columnList = "server_id,native_id,id"),
         uniqueConstraints = {
             @UniqueConstraint(
                     name = "uk_connected_repository_workspace_id",
@@ -54,7 +54,7 @@ public class ConnectedRepository {
 
     /** A disconnect keeps the provider that issued the native ID. This key alone cannot confer access. */
     @Column(nullable = false, updatable = false)
-    private long providerId;
+    private long serverId;
 
     /**
      * Whether an admin chose this connection to review and write in a repository that several connections of the

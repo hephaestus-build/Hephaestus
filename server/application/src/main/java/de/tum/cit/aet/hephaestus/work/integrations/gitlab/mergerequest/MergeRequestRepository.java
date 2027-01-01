@@ -28,14 +28,14 @@ import org.springframework.transaction.annotation.Transactional;
 public interface MergeRequestRepository extends JpaRepository<MergeRequest, Long> {
     @Query("""
             SELECT m FROM MergeRequest m JOIN FETCH m.project
-            JOIN Item i ON i.serverId=m.providerId AND i.nativeId=CAST(m.nativeId AS String)
+            JOIN Item i ON i.serverId=m.serverId AND i.nativeId=CAST(m.nativeId AS String)
             JOIN ItemConnection c ON c.id.workspaceId=i.workspaceId AND c.id.itemId=i.id
             WHERE i.workspaceId=:workspaceId AND c.id.connectionId=:connectionId AND i.id=:itemId
               AND i.sourceTool='GITLAB' AND i.kind=:kind AND i.removedAt IS NULL AND m.deletedAt IS NULL
             """)
     Optional<MergeRequest> selected(long workspaceId, long connectionId, long itemId, ItemKind kind);
 
-    Optional<MergeRequest> findByProviderIdAndNativeId(long providerId, long nativeId);
+    Optional<MergeRequest> findByServerIdAndNativeId(long serverId, long nativeId);
 
     /** The merge request that has the number now. A deleted one frees its number. */
     @WorkspaceAgnostic(
@@ -117,25 +117,25 @@ public interface MergeRequestRepository extends JpaRepository<MergeRequest, Long
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("""
             SELECT m FROM MergeRequest m
-            WHERE m.project.id = :projectId AND m.iid = :iid AND m.providerId = :providerId
+            WHERE m.project.id = :projectId AND m.iid = :iid AND m.serverId = :serverId
                 AND m.nativeId = :nativeId AND m.deletedAt IS NOT NULL
             """)
     Optional<MergeRequest> lockHidden(
             @Param("projectId") long projectId,
             @Param("iid") int iid,
-            @Param("providerId") long providerId,
+            @Param("serverId") long serverId,
             @Param("nativeId") long nativeId);
 
     /** Two writers can both find an empty number. Only the insert that took it reports a creation. */
     @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """
-            INSERT INTO gitlab.merge_request (provider_id, native_id, project_id, iid)
-            VALUES (:providerId, :nativeId, :projectId, :iid)
+            INSERT INTO gitlab.merge_request (server_id, native_id, project_id, iid)
+            VALUES (:serverId, :nativeId, :projectId, :iid)
             ON CONFLICT DO NOTHING
             """, nativeQuery = true)
     int insertIfAbsent(
-            @Param("providerId") long providerId,
+            @Param("serverId") long serverId,
             @Param("nativeId") long nativeId,
             @Param("projectId") long projectId,
             @Param("iid") int iid);
@@ -184,7 +184,7 @@ public interface MergeRequestRepository extends JpaRepository<MergeRequest, Long
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("""
             SELECT m FROM MergeRequest m
-            WHERE m.project.id = :projectId AND m.providerId = :providerId
+            WHERE m.project.id = :projectId AND m.serverId = :serverId
                 AND m.nativeId IN :nativeIds AND m.deletedAt <= :before
                 AND NOT EXISTS (SELECT 1 FROM MergeRequest owner
                     WHERE owner.project.id = :projectId AND owner.iid = m.iid AND owner.deletedAt IS NULL)
@@ -192,7 +192,7 @@ public interface MergeRequestRepository extends JpaRepository<MergeRequest, Long
             """)
     List<MergeRequest> lockHiddenBefore(
             @Param("projectId") long projectId,
-            @Param("providerId") long providerId,
+            @Param("serverId") long serverId,
             @Param("nativeIds") Collection<Long> nativeIds,
             @Param("before") Instant before);
 

@@ -273,7 +273,7 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
         assertThat(followed(onServer, path)).isEmpty();
         assertThat(items.nativeItem(
                         onServer.getId(),
-                        mirrored.providerId(),
+                        mirrored.serverId(),
                         mirrored.gitHub() ? "GITHUB" : "GITLAB",
                         mirrored.table(),
                         Long.toString(mirrored.nativeId())))
@@ -367,7 +367,7 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
                         softly.assertThat(followed(own, path)).isEmpty();
                         softly.assertThat(items.nativeItem(
                                         own.getId(),
-                                        shared.providerId(),
+                                        shared.serverId(),
                                         shared.gitHub() ? "GITHUB" : "GITLAB",
                                         shared.table(),
                                         Long.toString(shared.nativeId())))
@@ -459,7 +459,7 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
                     .isEmpty();
             softly.assertThat(items.nativeItem(
                             refused.getId(),
-                            shared.providerId(),
+                            shared.serverId(),
                             shared.gitHub() ? "GITHUB" : "GITLAB",
                             shared.table(),
                             Long.toString(shared.nativeId())))
@@ -467,7 +467,7 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
                     .isEmpty();
             softly.assertThat(items.nativeItem(
                             refused.getId(),
-                            shared.providerId(),
+                            shared.serverId(),
                             shared.gitHub() ? "GITHUB" : "GITLAB",
                             issue.table().equals("gitlab.issue") ? "gitlab.work_item" : issue.table(),
                             Long.toString(issue.nativeId())))
@@ -475,7 +475,7 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
                     .isEmpty();
             softly.assertThat(items.nativeItem(
                             refused.getId(),
-                            shared.providerId(),
+                            shared.serverId(),
                             shared.gitHub() ? "GITHUB" : "GITLAB",
                             pull.table().equals("gitlab.issue") ? "gitlab.work_item" : pull.table(),
                             Long.toString(pull.nativeId())))
@@ -499,7 +499,7 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
     }
 
     private void allowReader(Workspace workspace, Place repository) {
-        var provider = gitProviderRepository.findById(repository.providerId()).orElseThrow();
+        var provider = gitProviderRepository.findById(repository.serverId()).orElseThrow();
         var user = userRepository.saveAndFlush(TestUserFactory.createUser(89107L, "directory-reader", provider));
         TestUserFactory.ensureAccountForUser(fixtureSql, accountRepository, identities, user);
         ensureMembership(workspace, user, Membership.WorkspaceRole.ADMIN);
@@ -564,10 +564,10 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
     /** The stored repositories and projects that the workspace follows. */
     private List<Long> followedPlaces(Workspace workspace) {
         return fixtureRows.query("""
-                SELECT p.id FROM github.repository p JOIN github.connected_repository c USING (provider_id, native_id)
+                SELECT p.id FROM github.repository p JOIN github.connected_repository c USING (server_id, native_id)
                 WHERE c.workspace_id = ?
                 UNION ALL
-                SELECT p.id FROM gitlab.project p JOIN gitlab.connected_project c USING (provider_id, native_id)
+                SELECT p.id FROM gitlab.project p JOIN gitlab.connected_project c USING (server_id, native_id)
                 WHERE c.workspace_id = ?
                 """, (row, number) -> row.getLong(1), workspace.getId(), workspace.getId());
     }

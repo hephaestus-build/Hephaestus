@@ -133,7 +133,7 @@ class GitHubDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
     private static Repository repository() {
         Repository repository = new Repository();
         repository.setId(REPO_ID);
-        repository.setProviderId(PROVIDER_ID);
+        repository.setServerId(PROVIDER_ID);
         repository.setNativeId(NATIVE_ID);
         repository.setNameWithOwner(NAME_WITH_OWNER);
         return repository;

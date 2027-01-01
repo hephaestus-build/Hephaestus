@@ -196,8 +196,8 @@ public class CasePersonDataCatalog implements PersonDataCatalog {
         return jdbc.query(
                 """
                 SELECT p.type,p.id,i.subject,i."teamId"
-                FROM jsonb_to_recordset(CAST(? AS jsonb)) AS i("providerId" bigint,subject text,"teamId" text)
-                JOIN integration_server_view p ON p.id=i."providerId"
+                FROM jsonb_to_recordset(CAST(? AS jsonb)) AS i("serverId" bigint,subject text,"teamId" text)
+                JOIN integration_server_view p ON p.id=i."serverId"
                 WHERE p.type=ANY(?)
                 """,
                 (rs, row) -> new PersonCopyIdentity(

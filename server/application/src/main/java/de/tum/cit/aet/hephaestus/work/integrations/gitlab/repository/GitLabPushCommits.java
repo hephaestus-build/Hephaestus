@@ -154,13 +154,13 @@ class GitLabPushCommits {
             return;
         }
 
-        Long providerId = project.getProviderId();
+        Long serverId = project.getServerId();
         var origin = new CommitDetailsPersister.Origin(
                 scopeId,
                 DataSource.WEBHOOK,
                 IdentityProviderType.GITLAB,
                 sha -> CommitUtils.buildGitLabCommitUrl(serverUrl, project.getPathWithNamespace(), sha),
-                email -> authorResolver.resolveByEmail(email, providerId, IdentityProviderType.GITLAB));
+                email -> authorResolver.resolveByEmail(email, serverId, IdentityProviderType.GITLAB));
         int[] failed = {0};
         try {
             gitRepositoryManager.forEachCommitInRange(

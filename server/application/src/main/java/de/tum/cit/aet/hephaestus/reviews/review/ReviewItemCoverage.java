@@ -103,7 +103,7 @@ class ReviewItemCoverage {
         return pinned.roles().stream()
                 .filter(r -> r.human() && r.role() == role)
                 .map(r -> identities.resolveAccountId(
-                        r.identity().providerId(),
+                        r.identity().serverId(),
                         r.identity().subject(),
                         r.identity().teamId()))
                 .flatMap(Optional::stream)

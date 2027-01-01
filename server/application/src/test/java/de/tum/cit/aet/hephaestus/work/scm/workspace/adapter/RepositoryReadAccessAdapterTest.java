@@ -76,7 +76,7 @@ class RepositoryReadAccessAdapterTest extends BaseUnitTest {
     /** A repository that an available monitor covers, by what its stored copy says. */
     private record Row(
             long id,
-            long providerId,
+            long serverId,
             Visibility visibility,
             @Nullable Instant readersListedAt) {
 
@@ -117,7 +117,7 @@ class RepositoryReadAccessAdapterTest extends BaseUnitTest {
                 7L,
                 row.id(),
                 row.id() * 100,
-                row.providerId(),
+                row.serverId(),
                 "owner/repo-" + row.id(),
                 null,
                 row.isPublic(),
@@ -127,9 +127,9 @@ class RepositoryReadAccessAdapterTest extends BaseUnitTest {
     }
 
     /** A public repository with the number 42 at its provider. */
-    private static MonitoredRepository everyoneReads(long id, long monitorId, long connectionId, long providerId) {
+    private static MonitoredRepository everyoneReads(long id, long monitorId, long connectionId, long serverId) {
         return new MonitoredRepository(
-                monitorId, connectionId, id, 42, providerId, "lab/api", null, true, false, null, WHOLE);
+                monitorId, connectionId, id, 42, serverId, "lab/api", null, true, false, null, WHOLE);
     }
 
     @Test
@@ -289,7 +289,7 @@ class RepositoryReadAccessAdapterTest extends BaseUnitTest {
                         new FeatureLevels(everyone, members, at))));
     }
 
-    private static IdentityView link(long providerId, String providerUserKey) {
-        return new IdentityView(providerId * 10, providerId, providerUserKey, "");
+    private static IdentityView link(long serverId, String providerUserKey) {
+        return new IdentityView(serverId * 10, serverId, providerUserKey, "");
     }
 }

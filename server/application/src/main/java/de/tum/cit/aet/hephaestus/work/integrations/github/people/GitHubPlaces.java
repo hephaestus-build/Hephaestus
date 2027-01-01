@@ -48,7 +48,7 @@ class GitHubPlaces implements ToolPlaces {
                     organization.getLogin(),
                     organization.getAvatarUrl(),
                     null,
-                    organization.getProviderId(),
+                    organization.getServerId(),
                     organization.getConnectionId(),
                     null,
                     organization.getMine()));
@@ -70,7 +70,7 @@ class GitHubPlaces implements ToolPlaces {
                     "orgs/" + login + "/teams/" + team.getSlug(),
                     null,
                     parent == null ? key(ORGANIZATION, organization.getId()) : key(TEAM, parent),
-                    organization.getProviderId(),
+                    organization.getServerId(),
                     organization.getConnectionId(),
                     TEAM,
                     team.getMine()));

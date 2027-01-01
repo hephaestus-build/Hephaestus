@@ -98,15 +98,15 @@ public class GitHubRepositorySyncService {
      *
      * @param scopeId the scope ID for authentication
      * @param nameWithOwner the full repository name (owner/repo)
-     * @param providerId the GitHub instance that was asked
+     * @param serverId the GitHub instance that was asked
      * @param expectedNativeId the monitored identity, or null until it has been captured
      * @param read the repository snapshot taken before asking GitHub
      * @return the synced repository, or empty on a transient or incomplete response
      */
     public Optional<Repository> syncRepository(
-            Long scopeId, String nameWithOwner, long providerId, @Nullable Long expectedNativeId, ReadersRead read) {
+            Long scopeId, String nameWithOwner, long serverId, @Nullable Long expectedNativeId, ReadersRead read) {
         Objects.requireNonNull(read);
-        return syncRepositoryWithRetry(scopeId, nameWithOwner, providerId, expectedNativeId, read, 0);
+        return syncRepositoryWithRetry(scopeId, nameWithOwner, serverId, expectedNativeId, read, 0);
     }
 
     /** Resolves a renamed repository through its stable REST id using this scope's credential. */
@@ -142,7 +142,7 @@ public class GitHubRepositorySyncService {
     private Optional<Repository> syncRepositoryWithRetry(
             Long scopeId,
             String nameWithOwner,
-            long providerId,
+            long serverId,
             @Nullable Long expectedNativeId,
             ReadersRead read,
             int retryAttempt) {
@@ -184,7 +184,7 @@ public class GitHubRepositorySyncService {
                             safeNameWithOwner,
                             log))) {
                         return syncRepositoryWithRetry(
-                                scopeId, nameWithOwner, providerId, expectedNativeId, read, retryAttempt + 1);
+                                scopeId, nameWithOwner, serverId, expectedNativeId, read, retryAttempt + 1);
                     }
                     return Optional.empty();
                 }
@@ -236,8 +236,8 @@ public class GitHubRepositorySyncService {
             if (answeredName != null
                     && scopeFilters.stream()
                             .anyMatch(filter -> !filter.isRepositoryAllowed(answeredName, githubDatabaseId))) {
-                syncTargets.forEach(targets ->
-                        targets.reconcileSyncTargetsForRepository(providerId, githubDatabaseId, answeredName));
+                syncTargets.forEach(
+                        targets -> targets.reconcileSyncTargetsForRepository(serverId, githubDatabaseId, answeredName));
                 log.info(
                         "Skipped repository sync: reason=repositoryNotAllowed, scopeId={}, repoId={}",
                         scopeId,
@@ -246,7 +246,7 @@ public class GitHubRepositorySyncService {
             }
 
             // GitHub has answered: the write is its own short transaction, so no connection waits on GitHub.
-            Result result = sourceWrites.write(grant, () -> store(providerId, repoData, githubDatabaseId, read));
+            Result result = sourceWrites.write(grant, () -> store(serverId, repoData, githubDatabaseId, read));
             if (!result.applied()) throw new StaleRepositoryMetadataException();
             Repository repository = Objects.requireNonNull(result.repository());
             log.info(
@@ -277,18 +277,18 @@ public class GitHubRepositorySyncService {
                     safeNameWithOwner,
                     log))) {
                 return syncRepositoryWithRetry(
-                        scopeId, nameWithOwner, providerId, expectedNativeId, read, retryAttempt + 1);
+                        scopeId, nameWithOwner, serverId, expectedNativeId, read, retryAttempt + 1);
             }
             return Optional.empty();
         }
     }
 
     /** Creates or updates the repository and its organization from GitHub's answer. */
-    private Result store(long providerId, GHRepository repoData, long githubDatabaseId, ReadersRead read) {
-        if (read.repositoryNativeId() != githubDatabaseId || read.providerId() != providerId) {
+    private Result store(long serverId, GHRepository repoData, long githubDatabaseId, ReadersRead read) {
+        if (read.repositoryNativeId() != githubDatabaseId || read.serverId() != serverId) {
             return new Result(false, null);
         }
-        Long organizationId = ensureOrganization(repoData.getOwner(), providerId);
+        Long organizationId = ensureOrganization(repoData.getOwner(), serverId);
         Repository.Visibility visibility = repoData.getIsPrivate() || repoData.getVisibility() == null
                 ? Repository.Visibility.PRIVATE
                 : Repository.Visibility.valueOf(repoData.getVisibility().name());
@@ -315,7 +315,7 @@ public class GitHubRepositorySyncService {
      * Uses PostgreSQL upsert for thread-safe concurrent access.
      */
     @Nullable
-    private Long ensureOrganization(GHRepositoryOwner owner, long providerId) {
+    private Long ensureOrganization(GHRepositoryOwner owner, long serverId) {
         if (owner == null) {
             return null;
         }
@@ -337,9 +337,9 @@ public class GitHubRepositorySyncService {
                     : null;
 
             // Use upsert for thread-safe concurrent inserts
-            organizationRepository.upsert(databaseId, providerId, login, name, avatarUrl, url);
+            organizationRepository.upsert(databaseId, serverId, login, name, avatarUrl, url);
             return organizationRepository
-                    .findIdByNativeIdAndProviderId(databaseId, providerId)
+                    .findIdByNativeIdAndServerId(databaseId, serverId)
                     .orElse(null);
         } else if (owner instanceof GHUser graphQlUser) {
             // User repositories - create a "virtual" organization from the user
@@ -357,9 +357,9 @@ public class GitHubRepositorySyncService {
                     : null;
 
             // Use upsert for thread-safe concurrent inserts
-            organizationRepository.upsert(databaseId, providerId, login, name, avatarUrl, url);
+            organizationRepository.upsert(databaseId, serverId, login, name, avatarUrl, url);
             return organizationRepository
-                    .findIdByNativeIdAndProviderId(databaseId, providerId)
+                    .findIdByNativeIdAndServerId(databaseId, serverId)
                     .orElse(null);
         }
 

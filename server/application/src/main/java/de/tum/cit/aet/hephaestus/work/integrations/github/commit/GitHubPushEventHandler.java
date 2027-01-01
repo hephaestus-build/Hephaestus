@@ -121,15 +121,14 @@ public class GitHubPushEventHandler extends WorkEventHandling<GitHubPushEventDTO
             return;
         }
 
-        var providerId =
-                identityProviders.findId(IdentityProviderType.GITHUB, PersonSourceNamespace.GITHUB_DEFAULT_URL);
-        if (providerId.isEmpty()) {
+        var serverId = identityProviders.findId(IdentityProviderType.GITHUB, PersonSourceNamespace.GITHUB_DEFAULT_URL);
+        if (serverId.isEmpty()) {
             log.warn("Skipped push event: reason=githubProviderNotFound, repoName={}", repoName);
             return;
         }
 
         Repository repository = repositoryRepository
-                .findByNativeIdAndProviderId(nativeId, providerId.get())
+                .findByNativeIdAndServerId(nativeId, serverId.get())
                 .orElse(null);
         if (repository == null) {
             log.debug("Skipped push event: reason=repositoryNotFound, nativeId={}, repoName={}", nativeId, repoName);
@@ -220,13 +219,13 @@ public class GitHubPushEventHandler extends WorkEventHandling<GitHubPushEventDTO
             return;
         }
 
-        Long providerId = repository.getProviderId();
+        Long serverId = repository.getServerId();
         var origin = new CommitDetailsPersister.Origin(
                         scopeId,
                         DataSource.WEBHOOK,
                         IdentityProviderType.GITHUB,
                         sha -> CommitUtils.buildCommitUrl(repository.getNameWithOwner(), sha),
-                        email -> authorResolver.resolveByEmail(email, providerId, IdentityProviderType.GITHUB))
+                        email -> authorResolver.resolveByEmail(email, serverId, IdentityProviderType.GITHUB))
                 .authorizedBy(grant);
         int[] failed = {0};
         try {
@@ -291,7 +290,7 @@ public class GitHubPushEventHandler extends WorkEventHandling<GitHubPushEventDTO
                     webhookCommit.modified() != null ? webhookCommit.modified().size() : 0;
             int changedFiles = added + removed + modified;
 
-            Long providerId = repository.getProviderId();
+            Long serverId = repository.getServerId();
             var observation = new CommitObservation(
                     repository.getId(),
                     webhookCommit.sha(),
@@ -300,8 +299,8 @@ public class GitHubPushEventHandler extends WorkEventHandling<GitHubPushEventDTO
                     htmlUrl,
                     authoredAt,
                     authoredAt, // committedAt = authoredAt (webhook doesn't distinguish)
-                    pushActor(webhookCommit.author(), providerId),
-                    pushActor(webhookCommit.committer(), providerId));
+                    pushActor(webhookCommit.author(), serverId),
+                    pushActor(webhookCommit.committer(), serverId));
             observation.storePush(commitRepository, asFallback, changedFiles);
 
             publishCommitCreated(delivery, webhookCommit.sha(), repository);
@@ -318,8 +317,8 @@ public class GitHubPushEventHandler extends WorkEventHandling<GitHubPushEventDTO
                 repoName);
     }
 
-    private CommitObservation.Actor pushActor(GitHubPushEventDTO.@Nullable CommitUser user, @Nullable Long providerId) {
-        Long userId = authorResolver.resolveByLogin(user != null ? user.username() : null, providerId);
+    private CommitObservation.Actor pushActor(GitHubPushEventDTO.@Nullable CommitUser user, @Nullable Long serverId) {
+        Long userId = authorResolver.resolveByLogin(user != null ? user.username() : null, serverId);
         return new CommitObservation.Actor(userId, user != null ? user.email() : null);
     }
 

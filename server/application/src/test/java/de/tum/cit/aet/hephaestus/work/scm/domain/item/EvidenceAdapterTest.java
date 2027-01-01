@@ -180,7 +180,7 @@ class EvidenceAdapterTest extends BaseUnitTest {
         var review = new PullRequestReview();
         review.setId(REVIEW);
         review.setNativeId(REVIEW);
-        review.setProviderId(PROVIDER);
+        review.setServerId(PROVIDER);
         review.setState(PullRequestReview.State.APPROVED);
         review.setAuthor(new User());
         review.setPullRequest(work);
@@ -267,7 +267,7 @@ class EvidenceAdapterTest extends BaseUnitTest {
     private <T extends GitHubWork> T work(T work) {
         repository.setId(REPOSITORY);
         repository.setNativeId(5151L);
-        repository.setProviderId(PROVIDER);
+        repository.setServerId(PROVIDER);
         repository.setNameWithOwner("group/project");
         work.setId(WORK);
         work.setNativeId(8720L);

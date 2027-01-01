@@ -29,12 +29,12 @@ public class ScmRepositoryAccess {
 
     Map<Long, IdentityProviderLookup.Provider> providersFor(Collection<StoredRepository> rows) {
         return providers.requireByIds(
-                rows.stream().map(StoredRepository::providerId).collect(Collectors.toSet()));
+                rows.stream().map(StoredRepository::serverId).collect(Collectors.toSet()));
     }
 
     IdentityProviderLookup.Provider provider(StoredRepository repository) {
         return providers
-                .findById(repository.providerId())
+                .findById(repository.serverId())
                 .orElseThrow(() -> unavailable("Repository provider is unavailable"));
     }
 
@@ -53,7 +53,7 @@ public class ScmRepositoryAccess {
             long connectionId,
             StoredRepository repository,
             IdentityProviderLookup.Provider provider) {
-        if (provider.id() != repository.providerId()) throw unavailable("Repository provider changed");
+        if (provider.id() != repository.serverId()) throw unavailable("Repository provider changed");
         var kind = IntegrationKind.of(provider.type());
         if (kind == null || kind.family() != IntegrationFamily.SCM)
             throw unavailable("Repository does not belong to an SCM provider");

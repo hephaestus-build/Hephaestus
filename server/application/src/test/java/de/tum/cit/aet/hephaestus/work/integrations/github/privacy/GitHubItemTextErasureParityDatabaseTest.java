@@ -47,7 +47,7 @@ class GitHubItemTextErasureParityDatabaseTest extends ItemTextErasureParity {
                         997_721L,
                         "native_id",
                         997_721L,
-                        "provider_id",
+                        "server_id",
                         PROVIDER,
                         "issue_id",
                         997_703L,
@@ -62,7 +62,7 @@ class GitHubItemTextErasureParityDatabaseTest extends ItemTextErasureParity {
                         997_731L,
                         "native_id",
                         997_731L,
-                        "provider_id",
+                        "server_id",
                         PROVIDER,
                         "author_id",
                         AUTHOR,
@@ -77,7 +77,7 @@ class GitHubItemTextErasureParityDatabaseTest extends ItemTextErasureParity {
                         997_741L,
                         "native_id",
                         997_741L,
-                        "provider_id",
+                        "server_id",
                         PROVIDER,
                         "author_id",
                         AUTHOR,
@@ -89,7 +89,7 @@ class GitHubItemTextErasureParityDatabaseTest extends ItemTextErasureParity {
 
     private static Map<String, Object> row(long id, Map<String, ?> words, Map<String, ?> values) {
         var row = new HashMap<String, Object>(
-                Map.of("id", id, "native_id", id, "provider_id", PROVIDER, "repository_id", REPOSITORY));
+                Map.of("id", id, "native_id", id, "server_id", PROVIDER, "repository_id", REPOSITORY));
         row.putAll(words);
         row.putAll(values);
         return row;

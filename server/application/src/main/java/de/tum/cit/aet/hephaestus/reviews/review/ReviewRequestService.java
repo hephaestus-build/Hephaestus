@@ -61,7 +61,7 @@ public class ReviewRequestService {
                         .filter(r -> r.role() == AboutRole.AUTHOR || r.role() == AboutRole.ASSIGNEE)
                         .anyMatch(r -> identities
                                 .resolveActiveAccountId(
-                                        r.identity().providerId(),
+                                        r.identity().serverId(),
                                         r.identity().subject(),
                                         r.identity().teamId())
                                 .filter(id -> id == accountId)
@@ -101,7 +101,7 @@ public class ReviewRequestService {
             UUID requestKey,
             ReviewRequest.CommentAnswer answer) {
         long accountId = identities
-                .resolveActiveAccountId(commenter.providerId(), commenter.subject(), commenter.teamId())
+                .resolveActiveAccountId(commenter.serverId(), commenter.subject(), commenter.teamId())
                 .orElseThrow(() -> new AccessForbiddenException("The commenter has no linked account."));
         var role = memberships
                 .activeRole(workspaceId, accountId)

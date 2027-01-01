@@ -588,7 +588,7 @@ class ErasureWaitsForOpenWritesIntegrationTest extends BaseIntegrationTest {
                                 id,
                                 "native_id",
                                 id,
-                                "provider_id",
+                                "server_id",
                                 provider,
                                 "repository_id",
                                 repository,
@@ -600,12 +600,12 @@ class ErasureWaitsForOpenWritesIntegrationTest extends BaseIntegrationTest {
 
     private long userId() {
         return Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT id FROM \"user\" WHERE provider_id=? AND native_id=?", Long.class, provider, nativeId));
+                "SELECT id FROM \"user\" WHERE server_id=? AND native_id=?", Long.class, provider, nativeId));
     }
 
     private long profiles() {
         return Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT count(*) FROM \"user\" WHERE provider_id=? AND native_id=? AND login=?",
+                "SELECT count(*) FROM \"user\" WHERE server_id=? AND native_id=? AND login=?",
                 Long.class,
                 provider,
                 nativeId,
@@ -619,7 +619,7 @@ class ErasureWaitsForOpenWritesIntegrationTest extends BaseIntegrationTest {
     private long repository() {
         long id = nativeId();
         return Objects.requireNonNull(jdbc.queryForObject("""
-                INSERT INTO github.repository(native_id,provider_id,name,name_with_owner,is_private,is_archived,is_disabled,
+                INSERT INTO github.repository(native_id,server_id,name,name_with_owner,is_private,is_archived,is_disabled,
                   html_url,visibility)
                 VALUES (?,?,'repo',?,false,false,false,'https://example.com/repo','PUBLIC') RETURNING id
                 """, Long.class, id, provider, "team/open-writes-" + id));

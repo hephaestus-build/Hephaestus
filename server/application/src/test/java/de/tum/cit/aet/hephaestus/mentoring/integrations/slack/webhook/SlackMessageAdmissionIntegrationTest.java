@@ -238,7 +238,7 @@ class SlackMessageAdmissionIntegrationTest extends AbstractWorkspaceIntegrationT
                         providers.saveAndFlush(new IdentityProvider(IdentityProviderType.SLACK, "https://slack.com")));
         var identity = new Identity();
         identity.setAccount(accounts.findById(account).orElseThrow());
-        identity.setProviderId(Objects.requireNonNull(provider.getId()));
+        identity.setServerId(Objects.requireNonNull(provider.getId()));
         identity.setProviderTeamId(TEAM);
         identity.setProviderUserKey(slackUserId);
         identities.saveAndFlush(identity);

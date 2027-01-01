@@ -24,8 +24,8 @@ public class CommitErasure {
     private final CommitPersonAddresses addresses;
 
     /** Whether this account of the provider belongs to an erased person. {@code false} admits a write about the account. */
-    public boolean erased(long providerId, long nativeUserId) {
-        return people.erased(providerId, nativeUserId);
+    public boolean erased(long serverId, long nativeUserId) {
+        return people.erased(serverId, nativeUserId);
     }
 
     /**
@@ -36,9 +36,9 @@ public class CommitErasure {
      *     email
      * @return whether the person is erased
      */
-    public boolean removeIfErased(long providerId, @Nullable Long nativeUserId, String email) {
-        if (nativeUserId == null ? !erasedAddress(providerId, email) : !erased(providerId, nativeUserId)) return false;
-        removeEmail(providerId, email);
+    public boolean removeIfErased(long serverId, @Nullable Long nativeUserId, String email) {
+        if (nativeUserId == null ? !erasedAddress(serverId, email) : !erased(serverId, nativeUserId)) return false;
+        removeEmail(serverId, email);
         return true;
     }
 
@@ -47,10 +47,10 @@ public class CommitErasure {
      * can have a new owner, whose account it then names. A new owner whose commits are stored keeps them also after their
      * own account is gone.
      */
-    public boolean erasedAddress(long providerId, String email) {
+    public boolean erasedAddress(long serverId, String email) {
         Long subject = CommitAuthorResolver.extractNativeIdFromNoreply(email);
-        if (subject != null) return erased(providerId, subject);
-        return erasedAddresses.isErased(providerId, email) && addresses.isNobodyElses(providerId, email);
+        if (subject != null) return erased(serverId, subject);
+        return erasedAddresses.isErased(serverId, email) && addresses.isNobodyElses(serverId, email);
     }
 
     /**
@@ -60,32 +60,32 @@ public class CommitErasure {
      *
      * @return the number of links that this cleared
      */
-    public int removeEmail(long providerId, String email) {
-        return removeEmailExcept(providerId, email, CommitEmailErasure.NO_COMMIT);
+    public int removeEmail(long serverId, String email) {
+        return removeEmailExcept(serverId, email, CommitEmailErasure.NO_COMMIT);
     }
 
     /**
      * As {@link #removeEmail}, but one commit keeps the email: the caller removes it there with the record of the answer
      * ({@link #removeEmailFrom}), so a stop in between leaves a question that is asked again.
      */
-    public int removeEmailExcept(long providerId, String email, long commitId) {
+    public int removeEmailExcept(long serverId, String email, long commitId) {
         if (email.isBlank()) return 0;
-        int cleared = emails.remove(providerId, email, commitId);
-        keepIfNobodyElses(providerId, email);
+        int cleared = emails.remove(serverId, email, commitId);
+        keepIfNobodyElses(serverId, email);
         return cleared;
     }
 
     /** As {@link #removeEmail}, but only from this commit, in the caller's transaction. */
-    public int removeEmailFrom(long commitId, long providerId, String email) {
+    public int removeEmailFrom(long commitId, long serverId, String email) {
         if (email.isBlank()) return 0;
-        int cleared = emails.removeFromOne(providerId, email, commitId);
-        keepIfNobodyElses(providerId, email);
+        int cleared = emails.removeFromOne(serverId, email, commitId);
+        keepIfNobodyElses(serverId, email);
         return cleared;
     }
 
     /** Call it after the removal, which also ends each wrong link beside the email. */
-    private void keepIfNobodyElses(long providerId, String email) {
-        if (addresses.isNobodyElses(providerId, email)) erasedAddresses.keep(providerId, email);
+    private void keepIfNobodyElses(long serverId, String email) {
+        if (addresses.isNobodyElses(serverId, email)) erasedAddresses.keep(serverId, email);
     }
 
     /** Locks stored commits for {@link #markActors}, in the caller's transaction. Lock all of them at once. */

@@ -71,7 +71,7 @@ class CapturedPersonSourceIdentityContributor implements SourcePeople.Indexed {
                     owners.getOrDefault(sourceId, Set.of()).stream()
                             .flatMap(account -> links.getOrDefault(account, List.of()).stream())
                             .map(link ->
-                                    PersonIdentity.of(link.providerId(), link.providerUserKey(), link.providerTeamId()))
+                                    PersonIdentity.of(link.serverId(), link.providerUserKey(), link.providerTeamId()))
                             .distinct()
                             .toList());
         return identities;

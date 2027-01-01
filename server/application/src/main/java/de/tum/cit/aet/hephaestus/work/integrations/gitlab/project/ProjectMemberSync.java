@@ -121,7 +121,7 @@ public class ProjectMemberSync {
         String projectPath = project.getPathWithNamespace();
         long projectId = project.getId();
         String safeProjectPath = Objects.requireNonNullElse(sanitizeForLog(projectPath), "<unknown>");
-        long providerId = project.getProviderId();
+        long serverId = project.getServerId();
         if (!writeAccess.mayWrite(workspaceId, project)) {
             log.warn("Skipped project members: reason=projectNotThisWorkspaces, projectPath={}", safeProjectPath);
             return SyncResult.abortedError(0);
@@ -168,10 +168,10 @@ public class ProjectMemberSync {
             for (ListedMember member : listed) {
                 // An erased person is resolved and excluded: no row, and the removal below deletes a stored one
                 // (#6185).
-                if (userService.isErased(member.lookup(), providerId)) continue;
-                User user = userService.findOrCreateUser(member.lookup(), providerId);
+                if (userService.isErased(member.lookup(), serverId)) continue;
+                User user = userService.findOrCreateUser(member.lookup(), serverId);
                 // An erasure admitted after the first check leaves no mirror row to store: still an erased person.
-                if (user == null && userService.isErased(member.lookup(), providerId)) continue;
+                if (user == null && userService.isErased(member.lookup(), serverId)) continue;
                 if (user == null) {
                     status.setRollbackOnly();
                     return null;

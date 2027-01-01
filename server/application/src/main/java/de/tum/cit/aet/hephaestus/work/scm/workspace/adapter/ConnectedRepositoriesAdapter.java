@@ -68,8 +68,8 @@ public class ConnectedRepositoriesAdapter implements ConnectedRepositories {
     }
 
     @Override
-    public Optional<Long> organizationId(long providerId, long accountId) {
-        return installed.organizationId(providerId, accountId);
+    public Optional<Long> organizationId(long serverId, long accountId) {
+        return installed.organizationId(serverId, accountId);
     }
 
     @Override

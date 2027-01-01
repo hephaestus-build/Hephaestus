@@ -24,7 +24,7 @@ public class SourceItemsAdapter implements SourceItems {
         return jdbc.sql("""
                 WITH sources AS (
                     SELECT i.workspace_id,i.id FROM item i JOIN\s""" + ScmItemQueryRepository.WORK + """
-                     w ON w.kind=i.kind AND w.provider_id=i.server_id AND CAST(w.native_id AS text)=i.native_id
+                     w ON w.kind=i.kind AND w.server_id=i.server_id AND CAST(w.native_id AS text)=i.native_id
                     WHERE w.id=ANY(:issues) AND i.kind IN ('github.issue','github.pull_request','gitlab.work_item','gitlab.merge_request')
                     UNION ALL SELECT * FROM unnest(:threadWorkspaces, :threadItems)
                     UNION ALL SELECT workspace_id,id FROM item WHERE kind='outline.document' AND id=ANY(:documentItems)

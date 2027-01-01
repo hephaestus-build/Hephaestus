@@ -37,19 +37,19 @@ class GitLabCommitAuthors {
     private final CommitErasure erasure;
 
     /** GitLab named an account beside each email. The email of an erased person leaves every commit of the provider. */
-    void removeErased(Map<Long, Set<String>> authorEmails, long providerId) {
+    void removeErased(Map<Long, Set<String>> authorEmails, long serverId) {
         authorEmails.forEach(
-                (author, emails) -> emails.forEach(email -> erasure.removeIfErased(providerId, author, email)));
+                (author, emails) -> emails.forEach(email -> erasure.removeIfErased(serverId, author, email)));
     }
 
     /** Asks GitLab for the authors that no row holds. An erased person is not asked for again (#6189). */
-    Map<Long, GitLabUserLookup> readMissing(Long scopeId, Set<Long> authors, long providerId) {
+    Map<Long, GitLabUserLookup> readMissing(Long scopeId, Set<Long> authors, long serverId) {
         return userService.fetchCanonicalUsers(
                 scopeId,
                 authors.stream()
-                        .filter(author -> !erasure.erased(providerId, author)
+                        .filter(author -> !erasure.erased(serverId, author)
                                 && userRepository
-                                        .findByNativeIdAndProviderId(author, providerId)
+                                        .findByNativeIdAndServerId(author, serverId)
                                         .isEmpty())
                         .toList());
     }
@@ -64,7 +64,7 @@ class GitLabCommitAuthors {
     int attribute(
             Map<Long, Set<String>> authorEmails,
             Map<Long, GitLabUserLookup> reported,
-            long providerId,
+            long serverId,
             Project project,
             String safeProjectPath) {
         if (authorEmails.isEmpty()) return 0;
@@ -79,12 +79,12 @@ class GitLabCommitAuthors {
             Set<String> emails = entry.getValue();
             if (emails == null || emails.isEmpty()) continue;
             // An erased person is linked to no commit again, and their row keeps no email (#6185, #6189).
-            if (erasure.erased(providerId, author)) continue;
+            if (erasure.erased(serverId, author)) continue;
 
             Optional<User> user = userRepository
-                    .findByNativeIdAndProviderId(author, providerId)
+                    .findByNativeIdAndServerId(author, serverId)
                     .or(() -> Optional.ofNullable(reported.get(author))
-                            .map(lookup -> userService.findOrCreateUser(lookup, providerId)));
+                            .map(lookup -> userService.findOrCreateUser(lookup, serverId)));
             Long userId = user.map(User::getId).orElse(null);
             if (userId == null) continue;
 
@@ -103,7 +103,7 @@ class GitLabCommitAuthors {
                 String bestEmail = selectBestEmail(emails);
                 if (bestEmail != null) {
                     if (userRepository
-                            .backfillEmailIfNull(author, providerId, bestEmail)
+                            .backfillEmailIfNull(author, serverId, bestEmail)
                             .orElse(false)) {
                         userEmailsBackfilled++;
                     }

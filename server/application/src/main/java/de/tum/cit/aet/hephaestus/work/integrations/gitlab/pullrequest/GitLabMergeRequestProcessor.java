@@ -192,7 +192,7 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
         var ids = references.stream().map(GitLabClosingIssueClient.IssueRef::id).toList();
         var expected = Set.copyOf(references);
         Set<GitLabIssue> found = new HashSet<>();
-        for (var issue : issues.findByProviderIdAndNativeIdIn(project.getProviderId(), ids)) {
+        for (var issue : issues.findByServerIdAndNativeIdIn(project.getServerId(), ids)) {
             if (!Objects.equals(project.getId(), issue.getProject().getId())
                     || issue.getDeletedAt() != null
                     || issue.isConfidential()) continue;
@@ -293,11 +293,11 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
         var attrs = event.objectAttributes();
         Instant at = attrs == null ? null : parseGitLabTimestamp(attrs.updatedAt());
         if (asked.isEmpty() || at == null) return;
-        long providerId = context.providerId();
-        User by = event.user() == null ? null : findOrCreateUser(event.user(), providerId);
+        long serverId = context.serverId();
+        User by = event.user() == null ? null : findOrCreateUser(event.user(), serverId);
         List<User> people = new ArrayList<>();
         for (var person : asked) {
-            User user = findOrCreateUser(person, providerId);
+            User user = findOrCreateUser(person, serverId);
             if (user != null) people.add(user);
         }
         readiness.recordRequests(mergeRequest, people, at, by);
@@ -318,7 +318,7 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
     private Claim claim(Project project, int iid, long nativeId) {
         var existing = locked(project, iid, nativeId);
         if (existing.isPresent()) return new Claim(existing.get(), false);
-        boolean created = mergeRequests.insertIfAbsent(project.getProviderId(), nativeId, project.getId(), iid) == 1;
+        boolean created = mergeRequests.insertIfAbsent(project.getServerId(), nativeId, project.getId(), iid) == 1;
         return new Claim(locked(project, iid, nativeId).orElse(null), created);
     }
 
@@ -326,7 +326,7 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
     private Optional<MergeRequest> locked(Project project, int iid, long nativeId) {
         return mergeRequests
                 .lock(project.getId(), iid)
-                .or(() -> mergeRequests.lockHidden(project.getId(), iid, project.getProviderId(), nativeId));
+                .or(() -> mergeRequests.lockHidden(project.getId(), iid, project.getServerId(), nativeId));
     }
 
     private MergeRequest store(MergeRequest mergeRequest) {
@@ -346,7 +346,7 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
             return null;
         }
         Project project = context.project();
-        long providerId = context.providerId();
+        long serverId = context.serverId();
         if (deletedItems.contains(project.getId(), GitLabDeletedItem.Kind.MERGE_REQUEST, attrs.id())) {
             log.debug("Skipped merge request event: reason=deletedOnGitLab, iid={}", attrs.iid());
             return null;
@@ -422,7 +422,7 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
             }
         }
 
-        User author = findAuthor(attrs.authorId(), event.user(), providerId);
+        User author = findAuthor(attrs.authorId(), event.user(), serverId);
         MergeRequest.State state = MergeRequest.State.of(attrs.state());
         // GitLab webhooks give no closedAt for a merged merge request. The merge closed it.
         Instant mergedAt = parseGitLabTimestamp(attrs.mergedAt());
@@ -445,7 +445,7 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
                         milestones.stored(attrs.milestoneId(), project),
                         attrs.draft(),
                         mergedAt,
-                        resolveWebhookMergeUser(event, providerId),
+                        resolveWebhookMergeUser(event, serverId),
                         attrs.mergeCommitSha(),
                         attrs.sourceBranch(),
                         attrs.targetBranch(),
@@ -461,7 +461,7 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
                         ? null
                         : event.labels().stream().map(SyncLabelData::from).toList(),
                 project);
-        updateAssignees(event.currentAssignees(), mergeRequest.getAssignees(), providerId);
+        updateAssignees(event.currentAssignees(), mergeRequest.getAssignees(), serverId);
         updateRequestedReviewers(event.currentReviewers(), mergeRequest, context);
         // GitLab can omit oldrev, so a changed stored head also proves a push.
         // oldrev still identifies a push when sync has already stored the new head.
@@ -536,7 +536,7 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
                 || stored == null
                 || mergeRequest.getState() != MergeRequest.State.CLOSED
                 || !at.truncatedTo(ChronoUnit.SECONDS).equals(stored.truncatedTo(ChronoUnit.SECONDS))) return;
-        User by = findOrCreateUser(event.user(), context.providerId());
+        User by = findOrCreateUser(event.user(), context.serverId());
         if (by != null) mergeRequest.setClosedBy(by);
     }
 
@@ -698,7 +698,7 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
             log.warn("Skipped MR processing: reason=invalidIid, iid={}", data.iid());
             return new GitLabItemWrite.Skipped<>();
         }
-        long providerId = project.getProviderId();
+        long serverId = project.getServerId();
         long projectId = project.getId();
         if (deletedItems.contains(projectId, GitLabDeletedItem.Kind.MERGE_REQUEST, nativeId)) {
             log.debug("Skipped MR processing: reason=deletedOnGitLab, iid={}", data.iid());
@@ -768,11 +768,11 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
                         data.authorWebUrl(),
                         data.authorPublicEmail(),
                         data.authorBot()),
-                providerId);
-        User mergeUser = findOrCreateUser(mergeUser(data), providerId);
+                serverId);
+        User mergeUser = findOrCreateUser(mergeUser(data), serverId);
         // The people of the merge request get their rows now, so that a later note or approval finds them.
         if (data.syncParticipants() != null) {
-            for (GitLabUserLookup participant : data.syncParticipants()) findOrCreateUser(participant, providerId);
+            for (GitLabUserLookup participant : data.syncParticipants()) findOrCreateUser(participant, serverId);
         }
 
         boolean settling = isSettling(data.detailedMergeStatus());
@@ -834,7 +834,7 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
         }
         if (!sameVersion) {
             labels.replace(mergeRequest.getLabels(), data.syncLabels(), project);
-            updateSyncAssignees(data.syncAssignees(), mergeRequest.getAssignees(), providerId);
+            updateSyncAssignees(data.syncAssignees(), mergeRequest.getAssignees(), serverId);
         }
         readiness.updateSyncReviewers(data.syncReviewers(), mergeRequest, context);
         if (headCaptured || data.headPipeline().kind() == GitLabHeadPipeline.Kind.REPORTED) {
@@ -920,17 +920,15 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
     }
 
     @Nullable
-    private User resolveWebhookMergeUser(GitLabMergeRequestEventDTO event, long providerId) {
+    private User resolveWebhookMergeUser(GitLabMergeRequestEventDTO event, long serverId) {
         var attrs = event.objectAttributes();
         if (attrs == null) return null;
         Long mergeUserId = attrs.mergeUserId();
         if (mergeUserId == null) return null;
         if (event.user() != null && mergeUserId.equals(event.user().id())) {
-            return findOrCreateUser(event.user(), providerId);
+            return findOrCreateUser(event.user(), serverId);
         }
-        return userRepository
-                .findByNativeIdAndProviderId(mergeUserId, providerId)
-                .orElse(null);
+        return userRepository.findByNativeIdAndServerId(mergeUserId, serverId).orElse(null);
     }
 
     /**
@@ -953,8 +951,8 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
         for (var dto : reviewerDtos) {
             states.add(dto.state());
             // An erased person is asked for no review again (#6188).
-            if (gitLabUserService.erased(context.providerId(), dto.id())) continue;
-            User user = findOrCreateUser(dto.user(), context.providerId());
+            if (gitLabUserService.erased(context.serverId(), dto.id())) continue;
+            User user = findOrCreateUser(dto.user(), context.serverId());
             if (user != null) listed.put(user, dto.state());
         }
         return readiness.replaceReviewers(mergeRequest, listed, states, context.observedAt());

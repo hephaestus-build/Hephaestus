@@ -24,7 +24,7 @@ public interface ConnectedProvider {
     Map<Long, Listing> findAll(Collection<Long> workspaceIds);
 
     /** The identity provider of the sole active repository source, once anything from that server was recorded. */
-    Optional<Long> findIdentityProviderId(long workspaceId);
+    Optional<Long> findIdentityServerId(long workspaceId);
 
     /** When the connection to the provider was made. It keeps this time when it reconnects. */
     Optional<Instant> findConnectedAt(long workspaceId, long connectionId);

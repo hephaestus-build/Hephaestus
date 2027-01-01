@@ -93,7 +93,7 @@ class SlackUserPreferencesServiceTest extends BaseUnitTest {
                 history,
                 bindings,
                 accounts);
-        when(gitProviderRegistry.resolveProviderId("SLACK", SlackUserPreferencesService.SLACK_SERVER_URL))
+        when(gitProviderRegistry.resolveServerId("SLACK", SlackUserPreferencesService.SLACK_SERVER_URL))
                 .thenReturn(SLACK_PROVIDER_ID);
     }
 
@@ -286,8 +286,8 @@ class SlackUserPreferencesServiceTest extends BaseUnitTest {
                 .hasMessageContaining("Slack account is not linked");
     }
 
-    private static AccountIdentityQuery.IdentityView link(long providerId, String subject, @Nullable String teamId) {
-        return new AccountIdentityQuery.IdentityView(1L, providerId, subject, teamId == null ? "" : teamId);
+    private static AccountIdentityQuery.IdentityView link(long serverId, String subject, @Nullable String teamId) {
+        return new AccountIdentityQuery.IdentityView(1L, serverId, subject, teamId == null ? "" : teamId);
     }
 
     private void givenWorkspaceSummary() {

@@ -22,7 +22,7 @@ public interface RepositoryCollaboratorRepository
     @Query("""
             SELECT c.repository.id FROM RepositoryCollaborator c
             WHERE c.repository.id IN :repositoryIds
-            AND c.user.providerId = :providerId
+            AND c.user.serverId = :serverId
             AND c.user.nativeId IN :nativeIds
             AND c.permission IN :permissions
             GROUP BY c.repository.id
@@ -30,7 +30,7 @@ public interface RepositoryCollaboratorRepository
         """)
     List<Long> findReadByAll(
             @Param("repositoryIds") Collection<Long> repositoryIds,
-            @Param("providerId") long providerId,
+            @Param("serverId") long serverId,
             @Param("nativeIds") Collection<Long> nativeIds,
             @Param("permissions") Collection<String> permissions,
             @Param("readers") long readers);

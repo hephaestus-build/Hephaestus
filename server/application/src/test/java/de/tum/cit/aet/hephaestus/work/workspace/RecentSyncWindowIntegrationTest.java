@@ -71,7 +71,7 @@ class RecentSyncWindowIntegrationTest extends AbstractWorkspaceIntegrationTest {
         monitor.setNameWithOwner(workspace.getAccountLogin() + "/recent-window");
         monitor.setWorkspaceId(workspace.getId());
         monitor.setConnectionId(WorkspaceTestFixtures.sourceId(workspace.getId()));
-        monitor.setProviderId(WorkspaceTestFixtures.providerOf(workspace.getId(), monitor.getConnectionId()));
+        monitor.setServerId(WorkspaceTestFixtures.providerOf(workspace.getId(), monitor.getConnectionId()));
         return Objects.requireNonNull(monitors.save(monitor).getId());
     }
 }

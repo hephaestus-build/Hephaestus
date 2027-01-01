@@ -76,7 +76,7 @@ public class PersonSettings {
     private boolean holdUser(long userId) {
         return scm.user(userId)
                 .map(user -> removals.holdForWrite(List.of(new PersonIdentity(
-                        user.getProviderId(), user.getNativeId().toString(), null))))
+                        user.getServerId(), user.getNativeId().toString(), null))))
                 .orElse(false);
     }
 

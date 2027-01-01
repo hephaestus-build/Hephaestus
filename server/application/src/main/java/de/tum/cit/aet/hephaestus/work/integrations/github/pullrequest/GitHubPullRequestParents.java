@@ -42,9 +42,9 @@ public class GitHubPullRequestParents extends BaseGitHubProcessor {
     @Transactional
     public PullRequest store(GitHubPullRequestDTO dto, ProcessingContext context) {
         Repository repository = Objects.requireNonNull(context.repository(), "A parent requires a repository");
-        Long providerId = Objects.requireNonNull(context.providerId(), "A parent requires a provider");
+        Long serverId = Objects.requireNonNull(context.serverId(), "A parent requires a provider");
         PullRequest stored = lockStored(repository, dto.number());
-        if (stored == null) return create(dto, dto.getDatabaseId(), repository, providerId);
+        if (stored == null) return create(dto, dto.getDatabaseId(), repository, serverId);
         if (stored.getNativeId() == null) stored.setNativeId(dto.getDatabaseId());
         if (stored.getHeadRefOid() == null && !ProviderStateVersion.isOlder(dto.updatedAt(), stored.getUpdatedAt())) {
             // A comment stored the pull request without its branches, and a review without them has no version. The
@@ -64,9 +64,9 @@ public class GitHubPullRequestParents extends BaseGitHubProcessor {
     @Transactional
     public PullRequest store(GitHubIssueDTO dto, ProcessingContext context) {
         Repository repository = Objects.requireNonNull(context.repository(), "A parent requires a repository");
-        Long providerId = Objects.requireNonNull(context.providerId(), "A parent requires a provider");
+        Long serverId = Objects.requireNonNull(context.serverId(), "A parent requires a provider");
         PullRequest stored = lockStored(repository, dto.number());
-        return stored != null ? stored : create(GitHubPullRequestDTO.fromIssue(dto), null, repository, providerId);
+        return stored != null ? stored : create(GitHubPullRequestDTO.fromIssue(dto), null, repository, serverId);
     }
 
     private @Nullable PullRequest lockStored(Repository repository, int number) {
@@ -76,10 +76,10 @@ public class GitHubPullRequestParents extends BaseGitHubProcessor {
     }
 
     private PullRequest create(
-            GitHubPullRequestDTO dto, @Nullable Long nativeId, Repository repository, Long providerId) {
+            GitHubPullRequestDTO dto, @Nullable Long nativeId, Repository repository, Long serverId) {
         PullRequest pr = new PullRequest();
         pr.setNativeId(nativeId);
-        pr.setProviderId(providerId);
+        pr.setServerId(serverId);
         pr.setRepository(repository);
         pr.setNumber(dto.number());
         pr.setHtmlUrl(dto.htmlUrl());
@@ -89,9 +89,9 @@ public class GitHubPullRequestParents extends BaseGitHubProcessor {
         pr.setCommentsCount(dto.commentsCount());
         pr.setLastSyncAt(Instant.now());
         setWork(pr, dto);
-        if (dto.author() != null) pr.setAuthor(findOrCreateAuthor(dto.author(), providerId));
+        if (dto.author() != null) pr.setAuthor(findOrCreateAuthor(dto.author(), serverId));
         if (dto.milestone() != null) pr.setMilestone(findOrCreateMilestone(dto.milestone(), repository));
-        updateAssignees(dto.assignees(), pr.getAssignees(), providerId);
+        updateAssignees(dto.assignees(), pr.getAssignees(), serverId);
         updateLabels(dto.labels(), pr.getLabels(), repository);
         PullRequest saved = pullRequestRepository.save(pr);
         log.info(

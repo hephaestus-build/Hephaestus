@@ -32,11 +32,11 @@ class RepositoryCountsIntegrationTest extends BaseIntegrationTest {
     @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
-    private long providerId;
+    private long serverId;
 
     @BeforeEach
     void findGitHub() {
-        providerId = Objects.requireNonNull(providers
+        serverId = Objects.requireNonNull(providers
                 .findByTypeAndServerUrl(IdentityProviderType.GITHUB, SERVER)
                 .orElseGet(() -> providers.saveAndFlush(new IdentityProvider(IdentityProviderType.GITHUB, SERVER)))
                 .getId());
@@ -70,63 +70,63 @@ class RepositoryCountsIntegrationTest extends BaseIntegrationTest {
         long id = id();
         String name = "counted-" + UUID.randomUUID();
         jdbc.update("""
-                INSERT INTO github.repository (id, native_id, provider_id, name, name_with_owner, html_url, visibility,
+                INSERT INTO github.repository (id, native_id, server_id, name, name_with_owner, html_url, visibility,
                     is_archived, is_disabled, is_private)
                 VALUES (?, ?, ?, 'source', ?, ?, 'PRIVATE', false, false, true)
-                """, id, nativeId(), providerId, name + "/source", SERVER + "/" + name + "/source");
+                """, id, nativeId(), serverId, name + "/source", SERVER + "/" + name + "/source");
         return id;
     }
 
     private long issue(long repository, int number) {
         long id = id();
         jdbc.update("""
-                INSERT INTO github.issue (id, native_id, provider_id, repository_id, number, title, state, is_locked,
+                INSERT INTO github.issue (id, native_id, server_id, repository_id, number, title, state, is_locked,
                     created_at)
                 VALUES (?, ?, ?, ?, ?, 'An issue', 'OPEN', false, now())
-                """, id, nativeId(), providerId, repository, number);
+                """, id, nativeId(), serverId, repository, number);
         return id;
     }
 
     private long pullRequest(long repository, int number) {
         long id = id();
         jdbc.update("""
-                INSERT INTO github.pull_request (id, native_id, provider_id, repository_id, number, title, state,
+                INSERT INTO github.pull_request (id, native_id, server_id, repository_id, number, title, state,
                     is_locked, draft, merged, commits, changed_files, created_at)
                 VALUES (?, ?, ?, ?, ?, 'A pull request', 'OPEN', false, false, false, 0, 0, now())
-                """, id, nativeId(), providerId, repository, number);
+                """, id, nativeId(), serverId, repository, number);
         return id;
     }
 
     private void comment(String on, long workId) {
         jdbc.update(
-                "INSERT INTO github.comment (id, native_id, provider_id, " + on
+                "INSERT INTO github.comment (id, native_id, server_id, " + on
                         + ", body, created_at) VALUES (?, ?, ?, ?, 'A word.', now())",
                 id(),
                 nativeId(),
-                providerId,
+                serverId,
                 workId);
     }
 
     private long review(long change) {
         long id = id();
         jdbc.update("""
-                INSERT INTO github.review (id, native_id, provider_id, pull_request_id, state, is_dismissed, submitted_at)
+                INSERT INTO github.review (id, native_id, server_id, pull_request_id, state, is_dismissed, submitted_at)
                 VALUES (?, ?, ?, ?, 'COMMENTED', false, now())
-                """, id, nativeId(), providerId, change);
+                """, id, nativeId(), serverId, change);
         return id;
     }
 
     private void line(long change, long review) {
         long thread = id();
         jdbc.update("""
-                INSERT INTO github.review_thread (id, native_id, provider_id, pull_request_id, state)
+                INSERT INTO github.review_thread (id, native_id, server_id, pull_request_id, state)
                 VALUES (?, ?, ?, ?, 'UNRESOLVED')
-                """, thread, nativeId(), providerId, change);
+                """, thread, nativeId(), serverId, change);
         jdbc.update("""
-                INSERT INTO github.review_comment (id, native_id, provider_id, pull_request_id, review_id, thread_id,
+                INSERT INTO github.review_comment (id, native_id, server_id, pull_request_id, review_id, thread_id,
                     body, line, original_line, created_at)
                 VALUES (?, ?, ?, ?, ?, ?, 'A word.', 1, 1, now())
-                """, id(), nativeId(), providerId, change, review, thread);
+                """, id(), nativeId(), serverId, change, review, thread);
     }
 
     private long id() {

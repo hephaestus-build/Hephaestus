@@ -51,7 +51,7 @@ public class ScmPersonMirrorLookup implements ProviderPersonLookup {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST, "An SCM identity requires a canonical native numeric user id", e);
         }
-        return users.findByNativeIdAndProviderId(nativeId, identity.providerId());
+        return users.findByNativeIdAndServerId(nativeId, identity.serverId());
     }
 
     @Override

@@ -134,7 +134,7 @@ class GitHubDeletionIntegrationTest extends BaseIntegrationTest {
     private JdbcTemplate jdbc;
 
     private long workspaceId;
-    private long providerId;
+    private long serverId;
 
     @BeforeEach
     void connect() {
@@ -143,7 +143,7 @@ class GitHubDeletionIntegrationTest extends BaseIntegrationTest {
                 .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
                 .orElseGet(
                         () -> providers.save(new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com")));
-        providerId = Objects.requireNonNull(provider.getId());
+        serverId = Objects.requireNonNull(provider.getId());
         var organization = new Organization();
         organization.setNativeId(215361191L);
         organization.setLogin(LOGIN);
@@ -152,7 +152,7 @@ class GitHubDeletionIntegrationTest extends BaseIntegrationTest {
         organization.setUpdatedAt(Instant.now());
         organization.setAvatarUrl("https://example.invalid/avatar");
         organization.setHtmlUrl("https://example.invalid/org");
-        organization.setProviderId(providerId);
+        organization.setServerId(serverId);
         var repository = new Repository();
         repository.setNativeId(REPOSITORY_NATIVE_ID);
         repository.setName("TestRepository");
@@ -162,7 +162,7 @@ class GitHubDeletionIntegrationTest extends BaseIntegrationTest {
         repository.setDefaultBranch("main");
         repository.setCreatedAt(Instant.now());
         repository.setUpdatedAt(Instant.now());
-        repository.setProviderId(providerId);
+        repository.setServerId(serverId);
         repository.setOrganization(organizations.save(organization));
         repositories.save(repository);
         var workspace = WorkspaceTestFixtures.persistInstallationWorkspace(
@@ -237,9 +237,9 @@ class GitHubDeletionIntegrationTest extends BaseIntegrationTest {
         receive("issues", change(Item.ISSUE, "opened", WORDS));
         handleAll();
         assertThat(jdbc.update("""
-                        INSERT INTO github.pull_request (provider_id, repository_id, native_id, number, title, body, state,
+                        INSERT INTO github.pull_request (server_id, repository_id, native_id, number, title, body, state,
                             comments_count, merged, draft, additions, deletions, changed_files, commits, created_at, updated_at)
-                        SELECT provider_id, repository_id, 4711, 4711, 'Closing work', 'words of a pull request', 'OPEN',
+                        SELECT server_id, repository_id, 4711, 4711, 'Closing work', 'words of a pull request', 'OPEN',
                             0, false, false, 0, 0, 0, 0, now(), now()
                         FROM github.issue WHERE repository_id = ?
                         """, repository().getId())).isOne();
@@ -347,7 +347,7 @@ class GitHubDeletionIntegrationTest extends BaseIntegrationTest {
         assertThat(count("SELECT count(*) FROM github.connected_repository WHERE workspace_id = " + workspaceId))
                 .isZero();
         assertThat(repositories
-                        .findByNativeIdAndProviderId(REPOSITORY_NATIVE_ID, providerId)
+                        .findByNativeIdAndServerId(REPOSITORY_NATIVE_ID, serverId)
                         .isPresent())
                 .isEqualTo(mirrorStays);
         return reached;
@@ -462,7 +462,7 @@ class GitHubDeletionIntegrationTest extends BaseIntegrationTest {
 
     private Repository repository() {
         return repositories
-                .findByNativeIdAndProviderId(REPOSITORY_NATIVE_ID, providerId)
+                .findByNativeIdAndServerId(REPOSITORY_NATIVE_ID, serverId)
                 .orElseThrow();
     }
 

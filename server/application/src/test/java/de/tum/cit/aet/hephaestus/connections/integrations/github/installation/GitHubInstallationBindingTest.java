@@ -126,7 +126,7 @@ class GitHubInstallationBindingTest extends BaseUnitTest {
                 .when(accountWorkspaces.create(anyString(), any(), anyString(), any(), any()))
                 .thenReturn(WORKSPACE);
         lenient().when(repositories.organizationId(PROVIDER, ACCOUNT)).thenReturn(Optional.of(ORGANIZATION));
-        lenient().when(gitHubInstallations.gitHubProviderId()).thenReturn(PROVIDER);
+        lenient().when(gitHubInstallations.gitHubServerId()).thenReturn(PROVIDER);
         lenient().when(appTokens.appId()).thenReturn(APP);
         lenient()
                 .when(gitHubInstallations.hold(eq(INSTALLATION), eq(ACCOUNT), any()))

@@ -27,7 +27,7 @@ class FigmaGrantRepository {
 
     Optional<Binding> binding(long workspace, long connection) {
         return jdbc.sql("""
-                SELECT provider_id,lifecycle_generation,app_id FROM active_connection
+                SELECT server_id,lifecycle_generation,app_id FROM active_connection
                  WHERE workspace_id=? AND connection_id=? AND kind='FIGMA' AND app_id IS NOT NULL
                 """)
                 .params(workspace, connection)

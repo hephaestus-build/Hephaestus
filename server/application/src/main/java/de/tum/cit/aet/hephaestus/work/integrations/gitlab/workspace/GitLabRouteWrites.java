@@ -141,7 +141,7 @@ public class GitLabRouteWrites {
             return false;
         }
         String path = project.getPathWithNamespace();
-        if (!Objects.equals(project.getProviderId(), route.providerId()) || !route.contains(path)) {
+        if (!Objects.equals(project.getServerId(), route.serverId()) || !route.contains(path)) {
             log.warn(
                     "Skipped GitLab delivery: reason=outsideConnectedGroup, connectionId={}, projectId={}",
                     route.connectionId(),
@@ -210,7 +210,7 @@ public class GitLabRouteWrites {
                         .findByWorkspaceIdAndConnectionIdAndPathWithNamespaceIgnoreCase(
                                 route.workspaceId(), route.connectionId(), path)
                         .isPresent()
-                && projects.findByProviderIdAndPathWithNamespace(route.providerId(), path)
+                && projects.findByServerIdAndPathWithNamespace(route.serverId(), path)
                         .filter(known -> Objects.equals(projectId, known.getNativeId()))
                         .isPresent());
         if (Boolean.TRUE.equals(monitoredKnown)) {
@@ -235,12 +235,11 @@ public class GitLabRouteWrites {
                                 serverUrl,
                                 () -> {
                                     if (!attempt.claim("gitlab.route.discover." + extractId(reported))) {
-                                        return projects.findByProviderIdAndNativeId(
-                                                        route.providerId(), extractId(reported))
+                                        return projects.findByServerIdAndNativeId(route.serverId(), extractId(reported))
                                                 .isPresent();
                                     }
                                     Optional<Project> stored = projectSyncService.persistProject(
-                                            reported, route.providerId(), metadata.forRepository(extractId(reported)));
+                                            reported, route.serverId(), metadata.forRepository(extractId(reported)));
                                     stored.ifPresent(found -> monitorIfAllowed(route, found));
                                     return stored.isPresent();
                                 })
@@ -281,7 +280,7 @@ public class GitLabRouteWrites {
                 return false;
             }
             if (!attempt.claim("gitlab.route.project." + nativeId)) {
-                return projects.findByProviderIdAndNativeId(route.providerId(), nativeId)
+                return projects.findByServerIdAndNativeId(route.serverId(), nativeId)
                         .filter(project -> route.contains(project.getPathWithNamespace()))
                         .isPresent();
             }
@@ -295,7 +294,7 @@ public class GitLabRouteWrites {
                                     Objects.requireNonNull(reported.fullPath()),
                                     serverUrl,
                                     () -> projectSyncService
-                                            .persistProject(reported, route.providerId(), metadata)
+                                            .persistProject(reported, route.serverId(), metadata)
                                             .orElse(null))
                             .orElse(null)
                     : null;
@@ -348,7 +347,7 @@ public class GitLabRouteWrites {
             EventSteps attempt) {
         long nativeId = metadata.repositoryNativeId();
         var project = destroy && metadata.syncTargetId() != null && metadata.credential() != null
-                ? projects.findByProviderIdAndNativeId(route.providerId(), nativeId)
+                ? projects.findByServerIdAndNativeId(route.serverId(), nativeId)
                         .flatMap(stored -> projectAdmission.capture(read, stored))
                         .filter(captured -> Objects.equals(metadata.syncTargetId(), captured.monitorId()))
                         .orElse(null)
@@ -383,7 +382,7 @@ public class GitLabRouteWrites {
                 if (Objects.equals(metadata.credential(), current.credential())
                         && Objects.equals(metadata.syncTargetId(), current.syncTargetId())) {
                     observations.restrictPublicAccess(
-                            route.providerId(), project.repositoryId(), Objects.requireNonNull(checkedAt));
+                            route.serverId(), project.repositoryId(), Objects.requireNonNull(checkedAt));
                 }
             }
             if (!unavailable) removeProject(route, read, nativeId, removable, true);
@@ -411,8 +410,8 @@ public class GitLabRouteWrites {
 
     /** The stored repository of the project, locked for {@link #removeProject}. */
     private Optional<Long> lockForRemoval(AdmittedRoute route, long nativeId) {
-        Optional<Long> repositoryId = projects.findByProviderIdAndNativeId(route.providerId(), nativeId)
-                .map(Project::getId);
+        Optional<Long> repositoryId =
+                projects.findByServerIdAndNativeId(route.serverId(), nativeId).map(Project::getId);
         repositoryId.ifPresent(id -> unusedRepositories.lockForRemoval(List.of(id)));
         return repositoryId;
     }
@@ -445,7 +444,7 @@ public class GitLabRouteWrites {
         removed.forEach(syncTargetProvider::removeSyncTarget);
         if (deleted) {
             events.publishEvent(new RepositoryDeletedInToolEvent(
-                    route.workspaceId(), route.connectionId(), route.providerId(), nativeId));
+                    route.workspaceId(), route.connectionId(), route.serverId(), nativeId));
         }
         lockedRepositoryId.ifPresent(unusedRepositories::deleteIfUnused);
     }

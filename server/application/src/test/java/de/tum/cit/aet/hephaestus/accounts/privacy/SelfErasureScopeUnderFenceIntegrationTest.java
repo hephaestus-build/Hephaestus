@@ -66,7 +66,7 @@ class SelfErasureScopeUnderFenceIntegrationTest extends BaseIntegrationTest {
         var identity = new PersonIdentity(Objects.requireNonNull(provider.getId()), Long.toString(nativeId), null);
         long account = people.ensureHuman(identity, "Fenced developer").requireAccountId();
         assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM \"user\" WHERE provider_id=? AND native_id=?",
+                        "SELECT count(*) FROM \"user\" WHERE server_id=? AND native_id=?",
                         Long.class,
                         provider.getId(),
                         nativeId))

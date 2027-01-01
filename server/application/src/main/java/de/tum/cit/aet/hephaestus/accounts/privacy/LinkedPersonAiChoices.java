@@ -109,22 +109,22 @@ class LinkedPersonAiChoices implements PersonAiChoices {
         if (hold) jdbc.queryForList("""
             SELECT a.id FROM account a
             WHERE EXISTS (SELECT 1 FROM identity i WHERE i.account_id=a.id
-              AND i.provider_id=ANY(?) AND i.provider_user_key=ANY(?))
+              AND i.server_id=ANY(?) AND i.provider_user_key=ANY(?))
             ORDER BY a.id FOR SHARE OF a NOWAIT
             """, Long.class, ids, subjects);
         var links = jdbc.query(
                 """
-                SELECT i.provider_id,i.provider_user_key,NULLIF(i.provider_team_id,''),a.id,
+                SELECT i.server_id,i.provider_user_key,NULLIF(i.provider_team_id,''),a.id,
                   COALESCE(a.ai_choice='NO_AI',FALSE),
                   a.status IN ('DELETING','DELETED') OR EXISTS (SELECT 1 FROM identity own WHERE own.account_id=a.id
-                    AND public.person_identity_erased(own.provider_id,own.provider_user_key,own.provider_team_id)),
+                    AND public.person_identity_erased(own.server_id,own.provider_user_key,own.provider_team_id)),
                   a.status IN ('ACTIVE','UNCLAIMED')
                 FROM identity i JOIN account a ON a.id=i.account_id
-                WHERE i.provider_id=ANY(?) AND i.provider_user_key=ANY(?)
+                WHERE i.server_id=ANY(?) AND i.provider_user_key=ANY(?)
                 UNION ALL
-                SELECT r.provider_id,r.provider_user_key,NULLIF(r.provider_team_id,''),NULL,FALSE,TRUE,FALSE
+                SELECT r.server_id,r.provider_user_key,NULLIF(r.provider_team_id,''),NULL,FALSE,TRUE,FALSE
                 FROM identity_restriction r
-                WHERE r.kind='ERASED' AND r.provider_id=ANY(?) AND r.provider_user_key=ANY(?)
+                WHERE r.kind='ERASED' AND r.server_id=ANY(?) AND r.provider_user_key=ANY(?)
                 """,
                 (rs, row) -> new Link(
                         Objects.requireNonNull(servers.get(rs.getLong(1))),

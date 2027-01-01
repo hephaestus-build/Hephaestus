@@ -183,7 +183,7 @@ final class CapturedPersonDataContributor implements PersonDataCatalog.Store {
         var providers = identities.providersOf(person);
         return person.identities().stream()
                 .flatMap(identity -> providers.stream()
-                        .filter(provider -> provider.id() == identity.providerId()
+                        .filter(provider -> provider.id() == identity.serverId()
                                 && PersonCopyIdentity.PROVIDER_TYPES.contains(provider.type()))
                         .map(provider -> new PersonCopyIdentity(
                                 provider.type(), provider.id(), identity.subject(), identity.teamId())))

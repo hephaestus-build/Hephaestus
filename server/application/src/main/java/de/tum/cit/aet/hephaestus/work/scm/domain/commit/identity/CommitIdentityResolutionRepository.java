@@ -20,7 +20,7 @@ public interface CommitIdentityResolutionRepository extends JpaRepository<Commit
     interface CommitRepositoryRow {
         Long getRepositoryId();
 
-        Long getProviderId();
+        Long getServerId();
 
         Long getNativeId();
     }
@@ -76,7 +76,7 @@ public interface CommitIdentityResolutionRepository extends JpaRepository<Commit
             WHERE q.state = 'PENDING'
             ORDER BY q.repository_id, q.attempts, q.id
         )
-        SELECT q.repository_id AS repositoryId, r.provider_id AS providerId, r.native_id AS nativeId,
+        SELECT q.repository_id AS repositoryId, r.server_id AS serverId, r.native_id AS nativeId,
                q.due AS due, q.emails AS emails
         FROM pending_repositories q
         JOIN git_repository r ON r.id = q.repository_id
@@ -88,9 +88,9 @@ public interface CommitIdentityResolutionRepository extends JpaRepository<Commit
     /** @param everyActor also look at committers and co-authors, not only at authors */
     @WorkspaceAgnostic("Finds the shared repositories of a provider whose unlinked people the queue asks about")
     @Query(value = """
-        SELECT r.id AS repositoryId, r.provider_id AS providerId, r.native_id AS nativeId
+        SELECT r.id AS repositoryId, r.server_id AS serverId, r.native_id AS nativeId
         FROM git_repository r
-        WHERE r.provider_id IN (:providerIds)
+        WHERE r.server_id IN (:serverIds)
           AND (EXISTS (SELECT 1 FROM git_commit c
                        WHERE c.repository_id = r.id AND c.author_id IS NULL AND c.author_email IS NOT NULL)
             OR (:everyActor AND EXISTS (
@@ -103,7 +103,7 @@ public interface CommitIdentityResolutionRepository extends JpaRepository<Commit
         """, nativeQuery = true)
     @Transactional(readOnly = true)
     List<CommitRepositoryRow> findRepositoriesWithUnlinkedPeople(
-            @Param("providerIds") Collection<Long> providerIds, @Param("everyActor") boolean everyActor);
+            @Param("serverIds") Collection<Long> serverIds, @Param("everyActor") boolean everyActor);
 
     /**
      * Adds a question for each email of an unlinked person that no question asked about, behind the questions that wait.

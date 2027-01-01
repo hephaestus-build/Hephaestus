@@ -768,7 +768,7 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
                         new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com")));
         var repository = new Repository();
         repository.setNativeId(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
-        repository.setProviderId(Objects.requireNonNull(provider.getId()));
+        repository.setServerId(Objects.requireNonNull(provider.getId()));
         repository.setName("fixture");
         repository.setNameWithOwner(name);
         repository.setHtmlUrl("https://github.com/" + name);

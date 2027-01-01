@@ -91,7 +91,7 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
             AND d.connection_id=:#{#source.connectionId()}
             AND CAST(:#{#source.serverId()} AS bigint) IS NOT NULL
             AND NOT EXISTS (SELECT 1 FROM person_view p
-              WHERE p.refuses_ai AND p.provider_id=:#{#source.serverId()}
+              WHERE p.refuses_ai AND p.server_id=:#{#source.serverId()}
                 AND p.provider_team_id=:#{#source.providerTeamId()}
                 AND (p.provider_user_key=d.created_by_subject OR p.provider_user_key=d.updated_by_subject
                   OR EXISTS (SELECT 1 FROM outline.document_collaborator a
@@ -180,7 +180,7 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
         WHERE u.workspace_id=d.workspace_id AND u.connection_id=d.connection_id AND u.document_id=d.id
           AND u.revision=d.outline_revision AND u.checked_at > :#{#reader.since()}
           AND link.disabled_at IS NULL AND link.id IN (:#{#reader.links()})
-          AND link.provider_id=:#{#source.serverId()} AND link.provider_team_id=:#{#source.providerTeamId()}
+          AND link.server_id=:#{#source.serverId()} AND link.provider_team_id=:#{#source.providerTeamId()}
           AND link.provider_user_key IN (:#{#reader.subjects()})
         """;
 

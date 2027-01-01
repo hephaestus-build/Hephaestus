@@ -190,7 +190,7 @@ class GitLabServerAccessTest extends BaseUnitTest {
         project.setPathWithNamespace("group/project");
         project.setDefaultBranch("main");
         project.setNativeId(PROJECT);
-        project.setProviderId(2L);
+        project.setServerId(2L);
         return project;
     }
 

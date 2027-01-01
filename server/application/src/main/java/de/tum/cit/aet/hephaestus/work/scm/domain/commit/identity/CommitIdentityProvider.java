@@ -24,7 +24,7 @@ public interface CommitIdentityProvider {
      * @return the answers, and why the provider stopped if it left questions unasked
      */
     Batch answer(
-            String nameWithOwner, long providerId, long scopeId, ActiveConnection connection, Set<Question> questions);
+            String nameWithOwner, long serverId, long scopeId, ActiveConnection connection, Set<Question> questions);
 
     record Question(String sha, String email) {}
 

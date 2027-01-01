@@ -49,7 +49,7 @@ public class GitLabEventPreparation {
     public record AdmittedRoute(
             long connectionId,
             long workspaceId,
-            long providerId,
+            long serverId,
             long groupId,
             String groupPath,
             Event.Connection proof) {
@@ -182,7 +182,7 @@ public class GitLabEventPreparation {
             return new Answer.Skipped();
         }
         var read = projectAdmission
-                .captureConnection(route.workspaceId(), route.providerId(), route.connectionId())
+                .captureConnection(route.workspaceId(), route.serverId(), route.connectionId())
                 .orElse(null);
         if (read == null || read.connectionId() != route.connectionId()) {
             return new Answer.Skipped();
@@ -213,9 +213,9 @@ public class GitLabEventPreparation {
         if (projectId == null) projectId = number(payload, "project_id");
         String projectPath = text(payload.path("project"), "path_with_namespace");
         var project = projectId != null
-                ? projects.findByProviderIdAndNativeId(route.providerId(), projectId)
+                ? projects.findByServerIdAndNativeId(route.serverId(), projectId)
                 : projectPath != null
-                        ? projects.findByProviderIdAndPathWithNamespace(route.providerId(), projectPath)
+                        ? projects.findByServerIdAndPathWithNamespace(route.serverId(), projectPath)
                         : Optional.<Project>empty();
         var projectRead = project.flatMap(stored -> projectAdmission.capture(read, stored))
                 .orElse(null);

@@ -314,7 +314,7 @@ class AccountProvisioningServiceTest extends BaseUnitTest {
     private static Identity linkOn(Account account) {
         Identity link = new Identity();
         link.setAccount(account);
-        link.setProviderId(PROVIDER_ID);
+        link.setServerId(PROVIDER_ID);
         link.setProviderUserKey("sub-1");
         return link;
     }
@@ -428,8 +428,8 @@ class AccountProvisioningServiceTest extends BaseUnitTest {
 
         service.resolveOrProvision("github", "777", principal(), AuthIntentCookie.Intent.login(null, null));
 
-        verify(gitProviderRegistry, never()).resolveProviderId(any(), any());
-        verify(gitProviderRegistry, never()).findProviderId(any(), any());
+        verify(gitProviderRegistry, never()).resolveServerId(any(), any());
+        verify(gitProviderRegistry, never()).findServerId(any(), any());
         verify(gitProviderRegistry, never()).actors(any());
         verify(gitProviderRegistry, never()).accountActors(anyLong());
     }

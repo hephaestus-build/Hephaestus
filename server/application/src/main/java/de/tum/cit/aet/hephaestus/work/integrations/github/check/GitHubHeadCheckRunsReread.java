@@ -57,7 +57,7 @@ public class GitHubHeadCheckRunsReread {
         // The same name can belong to a repository of another provider, a GitLab project or a GitHub Enterprise one.
         var repository = providers
                 .findId(IdentityProviderType.GITHUB, PersonSourceNamespace.GITHUB_DEFAULT_URL)
-                .flatMap(providerId -> repositories.findByNameWithOwnerAndProviderId(nameWithOwner, providerId))
+                .flatMap(serverId -> repositories.findByNameWithOwnerAndServerId(nameWithOwner, serverId))
                 .orElse(null);
         if (repository == null) return;
         var since = clock.instant().minus(RECENT);

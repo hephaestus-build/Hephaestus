@@ -645,7 +645,7 @@ class ReviewRequestPinIntegrationTest extends AbstractCheckAdmissionIntegrationT
                         new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com")));
         var identity = new Identity();
         identity.setAccount(scenario.account());
-        identity.setProviderId(Objects.requireNonNull(provider.getId()));
+        identity.setServerId(Objects.requireNonNull(provider.getId()));
         identity.setProviderUserKey(Long.toString(ThreadLocalRandom.current().nextLong(1_000_000, Long.MAX_VALUE)));
         identities.saveAndFlush(identity);
         long workspace = scenario.workspace().getId();

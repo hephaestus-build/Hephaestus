@@ -43,7 +43,7 @@ public class WorkspaceActorSelector {
      * The identity provider of the instance the workspace's active SCM connection reads from; empty
      * without a connection or before anything from that instance was recorded.
      */
-    public Optional<Long> connectedProviderId(long workspaceId) {
-        return provider.findIdentityProviderId(workspaceId);
+    public Optional<Long> connectedServerId(long workspaceId) {
+        return provider.findIdentityServerId(workspaceId);
     }
 }

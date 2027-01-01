@@ -42,19 +42,19 @@ class GitHubRepositoryAccess implements ToolRepositoryAccess {
     /** Row security shows the readers only to the workspace that listed them, so the read binds it first. */
     @Override
     public Set<Long> listingEveryReader(
-            long workspaceId, long providerId, Collection<Long> monitorIds, Collection<Long> readerIds) {
+            long workspaceId, long serverId, Collection<Long> monitorIds, Collection<Long> readerIds) {
         if (monitorIds.isEmpty() || readerIds.isEmpty()) return Set.of();
         Set<Long> named = Set.copyOf(readerIds);
         return Set.copyOf(readers.findListingEveryReader(
-                workspaceId, providerId, monitorIds, named, named.size(), visibility.maxAgeSeconds()));
+                workspaceId, serverId, monitorIds, named, named.size(), visibility.maxAgeSeconds()));
     }
 
     @Override
     public Set<Long> readByEveryCollaborator(
-            Collection<Long> repositoryIds, long providerId, IdentityProviderType type, Set<Long> named) {
+            Collection<Long> repositoryIds, long serverId, IdentityProviderType type, Set<Long> named) {
         if (type != IdentityProviderType.GITHUB) return Set.of();
         return Set.copyOf(collaborators.findReadByAll(
-                repositoryIds, providerId, named, GitHubAccessReader.READ_PERMISSIONS, named.size()));
+                repositoryIds, serverId, named, GitHubAccessReader.READ_PERMISSIONS, named.size()));
     }
 
     @Override

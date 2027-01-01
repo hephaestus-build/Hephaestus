@@ -48,7 +48,7 @@ class GitLabNoteIntegrationTest extends GitLabTablesIntegrationTest {
         var owner = users.saveAndFlush(TestUserFactory.createUser(
                 nativeId(),
                 "owner-" + UUID.randomUUID(),
-                providers.findById(providerId).orElseThrow()));
+                providers.findById(serverId).orElseThrow()));
         change = mergeRequest(4, true);
         change.setAuthor(owner);
         change = mergeRequests.saveAndFlush(change);
@@ -89,8 +89,8 @@ class GitLabNoteIntegrationTest extends GitLabTablesIntegrationTest {
         read(starter(), reply());
         erase(author);
         jdbc.update(
-                "UPDATE gitlab.note SET authored_text_erased = TRUE WHERE provider_id = ? AND native_id = ?",
-                providerId,
+                "UPDATE gitlab.note SET authored_text_erased = TRUE WHERE server_id = ? AND native_id = ?",
+                serverId,
                 first);
 
         assertThat(read(starter(), reply())).isEqualTo(new Stored(1, 0));
@@ -168,7 +168,7 @@ class GitLabNoteIntegrationTest extends GitLabTablesIntegrationTest {
     }
 
     private void erase(User person) {
-        databaseTestUtils.erase(providerId, String.valueOf(person.getNativeId()), null);
+        databaseTestUtils.erase(serverId, String.valueOf(person.getNativeId()), null);
     }
 
     private int inTransaction(IntSupplier write) {

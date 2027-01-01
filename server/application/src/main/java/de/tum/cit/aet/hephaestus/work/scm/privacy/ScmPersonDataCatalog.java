@@ -57,7 +57,7 @@ public class ScmPersonDataCatalog implements PersonDataCatalog.WorkStores {
                         "user",
                         "user",
                         "t.id = ANY(:users)",
-                        "id,created_at,updated_at,avatar_url,email,html_url,login,name,type,native_id,provider_id",
+                        "id,created_at,updated_at,avatar_url,email,html_url,login,name,type,native_id,server_id",
                         "id",
                         "login='" + ERASED_LOGIN + "'||t.id::text,name=NULL,email=NULL,avatar_url='',html_url=''",
                         false,

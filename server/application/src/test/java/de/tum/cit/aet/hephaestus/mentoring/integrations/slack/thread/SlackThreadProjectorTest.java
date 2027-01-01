@@ -82,7 +82,7 @@ class SlackThreadProjectorTest extends BaseUnitTest {
         var slack = new WorkspaceConnectionRef(IntegrationKind.SLACK, WORKSPACE, "T1", 21L);
         lenient().when(connections.findUse(anyLong())).thenReturn(messageUse(slack));
         lenient().when(connections.findActive(anyLong())).thenReturn(Optional.of(messageTeam("T1", null)));
-        lenient().when(providers.findProviderId("SLACK", "https://slack.com")).thenReturn(Optional.of(3L));
+        lenient().when(providers.findServerId("SLACK", "https://slack.com")).thenReturn(Optional.of(3L));
         lenient()
                 .when(participantConsent.ingestionAllowed(anyLong(), anyString(), anyString()))
                 .thenReturn(true);
@@ -138,7 +138,7 @@ class SlackThreadProjectorTest extends BaseUnitTest {
 
     @Test
     void shouldSayTheConversationsAreUnknownAndRegisterNoProviderWhenNoSlackProviderExists() {
-        when(providers.findProviderId("SLACK", "https://slack.com")).thenReturn(Optional.empty());
+        when(providers.findServerId("SLACK", "https://slack.com")).thenReturn(Optional.empty());
 
         JsonNode payload = projector.buildPayload(WORKSPACE, DEVELOPER, Set.of(5L));
 
@@ -147,7 +147,7 @@ class SlackThreadProjectorTest extends BaseUnitTest {
                 .contains("no linked identity")
                 .contains("unknown, not none");
         // The capture reads in a read-only transaction: it must not create the provider row.
-        verify(providers, never()).resolveProviderId(anyString(), anyString());
+        verify(providers, never()).resolveServerId(anyString(), anyString());
     }
 
     @Test

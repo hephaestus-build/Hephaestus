@@ -28,12 +28,12 @@ FROM account WHERE display_name ~ '^capacity-bench-[0-9]{3}$'
 ON CONFLICT DO NOTHING;
 UPDATE account SET ai_choice = 'CLOUD', ai_choice_at = now()
 WHERE display_name ~ '^capacity-bench-[0-9]{3}$';
-INSERT INTO "user" (created_at, updated_at, native_id, provider_id, login, name, type, avatar_url, html_url)
+INSERT INTO "user" (created_at, updated_at, native_id, server_id, login, name, type, avatar_url, html_url)
 SELECT now(), now(), a.id, p.id, a.display_name, a.display_name, 'USER', '', 'http://127.0.0.1:18080/synthetic'
 FROM account a JOIN integration_server p ON p.organization_id = a.organization_id AND p.workspace_id IS NULL
 WHERE a.display_name ~ '^capacity-bench-[0-9]{3}$' AND p.type = 'GITLAB' AND p.server_url = 'http://127.0.0.1:18080'
 ON CONFLICT DO NOTHING;
-INSERT INTO identity (account_id, provider_id, provider_user_key, provider_team_id, linked_via, linked_at, last_login_at)
+INSERT INTO identity (account_id, server_id, provider_user_key, provider_team_id, linked_via, linked_at, last_login_at)
 SELECT a.id, p.id, a.id::text, '', 'SIGN_IN', now(), now()
 FROM account a JOIN integration_server p ON p.organization_id = a.organization_id AND p.workspace_id IS NULL
 WHERE a.display_name ~ '^capacity-bench-[0-9]{3}$' AND p.type = 'GITLAB' AND p.server_url = 'http://127.0.0.1:18080'

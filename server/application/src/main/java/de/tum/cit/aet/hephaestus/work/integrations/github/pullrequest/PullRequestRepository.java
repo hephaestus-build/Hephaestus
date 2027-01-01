@@ -207,7 +207,7 @@ public interface PullRequestRepository extends JpaRepository<PullRequest, Long> 
           AND EXISTS (
               SELECT 1 FROM ConnectedRepository m
               WHERE m.workspaceId = :workspaceId AND m.nameWithOwner = p.repository.nameWithOwner
-                AND monitor_covers_repository(m.workspaceId, m.connectionId, m.nativeId, m.providerId, p.repository.nativeId, p.repository.providerId) = true
+                AND monitor_covers_repository(m.workspaceId, m.connectionId, m.nativeId, m.serverId, p.repository.nativeId, p.repository.serverId) = true
           )
         ORDER BY function('random')
         """)
@@ -224,7 +224,7 @@ public interface PullRequestRepository extends JpaRepository<PullRequest, Long> 
      */
     String UNREAD_COMMITS = """
         FROM github.pull_request i LEFT JOIN item work
-            ON work.workspace_id = :workspaceId AND work.kind='github.pull_request' AND work.server_id=i.provider_id
+            ON work.workspace_id = :workspaceId AND work.kind='github.pull_request' AND work.server_id=i.server_id
             AND work.native_id=CAST(i.native_id AS text) AND work.removed_at IS NULL
         WHERE i.repository_id = :repositoryId AND i.deleted_at IS NULL
           AND i.head_sha IS NOT NULL
@@ -282,7 +282,7 @@ public interface PullRequestRepository extends JpaRepository<PullRequest, Long> 
     @Query(
             value = """
         INSERT INTO github.pull_request (
-            native_id, provider_id, number, title, body, state, html_url, is_locked,
+            native_id, server_id, number, title, body, state, html_url, is_locked,
             closed_at, comments_count, last_sync_at, created_at, updated_at,
             author_id, repository_id, milestone_id,
             merged_at, draft, merged, commits, additions, deletions, changed_files, read_whole_at,
@@ -291,7 +291,7 @@ public interface PullRequestRepository extends JpaRepository<PullRequest, Long> 
             merge_commit_sha
         )
         VALUES (
-            :nativeId, :providerId, :number, :title, :body, :state, :htmlUrl,
+            :nativeId, :serverId, :number, :title, :body, :state, :htmlUrl,
             COALESCE(:isLocked, false),
             :closedAt, COALESCE(:commentsCount, 0), :lastSyncAt, :createdAt, :updatedAt,
             :authorId, :repositoryId, :milestoneId,
@@ -381,7 +381,7 @@ public interface PullRequestRepository extends JpaRepository<PullRequest, Long> 
             nativeQuery = true)
     int upsertCore(
             @Param("nativeId") @Nullable Long nativeId,
-            @Param("providerId") Long providerId,
+            @Param("serverId") Long serverId,
             @Param("number") int number,
             @Param("title") String title,
             @Param("body") @Nullable String body,
@@ -453,7 +453,7 @@ public interface PullRequestRepository extends JpaRepository<PullRequest, Long> 
             SELECT i.* FROM item_relation r JOIN item s ON s.workspace_id=r.workspace_id AND s.id=r.from_item_id
             JOIN item t ON t.workspace_id=r.workspace_id AND t.id=r.to_item_id AND t.kind='github.issue'
             JOIN item_connection c ON c.workspace_id=t.workspace_id AND c.item_id=t.id AND c.connection_id=r.connection_id
-            JOIN github.issue i ON i.provider_id=t.server_id AND CAST(i.native_id AS text)=t.native_id
+            JOIN github.issue i ON i.server_id=t.server_id AND CAST(i.native_id AS text)=t.native_id
             WHERE r.workspace_id=:workspaceId AND r.connection_id=coalesce(:connectionId,s.acting_connection_id)
                 AND r.from_item_id=:itemId AND r.kind='closes' AND i.deleted_at IS NULL
             ORDER BY i.repository_id,i.number

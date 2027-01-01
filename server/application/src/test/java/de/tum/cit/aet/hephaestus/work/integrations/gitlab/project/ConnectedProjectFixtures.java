@@ -10,7 +10,7 @@ public final class ConnectedProjectFixtures {
         var connected = new ConnectedProject();
         connected.setWorkspaceId(workspaceId);
         connected.setConnectionId(WorkspaceTestFixtures.sourceId(workspaceId));
-        connected.setProviderId(project.getProviderId());
+        connected.setServerId(project.getServerId());
         connected.setPathWithNamespace(project.getPathWithNamespace());
         connected.setNativeId(project.getNativeId());
         return connected;
@@ -22,7 +22,7 @@ public final class ConnectedProjectFixtures {
         var connected = new ConnectedProject();
         connected.setWorkspaceId(workspaceId);
         connected.setConnectionId(connectionId);
-        connected.setProviderId(WorkspaceTestFixtures.providerOf(workspaceId, connectionId));
+        connected.setServerId(WorkspaceTestFixtures.providerOf(workspaceId, connectionId));
         connected.setPathWithNamespace(pathWithNamespace);
         connected.setNativeId(nativeId);
         return connected;

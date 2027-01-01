@@ -39,7 +39,7 @@ const request = {
 	scope: {
 		accountId: 42,
 		accountName: "Ada Lovelace",
-		identities: [{ providerId: 1, subject: "314", login: "ada" }],
+		identities: [{ serverId: 1, subject: "314", login: "ada" }],
 	},
 	externalDeliveries: [],
 } satisfies PersonDataRequest;
@@ -164,7 +164,7 @@ export const UnknownPerson = meta.story({
 	args: {
 		state: {
 			...ready,
-			request: { ...request, scope: { identities: [{ providerId: 1, subject: "314" }] } },
+			request: { ...request, scope: { identities: [{ serverId: 1, subject: "314" }] } },
 		},
 	},
 	play: async ({ canvas }) => {
@@ -183,7 +183,7 @@ export const NoDataFound = meta.story({
 			request: {
 				...request,
 				dataFound: false,
-				scope: { identities: [{ providerId: 1, subject: "341" }] },
+				scope: { identities: [{ serverId: 1, subject: "341" }] },
 			},
 		},
 	},
@@ -504,7 +504,7 @@ export const Failed = meta.story({
 				state: "FAILED",
 				stores: stores("NOT_CONFIRMED", ["feedback"]),
 				failureCode: "STORE_ERASURE_FAILED",
-				scope: { accountId: 42, identities: [{ providerId: 1, subject: "314" }] },
+				scope: { accountId: 42, identities: [{ serverId: 1, subject: "314" }] },
 			},
 		},
 	},
@@ -620,7 +620,7 @@ export const IdentitiesOnly = meta.story({
 	args: {
 		state: {
 			...ready,
-			request: { ...request, scope: { identities: [{ providerId: 1, subject: "314" }] } },
+			request: { ...request, scope: { identities: [{ serverId: 1, subject: "314" }] } },
 		},
 	},
 	play: async ({ canvas }) => {
@@ -634,7 +634,7 @@ export const SlackIdentity = meta.story({
 		selection: {
 			accountId: "",
 			identities: [
-				{ inputId: "slack", providerId: "2", subject: "U12345", providerTeamId: "T12345" },
+				{ inputId: "slack", serverId: "2", subject: "U12345", providerTeamId: "T12345" },
 			],
 		},
 	},

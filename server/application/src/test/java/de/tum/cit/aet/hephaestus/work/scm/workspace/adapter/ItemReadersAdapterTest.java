@@ -114,7 +114,7 @@ class ItemReadersAdapterTest extends BaseUnitTest {
                         lenient().when(node.getRepositoryId()).thenReturn(source(repository));
                         lenient().when(node.getConnectionId()).thenReturn(item.connectionId());
                         lenient()
-                                .when(node.getConnectedProviderId())
+                                .when(node.getConnectedServerId())
                                 .thenReturn(
                                         repository == PRIVATE_GITLAB || repository == PUBLIC_GITLAB ? GITLAB : GITHUB);
                         return node;

@@ -173,7 +173,7 @@ class GitHubMembershipEventHandlerIntegrationTest extends BaseIntegrationTest {
         // Create organization
         testOrganization = new Organization();
         testOrganization.setNativeId(215361191L);
-        testOrganization.setProviderId(Objects.requireNonNull(gitProvider.getId()));
+        testOrganization.setServerId(Objects.requireNonNull(gitProvider.getId()));
         testOrganization.setLogin("HephaestusTest");
         testOrganization.setCreatedAt(Instant.now());
         testOrganization.setUpdatedAt(Instant.now());
@@ -196,7 +196,7 @@ class GitHubMembershipEventHandlerIntegrationTest extends BaseIntegrationTest {
     private long repositoryOfTheOrganization() {
         var repository = new Repository();
         repository.setNativeId(215_000_001L);
-        repository.setProviderId(required(gitProvider.getId()));
+        repository.setServerId(required(gitProvider.getId()));
         repository.setName("source");
         repository.setNameWithOwner("HephaestusTest/source");
         repository.setHtmlUrl("https://github.com/HephaestusTest/source");
@@ -210,7 +210,7 @@ class GitHubMembershipEventHandlerIntegrationTest extends BaseIntegrationTest {
     private void createTestTeam(Long teamId, String name) {
         testTeam = new Team();
         testTeam.setNativeId(teamId);
-        testTeam.setProviderId(Objects.requireNonNull(gitProvider.getId()));
+        testTeam.setServerId(Objects.requireNonNull(gitProvider.getId()));
         testTeam.setName(name);
         testTeam.setSlug(name);
         testTeam.setHtmlUrl("https://github.com/orgs/HephaestusTest/teams/" + name);
@@ -243,7 +243,7 @@ class GitHubMembershipEventHandlerIntegrationTest extends BaseIntegrationTest {
         if (event.member() != null) {
             User member = new User();
             member.setNativeId(required(event.member().id()));
-            member.setProviderId(Objects.requireNonNull(gitProvider.getId()));
+            member.setServerId(Objects.requireNonNull(gitProvider.getId()));
             member.setLogin(event.member().login());
             member.setAvatarUrl(required(event.member().avatarUrl()));
             member.setCreatedAt(Instant.now());
@@ -331,7 +331,7 @@ class GitHubMembershipEventHandlerIntegrationTest extends BaseIntegrationTest {
 
         long nativeUserId = required(required(added.member()).id());
         long userId = required(userRepository
-                .findByNativeIdAndProviderId(nativeUserId, required(gitProvider.getId()))
+                .findByNativeIdAndServerId(nativeUserId, required(gitProvider.getId()))
                 .orElseThrow()
                 .getId());
         assertThat(userId).as("stored and GitHub ids must differ here").isNotEqualTo(nativeUserId);
@@ -469,10 +469,10 @@ class GitHubMembershipEventHandlerIntegrationTest extends BaseIntegrationTest {
         original.setSlug("moved-team");
         teamRepository.saveAndFlush(original);
         createTestTeam(777L, added.team().slug());
-        long providerId = required(gitProvider.getId());
+        long serverId = required(gitProvider.getId());
         long memberId = required(added.member().id());
         var member =
-                userRepository.findByNativeIdAndProviderId(memberId, providerId).orElseThrow();
+                userRepository.findByNativeIdAndServerId(memberId, serverId).orElseThrow();
         teamMembershipRepository.save(new TeamMembership(testTeam, member, TeamMembership.Role.MEMBER));
         long repository = repositoryOfTheOrganization();
 
@@ -481,7 +481,7 @@ class GitHubMembershipEventHandlerIntegrationTest extends BaseIntegrationTest {
         assertThat(teamMembershipRepository.existsByTeam_IdAndUser_Id(original.getId(), member.getId()))
                 .isFalse();
         assertThat(memberIsStored(added)).isTrue();
-        verify(readers).forgetReader(eq(providerId), aryEq(new Long[] {repository}), eq(memberId));
+        verify(readers).forgetReader(eq(serverId), aryEq(new Long[] {repository}), eq(memberId));
     }
 
     @Test
@@ -494,7 +494,7 @@ class GitHubMembershipEventHandlerIntegrationTest extends BaseIntegrationTest {
         handle(added);
 
         long userId = required(userRepository
-                .findByNativeIdAndProviderId(231_938_035L, required(gitProvider.getId()))
+                .findByNativeIdAndServerId(231_938_035L, required(gitProvider.getId()))
                 .orElseThrow()
                 .getId());
         assertThat(teamMembershipRepository.findByTeam_IdAndUser_Id(required(testTeam.getId()), userId))
@@ -526,17 +526,17 @@ class GitHubMembershipEventHandlerIntegrationTest extends BaseIntegrationTest {
 
     /** Neither a membership in a team of the organization nor the person. */
     private void assertNoMemberIsStored(GitHubMembershipEventDTO event) {
-        long providerId = required(gitProvider.getId());
+        long serverId = required(gitProvider.getId());
         assertThat(teamMembershipRepository.findDistinctUserIdsOfTeams(required(testOrganization.getId())))
                 .isEmpty();
-        assertThat(userRepository.findByNativeIdAndProviderId(
-                        required(event.member().id()), providerId))
+        assertThat(userRepository.findByNativeIdAndServerId(
+                        required(event.member().id()), serverId))
                 .isEmpty();
     }
 
     private boolean memberIsStored(GitHubMembershipEventDTO event) {
         long userId = required(userRepository
-                .findByNativeIdAndProviderId(required(required(event.member()).id()), required(gitProvider.getId()))
+                .findByNativeIdAndServerId(required(required(event.member()).id()), required(gitProvider.getId()))
                 .orElseThrow()
                 .getId());
         return teamMembershipRepository.existsByTeam_IdAndUser_Id(required(testTeam.getId()), userId);

@@ -72,7 +72,7 @@ class WorkspaceOrganizationMembershipAdapterTest extends BaseUnitTest {
     void setUp() {
         organization.setId(ORG);
         organization.setLogin(LOGIN);
-        organization.setProviderId(PROVIDER);
+        organization.setServerId(PROVIDER);
         organization.setNativeId(42L);
         when(organizations.findById(ORG)).thenReturn(Optional.of(organization));
         lenient().when(syncLocks.lockUsers(eq(WS), any())).thenReturn(Optional.of(sync));
@@ -87,7 +87,7 @@ class WorkspaceOrganizationMembershipAdapterTest extends BaseUnitTest {
         lenient().when(locks.hold(WS, grant)).thenReturn(Optional.of(new LockedConnection(grant, 0)));
         lenient().when(sources.findActive(WS, connection)).thenReturn(Optional.of(source));
         lenient()
-                .when(providers.findProviderId(source.kind().name(), source.serverUrl()))
+                .when(providers.findServerId(source.kind().name(), source.serverUrl()))
                 .thenReturn(Optional.of(PROVIDER));
     }
 
@@ -110,9 +110,9 @@ class WorkspaceOrganizationMembershipAdapterTest extends BaseUnitTest {
     void shouldRequireTheExactProviderAndOrganizationEvenBeforeTheOrganizationIsLinked() {
         connect(CONFIRMED);
         var event = OrganizationSyncedEvent.complete(CONFIRMED.fencingToken(), ORG, LOGIN);
-        organization.setProviderId(PROVIDER + 1);
+        organization.setServerId(PROVIDER + 1);
         adapter.onOrganizationMembershipsSynced(event);
-        organization.setProviderId(PROVIDER);
+        organization.setServerId(PROVIDER);
         organization.setNativeId(43L);
         adapter.onOrganizationMembershipsSynced(event);
         organization.setNativeId(42L);

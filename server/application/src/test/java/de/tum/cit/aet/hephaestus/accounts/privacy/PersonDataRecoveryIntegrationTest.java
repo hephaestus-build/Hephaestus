@@ -319,7 +319,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         long nativeId = ThreadLocalRandom.current().nextLong(1_000_000, Long.MAX_VALUE);
         long userId = Objects.requireNonNull(
                 fixtureRows.queryForObject("""
-                INSERT INTO "user"(native_id,provider_id,login,name,email,avatar_url,html_url,type)
+                INSERT INTO "user"(native_id,server_id,login,name,email,avatar_url,html_url,type)
                 VALUES (?,?,?,'Restored Person','restored@example.com','https://avatars.example.com/r','','USER')
                 RETURNING id
                 """, Long.class, nativeId, provider, "restored-" + nativeId));
@@ -354,7 +354,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         long nativeId = ThreadLocalRandom.current().nextLong(1_000_000, Long.MAX_VALUE);
         long userId = Objects.requireNonNull(
                 fixtureRows.queryForObject("""
-                INSERT INTO "user"(native_id,provider_id,login,name,email,avatar_url,html_url,type)
+                INSERT INTO "user"(native_id,server_id,login,name,email,avatar_url,html_url,type)
                 VALUES (?,?,?,'Restored Person','restored@example.com','https://avatars.example.com/r','','USER')
                 RETURNING id
                 """, Long.class, nativeId, provider, "restored-" + nativeId));
@@ -500,7 +500,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         String origin = "https://gitlab.restored-review.example.test";
         var provider = beans.getBean(IdentityProviderRepository.class)
                 .saveAndFlush(new IdentityProvider(IdentityProviderType.GITLAB, origin));
-        long providerId = Objects.requireNonNull(provider.getId());
+        long serverId = Objects.requireNonNull(provider.getId());
         var author = beans.getBean(UserRepository.class)
                 .saveAndFlush(TestUserFactory.createUser(4242L, "restored-reviewer", provider));
         var colleague = beans.getBean(UserRepository.class)
@@ -508,16 +508,16 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         long project = 996959L;
         long change = 996960L;
         var rows = new SchemaRowSeeder(jdbc);
-        rows.insert("gitlab.project", Map.of("id", project, "native_id", 776L, "provider_id", providerId));
+        rows.insert("gitlab.project", Map.of("id", project, "native_id", 776L, "server_id", serverId));
         rows.insert(
                 "gitlab.merge_request",
-                Map.of("id", change, "native_id", 777L, "provider_id", providerId, "project_id", project));
+                Map.of("id", change, "native_id", 777L, "server_id", serverId, "project_id", project));
         for (var approver : List.of(author, colleague))
             rows.insert("gitlab.approval", Map.of("merge_request_id", change, "user_id", approver.getId()));
         Path manifest = factsManifest(administratorId, """
                 {"kind":"PERSON_ERASED","refs":{"identities":[{"providerType":"GITLAB",
                  "serverId":%d,"subject":"4242"}],"externalCopiesRemoved":false}}
-                """.formatted(providerId));
+                """.formatted(serverId));
         var processing = new AtomicBoolean();
         try (var context = context(manifest, processing)) {
             context.refresh();
@@ -588,7 +588,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         String subject = UUID.randomUUID().toString();
         var link = new Identity();
         link.setAccount(accounts.findById(person).orElseThrow());
-        link.setProviderId(former);
+        link.setServerId(former);
         link.setProviderUserKey(subject);
         link.setProviderTeamId("team-moved");
         beans.getBean(IdentityRepository.class).saveAndFlush(link);
@@ -601,7 +601,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         assertThat(accounts.findById(person).orElseThrow().getStatus())
                 .isEqualTo(signedIn ? Account.Status.ACTIVE : Account.Status.UNCLAIMED);
         assertThat(fixtureRows.queryForObject(
-                        "SELECT count(*) FROM identity_restriction WHERE provider_id = ? AND provider_user_key = ?"
+                        "SELECT count(*) FROM identity_restriction WHERE server_id = ? AND provider_user_key = ?"
                                 + " AND provider_team_id = 'team-moved' AND kind = 'ERASED' AND active_request_id IS NULL",
                         Long.class,
                         former,
@@ -617,7 +617,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         String subject = UUID.randomUUID().toString();
         var link = new Identity();
         link.setAccount(accounts.findById(person).orElseThrow());
-        link.setProviderId(Objects.requireNonNull(beans.getBean(IdentityProviderRepository.class)
+        link.setServerId(Objects.requireNonNull(beans.getBean(IdentityProviderRepository.class)
                 .saveAndFlush(new IdentityProvider(IdentityProviderType.OUTLINE, "https://former-" + host))
                 .getId()));
         link.setProviderUserKey(subject);
@@ -648,7 +648,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         assertBlocked(manifest);
 
         assertThat(fixtureRows.queryForList(
-                        "SELECT provider_team_id FROM identity_restriction WHERE provider_id = ? AND provider_user_key = ?"
+                        "SELECT provider_team_id FROM identity_restriction WHERE server_id = ? AND provider_user_key = ?"
                                 + " AND kind = 'ERASED' AND active_request_id IS NULL",
                         String.class,
                         former,
@@ -857,7 +857,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         long provider = githubProvider();
         String subject = Long.toString(7_000_000 + person % 1_000_000);
         fixtureRows.update(
-                "INSERT INTO identity(account_id,provider_id,provider_user_key,provider_team_id,linked_at,linked_via)"
+                "INSERT INTO identity(account_id,server_id,provider_user_key,provider_team_id,linked_at,linked_via)"
                         + " VALUES (?,?,?,'',now(),'MANUAL')",
                 person,
                 provider,
@@ -1167,7 +1167,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                 .containsOnly(tuple("FAILED", RestoredPersonErasures.WAITING_FOR_ADMINISTRATOR));
         var holders = fixtureRows.queryForList("""
                 SELECT provider_user_key, active_request_id FROM identity_restriction
-                WHERE provider_id = ? AND provider_user_key IN (?, ?) AND provider_team_id = '' AND kind = 'ERASED'
+                WHERE server_id = ? AND provider_user_key IN (?, ?) AND provider_team_id = '' AND kind = 'ERASED'
                 ORDER BY provider_user_key
                 """, provider, first, added);
         assertThat(holders)
@@ -1231,7 +1231,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                 .isZero();
         UUID holder = fixtureRows.queryForObject("""
                 SELECT active_request_id FROM identity_restriction
-                WHERE provider_id = ? AND provider_user_key = ? AND provider_team_id = '' AND kind = 'ERASED'
+                WHERE server_id = ? AND provider_user_key = ? AND provider_team_id = '' AND kind = 'ERASED'
                 """, UUID.class, provider, added);
         assertThat(holder)
                 .as("the added identity stays held by its waiting request")
@@ -1452,7 +1452,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         String subject = Long.toString(5_000_000 + person % 1_000_000);
         if (restricted)
             fixtureRows.update(
-                    "INSERT INTO identity_restriction(id, provider_id, provider_user_key, provider_team_id, kind)"
+                    "INSERT INTO identity_restriction(id, server_id, provider_user_key, provider_team_id, kind)"
                             + " VALUES (gen_random_uuid(), ?, ?, '', 'ERASED')",
                     provider,
                     subject);
@@ -1581,7 +1581,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         service.requestErasure(foreign, administratorId, false, false);
         String subject = Long.toString(6_000_000 + person % 1_000_000);
         fixtureRows.update(
-                "INSERT INTO identity_restriction(id, provider_id, provider_user_key, provider_team_id, kind, active_request_id)"
+                "INSERT INTO identity_restriction(id, server_id, provider_user_key, provider_team_id, kind, active_request_id)"
                         + " VALUES (gen_random_uuid(), ?, ?, '', ?, ?)",
                 provider,
                 subject,
@@ -1622,7 +1622,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                 accounts.saveAndFlush(Account.unclaimed("Synced member")).getId());
         String subject = Long.toString(8_000_000 + unclaimed % 1_000_000);
         fixtureRows.update(
-                "INSERT INTO identity(account_id,provider_id,provider_user_key,provider_team_id,linked_at,linked_via)"
+                "INSERT INTO identity(account_id,server_id,provider_user_key,provider_team_id,linked_at,linked_via)"
                         + " VALUES (?,?,?,'',now(),'ROSTER')",
                 unclaimed,
                 provider,
@@ -1655,7 +1655,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                 Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
         String subject = Long.toString(7_000_000 + person % 1_000_000);
         fixtureRows.update(
-                "INSERT INTO identity(account_id,provider_id,provider_user_key,provider_team_id,linked_at,linked_via)"
+                "INSERT INTO identity(account_id,server_id,provider_user_key,provider_team_id,linked_at,linked_via)"
                         + " VALUES (?,?,?,'',now(),'MANUAL')",
                 other,
                 provider,
@@ -2052,8 +2052,8 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         }
         var removals = beans.getBean(Removals.class);
         for (var identity : identities) {
-            long providerId = identity.serverId();
-            assertThat(removals.isRemoved(providerId, identity.subject(), identity.teamId()))
+            long serverId = identity.serverId();
+            assertThat(removals.isRemoved(serverId, identity.subject(), identity.teamId()))
                     .isTrue();
         }
         // A person without an account still leaves a fact: the erasure by native identity alone.
@@ -2380,7 +2380,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         long provider = githubProvider();
         String subject = Long.toString(8_000_000 + person % 1_000_000);
         fixtureRows.update(
-                "INSERT INTO identity(account_id,provider_id,provider_user_key,provider_team_id,linked_at,linked_via)"
+                "INSERT INTO identity(account_id,server_id,provider_user_key,provider_team_id,linked_at,linked_via)"
                         + " VALUES (?,?,?,'',now(),'MANUAL')",
                 person,
                 provider,
@@ -2432,7 +2432,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         assertThat(request.get("failure_code")).isEqualTo(failureCode);
         var holder = fixtureRows.queryForList("""
                 SELECT active_request_id FROM identity_restriction
-                WHERE provider_id = ? AND provider_user_key = ? AND provider_team_id = '' AND kind = 'ERASED'
+                WHERE server_id = ? AND provider_user_key = ? AND provider_team_id = '' AND kind = 'ERASED'
                 """, UUID.class, stopped.provider(), stopped.subject());
         assertThat(holder).hasSize(1);
         if (holdsIdentity) assertThat(holder.getFirst()).isEqualTo(stopped.request());

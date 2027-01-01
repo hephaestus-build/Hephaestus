@@ -10,7 +10,7 @@ The implementation column gives exact code names for those separate concepts.
 |---|---|---|---|
 | **`Account`** | The Hephaestus-native principal: one row per human that has authenticated. Carries `app_role`, `status`, contact email, preferences. | `accounts.auth.domain.Account` | surrogate `id` (BIGINT) |
 | **Identity** | A provider login linked to a native account. Lookup uses the exact provider, native key and team key. Disabled authority survives roster sync. | `accounts.auth.domain.Identity` | Active provider/native/team identity is unique |
-| **External actor** | Read-only mirror of a git-provider account (USER / ORGANIZATION / BOT). Authors activity (PRs, issues, reviews). **Not a principal** — does not authenticate. Activity references this row. Native account choices do not. | `work.scm.domain.user.User`; SQL table `"user"` | `(provider_id, native_id)` |
+| **External actor** | Read-only mirror of a git-provider account (USER / ORGANIZATION / BOT). Authors activity (PRs, issues, reviews). **Not a principal** — does not authenticate. Activity references this row. Native account choices do not. | `work.scm.domain.user.User`; SQL table `"user"` | `(server_id, native_id)` |
 | **Account vs provider actor** | Accounts own membership, native choices and authentication. Provider actors own authored source activity and may be bots. Exact identity resolution links human activity to an account without changing provider facts. | Native account and SCM user mirror | Different keys and authority |
 | **Provider actor** | A mirror of source attribution, including bots. It is not the workspace principal. Exact provider/native identity resolves its account when appropriate. | `work.scm.domain.user.User` | Provider and native identity |
 | **Membership** | Joins an account to a workspace with a role, review selection and retained left state. | `workspaces.Membership` | Workspace and account |
@@ -37,7 +37,7 @@ The implementation column gives exact code names for those separate concepts.
 (`ai.attempt`) and the GitHub App installation token. Cookie-session JWTs are a separate path and do not use it.
 
 Login lookup never queries by email — the identity repository deliberately has no `findByEmail`, the
-nOAuth defence. `UserRepository.findAllByEmailAndProviderId` resolves a *commit author* to a
+nOAuth defence. `UserRepository.findAllByEmailAndServerId` resolves a *commit author* to a
 mirrored git-provider account; it is not an authentication lookup.
 
 ## JWT claim shape

@@ -122,18 +122,18 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         var insights = base + "insights";
         var tool = lab ? "gitlab" : "github";
         long label = Objects.requireNonNull(fixtureRows.queryForObject(
-                "INSERT INTO " + tool + ".label(provider_id," + key
+                "INSERT INTO " + tool + ".label(server_id," + key
                         + "_id,name,color) VALUES (?,?,'urgent','aabbcc') RETURNING id",
                 Long.class,
-                place.providerId(),
+                place.serverId(),
                 place.id()));
         fixtureRows.update("INSERT INTO " + tool + ".issue_label(issue_id,label_id) VALUES (?,?)", issue.id(), label);
         long milestone = Objects.requireNonNull(fixtureRows.queryForObject(
                 lab
-                        ? "INSERT INTO gitlab.milestone(provider_id,project_id,iid,title,state) VALUES (?,?,1,'Launch','active') RETURNING id"
-                        : "INSERT INTO github.milestone(provider_id,repository_id,number,title,state) VALUES (?,?,1,'Launch','OPEN') RETURNING id",
+                        ? "INSERT INTO gitlab.milestone(server_id,project_id,iid,title,state) VALUES (?,?,1,'Launch','active') RETURNING id"
+                        : "INSERT INTO github.milestone(server_id,repository_id,number,title,state) VALUES (?,?,1,'Launch','OPEN') RETURNING id",
                 Long.class,
-                place.providerId(),
+                place.serverId(),
                 place.id()));
         fixtureRows.update("UPDATE " + tool + ".issue SET milestone_id=? WHERE id=?", milestone, issue.id());
         assertThat(asList(as(workspace, account, issues + "?label=urgent&milestone=Launch")
@@ -147,7 +147,7 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         }
         if (!lab) {
             var organization = new ToolRows(jdbc)
-                    .gitHubOrganization(space, WorkspaceTestFixtures.sourceId(space), place.providerId(), "readers");
+                    .gitHubOrganization(space, WorkspaceTestFixtures.sourceId(space), place.serverId(), "readers");
             fixtureRows.update("UPDATE github.repository SET organization_id=? WHERE id=?", organization, place.id());
             assertThat(asList(as(workspace, account, changes + "?organization=" + organization)
                             .get("content")))
@@ -450,25 +450,25 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 Map.of("state", "MERGED", "merged_at", time("2026-12-23T11:00:00Z")));
         fixtureRows.update("""
                 INSERT INTO github.requested_reviewer(pull_request_id,user_id,requested_at,requested_by_id)
-                SELECT w.id,?,CAST('2026-12-22T09:30:00Z' AS timestamptz),? FROM item i JOIN github.pull_request w ON w.provider_id=i.server_id AND CAST(w.native_id AS text)=i.native_id WHERE i.kind='github.pull_request' AND i.id=?
+                SELECT w.id,?,CAST('2026-12-22T09:30:00Z' AS timestamptz),? FROM item i JOIN github.pull_request w ON w.server_id=i.server_id AND CAST(w.native_id AS text)=i.native_id WHERE i.kind='github.pull_request' AND i.id=?
                 """, peer.getId(), reader.getId(), asked);
         fixtureRows.update("""
-                INSERT INTO github.review(native_id,provider_id,pull_request_id,author_id,submitted_at,state,
+                INSERT INTO github.review(native_id,server_id,pull_request_id,author_id,submitted_at,state,
                     is_dismissed,body)
                 SELECT ?,?,w.id,?,CAST('2026-12-22T12:00:00Z' AS timestamptz),'COMMENTED',false,''
-                FROM item i JOIN github.pull_request w ON w.provider_id=i.server_id AND CAST(w.native_id AS text)=i.native_id WHERE i.kind='github.pull_request' AND i.id=?
+                FROM item i JOIN github.pull_request w ON w.server_id=i.server_id AND CAST(w.native_id AS text)=i.native_id WHERE i.kind='github.pull_request' AND i.id=?
                 """, nativeIds.incrementAndGet(), provider.getId(), peer.getId(), Long.parseLong(early));
 
         // This person reviewed the pull request that now waits for somebody else, and is only on closed work besides.
         User former = persistUser("former");
         fixtureRows.update("""
-                INSERT INTO github.review(native_id,provider_id,pull_request_id,author_id,submitted_at,state,
+                INSERT INTO github.review(native_id,server_id,pull_request_id,author_id,submitted_at,state,
                     is_dismissed,body)
                 SELECT ?,?,w.id,?,CAST('2026-12-22T09:20:00Z' AS timestamptz),'COMMENTED',false,''
-                FROM item i JOIN github.pull_request w ON w.provider_id=i.server_id AND CAST(w.native_id AS text)=i.native_id WHERE i.kind='github.pull_request' AND i.id=?
+                FROM item i JOIN github.pull_request w ON w.server_id=i.server_id AND CAST(w.native_id AS text)=i.native_id WHERE i.kind='github.pull_request' AND i.id=?
                 """, nativeIds.incrementAndGet(), provider.getId(), former.getId(), asked);
         fixtureRows.update("""
-                INSERT INTO github.pull_request_assignee(pull_request_id,user_id) SELECT w.id,? FROM item i JOIN github.pull_request w ON w.provider_id=i.server_id AND CAST(w.native_id AS text)=i.native_id WHERE i.kind='github.pull_request' AND i.id=?
+                INSERT INTO github.pull_request_assignee(pull_request_id,user_id) SELECT w.id,? FROM item i JOIN github.pull_request w ON w.server_id=i.server_id AND CAST(w.native_id AS text)=i.native_id WHERE i.kind='github.pull_request' AND i.id=?
                 """, former.getId(), Long.parseLong(early));
         String changes = "/counts?type=github.pull_request";
         for (String question : List.of(
@@ -512,7 +512,7 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 .doesNotContainKey("waitingSince");
         fixtureRows.update("""
                 INSERT INTO github.requested_reviewer(pull_request_id,user_id,requested_at,requested_by_id)
-                SELECT w.id,?,CAST('2026-12-24T08:00:00Z' AS timestamptz),? FROM item i JOIN github.pull_request w ON w.provider_id=i.server_id AND CAST(w.native_id AS text)=i.native_id WHERE i.kind='github.pull_request' AND i.id=?
+                SELECT w.id,?,CAST('2026-12-24T08:00:00Z' AS timestamptz),? FROM item i JOIN github.pull_request w ON w.server_id=i.server_id AND CAST(w.native_id AS text)=i.native_id WHERE i.kind='github.pull_request' AND i.id=?
                 """, reader.getId(), peer.getId(), asked);
         assertThat(asMap(asList(body(workspace, waitingForMe).get("content")).getFirst()))
                 .containsEntry("waitingSince", "2026-12-24T08:00:00Z");
@@ -692,13 +692,13 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
 
         // The work is deleted in the tool, so no connection shows it.
         fixtureRows.update(
-                "UPDATE github.pull_request SET deleted_at=now() WHERE provider_id=? AND native_id=?",
-                shared.providerId(),
+                "UPDATE github.pull_request SET deleted_at=now() WHERE server_id=? AND native_id=?",
+                shared.serverId(),
                 Long.parseLong(nativeId));
         assertThat(ids(workspace)).isEmpty();
         fixtureRows.update(
-                "UPDATE github.pull_request SET deleted_at=NULL WHERE provider_id=? AND native_id=?",
-                shared.providerId(),
+                "UPDATE github.pull_request SET deleted_at=NULL WHERE server_id=? AND native_id=?",
+                shared.serverId(),
                 Long.parseLong(nativeId));
         assertThat(ids(workspace)).containsExactly(first);
 
@@ -978,7 +978,7 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         User peer =
                 userRepository.save(TestUserFactory.createUser(nativeIds.incrementAndGet(), "gitlab-peer", provider));
         fixtureRows.update(
-                "INSERT INTO gitlab.approval(merge_request_id,user_id,approved_at) SELECT w.id,?,? FROM item i JOIN gitlab.merge_request w ON w.provider_id=i.server_id AND CAST(w.native_id AS text)=i.native_id WHERE i.kind='gitlab.merge_request' AND i.id=?",
+                "INSERT INTO gitlab.approval(merge_request_id,user_id,approved_at) SELECT w.id,?,? FROM item i JOIN gitlab.merge_request w ON w.server_id=i.server_id AND CAST(w.native_id AS text)=i.native_id WHERE i.kind='gitlab.merge_request' AND i.id=?",
                 peer.getId(),
                 time("2026-12-23T09:00:00Z"),
                 Long.parseLong(change));
@@ -1089,7 +1089,7 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         User peer = userRepository.save(
                 TestUserFactory.createUser(nativeIds.incrementAndGet(), "gitlab-answering", provider));
         fixtureRows.update(
-                "INSERT INTO gitlab.approval(merge_request_id,user_id,approved_at) SELECT w.id,?,? FROM item i JOIN gitlab.merge_request w ON w.provider_id=i.server_id AND CAST(w.native_id AS text)=i.native_id WHERE i.kind='gitlab.merge_request' AND i.id=?",
+                "INSERT INTO gitlab.approval(merge_request_id,user_id,approved_at) SELECT w.id,?,? FROM item i JOIN gitlab.merge_request w ON w.server_id=i.server_id AND CAST(w.native_id AS text)=i.native_id WHERE i.kind='gitlab.merge_request' AND i.id=?",
                 peer.getId(),
                 time("2026-12-23T09:00:00Z"),
                 Long.parseLong(shown));
@@ -1417,11 +1417,11 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         // A request that names only a team waits for a review too.
         fixtureRows.update(
                 """
-                WITH owner AS (INSERT INTO github.organization(provider_id,native_id,login) VALUES (?,?,'asked') RETURNING id),
-                asked AS (INSERT INTO github.team(provider_id,native_id,organization_id,name,slug)
+                WITH owner AS (INSERT INTO github.organization(server_id,native_id,login) VALUES (?,?,'asked') RETURNING id),
+                asked AS (INSERT INTO github.team(server_id,native_id,organization_id,name,slug)
                     SELECT ?,?,id,'App','app' FROM owner RETURNING id)
                 INSERT INTO github.requested_team(pull_request_id,team_id)
-                SELECT w.id,asked.id FROM asked,item i JOIN github.pull_request w ON w.provider_id=i.server_id AND CAST(w.native_id AS text)=i.native_id WHERE i.id=?
+                SELECT w.id,asked.id FROM asked,item i JOIN github.pull_request w ON w.server_id=i.server_id AND CAST(w.native_id AS text)=i.native_id WHERE i.id=?
                 """,
                 provider.getId(),
                 nativeIds.incrementAndGet(),
@@ -1686,11 +1686,10 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 Long.parseLong(change),
                 WorkspaceTestFixtures.sourceId(space)));
         StoredWorkFixtures.selectWork(space, parent, stored);
-        fixtureRows.update(
-                """
-                INSERT INTO github.comment(provider_id,native_id,issue_id,author_id,body,created_at,updated_at)
+        fixtureRows.update("""
+                INSERT INTO github.comment(server_id,native_id,issue_id,author_id,body,created_at,updated_at)
                 VALUES (?,?,?,?,'Which release?',CAST(? AS timestamptz),CAST(? AS timestamptz))
-                """, repository.providerId(), nativeIds.incrementAndGet(), stored, answering.getId(), at, at);
+                """, repository.serverId(), nativeIds.incrementAndGet(), stored, answering.getId(), at, at);
 
         var names = Stream.of(author, peer, waiting, answering, dismissed)
                 .collect(Collectors.toMap(user -> "github.account." + user.getId(), User::getLogin));
@@ -1813,10 +1812,10 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
     private long review(String item, User reviewer, String state, @Nullable String body, String at) {
         return Objects.requireNonNull(fixtureRows.queryForObject(
                 """
-                INSERT INTO github.review(provider_id,native_id,pull_request_id,author_id,state,body,html_url,
+                INSERT INTO github.review(server_id,native_id,pull_request_id,author_id,state,body,html_url,
                     is_dismissed,submitted_at,created_at,updated_at)
-                SELECT w.provider_id,?,w.id,?,?,?,'https://example.com/review',false,?,?,?
-                FROM item i JOIN github.pull_request w ON w.provider_id=i.server_id AND CAST(w.native_id AS text)=i.native_id WHERE i.id=? RETURNING id
+                SELECT w.server_id,?,w.id,?,?,?,'https://example.com/review',false,?,?,?
+                FROM item i JOIN github.pull_request w ON w.server_id=i.server_id AND CAST(w.native_id AS text)=i.native_id WHERE i.id=? RETURNING id
                 """,
                 Long.class,
                 nativeIds.incrementAndGet(),
@@ -1833,15 +1832,15 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
     private long codeComment(String item, long review, @Nullable Long answers, User author, String at) {
         long thread = Objects.requireNonNull(
                 fixtureRows.queryForObject("""
-                INSERT INTO github.review_thread(provider_id,native_id,pull_request_id,state)
-                SELECT w.provider_id,?,w.id,'UNRESOLVED' FROM item i JOIN github.pull_request w ON w.provider_id=i.server_id AND CAST(w.native_id AS text)=i.native_id
+                INSERT INTO github.review_thread(server_id,native_id,pull_request_id,state)
+                SELECT w.server_id,?,w.id,'UNRESOLVED' FROM item i JOIN github.pull_request w ON w.server_id=i.server_id AND CAST(w.native_id AS text)=i.native_id
                 WHERE i.id=? RETURNING id
                 """, Long.class, nativeIds.incrementAndGet(), Long.parseLong(item)));
         return Objects.requireNonNull(fixtureRows.queryForObject(
                 """
-                INSERT INTO github.review_comment(provider_id,native_id,pull_request_id,review_id,in_reply_to_id,
+                INSERT INTO github.review_comment(server_id,native_id,pull_request_id,review_id,in_reply_to_id,
                     thread_id,author_id,body,line,original_line,created_at,updated_at)
-                SELECT t.provider_id,?,t.pull_request_id,?,?,t.id,?,'Name this value.',1,1,?,?
+                SELECT t.server_id,?,t.pull_request_id,?,?,t.id,?,'Name this value.',1,1,?,?
                 FROM github.review_thread t WHERE t.id=? RETURNING id
                 """,
                 Long.class,
@@ -1857,11 +1856,11 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
     /** Stores a note on the code of the merge request, in a thread of its own. */
     private void note(String item, User author, String at) {
         fixtureRows.update("""
-                WITH thread AS (INSERT INTO gitlab.discussion(provider_id,merge_request_id)
-                    SELECT w.provider_id,w.id FROM item i JOIN gitlab.merge_request w ON w.provider_id=i.server_id AND CAST(w.native_id AS text)=i.native_id WHERE i.id=? RETURNING *)
-                INSERT INTO gitlab.note(provider_id,native_id,merge_request_id,discussion_id,author_id,body,new_path,new_line,
+                WITH thread AS (INSERT INTO gitlab.discussion(server_id,merge_request_id)
+                    SELECT w.server_id,w.id FROM item i JOIN gitlab.merge_request w ON w.server_id=i.server_id AND CAST(w.native_id AS text)=i.native_id WHERE i.id=? RETURNING *)
+                INSERT INTO gitlab.note(server_id,native_id,merge_request_id,discussion_id,author_id,body,new_path,new_line,
                     created_at,updated_at)
-                SELECT provider_id,?,merge_request_id,id,?,'Name this value.','src/App.java',1,?,? FROM thread
+                SELECT server_id,?,merge_request_id,id,?,'Name this value.','src/App.java',1,?,? FROM thread
                 """, Long.parseLong(item), nativeIds.incrementAndGet(), author.getId(), time(at), time(at));
     }
 
@@ -1992,7 +1991,7 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 connection,
                 repository.nativeId()));
         syncTargets.recordRepositoryReaders(
-                syncTargets.beginReadersProof(space, connected, repository.nativeId(), repository.providerId()),
+                syncTargets.beginReadersProof(space, connected, repository.nativeId(), repository.serverId()),
                 new ReaderListing.Listed(
                         Arrays.stream(readers).map(User::getNativeId).collect(Collectors.toSet())));
     }

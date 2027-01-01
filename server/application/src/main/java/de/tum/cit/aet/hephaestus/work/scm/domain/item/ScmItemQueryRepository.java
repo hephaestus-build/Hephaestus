@@ -22,22 +22,22 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrigins {
     String PLACES = """
-            (SELECT id,provider_id,native_id,'github.repository' AS kind,name_with_owner AS path FROM github.repository
-             UNION ALL SELECT id,provider_id,native_id,'gitlab.project',path_with_namespace FROM gitlab.project)
+            (SELECT id,server_id,native_id,'github.repository' AS kind,name_with_owner AS path FROM github.repository
+             UNION ALL SELECT id,server_id,native_id,'gitlab.project',path_with_namespace FROM gitlab.project)
             """;
 
     String WORK = """
-            (SELECT id,provider_id,native_id,'github.issue' AS kind,repository_id FROM github.issue
-             UNION ALL SELECT id,provider_id,native_id,'github.pull_request',repository_id FROM github.pull_request
-             UNION ALL SELECT id,provider_id,native_id,'gitlab.work_item',project_id FROM gitlab.issue
-             UNION ALL SELECT id,provider_id,native_id,'gitlab.merge_request',project_id FROM gitlab.merge_request
-             UNION ALL SELECT v.id,v.provider_id,v.native_id,'github.pull_request_review',p.repository_id
+            (SELECT id,server_id,native_id,'github.issue' AS kind,repository_id FROM github.issue
+             UNION ALL SELECT id,server_id,native_id,'github.pull_request',repository_id FROM github.pull_request
+             UNION ALL SELECT id,server_id,native_id,'gitlab.work_item',project_id FROM gitlab.issue
+             UNION ALL SELECT id,server_id,native_id,'gitlab.merge_request',project_id FROM gitlab.merge_request
+             UNION ALL SELECT v.id,v.server_id,v.native_id,'github.pull_request_review',p.repository_id
                   FROM github.review v JOIN github.pull_request p ON p.id=v.pull_request_id)
             """;
 
     String ROOTS = """
             FROM item root JOIN\s""" + PLACES + """
-             place ON place.provider_id=root.server_id AND place.kind=root.kind
+             place ON place.server_id=root.server_id AND place.kind=root.kind
                 AND CAST(place.native_id AS text)=root.native_id
             JOIN item_connection c ON c.workspace_id=root.workspace_id AND c.item_id=root.id
             """;
@@ -115,7 +115,7 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
 
         /** The provider that the connection reads, while it is active. */
         @Nullable
-        Long getConnectedProviderId();
+        Long getConnectedServerId();
 
         @Nullable
         String getHolderKind();
@@ -135,7 +135,7 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
 
     String NODES = """
         SELECT i.id,i.workspace_id,i.kind,coalesce(w.id,place.id) AS row_id,i.source_tool AS tool,
-            i.removed_at IS NOT NULL AS removed,c.connection_id,active.server_id AS connected_provider_id,
+            i.removed_at IS NOT NULL AS removed,c.connection_id,active.server_id AS connected_server_id,
             holder.kind AS holder_kind,pr.id AS holder_row_id,holder.id IS NULL OR holder.removed_at IS NOT NULL AS holder_removed,
             root.id AS root_id,place.id AS repository_id,root.removed_at IS NOT NULL AS root_removed
         FROM item i
@@ -145,13 +145,13 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
         LEFT JOIN item holder ON i.kind='github.pull_request_review' AND holder.workspace_id=c.workspace_id
             AND holder.id=c.parent_item_id AND holder.kind='github.pull_request'
         LEFT JOIN item_connection h ON h.workspace_id=c.workspace_id AND h.item_id=holder.id AND h.connection_id=c.connection_id
-        LEFT JOIN github.pull_request pr ON pr.provider_id=holder.server_id AND CAST(pr.native_id AS text)=holder.native_id
+        LEFT JOIN github.pull_request pr ON pr.server_id=holder.server_id AND CAST(pr.native_id AS text)=holder.native_id
         JOIN item root ON root.workspace_id=i.workspace_id AND root.server_id=i.server_id
             AND root.id=coalesce(h.parent_item_id,c.parent_item_id,i.id)
         JOIN\s""" + PLACES + """
-         place ON place.provider_id=root.server_id AND place.kind=root.kind AND CAST(place.native_id AS text)=root.native_id
+         place ON place.server_id=root.server_id AND place.kind=root.kind AND CAST(place.native_id AS text)=root.native_id
         LEFT JOIN\s""" + WORK + """
-         w ON w.kind=i.kind AND w.provider_id=i.server_id AND CAST(w.native_id AS text)=i.native_id
+         w ON w.kind=i.kind AND w.server_id=i.server_id AND CAST(w.native_id AS text)=i.native_id
             AND w.repository_id=place.id
         """;
 
@@ -166,7 +166,7 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
     String WORK_ITEMS = """
             FROM item i JOIN item_connection c ON c.workspace_id=i.workspace_id AND c.item_id=i.id
             JOIN\s""" + WORK + """
-             w ON w.kind=i.kind AND w.provider_id=i.server_id AND CAST(w.native_id AS text)=i.native_id
+             w ON w.kind=i.kind AND w.server_id=i.server_id AND CAST(w.native_id AS text)=i.native_id
             """;
 
     @WorkspaceAgnostic("A deletion or erasure applies to all selections of the affected provider rows")
@@ -207,10 +207,10 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
             @Nullable String body) {}
 
     String DESCRIPTIONS = """
-            (SELECT id,repository_id,provider_id,native_id,'github.issue' AS kind,html_url AS url,updated_at,title,body FROM github.issue WHERE deleted_at IS NULL
-                UNION ALL SELECT id,repository_id,provider_id,native_id,'github.pull_request',html_url,updated_at,title,body FROM github.pull_request WHERE deleted_at IS NULL
-                UNION ALL SELECT id,project_id,provider_id,native_id,'gitlab.work_item',web_url,updated_at,title,description FROM gitlab.issue WHERE deleted_at IS NULL AND NOT confidential
-                UNION ALL SELECT id,project_id,provider_id,native_id,'gitlab.merge_request',web_url,updated_at,title,description FROM gitlab.merge_request WHERE deleted_at IS NULL
+            (SELECT id,repository_id,server_id,native_id,'github.issue' AS kind,html_url AS url,updated_at,title,body FROM github.issue WHERE deleted_at IS NULL
+                UNION ALL SELECT id,repository_id,server_id,native_id,'github.pull_request',html_url,updated_at,title,body FROM github.pull_request WHERE deleted_at IS NULL
+                UNION ALL SELECT id,project_id,server_id,native_id,'gitlab.work_item',web_url,updated_at,title,description FROM gitlab.issue WHERE deleted_at IS NULL AND NOT confidential
+                UNION ALL SELECT id,project_id,server_id,native_id,'gitlab.merge_request',web_url,updated_at,title,description FROM gitlab.merge_request WHERE deleted_at IS NULL
             """;
 
     record ClosingLink(long itemId, long sourceId, @Nullable Long peerId) {}
@@ -240,7 +240,7 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
             JOIN item_connection pc ON pc.workspace_id=parent.workspace_id AND pc.item_id=parent.id
                 AND pc.connection_id=c.connection_id
             JOIN\s""" + WORK + """
-             p ON p.kind=parent.kind AND p.provider_id=parent.server_id AND CAST(p.native_id AS text)=parent.native_id
+             p ON p.kind=parent.kind AND p.server_id=parent.server_id AND CAST(p.native_id AS text)=parent.native_id
             WHERE i.workspace_id=:workspaceId AND c.connection_id=:connectionId AND w.id=:issueId
             """)
     Optional<Related> parentIssue(long workspaceId, long connectionId, long issueId);
@@ -250,7 +250,7 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
                 AND r.to_item_id=i.id AND r.kind='closes'
             JOIN item change ON change.workspace_id=r.workspace_id AND change.id=r.from_item_id
             JOIN\s""" + WORK + """
-             source ON source.kind=change.kind AND source.provider_id=change.server_id
+             source ON source.kind=change.kind AND source.server_id=change.server_id
                 AND CAST(source.native_id AS text)=change.native_id
             WHERE i.workspace_id=:workspaceId AND c.connection_id=:connectionId AND w.id=:issueId
             ORDER BY source.repository_id,source.id
@@ -262,13 +262,13 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
             """ + ROOTS + """
             JOIN\s""";
     String UNDER_ROOT = """
-             w ON w.repository_id=place.id AND w.provider_id=place.provider_id
+             w ON w.repository_id=place.id AND w.server_id=place.server_id
             WHERE root.workspace_id=:workspaceId AND c.connection_id=:connectionId AND root.id=:rootId
               AND w.native_id IS NOT NULL
             """;
 
     @NativeQuery(SELECTED_WORK + DESCRIPTIONS + """
-                UNION ALL SELECT v.id,p.repository_id,v.provider_id,v.native_id,'github.pull_request_review',NULL,NULL,NULL,NULL
+                UNION ALL SELECT v.id,p.repository_id,v.server_id,v.native_id,'github.pull_request_review',NULL,NULL,NULL,NULL
                   FROM github.review v JOIN github.pull_request p ON p.id=v.pull_request_id)
             """ + UNDER_ROOT + " AND w.id=:id AND w.kind IN (:kinds)")
     Optional<NativeWork> nativeWork(long workspaceId, long connectionId, long rootId, long id, List<String> kinds);

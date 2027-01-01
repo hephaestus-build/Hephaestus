@@ -100,7 +100,7 @@ class GitHubRepositoryEventHandlerRenameTest extends BaseUnitTest {
         when(observations.observe(any(), any())).thenReturn(new Result(true, repository));
         repository.setName("payload-fixture-repo");
         repository.setNameWithOwner(OLD_FULL_NAME);
-        when(repositoryRepository.findByNativeIdAndProviderId(NATIVE_ID, PROVIDER_ID))
+        when(repositoryRepository.findByNativeIdAndServerId(NATIVE_ID, PROVIDER_ID))
                 .thenReturn(Optional.of(repository));
 
         TestEventAttempt.handle(handler, renamedEvent(), TestEventAttempt.receivedAt(Instant.EPOCH));
@@ -123,7 +123,7 @@ class GitHubRepositoryEventHandlerRenameTest extends BaseUnitTest {
         repository.setNativeId(NATIVE_ID);
         when(observations.observe(any(), any())).thenReturn(new Result(true, repository));
         repository.setNameWithOwner("FelixTJDietrich/TestRepository");
-        when(repositoryRepository.findByNativeIdAndProviderId(NATIVE_ID, PROVIDER_ID))
+        when(repositoryRepository.findByNativeIdAndServerId(NATIVE_ID, PROVIDER_ID))
                 .thenReturn(Optional.of(repository));
 
         handle(handler, transferredEvent());
@@ -136,7 +136,7 @@ class GitHubRepositoryEventHandlerRenameTest extends BaseUnitTest {
     @Test
     void monitorIsHealedEvenWhenNoDomainRowIsMirroredYet() {
         stubProvider();
-        when(repositoryRepository.findByNativeIdAndProviderId(NATIVE_ID, PROVIDER_ID))
+        when(repositoryRepository.findByNativeIdAndServerId(NATIVE_ID, PROVIDER_ID))
                 .thenReturn(Optional.empty());
 
         handle(handler, renamedEvent());
@@ -152,13 +152,13 @@ class GitHubRepositoryEventHandlerRenameTest extends BaseUnitTest {
         Repository replacement = new Repository();
         replacement.setNativeId(NATIVE_ID + 1);
         replacement.setNameWithOwner(OLD_FULL_NAME);
-        when(repositoryRepository.findByNativeIdAndProviderId(NATIVE_ID, PROVIDER_ID))
+        when(repositoryRepository.findByNativeIdAndServerId(NATIVE_ID, PROVIDER_ID))
                 .thenReturn(Optional.empty());
 
         handle(handler, renamedEvent());
 
         assertThat(replacement.getNameWithOwner()).isEqualTo(OLD_FULL_NAME);
-        verify(repositoryRepository, never()).findByNameWithOwnerAndProviderId(anyString(), anyLong());
+        verify(repositoryRepository, never()).findByNameWithOwnerAndServerId(anyString(), anyLong());
         verify(repositoryRepository, never()).save(any());
     }
 
@@ -170,7 +170,7 @@ class GitHubRepositoryEventHandlerRenameTest extends BaseUnitTest {
         when(observations.observe(any(), any())).thenReturn(new Result(true, repository));
         repository.setNativeId(NATIVE_ID);
         repository.setNameWithOwner(OLD_FULL_NAME);
-        when(repositoryRepository.findByNameWithOwnerAndProviderId(OLD_FULL_NAME, PROVIDER_ID))
+        when(repositoryRepository.findByNameWithOwnerAndServerId(OLD_FULL_NAME, PROVIDER_ID))
                 .thenReturn(Optional.of(repository));
         GitHubRepositoryEventDTO event = renamedEvent();
         handle(
@@ -183,7 +183,7 @@ class GitHubRepositoryEventHandlerRenameTest extends BaseUnitTest {
                         null));
         verify(observations).observe(any(), any());
         assertThat(repository.getNativeId()).isEqualTo(NATIVE_ID);
-        verify(repositoryRepository, never()).findByNativeIdAndProviderId(anyLong(), anyLong());
+        verify(repositoryRepository, never()).findByNativeIdAndServerId(anyLong(), anyLong());
     }
 
     @Test

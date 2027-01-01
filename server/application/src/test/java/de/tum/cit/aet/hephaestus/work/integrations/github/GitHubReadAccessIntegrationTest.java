@@ -429,7 +429,7 @@ class GitHubReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest i
         assertThatThrownBy(() -> details.read(opened.item(), opened.account(), opened.reference(), "d".repeat(40)))
                 .as("a page of an earlier commit")
                 .isInstanceOf(EntityNotFoundException.class);
-        removals.removedFromRepository(work.place().providerId(), reader.getNativeId(), repo.getNativeId());
+        removals.removedFromRepository(work.place().serverId(), reader.getNativeId(), repo.getNativeId());
         assertThatThrownBy(() -> read(opened)).isInstanceOf(EntityNotFoundException.class);
     }
 
@@ -442,9 +442,9 @@ class GitHubReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest i
         var opened = open(work);
         long thread = Objects.requireNonNull(fixtureRows.queryForObject(
                 """
-                INSERT INTO github.review_thread(native_id,provider_id,pull_request_id,node_id,state,outdated)
+                INSERT INTO github.review_thread(native_id,server_id,pull_request_id,node_id,state,outdated)
                 VALUES (?,?,?,'PRRT_7','RESOLVED',false) RETURNING id
-                """, Long.class, nativeIds.incrementAndGet(), work.place().providerId(), work.id()));
+                """, Long.class, nativeIds.incrementAndGet(), work.place().serverId(), work.id()));
         long submitted = review(work, "COMMENTED");
         long root = codeComment(work, thread, submitted, 1);
         codeComment(work, thread, submitted, 2);
@@ -484,7 +484,7 @@ class GitHubReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest i
         long source = WorkspaceTestFixtures.sourceId(id(workspace));
         var rows = new ToolRows(fixtureRows);
         long organization =
-                rows.gitHubOrganization(id(workspace), source, work.place().providerId(), "readers");
+                rows.gitHubOrganization(id(workspace), source, work.place().serverId(), "readers");
         long team = rows.gitHubTeam(organization, null, "App", "VISIBLE");
         rows.gitHubAsks(work.id(), team);
         fixtureRows.update("""
@@ -550,7 +550,7 @@ class GitHubReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest i
         var place = new StoredWorkFixtures.Place(
                 true,
                 id(repository),
-                repository.getProviderId(),
+                repository.getServerId(),
                 repository.getNativeId(),
                 repository.getNameWithOwner(),
                 repository.getHtmlUrl());
@@ -589,21 +589,21 @@ class GitHubReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest i
     private long review(StoredWorkFixtures.Work work, String state) {
         return Objects.requireNonNull(fixtureRows.queryForObject(
                 """
-                INSERT INTO github.review(native_id,provider_id,pull_request_id,author_id,state,is_dismissed,body)
+                INSERT INTO github.review(native_id,server_id,pull_request_id,author_id,state,is_dismissed,body)
                 VALUES (?,?,?,?,?,false,'') RETURNING id
-                """, Long.class, nativeIds.incrementAndGet(), work.place().providerId(), work.id(), id(reader), state));
+                """, Long.class, nativeIds.incrementAndGet(), work.place().serverId(), work.id(), id(reader), state));
     }
 
     private long codeComment(StoredWorkFixtures.Work work, long thread, @Nullable Long review, int turn) {
         return Objects.requireNonNull(fixtureRows.queryForObject(
                 """
-                INSERT INTO github.review_comment(native_id,provider_id,pull_request_id,thread_id,review_id,author_id,
+                INSERT INTO github.review_comment(native_id,server_id,pull_request_id,thread_id,review_id,author_id,
                     created_at,line,original_line,path,side,commit_id,body)
                 VALUES (?,?,?,?,?,?,?,7,4,'Route.java','LEFT',?,?) RETURNING id
                 """,
                 Long.class,
                 nativeIds.incrementAndGet(),
-                work.place().providerId(),
+                work.place().serverId(),
                 work.id(),
                 thread,
                 review,
@@ -646,7 +646,7 @@ class GitHubReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest i
         long nativeId = nativeIds.incrementAndGet();
         Repository repository = new Repository();
         repository.setNativeId(nativeId);
-        repository.setProviderId(Objects.requireNonNull(provider.getId()));
+        repository.setServerId(Objects.requireNonNull(provider.getId()));
         repository.setName("repository-" + nativeId);
         repository.setNameWithOwner("readers/repository-" + nativeId);
         repository.setHtmlUrl(provider.getServerUrl() + "/readers/repository-" + nativeId);

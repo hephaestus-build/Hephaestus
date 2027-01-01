@@ -33,7 +33,7 @@ class StoredRefusalDatabaseTest {
     private static final String MONITORED_REPOSITORY = """
             INSERT INTO connection(id,workspace_id,kind,credentials_associated_data,state,server_url,origin,github_installation_id,config)
             VALUES(978120,978001,'GITHUB','978120','DISCONNECTED','https://github.com','https://github.com',978120,'{"mode":"GITHUB_APP"}');
-            INSERT INTO github.connected_repository(id,workspace_id,connection_id,provider_id,generated_paths,name_with_owner,native_id)
+            INSERT INTO github.connected_repository(id,workspace_id,connection_id,server_id,generated_paths,name_with_owner,native_id)
             VALUES(978120,978001,978120,(SELECT id FROM integration_server WHERE type='GITHUB' AND server_url='https://github.com'),'[]','course/repo',978120);
             """;
 
@@ -57,21 +57,21 @@ class StoredRefusalDatabaseTest {
 
     private static final String GITLAB_APPROVAL = """
             INSERT INTO integration_server(id,type,server_url) VALUES(978170,'GITLAB','https://gitlab-978170.test');
-            INSERT INTO "user"(id,native_id,provider_id,login,avatar_url,html_url,type)
+            INSERT INTO "user"(id,native_id,server_id,login,avatar_url,html_url,type)
             VALUES(978171,978171,978170,'reviewer','a','h','USER');
-            INSERT INTO gitlab.project(id,provider_id,native_id,path_with_namespace,archived)
+            INSERT INTO gitlab.project(id,server_id,native_id,path_with_namespace,archived)
             VALUES(978172,978170,978172,'course/repo',false);
-            INSERT INTO gitlab.merge_request(id,provider_id,native_id,project_id,iid)
+            INSERT INTO gitlab.merge_request(id,server_id,native_id,project_id,iid)
             VALUES(978173,978170,978173,978172,1);
             INSERT INTO gitlab.approval(merge_request_id,user_id) VALUES(978173,978171);
             """;
 
     private static final String NUMBERED_ISSUE = """
-            INSERT INTO github.repository(id,native_id,provider_id,name,name_with_owner,html_url,is_private,is_archived,is_disabled,visibility)
+            INSERT INTO github.repository(id,native_id,server_id,name,name_with_owner,html_url,is_private,is_archived,is_disabled,visibility)
             SELECT 978170,978170,id,'numbers','course/numbers','https://github.com/course/numbers',false,false,false,'PUBLIC'
             FROM integration_server WHERE type='GITHUB' AND server_url='https://github.com';
-            INSERT INTO github.issue(provider_id,repository_id,number,state,created_at,comments_count)
-            SELECT provider_id,id,7,'OPEN',now(),0 FROM github.repository WHERE id=978170;
+            INSERT INTO github.issue(server_id,repository_id,number,state,created_at,comments_count)
+            SELECT server_id,id,7,'OPEN',now(),0 FROM github.repository WHERE id=978170;
             """;
 
     private static final String MENTORING_PLAN_VERSION = """
@@ -144,14 +144,14 @@ class StoredRefusalDatabaseTest {
                             + "INSERT INTO integration_server(id,type,server_url)"
                             + " VALUES(978121,'GITHUB','https://github-978121.test')",
                     """
-                    INSERT INTO github.repository_access(workspace_id,connected_repository_id,provider_id,reader_native_id)
+                    INSERT INTO github.repository_access(workspace_id,connected_repository_id,server_id,reader_native_id)
                     VALUES(978002,978120,978121,1)""",
                     "fk_repository_access_connected_repository"),
             new Refusal(
                     "a second monitor of one repository name in a workspace",
                     MONITORED_REPOSITORY,
                     """
-                    INSERT INTO github.connected_repository(id,workspace_id,connection_id,provider_id,generated_paths,name_with_owner,native_id)
+                    INSERT INTO github.connected_repository(id,workspace_id,connection_id,server_id,generated_paths,name_with_owner,native_id)
                     VALUES(978122,978001,978120,(SELECT id FROM integration_server WHERE type='GITHUB' AND server_url='https://github.com'),'[]','course/repo',978122)""",
                     "uk_connected_repository_path"),
             new Refusal(
@@ -214,8 +214,8 @@ class StoredRefusalDatabaseTest {
                     "INSERT INTO gitlab.approval(merge_request_id) VALUES(978173)",
                     "23502"),
             new Refusal("a pull request with the number of an issue", NUMBERED_ISSUE, """
-                    INSERT INTO github.pull_request(provider_id,repository_id,number,state,created_at)
-                    SELECT provider_id,id,7,'OPEN',now() FROM github.repository WHERE id=978170""", "already has this number"),
+                    INSERT INTO github.pull_request(server_id,repository_id,number,state,created_at)
+                    SELECT server_id,id,7,'OPEN',now() FROM github.repository WHERE id=978170""", "already has this number"),
             new Refusal(
                     "a changed version of a Mentoring Plan",
                     MENTORING_PLAN_VERSION,

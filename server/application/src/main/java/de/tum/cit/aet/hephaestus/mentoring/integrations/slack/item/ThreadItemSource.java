@@ -174,8 +174,7 @@ public class ThreadItemSource implements ItemWriterSource, ItemSourceAccess, Ite
                 throw new ItemCaptureException(ItemCaptureCode.SOURCE_NOT_READY, "A turn's words are not stored yet");
             case READABLE -> {}
         }
-        long providerId =
-                providers.findProviderId("SLACK", "https://slack.com").orElseThrow(ThreadItemSource::invisible);
+        long serverId = providers.findServerId("SLACK", "https://slack.com").orElseThrow(ThreadItemSource::invisible);
         var payload = projection.threadPayload(
                 item.workspaceId(), thread.getSlackTeamId(), thread.getSlackChannelId(), thread.getSlackThreadTs());
         var roles = messages
@@ -191,7 +190,7 @@ public class ThreadItemSource implements ItemWriterSource, ItemSourceAccess, Ite
                 .map(row -> new RoleHolder(
                         AboutRole.AUTHOR,
                         new PersonIdentity(
-                                providerId, Objects.requireNonNull(row.authorSlackUserId()), row.slackTeamId()),
+                                serverId, Objects.requireNonNull(row.authorSlackUserId()), row.slackTeamId()),
                         true,
                         false))
                 .distinct()

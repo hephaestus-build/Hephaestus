@@ -143,8 +143,7 @@ public class GitHubPullRequestReviewProcessor extends BaseGitHubProcessor {
     private @Nullable PullRequestReview processReviewInternal(
             GitHubPullRequestReviewEventDTO.GitHubReviewDTO dto, PullRequest pr, @NonNull ProcessingContext context) {
         return reviewRepository
-                .findByNativeIdAndProviderId(
-                        Objects.requireNonNull(dto.id()), Objects.requireNonNull(context.providerId()))
+                .findByNativeIdAndServerId(Objects.requireNonNull(dto.id()), Objects.requireNonNull(context.serverId()))
                 .map(review -> updateReview(review, dto, context))
                 .orElseGet(() -> createReview(dto, pr, context));
     }
@@ -160,7 +159,7 @@ public class GitHubPullRequestReviewProcessor extends BaseGitHubProcessor {
     public void processDismissed(
             Long reviewNativeId, @Nullable Instant dismissedAt, @NonNull ProcessingContext context) {
         reviewRepository
-                .findByNativeIdAndProviderId(reviewNativeId, Objects.requireNonNull(context.providerId()))
+                .findByNativeIdAndServerId(reviewNativeId, Objects.requireNonNull(context.serverId()))
                 .filter(review -> !review.isDismissed())
                 .ifPresent(review -> {
                     review.setDismissed(true);
@@ -192,7 +191,7 @@ public class GitHubPullRequestReviewProcessor extends BaseGitHubProcessor {
         // same write and keeps no words (#6208). A marked row takes none: the trigger discards it, so the event must
         // not name it.
         if (review.getAuthor() == null && !review.isAuthoredTextErased() && dto.author() != null) {
-            User author = findOrCreateAuthor(dto.author(), Objects.requireNonNull(context.providerId()));
+            User author = findOrCreateAuthor(dto.author(), Objects.requireNonNull(context.serverId()));
             if (author != null) review.setAuthor(author);
         }
         review.setBody(dto.body());
@@ -237,7 +236,7 @@ public class GitHubPullRequestReviewProcessor extends BaseGitHubProcessor {
             GitHubPullRequestReviewEventDTO.GitHubReviewDTO dto, PullRequest pr, @NonNull ProcessingContext context) {
         PullRequestReview review = new PullRequestReview();
         review.setNativeId(Objects.requireNonNull(dto.id()));
-        review.setProviderId(Objects.requireNonNull(context.providerId()));
+        review.setServerId(Objects.requireNonNull(context.serverId()));
         review.setBody(dto.body());
         PullRequestReview.State newState = mapState(Objects.requireNonNullElse(dto.state(), "COMMENTED"));
         if (newState == PullRequestReview.State.DISMISSED) {
@@ -256,7 +255,7 @@ public class GitHubPullRequestReviewProcessor extends BaseGitHubProcessor {
         review.setUpdatedAt(dto.updatedAt());
 
         if (dto.author() != null) {
-            User author = findOrCreateAuthor(dto.author(), Objects.requireNonNull(context.providerId()));
+            User author = findOrCreateAuthor(dto.author(), Objects.requireNonNull(context.serverId()));
             if (author != null) {
                 review.setAuthor(author);
             }

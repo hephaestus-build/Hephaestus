@@ -46,7 +46,7 @@ class SlackParticipantRecoveryAdapterTest extends BaseUnitTest {
     @BeforeEach
     void createAdapter() {
         var providers = mock(GitProviderRegistry.class);
-        when(providers.findProviderId("SLACK", "https://slack.com")).thenReturn(Optional.of(3L));
+        when(providers.findServerId("SLACK", "https://slack.com")).thenReturn(Optional.of(3L));
         adapter = new SlackParticipantRecoveryAdapter(
                 mock(SlackParticipantConsentRepository.class),
                 mock(SlackChannelEvents.class),

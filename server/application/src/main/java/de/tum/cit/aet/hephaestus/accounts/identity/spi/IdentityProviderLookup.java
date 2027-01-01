@@ -10,10 +10,10 @@ import org.jspecify.annotations.Nullable;
 
 /** Read-only identity provider metadata. */
 public interface IdentityProviderLookup {
-    Optional<Provider> findById(long providerId);
+    Optional<Provider> findById(long serverId);
 
     /** Facts for every referenced provider, or an error if any reference is missing. */
-    Map<Long, Provider> requireByIds(Set<Long> providerIds);
+    Map<Long, Provider> requireByIds(Set<Long> serverIds);
 
     Optional<Provider> findByOrigin(IdentityProviderType type, String origin);
 

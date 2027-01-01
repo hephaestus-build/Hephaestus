@@ -402,7 +402,7 @@ public class ScmItemService implements RetainedOccasions, ModelItemLabels {
         if (user != null)
             roles.add(new RoleHolder(
                     role,
-                    new PersonIdentity(user.getProviderId(), Long.toString(user.getNativeId()), null),
+                    new PersonIdentity(user.getServerId(), Long.toString(user.getNativeId()), null),
                     user.getType() == User.Type.USER,
                     user.getType() == User.Type.BOT));
     }

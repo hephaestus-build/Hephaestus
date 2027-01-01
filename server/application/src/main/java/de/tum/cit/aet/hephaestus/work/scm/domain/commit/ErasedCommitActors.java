@@ -31,27 +31,27 @@ public class ErasedCommitActors {
         Long subject = subject(nativeUserId, email);
         if (subject != null) return Boolean.TRUE.equals(commits.nativeUserErased(commitId, subject));
         if (!noAccount || email == null) return false;
-        Long providerId = commits.providerIdOfCommit(commitId);
-        return providerId != null && erasure.erasedAddress(providerId, email);
+        Long serverId = commits.serverIdOfCommit(commitId);
+        return serverId != null && erasure.erasedAddress(serverId, email);
     }
 
     /**
      * Those of the accounts that are erased. Each account is held until the caller's transaction ends, so an erasure that
      * starts later waits for it and then finds what the transaction stored. Call it before the first commit is locked.
      */
-    public Set<Long> holdAndFindErased(long providerId, Collection<Long> accounts) {
+    public Set<Long> holdAndFindErased(long serverId, Collection<Long> accounts) {
         removals.holdBeforeAdmission(accounts.stream()
                 .sorted()
-                .map(account -> new PersonIdentity(providerId, account.toString(), null))
+                .map(account -> new PersonIdentity(serverId, account.toString(), null))
                 .toList());
         return accounts.stream()
-                .filter(account -> erasure.erased(providerId, account))
+                .filter(account -> erasure.erased(serverId, account))
                 .collect(Collectors.toSet());
     }
 
     /** Whether an email for which the provider names no account is an erased person's: {@link CommitErasure#erasedAddress}. */
-    public boolean erasedAddress(long providerId, String email) {
-        return erasure.erasedAddress(providerId, email);
+    public boolean erasedAddress(long serverId, String email) {
+        return erasure.erasedAddress(serverId, email);
     }
 
     /** Locks the commits that {@link #remove} is about to change, all at once: {@link CommitErasure#lockForMarks}. */
@@ -69,13 +69,13 @@ public class ErasedCommitActors {
      * uses its own transactions, so call it with none open.
      */
     public void removeEmail(long commitId, String email) {
-        Long providerId = commits.providerIdOfCommit(commitId);
-        if (providerId != null) erasure.removeEmail(providerId, email);
+        Long serverId = commits.serverIdOfCommit(commitId);
+        if (serverId != null) erasure.removeEmail(serverId, email);
     }
 
     /** As {@link #removeEmail(long, String)}, for a caller that knows the provider. */
-    public void removeEmailAtProvider(long providerId, String email) {
-        erasure.removeEmail(providerId, email);
+    public void removeEmailAtProvider(long serverId, String email) {
+        erasure.removeEmail(serverId, email);
     }
 
     /** The account id that names an actor, or {@code null} when nothing names a provider account. */
@@ -93,11 +93,11 @@ public class ErasedCommitActors {
         if (subjects.isEmpty()) {
             return true;
         }
-        Long providerId = commits.providerIdOfCommit(commitId);
-        return providerId != null
+        Long serverId = commits.serverIdOfCommit(commitId);
+        return serverId != null
                 && removals.holdForWrite(subjects.stream()
                         .sorted()
-                        .map(subject -> new PersonIdentity(providerId, subject.toString(), null))
+                        .map(subject -> new PersonIdentity(serverId, subject.toString(), null))
                         .toList());
     }
 }

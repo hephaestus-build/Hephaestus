@@ -25,7 +25,7 @@ public record UserInfoDTO(
                 user.getId(),
                 user.getLogin(),
                 page.person(
-                        user.getProviderId(),
+                        user.getServerId(),
                         user.getId(),
                         user.getLogin(),
                         user.getName(),

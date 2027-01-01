@@ -34,7 +34,7 @@ public class SlackThreadRemoval {
     /** A later erasure can still reach a retained answer after the thread was removed. */
     public List<Long> agedItemsOf(long workspaceId, String teamId, String channelId, String threadTs) {
         return providers
-                .findProviderId(IntegrationKind.SLACK.name(), SlackConversationIdentityResolver.SLACK_SERVER_URL)
+                .findServerId(IntegrationKind.SLACK.name(), SlackConversationIdentityResolver.SLACK_SERVER_URL)
                 .flatMap(server ->
                         items.findNative(workspaceId, server, ThreadEvents.THREAD, place(teamId, channelId, threadTs)))
                 .stream()

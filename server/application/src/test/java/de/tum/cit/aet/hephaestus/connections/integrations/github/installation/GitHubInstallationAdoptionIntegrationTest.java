@@ -275,7 +275,7 @@ class GitHubInstallationAdoptionIntegrationTest extends AbstractWorkspaceIntegra
         WorkspaceTestFixtures.linkOrganization(
                 closed,
                 organizationService
-                        .upsertIdentity(accountId, login, githubProviderId())
+                        .upsertIdentity(accountId, login, githubServerId())
                         .getId());
         Account installer = linkedToGitHub("Installer", 4242L);
         givenGitHubConfirms("Organization");
@@ -339,7 +339,7 @@ class GitHubInstallationAdoptionIntegrationTest extends AbstractWorkspaceIntegra
         WorkspaceTestFixtures.linkOrganization(
                 organizations,
                 organizationService
-                        .upsertIdentity(accountId, login, githubProviderId())
+                        .upsertIdentity(accountId, login, githubServerId())
                         .getId());
 
         installationCreated(GitHubAccountType.ORGANIZATION);
@@ -361,7 +361,7 @@ class GitHubInstallationAdoptionIntegrationTest extends AbstractWorkspaceIntegra
         WorkspaceTestFixtures.linkOrganization(
                 deleted,
                 organizationService
-                        .upsertIdentity(accountId, login, githubProviderId())
+                        .upsertIdentity(accountId, login, githubServerId())
                         .getId());
         fixtureRows.update("UPDATE workspace SET deletion_requested_at = now() WHERE id = ?", deleted.getId());
         Account admin = persistInstanceAdmin("Adopting admin");
@@ -868,9 +868,9 @@ class GitHubInstallationAdoptionIntegrationTest extends AbstractWorkspaceIntegra
                 .expectStatus()
                 .isOk()
                 .expectBody(Void.class);
-        long providerId = githubProviderId();
-        PersonScope installer = new PersonScope(
-                null, List.of(new PersonIdentity(providerId, Long.toString(accountId), null)), List.of());
+        long serverId = githubServerId();
+        PersonScope installer =
+                new PersonScope(null, List.of(new PersonIdentity(serverId, Long.toString(accountId), null)), List.of());
         PersonScope decider = new PersonScope(admin.getId(), List.of(), List.of());
 
         erase("github_installation_decider", decider);
@@ -881,7 +881,7 @@ class GitHubInstallationAdoptionIntegrationTest extends AbstractWorkspaceIntegra
         assertThat(requests.findById(installationId)).isEmpty();
     }
 
-    private long githubProviderId() {
+    private long githubServerId() {
         return Objects.requireNonNull(ensureGitHubProvider().getId());
     }
 
@@ -975,7 +975,7 @@ class GitHubInstallationAdoptionIntegrationTest extends AbstractWorkspaceIntegra
         Account account = persistAccount(name);
         Identity link = new Identity();
         link.setAccount(account);
-        link.setProviderId(githubProviderId());
+        link.setServerId(githubServerId());
         link.setProviderUserKey(Long.toString(githubUserId));
         identities.saveAndFlush(link);
         return account;

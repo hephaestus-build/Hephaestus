@@ -174,7 +174,7 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
         created.setNameWithOwner("enrichment/" + name);
         created.setHtmlUrl("https://github.com/enrichment/" + name);
         created.setVisibility(Repository.Visibility.PRIVATE);
-        created.setProviderId(Objects.requireNonNull(provider.getId()));
+        created.setServerId(Objects.requireNonNull(provider.getId()));
         return repositories.save(created);
     }
 
@@ -317,7 +317,7 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
                         + " VALUES (?,'secret-plan.md','ADDED',1,0,1)",
                 commitId);
         long erased = ThreadLocalRandom.current().nextLong(1_000_000_000L, Long.MAX_VALUE);
-        databaseTestUtils.erase(Objects.requireNonNull(repository.getProviderId()), Long.toString(erased), null);
+        databaseTestUtils.erase(Objects.requireNonNull(repository.getServerId()), Long.toString(erased), null);
         var answer = new HashMap<>(commitData(sha));
         answer.put(
                 "authors",
@@ -348,12 +348,12 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
     /** The person closed their GitHub account too, and the repository is read again from the start. */
     @Test
     void shouldKeepAnErasedPersonOffCommitsThatAreReadAgainWhenGitHubNamesNoAccountForTheirEmail() {
-        long provider = Objects.requireNonNull(repository.getProviderId());
+        long provider = Objects.requireNonNull(repository.getServerId());
         long nativeId = ThreadLocalRandom.current().nextLong(1_000_000_000L, Long.MAX_VALUE);
         long account = people.ensureHuman(new PersonIdentity(provider, Long.toString(nativeId), null), "Gone")
                 .requireAccountId();
         long user = Objects.requireNonNull(jdbc.queryForObject(
-                "INSERT INTO \"user\"(native_id,provider_id,login,type) VALUES (?,?,?,'USER') RETURNING id",
+                "INSERT INTO \"user\"(native_id,server_id,login,type) VALUES (?,?,?,'USER') RETURNING id",
                 Long.class,
                 nativeId,
                 provider,
@@ -363,7 +363,7 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
         jdbc.update("UPDATE git_commit SET author_id = ? WHERE id = ?", user, commit(sha()));
         jdbc.update("UPDATE git_commit SET author_id = ?, author_email = ? WHERE id = ?", user, shared, commit(sha()));
         jdbc.update(
-                "INSERT INTO \"user\"(native_id,provider_id,login,type,email) VALUES (?,?,?,'USER',?)",
+                "INSERT INTO \"user\"(native_id,server_id,login,type,email) VALUES (?,?,?,'USER',?)",
                 nativeId - 1,
                 provider,
                 "colleague-" + nativeId,
@@ -409,7 +409,7 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
         long commitId = commit(sha);
         commits.markErased(commitId, true, false, true);
         long erased = ThreadLocalRandom.current().nextLong(1_000_000_000L, Long.MAX_VALUE);
-        databaseTestUtils.erase(Objects.requireNonNull(repository.getProviderId()), Long.toString(erased), null);
+        databaseTestUtils.erase(Objects.requireNonNull(repository.getServerId()), Long.toString(erased), null);
         Map<String, Object> person =
                 Map.of("name", "Gone", "email", "gone@example.com", "user", Map.of("databaseId", erased));
         var answer = new HashMap<>(commitData(sha));
@@ -563,12 +563,12 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
 
     @Test
     void shouldLeaveCompletedMetadataAloneWhenAnErasureRemovesTheOnlyContributor() {
-        long provider = Objects.requireNonNull(repository.getProviderId());
+        long provider = Objects.requireNonNull(repository.getServerId());
         long nativeId = ThreadLocalRandom.current().nextLong(1_000_000_000L, Long.MAX_VALUE);
         long account = people.ensureHuman(new PersonIdentity(provider, Long.toString(nativeId), null), "Gone")
                 .requireAccountId();
         jdbc.update(
-                "INSERT INTO \"user\"(native_id,provider_id,login,type) VALUES (?,?,?,'USER')",
+                "INSERT INTO \"user\"(native_id,server_id,login,type) VALUES (?,?,?,'USER')",
                 nativeId,
                 provider,
                 "gone-" + nativeId);
@@ -600,7 +600,7 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
         assertThat(state(id)).isEqualTo("FAILED");
 
         String erased = "gone-" + UUID.randomUUID() + "@example.com";
-        erasedAddresses.keep(Objects.requireNonNull(repository.getProviderId()), erased);
+        erasedAddresses.keep(Objects.requireNonNull(repository.getServerId()), erased);
         pages.put("repository.object.authors/more", field(lastPage(List.of(Map.of("email", erased)))));
         sync();
         assertThat(state(id)).isEqualTo("COMPLETED");

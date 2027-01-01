@@ -59,7 +59,7 @@ class IssueTypeRepositoryIntegrationTest extends BaseIntegrationTest {
         org.setNativeId(nativeId);
         org.setLogin(login);
         org.setHtmlUrl("https://gitlab.example.com/" + login);
-        org.setProviderId(Objects.requireNonNull(provider.getId()));
+        org.setServerId(Objects.requireNonNull(provider.getId()));
         org.setCreatedAt(Instant.now());
         org.setUpdatedAt(Instant.now());
         return organizationRepository.save(org);

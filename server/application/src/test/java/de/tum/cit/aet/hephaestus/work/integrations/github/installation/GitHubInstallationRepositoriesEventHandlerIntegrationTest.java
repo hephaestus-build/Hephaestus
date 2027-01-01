@@ -112,7 +112,7 @@ class GitHubInstallationRepositoriesEventHandlerIntegrationTest extends BaseInte
         org.setName("Hephaestus Test");
         org.setAvatarUrl("https://avatars.githubusercontent.com/u/215361191?v=4");
         org.setHtmlUrl("https://github.com/" + login);
-        org.setProviderId(Objects.requireNonNull(gitProvider.getId()));
+        org.setServerId(Objects.requireNonNull(gitProvider.getId()));
         org = organizationRepository.save(org);
 
         // Create workspace + matching ACTIVE GitHub App Connection in one shot.
@@ -282,7 +282,7 @@ class GitHubInstallationRepositoriesEventHandlerIntegrationTest extends BaseInte
 
     private Repository mirrored(String name, long nativeId) {
         Repository repository = new Repository();
-        repository.setProviderId(required(gitProviderRepository
+        repository.setServerId(required(gitProviderRepository
                 .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
                 .orElseThrow()
                 .getId()));

@@ -122,7 +122,7 @@ public class GitHubTeamEventHandler extends WorkEventHandling<GitHubTeamEventDTO
             return;
         }
         once.accept(() -> sourceWrites.write(confirmed.get().grant(), () -> {
-            handleAddedToRepository(event, gitHubProviderId(), confirmed.get().role());
+            handleAddedToRepository(event, gitHubServerId(), confirmed.get().role());
             return null;
         }));
     }
@@ -177,7 +177,7 @@ public class GitHubTeamEventHandler extends WorkEventHandling<GitHubTeamEventDTO
         }
     }
 
-    private long gitHubProviderId() {
+    private long gitHubServerId() {
         return providers
                 .findId(IdentityProviderType.GITHUB, "https://github.com")
                 .orElseThrow(() -> new IllegalStateException("GitHub provider not configured"));
@@ -214,7 +214,7 @@ public class GitHubTeamEventHandler extends WorkEventHandling<GitHubTeamEventDTO
         }
 
         switch (event.actionType()) {
-            case GitHubEventAction.Team.DELETED -> once.accept(() -> teamProcessor.delete(teamId, gitHubProviderId()));
+            case GitHubEventAction.Team.DELETED -> once.accept(() -> teamProcessor.delete(teamId, gitHubServerId()));
             case GitHubEventAction.Team.CREATED, GitHubEventAction.Team.EDITED -> {
                 SourceGrant grant =
                         sourceWrites.find(scopeId, IntegrationKind.GITHUB).orElse(null);
@@ -224,7 +224,7 @@ public class GitHubTeamEventHandler extends WorkEventHandling<GitHubTeamEventDTO
                     once.accept(() -> sourceWrites.write(grant, () -> {
                         // The sync stores the organization before its teams, so an unknown one waits for it.
                         teamProcessor
-                                .findOrganization(organizationNativeId, gitHubProviderId())
+                                .findOrganization(organizationNativeId, gitHubServerId())
                                 .ifPresentOrElse(
                                         organization -> teamProcessor.process(teamDto, organization),
                                         () -> log.info(
@@ -241,7 +241,7 @@ public class GitHubTeamEventHandler extends WorkEventHandling<GitHubTeamEventDTO
         }
     }
 
-    private void handleAddedToRepository(GitHubTeamEventDTO event, long providerId, String role) {
+    private void handleAddedToRepository(GitHubTeamEventDTO event, long serverId, String role) {
         var repoRef = event.repository();
         var teamDto = event.team();
 
@@ -250,8 +250,8 @@ public class GitHubTeamEventHandler extends WorkEventHandling<GitHubTeamEventDTO
             return;
         }
 
-        var teamOpt = teamRepository.findByNativeIdAndProviderIdAndSlugIgnoreCase(
-                Objects.requireNonNull(teamDto.id()), providerId, teamDto.slug());
+        var teamOpt = teamRepository.findByNativeIdAndServerIdAndSlugIgnoreCase(
+                Objects.requireNonNull(teamDto.id()), serverId, teamDto.slug());
         if (teamOpt.isEmpty()) {
             // A role for another team at this slug cannot keep the original team's reader proof alive.
             if (event.actionType() == GitHubEventAction.Team.REMOVED_FROM_REPOSITORY) {
@@ -264,7 +264,7 @@ public class GitHubTeamEventHandler extends WorkEventHandling<GitHubTeamEventDTO
             return;
         }
 
-        var repoOpt = repositoryRepository.findByNativeIdAndProviderId(repoRef.id(), providerId);
+        var repoOpt = repositoryRepository.findByNativeIdAndServerId(repoRef.id(), serverId);
         if (repoOpt.isEmpty()) {
             log.debug(
                     "Skipped added_to_repository: reason=repoNotMonitored, repoNativeId={}, repoName={}",

@@ -22,12 +22,11 @@ class ConnectedRepositoryScopes implements RepositoryScopeProvider {
 
     @Override
     @Transactional(readOnly = true)
-    public Map<Long, List<Scope>> getActiveScopesForRepositories(
-            long providerId, Collection<Long> repositoryNativeIds) {
+    public Map<Long, List<Scope>> getActiveScopesForRepositories(long serverId, Collection<Long> repositoryNativeIds) {
         if (repositoryNativeIds.isEmpty()) return Map.of();
         var usable = new HashMap<Long, Boolean>();
         var scopes = new HashMap<Long, List<Scope>>();
-        for (var row : connected.findByNativeIdsOnSourceProvider(repositoryNativeIds, providerId)) {
+        for (var row : connected.findByNativeIdsOnSourceProvider(repositoryNativeIds, serverId)) {
             var scope = new Scope(row.getWorkspaceId(), row.getConnectionId());
             if (usable.computeIfAbsent(scope.connectionId(), _ -> usable(scope)))
                 scopes.computeIfAbsent(row.getNativeId(), _ -> new ArrayList<>())

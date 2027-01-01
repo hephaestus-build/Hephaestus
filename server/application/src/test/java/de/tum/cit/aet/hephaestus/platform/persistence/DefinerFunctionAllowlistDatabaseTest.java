@@ -91,7 +91,7 @@ class DefinerFunctionAllowlistDatabaseTest {
             "gitlab.connections_of_project(p_provider bigint, p_native bigint)",
             "gitlab.forget_project_readers(p_provider bigint, p_projects bigint[], p_readers bigint[])",
             "gitlab.move_connected_projects(p_provider bigint, p_native bigint, p_from text)",
-            "gitlab.narrow_connected_projects(p_provider_id bigint, p_native_id bigint)",
+            "gitlab.narrow_connected_projects(p_server_id bigint, p_native_id bigint)",
             "github.erase_repository_readers(identities jsonb)",
             "public.connection_webhook_holders(p_target text, p_native_id text)",
             "public.connection_webhook_recorded()",

@@ -667,7 +667,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         long commit = commit(repository(), wrong, null, EMAIL);
         long elsewhere = commit(repository(), null, null, EMAIL);
         fixtureRows.update(
-                "INSERT INTO identity_restriction (id, provider_id, provider_user_key, provider_team_id, kind)"
+                "INSERT INTO identity_restriction (id, server_id, provider_user_key, provider_team_id, kind)"
                         + " VALUES (?, ?, ?, '', 'ERASED')",
                 UUID.randomUUID(),
                 github.getId(),
@@ -2003,7 +2003,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         @Override
         public Batch answer(
                 String nameWithOwner,
-                long providerId,
+                long serverId,
                 long scopeId,
                 ActiveConnection connection,
                 Set<Question> questions) {
@@ -2044,7 +2044,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                   FROM commit_contributor cc JOIN git_commit gc ON gc.id = cc.commit_id
                 ) e
                 JOIN git_repository r ON r.id = e.repository_id
-                JOIN integration_server p ON p.id = r.provider_id
+                JOIN integration_server p ON p.id = r.server_id
                 WHERE p.type = 'GITHUB' AND e.email <> ''
                 ORDER BY e.repository_id, e.email, e.commit_id DESC
                 """);
@@ -2095,7 +2095,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         user.setType(User.Type.USER);
         user.setCreatedAt(Instant.now());
         user.setUpdatedAt(Instant.now());
-        user.setProviderId(Objects.requireNonNull(github.getId()));
+        user.setServerId(Objects.requireNonNull(github.getId()));
         return users.save(user);
     }
 

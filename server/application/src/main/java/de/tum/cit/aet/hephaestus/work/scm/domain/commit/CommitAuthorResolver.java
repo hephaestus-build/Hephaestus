@@ -41,15 +41,15 @@ public class CommitAuthorResolver {
      * Scoped to a specific provider to avoid cross-provider ambiguity.
      *
      * @param email      the git author/committer email
-     * @param providerId the provider to scope the lookup to
+     * @param serverId the provider to scope the lookup to
      * @return the user's database ID, or {@code null} if no match is found
      */
     @Nullable
-    public Long resolveByEmail(@Nullable String email, Long providerId, IdentityProviderType type) {
+    public Long resolveByEmail(@Nullable String email, Long serverId, IdentityProviderType type) {
         if (email == null || email.isBlank()) {
             return null;
         }
-        List<User> users = userRepository.findAllByEmailAndProviderId(email, providerId);
+        List<User> users = userRepository.findAllByEmailAndServerId(email, serverId);
         if (users.size() == 1) {
             return users.get(0).getId();
         }
@@ -58,11 +58,9 @@ public class CommitAuthorResolver {
         }
         Long nativeId = extractNativeIdFromNoreply(email);
         // The tombstone of an erased person keeps its native id: their noreply address names nobody (#6189).
-        return nativeId == null || erased.erased(providerId, nativeId)
+        return nativeId == null || erased.erased(serverId, nativeId)
                 ? null
-                : userRepository
-                        .findIdByNativeIdAndProviderId(nativeId, providerId)
-                        .orElse(null);
+                : userRepository.findIdByNativeIdAndServerId(nativeId, serverId).orElse(null);
     }
 
     /**
@@ -70,17 +68,17 @@ public class CommitAuthorResolver {
      * Scoped to a specific provider to avoid cross-provider ambiguity.
      *
      * @param login      the username (e.g., from webhook {@code CommitUser.username})
-     * @param providerId the provider to scope the lookup to
+     * @param serverId the provider to scope the lookup to
      * @return the user's database ID, or {@code null} if not found
      */
     @Nullable
-    public Long resolveByLogin(@Nullable String login, @Nullable Long providerId) {
+    public Long resolveByLogin(@Nullable String login, @Nullable Long serverId) {
         if (login == null || login.isBlank()) {
             return null;
         }
-        if (providerId != null) {
+        if (serverId != null) {
             return userRepository
-                    .findByLoginAndProviderId(login, providerId)
+                    .findByLoginAndServerId(login, serverId)
                     .map(User::getId)
                     .orElse(null);
         }

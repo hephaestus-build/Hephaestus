@@ -93,7 +93,7 @@ class PersonSettingsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         long administrator = Objects.requireNonNull(
                 persistInstanceAdmin("Erasure administrator").getId());
         var identity =
-                new PersonIdentity(person.getProviderId(), person.getNativeId().toString(), null);
+                new PersonIdentity(person.getServerId(), person.getNativeId().toString(), null);
         var request = personData
                 .preview(administrator, null, List.of(identity))
                 .request()

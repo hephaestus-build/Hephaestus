@@ -198,7 +198,7 @@ class GitLabRootErasureIntegrationTest extends BaseIntegrationTest {
         var row = new Group();
         row.setWorkspaceId(workspace.getId());
         row.setConnectionId(WorkspaceTestFixtures.connectionOf(workspace));
-        row.setProviderId(providerId());
+        row.setServerId(serverId());
         row.setNativeId(nativeId);
         row.setParentGroup(parent);
         row.setFullPath(path);
@@ -212,7 +212,7 @@ class GitLabRootErasureIntegrationTest extends BaseIntegrationTest {
 
     private Project project(long nativeId, String path) {
         var row = new Project();
-        row.setProviderId(providerId());
+        row.setServerId(serverId());
         row.setNativeId(nativeId);
         row.setPathWithNamespace(path);
         row.setGroup(team);
@@ -264,7 +264,7 @@ class GitLabRootErasureIntegrationTest extends BaseIntegrationTest {
                 "SELECT parent_group_id FROM gitlab.\"group\" WHERE id = ?", Long.class, group.getId());
     }
 
-    private long providerId() {
+    private long serverId() {
         return Objects.requireNonNull(provider.getId());
     }
 }

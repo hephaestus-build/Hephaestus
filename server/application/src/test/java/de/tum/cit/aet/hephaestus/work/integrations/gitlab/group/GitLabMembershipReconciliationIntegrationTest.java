@@ -306,14 +306,14 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
 
     private Workspace workspace;
     private Group course;
-    private long providerId;
+    private long serverId;
     private User owner;
 
     @BeforeEach
     void setUp() {
         databaseTestUtils.cleanDatabase();
         gitLab = new GitLabGroupAnswers(COURSE_ID, COURSE);
-        providerId = provider(GITLAB_URL);
+        serverId = provider(GITLAB_URL);
 
         workspace = WorkspaceTestFixtures.persistGitLabWorkspace(
                 workspaces, connections, WorkspaceTestFixtures.gitLabPatWorkspace(COURSE), GITLAB_URL, COURSE_ID);
@@ -372,11 +372,11 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
         assertThat(groups.store(otherConnection, otherId, seen(TEAM_1, TEAM_1_PATH, COURSE_ID, "Second child"))
                         .getId())
                 .isEqualTo(otherTeam.getId());
-        assertThat(groups.find(WorkspaceTestFixtures.sourceId(workspace.getId()), providerId, COURSE_ID)
+        assertThat(groups.find(WorkspaceTestFixtures.sourceId(workspace.getId()), serverId, COURSE_ID)
                         .orElseThrow()
                         .getName())
                 .isEqualTo(COURSE);
-        assertThat(groups.find(WorkspaceTestFixtures.sourceId(workspace.getId()), providerId, TEAM_1)
+        assertThat(groups.find(WorkspaceTestFixtures.sourceId(workspace.getId()), serverId, TEAM_1)
                         .orElseThrow()
                         .getName())
                 .isEqualTo(TEAM_1_PATH);
@@ -416,7 +416,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
         assertThat(workspaceRoleOf(TUTOR)).contains(WorkspaceRole.MEMBER);
         assertThat(workspaceRoleOf(owner)).contains(WorkspaceRole.OWNER);
         assertThat(user(ASSISTANT)).isEmpty();
-        assertThat(groups.find(WorkspaceTestFixtures.sourceId(workspace.getId()), providerId, COURSE_ID + 100))
+        assertThat(groups.find(WorkspaceTestFixtures.sourceId(workspace.getId()), serverId, COURSE_ID + 100))
                 .isEmpty();
     }
 
@@ -437,8 +437,8 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
 
         assertThat(sync().complete()).isTrue();
 
-        assertThat(listed(providerId, outer).contains(userId(STUDENT))).isEqualTo(stays);
-        assertThat(listed(providerId + 1, outer)).isEmpty();
+        assertThat(listed(serverId, outer).contains(userId(STUDENT))).isEqualTo(stays);
+        assertThat(listed(serverId + 1, outer)).isEmpty();
         assertThat(workspaceRoleOf(STUDENT)).contains(WorkspaceRole.MEMBER);
     }
 
@@ -456,7 +456,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
                 TEAM_2 + 200);
         var held = groups.store(
                 WorkspaceTestFixtures.connectionOf(other),
-                providerId,
+                serverId,
                 seen(TEAM_2 + 200, COURSE + "/held", null, "Held"));
         WorkspaceTestFixtures.linkGroup(other, held.getId());
         gitLab.list(TEAM_1, TEAM_1_PATH, COURSE_ID);
@@ -487,7 +487,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
         gitLab.members(COURSE, member(ASSISTANT, "assistant", 40), member(STUDENT, "student", 30));
         for (var syncing : both)
             assertThat(groupSync.sync(syncing.getId()).complete()).isTrue();
-        var secondRoot = groups.find(WorkspaceTestFixtures.connectionOf(second), providerId, COURSE_ID)
+        var secondRoot = groups.find(WorkspaceTestFixtures.connectionOf(second), serverId, COURSE_ID)
                 .orElseThrow();
         assertThat(secondRoot.getId()).isNotEqualTo(course.getId());
         WorkspaceTestFixtures.linkGroup(second, secondRoot.getId());
@@ -564,7 +564,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
         assertThat(workspaceRoleOf(STUDENT)).contains(WorkspaceRole.MEMBER);
 
         assertThat(sync().complete()).isTrue();
-        assertThat(groups.find(WorkspaceTestFixtures.sourceId(workspace.getId()), providerId, TEAM_1))
+        assertThat(groups.find(WorkspaceTestFixtures.sourceId(workspace.getId()), serverId, TEAM_1))
                 .isEmpty();
         assertThat(ways(group(TEAM_2), TUTOR)).containsExactly("DIRECT DEVELOPER");
         assertThat(workspaceRoleOf(STUDENT)).isEmpty();
@@ -1062,10 +1062,10 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
 
     private void giveLink(long nativeUserId, long account) {
         assertThat(jdbc.update(
-                        "UPDATE identity SET account_id=? WHERE provider_id=? AND provider_user_key=? AND"
+                        "UPDATE identity SET account_id=? WHERE server_id=? AND provider_user_key=? AND"
                                 + " provider_team_id=''",
                         account,
-                        providerId,
+                        serverId,
                         Long.toString(nativeUserId)))
                 .isEqualTo(1);
     }
@@ -1570,7 +1570,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
                         case WEBHOOK ->
                             deliver(
                                     new GitLabEventPreparation.AdmittedRoute(
-                                            connectionId, workspaceId, providerId, COURSE_ID, COURSE, reference),
+                                            connectionId, workspaceId, serverId, COURSE_ID, COURSE, reference),
                                     STUDENT,
                                     new GitLabEventPreparation.ReportedMembership(
                                             COURSE_ID,
@@ -1777,7 +1777,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
     /** What GitLab reports for one person in one group, on a delivery that was admitted. */
     private void report(long nativeUserId, long groupId, ReportedGrant... grants) {
         var route = new GitLabEventPreparation.AdmittedRoute(
-                0L, workspace.getId(), providerId, COURSE_ID, COURSE, new Event.Connection() {});
+                0L, workspace.getId(), serverId, COURSE_ID, COURSE, new Event.Connection() {});
         var reported = new GitLabEventPreparation.ReportedMembership(groupId, List.of(grants));
         deliver(
                 route,
@@ -1800,9 +1800,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
                 "gid://gitlab/User/" + nativeUserId, username, username, null, GITLAB_URL + "/" + username, null, null);
         GitLabRouteTestFixtures.handleMembership(
                 route,
-                projectAdmission
-                        .captureConnection(workspace.getId(), providerId)
-                        .orElseThrow(),
+                projectAdmission.captureConnection(workspace.getId(), serverId).orElseThrow(),
                 Map.of(nativeUserId, profile),
                 reported,
                 () -> transactionTemplate.executeWithoutResult(status -> handling.run()));
@@ -1810,24 +1808,24 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
 
     /** The permanent control an admitted erasure installs, without the erasure's own steps. */
     private void erase(long nativeUserId) {
-        databaseTestUtils.erase(providerId, Long.toString(nativeUserId), null);
+        databaseTestUtils.erase(serverId, Long.toString(nativeUserId), null);
     }
 
     /** The person's identity link is disabled; their account and its memberships stay. */
     private void disable(long nativeUserId) {
         assertThat(jdbc.update(
-                        "UPDATE identity SET disabled_at=now() WHERE provider_id=? AND provider_user_key=? AND"
+                        "UPDATE identity SET disabled_at=now() WHERE server_id=? AND provider_user_key=? AND"
                                 + " provider_team_id=''",
-                        providerId,
+                        serverId,
                         Long.toString(nativeUserId)))
                 .isEqualTo(1);
     }
 
     private long identityRows(long nativeUserId) {
         return Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT count(*) FROM identity WHERE provider_id=? AND provider_user_key=? AND provider_team_id=''",
+                "SELECT count(*) FROM identity WHERE server_id=? AND provider_user_key=? AND provider_team_id=''",
                 Long.class,
-                providerId,
+                serverId,
                 Long.toString(nativeUserId)));
     }
 
@@ -1861,12 +1859,12 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
     private Group storeGroup(long nativeId, String path, @Nullable Long parentNativeId) {
         return groups.store(
                 WorkspaceTestFixtures.sourceId(workspace.getId()),
-                providerId,
+                serverId,
                 seen(nativeId, path, parentNativeId, path));
     }
 
     private Group group(long nativeId) {
-        return groups.find(WorkspaceTestFixtures.sourceId(workspace.getId()), providerId, nativeId)
+        return groups.find(WorkspaceTestFixtures.sourceId(workspace.getId()), serverId, nativeId)
                 .orElseThrow();
     }
 
@@ -1878,7 +1876,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
     private Project storeProject(long nativeId, String path, @Nullable Group holder) {
         var project = new Project();
         project.setNativeId(nativeId);
-        project.setProviderId(providerId);
+        project.setServerId(serverId);
         project.setGroup(holder);
         project.setName(path.substring(path.lastIndexOf('/') + 1));
         project.setPathWithNamespace(path);
@@ -1889,7 +1887,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
 
     private User storeUser(long nativeId, String login) {
         return users.save(TestUserFactory.createUser(
-                nativeId, login, providers.findById(providerId).orElseThrow()));
+                nativeId, login, providers.findById(serverId).orElseThrow()));
     }
 
     private void storeMember(Group group, User user, MemberOrigin origin, String level) {
@@ -1914,10 +1912,10 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
     private List<String> ways(String holder, long holderId, long nativeUserId) {
         return jdbc.query(
                 "SELECT origin || ' ' || access_level FROM " + holder + " = ? AND user_id ="
-                        + " (SELECT id FROM \"user\" WHERE provider_id = ? AND native_id = ?) ORDER BY 1",
+                        + " (SELECT id FROM \"user\" WHERE server_id = ? AND native_id = ?) ORDER BY 1",
                 (row, number) -> row.getString(1),
                 holderId,
-                providerId,
+                serverId,
                 nativeUserId);
     }
 
@@ -1967,7 +1965,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
     }
 
     private Optional<User> user(long nativeId) {
-        return users.findByNativeIdAndProviderId(nativeId, providerId);
+        return users.findByNativeIdAndServerId(nativeId, serverId);
     }
 
     private Long userId(long nativeId) {
@@ -1976,7 +1974,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
 
     private long ensureAccount(User user) {
         return people.ensureHuman(
-                        new PersonIdentity(user.getProviderId(), Long.toString(user.getNativeId()), null),
+                        new PersonIdentity(user.getServerId(), Long.toString(user.getNativeId()), null),
                         user.getLogin())
                 .requireAccountId();
     }
@@ -1986,7 +1984,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
     }
 
     private Optional<Long> accountId(User user) {
-        return accountIdentities.resolveAccountId(user.getProviderId(), Long.toString(user.getNativeId()), null);
+        return accountIdentities.resolveAccountId(user.getServerId(), Long.toString(user.getNativeId()), null);
     }
 
     /** The people whom the preview of a connection to the group names. */

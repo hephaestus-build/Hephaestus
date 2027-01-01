@@ -123,7 +123,7 @@ class LinkedPersonAiChoicesIntegrationTest extends BaseIntegrationTest {
                 var other = linked(provider(IdentityProviderType.GITHUB, "https://github.com"), null, null);
                 link(other.getAccount(), provider, null);
                 IdentityRestrictionService.restrict(
-                        fixtureRows, new PersonIdentity(other.getProviderId(), subject, null));
+                        fixtureRows, new PersonIdentity(other.getServerId(), subject, null));
             }
             case ACCOUNT_BEING_DELETED -> status(linked(provider, null, null), Account.Status.DELETING);
         }
@@ -274,7 +274,7 @@ class LinkedPersonAiChoicesIntegrationTest extends BaseIntegrationTest {
     private Identity link(Account account, long provider, @Nullable String team) {
         var link = new Identity();
         link.setAccount(account);
-        link.setProviderId(provider);
+        link.setServerId(provider);
         link.setProviderUserKey(subject);
         if (team != null) link.setProviderTeamId(team);
         return identities.saveAndFlush(link);

@@ -18,12 +18,12 @@ import org.springframework.transaction.annotation.Transactional;
 @WorkspaceAgnostic("Notes are shared by the workspaces of one GitLab server; a caller proves its connection first")
 @Transactional(readOnly = true)
 public interface NoteRepository extends JpaRepository<Note, Long> {
-    Optional<Note> findByProviderIdAndNativeId(long providerId, long nativeId);
+    Optional<Note> findByServerIdAndNativeId(long serverId, long nativeId);
 
     /** The lock makes the compare with the stored note and the write after it one step. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("SELECT n FROM Note n WHERE n.providerId = :providerId AND n.nativeId = :nativeId")
-    Optional<Note> lock(@Param("providerId") long providerId, @Param("nativeId") long nativeId);
+    @Query("SELECT n FROM Note n WHERE n.serverId = :serverId AND n.nativeId = :nativeId")
+    Optional<Note> lock(@Param("serverId") long serverId, @Param("nativeId") long nativeId);
 
     /** The notes on the changes of a merge request, oldest first. */
     @WorkspaceAgnostic("Reads the stored rows of an indexed item; its project is authorized before use")

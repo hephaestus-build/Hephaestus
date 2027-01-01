@@ -157,8 +157,8 @@ public class IntegrationSlackPersonDataCatalog
                     "slack_message",
                     "slack.message",
                     "t.author_account_id = :account OR EXISTS (SELECT 1 FROM jsonb_to_recordset(CAST(:identities"
-                            + " AS jsonb)) AS i(\"providerId\" bigint,subject text,\"teamId\" text) JOIN"
-                            + " integration_server_view p ON p.id=i.\"providerId\" WHERE p.type='SLACK' AND"
+                            + " AS jsonb)) AS i(\"serverId\" bigint,subject text,\"teamId\" text) JOIN"
+                            + " integration_server_view p ON p.id=i.\"serverId\" WHERE p.type='SLACK' AND"
                             + " p.server_url='https://slack.com' AND EXISTS (SELECT 1 FROM slack.channel ch"
                             + " WHERE ch.workspace_id=t.workspace_id AND ch.connection_id=t.connection_id"
                             + " AND ch.slack_team_id=t.slack_team_id AND ch.slack_channel_id=t.slack_channel_id"

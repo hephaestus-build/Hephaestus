@@ -37,7 +37,7 @@ class GitHubLiveLabelSyncIntegrationTest extends AbstractGitHubLiveSyncIntegrati
         assertThat(repositorySyncService.syncRepository(
                         workspace.getId(),
                         repository.fullName(),
-                        githubProviderId,
+                        githubServerId,
                         repository.databaseId(),
                         beginRepositoryRead(repository)))
                 .isPresent();
@@ -63,7 +63,7 @@ class GitHubLiveLabelSyncIntegrationTest extends AbstractGitHubLiveSyncIntegrati
         assertThat(repositorySyncService.syncRepository(
                         workspace.getId(),
                         repository.fullName(),
-                        githubProviderId,
+                        githubServerId,
                         repository.databaseId(),
                         beginRepositoryRead(repository)))
                 .isPresent();
@@ -90,7 +90,7 @@ class GitHubLiveLabelSyncIntegrationTest extends AbstractGitHubLiveSyncIntegrati
         assertThat(repositorySyncService.syncRepository(
                         workspace.getId(),
                         repository.fullName(),
-                        githubProviderId,
+                        githubServerId,
                         repository.databaseId(),
                         beginRepositoryRead(repository)))
                 .isPresent();

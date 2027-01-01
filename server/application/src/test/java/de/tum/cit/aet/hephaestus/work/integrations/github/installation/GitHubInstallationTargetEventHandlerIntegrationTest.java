@@ -86,7 +86,7 @@ class GitHubInstallationTargetEventHandlerIntegrationTest extends BaseIntegratio
         return saved;
     }
 
-    private void linkOrganization(Workspace workspace, long accountId, String login, long providerId) {
+    private void linkOrganization(Workspace workspace, long accountId, String login, long serverId) {
         Organization org = new Organization();
         org.setNativeId(accountId);
         org.setLogin(login);
@@ -95,7 +95,7 @@ class GitHubInstallationTargetEventHandlerIntegrationTest extends BaseIntegratio
         org.setName("Hephaestus Test");
         org.setAvatarUrl("https://avatars.githubusercontent.com/u/" + accountId + "?v=4");
         org.setHtmlUrl("https://github.com/" + login);
-        org.setProviderId(providerId);
+        org.setServerId(serverId);
         WorkspaceTestFixtures.linkOrganization(
                 workspace, organizationRepository.saveAndFlush(org).getId());
     }

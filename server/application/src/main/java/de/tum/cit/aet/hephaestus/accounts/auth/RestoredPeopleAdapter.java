@@ -63,7 +63,7 @@ class RestoredPeopleAdapter implements RestoredPeople {
         return addresses.stream()
                 .flatMap(address ->
                         identities
-                                .findByExactKey(address.providerId(), address.subject(), address.providerTeamId())
+                                .findByExactKey(address.serverId(), address.subject(), address.providerTeamId())
                                 .stream()
                                 .limit(1));
     }

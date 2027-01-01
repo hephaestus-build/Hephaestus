@@ -80,7 +80,7 @@ class GitLabReplayStateIntegrationTest extends BaseIntegrationTest {
         repository.setPathWithNamespace("hephaestustest/demo-repository");
         repository.setWebUrl("https://gitlab.lrz.de/hephaestustest/demo-repository");
         repository.setVisibility(ProjectVisibility.PUBLIC);
-        repository.setProviderId(Objects.requireNonNull(provider.getId()));
+        repository.setServerId(Objects.requireNonNull(provider.getId()));
         repository = projects.save(repository);
         workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("gitlab-replay"));
     }
@@ -173,7 +173,7 @@ class GitLabReplayStateIntegrationTest extends BaseIntegrationTest {
         change.setState(MergeRequest.State.OPENED);
         change.setWebUrl(repository.getWebUrl() + "/-/merge_requests/" + attrs.iid());
         change.setProject(repository);
-        change.setProviderId(repository.getProviderId());
+        change.setServerId(repository.getServerId());
         change.setUpdatedAt(REPLAY_VERSION.plusSeconds(secondsNewer));
         change = stored.saveAndFlush(change);
 
@@ -233,7 +233,7 @@ class GitLabReplayStateIntegrationTest extends BaseIntegrationTest {
         stored.setState(GitLabIssue.State.OPENED);
         stored.setWebUrl(repository.getWebUrl() + "/-/issues/" + number);
         stored.setProject(repository);
-        stored.setProviderId(repository.getProviderId());
+        stored.setServerId(repository.getServerId());
         stored.setUpdatedAt(REPLAY_VERSION.plusSeconds(secondsNewer));
         stored.setLastSyncAt(REPLAY_VERSION.plusSeconds(120));
         return issueRepository.saveAndFlush(stored);

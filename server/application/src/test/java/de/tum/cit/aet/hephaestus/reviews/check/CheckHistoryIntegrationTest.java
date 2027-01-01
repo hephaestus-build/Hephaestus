@@ -277,7 +277,7 @@ class CheckHistoryIntegrationTest extends BaseIntegrationTest {
                         new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com")));
         var identity = new Identity();
         identity.setAccount(scenario.account());
-        identity.setProviderId(Objects.requireNonNull(provider.getId()));
+        identity.setServerId(Objects.requireNonNull(provider.getId()));
         identity.setProviderUserKey(Long.toString(scenarioAccountId));
         identities.saveAndFlush(identity);
         var at = Instant.now().minusSeconds(60).truncatedTo(ChronoUnit.MICROS);

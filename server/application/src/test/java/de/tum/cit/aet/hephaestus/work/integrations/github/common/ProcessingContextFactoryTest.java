@@ -107,7 +107,7 @@ class ProcessingContextFactoryTest {
             String repoFullName = "ls1intum/Hephaestus";
             GitHubWebhookEvent event = createEventWithRepo(repoFullName);
             when(repositoryScopeFilter.isRepositoryAllowed(repoFullName, 1L)).thenReturn(true);
-            when(repositoryRepository.findByNativeIdAndProviderId(1L, GITHUB_PROVIDER_ID))
+            when(repositoryRepository.findByNativeIdAndServerId(1L, GITHUB_PROVIDER_ID))
                     .thenReturn(Optional.empty());
 
             Optional<ProcessingContext> result = factory.forWebhookEvent(DELIVERY, event);
@@ -123,7 +123,7 @@ class ProcessingContextFactoryTest {
             repository.setOrganization(null);
 
             when(repositoryScopeFilter.isRepositoryAllowed(repoFullName, 1L)).thenReturn(true);
-            when(repositoryRepository.findByNativeIdAndProviderId(1L, GITHUB_PROVIDER_ID))
+            when(repositoryRepository.findByNativeIdAndServerId(1L, GITHUB_PROVIDER_ID))
                     .thenReturn(Optional.of(repository));
 
             Optional<ProcessingContext> result = factory.forWebhookEvent(DELIVERY, event);
@@ -139,7 +139,7 @@ class ProcessingContextFactoryTest {
             var repository = GitHubTestEntities.repository(1L, name);
             repository.setOrganization(GitHubTestEntities.organization(1L, "shared"));
             when(repositoryScopeFilter.isRepositoryAllowed(name, 1L)).thenReturn(true);
-            when(repositoryRepository.findByNativeIdAndProviderId(1L, GITHUB_PROVIDER_ID))
+            when(repositoryRepository.findByNativeIdAndServerId(1L, GITHUB_PROVIDER_ID))
                     .thenReturn(Optional.of(repository));
             var installation = new Event("github", "fixture", null, Instant.EPOCH, "", null, null);
             var payload = createEventWithRepo(name);
@@ -205,10 +205,10 @@ class ProcessingContextFactoryTest {
             when(repositoryScopeFilter.isRepositoryAllowed(repoFullName, nativeId))
                     .thenReturn(true);
             if (nativeId == null) {
-                when(repositoryRepository.findByNameWithOwnerAndProviderId(repoFullName, GITHUB_PROVIDER_ID))
+                when(repositoryRepository.findByNameWithOwnerAndServerId(repoFullName, GITHUB_PROVIDER_ID))
                         .thenReturn(Optional.of(named));
             } else {
-                when(repositoryRepository.findByNativeIdAndProviderId(nativeId, GITHUB_PROVIDER_ID))
+                when(repositoryRepository.findByNativeIdAndServerId(nativeId, GITHUB_PROVIDER_ID))
                         .thenReturn(Optional.of(named));
             }
             when(connected.findByWorkspaceIdAndSourceRepositoryId(7L, 2L))

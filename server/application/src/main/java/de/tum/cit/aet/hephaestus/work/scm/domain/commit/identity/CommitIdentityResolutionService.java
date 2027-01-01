@@ -39,17 +39,17 @@ public class CommitIdentityResolutionService {
      * <p>It takes its locks as an erasure does: the person, then all questions, then all commits, each in one order.
      */
     @Transactional
-    public Result apply(long resolutionId, long repositoryId, long providerId, String email, Answer answer) {
+    public Result apply(long resolutionId, long repositoryId, long serverId, String email, Answer answer) {
         return switch (answer) {
-            case Answer.Account account -> applyAccount(resolutionId, repositoryId, providerId, email, account);
+            case Answer.Account account -> applyAccount(resolutionId, repositoryId, serverId, email, account);
             case Answer.NoAccount ignored -> applyNoAccount(resolutionId, repositoryId, email);
-            case Answer.Erased ignored -> applyErased(resolutionId, providerId, email);
+            case Answer.Erased ignored -> applyErased(resolutionId, serverId, email);
         };
     }
 
     private Result applyAccount(
-            long resolutionId, long repositoryId, long providerId, String email, Answer.Account account) {
-        var person = new PersonIdentity(providerId, Long.toString(account.nativeId()), null);
+            long resolutionId, long repositoryId, long serverId, String email, Answer.Account account) {
+        var person = new PersonIdentity(serverId, Long.toString(account.nativeId()), null);
         if (!removals.holdForWrite(List.of(person))) return PERSON_ERASED;
         if (!lock(resolutionId, repositoryId, email)) return SKIPPED;
         int changed = write(repositoryId, email, account.userId(), "resolved");
@@ -66,11 +66,11 @@ public class CommitIdentityResolutionService {
         return result;
     }
 
-    private Result applyErased(long resolutionId, long providerId, String email) {
+    private Result applyErased(long resolutionId, long serverId, String email) {
         var commitId = resolutions.findCommitId(resolutionId);
         if (commitId.isEmpty()) return SKIPPED;
         // The removal locks each question of the commit, so also this one.
-        int cleared = erasure.removeEmailFrom(commitId.get(), providerId, email);
+        int cleared = erasure.removeEmailFrom(commitId.get(), serverId, email);
         // The removal can take the question along, if it points at a contributor row.
         if (resolutions.lockById(resolutionId).isEmpty()) return new Result("skipped", cleared);
         return finish(resolutionId, State.RESOLVED, "erased", cleared);

@@ -150,7 +150,7 @@ class PersonDataRunnerIntegrationTest extends BaseIntegrationTest {
         personId = Objects.requireNonNull(person.getId());
         var link = new Identity();
         link.setAccount(person);
-        link.setProviderId(Objects.requireNonNull(provider.getId()));
+        link.setServerId(Objects.requireNonNull(provider.getId()));
         link.setProviderUserKey("42");
         links.saveAndFlush(link);
         var administrator = new Account("Administrator");

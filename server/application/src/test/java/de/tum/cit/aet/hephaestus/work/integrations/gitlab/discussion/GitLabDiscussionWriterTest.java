@@ -65,12 +65,12 @@ class GitLabDiscussionWriterTest extends BaseUnitTest {
     @BeforeEach
     void setUp() {
         project.setId(PROJECT_ID);
-        project.setProviderId(PROVIDER_ID);
+        project.setServerId(PROVIDER_ID);
         project.setPathWithNamespace("group/project");
         mergeRequest.setId(ROW);
         mergeRequest.setNativeId(NATIVE_ID);
         mergeRequest.setIid(3);
-        mergeRequest.setProviderId(PROVIDER_ID);
+        mergeRequest.setServerId(PROVIDER_ID);
         mergeRequest.setProject(project);
         when(mergeRequests.lockById(ROW)).thenReturn(Optional.of(mergeRequest));
         when(mergeRequests.lock(PROJECT_ID, 3)).thenReturn(Optional.of(mergeRequest));
@@ -305,7 +305,7 @@ class GitLabDiscussionWriterTest extends BaseUnitTest {
         unnamed.setResolved(false);
         var stored = new Note();
         stored.setDiscussion(unnamed);
-        when(storedNotes.findByProviderIdAndNativeId(PROVIDER_ID, 601L)).thenReturn(Optional.of(stored));
+        when(storedNotes.findByServerIdAndNativeId(PROVIDER_ID, 601L)).thenReturn(Optional.of(stored));
 
         record(READ_AT, resolved(REVIEWER, RESOLVED_AT));
 

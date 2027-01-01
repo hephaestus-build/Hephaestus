@@ -57,7 +57,7 @@ class PersonScmCopiesIntegrationTest extends BaseIntegrationTest {
         var rows = new SchemaRowSeeder(jdbc);
         rows.insert(
                 "github.repository",
-                Map.of("id", 995601L, "native_id", 995601L, "provider_id", Objects.requireNonNull(provider.getId())));
+                Map.of("id", 995601L, "native_id", 995601L, "server_id", Objects.requireNonNull(provider.getId())));
         for (int n = 0; n < 2; n++) {
             long commit = 995604L + n;
             rows.insert(
@@ -67,7 +67,7 @@ class PersonScmCopiesIntegrationTest extends BaseIntegrationTest {
                             995602L + n,
                             "native_id",
                             995602L + n,
-                            "provider_id",
+                            "server_id",
                             Objects.requireNonNull(provider.getId()),
                             "repository_id",
                             995601L,
@@ -181,7 +181,7 @@ class PersonScmCopiesIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(995601L);
         assertThat(export.path("git_repository_history")
                         .get(0)
-                        .path("provider_id")
+                        .path("server_id")
                         .asLong())
                 .isEqualTo(provider.getId());
         assertThat(export.path("git_repository_history").toString()).doesNotContain("author_email", "committer_email");
@@ -241,7 +241,7 @@ class PersonScmCopiesIntegrationTest extends BaseIntegrationTest {
         databaseTestUtils.cleanDatabase();
         var provider = providers.saveAndFlush(
                 new IdentityProvider(IdentityProviderType.GITHUB, "https://diff-context.example.test"));
-        long providerId = Objects.requireNonNull(provider.getId());
+        long serverId = Objects.requireNonNull(provider.getId());
         var target = users.saveAndFlush(TestUserFactory.createUser(42L, "reviewing-target", provider));
         var administrator = new Account("Administrator");
         administrator.setOrganizationAdmin(true);
@@ -259,8 +259,8 @@ class PersonScmCopiesIntegrationTest extends BaseIntegrationTest {
                                     996605L,
                                     "native_id",
                                     996605L,
-                                    "provider_id",
-                                    providerId,
+                                    "server_id",
+                                    serverId,
                                     "author_id",
                                     target.getId(),
                                     "body",
@@ -269,7 +269,7 @@ class PersonScmCopiesIntegrationTest extends BaseIntegrationTest {
                                     diffHunk));
         });
 
-        var preview = service.preview(adminId, null, List.of(new PersonIdentity(providerId, "42", null)));
+        var preview = service.preview(adminId, null, List.of(new PersonIdentity(serverId, "42", null)));
         service.requestErasure(preview.request().getId(), adminId, true, false);
         service.run(preview.request().getId());
 

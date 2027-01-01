@@ -216,7 +216,7 @@ class ConnectionReaders implements ItemReaders {
                 .map(ConnectionConfig.AccountLink::teamId)
                 .orElse("");
         return accounts.activeLinksForAccount(account).stream()
-                .filter(link -> link.providerId().equals(row.serverId()) && team.equals(link.providerTeamId()))
+                .filter(link -> link.serverId().equals(row.serverId()) && team.equals(link.providerTeamId()))
                 .map(AccountIdentityQuery.IdentityView::providerUserKey)
                 .collect(Collectors.toUnmodifiableSet());
     }

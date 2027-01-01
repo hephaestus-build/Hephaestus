@@ -63,9 +63,9 @@ class AvailableProjects {
         var held = workspaceGroups
                 .findByWorkspaceIdAndConnectionId(workspaceId, connectionId)
                 .flatMap(own -> groups.findById(own.getGroupId()))
-                .map(Group::getProviderId);
+                .map(Group::getServerId);
         return groups.findById(groupId)
-                .filter(group -> held.isPresent() && held.get().equals(group.getProviderId()))
+                .filter(group -> held.isPresent() && held.get().equals(group.getServerId()))
                 .map(Group::getFullPath)
                 .filter(path -> path.equalsIgnoreCase(root) || GitLabGroupProjects.isInside(root, path))
                 .orElseThrow(() -> new EntityNotFoundException("GitLab group", groupId));

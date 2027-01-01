@@ -384,9 +384,9 @@ class ErasurePendingAccountExportIntegrationTest extends AbstractWorkspaceIntegr
 
     /** The erased person worked in this workspace before the Mentors looked. */
     private void workOfTheErasedPerson() {
-        var provider = gitProviderRepository.findById(erased.providerId()).orElseThrow();
+        var provider = gitProviderRepository.findById(erased.serverId()).orElseThrow();
         var author = Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT id FROM \"user\" WHERE provider_id=? AND native_id=5622", Long.class, erased.providerId()));
+                "SELECT id FROM \"user\" WHERE server_id=? AND native_id=5622", Long.class, erased.serverId()));
         var project = StoredWorkFixtures.place(jdbc, provider, "team/export", 5622L, "PRIVATE");
         var change = StoredWorkFixtures.work(jdbc, project, true, 1, "Change", null, author, AT);
         connectActivitySource(workspace, provider);

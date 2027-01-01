@@ -167,7 +167,7 @@ class SlackThreadProjectorIntegrationTest extends BaseIntegrationTest {
 
     /** An account that holds a Slack identity in the workspace's team, as ingest links a human sender. */
     private long slackMember(long workspaceId, String subject) {
-        long provider = providers.resolveProviderId("SLACK", "https://slack.com");
+        long provider = providers.resolveServerId("SLACK", "https://slack.com");
         return people.ensureHuman(new PersonIdentity(provider, subject, "T" + workspaceId), subject)
                 .requireAccountId();
     }
@@ -258,7 +258,7 @@ class SlackThreadProjectorIntegrationTest extends BaseIntegrationTest {
         assertThat(reader.get(request, id)).isPresent();
         var destination = new SlackAccess.Selection(
                 item.itemId(),
-                providers.resolveProviderId("SLACK", "https://slack.com"),
+                providers.resolveServerId("SLACK", "https://slack.com"),
                 team,
                 "C1",
                 root,
@@ -366,8 +366,8 @@ class SlackThreadProjectorIntegrationTest extends BaseIntegrationTest {
         fixtureRows.update(
                 "UPDATE slack.message SET author_slack_user_id='UPRIVACYTARGET' WHERE" + " workspace_id=?",
                 otherWorkspace);
-        long providerId = providers.resolveProviderId("SLACK", "https://slack.com");
-        databaseTestUtils.erase(providerId, "UPRIVACYTARGET", "T" + workspace);
+        long serverId = providers.resolveServerId("SLACK", "https://slack.com");
+        databaseTestUtils.erase(serverId, "UPRIVACYTARGET", "T" + workspace);
         var captured = new ArrayList<ObjectNode>();
         projector.forEachWorkspaceMessage(workspace, captured::add);
         assertThat(captured)
@@ -742,7 +742,7 @@ class SlackThreadProjectorIntegrationTest extends BaseIntegrationTest {
                 Long.class,
                 type,
                 serverUrl);
-        fixtureRows.update("UPDATE identity SET provider_id = ? WHERE account_id = ?", otherProvider, refusing);
+        fixtureRows.update("UPDATE identity SET server_id = ? WHERE account_id = ?", otherProvider, refusing);
 
         assertThat(projector.isMessageReadable(ws, "C1", "100.2")).isTrue();
         assertThat(texts(projector.threadPayload(ws, "T" + ws, "C1", "100.1")))

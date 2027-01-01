@@ -226,7 +226,7 @@ class ScmRestrictedIdentitySweepIntegrationTest extends BaseIntegrationTest {
                         Map.of(
                                 "id",
                                 id,
-                                "provider_id",
+                                "server_id",
                                 provider,
                                 "native_id",
                                 id,
@@ -408,7 +408,7 @@ class ScmRestrictedIdentitySweepIntegrationTest extends BaseIntegrationTest {
         String login = "restored-" + nativeId;
         return Objects.requireNonNull(
                 fixtureRows.queryForObject("""
-                INSERT INTO "user"(native_id,provider_id,login,name,email,avatar_url,html_url,type)
+                INSERT INTO "user"(native_id,server_id,login,name,email,avatar_url,html_url,type)
                 VALUES (?,?,?,'Restored Person','restored@example.com','https://avatars.example.com/r',?,'USER')
                 RETURNING id
                 """, Long.class, nativeId, provider, login, "https://github.com/" + login));
@@ -424,7 +424,7 @@ class ScmRestrictedIdentitySweepIntegrationTest extends BaseIntegrationTest {
         organization.setHtmlUrl("https://github.com/sweep-org-" + nativeId);
         organization.setCreatedAt(Instant.now());
         organization.setUpdatedAt(Instant.now());
-        organization.setProviderId(provider);
+        organization.setServerId(provider);
         return Objects.requireNonNull(organizations.saveAndFlush(organization).getId());
     }
 
@@ -437,7 +437,7 @@ class ScmRestrictedIdentitySweepIntegrationTest extends BaseIntegrationTest {
 
     private void restrict(long nativeId, @Nullable UUID request) {
         fixtureRows.update(
-                "INSERT INTO identity_restriction(id,provider_id,provider_user_key,provider_team_id,kind,active_request_id)"
+                "INSERT INTO identity_restriction(id,server_id,provider_user_key,provider_team_id,kind,active_request_id)"
                         + " VALUES (?,?,?,'','ERASED',?)",
                 UUID.randomUUID(),
                 provider,

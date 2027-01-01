@@ -28,8 +28,8 @@ import org.springframework.transaction.annotation.Transactional;
 class ScmMemberSearchRepository implements MembershipSearch {
     private static final String MEMBERS = """
         FROM member_view m JOIN account_view a ON a.account_id=m.account_id
-        LEFT JOIN standing_link_view i ON i.account_id=m.account_id AND i.provider_team_id='' AND i.provider_id=:providerId
-        LEFT JOIN "user" u ON u.provider_id=i.provider_id AND u.type='USER' AND CAST(u.native_id AS text)=i.provider_user_key
+        LEFT JOIN standing_link_view i ON i.account_id=m.account_id AND i.provider_team_id='' AND i.server_id=:serverId
+        LEFT JOIN "user" u ON u.server_id=i.server_id AND u.type='USER' AND CAST(u.native_id AS text)=i.provider_user_key
         WHERE m.workspace_id=:workspaceId AND m.has_joined
           AND (NOT :activeOnly OR (m.is_current AND a.status='ACTIVE'))
           AND (:query IS NULL OR (a.status NOT IN ('DELETING','DELETED')
@@ -46,29 +46,29 @@ class ScmMemberSearchRepository implements MembershipSearch {
 
     @Override
     public Page<Long> findMembers(Filter filter, List<Order> order, Pageable page) {
-        Long providerId;
+        Long serverId;
         Long[] teamMembers = null;
         if (filter.teamId() == null) {
-            providerId = providers.findIdentityProviderId(filter.workspaceId()).orElse(null);
+            serverId = providers.findIdentityServerId(filter.workspaceId()).orElse(null);
         } else {
             var team =
                     team(filter.workspaceId(), Long.toString(filter.teamId())).orElse(null);
             if (team == null) return Page.empty(page);
-            providerId = team.providerId();
+            serverId = team.serverId();
             teamMembers = tools.stream()
                     .flatMap(tool -> tool.members(filter.workspaceId(), Set.of(team.key())).stream())
                     .map(member -> member.account().getUserId())
                     .toArray(Long[]::new);
         }
         var named = teamMembers;
-        var ids = query("SELECT m.account_id " + MEMBERS + orderBy(order), filter, providerId, named)
+        var ids = query("SELECT m.account_id " + MEMBERS + orderBy(order), filter, serverId, named)
                 .setFirstResult(PageableUtils.getOffsetAsInteger(page))
                 .setMaxResults(page.getPageSize())
                 .getResultList();
         return PageableExecutionUtils.getPage(
                 ids,
                 page,
-                () -> query("SELECT count(*) " + MEMBERS, filter, providerId, named)
+                () -> query("SELECT count(*) " + MEMBERS, filter, serverId, named)
                         .getSingleResult());
     }
 
@@ -82,13 +82,12 @@ class ScmMemberSearchRepository implements MembershipSearch {
                 .findFirst();
     }
 
-    private NativeQuery<Long> query(
-            String sql, Filter filter, @Nullable Long providerId, Long @Nullable [] teamMembers) {
+    private NativeQuery<Long> query(String sql, Filter filter, @Nullable Long serverId, Long @Nullable [] teamMembers) {
         return Objects.requireNonNull(entityManager)
                 .unwrap(Session.class)
                 .createNativeQuery(sql, Long.class)
                 .setParameter("workspaceId", filter.workspaceId())
-                .setParameter("providerId", providerId, Long.class)
+                .setParameter("serverId", serverId, Long.class)
                 .setParameter("query", filter.query(), String.class)
                 .setParameter("teamMembers", teamMembers, Long[].class)
                 .setParameter("activeOnly", filter.activeOnly());

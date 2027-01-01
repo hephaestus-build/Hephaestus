@@ -135,7 +135,7 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
         repositoryNativeId = ThreadLocalRandom.current().nextLong(100_000_000L, 1_000_000_000L);
         repositoryId = Objects.requireNonNull(fixtureRows.queryForObject(
                 """
-                INSERT INTO github.repository(native_id,provider_id,name,name_with_owner,is_private,is_archived,is_disabled,
+                INSERT INTO github.repository(native_id,server_id,name,name_with_owner,is_private,is_archived,is_disabled,
                     html_url,visibility)
                 VALUES (?,?,'repo',?,true,false,false,'https://example.com/repo','PRIVATE') RETURNING id
                 """, Long.class, repositoryNativeId, gitHub, "course/" + repositoryNativeId));
@@ -190,7 +190,7 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
     private long user(long nativeId) {
         return Objects.requireNonNull(
                 fixtureRows.queryForObject("""
-                INSERT INTO "user"(id,provider_id,native_id,login,type,avatar_url,html_url)
+                INSERT INTO "user"(id,server_id,native_id,login,type,avatar_url,html_url)
                 VALUES (?,?,?,?,'USER','','') RETURNING id
                 """, Long.class, mirrorId(), gitHub, nativeId, "reader-" + nativeId));
     }
@@ -482,8 +482,8 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
                 .orElseThrow();
     }
 
-    private static PersonScope person(long providerId, long nativeId) {
-        return new PersonScope(null, List.of(new PersonIdentity(providerId, Long.toString(nativeId), null)), List.of());
+    private static PersonScope person(long serverId, long nativeId) {
+        return new PersonScope(null, List.of(new PersonIdentity(serverId, Long.toString(nativeId), null)), List.of());
     }
 
     /** The same number on another provider names someone else: it neither exports nor erases this reader. */
@@ -536,7 +536,7 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
         long erased = readerNativeId();
         long stays = readerNativeId();
         fixtureRows.update(
-                "INSERT INTO identity_restriction(id,provider_id,provider_user_key,provider_team_id,kind)"
+                "INSERT INTO identity_restriction(id,server_id,provider_user_key,provider_team_id,kind)"
                         + " VALUES (?,?,?,'','ERASED')",
                 UUID.randomUUID(),
                 gitHub,
@@ -575,7 +575,7 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
         var erasure = CompletableFuture.runAsync(() -> transactions.executeWithoutResult(status -> {
             removals.holdForErasure(List.of(new PersonIdentity(gitHub, Long.toString(reader), null)));
             fixtureRows.update(
-                    "INSERT INTO identity_restriction(id,provider_id,provider_user_key,provider_team_id,kind)"
+                    "INSERT INTO identity_restriction(id,server_id,provider_user_key,provider_team_id,kind)"
                             + " VALUES (?,?,?,'','ERASED')",
                     UUID.randomUUID(),
                     gitHub,
@@ -1250,7 +1250,7 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
                 read.scopeId(),
                 other.getId(),
                 read.repositoryNativeId(),
-                read.providerId(),
+                read.serverId(),
                 generation(other),
                 read.requestedAt(),
                 read.credential());
@@ -1319,7 +1319,7 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
     private long organizationOwningTheRepository() {
         long organization = Objects.requireNonNull(fixtureRows.queryForObject(
                 """
-                INSERT INTO github.organization(id,native_id,login,provider_id)
+                INSERT INTO github.organization(id,native_id,login,server_id)
                 VALUES (?,?,?,?) RETURNING id
                 """, Long.class, mirrorId(), readerNativeId(), "org-" + repositoryNativeId, gitHub));
         fixtureRows.update("UPDATE github.repository SET organization_id = ? WHERE id = ?", organization, repositoryId);
@@ -1329,7 +1329,7 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
     private long team() {
         return Objects.requireNonNull(fixtureRows.queryForObject(
                 """
-                INSERT INTO github.team(id,native_id,provider_id,name,slug,organization_missing_since)
+                INSERT INTO github.team(id,native_id,server_id,name,slug,organization_missing_since)
                 VALUES (?,?,?,'Readers',?,now()) RETURNING id
                 """, Long.class, mirrorId(), readerNativeId(), gitHub, "readers-" + repositoryNativeId));
     }

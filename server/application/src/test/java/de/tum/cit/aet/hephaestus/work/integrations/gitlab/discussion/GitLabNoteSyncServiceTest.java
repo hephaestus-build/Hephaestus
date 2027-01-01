@@ -244,7 +244,7 @@ class GitLabNoteSyncServiceTest extends BaseUnitTest {
         repository.setId(7L);
         repository.setNativeId(77L);
         repository.setPathWithNamespace(FULL_PATH);
-        repository.setProviderId(Objects.requireNonNull(provider.getId()));
+        repository.setServerId(Objects.requireNonNull(provider.getId()));
         GitLabAdmissionTestFixtures.permit(projectAdmission, SCOPE_ID, repository, 7L);
         return repository;
     }

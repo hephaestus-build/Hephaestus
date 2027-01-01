@@ -103,11 +103,11 @@ public class GitLabProjectSyncService {
             return Optional.empty();
         }
         try {
-            long providerId = identityProviders
+            long serverId = identityProviders
                     .findId(IdentityProviderType.GITLAB, serverUrl)
                     .orElseThrow(() -> new IllegalStateException(
                             "IdentityProvider not found for type=GITLAB, serverUrl=" + serverUrl));
-            var read = admission.captureConnection(scopeId, providerId).orElse(null);
+            var read = admission.captureConnection(scopeId, serverId).orElse(null);
             if (read == null) return Optional.empty();
             var metadata = admission.beginRepositoryReads(read);
             ClientGraphQlResponse response = query(
@@ -124,7 +124,7 @@ public class GitLabProjectSyncService {
                             Objects.requireNonNull(project.fullPath()),
                             serverUrl,
                             () -> persistProject(
-                                            project, providerId, metadata.forRepository(extractEntityId(project.id())))
+                                            project, serverId, metadata.forRepository(extractEntityId(project.id())))
                                     .orElse(null)));
         } catch (GitLabSyncException e) {
             return Optional.empty();
@@ -272,17 +272,17 @@ public class GitLabProjectSyncService {
             var current = admission.beginRepositoryReads(read.connection()).forRepository(read.nativeId());
             if (Objects.equals(metadata.credential(), current.credential())
                     && Objects.equals(metadata.syncTargetId(), current.syncTargetId())) {
-                observations.restrictPublicAccess(read.connection().providerId(), read.repositoryId(), checkedAt);
+                observations.restrictPublicAccess(read.connection().serverId(), read.repositoryId(), checkedAt);
             }
         });
     }
 
     /**
-     * Stores {@code project} and its group as the server of {@code providerId} reported them, in the caller's transaction
+     * Stores {@code project} and its group as the server of {@code serverId} reported them, in the caller's transaction
      * when there is one.
      */
-    public Optional<Project> persistProject(GitLabProjectResponse project, long providerId, ReadersRead read) {
-        Result result = projects.store(project, providerId, read);
+    public Optional<Project> persistProject(GitLabProjectResponse project, long serverId, ReadersRead read) {
+        Result result = projects.store(project, serverId, read);
         Project stored = result != null && result.applied() ? result.project() : null;
         if (stored != null) {
             log.info(

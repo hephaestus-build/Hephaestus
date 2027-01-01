@@ -543,7 +543,7 @@ class GitLabMergeRequestEventHandlerTest extends BaseUnitTest {
         Project repo = new Project();
         repo.setId(1L);
         repo.setNativeId(278964L);
-        repo.setProviderId(1L);
+        repo.setServerId(1L);
         repo.setPathWithNamespace(PROJECT_PATH);
         return repo;
     }

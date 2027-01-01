@@ -80,10 +80,10 @@ class GitLabOrganizationLinkServiceTest extends BaseUnitTest {
         lenient().when(sources.findActive(SECOND, IntegrationKind.GITLAB)).thenReturn(Optional.of(source));
         lenient().when(sources.findActive(OWNER, 7L)).thenReturn(Optional.of(source));
         lenient()
-                .when(repositorySources.providerId(OWNER, IntegrationKind.GITLAB.path()))
+                .when(repositorySources.serverId(OWNER, IntegrationKind.GITLAB.path()))
                 .thenReturn(Optional.of(PROVIDER_ID));
         lenient()
-                .when(repositorySources.providerId(SECOND, IntegrationKind.GITLAB.path()))
+                .when(repositorySources.serverId(SECOND, IntegrationKind.GITLAB.path()))
                 .thenReturn(Optional.of(PROVIDER_ID));
     }
 
@@ -99,7 +99,7 @@ class GitLabOrganizationLinkServiceTest extends BaseUnitTest {
                 .thenReturn(Optional.of(new WorkspaceGroup(5L, OWNER, 7L)));
         when(workspaceGroups.findByGroupId(5L)).thenReturn(Optional.of(new WorkspaceGroup(5L, OWNER, 7L)));
         when(groups.findById(5L)).thenReturn(Optional.of(held));
-        when(groups.findByConnectionIdAndProviderIdAndNativeId(7L, PROVIDER_ID, 42L))
+        when(groups.findByConnectionIdAndServerIdAndNativeId(7L, PROVIDER_ID, 42L))
                 .thenReturn(Optional.of(held));
 
         assertThat(writeAccess.mayWrite(OWNER, stored))
@@ -119,7 +119,7 @@ class GitLabOrganizationLinkServiceTest extends BaseUnitTest {
         assertThat(writeAccess.mayWrite(SECOND, storedProject(GROUP + "-other/project")))
                 .as("a project outside the group")
                 .isFalse();
-        when(repositorySources.providerId(SECOND, IntegrationKind.GITLAB.path()))
+        when(repositorySources.serverId(SECOND, IntegrationKind.GITLAB.path()))
                 .thenReturn(Optional.of(PROVIDER_ID + 1));
         assertThat(writeAccess.mayWrite(SECOND, storedProject(PROJECT)))
                 .as("a project of another GitLab")
@@ -129,7 +129,7 @@ class GitLabOrganizationLinkServiceTest extends BaseUnitTest {
     @Test
     void shouldLinkTheGroupOnTheConnectedInstanceWhenAnotherInstanceHasTheSameId() {
         Group onThisInstance = storedGroup();
-        when(groups.findByConnectionIdAndProviderIdAndNativeId(7L, PROVIDER_ID, 42L))
+        when(groups.findByConnectionIdAndServerIdAndNativeId(7L, PROVIDER_ID, 42L))
                 .thenReturn(Optional.of(onThisInstance));
         when(locks.hold(SECOND, FENCING_TOKEN)).thenReturn(Optional.of(new LockedConnection(FENCING_TOKEN, 0)));
         when(workspaces.linkOrganization(SECOND, 7L, 5L)).thenReturn(true);
@@ -141,7 +141,7 @@ class GitLabOrganizationLinkServiceTest extends BaseUnitTest {
 
     @Test
     void shouldNotLinkAGroupThatAnotherWorkspaceHolds() {
-        when(groups.findByConnectionIdAndProviderIdAndNativeId(7L, PROVIDER_ID, 42L))
+        when(groups.findByConnectionIdAndServerIdAndNativeId(7L, PROVIDER_ID, 42L))
                 .thenReturn(Optional.of(storedGroup()));
         when(workspaceGroups.findByGroupId(5L)).thenReturn(Optional.of(new WorkspaceGroup(5L, OWNER, 7L)));
 
@@ -152,8 +152,7 @@ class GitLabOrganizationLinkServiceTest extends BaseUnitTest {
 
     @Test
     void shouldLinkNothingWithoutAnActiveConnection() {
-        when(repositorySources.providerId(SECOND, IntegrationKind.GITLAB.path()))
-                .thenReturn(Optional.empty());
+        when(repositorySources.serverId(SECOND, IntegrationKind.GITLAB.path())).thenReturn(Optional.empty());
 
         service.link(workspace(SECOND));
 
@@ -163,7 +162,7 @@ class GitLabOrganizationLinkServiceTest extends BaseUnitTest {
     @Test
     void shouldStoreThePathThatTheConnectedGroupHasNow() {
         Group stored = storedGroup();
-        when(groups.findByConnectionIdAndProviderIdAndNativeId(7L, PROVIDER_ID, 42L))
+        when(groups.findByConnectionIdAndServerIdAndNativeId(7L, PROVIDER_ID, 42L))
                 .thenReturn(Optional.of(stored));
         when(sourceLocks.recordGroupPath(OWNER, FENCING_TOKEN, "course/renamed"))
                 .thenReturn(Optional.of(42L));
@@ -205,7 +204,7 @@ class GitLabOrganizationLinkServiceTest extends BaseUnitTest {
     private static Group storedGroup() {
         var group = new Group();
         group.setId(5L);
-        group.setProviderId(PROVIDER_ID);
+        group.setServerId(PROVIDER_ID);
         group.setFullPath(GROUP);
         return group;
     }
@@ -214,7 +213,7 @@ class GitLabOrganizationLinkServiceTest extends BaseUnitTest {
         var project = new Project();
         project.setId(701L);
         project.setNativeId(700L);
-        project.setProviderId(PROVIDER_ID);
+        project.setServerId(PROVIDER_ID);
         project.setPathWithNamespace(path);
         return project;
     }

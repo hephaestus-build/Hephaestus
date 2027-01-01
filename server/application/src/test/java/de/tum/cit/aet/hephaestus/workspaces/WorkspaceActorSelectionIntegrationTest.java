@@ -120,7 +120,7 @@ class WorkspaceActorSelectionIntegrationTest extends AbstractWorkspaceIntegratio
     private void link(Account account, User actor) {
         Identity link = new Identity();
         link.setAccount(account);
-        link.setProviderId(actor.getProviderId());
+        link.setServerId(actor.getServerId());
         link.setProviderUserKey(actor.getNativeId().toString());
         identities.saveAndFlush(link);
     }

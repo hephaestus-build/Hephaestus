@@ -108,7 +108,7 @@ class GitHubLabelEventHandlerIntegrationTest extends BaseIntegrationTest {
         org.setName("Hephaestus Test");
         org.setAvatarUrl("https://avatars.githubusercontent.com/u/" + FIXTURE_ORG_ID + "?v=4");
         org.setHtmlUrl("https://github.com/" + FIXTURE_ORG_LOGIN);
-        org.setProviderId(Objects.requireNonNull(gitProvider.getId()));
+        org.setServerId(Objects.requireNonNull(gitProvider.getId()));
         org = organizationRepository.save(org);
 
         // Create repository matching fixture data
@@ -122,7 +122,7 @@ class GitHubLabelEventHandlerIntegrationTest extends BaseIntegrationTest {
         testRepository.setCreatedAt(Instant.now());
         testRepository.setUpdatedAt(Instant.now());
         testRepository.setOrganization(org);
-        testRepository.setProviderId(Objects.requireNonNull(gitProvider.getId()));
+        testRepository.setServerId(Objects.requireNonNull(gitProvider.getId()));
         testRepository = repositoryRepository.save(testRepository);
 
         // Create workspace
@@ -144,13 +144,13 @@ class GitHubLabelEventHandlerIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldProcessCreatedLabelEvents() throws Exception {
         GitHubLabelEventDTO event = loadPayload("label.created");
-        assertThat(labelRepository.findByNativeIdAndProviderId(FIXTURE_LABEL_ID, providerId()))
+        assertThat(labelRepository.findByNativeIdAndServerId(FIXTURE_LABEL_ID, serverId()))
                 .isEmpty();
 
         handleIn(workspaceId, handler, event);
 
         Label label = labelRepository
-                .findByNativeIdAndProviderId(FIXTURE_LABEL_ID, providerId())
+                .findByNativeIdAndServerId(FIXTURE_LABEL_ID, serverId())
                 .orElseThrow();
 
         // Core schema fields (mapped to DB columns)
@@ -176,7 +176,7 @@ class GitHubLabelEventHandlerIntegrationTest extends BaseIntegrationTest {
 
         Label existingLabel = new Label();
         existingLabel.setNativeId(labelId);
-        existingLabel.setProviderId(Objects.requireNonNull(gitProvider.getId()));
+        existingLabel.setServerId(Objects.requireNonNull(gitProvider.getId()));
         existingLabel.setName("stale-name");
         existingLabel.setColor("ffffff");
         existingLabel.setDescription("stale description");
@@ -185,9 +185,8 @@ class GitHubLabelEventHandlerIntegrationTest extends BaseIntegrationTest {
 
         handleIn(workspaceId, handler, event);
 
-        Label label = labelRepository
-                .findByNativeIdAndProviderId(labelId, providerId())
-                .orElseThrow();
+        Label label =
+                labelRepository.findByNativeIdAndServerId(labelId, serverId()).orElseThrow();
         assertThat(label.getName()).isEqualTo(eventLabel.name());
         assertThat(label.getColor()).isEqualTo(eventLabel.color());
         assertThat(label.getDescription()).isEqualTo(eventLabel.description());
@@ -206,19 +205,19 @@ class GitHubLabelEventHandlerIntegrationTest extends BaseIntegrationTest {
         // Create existing label
         Label existingLabel = new Label();
         existingLabel.setNativeId(labelId);
-        existingLabel.setProviderId(Objects.requireNonNull(gitProvider.getId()));
+        existingLabel.setServerId(Objects.requireNonNull(gitProvider.getId()));
         existingLabel.setName(eventLabel.name());
         existingLabel.setColor(eventLabel.color());
         existingLabel.setRepository(testRepository);
         labelRepository.save(existingLabel);
 
         // Verify it exists
-        assertThat(labelRepository.findByNativeIdAndProviderId(labelId, providerId()))
+        assertThat(labelRepository.findByNativeIdAndServerId(labelId, serverId()))
                 .isPresent();
 
         handleIn(workspaceId, handler, event);
 
-        assertThat(labelRepository.findByNativeIdAndProviderId(labelId, providerId()))
+        assertThat(labelRepository.findByNativeIdAndServerId(labelId, serverId()))
                 .isEmpty();
     }
 
@@ -278,7 +277,7 @@ class GitHubLabelEventHandlerIntegrationTest extends BaseIntegrationTest {
 
             handleIn(workspaceId, handler, event);
 
-            assertThat(labelRepository.findByNativeIdAndProviderId(labelId, providerId()))
+            assertThat(labelRepository.findByNativeIdAndServerId(labelId, serverId()))
                     .isPresent()
                     .get()
                     .satisfies(label -> {
@@ -292,7 +291,7 @@ class GitHubLabelEventHandlerIntegrationTest extends BaseIntegrationTest {
             Long labelId = 987654321L;
             Label existingLabel = new Label();
             existingLabel.setNativeId(labelId);
-            existingLabel.setProviderId(Objects.requireNonNull(gitProvider.getId()));
+            existingLabel.setServerId(Objects.requireNonNull(gitProvider.getId()));
             existingLabel.setName("has-description");
             existingLabel.setColor("123456");
             existingLabel.setDescription("original description");
@@ -310,7 +309,7 @@ class GitHubLabelEventHandlerIntegrationTest extends BaseIntegrationTest {
             GitHubLabelEventDTO event = new GitHubLabelEventDTO("edited", labelDto, createTestRepoRef(), null);
             handleIn(workspaceId, handler, event);
 
-            assertThat(labelRepository.findByNativeIdAndProviderId(labelId, providerId()))
+            assertThat(labelRepository.findByNativeIdAndServerId(labelId, serverId()))
                     .isPresent()
                     .get()
                     .extracting(Label::getDescription)
@@ -324,7 +323,7 @@ class GitHubLabelEventHandlerIntegrationTest extends BaseIntegrationTest {
             handleIn(workspaceId, handler, event);
             handleIn(workspaceId, handler, event);
 
-            assertThat(labelRepository.findByNativeIdAndProviderId(FIXTURE_LABEL_ID, providerId()))
+            assertThat(labelRepository.findByNativeIdAndServerId(FIXTURE_LABEL_ID, serverId()))
                     .isPresent();
             assertThat(labelRepository.count()).isEqualTo(1);
         }
@@ -332,7 +331,7 @@ class GitHubLabelEventHandlerIntegrationTest extends BaseIntegrationTest {
         @Test
         void shouldHandleDeletionOfNonExistentLabel() throws Exception {
             GitHubLabelEventDTO event = loadPayload("label.deleted");
-            assertThat(labelRepository.findByNativeIdAndProviderId(FIXTURE_LABEL_ID, providerId()))
+            assertThat(labelRepository.findByNativeIdAndServerId(FIXTURE_LABEL_ID, serverId()))
                     .isEmpty();
 
             assertThatCode(() -> handleIn(workspaceId, handler, event)).doesNotThrowAnyException();
@@ -364,7 +363,7 @@ class GitHubLabelEventHandlerIntegrationTest extends BaseIntegrationTest {
             handleIn(workspaceId, handler, event);
 
             transactionTemplate.executeWithoutResult(status -> {
-                assertThat(labelRepository.findByNativeIdAndProviderId(FIXTURE_LABEL_ID, providerId()))
+                assertThat(labelRepository.findByNativeIdAndServerId(FIXTURE_LABEL_ID, serverId()))
                         .isPresent()
                         .get()
                         .satisfies(label -> {
@@ -403,7 +402,7 @@ class GitHubLabelEventHandlerIntegrationTest extends BaseIntegrationTest {
             handleIn(workspaceId, handler, createEvent);
 
             Label label = labelRepository
-                    .findByNativeIdAndProviderId(FIXTURE_LABEL_ID, providerId())
+                    .findByNativeIdAndServerId(FIXTURE_LABEL_ID, serverId())
                     .orElseThrow();
 
             Issue issue = new Issue();
@@ -414,7 +413,7 @@ class GitHubLabelEventHandlerIntegrationTest extends BaseIntegrationTest {
             issue.setRepository(testRepository);
             issue.setCreatedAt(Instant.now());
             issue.setUpdatedAt(Instant.now());
-            issue.setProviderId(Objects.requireNonNull(gitProvider.getId()));
+            issue.setServerId(Objects.requireNonNull(gitProvider.getId()));
             issue.getLabels().add(label);
             Issue savedIssue = issueRepository.save(issue);
             Long savedIssueId = savedIssue.getId();
@@ -453,14 +452,14 @@ class GitHubLabelEventHandlerIntegrationTest extends BaseIntegrationTest {
 
         handleIn(workspaceId, handler, loadPayload("label.created"));
         Label label = labelRepository
-                .findByNativeIdAndProviderId(FIXTURE_LABEL_ID, providerId())
+                .findByNativeIdAndServerId(FIXTURE_LABEL_ID, serverId())
                 .orElseThrow();
         // A second label stays on the issue: with the collection still non-empty after the
         // removal, Hibernate deletes the one row by both keys rather than clearing the issue's
         // rows by owner key, which the single-key path allowed all along.
         Label keptLabel = new Label();
         keptLabel.setNativeId(FIXTURE_LABEL_ID + 1);
-        keptLabel.setProviderId(Objects.requireNonNull(gitProvider.getId()));
+        keptLabel.setServerId(Objects.requireNonNull(gitProvider.getId()));
         keptLabel.setRepository(testRepository);
         keptLabel.setName("kept");
         keptLabel.setColor("00ff00");
@@ -476,7 +475,7 @@ class GitHubLabelEventHandlerIntegrationTest extends BaseIntegrationTest {
         issue.setRepository(testRepository);
         issue.setCreatedAt(Instant.now());
         issue.setUpdatedAt(Instant.now());
-        issue.setProviderId(Objects.requireNonNull(gitProvider.getId()));
+        issue.setServerId(Objects.requireNonNull(gitProvider.getId()));
         issue.getLabels().add(label);
         issue.getLabels().add(keptLabel);
         Long issueId = issueRepository.save(issue).getId();
@@ -494,7 +493,7 @@ class GitHubLabelEventHandlerIntegrationTest extends BaseIntegrationTest {
                 .satisfies(l -> assertThat(l.getId()).isEqualTo(keptLabelId)));
     }
 
-    private Long providerId() {
+    private Long serverId() {
         Long id = gitProvider.getId();
         assertNotNull(id);
         return id;

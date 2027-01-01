@@ -250,7 +250,7 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
                         eq(SCOPE_ID), eq(SYNC_TARGET_ID), eq(NATIVE_ID), eq(PROVIDER_ID)))
                 .thenReturn(new ReadersRead(SCOPE_ID, SYNC_TARGET_ID, NATIVE_ID, PROVIDER_ID, 0, REPOSITORY_READ_AT));
         lenient()
-                .when(repositoryRepository.findByNativeIdAndProviderId(NATIVE_ID, PROVIDER_ID))
+                .when(repositoryRepository.findByNativeIdAndServerId(NATIVE_ID, PROVIDER_ID))
                 .thenReturn(Optional.of(repository));
         // Re-sync returns the same entity with an unchanged updatedAt. Lenient: the NOT_FOUND
         // rename/delete tests re-stub this to throw, which would otherwise flag this as unused.
@@ -558,7 +558,7 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
         var repository = new Repository();
         repository.setNativeId(NATIVE_ID);
         repository.setNameWithOwner("acme/renamed");
-        when(repositoryRepository.findByNativeIdAndProviderId(NATIVE_ID, PROVIDER_ID))
+        when(repositoryRepository.findByNativeIdAndServerId(NATIVE_ID, PROVIDER_ID))
                 .thenReturn(Optional.of(repository));
         when(syncTargetProvider.deferUnavailableRepository(SCOPE_ID, SYNC_TARGET_ID))
                 .thenReturn(true);
@@ -578,7 +578,7 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
     @CsvSource({"true, true", "true, false", "false, true", "false, false"})
     void shouldRecordLossOnlyForTheOpenRepositoryOfAMissingInstallation(boolean hasLocalRepository, boolean missing) {
         if (!hasLocalRepository) {
-            when(repositoryRepository.findByNativeIdAndProviderId(NATIVE_ID, PROVIDER_ID))
+            when(repositoryRepository.findByNativeIdAndServerId(NATIVE_ID, PROVIDER_ID))
                     .thenReturn(Optional.empty());
         }
         when(syncTargetProvider.isRepositoryUnavailable(SCOPE_ID, SYNC_TARGET_ID))
@@ -618,7 +618,7 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
         resolved.setNativeId(NATIVE_ID);
         resolved.setNameWithOwner(REPO_NAME);
         lenient()
-                .when(repositoryRepository.findByNativeIdAndProviderId(NATIVE_ID, PROVIDER_ID))
+                .when(repositoryRepository.findByNativeIdAndServerId(NATIVE_ID, PROVIDER_ID))
                 .thenReturn(Optional.of(resolved));
 
         when(repositorySyncService.syncRepository(eq(SCOPE_ID), eq(REPO_NAME), anyLong(), eq(NATIVE_ID), any()))

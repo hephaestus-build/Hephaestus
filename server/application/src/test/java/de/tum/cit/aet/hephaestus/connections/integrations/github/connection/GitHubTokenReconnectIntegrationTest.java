@@ -231,10 +231,10 @@ class GitHubTokenReconnectIntegrationTest extends AbstractWorkspaceIntegrationTe
         assertThat(repositories.findByNameWithOwner(repository))
                 .hasValueSatisfying(mirror -> assertThat(mirror.getNativeId()).isEqualTo(nativeId));
         var admin = userRepository
-                .findByLoginAndProviderId("admin", monitor.getProviderId())
+                .findByLoginAndServerId("admin", monitor.getServerId())
                 .orElseThrow();
         syncTargets.recordRepositoryReaders(
-                syncTargets.beginReadersProof(workspace.getId(), monitor.getId(), nativeId, monitor.getProviderId()),
+                syncTargets.beginReadersProof(workspace.getId(), monitor.getId(), nativeId, monitor.getServerId()),
                 new ReaderListing.Listed(Set.of(admin.getNativeId())));
         var previous = SecurityContextHolder.getContext();
         try {

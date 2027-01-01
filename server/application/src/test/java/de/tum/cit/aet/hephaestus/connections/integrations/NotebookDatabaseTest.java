@@ -50,7 +50,7 @@ class NotebookDatabaseTest {
                         INSERT INTO public.integration_server VALUES (7,'NOTEBOOK');
                         GRANT SELECT ON public.integration_server TO hephaestus_app;
                         CREATE FUNCTION public.tool_person_subjects(tool text)
-                        RETURNS TABLE(workspace_id bigint, connection_id bigint, provider_id bigint, subject text, team_id text)
+                        RETURNS TABLE(workspace_id bigint, connection_id bigint, server_id bigint, subject text, team_id text)
                         LANGUAGE sql STABLE AS $$
                             SELECT 1::bigint,1::bigint,7::bigint,'mine'::text,'team'::text WHERE tool='NOTEBOOK'
                         $$;

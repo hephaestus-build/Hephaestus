@@ -36,7 +36,7 @@ public interface ConnectedRepositories {
     List<Long> workspacesFollowing(String nameWithOwner);
 
     /** The id of the organization that has this immutable id at the provider, if Hephaestus stores it. */
-    Optional<Long> organizationId(long providerId, long accountId);
+    Optional<Long> organizationId(long serverId, long accountId);
 
     /**
      * Follows the first repositories of an installation, in the transaction that connected its workspace. It stores the

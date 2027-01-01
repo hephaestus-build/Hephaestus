@@ -15,7 +15,7 @@ public interface ScmMemberRepository extends Repository<User, Long> {
     @Query(value = """
         SELECT DISTINCT u.id FROM member_view m
         JOIN person_view p ON p.account_id = m.account_id AND p.provider_team_id = ''
-        JOIN "user" u ON u.provider_id = p.provider_id AND CAST(u.native_id AS text) = p.provider_user_key
+        JOIN "user" u ON u.server_id = p.server_id AND CAST(u.native_id AS text) = p.provider_user_key
         WHERE m.workspace_id = :workspaceId AND m.hidden
         """, nativeQuery = true)
     Set<Long> findHiddenUserIdsByWorkspaceId(@Param("workspaceId") long workspaceId);

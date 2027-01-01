@@ -149,7 +149,7 @@ class GitHubTeamEventHandlerIntegrationTest extends BaseIntegrationTest {
         // Create organization
         testOrganization = new Organization();
         testOrganization.setNativeId(215361191L);
-        testOrganization.setProviderId(Objects.requireNonNull(gitProvider.getId()));
+        testOrganization.setServerId(Objects.requireNonNull(gitProvider.getId()));
         testOrganization.setLogin("HephaestusTest");
         testOrganization.setCreatedAt(Instant.now());
         testOrganization.setUpdatedAt(Instant.now());
@@ -160,7 +160,7 @@ class GitHubTeamEventHandlerIntegrationTest extends BaseIntegrationTest {
         // Create repository (needed for team-repo events)
         Repository repo = new Repository();
         repo.setNativeId(998279771L);
-        repo.setProviderId(Objects.requireNonNull(gitProvider.getId()));
+        repo.setServerId(Objects.requireNonNull(gitProvider.getId()));
         repo.setName("TestRepository");
         repo.setNameWithOwner("HephaestusTest/TestRepository");
         repo.setHtmlUrl("https://github.com/HephaestusTest/TestRepository");
@@ -192,14 +192,14 @@ class GitHubTeamEventHandlerIntegrationTest extends BaseIntegrationTest {
         GitHubTeamEventDTO event = loadPayload("team.org.created");
 
         // Verify team doesn't exist initially
-        assertThat(teamRepository.findByNativeIdAndProviderId(
-                        required(event.team().id()), gitProviderId()))
+        assertThat(teamRepository.findByNativeIdAndServerId(
+                        required(event.team().id()), gitServerId()))
                 .isEmpty();
 
         handleIn(workspaceId, handler, event);
 
-        assertThat(teamRepository.findByNativeIdAndProviderId(
-                        required(event.team().id()), gitProviderId()))
+        assertThat(teamRepository.findByNativeIdAndServerId(
+                        required(event.team().id()), gitServerId()))
                 .isPresent()
                 .get()
                 .satisfies(team -> {
@@ -224,14 +224,14 @@ class GitHubTeamEventHandlerIntegrationTest extends BaseIntegrationTest {
         handleIn(workspaceId, handler, event);
 
         var replacement = teamRepository
-                .findByNativeIdAndProviderId(required(event.team().id()), gitProviderId())
+                .findByNativeIdAndServerId(required(event.team().id()), gitServerId())
                 .orElseThrow();
         assertThat(replacement.getId()).isNotEqualTo(original.getId());
         assertThat(replacement.getSlug()).isEqualTo(event.team().slug());
         assertThat(storedPermission(replacement)).isEmpty();
         assertThat(storedPermission(original)).isPresent();
         assertThat(teamRepository
-                        .findByNativeIdAndProviderId(original.getNativeId(), gitProviderId())
+                        .findByNativeIdAndServerId(original.getNativeId(), gitServerId())
                         .orElseThrow()
                         .getId())
                 .isEqualTo(original.getId());
@@ -245,7 +245,7 @@ class GitHubTeamEventHandlerIntegrationTest extends BaseIntegrationTest {
         var previous = storePreviousTeam(gitProvider, testOrganization, 111L, event);
         var sameOrganizationThere = new Organization();
         sameOrganizationThere.setNativeId(testOrganization.getNativeId());
-        sameOrganizationThere.setProviderId(Objects.requireNonNull(other.getId()));
+        sameOrganizationThere.setServerId(Objects.requireNonNull(other.getId()));
         sameOrganizationThere.setLogin(testOrganization.getLogin());
         sameOrganizationThere.setHtmlUrl("https://github.team.example.test/HephaestusTest");
         organizationRepository.save(sameOrganizationThere);
@@ -255,7 +255,7 @@ class GitHubTeamEventHandlerIntegrationTest extends BaseIntegrationTest {
         handleIn(workspaceId, handler, event);
 
         var created = teamRepository
-                .findByNativeIdAndProviderId(required(event.team().id()), gitProviderId())
+                .findByNativeIdAndServerId(required(event.team().id()), gitServerId())
                 .orElseThrow();
         assertThat(created.getSlug()).isEqualTo(event.team().slug());
         assertThat(teamRepository.findById(previous.getId()).orElseThrow().getSlug())
@@ -270,7 +270,7 @@ class GitHubTeamEventHandlerIntegrationTest extends BaseIntegrationTest {
             IdentityProvider provider, Organization organization, long nativeId, GitHubTeamEventDTO event) {
         var previous = new Team();
         previous.setNativeId(nativeId);
-        previous.setProviderId(Objects.requireNonNull(provider.getId()));
+        previous.setServerId(Objects.requireNonNull(provider.getId()));
         previous.setOrganization(organization);
         previous.setName("Previous team");
         previous.setSlug(event.team().slug());
@@ -290,8 +290,8 @@ class GitHubTeamEventHandlerIntegrationTest extends BaseIntegrationTest {
 
         handleIn(workspaceId, handler, editEvent);
 
-        assertThat(teamRepository.findByNativeIdAndProviderId(
-                        required(editEvent.team().id()), gitProviderId()))
+        assertThat(teamRepository.findByNativeIdAndServerId(
+                        required(editEvent.team().id()), gitServerId()))
                 .isPresent()
                 .get()
                 .satisfies(team -> {
@@ -308,7 +308,7 @@ class GitHubTeamEventHandlerIntegrationTest extends BaseIntegrationTest {
         organizationRepository.saveAndFlush(testOrganization);
         handleIn(workspaceId, handler, loadPayload("team.org.created"));
         var renamed = teamRepository
-                .findByNativeIdAndProviderId(required(edited.team().id()), gitProviderId())
+                .findByNativeIdAndServerId(required(edited.team().id()), gitServerId())
                 .orElseThrow();
 
         handleIn(workspaceId, handler, edited);
@@ -336,7 +336,7 @@ class GitHubTeamEventHandlerIntegrationTest extends BaseIntegrationTest {
         assertThat(teamRepository.findById(current.getId()).orElseThrow().getSlug())
                 .isEqualTo(edited.team().slug());
         assertThat(teamRepository
-                        .findByNativeIdAndProviderId(required(edited.team().id()), gitProviderId())
+                        .findByNativeIdAndServerId(required(edited.team().id()), gitServerId())
                         .orElseThrow()
                         .getSlug())
                 .isEqualTo("hephaestussubteam");
@@ -356,8 +356,8 @@ class GitHubTeamEventHandlerIntegrationTest extends BaseIntegrationTest {
 
         handleIn(workspaceId, handler, created);
 
-        assertThat(teamRepository.findByNativeIdAndProviderId(
-                        required(created.team().id()), gitProviderId()))
+        assertThat(teamRepository.findByNativeIdAndServerId(
+                        required(created.team().id()), gitServerId()))
                 .isEmpty();
     }
 
@@ -368,8 +368,8 @@ class GitHubTeamEventHandlerIntegrationTest extends BaseIntegrationTest {
         handleIn(workspaceId, handler, createEvent);
 
         // Verify it exists
-        assertThat(teamRepository.findByNativeIdAndProviderId(
-                        required(createEvent.team().id()), gitProviderId()))
+        assertThat(teamRepository.findByNativeIdAndServerId(
+                        required(createEvent.team().id()), gitServerId()))
                 .isPresent();
 
         // Load deleted event
@@ -377,8 +377,8 @@ class GitHubTeamEventHandlerIntegrationTest extends BaseIntegrationTest {
 
         handleIn(workspaceId, handler, deleteEvent);
 
-        assertThat(teamRepository.findByNativeIdAndProviderId(
-                        required(deleteEvent.team().id()), gitProviderId()))
+        assertThat(teamRepository.findByNativeIdAndServerId(
+                        required(deleteEvent.team().id()), gitServerId()))
                 .isEmpty();
     }
 
@@ -387,11 +387,11 @@ class GitHubTeamEventHandlerIntegrationTest extends BaseIntegrationTest {
         GitHubTeamEventDTO createEvent = loadPayload("team.org.created");
         handleIn(workspaceId, handler, createEvent);
         Team team = teamRepository
-                .findByNativeIdAndProviderId(required(createEvent.team().id()), gitProviderId())
+                .findByNativeIdAndServerId(required(createEvent.team().id()), gitServerId())
                 .orElseThrow();
         PullRequest asking = new PullRequest();
         asking.setNativeId(990_001L);
-        asking.setProviderId(Objects.requireNonNull(gitProvider.getId()));
+        asking.setServerId(Objects.requireNonNull(gitProvider.getId()));
         asking.setNumber(990);
         asking.setTitle("Asks the team");
         asking.setState(GitHubWork.State.OPEN);
@@ -428,8 +428,8 @@ class GitHubTeamEventHandlerIntegrationTest extends BaseIntegrationTest {
         assertThatThrownBy(() -> handleIn(workspaceId, ended, created)).isInstanceOf(ConnectionEndedException.class);
 
         assertThat(storedPermission(team)).isEmpty();
-        assertThat(teamRepository.findByNativeIdAndProviderId(
-                        required(created.team().id()), gitProviderId()))
+        assertThat(teamRepository.findByNativeIdAndServerId(
+                        required(created.team().id()), gitServerId()))
                 .isEmpty();
     }
 
@@ -490,7 +490,7 @@ class GitHubTeamEventHandlerIntegrationTest extends BaseIntegrationTest {
         var permission = storedPermission(team).orElseThrow();
         long provider = required(gitProvider.getId());
         var repository = repositoryRepository
-                .findByNativeIdAndProviderId(998279771L, provider)
+                .findByNativeIdAndServerId(998279771L, provider)
                 .orElseThrow();
         transactionTemplate.executeWithoutResult(status -> assertThat(observations.readersListed(
                         required(repository.getId()), Instant.now(), repository.getReadersGeneration()))
@@ -499,7 +499,7 @@ class GitHubTeamEventHandlerIntegrationTest extends BaseIntegrationTest {
         permissionRepository.delete(permission);
 
         var current = repositoryRepository
-                .findByNativeIdAndProviderId(998279771L, provider)
+                .findByNativeIdAndServerId(998279771L, provider)
                 .orElseThrow();
         assertThat(current.getReadersListedAt()).isNull();
         assertThat(current.getReadersGeneration()).isGreaterThan(repository.getReadersGeneration() + 1);
@@ -616,7 +616,7 @@ class GitHubTeamEventHandlerIntegrationTest extends BaseIntegrationTest {
     private Team storeFixtureTeam() {
         Team team = new Team();
         team.setNativeId(14170773L);
-        team.setProviderId(Objects.requireNonNull(gitProvider.getId()));
+        team.setServerId(Objects.requireNonNull(gitProvider.getId()));
         team.setName("hephaestussubteam");
         team.setSlug("hephaestussubteam");
         team.setHtmlUrl("https://github.com/orgs/HephaestusTest/teams/hephaestussubteam");
@@ -641,7 +641,7 @@ class GitHubTeamEventHandlerIntegrationTest extends BaseIntegrationTest {
 
     private Optional<TeamRepositoryPermission> storedPermission(Team team) {
         Long repositoryId = repositoryRepository
-                .findByNativeIdAndProviderId(998279771L, required(gitProvider.getId()))
+                .findByNativeIdAndServerId(998279771L, required(gitProvider.getId()))
                 .orElseThrow()
                 .getId();
         return permissionRepository.findByTeam_IdAndRepository_Id(team.getId(), repositoryId);
@@ -653,7 +653,7 @@ class GitHubTeamEventHandlerIntegrationTest extends BaseIntegrationTest {
         return objectMapper.readValue(json, GitHubTeamEventDTO.class);
     }
 
-    private Long gitProviderId() {
+    private Long gitServerId() {
         Long id = gitProvider.getId();
         assertNotNull(id);
         return id;

@@ -111,16 +111,16 @@ public class GitLabCommitBackfillService {
             String serverUrl = repositoryFetch.fetch(
                     key, project.getPathWithNamespace(), read.connection().connectionId());
 
-            Long providerId = project.getProviderId();
+            Long serverId = project.getServerId();
             var origin = new CommitDetailsPersister.Origin(
                     scopeId,
                     DataSource.GRAPHQL_SYNC,
                     IdentityProviderType.GITLAB,
                     sha -> CommitUtils.buildGitLabCommitUrl(serverUrl, project.getPathWithNamespace(), sha),
-                    email -> authorResolver.resolveByEmail(email, providerId, IdentityProviderType.GITLAB),
+                    email -> authorResolver.resolveByEmail(email, serverId, IdentityProviderType.GITLAB),
                     (commit, details, authorId, committerId) -> {
                         persistParents(repoId, details);
-                        upsertContributors(commit.getId(), details, authorId, committerId, providerId);
+                        upsertContributors(commit.getId(), details, authorId, committerId, serverId);
                     },
                     null);
             Map<Outcome, Integer> outcomes = new EnumMap<>(Outcome.class);
@@ -191,7 +191,7 @@ public class GitLabCommitBackfillService {
      * </ul>
      */
     private void upsertContributors(
-            Long commitId, CommitDetails info, @Nullable Long authorId, @Nullable Long committerId, Long providerId) {
+            Long commitId, CommitDetails info, @Nullable Long authorId, @Nullable Long committerId, Long serverId) {
         if (info.authorEmail() != null && !info.authorEmail().isBlank()) {
             contributorRepository.upsertContributor(
                     commitId, authorId, CommitContributor.Role.AUTHOR.name(), info.authorName(), info.authorEmail(), 0);
@@ -210,7 +210,7 @@ public class GitLabCommitBackfillService {
         List<CoAuthor> coAuthors = parseCoAuthors(info.messageBody(), info.authorEmail());
         for (int i = 0; i < coAuthors.size(); i++) {
             CoAuthor ca = coAuthors.get(i);
-            Long coAuthorUserId = authorResolver.resolveByEmail(ca.email(), providerId, IdentityProviderType.GITLAB);
+            Long coAuthorUserId = authorResolver.resolveByEmail(ca.email(), serverId, IdentityProviderType.GITLAB);
             contributorRepository.upsertContributor(
                     commitId, coAuthorUserId, CommitContributor.Role.CO_AUTHOR.name(), ca.name(), ca.email(), i + 1);
         }

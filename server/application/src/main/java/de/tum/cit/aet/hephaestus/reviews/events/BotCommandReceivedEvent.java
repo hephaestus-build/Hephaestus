@@ -16,7 +16,7 @@ import org.jspecify.annotations.Nullable;
  * @param kind           the integration kind of the publishing SCM
  * @param workspaceId    the workspace whose connection received the comment
  * @param itemId         that workspace's canonical item for the commented pull / merge request
- * @param providerId     the git provider the comment arrived from, the first half of the commenter's stable identity
+ * @param serverId     the git provider the comment arrived from, the first half of the commenter's stable identity
  * @param authorNativeId the provider's own numeric id for the comment author, the second half. A command from an
  *                       actor the publisher cannot name is not published at all, because a subscriber that spends
  *                       budget has to be able to ask who is asking
@@ -29,7 +29,7 @@ public record BotCommandReceivedEvent(
         @ContentFree IntegrationKind kind,
         long workspaceId,
         long itemId,
-        long providerId,
+        long serverId,
         long authorNativeId,
         long commentId,
         @ContentFree @Nullable String replyAddress) {}

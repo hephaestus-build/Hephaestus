@@ -99,9 +99,9 @@ class CaseAccessIntegrationTest extends BaseIntegrationTest implements ServiceWo
             pullRequest = StoredWorkFixtures.mirrorId(fixtureRows, ws, item.itemId());
             comment =
                     Objects.requireNonNull(fixtureRows.queryForObject("""
-            INSERT INTO github.comment(native_id,provider_id,pull_request_id,body,html_url,created_at,author_id)
-            SELECT pr.native_id,pr.provider_id,pr.id,'A private comment',html_url||'#377',now(),author_id FROM github.pull_request pr
-            JOIN item i ON i.workspace_id=? AND i.kind='github.pull_request' AND i.server_id=pr.provider_id
+            INSERT INTO github.comment(native_id,server_id,pull_request_id,body,html_url,created_at,author_id)
+            SELECT pr.native_id,pr.server_id,pr.id,'A private comment',html_url||'#377',now(),author_id FROM github.pull_request pr
+            JOIN item i ON i.workspace_id=? AND i.kind='github.pull_request' AND i.server_id=pr.server_id
                 AND i.native_id=CAST(pr.native_id AS text) WHERE pr.id=? AND i.id=?
             RETURNING id
             """, Long.class, ws, pullRequest, item.itemId()));
@@ -216,9 +216,9 @@ class CaseAccessIntegrationTest extends BaseIntegrationTest implements ServiceWo
     void shouldKeepACaseThroughACommentEditAndANewComment() {
         fixtureRows.update("UPDATE github.comment SET body=? WHERE id=?", "Edited words", comment);
         fixtureRows.update("""
-            INSERT INTO github.comment(native_id,provider_id,pull_request_id,body,html_url,created_at,author_id)
-            SELECT pr.native_id+1,pr.provider_id,pr.id,'New comment',html_url||'#378',now(),author_id FROM github.pull_request pr
-            JOIN item i ON i.workspace_id=? AND i.kind='github.pull_request' AND i.server_id=pr.provider_id
+            INSERT INTO github.comment(native_id,server_id,pull_request_id,body,html_url,created_at,author_id)
+            SELECT pr.native_id+1,pr.server_id,pr.id,'New comment',html_url||'#378',now(),author_id FROM github.pull_request pr
+            JOIN item i ON i.workspace_id=? AND i.kind='github.pull_request' AND i.server_id=pr.server_id
                 AND i.native_id=CAST(pr.native_id AS text) WHERE pr.id=? AND i.id=?
             """, item.workspaceId(), pullRequest, item.itemId());
         assertThat(decision()).isEqualTo(Access.AVAILABLE);

@@ -862,7 +862,7 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
                         new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com")));
         var identity = new Identity();
         identity.setAccount(scenario.account());
-        identity.setProviderId(Objects.requireNonNull(provider.getId()));
+        identity.setServerId(Objects.requireNonNull(provider.getId()));
         identity.setProviderUserKey("profile-read-cost-" + scenario.account().getId());
         identities.saveAndFlush(identity);
     }

@@ -52,7 +52,7 @@ public class AccountProviderRegistry implements GitProviderRegistry {
      */
     @Override
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public long resolveProviderId(String providerTypeName, String baseUrl) {
+    public long resolveServerId(String providerTypeName, String baseUrl) {
         IdentityProviderType type = IdentityProviderType.valueOf(providerTypeName);
         if (type == IdentityProviderType.OIDC) {
             // The full issuer is the namespace: two realms on one host are two issuers.
@@ -68,7 +68,7 @@ public class AccountProviderRegistry implements GitProviderRegistry {
 
     @Override
     @Transactional(readOnly = true)
-    public Optional<Long> findProviderId(String providerTypeName, String baseUrl) {
+    public Optional<Long> findServerId(String providerTypeName, String baseUrl) {
         var type = IdentityProviderType.valueOf(providerTypeName);
         if (type == IdentityProviderType.OIDC) return providers.findId(type, baseUrl);
         return type.sourceOrigin(baseUrl)
@@ -78,27 +78,27 @@ public class AccountProviderRegistry implements GitProviderRegistry {
 
     @Override
     @Transactional(readOnly = true)
-    public boolean workspaceOnly(long providerId) {
-        return providers.findById(providerId).orElseThrow().workspaceOnly();
+    public boolean workspaceOnly(long serverId) {
+        return providers.findById(serverId).orElseThrow().workspaceOnly();
     }
 
     @Override
     @Transactional(readOnly = true)
-    public String providerTypeName(@Nullable Long gitProviderId) {
-        if (gitProviderId == null) {
+    public String providerTypeName(@Nullable Long gitServerId) {
+        if (gitServerId == null) {
             return UNKNOWN;
         }
-        return providers.findById(gitProviderId).map(p -> p.type().name()).orElse(UNKNOWN);
+        return providers.findById(gitServerId).map(p -> p.type().name()).orElse(UNKNOWN);
     }
 
     @Override
     @Transactional(readOnly = true)
-    public @Nullable String providerServerUrl(@Nullable Long gitProviderId) {
-        if (gitProviderId == null) {
+    public @Nullable String providerServerUrl(@Nullable Long gitServerId) {
+        if (gitServerId == null) {
             return null;
         }
         return providers
-                .findById(gitProviderId)
+                .findById(gitServerId)
                 .flatMap(IdentityProviderLookup.Provider::address)
                 .orElse(null);
     }
@@ -115,7 +115,7 @@ public class AccountProviderRegistry implements GitProviderRegistry {
     @Transactional(readOnly = true)
     public Map<IdentityKey, IdentityProfile> profiles(Collection<IdentityKey> identities) {
         var requested = new HashSet<IdentityKey>();
-        var providerIds = new HashSet<Long>();
+        var serverIds = new HashSet<Long>();
         var nativeIds = new HashSet<Long>();
         for (var identity : identities) {
             if (!identity.providerTeamId().isEmpty()) continue;
@@ -123,14 +123,14 @@ public class AccountProviderRegistry implements GitProviderRegistry {
                     .filter(id -> identity.providerUserKey().equals(id.toString()))
                     .ifPresent(id -> {
                         requested.add(identity);
-                        providerIds.add(identity.providerId());
+                        serverIds.add(identity.serverId());
                         nativeIds.add(id);
                     });
         }
         if (requested.isEmpty()) return Map.of();
         var result = new HashMap<IdentityKey, IdentityProfile>();
-        for (var user : users.profiles(providerIds, nativeIds)) {
-            var key = new IdentityKey(user.providerId(), Long.toString(user.nativeId()), "");
+        for (var user : users.profiles(serverIds, nativeIds)) {
+            var key = new IdentityKey(user.serverId(), Long.toString(user.nativeId()), "");
             if (requested.contains(key))
                 result.put(
                         key,
@@ -144,12 +144,12 @@ public class AccountProviderRegistry implements GitProviderRegistry {
     @Transactional(readOnly = true)
     public Map<IdentityKey, ProviderReference.Origin> visibleOrigins(long workspaceId, Collection<IdentityKey> keys) {
         if (keys.isEmpty()) return Map.of();
-        var instances = providers.requireByIds(
-                keys.stream().map(IdentityKey::providerId).collect(Collectors.toSet()));
+        var instances =
+                providers.requireByIds(keys.stream().map(IdentityKey::serverId).collect(Collectors.toSet()));
         var active = connections.activeSources(workspaceId);
         var visible = new HashMap<IdentityKey, ProviderReference.Origin>();
         for (var key : keys) {
-            var provider = instances.get(key.providerId());
+            var provider = instances.get(key.serverId());
             if (provider == null) continue;
             var type = provider.type();
             var origin = provider.type().sourceOrigin(provider.serverUrl());

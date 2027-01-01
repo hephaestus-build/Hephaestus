@@ -75,10 +75,10 @@ public interface RepositoryRepository extends JpaRepository<Repository, Long> {
     Optional<Repository> findByNameWithOwner(String nameWithOwner);
 
     @EntityGraph(attributePaths = {"organization"})
-    Optional<Repository> findByNativeIdAndProviderId(Long nativeId, Long providerId);
+    Optional<Repository> findByNativeIdAndServerId(Long nativeId, Long serverId);
 
     @EntityGraph(attributePaths = {"organization"})
-    Optional<Repository> findByNameWithOwnerAndProviderId(String nameWithOwner, Long providerId);
+    Optional<Repository> findByNameWithOwnerAndServerId(String nameWithOwner, Long serverId);
 
     /**
      * Finds a repository by ID with the organization eagerly fetched.
@@ -94,8 +94,8 @@ public interface RepositoryRepository extends JpaRepository<Repository, Long> {
      * Finds all repositories on a provider with the given prefix (owner/).
      * Used during installation operations for org login renames.
      */
-    List<Repository> findByNameWithOwnerStartingWithIgnoreCaseAndProviderIdOrderByNativeIdAsc(
-            String prefix, Long providerId);
+    List<Repository> findByNameWithOwnerStartingWithIgnoreCaseAndServerIdOrderByNativeIdAsc(
+            String prefix, Long serverId);
 
     /**
      * Updates the last sync timestamp for a repository.
@@ -113,17 +113,17 @@ public interface RepositoryRepository extends JpaRepository<Repository, Long> {
     /** The repository path also names the owner before sync links the organization row. */
     @Query(value = """
         SELECT r.native_id FROM github.repository r
-        LEFT JOIN github.organization org ON org.id = r.organization_id AND org.provider_id = r.provider_id
-        WHERE r.provider_id = :providerId
+        LEFT JOIN github.organization org ON org.id = r.organization_id AND org.server_id = r.server_id
+        WHERE r.server_id = :serverId
           AND LOWER(:login) IN (LOWER(org.login), LOWER(split_part(r.name_with_owner, '/', 1)))
         ORDER BY r.native_id
         """, nativeQuery = true)
-    List<Long> findNativeIdsByOrganizationLogin(@Param("login") String login, @Param("providerId") Long providerId);
+    List<Long> findNativeIdsByOrganizationLogin(@Param("login") String login, @Param("serverId") Long serverId);
 
     @Query("""
         SELECT r FROM Repository r JOIN ConnectedRepository m ON m.nameWithOwner = r.nameWithOwner
         WHERE m.workspaceId = :workspaceId AND m.connectionId = :connectionId
-            AND monitor_covers_repository(m.workspaceId, m.connectionId, m.nativeId, m.providerId, r.nativeId, r.providerId) = true
+            AND monitor_covers_repository(m.workspaceId, m.connectionId, m.nativeId, m.serverId, r.nativeId, r.serverId) = true
         ORDER BY r.nameWithOwner
         """)
     List<Repository> findMonitoredOnConnection(long workspaceId, long connectionId);
@@ -132,7 +132,7 @@ public interface RepositoryRepository extends JpaRepository<Repository, Long> {
     @NativeQuery("""
         SELECT r.id AS "repositoryId", MIN(work.created_at) AS "since"
         FROM github.connected_repository rtm
-        JOIN github.repository r ON r.provider_id = rtm.provider_id AND r.native_id = rtm.native_id
+        JOIN github.repository r ON r.server_id = rtm.server_id AND r.native_id = rtm.native_id
         JOIN LATERAL (
             SELECT i.created_at FROM github.issue i WHERE i.repository_id = r.id AND i.deleted_at IS NULL
             UNION ALL
@@ -159,7 +159,7 @@ public interface RepositoryRepository extends JpaRepository<Repository, Long> {
 
         long getNativeId();
 
-        long getProviderId();
+        long getServerId();
 
         String getNameWithOwner();
 
@@ -178,7 +178,7 @@ public interface RepositoryRepository extends JpaRepository<Repository, Long> {
 
     /** The monitored repositories and the facts needed to check who may read and check out each one. */
     @Query("""
-        SELECT m.id AS monitorId, m.connectionId AS connectionId, r.id AS id, r.nativeId AS nativeId, r.providerId AS providerId,
+        SELECT m.id AS monitorId, m.connectionId AS connectionId, r.id AS id, r.nativeId AS nativeId, r.serverId AS serverId,
             r.nameWithOwner AS nameWithOwner, r.defaultBranch AS defaultBranch,
             CASE WHEN r.visibility = de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository.Visibility.PUBLIC
                 AND r.isPrivate = false THEN true ELSE false END AS publicOnProvider,
@@ -186,7 +186,7 @@ public interface RepositoryRepository extends JpaRepository<Repository, Long> {
                 THEN true ELSE false END AS privateOnProvider,
             r.readersListedAt AS readersListedAt
         FROM Repository r JOIN ConnectedRepository m ON m.nameWithOwner = r.nameWithOwner
-            AND monitor_covers_repository(m.workspaceId, m.connectionId, m.nativeId, m.providerId, r.nativeId, r.providerId) = true
+            AND monitor_covers_repository(m.workspaceId, m.connectionId, m.nativeId, m.serverId, r.nativeId, r.serverId) = true
         WHERE m.workspaceId = :workspaceId
         """)
     List<MonitoredRepositoryRow> findMonitoredRepositories(@Param("workspaceId") long workspaceId);
@@ -194,7 +194,7 @@ public interface RepositoryRepository extends JpaRepository<Repository, Long> {
     @Query("""
         SELECT (COUNT(m) > 0) FROM Repository r JOIN ConnectedRepository m ON m.nameWithOwner=r.nameWithOwner
         WHERE r.id=:repositoryId AND m.workspaceId=:workspaceId AND m.connectionId=:connectionId
-            AND monitor_covers_repository(m.workspaceId, m.connectionId, m.nativeId, m.providerId, r.nativeId, r.providerId) = true
+            AND monitor_covers_repository(m.workspaceId, m.connectionId, m.nativeId, m.serverId, r.nativeId, r.serverId) = true
         """)
     boolean monitors(long workspaceId, long connectionId, long repositoryId);
 
@@ -204,13 +204,13 @@ public interface RepositoryRepository extends JpaRepository<Repository, Long> {
         WHERE r.id = :repositoryId AND EXISTS (
             SELECT 1 FROM ConnectedRepository m
             WHERE m.workspaceId = :workspaceId AND m.nameWithOwner = r.nameWithOwner
-                AND monitor_covers_repository(m.workspaceId, m.connectionId, m.nativeId, m.providerId, r.nativeId, r.providerId) = true
+                AND monitor_covers_repository(m.workspaceId, m.connectionId, m.nativeId, m.serverId, r.nativeId, r.serverId) = true
         )
         """)
     boolean isMonitored(@Param("workspaceId") long workspaceId, @Param("repositoryId") long repositoryId);
 
     @NativeQuery("""
-            SELECT r.id FROM github.repository r JOIN item i ON i.server_id=r.provider_id
+            SELECT r.id FROM github.repository r JOIN item i ON i.server_id=r.server_id
               AND i.native_id=CAST(r.native_id AS text) AND i.kind='github.repository'
             JOIN item_connection c ON c.workspace_id=i.workspace_id AND c.item_id=i.id
             WHERE i.workspace_id=:workspaceId AND c.connection_id=:connectionId AND i.id=:itemId
@@ -220,10 +220,10 @@ public interface RepositoryRepository extends JpaRepository<Repository, Long> {
 
     @NativeQuery("""
             SELECT w.id FROM item i JOIN item_connection c ON c.workspace_id=i.workspace_id AND c.item_id=i.id
-            JOIN (SELECT id,provider_id,native_id,'github.issue' AS kind FROM github.issue WHERE deleted_at IS NULL
-                  UNION ALL SELECT id,provider_id,native_id,'github.pull_request' FROM github.pull_request WHERE deleted_at IS NULL
-                  UNION ALL SELECT id,provider_id,native_id,'github.pull_request_review' FROM github.review) w
-            ON w.kind=i.kind AND w.provider_id=i.server_id AND CAST(w.native_id AS text)=i.native_id
+            JOIN (SELECT id,server_id,native_id,'github.issue' AS kind FROM github.issue WHERE deleted_at IS NULL
+                  UNION ALL SELECT id,server_id,native_id,'github.pull_request' FROM github.pull_request WHERE deleted_at IS NULL
+                  UNION ALL SELECT id,server_id,native_id,'github.pull_request_review' FROM github.review) w
+            ON w.kind=i.kind AND w.server_id=i.server_id AND CAST(w.native_id AS text)=i.native_id
             WHERE i.workspace_id=:workspaceId AND i.id=:itemId AND c.connection_id=:connectionId
               AND i.kind=:kind AND i.removed_at IS NULL
             """)

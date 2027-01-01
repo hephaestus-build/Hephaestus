@@ -15,8 +15,8 @@ public class OrganizationService {
 
     /** The id of the organization with this immutable native id at a provider, if Hephaestus mirrors it. */
     @Transactional(readOnly = true)
-    public Optional<Long> findId(long nativeId, Long providerId) {
-        return organizations.findByNativeIdAndProviderId(nativeId, providerId).map(Organization::getId);
+    public Optional<Long> findId(long nativeId, Long serverId) {
+        return organizations.findByNativeIdAndServerId(nativeId, serverId).map(Organization::getId);
     }
 
     /** The immutable native id at its provider of the organization with this id. */
@@ -31,21 +31,21 @@ public class OrganizationService {
      *
      * @param nativeId   the provider's native numeric ID for the organization
      * @param login      the organization login name
-     * @param providerId the FK ID of the IdentityProvider entity
+     * @param serverId the FK ID of the IdentityProvider entity
      */
     @Transactional
-    public Organization upsertIdentity(long nativeId, String login, Long providerId) {
+    public Organization upsertIdentity(long nativeId, String login, Long serverId) {
         if (login == null || login.isBlank()) {
             throw new IllegalArgumentException("login required");
         }
 
         organizations
-                .findByLoginIgnoreCaseAndProviderId(login, providerId)
+                .findByLoginIgnoreCaseAndServerId(login, serverId)
                 .filter(holder -> holder.getNativeId() != nativeId)
                 .ifPresent(holder -> rename(holder, "RENAMED_" + holder.getId()));
-        organizations.insertIfAbsent(nativeId, providerId, login);
+        organizations.insertIfAbsent(nativeId, serverId, login);
         Organization organization =
-                organizations.findByNativeIdAndProviderId(nativeId, providerId).orElseThrow();
+                organizations.findByNativeIdAndServerId(nativeId, serverId).orElseThrow();
         if (!login.equals(organization.getLogin())) {
             rename(organization, login);
         }

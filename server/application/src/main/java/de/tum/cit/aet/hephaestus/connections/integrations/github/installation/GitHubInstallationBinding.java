@@ -429,7 +429,7 @@ public class GitHubInstallationBinding {
             @Nullable String avatarUrl,
             @Nullable String managementUrl) {
         return new InstalledAccount(
-                gitHubInstallations.gitHubProviderId(),
+                gitHubInstallations.gitHubServerId(),
                 id,
                 login,
                 switch (type) {

@@ -427,9 +427,9 @@ class MemberConnectionsIntegrationTest extends AbstractWorkspaceIntegrationTest 
         var actor = actor(user);
         return jdbc
                 .queryForList(
-                        "SELECT account_id FROM identity WHERE provider_id=? AND provider_user_key=?",
+                        "SELECT account_id FROM identity WHERE server_id=? AND provider_user_key=?",
                         Long.class,
-                        actor.providerId(),
+                        actor.serverId(),
                         actor.providerUserKey())
                 .stream()
                 .flatMap(Stream::ofNullable)
@@ -438,7 +438,7 @@ class MemberConnectionsIntegrationTest extends AbstractWorkspaceIntegrationTest 
 
     private PersonIdentity identity(User user) {
         var actor = actor(user);
-        return new PersonIdentity(actor.providerId(), actor.providerUserKey(), null);
+        return new PersonIdentity(actor.serverId(), actor.providerUserKey(), null);
     }
 
     private void workspaceRole(User user, WorkspaceRole role, RoleSource source) {

@@ -19,8 +19,8 @@ class GitLabProjectObservationDatabaseTest extends RepositoryObservationRules {
         resetState("CLOSED");
         for (long workspace : new long[] {979601, 979602}) {
             inWorkspace(workspace, () -> jdbc.update("""
-                    INSERT INTO gitlab.project_access (connected_project_id, workspace_id, provider_id, reader_native_id)
-                    SELECT m.id, m.workspace_id, m.provider_id, reader FROM gitlab.connected_project m, unnest(ARRAY[71, 72]) reader
+                    INSERT INTO gitlab.project_access (connected_project_id, workspace_id, server_id, reader_native_id)
+                    SELECT m.id, m.workspace_id, m.server_id, reader FROM gitlab.connected_project m, unnest(ARRAY[71, 72]) reader
                     WHERE m.workspace_id = ?
                     """, workspace));
         }
@@ -32,11 +32,11 @@ class GitLabProjectObservationDatabaseTest extends RepositoryObservationRules {
                     .isZero();
             assertThat(jdbc.queryForList("""
                     SELECT c.workspace_id FROM gitlab.project p
-                    CROSS JOIN LATERAL gitlab.connections_of_project(p.provider_id, p.native_id) c
+                    CROSS JOIN LATERAL gitlab.connections_of_project(p.server_id, p.native_id) c
                     WHERE p.id = 979611 ORDER BY c.workspace_id
                     """, Long.class)).containsExactly(979601L, 979602L);
             assertThat(jdbc.queryForObject("""
-                    SELECT gitlab.forget_project_readers(provider_id, ARRAY[native_id], ARRAY[71::bigint])
+                    SELECT gitlab.forget_project_readers(server_id, ARRAY[native_id], ARRAY[71::bigint])
                     FROM gitlab.project WHERE id = 979611
                     """, Integer.class)).isEqualTo(2);
         });
@@ -55,22 +55,22 @@ class GitLabProjectObservationDatabaseTest extends RepositoryObservationRules {
     void aRemovedMemberLosesOnlyThatProjectInEveryWorkspace() {
         resetState("CLOSED");
         jdbc.execute("""
-                INSERT INTO gitlab.project(id, provider_id, native_id, name, path_with_namespace, web_url, archived, visibility,
+                INSERT INTO gitlab.project(id, server_id, native_id, name, path_with_namespace, web_url, archived, visibility,
                     metadata_observed_at, default_branch)
-                SELECT 979612, provider_id, 979620, 'other', 'test/other', 'https://gitlab.com/test/other', false, 'PRIVATE',
+                SELECT 979612, server_id, 979620, 'other', 'test/other', 'https://gitlab.com/test/other', false, 'PRIVATE',
                     '2020-01-01', 'main' FROM gitlab.project WHERE id = 979611;
-                INSERT INTO gitlab.connected_project(id, workspace_id, connection_id, provider_id, generated_paths, path_with_namespace, native_id)
-                SELECT id + 10, workspace_id, connection_id, provider_id, '[]', 'test/other', 979620 FROM gitlab.connected_project
+                INSERT INTO gitlab.connected_project(id, workspace_id, connection_id, server_id, generated_paths, path_with_namespace, native_id)
+                SELECT id + 10, workspace_id, connection_id, server_id, '[]', 'test/other', 979620 FROM gitlab.connected_project
                 WHERE id IN (979621, 979622);
-                INSERT INTO "user"(id, native_id, provider_id, login, type)
-                SELECT 979671, 71, provider_id, 'member', 'USER' FROM gitlab.project WHERE id = 979611;
+                INSERT INTO "user"(id, native_id, server_id, login, type)
+                SELECT 979671, 71, server_id, 'member', 'USER' FROM gitlab.project WHERE id = 979611;
                 INSERT INTO gitlab.project_member(project_id, user_id, origin, access_level)
                 VALUES (979611, 979671, 'DIRECT', 'DEVELOPER'), (979612, 979671, 'DIRECT', 'DEVELOPER');
                 """);
         for (long workspace : new long[] {979601, 979602}) {
             inWorkspace(workspace, () -> jdbc.update("""
-                    INSERT INTO gitlab.project_access(connected_project_id, workspace_id, provider_id, reader_native_id)
-                    SELECT m.id, m.workspace_id, m.provider_id, reader FROM gitlab.connected_project m, unnest(ARRAY[71, 72]) reader
+                    INSERT INTO gitlab.project_access(connected_project_id, workspace_id, server_id, reader_native_id)
+                    SELECT m.id, m.workspace_id, m.server_id, reader FROM gitlab.connected_project m, unnest(ARRAY[71, 72]) reader
                     WHERE m.workspace_id = ?
                     """, workspace));
         }

@@ -206,11 +206,11 @@ class ReviewRepositoryPreparerTest extends BaseUnitTest {
     private static PullRequest pull(String path) {
         var repository = new Repository();
         repository.setId(2L);
-        repository.setProviderId(4L);
+        repository.setServerId(4L);
         repository.setNameWithOwner(path);
         var pull = new PullRequest();
         pull.setId(3L);
-        pull.setProviderId(4L);
+        pull.setServerId(4L);
         pull.setRepository(repository);
         return pull;
     }

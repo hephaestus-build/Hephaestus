@@ -43,7 +43,7 @@ import org.jspecify.annotations.Nullable;
                     columnNames = {"organization_id", "slug"}),
             @UniqueConstraint(
                     name = "uq_team_provider_native_id",
-                    columnNames = {"provider_id", "native_id"}),
+                    columnNames = {"server_id", "native_id"}),
         })
 @Getter
 @Setter
@@ -63,7 +63,7 @@ public class Team extends GitHubEntity {
      * For GitHub: the team slug (e.g., "backend-core").
      * For GitLab: relative path from root group (e.g., "group1/alpha").
      * <p>
-     * A label that the provider can give to another team. Find a team by {@code provider_id}
+     * A label that the provider can give to another team. Find a team by {@code server_id}
      * and {@code native_id}.
      */
     @NonNull

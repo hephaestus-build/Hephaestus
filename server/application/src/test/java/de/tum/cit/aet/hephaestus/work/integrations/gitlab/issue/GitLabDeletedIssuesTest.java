@@ -383,7 +383,7 @@ class GitLabDeletedIssuesTest extends BaseUnitTest {
     private ProvenDeletions erase(Item item, boolean cancelled, boolean mayWrite) {
         var project = new Project();
         project.setId(STORED_PROJECT);
-        project.setProviderId(3L);
+        project.setServerId(3L);
         project.setNativeId(NATIVE_ID);
         project.setPathWithNamespace(NAME);
         var admission = mock(GitLabProjectAdmission.class);

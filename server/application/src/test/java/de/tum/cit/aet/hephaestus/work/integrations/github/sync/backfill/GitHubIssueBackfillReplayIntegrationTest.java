@@ -140,7 +140,7 @@ class GitHubIssueBackfillReplayIntegrationTest extends BaseIntegrationTest {
         var savedRepository = repositories.saveAndFlush(repository);
         var issue = new Issue();
         issue.setNativeId(repository.getNativeId());
-        issue.setProviderId(Objects.requireNonNull(provider.getId()));
+        issue.setServerId(Objects.requireNonNull(provider.getId()));
         issue.setRepository(savedRepository);
         issue.setNumber(1);
         issue.setState(GitHubWork.State.OPEN);
@@ -205,7 +205,7 @@ class GitHubIssueBackfillReplayIntegrationTest extends BaseIntegrationTest {
         String head = "b".repeat(40);
         var pull = new PullRequest();
         pull.setRepository(repository);
-        pull.setProviderId(repository.getProviderId());
+        pull.setServerId(repository.getServerId());
         pull.setNativeId(repository.getNativeId());
         pull.setNumber(1);
         pull.setState(GitHubWork.State.OPEN);
@@ -287,9 +287,9 @@ class GitHubIssueBackfillReplayIntegrationTest extends BaseIntegrationTest {
         assertThat(PostgreSQLTestContainer.ownerJdbc().queryForList("""
                         SELECT w.number || ' ' || e.name || ' ' || (e.state = 'EXPIRED') FROM review_occasion e
                         JOIN item i ON i.workspace_id = e.workspace_id AND i.id = e.item_id
-                        JOIN (SELECT provider_id,native_id,number,'github.issue' AS kind FROM github.issue
-                              UNION ALL SELECT provider_id,native_id,number,'github.pull_request' FROM github.pull_request) w
-                            ON w.kind=i.kind AND w.provider_id=i.server_id AND CAST(w.native_id AS text)=i.native_id
+                        JOIN (SELECT server_id,native_id,number,'github.issue' AS kind FROM github.issue
+                              UNION ALL SELECT server_id,native_id,number,'github.pull_request' FROM github.pull_request) w
+                            ON w.kind=i.kind AND w.server_id=i.server_id AND CAST(w.native_id AS text)=i.native_id
                         WHERE e.workspace_id = ?
                         """, String.class, workspace.getId()))
                 .containsExactlyInAnyOrder(
@@ -302,7 +302,7 @@ class GitHubIssueBackfillReplayIntegrationTest extends BaseIntegrationTest {
     private Repository repository(String owner) {
         var repository = new Repository();
         repository.setNativeId(Integer.toUnsignedLong(UUID.randomUUID().hashCode()));
-        repository.setProviderId(Objects.requireNonNull(
+        repository.setServerId(Objects.requireNonNull(
                 IdentityProviderFixtures.gitHub(providers).getId()));
         repository.setName("project");
         repository.setNameWithOwner(owner + "/project");

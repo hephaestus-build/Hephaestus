@@ -197,10 +197,10 @@ public class CommitIdentityResolutionJob {
     }
 
     private void queueUnlinkedPeople(CommitIdentityProvider provider) {
-        var providerIds = origins.findIdsByType(provider.kind().scmProviderType());
-        if (providerIds.isEmpty()) return;
+        var serverIds = origins.findIdsByType(provider.kind().scmProviderType());
+        if (serverIds.isEmpty()) return;
         boolean everyActor = provider.asksAboutEveryActor();
-        var repositories = resolutions.findRepositoriesWithUnlinkedPeople(providerIds, everyActor);
+        var repositories = resolutions.findRepositoriesWithUnlinkedPeople(serverIds, everyActor);
         var withoutConnection = withoutConnection(repositories, monitoringScopes(repositories));
         var readable = repositories.stream()
                 .map(CommitRepositoryRow::getRepositoryId)
@@ -216,15 +216,14 @@ public class CommitIdentityResolutionJob {
     private Map<Long, List<Scope>> monitoringScopes(List<? extends CommitRepositoryRow> queue) {
         Map<Long, List<Scope>> monitoring = new HashMap<>();
         queue.stream()
-                .collect(Collectors.groupingBy(CommitRepositoryRow::getProviderId))
-                .forEach((providerId, repositories) -> {
+                .collect(Collectors.groupingBy(CommitRepositoryRow::getServerId))
+                .forEach((serverId, repositories) -> {
                     var nativeIds = repositories.stream()
                             .map(CommitRepositoryRow::getNativeId)
                             .toList();
                     // A server belongs to one tool, so no two answers name the same repository.
                     var ofProvider = new HashMap<Long, List<Scope>>();
-                    scopes.forEach(
-                            tool -> ofProvider.putAll(tool.getActiveScopesForRepositories(providerId, nativeIds)));
+                    scopes.forEach(tool -> ofProvider.putAll(tool.getActiveScopesForRepositories(serverId, nativeIds)));
                     repositories.forEach(repository -> monitoring.put(
                             repository.getRepositoryId(),
                             ofProvider.getOrDefault(repository.getNativeId(), List.of())));
@@ -236,7 +235,7 @@ public class CommitIdentityResolutionJob {
     private Set<Long> withoutConnection(List<? extends CommitRepositoryRow> queue, Map<Long, List<Scope>> monitoring) {
         Map<Scope, Optional<ActiveConnection>> usable = new HashMap<>();
         var originById = origins.requireByIds(
-                queue.stream().map(CommitRepositoryRow::getProviderId).collect(Collectors.toSet()));
+                queue.stream().map(CommitRepositoryRow::getServerId).collect(Collectors.toSet()));
         return queue.stream()
                 .filter(repository -> provider(originOf(originById, repository)).isEmpty()
                         || monitoring.getOrDefault(repository.getRepositoryId(), List.of()).stream()
@@ -259,7 +258,7 @@ public class CommitIdentityResolutionJob {
 
     private static IdentityProviderLookup.Provider originOf(
             Map<Long, IdentityProviderLookup.Provider> originById, CommitRepositoryRow repository) {
-        return Objects.requireNonNull(originById.get(repository.getProviderId()));
+        return Objects.requireNonNull(originById.get(repository.getServerId()));
     }
 
     private Optional<CommitIdentityProvider> provider(IdentityProviderLookup.Provider origin) {
@@ -290,7 +289,7 @@ public class CommitIdentityResolutionJob {
         var stored = this.stored.repository(repository.getRepositoryId()).orElse(null);
         // Removed since the queue was read, and its questions with it.
         if (stored == null) return new Turn(0, false);
-        var origin = origins.findById(repository.getProviderId()).orElseThrow();
+        var origin = origins.findById(repository.getServerId()).orElseThrow();
         var provider = provider(origin).orElseThrow();
         var triedConnections = new HashSet<Long>();
         List<PendingEmail> unanswered = List.of();
@@ -323,7 +322,7 @@ public class CommitIdentityResolutionJob {
             triedConnections.add(selected.connection().connectionId());
             reads++;
             var batch = provider.answer(
-                    stored.path(), repository.getProviderId(), selected.scopeId(), selected.connection(), questions);
+                    stored.path(), repository.getServerId(), selected.scopeId(), selected.connection(), questions);
             var stop = batch.stop();
             if (stop instanceof Pause pause) {
                 var generation = pause.credential();
@@ -474,7 +473,7 @@ public class CommitIdentityResolutionJob {
         CommitIdentityResolutionService.Result result;
         try {
             boolean erased = answer instanceof Answer.NoAccount
-                    && erasure.erasedAddress(repository.getProviderId(), Objects.requireNonNull(email.getEmail()));
+                    && erasure.erasedAddress(repository.getServerId(), Objects.requireNonNull(email.getEmail()));
             result = settle(repository, email, erased ? new Answer.Erased() : answer);
             if (result.equals(CommitIdentityResolutionService.PERSON_ERASED)) {
                 result = settle(repository, email, new Answer.Erased());
@@ -497,13 +496,13 @@ public class CommitIdentityResolutionJob {
         if (answer instanceof Answer.Erased) {
             // The commit of the question goes last, with the answer: a stop before it asks the provider again.
             int cleared = erasure.removeEmailExcept(
-                    repository.getProviderId(), Objects.requireNonNull(email.getEmail()), email.getCommitId());
+                    repository.getServerId(), Objects.requireNonNull(email.getEmail()), email.getCommitId());
             meterRegistry.counter(ScmMetrics.COMMIT_IDENTITY_LINK_CHANGES).increment(cleared);
         }
         return service.apply(
                 email.getId(),
                 repository.getRepositoryId(),
-                repository.getProviderId(),
+                repository.getServerId(),
                 Objects.requireNonNull(email.getEmail()),
                 answer);
     }

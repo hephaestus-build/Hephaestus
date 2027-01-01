@@ -557,11 +557,11 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 SELECT i.id AS item, x.connection_id AS connection
                 FROM github.issue stored
                     JOIN github.repository r ON r.id = stored.repository_id
-                    JOIN item i ON i.kind='github.issue' AND i.server_id=stored.provider_id
+                    JOIN item i ON i.kind='github.issue' AND i.server_id=stored.server_id
                         AND i.native_id=CAST(stored.native_id AS text) AND i.removed_at IS NULL
                     JOIN item_connection x ON x.workspace_id=i.workspace_id AND x.item_id=i.id
                     JOIN item p ON p.workspace_id=i.workspace_id AND p.id=x.parent_item_id AND p.kind='github.repository'
-                        AND p.server_id=r.provider_id AND p.native_id=CAST(r.native_id AS text)
+                        AND p.server_id=r.server_id AND p.native_id=CAST(r.native_id AS text)
                 WHERE r.native_id = ? AND stored.number = ?
                 """,
                 issue.path("repository").path("id").asLong(),

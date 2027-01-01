@@ -100,8 +100,8 @@ class GitHubBackfillRepairTest extends BaseUnitTest {
         var repo = new Repository();
         repo.setId(8L);
         repo.setNameWithOwner("org/repo");
-        when(repositorySources.providerId(3L, IntegrationKind.GITHUB.path())).thenReturn(Optional.of(2L));
-        when(repositories.findByNativeIdAndProviderId(1L, 2L)).thenReturn(Optional.of(repo));
+        when(repositorySources.serverId(3L, IntegrationKind.GITHUB.path())).thenReturn(Optional.of(2L));
+        when(repositories.findByNativeIdAndServerId(1L, 2L)).thenReturn(Optional.of(repo));
         lenient().when(pullRequests.countStoredByRepositoryId(8L)).thenReturn(100L);
         lenient().when(clients.forConnection(eq(3L), any(), any())).thenReturn(client);
         lenient().when(client.documentName(anyString())).thenReturn(request);
@@ -208,7 +208,7 @@ class GitHubBackfillRepairTest extends BaseUnitTest {
 
     @Test
     void shouldReportMissingStoredRepositoryToTheAdminRepositoryLoop() {
-        when(repositories.findByNativeIdAndProviderId(1L, 2L)).thenReturn(Optional.empty());
+        when(repositories.findByNativeIdAndServerId(1L, 2L)).thenReturn(Optional.empty());
         assertThatThrownBy(() -> repair.inspect(target, true))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("Stored repository not found");

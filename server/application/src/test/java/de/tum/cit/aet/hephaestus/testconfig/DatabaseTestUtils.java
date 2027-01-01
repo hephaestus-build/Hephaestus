@@ -81,9 +81,9 @@ public class DatabaseTestUtils {
         PostgreSQLTestContainer.deployRolesAgain(jdbcUrl);
     }
 
-    public UUID erase(long providerId, String userKey, @Nullable String providerTeamId) {
+    public UUID erase(long serverId, String userKey, @Nullable String providerTeamId) {
         var restriction = new IdentityRestriction();
-        restriction.setProviderId(providerId);
+        restriction.setServerId(serverId);
         restriction.setProviderUserKey(userKey);
         restriction.setProviderTeamId(providerTeamId == null ? "" : providerTeamId);
         restriction.setKind(IdentityRestriction.Kind.ERASED);

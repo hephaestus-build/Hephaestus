@@ -97,8 +97,7 @@ class ChangeEvidence implements EvidenceReader.Local {
                                         Set.of(issue ? Feature.ISSUES : Feature.CHANGES))
                                 .isEmpty())) return UNAVAILABLE;
         var page = references.page(ws).onConnection(connection);
-        var place =
-                page.repository(work.providerId(), work.repositoryId(), plain(work.repositoryPath()), work.repoUrl());
+        var place = page.repository(work.serverId(), work.repositoryId(), plain(work.repositoryPath()), work.repoUrl());
         if (!(place instanceof Visible repo)
                 || !item.sourceTool().equals(repo.origin().provider())) return UNAVAILABLE;
         var kind = item.kind().equals(ScmItemEvents.PULL_REQUEST_REVIEW) ? ScmItemEvents.PULL_REQUEST : item.kind();
@@ -106,7 +105,7 @@ class ChangeEvidence implements EvidenceReader.Local {
         if (citation == null) {
             if (!kind.equals(item.kind())
                     || !(page.work(
-                                    work.providerId(),
+                                    work.serverId(),
                                     work.id(),
                                     kind,
                                     work.number(),
@@ -118,7 +117,7 @@ class ChangeEvidence implements EvidenceReader.Local {
             return header(source, work, code);
         }
         if (kind.isIssue()) return UNAVAILABLE;
-        if (!(page.work(work.providerId(), work.id(), kind, work.number(), null, work.url(), false, place)
+        if (!(page.work(work.serverId(), work.id(), kind, work.number(), null, work.url(), false, place)
                 instanceof Visible source)) return UNAVAILABLE;
         if (PullRequestContentSource.CHECKS.equals(citation.source()))
             return checkedRun(request, work, source, citation);
@@ -310,7 +309,7 @@ class ChangeEvidence implements EvidenceReader.Local {
 
     private EvidencePiece discussion(Request request, ToolChangeEvidence.Work work, Visible source, Citation citation) {
         long ws = request.item().workspaceId();
-        var provider = providers.findById(work.providerId()).orElse(null);
+        var provider = providers.findById(work.serverId()).orElse(null);
         if (provider == null
                 || stored.discussion(work.id())
                         .filter(discussion -> discussion.limitation() == null)

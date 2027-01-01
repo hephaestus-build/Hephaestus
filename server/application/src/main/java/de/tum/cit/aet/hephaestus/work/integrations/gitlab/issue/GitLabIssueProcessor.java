@@ -146,7 +146,7 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
             return stored.getDeletedAt() != null || filling ? null : new Processed(stored, true, payload(stored));
         }
         var previous = row.created() || filling ? null : payload(stored);
-        User author = findAuthor(attrs.authorId(), event.user(), context.providerId());
+        User author = findAuthor(attrs.authorId(), event.user(), context.serverId());
 
         GitLabIssue issue = stored;
         apply(
@@ -171,7 +171,7 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
                         ? null
                         : event.labels().stream().map(SyncLabelData::from).toList(),
                 context.project());
-        updateAssignees(event.currentAssignees(), issue.getAssignees(), context.providerId());
+        updateAssignees(event.currentAssignees(), issue.getAssignees(), context.serverId());
         issue = store(issue);
         if (row.created())
             eventPublisher.publishEvent(new ScmDomainEvent.IssueCreated(payload(issue), context.event()));
@@ -184,7 +184,7 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
         long projectId = context.project().getId();
         var existing = locked(context, iid, nativeId);
         if (existing.isPresent()) return new Claim(existing, false);
-        boolean created = issueRepository.insertIfAbsent(context.providerId(), nativeId, projectId, iid) == 1;
+        boolean created = issueRepository.insertIfAbsent(context.serverId(), nativeId, projectId, iid) == 1;
         return new Claim(locked(context, iid, nativeId), created);
     }
 
@@ -192,7 +192,7 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
         long projectId = context.project().getId();
         return issueRepository
                 .lock(projectId, iid)
-                .or(() -> issueRepository.lockHidden(projectId, iid, context.providerId(), nativeId));
+                .or(() -> issueRepository.lockHidden(projectId, iid, context.serverId(), nativeId));
     }
 
     /** Hides the former public copy of the issue. A sync also applies this change if GitLab missed the webhook. */
@@ -228,7 +228,7 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
         var issue = locked(context, number, nativeId).orElse(null);
         if (issue == null
                 || issue.getNativeId() != nativeId
-                || issue.getProviderId() != context.providerId()
+                || issue.getServerId() != context.serverId()
                 || (updatedAt != null && ProviderStateVersion.isOlder(updatedAt, issue.getUpdatedAt()))
                 || (issue.isConfidential()
                         && (updatedAt == null || ProviderStateVersion.cannotReplace(updatedAt, issue.getUpdatedAt()))))
@@ -331,7 +331,7 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
             return new GitLabItemWrite.Skipped<>();
         }
 
-        Long providerId = repository.getProviderId();
+        Long serverId = repository.getServerId();
 
         if (deletedItems.contains(repository.getId(), GitLabDeletedItem.Kind.ISSUE, nativeId)) {
             log.debug("Skipped issue processing: reason=deletedOnGitLab, iid={}", data.iid());
@@ -380,7 +380,7 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
                         data.authorAvatarUrl(),
                         data.authorWebUrl(),
                         data.authorBot()),
-                providerId);
+                serverId);
 
         String duplicate = data.closedAsDuplicateOfGid();
         apply(
@@ -402,7 +402,7 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
         if (data.commentsCount() != null) issue.setUserNotesCount(data.commentsCount());
         issue.setReadWholeAt(context.observedAt());
         labels.replace(issue.getLabels(), data.syncLabels(), repository);
-        updateSyncAssignees(data.syncAssignees(), issue.getAssignees(), providerId);
+        updateSyncAssignees(data.syncAssignees(), issue.getAssignees(), serverId);
         issue = store(issue);
         if (filling) return new GitLabItemWrite.Stored<>(issue);
         var issueState = issue.getState();
@@ -474,7 +474,7 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
         var attrs = event.objectAttributes();
         if (attrs == null || event.user() == null) return;
         Instant at = parseGitLabTimestamp(attrs.closedAt());
-        User by = at == null ? null : findOrCreateUser(event.user(), context.providerId());
+        User by = at == null ? null : findOrCreateUser(event.user(), context.serverId());
         if (at != null
                 && by != null
                 && sameClose(at, work.getClosedAt())
@@ -509,7 +509,7 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
     }
 
     private EventContext actorContext(GitLabIssueEventDTO event, ProcessingContext context) {
-        User actor = event.user() != null ? findOrCreateUser(event.user(), context.providerId()) : null;
+        User actor = event.user() != null ? findOrCreateUser(event.user(), context.serverId()) : null;
         return context.withActorUserId(actor != null ? actor.getId() : null).event();
     }
 
@@ -530,7 +530,7 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
             @Nullable User author,
             @Nullable GitLabMilestone milestone) {
         issue.setProject(context.project());
-        issue.setProviderId(context.providerId());
+        issue.setServerId(context.serverId());
         issue.setNativeId(nativeId);
         issue.setIid(iid);
         if (!issue.isAuthoredTextErased()) {

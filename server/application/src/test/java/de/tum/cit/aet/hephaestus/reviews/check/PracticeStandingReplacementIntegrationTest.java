@@ -126,17 +126,17 @@ class PracticeStandingReplacementIntegrationTest extends AbstractCheckAdmissionI
                         jdbc, scenario.workspace().getId(), scenario.item().getId()))
                 .orElseThrow();
         var contributor = data.member(scenario.workspace().getId());
-        var provider = providers.findById(pull.getProviderId()).orElseThrow();
+        var provider = providers.findById(pull.getServerId()).orElseThrow();
         var nativeUser = users.saveAndFlush(TestUserFactory.createUser(
                 ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE), "standing-commenter", provider));
         var identity = new Identity();
         identity.setAccount(contributor);
-        identity.setProviderId(Objects.requireNonNull(provider.getId()));
+        identity.setServerId(Objects.requireNonNull(provider.getId()));
         identity.setProviderUserKey(nativeUser.getNativeId().toString());
         identities.saveAndFlush(identity);
         var comment = new IssueComment();
         comment.setNativeId(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
-        comment.setProviderId(Objects.requireNonNull(provider.getId()));
+        comment.setServerId(Objects.requireNonNull(provider.getId()));
         comment.setBody("An owned contribution.");
         comment.setHtmlUrl(pull.getHtmlUrl() + "#issuecomment-1");
         comment.setAuthor(nativeUser);

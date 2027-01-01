@@ -89,7 +89,7 @@ class GitLabProjectAdmissionTest extends BaseUnitTest {
         project.setId(START.repositoryId());
         project.setPathWithNamespace("acme/repo");
         project.setNativeId(START.nativeId());
-        project.setProviderId(connection.providerId());
+        project.setServerId(connection.serverId());
         when(projects.findById(START.repositoryId())).thenReturn(Optional.of(project));
         when(connected.findIdCovering(WORKSPACE_ID, connection.connectionId(), START.repositoryId()))
                 .thenReturn(Optional.of(START.monitorId()));

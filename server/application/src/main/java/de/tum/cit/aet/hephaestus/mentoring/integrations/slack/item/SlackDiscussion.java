@@ -294,7 +294,7 @@ class SlackDiscussion implements ThreadDiscussion {
             dependencies.add(grant.dependency());
             var team = grant.team().teamId();
             long workspaceId = item.workspaceId();
-            var provider = providers.findProviderId("SLACK", "https://slack.com");
+            var provider = providers.findServerId("SLACK", "https://slack.com");
             for (var turn : grant.payload().path("messages")) {
                 var ts = turn.path("ts").asString("");
                 var author = turn.path("author").asString("");
@@ -410,7 +410,7 @@ class SlackDiscussion implements ThreadDiscussion {
         var discussion = open(access, pinned).orElse(null);
         var connection = pinned.integration();
         // Without the provider nobody could find these words again to erase them.
-        var provider = providers.findProviderId("SLACK", "https://slack.com");
+        var provider = providers.findServerId("SLACK", "https://slack.com");
         if (discussion == null || connection == null || provider.isEmpty()) return List.of();
         String revision = pinned.version().value();
         var entries = discussion.messages().stream()

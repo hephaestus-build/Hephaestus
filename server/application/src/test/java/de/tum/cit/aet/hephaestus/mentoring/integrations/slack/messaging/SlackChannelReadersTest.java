@@ -108,7 +108,7 @@ class SlackChannelReadersTest extends BaseUnitTest {
         lenient()
                 .when(requests.findWithBot(7L, 42L, "T1", ConnectionPurpose.WORK))
                 .thenReturn(Optional.of(GRANT));
-        lenient().when(providers.findProviderId("SLACK", "https://slack.com")).thenReturn(Optional.of(3L));
+        lenient().when(providers.findServerId("SLACK", "https://slack.com")).thenReturn(Optional.of(3L));
         lenient().when(identities.activeLinksForAccount(9L)).thenReturn(List.of(new IdentityView(1L, 3L, "U1", "T1")));
         lenient().when(identities.resolveActiveAccountId(3L, "U1", "T1")).thenReturn(Optional.of(9L));
         lenient().when(consent.ingestionAllowed(7L, "T1", "U1")).thenReturn(true);

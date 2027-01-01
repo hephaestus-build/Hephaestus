@@ -109,12 +109,11 @@ public class GitHubPullRequestReviewThreadEventHandler
         // from a person's by it. An event without a sender, or a context without its provider, names no actor, so the
         // listener takes it as a person's. An erased sender is such a person, who resolves the thread as nobody
         // (#6188).
-        Long providerId = context.providerId();
+        Long serverId = context.serverId();
         var senderDto = event.sender();
-        User sender =
-                senderDto == null || providerId == null || userProcessor.erased(providerId, senderDto.getDatabaseId())
-                        ? null
-                        : userProcessor.ensureExists(senderDto, providerId);
+        User sender = senderDto == null || serverId == null || userProcessor.erased(serverId, senderDto.getDatabaseId())
+                ? null
+                : userProcessor.ensureExists(senderDto, serverId);
         context = context.withActorUserId(sender == null ? null : sender.getId());
 
         // Delegate thread state changes to processor

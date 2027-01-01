@@ -413,7 +413,7 @@ class RuntimeRoleContextIntegrationTest {
                 .orElseThrow();
         var identity = new Identity();
         identity.setAccount(account);
-        identity.setProviderId(Objects.requireNonNull(provider.getId()));
+        identity.setServerId(Objects.requireNonNull(provider.getId()));
         identity.setProviderTeamId(team);
         identity.setProviderUserKey(slackUserId);
         application.getBean(IdentityRepository.class).saveAndFlush(identity);

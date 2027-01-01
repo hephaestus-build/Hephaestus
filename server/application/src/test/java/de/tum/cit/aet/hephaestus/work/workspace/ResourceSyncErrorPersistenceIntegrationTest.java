@@ -109,7 +109,7 @@ class ResourceSyncErrorPersistenceIntegrationTest extends AbstractWorkspaceInteg
         monitor.setNativeId(1L);
         monitor.setWorkspaceId(workspace.getId());
         monitor.setConnectionId(WorkspaceTestFixtures.retainedSource(workspace.getId()));
-        monitor.setProviderId(WorkspaceTestFixtures.providerOf(workspace.getId(), monitor.getConnectionId()));
+        monitor.setServerId(WorkspaceTestFixtures.providerOf(workspace.getId(), monitor.getConnectionId()));
         monitor.setNameWithOwner("acme/shared-repo");
         return monitor;
     }

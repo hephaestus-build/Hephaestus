@@ -57,13 +57,13 @@ class ProjectObservationsIntegrationTest extends AbstractWorkspaceIntegrationTes
 
     private long workspaceId;
     private long connectionId;
-    private long providerId;
+    private long serverId;
     private long connectedId;
 
     @BeforeEach
     void connectTheProject() {
         var provider = ensureGitLabProvider();
-        providerId = Objects.requireNonNull(provider.getId());
+        serverId = Objects.requireNonNull(provider.getId());
         var workspace =
                 createWorkspace("observed", "observed", "observed", AccountType.ORG, persistUser("observed-owner"));
         connectActivitySource(workspace, provider);
@@ -83,7 +83,7 @@ class ProjectObservationsIntegrationTest extends AbstractWorkspaceIntegrationTes
 
     @Test
     void shouldKeepTheNewestFeatureAccessAndForgetALevelThatIsNoLongerKnown() {
-        long project = Objects.requireNonNull(Objects.requireNonNull(projects.store(answer(), providerId, read()))
+        long project = Objects.requireNonNull(Objects.requireNonNull(projects.store(answer(), serverId, read()))
                         .project())
                 .getId();
         var first = Instant.parse("2026-12-01T10:00:00Z");
@@ -107,13 +107,13 @@ class ProjectObservationsIntegrationTest extends AbstractWorkspaceIntegrationTes
         var lost = connected.findById(connectedId).orElseThrow();
         assertThat(lost.getUnavailableSince()).isNotNull();
 
-        assertThat(projects.store(answer(), providerId, stale)).isNotNull();
+        assertThat(projects.store(answer(), serverId, stale)).isNotNull();
         var afterStale = connected.findById(connectedId).orElseThrow();
         assertThat(afterStale.getUnavailableSince()).isEqualTo(lost.getUnavailableSince());
         assertThat(afterStale.getUnavailableRetryAt()).isEqualTo(lost.getUnavailableRetryAt());
         assertThat(afterStale.getRepositoryVisibilityConfirmedAt()).isNull();
 
-        assertThat(projects.store(answer(), providerId, read())).isNotNull();
+        assertThat(projects.store(answer(), serverId, read())).isNotNull();
         var recovered = connected.findById(connectedId).orElseThrow();
         assertThat(recovered.getUnavailableSince()).isNull();
         assertThat(recovered.getUnavailableRetryAt()).isNull();
@@ -131,7 +131,7 @@ class ProjectObservationsIntegrationTest extends AbstractWorkspaceIntegrationTes
     })
     void shouldProveThatAMemberReadsCodeOnlyWithAKnownOriginAndARoleThatReadsCode(
             MemberOrigin origin, String accessLevel, boolean reads) {
-        long project = Objects.requireNonNull(Objects.requireNonNull(projects.store(answer(), providerId, read()))
+        long project = Objects.requireNonNull(Objects.requireNonNull(projects.store(answer(), serverId, read()))
                         .project())
                 .getId();
         var person =
@@ -140,7 +140,7 @@ class ProjectObservationsIntegrationTest extends AbstractWorkspaceIntegrationTes
                 status -> members.store(project, person.getId(), origin.name(), accessLevel, null, null));
 
         assertThat(readers.readByEveryCollaborator(
-                        List.of(project), providerId, IdentityProviderType.GITLAB, Set.of(501L)))
+                        List.of(project), serverId, IdentityProviderType.GITLAB, Set.of(501L)))
                 .isEqualTo(reads ? Set.of(project) : Set.of());
     }
 
@@ -151,7 +151,7 @@ class ProjectObservationsIntegrationTest extends AbstractWorkspaceIntegrationTes
 
     private ReadersRead read() {
         return observations
-                .capture(workspaceId, providerId, connectionId, connectedId)
+                .capture(workspaceId, serverId, connectionId, connectedId)
                 .forRepository(NATIVE_ID);
     }
 

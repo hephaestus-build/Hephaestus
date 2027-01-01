@@ -22,12 +22,12 @@ class ScmIdentityLookupAdapter implements ScmIdentityLookup {
         if (actorIds.isEmpty()) return Map.of();
         var rows = users.findAllById(actorIds);
         var instances =
-                providers.requireByIds(rows.stream().map(User::getProviderId).collect(Collectors.toSet()));
+                providers.requireByIds(rows.stream().map(User::getServerId).collect(Collectors.toSet()));
         return rows.stream().collect(Collectors.toUnmodifiableMap(User::getId, user -> {
-            var provider = Objects.requireNonNull(instances.get(user.getProviderId()));
+            var provider = Objects.requireNonNull(instances.get(user.getServerId()));
             return new ActorProfile(
                     user.getId(),
-                    user.getProviderId(),
+                    user.getServerId(),
                     provider.type().name(),
                     provider.serverUrl(),
                     Long.toString(user.getNativeId()),
@@ -43,11 +43,11 @@ class ScmIdentityLookupAdapter implements ScmIdentityLookup {
     }
 
     @Override
-    public List<UserProfile> profiles(Collection<Long> providerIds, Collection<Long> nativeIds) {
-        return users.findIdentityProfiles(providerIds, nativeIds).stream()
+    public List<UserProfile> profiles(Collection<Long> serverIds, Collection<Long> nativeIds) {
+        return users.findIdentityProfiles(serverIds, nativeIds).stream()
                 .map(user -> new UserProfile(
                         user.getId(),
-                        user.getProviderId(),
+                        user.getServerId(),
                         user.getNativeId(),
                         user.getLogin(),
                         user.getDisplayName(),

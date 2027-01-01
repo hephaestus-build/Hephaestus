@@ -461,10 +461,10 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
     @Test
     void shouldReadRetainedRoleFactsWithTheApplicationMapper() {
         var human = mapper.readValue("""
-                {"role":"AUTHOR","identity":{"providerId":1,"subject":"42","teamId":null},"human":true}
+                {"role":"AUTHOR","identity":{"serverId":1,"subject":"42","teamId":null},"human":true}
                 """, RoleHolder.class);
         var unknown = mapper.readValue("""
-                {"role":"AUTHOR","identity":{"providerId":1,"subject":"43","teamId":null},"human":false}
+                {"role":"AUTHOR","identity":{"serverId":1,"subject":"43","teamId":null},"human":false}
                 """, RoleHolder.class);
 
         assertThat(human.human()).isTrue();
@@ -634,14 +634,14 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         var assignee = users.saveAndFlush(TestUserFactory.createUser(
                 nativeId(),
                 "late-assignee-" + UUID.randomUUID(),
-                providers.findById(providerId(author)).orElseThrow()));
+                providers.findById(serverId(author)).orElseThrow()));
         TestUserFactory.ensureAccountForUser(fixtureSql, accounts, identities, assignee);
         long requester = account(assignee);
         jdbc.update(
                 "INSERT INTO membership(workspace_id,account_id,role,role_source,joined_at) VALUES (?,?,'MEMBER','PERSON',now())",
                 workspace,
                 requester);
-        if (authorErased) databaseTestUtils.erase(providerId(author), Long.toString(author.getNativeId()), "");
+        if (authorErased) databaseTestUtils.erase(serverId(author), Long.toString(author.getNativeId()), "");
 
         var late = anotherPullRequest(prepared, 4).item();
         jdbc.update(
@@ -699,7 +699,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
     private void roleHolderBecomes(Prepared prepared, User.Type type) {
         var identity =
                 pin(prepared.item(), prepared.version()).roles().getFirst().identity();
-        var holder = users.findByNativeIdAndProviderId(Long.parseLong(identity.subject()), identity.providerId())
+        var holder = users.findByNativeIdAndServerId(Long.parseLong(identity.subject()), identity.serverId())
                 .orElseThrow();
         holder.setType(type);
         users.saveAndFlush(holder);
@@ -1841,7 +1841,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                 context);
         var author =
                 users.findById(Objects.requireNonNull(pull.getAuthor()).getId()).orElseThrow();
-        var commenter = new PersonIdentity(providerId(author), Long.toString(author.getNativeId()), null);
+        var commenter = new PersonIdentity(serverId(author), Long.toString(author.getNativeId()), null);
         var read = blockHold(item);
         var executor = Executors.newSingleThreadExecutor(WORKERS);
         try {
@@ -2380,9 +2380,9 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         long repositoryId = Objects.requireNonNull(jdbc.queryForObject(
                 """
                 SELECT p.id FROM item i JOIN (
-                    SELECT id,provider_id,native_id,'github.repository' AS kind FROM github.repository
-                    UNION ALL SELECT id,provider_id,native_id,'gitlab.project' FROM gitlab.project
-                ) p ON p.kind=i.kind AND p.provider_id=i.server_id AND CAST(p.native_id AS text)=i.native_id
+                    SELECT id,server_id,native_id,'github.repository' AS kind FROM github.repository
+                    UNION ALL SELECT id,server_id,native_id,'gitlab.project' FROM gitlab.project
+                ) p ON p.kind=i.kind AND p.server_id=i.server_id AND CAST(p.native_id AS text)=i.native_id
                 WHERE i.workspace_id=? AND i.id=?
                 """, Long.class, item.workspaceId(), writer.parentId(item).orElseThrow()));
         write(
@@ -2592,7 +2592,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         var admin = users.saveAndFlush(TestUserFactory.createUser(
                 nativeId(),
                 "admin-" + UUID.randomUUID(),
-                providers.findById(holder.providerId()).orElseThrow()));
+                providers.findById(holder.serverId()).orElseThrow()));
         TestUserFactory.ensureAccountForUser(fixtureSql, accounts, identities, admin);
         long account = account(admin);
         jdbc.update(
@@ -3524,7 +3524,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         long provider = Objects.requireNonNull(
                 transactions.execute(ignored -> pulls.findById(StoredWorkFixtures.mirrorId(prepared.item()))
                         .orElseThrow()
-                        .getProviderId()));
+                        .getServerId()));
         String login = Objects.requireNonNull(payload.author()).login();
         var held = new CountDownLatch(1);
         try (var holder = Executors.newSingleThreadExecutor(WORKERS)) {
@@ -3769,7 +3769,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
             var original =
                     pulls.findById(StoredWorkFixtures.mirrorId(first.item())).orElseThrow();
             var pull = pulls.saveAndFlush(pulls.open(
-                    providers.findById(original.getProviderId()).orElseThrow().getType(),
+                    providers.findById(original.getServerId()).orElseThrow().getType(),
                     pulls.repository(original.repositoryId()),
                     number,
                     Objects.requireNonNull(original.getAuthor())));
@@ -4095,7 +4095,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         // Only the native identity: the mirror no longer links this person to the work.
         var scope = new PersonScope(
                 null,
-                List.of(new PersonIdentity(providerId(assignee), Long.toString(assignee.getNativeId()), null)),
+                List.of(new PersonIdentity(serverId(assignee), Long.toString(assignee.getNativeId()), null)),
                 List.of());
 
         transactions.executeWithoutResult(ignored -> {
@@ -4144,7 +4144,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                                         .getAuthor())
                                 .getId())
                 .orElseThrow()));
-        UUID restriction = databaseTestUtils.erase(providerId(author), Long.toString(author.getNativeId()), "");
+        UUID restriction = databaseTestUtils.erase(serverId(author), Long.toString(author.getNativeId()), "");
         OccasionHistory occasion;
         try {
             publish(prepared);
@@ -5079,7 +5079,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                     .orElseThrow();
             var issue = new GitLabIssue();
             issue.setNativeId(nativeId());
-            issue.setProviderId(change.getProviderId());
+            issue.setServerId(change.getServerId());
             issue.setProject(change.getProject());
             issue.setIid(4);
             issue.setTitle("The problem");
@@ -5258,7 +5258,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
     void shouldRecordOneRefusalWhenSyncAndWebhookFindAnUnauthorizedCommand(IdentityProviderType type) {
         var prepared = prepareWebhookCommand(type);
         var pull = commandPull(prepared);
-        var provider = providers.findById(pull.getProviderId()).orElseThrow();
+        var provider = providers.findById(pull.getServerId()).orElseThrow();
         confirmSource(prepared.item());
         var commenter =
                 users.saveAndFlush(TestUserFactory.createUser(nativeId(), "unlinked-" + UUID.randomUUID(), provider));
@@ -5340,7 +5340,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         var author = commandAuthor(pull);
         var repository = pulls.repository(pull.repositoryId());
         var otherFixture = fixture(
-                type, providers.findById(repository.providerId()).orElseThrow().getServerUrl());
+                type, providers.findById(repository.serverId()).orElseThrow().getServerUrl());
         pulls.connect(
                 type,
                 otherFixture.workspace().getId(),
@@ -5421,7 +5421,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         // A public project is open only as far as the level of each feature says.
         jdbc.queryForList(
                         "SELECT p.id FROM gitlab.project p JOIN gitlab.connected_project c"
-                                + " ON c.provider_id=p.provider_id AND c.native_id=p.native_id"
+                                + " ON c.server_id=p.server_id AND c.native_id=p.native_id"
                                 + " WHERE c.workspace_id=? AND c.connection_id=?",
                         Long.class,
                         item.workspaceId(),
@@ -5768,7 +5768,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                         IntegrationKind.GITLAB,
                         prepared.item().workspaceId(),
                         prepared.item().itemId(),
-                        providerId(commenter),
+                        serverId(commenter),
                         commenter.getNativeId(),
                         noteId,
                         address)));
@@ -5776,15 +5776,15 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
 
     private long account(User user) {
         return Objects.requireNonNull(transactions.execute(ignored -> identities
-                .findActiveByProviderSubject(providerId(user), Long.toString(user.getNativeId()), null)
+                .findActiveByProviderSubject(serverId(user), Long.toString(user.getNativeId()), null)
                 .orElseThrow()
                 .getAccount()
                 .getId()));
     }
 
-    private long providerId(User user) {
+    private long serverId(User user) {
         return Objects.requireNonNull(
-                jdbc.queryForObject("SELECT provider_id FROM \"user\" WHERE id = ?", Long.class, user.getId()));
+                jdbc.queryForObject("SELECT server_id FROM \"user\" WHERE id = ?", Long.class, user.getId()));
     }
 
     private OccasionHistory event(Prepared prepared) {
@@ -7276,7 +7276,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
             assertThat(jdbc.queryForObject(
                             """
                 SELECT e.stop_reason FROM item_event e JOIN item i ON i.workspace_id=e.workspace_id AND i.id=e.item_id
-                JOIN %s w ON w.provider_id=i.server_id AND CAST(w.native_id AS text)=i.native_id WHERE e.workspace_id=? AND w.native_id=? AND e.name=?
+                JOIN %s w ON w.server_id=i.server_id AND CAST(w.native_id AS text)=i.native_id WHERE e.workspace_id=? AND w.native_id=? AND e.name=?
                 """.formatted(table(type)),
                             String.class,
                             known.item().workspaceId(),
@@ -7833,7 +7833,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                             "SELECT e.state, e.reason FROM review_occasion e"
                                     + " JOIN item i ON i.workspace_id = e.workspace_id AND i.id = e.item_id"
                                     + " JOIN (" + WORK
-                                    + ") w ON w.provider_id=i.server_id AND CAST(w.native_id AS text)=i.native_id"
+                                    + ") w ON w.server_id=i.server_id AND CAST(w.native_id AS text)=i.native_id"
                                     + " WHERE e.workspace_id = ? AND w.native_id = ? AND e.name = ?",
                             known.item().workspaceId(),
                             found.nativeId(),
@@ -8142,10 +8142,10 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
     }
 
     private static final String CHANGES =
-            "SELECT id, provider_id, native_id FROM github.pull_request UNION ALL SELECT id, provider_id, native_id FROM gitlab.merge_request";
+            "SELECT id, server_id, native_id FROM github.pull_request UNION ALL SELECT id, server_id, native_id FROM gitlab.merge_request";
 
     private static final String WORK = CHANGES
-            + " UNION ALL SELECT id, provider_id, native_id FROM github.issue UNION ALL SELECT id, provider_id, native_id FROM gitlab.issue";
+            + " UNION ALL SELECT id, server_id, native_id FROM github.issue UNION ALL SELECT id, server_id, native_id FROM gitlab.issue";
 
     private record Prepared(ItemRef item, ItemVersion version, ItemEventName name, ScmDomainEvent.Event event) {}
 

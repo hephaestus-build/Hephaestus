@@ -100,7 +100,7 @@ class GitLabDiscussionSyncServiceTest extends BaseUnitTest {
         mergeRequest.setId(ROW);
         mergeRequest.setNativeId(343218L);
         mergeRequest.setIid(3);
-        mergeRequest.setProviderId(PROVIDER_ID);
+        mergeRequest.setServerId(PROVIDER_ID);
     }
 
     @Test
@@ -255,7 +255,7 @@ class GitLabDiscussionSyncServiceTest extends BaseUnitTest {
         project.setId(7L);
         project.setNativeId(7L);
         project.setPathWithNamespace(FULL_PATH);
-        project.setProviderId(PROVIDER_ID);
+        project.setServerId(PROVIDER_ID);
         GitLabAdmissionTestFixtures.permit(projectAdmission, SCOPE_ID, project, 7L);
         return service.syncDiscussionsForMergeRequest(SCOPE_ID, project, mergeRequest);
     }

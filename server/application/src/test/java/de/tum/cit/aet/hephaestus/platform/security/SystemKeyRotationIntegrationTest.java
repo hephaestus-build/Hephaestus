@@ -63,32 +63,32 @@ class SystemKeyRotationIntegrationTest extends BaseIntegrationTest {
         long connectionId = connections.saveAndFlush(connection).getId();
         var provider = provider("rotation-" + UUID.randomUUID());
         provider.replaceClientSecret("client-secret", priorKeyOnly);
-        long providerId = providers.saveAndFlush(provider).getId();
+        long serverId = providers.saveAndFlush(provider).getId();
         try {
-            assertRotation(connectionId, providerId);
+            assertRotation(connectionId, serverId);
         } finally {
             // Other test contexts know only the active key, so no row of this test outlives it.
             connections.deleteById(connectionId);
-            deleteProvider(providerId);
+            deleteProvider(serverId);
         }
     }
 
-    private void assertRotation(long connectionId, long providerId) {
+    private void assertRotation(long connectionId, long serverId) {
         rotate();
 
         String apiKey = apiKey(connectionId);
-        String clientSecret = clientSecret(providerId);
+        String clientSecret = clientSecret(serverId);
         assertThat(secrets.isSealedWithActiveKey(apiKey)).isTrue();
         assertThat(secrets.isSealedWithActiveKey(clientSecret)).isTrue();
         assertThat(connections.findById(connectionId).orElseThrow().apiKey(secrets))
                 .isEqualTo("provider-key");
-        assertThat(providers.findById(providerId).orElseThrow().clientSecret(secrets))
+        assertThat(providers.findById(serverId).orElseThrow().clientSecret(secrets))
                 .isEqualTo("client-secret");
 
         rotate();
 
         assertThat(apiKey(connectionId)).isEqualTo(apiKey);
-        assertThat(clientSecret(providerId)).isEqualTo(clientSecret);
+        assertThat(clientSecret(serverId)).isEqualTo(clientSecret);
     }
 
     @Test
@@ -114,10 +114,10 @@ class SystemKeyRotationIntegrationTest extends BaseIntegrationTest {
         }
     }
 
-    private void deleteProvider(long providerId) {
+    private void deleteProvider(long serverId) {
         jdbc.update(
                 "WITH removed AS (DELETE FROM login_provider WHERE id = ? RETURNING app_id) DELETE FROM integration_app WHERE id IN (SELECT app_id FROM removed)",
-                providerId);
+                serverId);
     }
 
     private void rotate() {
@@ -130,11 +130,11 @@ class SystemKeyRotationIntegrationTest extends BaseIntegrationTest {
                 jdbc.queryForObject("SELECT api_key FROM llm_connection WHERE id = ?", String.class, connectionId));
     }
 
-    private String clientSecret(long providerId) {
+    private String clientSecret(long serverId) {
         return Objects.requireNonNull(jdbc.queryForObject(
                 "SELECT client_secret FROM integration_app WHERE id = (SELECT app_id FROM login_provider WHERE id = ?)",
                 String.class,
-                providerId));
+                serverId));
     }
 
     private LoginProvider provider(String registrationId) {
@@ -143,7 +143,7 @@ class SystemKeyRotationIntegrationTest extends BaseIntegrationTest {
         provider.setType(LoginProvider.ProviderType.GITLAB);
         provider.setDisplayName(registrationId);
         provider.setBaseUrl("https://" + registrationId + ".example.com");
-        provider.setServerId(servers.resolveProviderId("GITLAB", provider.getBaseUrl()));
+        provider.setServerId(servers.resolveServerId("GITLAB", provider.getBaseUrl()));
         provider.setClientId("client-id");
         provider.setScopes("read_user");
         provider.setEnabled(false);

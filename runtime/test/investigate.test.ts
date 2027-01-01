@@ -1213,7 +1213,7 @@ void test("a decision keeps the observation with an exact quote and never the on
 
 void test("only the displayed attribution reaches the model in either Review prompt", async () => {
 	const byline = {
-		providerId: "hidden-provider",
+		serverId: "hidden-provider",
 		subject: "hidden-subject",
 		teamId: "hidden-team",
 		accountId: "hidden-account",

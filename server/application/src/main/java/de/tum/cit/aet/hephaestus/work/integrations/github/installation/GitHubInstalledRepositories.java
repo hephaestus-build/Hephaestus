@@ -42,8 +42,8 @@ public class GitHubInstalledRepositories implements InstalledRepositories {
     private final WorkspaceScopeFilter scopeFilter;
 
     @Override
-    public Optional<Long> organizationId(long providerId, long accountId) {
-        return organizations.findId(accountId, providerId);
+    public Optional<Long> organizationId(long serverId, long accountId) {
+        return organizations.findId(accountId, serverId);
     }
 
     @Override
@@ -61,7 +61,7 @@ public class GitHubInstalledRepositories implements InstalledRepositories {
             // Organization must exist before repositories are created so they get organization_id set.
             if (account.type() == InstalledAccount.Type.ORGANIZATION) {
                 long organizationId = organizations
-                        .upsertIdentity(accountId, login, account.providerId())
+                        .upsertIdentity(accountId, login, account.serverId())
                         .getId();
                 if (workspaceId != null) {
                     DataAccessUtils.optionalResult(sources.activeSources(workspaceId).stream()
@@ -113,20 +113,20 @@ public class GitHubInstalledRepositories implements InstalledRepositories {
     }
 
     private void storeProfile(long installationId, InstalledAccount account, long accountId, String login) {
-        long providerId = account.providerId();
+        long serverId = account.serverId();
         // An erased person's installation gets its workspace, but no mirror profile (#6185).
-        if (erased.erased(providerId, accountId)) return;
+        if (erased.erased(serverId, accountId)) return;
         String type = switch (account.type()) {
             case ORGANIZATION -> "ORGANIZATION";
             case USER -> "USER";
         };
         // Three-step upsert (lock, free conflicts, insert) avoids uk_user_login_lower
         // violations under concurrent installs.
-        users.acquireLoginLock(login, providerId);
-        users.freeLoginConflicts(login, accountId, providerId);
+        users.acquireLoginLock(login, serverId);
+        users.freeLoginConflicts(login, accountId, serverId);
         users.upsertUser(
                 accountId,
-                providerId,
+                serverId,
                 login,
                 login, // Use login as fallback name
                 account.avatarUrl() != null ? account.avatarUrl() : "",

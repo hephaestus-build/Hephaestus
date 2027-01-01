@@ -71,7 +71,7 @@ public class MonitoredPullRequestData {
         var author = users.saveAndFlush(TestUserFactory.createUser(authorId, "author-" + authorId, provider));
         var identity = new Identity();
         identity.setAccount(seed.account());
-        identity.setProviderId(Objects.requireNonNull(provider.getId()));
+        identity.setServerId(Objects.requireNonNull(provider.getId()));
         identity.setProviderUserKey(author.getNativeId().toString());
         identities.saveAndFlush(identity);
         return pullRequest(seed, provider, author, connection);
@@ -81,14 +81,14 @@ public class MonitoredPullRequestData {
     public ReviewIntegrationData.Scenario another(ReviewIntegrationData.Scenario seed) {
         var first = pulls.findById(Objects.requireNonNull(jdbc.queryForObject(
                         """
-                SELECT id FROM github.pull_request WHERE provider_id=? AND CAST(native_id AS text)=?
+                SELECT id FROM github.pull_request WHERE server_id=? AND CAST(native_id AS text)=?
                 """, Long.class, seed.item().getServerId(), seed.item().getNativeId())))
                 .orElseThrow();
         var repository = first.getRepository();
         var place = new Place(
                 true,
                 repository.getId(),
-                repository.getProviderId(),
+                repository.getServerId(),
                 repository.getNativeId(),
                 repository.getNameWithOwner(),
                 repository.getHtmlUrl());

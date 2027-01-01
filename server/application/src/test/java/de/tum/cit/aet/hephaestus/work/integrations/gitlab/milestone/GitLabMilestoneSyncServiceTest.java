@@ -76,7 +76,7 @@ class GitLabMilestoneSyncServiceTest extends BaseUnitTest {
         repository.setId(7L);
         repository.setNativeId(4001L);
         repository.setPathWithNamespace("acme/widgets");
-        repository.setProviderId(77L);
+        repository.setServerId(77L);
         GitLabAdmissionTestFixtures.permit(admission, WORKSPACE_ID, repository, 3L);
         lenient().when(clients.getRateLimitRemaining(WORKSPACE_ID)).thenReturn(100);
         service = new GitLabMilestoneSyncService(
@@ -93,7 +93,7 @@ class GitLabMilestoneSyncServiceTest extends BaseUnitTest {
     private void connectGroup() {
         when(connections.findActive(WORKSPACE_ID, IntegrationKind.GITLAB))
                 .thenReturn(Optional.of(ActiveConnectionFixtures.gitLab(1L, 501L, "https://gitlab.example")));
-        when(sources.providerId(WORKSPACE_ID, IntegrationKind.GITLAB.path())).thenReturn(Optional.of(77L));
+        when(sources.serverId(WORKSPACE_ID, IntegrationKind.GITLAB.path())).thenReturn(Optional.of(77L));
         GitLabAdmissionTestFixtures.connection(admission, WORKSPACE_ID, 77L, "acme");
     }
 

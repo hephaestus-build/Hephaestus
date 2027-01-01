@@ -15,7 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
 @WorkspaceAgnostic("Labels are shared by the workspaces of one GitLab server; a caller proves its connection first")
 @Transactional(readOnly = true)
 public interface GitLabLabelRepository extends JpaRepository<GitLabLabel, Long> {
-    Optional<GitLabLabel> findByProviderIdAndNativeId(long providerId, long nativeId);
+    Optional<GitLabLabel> findByServerIdAndNativeId(long serverId, long nativeId);
 
     @WorkspaceAgnostic(
             "A sync or event of one project, whose connection it proved, names the project or one of its rows")
@@ -25,12 +25,12 @@ public interface GitLabLabelRepository extends JpaRepository<GitLabLabel, Long> 
     @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """
-            INSERT INTO gitlab.label (provider_id, native_id, project_id, name, color)
-            VALUES (:providerId, CAST(:nativeId AS bigint), :projectId, :name, :color)
+            INSERT INTO gitlab.label (server_id, native_id, project_id, name, color)
+            VALUES (:serverId, CAST(:nativeId AS bigint), :projectId, :name, :color)
             ON CONFLICT DO NOTHING
             """, nativeQuery = true)
     void insertIfAbsent(
-            @Param("providerId") long providerId,
+            @Param("serverId") long serverId,
             @Param("nativeId") @Nullable Long nativeId,
             @Param("projectId") long projectId,
             @Param("name") String name,

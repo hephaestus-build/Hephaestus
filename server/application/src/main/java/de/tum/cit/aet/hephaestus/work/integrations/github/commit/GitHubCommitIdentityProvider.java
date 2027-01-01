@@ -42,11 +42,11 @@ public class GitHubCommitIdentityProvider implements CommitIdentityProvider {
 
     @Override
     public Batch answer(
-            String nameWithOwner, long providerId, long scopeId, ActiveConnection connection, Set<Question> questions) {
+            String nameWithOwner, long serverId, long scopeId, ActiveConnection connection, Set<Question> questions) {
         Map<Question, Answer> answers = new HashMap<>();
         // GitHub writes the account id into its private addresses, so an erased person needs no answer of GitHub.
         for (var question : questions)
-            if (namesErasedAccount(providerId, question.email())) answers.put(question, new Answer.Erased());
+            if (namesErasedAccount(serverId, question.email())) answers.put(question, new Answer.Erased());
         var open = questions.stream()
                 .filter(question -> !answers.containsKey(question))
                 .toList();
@@ -55,19 +55,19 @@ public class GitHubCommitIdentityProvider implements CommitIdentityProvider {
         var actors = commits.fetchCommitActors(nameWithOwner, scopeId, connection.fencingToken(), shas);
         for (var question : open) {
             var commitActors = actors.bySha().get(question.sha());
-            var answer = commitActors == null ? null : answer(providerId, question.email(), commitActors);
+            var answer = commitActors == null ? null : answer(serverId, question.email(), commitActors);
             if (answer != null) answers.put(question, answer);
         }
         return new Batch(answers, actors.stop());
     }
 
-    private boolean namesErasedAccount(long providerId, String email) {
+    private boolean namesErasedAccount(long serverId, String email) {
         Long account = CommitAuthorResolver.extractNativeIdFromNoreply(email);
-        return account != null && removals.isRemoved(providerId, Long.toString(account), null);
+        return account != null && removals.isRemoved(serverId, Long.toString(account), null);
     }
 
     /** Actors with the same email must agree. If they do not, GitHub gave no single answer. */
-    private @Nullable Answer answer(long providerId, String email, List<CommitActor> actors) {
+    private @Nullable Answer answer(long serverId, String email, List<CommitActor> actors) {
         var matching = actors.stream()
                 .filter(actor -> email.equalsIgnoreCase(actor.email()))
                 .toList();
@@ -87,10 +87,10 @@ public class GitHubCommitIdentityProvider implements CommitIdentityProvider {
             return new Answer.NoAccount();
         }
         long nativeId = Objects.requireNonNull(user.getDatabaseId());
-        if (removals.isRemoved(providerId, Long.toString(nativeId), null)) {
+        if (removals.isRemoved(serverId, Long.toString(nativeId), null)) {
             return new Answer.Erased();
         }
-        var local = users.ensureExists(user, providerId);
+        var local = users.ensureExists(user, serverId);
         return local == null ? null : new Answer.Account(Objects.requireNonNull(local.getId()), nativeId);
     }
 }

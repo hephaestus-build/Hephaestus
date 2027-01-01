@@ -73,7 +73,7 @@ class GitLabSyncOfErasedAuthorIntegrationTest extends BaseIntegrationTest {
 
     private Project repository;
     private Workspace workspace;
-    private long providerId;
+    private long serverId;
 
     @BeforeEach
     void setUp() {
@@ -82,7 +82,7 @@ class GitLabSyncOfErasedAuthorIntegrationTest extends BaseIntegrationTest {
                 .findByTypeAndServerUrl(IdentityProviderType.GITLAB, "https://gitlab.example.com")
                 .orElseGet(() -> providers.save(
                         new IdentityProvider(IdentityProviderType.GITLAB, "https://gitlab.example.com")));
-        providerId = Objects.requireNonNull(provider.getId());
+        serverId = Objects.requireNonNull(provider.getId());
         repository = new Project();
         repository.setNativeId(990001L);
         repository.setName("widgets");
@@ -90,7 +90,7 @@ class GitLabSyncOfErasedAuthorIntegrationTest extends BaseIntegrationTest {
         repository.setWebUrl("https://gitlab.example.com/acme/widgets");
         repository.setCreatedAt(Instant.parse(CREATED));
         repository.setUpdatedAt(Instant.parse(CREATED));
-        repository.setProviderId(Objects.requireNonNull(provider.getId()));
+        repository.setServerId(Objects.requireNonNull(provider.getId()));
         repository = repositories.save(repository);
         workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("gitlab-erased-author"));
     }
@@ -142,12 +142,12 @@ class GitLabSyncOfErasedAuthorIntegrationTest extends BaseIntegrationTest {
     }
 
     private void erase() {
-        databaseTestUtils.erase(providerId, Long.toString(AUTHOR), null);
+        databaseTestUtils.erase(serverId, Long.toString(AUTHOR), null);
         assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM \"user\" WHERE native_id=? AND provider_id=?",
+                        "SELECT count(*) FROM \"user\" WHERE native_id=? AND server_id=?",
                         Long.class,
                         AUTHOR,
-                        providerId))
+                        serverId))
                 .as("the mirror never held the person")
                 .isZero();
     }
@@ -166,9 +166,9 @@ class GitLabSyncOfErasedAuthorIntegrationTest extends BaseIntegrationTest {
 
     private void assertEmptyAuthorRow() {
         Map<String, @Nullable Object> row = jdbc.queryForMap(
-                "SELECT id,login,name,email,avatar_url,html_url FROM \"user\" WHERE native_id=? AND provider_id=?",
+                "SELECT id,login,name,email,avatar_url,html_url FROM \"user\" WHERE native_id=? AND server_id=?",
                 AUTHOR,
-                providerId);
+                serverId);
         assertThat(row)
                 .containsEntry("login", "erased:" + row.get("id"))
                 .containsEntry("name", null)

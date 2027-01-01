@@ -117,7 +117,7 @@ class GitHubIssueCommentEventHandlerIntegrationTest extends BaseIntegrationTest 
         org.setName("Hephaestus Test");
         org.setAvatarUrl("https://avatars.githubusercontent.com/u/215361191?v=4");
         org.setHtmlUrl("https://github.com/HephaestusTest");
-        org.setProviderId(Objects.requireNonNull(gitProvider.getId()));
+        org.setServerId(Objects.requireNonNull(gitProvider.getId()));
         org = organizationRepository.save(org);
 
         // Create repository
@@ -131,7 +131,7 @@ class GitHubIssueCommentEventHandlerIntegrationTest extends BaseIntegrationTest 
         testRepository.setCreatedAt(Instant.now());
         testRepository.setUpdatedAt(Instant.now());
         testRepository.setOrganization(org);
-        testRepository.setProviderId(Objects.requireNonNull(gitProvider.getId()));
+        testRepository.setServerId(Objects.requireNonNull(gitProvider.getId()));
         testRepository = repositoryRepository.save(testRepository);
 
         // Create workspace
@@ -155,7 +155,7 @@ class GitHubIssueCommentEventHandlerIntegrationTest extends BaseIntegrationTest 
         testIssue.setRepository(testRepository);
         testIssue.setCreatedAt(Instant.now());
         testIssue.setUpdatedAt(Instant.now());
-        testIssue.setProviderId(Objects.requireNonNull(gitProvider.getId()));
+        testIssue.setServerId(Objects.requireNonNull(gitProvider.getId()));
         testIssue = issueRepository.save(testIssue);
     }
 
@@ -172,14 +172,14 @@ class GitHubIssueCommentEventHandlerIntegrationTest extends BaseIntegrationTest 
         createTestIssue(required(event.issue().getDatabaseId()), event.issue().number());
 
         // Verify comment doesn't exist initially
-        assertThat(commentRepository.findByNativeIdAndProviderId(
-                        required(event.comment().id()), gitProviderId()))
+        assertThat(commentRepository.findByNativeIdAndServerId(
+                        required(event.comment().id()), gitServerId()))
                 .isEmpty();
 
         handleIn(workspaceId, handler, event);
 
-        assertThat(commentRepository.findByNativeIdAndProviderId(
-                        required(event.comment().id()), gitProviderId()))
+        assertThat(commentRepository.findByNativeIdAndServerId(
+                        required(event.comment().id()), gitServerId()))
                 .isPresent()
                 .get()
                 .satisfies(comment -> {
@@ -204,8 +204,8 @@ class GitHubIssueCommentEventHandlerIntegrationTest extends BaseIntegrationTest 
 
         handleIn(workspaceId, handler, editEvent);
 
-        assertThat(commentRepository.findByNativeIdAndProviderId(
-                        required(editEvent.comment().id()), gitProviderId()))
+        assertThat(commentRepository.findByNativeIdAndServerId(
+                        required(editEvent.comment().id()), gitServerId()))
                 .isPresent()
                 .get()
                 .satisfies(comment -> {
@@ -225,8 +225,8 @@ class GitHubIssueCommentEventHandlerIntegrationTest extends BaseIntegrationTest 
 
         handleIn(workspaceId, handler, loadPayload("issue_comment.created"));
 
-        assertThat(commentRepository.findByNativeIdAndProviderId(
-                        required(editEvent.comment().id()), gitProviderId()))
+        assertThat(commentRepository.findByNativeIdAndServerId(
+                        required(editEvent.comment().id()), gitServerId()))
                 .get()
                 .satisfies(comment -> {
                     assertThat(comment.getBody()).isEqualTo(editEvent.comment().body());
@@ -247,8 +247,8 @@ class GitHubIssueCommentEventHandlerIntegrationTest extends BaseIntegrationTest 
         handleIn(workspaceId, handler, createEvent);
 
         // Verify it exists
-        assertThat(commentRepository.findByNativeIdAndProviderId(
-                        required(createEvent.comment().id()), gitProviderId()))
+        assertThat(commentRepository.findByNativeIdAndServerId(
+                        required(createEvent.comment().id()), gitServerId()))
                 .isPresent();
 
         // Load deleted event
@@ -259,7 +259,7 @@ class GitHubIssueCommentEventHandlerIntegrationTest extends BaseIntegrationTest 
         var place = new StoredWorkFixtures.Place(
                 true,
                 testRepository.getId(),
-                gitProviderId(),
+                gitServerId(),
                 testRepository.getNativeId(),
                 testRepository.getNameWithOwner(),
                 testRepository.getHtmlUrl());
@@ -286,8 +286,8 @@ class GitHubIssueCommentEventHandlerIntegrationTest extends BaseIntegrationTest 
                 .containsExactly(
                         deleteEvent.comment().nodeId(), deleteEvent.comment().nodeId());
 
-        assertThat(commentRepository.findByNativeIdAndProviderId(
-                        required(deleteEvent.comment().id()), gitProviderId()))
+        assertThat(commentRepository.findByNativeIdAndServerId(
+                        required(deleteEvent.comment().id()), gitServerId()))
                 .isEmpty();
     }
 
@@ -319,10 +319,10 @@ class GitHubIssueCommentEventHandlerIntegrationTest extends BaseIntegrationTest 
     @CsvSource({"231938035, 0", "231938036, 1"})
     void shouldIgnoreTheReviewCommandOfAnErasedPersonOnly(String erasedPerson, int reviews) throws Exception {
         jdbc.update(
-                "INSERT INTO identity_restriction(id,provider_id,provider_user_key,provider_team_id,kind)"
+                "INSERT INTO identity_restriction(id,server_id,provider_user_key,provider_team_id,kind)"
                         + " VALUES (?,?,?,'','ERASED')",
                 UUID.randomUUID(),
-                gitProviderId(),
+                gitServerId(),
                 erasedPerson);
         var command = json("issue_comment.created.pull-request");
         ((ObjectNode) command.get("comment")).put("body", "/hephaestus review");
@@ -345,13 +345,13 @@ class GitHubIssueCommentEventHandlerIntegrationTest extends BaseIntegrationTest 
         try (var _ = new RefusedPublication(BotCommandReceivedEvent.class)) {
             assertThatThrownBy(() -> deliver(source, command)).hasStackTraceContaining("refused by a test");
         }
-        assertThat(commentRepository.findByNativeIdAndProviderId(commentId, gitProviderId()))
+        assertThat(commentRepository.findByNativeIdAndServerId(commentId, gitServerId()))
                 .isEmpty();
         assertThat(commands()).isEmpty();
 
         deliver(source, command);
 
-        assertThat(commentRepository.findByNativeIdAndProviderId(commentId, gitProviderId()))
+        assertThat(commentRepository.findByNativeIdAndServerId(commentId, gitServerId()))
                 .isPresent();
         assertThat(commands()).hasSize(1);
     }
@@ -385,7 +385,7 @@ class GitHubIssueCommentEventHandlerIntegrationTest extends BaseIntegrationTest 
         pull.setRepository(testRepository);
         pull.setCreatedAt(Instant.now());
         pull.setUpdatedAt(Instant.now());
-        pull.setProviderId(gitProviderId());
+        pull.setServerId(gitServerId());
         return pullRequestRepository.save(pull);
     }
 
@@ -400,7 +400,7 @@ class GitHubIssueCommentEventHandlerIntegrationTest extends BaseIntegrationTest 
         return objectMapper.readValue(json, GitHubIssueCommentEventDTO.class);
     }
 
-    private Long gitProviderId() {
+    private Long gitServerId() {
         Long id = gitProvider.getId();
         assertNotNull(id);
         return id;

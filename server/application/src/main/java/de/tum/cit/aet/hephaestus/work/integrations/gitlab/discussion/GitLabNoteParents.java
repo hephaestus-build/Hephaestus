@@ -66,7 +66,7 @@ class GitLabNoteParents extends BaseGitLabProcessor {
             return null;
         }
         long projectId = project.getId();
-        long providerId = project.getProviderId();
+        long serverId = project.getServerId();
         var mergeRequest = event.mergeRequest();
         var note = Objects.requireNonNull(event.objectAttributes());
         int iid = mergeRequest != null
@@ -82,7 +82,7 @@ class GitLabNoteParents extends BaseGitLabProcessor {
                     : GitLabItemIdentity.Path.ISSUE_WEBHOOK;
             if (identity.refuses(path, projectId, iid, parent.getNativeId(), nativeId)) return null;
         }
-        if (notes.belongsToAnother(note.id(), providerId, parent)) return null;
+        if (notes.belongsToAnother(note.id(), serverId, parent)) return null;
         // A system note is not stored, so it has no parent to make either.
         boolean stores = !event.isSystemNote() && !event.isInternalNote();
         if (stores && notes.isDeleted(project, note.id())) {
@@ -90,7 +90,7 @@ class GitLabNoteParents extends BaseGitLabProcessor {
             return null;
         }
         if (parent != null) return parent;
-        if (!stores || skipsNoteOfErasedAuthor(note.authorId(), providerId)) return null;
+        if (!stores || skipsNoteOfErasedAuthor(note.authorId(), serverId)) return null;
         if (deletedItems.contains(
                 projectId,
                 mergeRequest != null ? GitLabDeletedItem.Kind.MERGE_REQUEST : GitLabDeletedItem.Kind.ISSUE,
@@ -101,11 +101,9 @@ class GitLabNoteParents extends BaseGitLabProcessor {
         // The row can stand at another address, or GitLab deleted the item. Only a sync gives the number of a deleted
         // item to another one. A concurrent insert instead rolls the delivery back, and the inbox tries it again.
         boolean held = mergeRequest != null
-                ? mergeRequests
-                                .findByProviderIdAndNativeId(providerId, nativeId)
-                                .isPresent()
+                ? mergeRequests.findByServerIdAndNativeId(serverId, nativeId).isPresent()
                         || mergeRequests.existsByProject_IdAndIid(projectId, iid)
-                : issues.findByProviderIdAndNativeId(providerId, nativeId).isPresent()
+                : issues.findByServerIdAndNativeId(serverId, nativeId).isPresent()
                         || issues.existsByProject_IdAndIid(projectId, iid);
         if (held) {
             log.warn("Skipped GitLab note: reason=parentAtAnotherAddress, projectId={}, iid={}", projectId, iid);
@@ -125,7 +123,7 @@ class GitLabNoteParents extends BaseGitLabProcessor {
 
     private GitLabIssue firstFacts(EmbeddedIssue given, GitLabNoteEventDTO event, ProcessingContext context) {
         var issue = new GitLabIssue();
-        issue.setProviderId(context.providerId());
+        issue.setServerId(context.serverId());
         issue.setNativeId(given.id());
         issue.setProject(context.project());
         issue.setIid(given.iid());
@@ -134,7 +132,7 @@ class GitLabNoteParents extends BaseGitLabProcessor {
         issue.setState(GitLabIssue.State.of(given.state()));
         issue.setStateObservedAt(context.observedAt());
         issue.setWebUrl(given.url());
-        issue.setAuthor(findAuthor(given.authorId(), event.user(), context.providerId()));
+        issue.setAuthor(findAuthor(given.authorId(), event.user(), context.serverId()));
         issue.setCreatedAt(parseGitLabTimestamp(given.createdAt()));
         issue.setUpdatedAt(parseGitLabTimestamp(given.updatedAt()));
         issue.setLastSyncAt(context.observedAt());
@@ -146,7 +144,7 @@ class GitLabNoteParents extends BaseGitLabProcessor {
     private MergeRequest firstFacts(EmbeddedMergeRequest given, GitLabNoteEventDTO event, ProcessingContext context) {
         var state = MergeRequest.State.of(given.state());
         var mergeRequest = new MergeRequest();
-        mergeRequest.setProviderId(context.providerId());
+        mergeRequest.setServerId(context.serverId());
         mergeRequest.setNativeId(given.id());
         mergeRequest.setProject(context.project());
         mergeRequest.setIid(given.iid());
@@ -155,7 +153,7 @@ class GitLabNoteParents extends BaseGitLabProcessor {
         mergeRequest.setState(state);
         mergeRequest.setStateObservedAt(context.observedAt());
         mergeRequest.setWebUrl(given.url());
-        mergeRequest.setAuthor(findAuthor(given.authorId(), event.user(), context.providerId()));
+        mergeRequest.setAuthor(findAuthor(given.authorId(), event.user(), context.serverId()));
         mergeRequest.setDraft(given.draft());
         mergeRequest.setSourceBranch(given.sourceBranch());
         mergeRequest.setTargetBranch(given.targetBranch());

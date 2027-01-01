@@ -46,7 +46,7 @@ class GitLabSelectionSnapshots {
             ConnectionFencingToken grant,
             long connectionVersion,
             String serverUrl,
-            long providerId,
+            long serverId,
             String group,
             @Nullable Long groupId,
             Map<Long, Monitored> monitors) {}
@@ -113,9 +113,9 @@ class GitLabSelectionSnapshots {
                 || !states.followsSelectedOnly(workspaceId, source.connectionId())) {
             return Capture.skip(Outcome.NOT_SELECTED);
         }
-        Optional<Long> providerId = ScmReadTarget.providerId(repositorySources, workspaceId, IntegrationKind.GITLAB);
+        Optional<Long> serverId = ScmReadTarget.serverId(repositorySources, workspaceId, IntegrationKind.GITLAB);
         Optional<Map<Long, Monitored>> monitored = monitored(workspaceId, source.connectionId(), source.accountPath());
-        if (providerId.isEmpty() || monitored.isEmpty()) {
+        if (serverId.isEmpty() || monitored.isEmpty()) {
             log.warn("Skipped selected membership changes: reason=unresolvedMonitor, workspaceId={}", workspaceId);
             return Capture.skip(Outcome.UNKNOWN);
         }
@@ -124,7 +124,7 @@ class GitLabSelectionSnapshots {
                 source.fencingToken(),
                 source.version(),
                 source.serverUrl(),
-                providerId.get(),
+                serverId.get(),
                 source.accountPath(),
                 providerAccounts
                         .organizationId(workspaceId, source.connectionId())
@@ -173,8 +173,8 @@ class GitLabSelectionSnapshots {
                         .isPresent()
                 && states.followsSelectedOnly(workspaceId, snapshot.grant().connectionId())
                 && memberConnections.of(workspaceId).contains(snapshot.grant().connectionId())
-                && ScmReadTarget.providerId(repositorySources, workspaceId, IntegrationKind.GITLAB)
-                        .filter(providerId -> providerId == snapshot.providerId())
+                && ScmReadTarget.serverId(repositorySources, workspaceId, IntegrationKind.GITLAB)
+                        .filter(serverId -> serverId == snapshot.serverId())
                         .isPresent()
                 && Objects.equals(
                         providerAccounts

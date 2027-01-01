@@ -865,7 +865,7 @@ class ItemEvidenceTest {
         var replay = tools.pinned(access, read.cause(), 3, new ItemVersion("v1", null), "open", input);
         assertThat(replay.writers()).containsExactly(new PersonIdentity(1, "author", null));
         var first = replay.result();
-        assertThat(first.toString()).doesNotContain("author", "providerId", "writers");
+        assertThat(first.toString()).doesNotContain("author", "serverId", "writers");
         assertThat(first.required("item").asString()).isEqualTo("3");
         assertThat(first.required("gap").asString()).isEqualTo("incomplete");
         var next = input.deepCopy().put("cursor", first.required("cursor").asString());

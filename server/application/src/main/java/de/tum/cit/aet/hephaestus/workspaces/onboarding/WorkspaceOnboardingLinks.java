@@ -27,9 +27,8 @@ class WorkspaceOnboardingLinks {
     List<WorkspaceOnboardingDTO.WorkspaceOnboardingLinkDTO> options(
             long workspaceId, long accountId, List<Long> required) {
         var links = identities.activeLinksForAccount(accountId);
-        var instances = registry.requireByIds(links.stream()
-                .map(AccountIdentityQuery.IdentityView::providerId)
-                .collect(Collectors.toSet()));
+        var instances = registry.requireByIds(
+                links.stream().map(AccountIdentityQuery.IdentityView::serverId).collect(Collectors.toSet()));
         var enabledProviders = providers.enabledProviders();
         var result = new ArrayList<WorkspaceOnboardingDTO.WorkspaceOnboardingLinkDTO>();
         for (var connection : connected.findLinkable(workspaceId)) {
@@ -47,7 +46,7 @@ class WorkspaceOnboardingLinks {
                     && !team.isBlank()
                     && origin(server) != null
                     && links.stream().anyMatch(link -> {
-                        var instance = Objects.requireNonNull(instances.get(link.providerId()));
+                        var instance = Objects.requireNonNull(instances.get(link.serverId()));
                         return type.equals(instance.type().name())
                                 && Objects.equals(origin(instance.address().orElse(null)), origin(server))
                                 && team.equals(link.providerTeamId());

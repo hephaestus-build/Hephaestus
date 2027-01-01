@@ -323,9 +323,9 @@ class GitLabReviewReadIntegrationTest extends GitLabTablesIntegrationTest {
     private long account(User user) {
         TestUserFactory.ensureAccountForUser(fixtureSql, accounts, identities, user);
         long account = Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT account_id FROM identity WHERE provider_id = ? AND provider_user_key = ?",
+                "SELECT account_id FROM identity WHERE server_id = ? AND provider_user_key = ?",
                 Long.class,
-                providerId,
+                serverId,
                 Long.toString(user.getNativeId())));
         jdbc.update("UPDATE account SET ai_choice = 'CLOUD', ai_choice_at = now() WHERE id = ?", account);
         return account;

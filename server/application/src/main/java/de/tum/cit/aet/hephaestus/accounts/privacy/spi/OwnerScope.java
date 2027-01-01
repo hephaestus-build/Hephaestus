@@ -130,7 +130,7 @@ public class OwnerScope {
                 """,
                 String.class,
                 account,
-                identities.stream().map(PersonIdentity::providerId).toArray(Long[]::new),
+                identities.stream().map(PersonIdentity::serverId).toArray(Long[]::new),
                 identities.stream().map(PersonIdentity::subject).toArray(String[]::new),
                 identities.stream().map(PersonIdentity::teamId).toArray(String[]::new),
                 identities.stream().map(PersonIdentity::subject).toArray(String[]::new),

@@ -30,7 +30,7 @@ class SlackChannelMemberUnlinkAdapter {
     public void onUnlink(AccountSecurityChangedEvent event) {
         if (event.kind() != AccountSecurityChangedEvent.Kind.IDENTITY_UNLINKED) return;
         var slack = providers
-                .findProviderId("SLACK", SlackConversationIdentityResolver.SLACK_SERVER_URL)
+                .findServerId("SLACK", SlackConversationIdentityResolver.SLACK_SERVER_URL)
                 .orElse(null);
         if (slack == null) return;
         // The event names no identity, so every link that the account does not use now ends here.
@@ -42,7 +42,7 @@ class SlackChannelMemberUnlinkAdapter {
                         .linksForAccounts(List.of(event.accountId()))
                         .getOrDefault(event.accountId(), List.of())
                         .stream()
-                        .filter(link -> slack.equals(link.providerId()) && !linked.contains(link.identityId()))
+                        .filter(link -> slack.equals(link.serverId()) && !linked.contains(link.identityId()))
                         .map(link -> PersonIdentity.of(slack, link.providerUserKey(), link.providerTeamId()))
                         .toList();
         if (!ended.isEmpty()) members.removePeople(ended);

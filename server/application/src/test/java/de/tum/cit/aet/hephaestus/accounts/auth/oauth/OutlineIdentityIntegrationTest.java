@@ -160,7 +160,7 @@ class OutlineIdentityIntegrationTest extends RealAuthIntegrationTest {
         // git_provider
         // (type, server_url) key collision-free across the tests in this class.
         provider.setBaseUrl("https://" + registrationId + ".example");
-        provider.setServerId(servers.resolveProviderId(provider.getType().name(), provider.getBaseUrl()));
+        provider.setServerId(servers.resolveServerId(provider.getType().name(), provider.getBaseUrl()));
         provider.setClientId("test-client-id");
         provider.replaceClientSecret("test-client-secret", systemSecrets);
         provider.setScopes(type == LoginProvider.ProviderType.OUTLINE ? "read" : "read:user");

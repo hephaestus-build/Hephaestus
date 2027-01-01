@@ -38,20 +38,20 @@ public class IdentityRestrictionService {
 
     static void restrict(JdbcOperations jdbc, PersonIdentity identity) {
         jdbc.update("""
-                INSERT INTO identity_restriction(id,provider_id,provider_user_key,provider_team_id,kind)
+                INSERT INTO identity_restriction(id,server_id,provider_user_key,provider_team_id,kind)
                 VALUES (gen_random_uuid(),?,?,?,'ERASED')
-                ON CONFLICT(provider_id,provider_user_key,provider_team_id,kind) DO NOTHING
-                """, identity.providerId(), identity.subject(), identity.providerTeamId());
+                ON CONFLICT(server_id,provider_user_key,provider_team_id,kind) DO NOTHING
+                """, identity.serverId(), identity.subject(), identity.providerTeamId());
     }
 
     public void suppress(
             PersonScope scope, UUID requestId, boolean externalCopiesRemoved, boolean externalCopiesUnconfirmed) {
         for (PersonIdentity i : scope.identities()) {
             String team = Objects.requireNonNullElse(i.teamId(), "");
-            long provider = i.providerId();
+            long provider = i.serverId();
             restrict(jdbc, i);
             UUID owner = jdbc.queryForObject(
-                    "SELECT active_request_id FROM identity_restriction WHERE provider_id=?"
+                    "SELECT active_request_id FROM identity_restriction WHERE server_id=?"
                             + " AND provider_user_key=? AND provider_team_id=? AND kind='ERASED' FOR"
                             + " UPDATE",
                     UUID.class,
@@ -62,7 +62,7 @@ public class IdentityRestrictionService {
                 throw new ResponseStatusException(
                         HttpStatus.CONFLICT, "An erasure request already owns an identity. Resume that request.");
             jdbc.update(
-                    "UPDATE identity_restriction SET active_request_id=? WHERE provider_id=? AND"
+                    "UPDATE identity_restriction SET active_request_id=? WHERE server_id=? AND"
                             + " provider_user_key=? AND provider_team_id=? AND kind='ERASED'",
                     requestId,
                     provider,

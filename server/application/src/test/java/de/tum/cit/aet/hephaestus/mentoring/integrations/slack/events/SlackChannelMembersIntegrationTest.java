@@ -263,7 +263,7 @@ class SlackChannelMembersIntegrationTest extends AbstractWorkspaceIntegrationTes
                         new IdentityProvider(IdentityProviderType.SLACK, "https://slack.com")));
         var identity = new Identity();
         identity.setAccount(accountRepository.getReferenceById(account));
-        identity.setProviderId(Objects.requireNonNull(provider.getId()));
+        identity.setServerId(Objects.requireNonNull(provider.getId()));
         identity.setProviderUserKey(subject);
         identity.setProviderTeamId(team);
         identity.setLinkedVia(Identity.LinkedVia.ROSTER);

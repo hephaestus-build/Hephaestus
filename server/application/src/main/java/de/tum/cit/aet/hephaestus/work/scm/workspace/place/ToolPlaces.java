@@ -81,7 +81,7 @@ public interface ToolPlaces {
             String address,
             @Nullable String avatarUrl,
             @Nullable String parentKey,
-            long providerId,
+            long serverId,
             long connectionId,
             @Nullable String filter,
             boolean mine) {

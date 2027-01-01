@@ -809,7 +809,7 @@ await test("each question problem and example must start with the target author'
 	const own = {
 		...page("question", "Where should I look?"),
 		byline: {
-			providerId: "chat",
+			serverId: "chat",
 			subject: "U1",
 			accountId: "author",
 			time: "2026-01-01T10:00:00Z",
@@ -819,7 +819,7 @@ await test("each question problem and example must start with the target author'
 	const reply = {
 		...page("answer", "In settings.", "peer"),
 		byline: {
-			providerId: "chat",
+			serverId: "chat",
 			subject: "U2",
 			accountId: "peer",
 			time: "2026-01-01T10:00:01Z",

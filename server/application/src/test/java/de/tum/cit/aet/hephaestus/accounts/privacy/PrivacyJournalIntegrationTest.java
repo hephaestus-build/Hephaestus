@@ -255,7 +255,7 @@ class PrivacyJournalIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void storesTheProviderIdInTheRecoveryFormat() {
+    void storesTheServerIdInTheRecoveryFormat() {
         var id = UUID.randomUUID();
         transactions.executeWithoutResult(status -> journal.record(
                 id,
@@ -339,7 +339,7 @@ class PrivacyJournalIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldExportEachFactThatNamesTheExactIdentity() {
-        var providerId = Objects.requireNonNull(providers
+        var serverId = Objects.requireNonNull(providers
                 .findByTypeAndServerUrl(IdentityProviderType.SLACK, "https://slack.com")
                 .orElseGet(() ->
                         providers.saveAndFlush(new IdentityProvider(IdentityProviderType.SLACK, "https://slack.com")))
@@ -349,7 +349,7 @@ class PrivacyJournalIntegrationTest extends BaseIntegrationTest {
         var earlierWithdrawal = UUID.randomUUID();
         var otherTeam = UUID.randomUUID();
         var choice = UUID.randomUUID();
-        var scope = new PersonScope(null, List.of(new PersonIdentity(providerId, "U123", "T123")), List.of());
+        var scope = new PersonScope(null, List.of(new PersonIdentity(serverId, "U123", "T123")), List.of());
         transactions.executeWithoutResult(status -> {
             journal.record(
                     erasure,
@@ -368,13 +368,13 @@ class PrivacyJournalIntegrationTest extends BaseIntegrationTest {
                             Instant.now(),
                             "identities",
                             List.of(new PersonDataRecovery.NativeIdentity(
-                                    "SLACK", providerId, "U123", "T123", Instant.now()))));
+                                    "SLACK", serverId, "U123", "T123", Instant.now()))));
             journal.record(
                     otherTeam,
                     PrivacyJournalKind.PERSON_ERASED,
                     Map.of(
                             "identities",
-                            List.of(new PersonIdentity(providerId, "U123", "T999")),
+                            List.of(new PersonIdentity(serverId, "U123", "T999")),
                             "externalCopiesRemoved",
                             false));
             journal.record(
@@ -434,14 +434,14 @@ class PrivacyJournalIntegrationTest extends BaseIntegrationTest {
                 Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
         var accountId = Objects.requireNonNull(
                 accounts.saveAndFlush(new Account("Erasure subject")).getId());
-        var providerId = providers
+        var serverId = providers
                 .saveAndFlush(new IdentityProvider(
                         IdentityProviderType.GITLAB, "https://erasure-" + System.nanoTime() + ".example.test"))
                 .getId();
         fixtureRows.update("""
-                INSERT INTO identity(account_id, provider_id, provider_user_key, provider_team_id, linked_at, linked_via)
+                INSERT INTO identity(account_id, server_id, provider_user_key, provider_team_id, linked_at, linked_via)
                 VALUES (?, ?, '42', '', '2026-02-01T00:00:00Z', 'SIGN_IN')
-                """, accountId, providerId);
+                """, accountId, serverId);
         var id = personData.preview(operatorId, accountId, List.of()).request().getId();
 
         personData.requestErasure(id, operatorId, false, false);

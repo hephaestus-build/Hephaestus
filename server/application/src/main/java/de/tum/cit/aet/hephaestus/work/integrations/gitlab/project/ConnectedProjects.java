@@ -66,8 +66,8 @@ public class ConnectedProjects implements ToolRepositories {
 
     @Override
     @WorkspaceAgnostic("An instance-wide exclusion finds the workspaces; withdrawal locks and rechecks each of them")
-    public List<Long> workspacesMonitoring(long providerId, long nativeId) {
-        return connected.findWorkspaceIds(providerId, nativeId);
+    public List<Long> workspacesMonitoring(long serverId, long nativeId) {
+        return connected.findWorkspaceIds(serverId, nativeId);
     }
 
     @Override
@@ -98,16 +98,16 @@ public class ConnectedProjects implements ToolRepositories {
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public Optional<RepositoryMonitor> add(long workspaceId, long connectionId, String path, long nativeId) {
-        return locks.lockProviderId(workspaceId, connectionId)
-                .filter(providerId -> providers
-                        .findById(providerId)
+        return locks.lockServerId(workspaceId, connectionId)
+                .filter(serverId -> providers
+                        .findById(serverId)
                         .filter(provider -> provider.type() == IdentityProviderType.GITLAB)
                         .isPresent())
-                .map(providerId -> {
+                .map(serverId -> {
                     var project = new ConnectedProject();
                     project.setWorkspaceId(workspaceId);
                     project.setConnectionId(connectionId);
-                    project.setProviderId(providerId);
+                    project.setServerId(serverId);
                     project.setPathWithNamespace(path);
                     project.setNativeId(nativeId);
                     var saved = connected.saveAndFlush(project);
@@ -198,7 +198,7 @@ public class ConnectedProjects implements ToolRepositories {
                 row.getConnectionId(),
                 row.getId(),
                 row.getNativeId(),
-                row.getProviderId(),
+                row.getServerId(),
                 row.getPath(),
                 row.getDefaultBranch(),
                 ProjectVisibility.PUBLIC.name().equals(row.getVisibility()),

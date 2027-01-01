@@ -54,7 +54,7 @@ public interface CommitContributorRepository extends JpaRepository<CommitContrib
         VALUES (
             :commitId,
             (SELECT u.id FROM "user" u
-             JOIN git_repository r ON r.provider_id = u.provider_id
+             JOIN git_repository r ON r.server_id = u.server_id
              JOIN git_commit c ON c.repository_id = r.id
              WHERE c.id = :commitId AND u.native_id = :nativeUserId),
             :role, :name, :email, :ordinal)

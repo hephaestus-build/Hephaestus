@@ -570,7 +570,7 @@ public class WorkTools {
 
     private static void byline(Function<PersonIdentity, Optional<String>> accounts, Byline byline, ObjectNode entry) {
         var writer = byline.writer();
-        entry.put("providerId", Long.toString(writer.providerId()))
+        entry.put("serverId", Long.toString(writer.serverId()))
                 .put("subject", writer.subject())
                 .put("time", byline.time().toString())
                 .put("version", byline.version());

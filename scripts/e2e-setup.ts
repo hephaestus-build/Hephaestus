@@ -308,22 +308,22 @@ export async function seedIdentity(
 			"INSERT INTO integration_server (type, server_url, created_at) VALUES ($1,$2,now()) ON CONFLICT ON CONSTRAINT uq_integration_server DO UPDATE SET server_url=EXCLUDED.server_url RETURNING id",
 			[config.provider.toUpperCase(), scmOrigin],
 		);
-		const providerId = idField(object(provider.rows[0], "Identity provider"), "Identity provider");
+		const serverId = idField(object(provider.rows[0], "Identity provider"), "Identity provider");
 		const user = await database.query(
-			"INSERT INTO \"user\" (native_id, provider_id, login, type, avatar_url, html_url, created_at, updated_at) VALUES ($1,$2,$3,'USER','',$4,now(),now()) ON CONFLICT (provider_id, native_id) DO UPDATE SET login=EXCLUDED.login RETURNING id",
-			[scmId, providerId, scmLogin, `${scmOrigin}/${scmLogin}`],
+			"INSERT INTO \"user\" (native_id, server_id, login, type, avatar_url, html_url, created_at, updated_at) VALUES ($1,$2,$3,'USER','',$4,now(),now()) ON CONFLICT (server_id, native_id) DO UPDATE SET login=EXCLUDED.login RETURNING id",
+			[scmId, serverId, scmLogin, `${scmOrigin}/${scmLogin}`],
 		);
 		const userId = idField(object(user.rows[0], "SCM user"), "SCM user");
 		const restrictions = await database.query(
-			"SELECT EXISTS(SELECT 1 FROM identity_restriction WHERE provider_id=$1 AND provider_user_key=$2 AND provider_team_id='' AND kind='ERASED') AS erased",
-			[providerId, String(scmId)],
+			"SELECT EXISTS(SELECT 1 FROM identity_restriction WHERE server_id=$1 AND provider_user_key=$2 AND provider_team_id='' AND kind='ERASED') AS erased",
+			[serverId, String(scmId)],
 		);
 		if (restrictions.rows[0]?.erased !== false) {
 			throw new Error("SCM identity processing is suppressed");
 		}
 		const existing = await database.query(
-			"SELECT account_id::text,disabled_at FROM identity WHERE provider_id=$1 AND provider_user_key=$2 AND provider_team_id='' FOR UPDATE",
-			[providerId, String(scmId)],
+			"SELECT account_id::text,disabled_at FROM identity WHERE server_id=$1 AND provider_user_key=$2 AND provider_team_id='' FOR UPDATE",
+			[serverId, String(scmId)],
 		);
 		const active = existing.rows.find((row) => row.disabled_at === null);
 		if (active?.account_id !== String(accountId) && existing.rows.length > 0) {
@@ -331,13 +331,13 @@ export async function seedIdentity(
 		}
 		if (existing.rows.length === 0) {
 			await database.query(
-				"INSERT INTO identity (account_id, provider_id, provider_user_key, provider_team_id, linked_at, linked_via) VALUES ($1,$2,$3,'',now(),'SIGN_IN') ON CONFLICT (organization_id, provider_id, provider_user_key, provider_team_id) WHERE disabled_at IS NULL DO NOTHING",
-				[accountId, providerId, String(scmId)],
+				"INSERT INTO identity (account_id, server_id, provider_user_key, provider_team_id, linked_at, linked_via) VALUES ($1,$2,$3,'',now(),'SIGN_IN') ON CONFLICT (organization_id, server_id, provider_user_key, provider_team_id) WHERE disabled_at IS NULL DO NOTHING",
+				[accountId, serverId, String(scmId)],
 			);
 		}
 		const linked = await database.query(
-			"SELECT account_id::text FROM identity WHERE provider_id=$1 AND provider_user_key=$2 AND provider_team_id='' AND disabled_at IS NULL",
-			[providerId, String(scmId)],
+			"SELECT account_id::text FROM identity WHERE server_id=$1 AND provider_user_key=$2 AND provider_team_id='' AND disabled_at IS NULL",
+			[serverId, String(scmId)],
 		);
 		if (linked.rows[0]?.account_id !== String(accountId)) {
 			throw new Error("SCM identity is disabled or belongs to a different account");
@@ -589,8 +589,8 @@ async function selectPullRequest(
 	const path = config.provider === "github" ? "name_with_owner" : "path_with_namespace";
 	let pullRequestScope =
 		config.provider === "github"
-			? "FROM github.pull_request i JOIN github.repository r ON r.id=i.repository_id JOIN github.connected_repository c ON c.workspace_id=$1 AND c.native_id=r.native_id AND c.provider_id=r.provider_id WHERE i.deleted_at IS NULL"
-			: "FROM gitlab.merge_request i JOIN gitlab.project r ON r.id=i.project_id JOIN gitlab.connected_project c ON c.workspace_id=$1 AND c.native_id=r.native_id AND c.provider_id=r.provider_id WHERE i.deleted_at IS NULL";
+			? "FROM github.pull_request i JOIN github.repository r ON r.id=i.repository_id JOIN github.connected_repository c ON c.workspace_id=$1 AND c.native_id=r.native_id AND c.server_id=r.server_id WHERE i.deleted_at IS NULL"
+			: "FROM gitlab.merge_request i JOIN gitlab.project r ON r.id=i.project_id JOIN gitlab.connected_project c ON c.workspace_id=$1 AND c.native_id=r.native_id AND c.server_id=r.server_id WHERE i.deleted_at IS NULL";
 	if (config.repository !== undefined) {
 		parameters.push(config.repository);
 		pullRequestScope += ` AND lower(r.${path})=lower($${parameters.length})`;

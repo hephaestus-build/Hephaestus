@@ -244,18 +244,18 @@ class GitHubSelection implements AccessRule<GitHubSelection.Scope> {
         var reviews = jdbc.sql("""
                  SELECT v.native_id AS member, v.state, v.is_dismissed AS dismissed, v.submitted_at,
                         v.body,v.commit_id AS sha,p.reviewers_observed_at AS observed_at,
-                        a.provider_id,a.native_id,a.type,a.id=p.author_id AS by_author
+                        a.server_id,a.native_id,a.type,a.id=p.author_id AS by_author
                  FROM github.pull_request p JOIN github.review v ON v.pull_request_id=p.id
-                     AND v.provider_id=p.provider_id
-                 JOIN public."user" a ON a.id=v.author_id AND a.provider_id=p.provider_id
+                     AND v.server_id=p.server_id
+                 JOIN public."user" a ON a.id=v.author_id AND a.server_id=p.server_id
                  WHERE p.id=? AND p.head_sha=? AND v.state<>'PENDING' AND NOT v.authored_text_erased
-                    AND NOT public.person_identity_erased(a.provider_id,CAST(a.native_id AS text),'')
+                    AND NOT public.person_identity_erased(a.server_id,CAST(a.native_id AS text),'')
                  ORDER BY v.submitted_at NULLS LAST, v.native_id LIMIT 501
                  """)
                 .params(work.row(), work.version())
                 .query((row, index) -> {
                     var fields = new ArrayList<ItemContent.Part>();
-                    var author = new PersonIdentity(row.getLong("provider_id"), row.getString("native_id"), null);
+                    var author = new PersonIdentity(row.getLong("server_id"), row.getString("native_id"), null);
                     if (index < 500)
                         CapturedReferences.include(DiscussionEntries.Kind.REVIEW_DECISION, row.getLong("member"));
                     Member.field(fields, "state", row.getString("state"));
@@ -281,20 +281,20 @@ class GitHubSelection implements AccessRule<GitHubSelection.Scope> {
         var query = ItemKind.GITHUB_PULL_REQUEST.equals(work.kind()) ? jdbc.sql("""
                 SELECT 'issue:' || c.native_id AS member,c.created_at,NULL AS resolved_at
                 FROM github.comment c
-                JOIN active_connection a ON a.provider_id=c.provider_id AND a.workspace_id=:workspace
+                JOIN active_connection a ON a.server_id=c.server_id AND a.workspace_id=:workspace
                   AND a.connection_id=:connection AND a.kind='GITHUB'
                 WHERE c.pull_request_id=:row AND NOT c.authored_text_erased
                 UNION ALL
                 SELECT 'review:' || c.native_id,c.created_at,t.resolved_at
                 FROM github.review_comment c JOIN github.review_thread t ON t.id=c.thread_id
                   AND t.pull_request_id=c.pull_request_id
-                JOIN active_connection a ON a.provider_id=c.provider_id AND a.workspace_id=:workspace
+                JOIN active_connection a ON a.server_id=c.server_id AND a.workspace_id=:workspace
                   AND a.connection_id=:connection AND a.kind='GITHUB'
                 WHERE c.pull_request_id=:row AND NOT c.authored_text_erased
                 """) : jdbc.sql("""
                 SELECT 'issue:' || c.native_id AS member,c.created_at,NULL::timestamptz AS resolved_at
                 FROM github.comment c
-                JOIN active_connection a ON a.provider_id=c.provider_id AND a.workspace_id=:workspace
+                JOIN active_connection a ON a.server_id=c.server_id AND a.workspace_id=:workspace
                   AND a.connection_id=:connection AND a.kind='GITHUB'
                 WHERE c.issue_id=:row AND NOT c.authored_text_erased
                 """);

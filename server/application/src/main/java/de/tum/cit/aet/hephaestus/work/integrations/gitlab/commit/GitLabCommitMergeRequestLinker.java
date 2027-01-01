@@ -171,7 +171,7 @@ public class GitLabCommitMergeRequestLinker {
         String projectPath = project.getPathWithNamespace();
         String safeProjectPath = Objects.requireNonNullElse(sanitizeForLog(projectPath), "<unknown>");
         long repositoryId = project.getId();
-        Long providerId = Objects.requireNonNull(project.getProviderId());
+        Long serverId = Objects.requireNonNull(project.getServerId());
 
         log.info(
                 "Starting commit→MR linking: scopeId={}, projectPath={}, updatedAfter={}",
@@ -356,7 +356,7 @@ public class GitLabCommitMergeRequestLinker {
             errorAborted = true;
         }
 
-        commitAuthors.removeErased(authorEmails, providerId);
+        commitAuthors.removeErased(authorEmails, serverId);
 
         // The people of a page that a renewal refused are stored too: this write only fills what is still empty.
         // The token that reads the missing authors below also authorizes the write.
@@ -364,7 +364,7 @@ public class GitLabCommitMergeRequestLinker {
         Map<Long, GitLabUserLookup> reported = Map.of();
         if (!errorAborted && !rateLimitAborted) {
             try {
-                reported = commitAuthors.readMissing(scopeId, authorEmails.keySet(), providerId);
+                reported = commitAuthors.readMissing(scopeId, authorEmails.keySet(), serverId);
             } catch (GraphQlClientException
                     | GitLabSyncException
                     | ProviderReply.ThrottleException
@@ -377,7 +377,7 @@ public class GitLabCommitMergeRequestLinker {
         var missingAuthors = reported;
         int attributed = whileActive(
                 authorsRead,
-                () -> commitAuthors.attribute(authorEmails, missingAuthors, providerId, project, safeProjectPath));
+                () -> commitAuthors.attribute(authorEmails, missingAuthors, serverId, project, safeProjectPath));
 
         SyncResult result;
         if (!admission.current(read)) return SyncResult.completed(0);

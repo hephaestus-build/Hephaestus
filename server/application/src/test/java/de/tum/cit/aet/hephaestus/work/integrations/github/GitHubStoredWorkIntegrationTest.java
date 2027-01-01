@@ -120,7 +120,7 @@ class GitHubStoredWorkIntegrationTest extends BaseIntegrationTest implements Ser
 
     private long workspaceId;
     private long connectionId;
-    private long providerId;
+    private long serverId;
     private Repository repository;
     private ItemRef root;
     private User author;
@@ -130,7 +130,7 @@ class GitHubStoredWorkIntegrationTest extends BaseIntegrationTest implements Ser
         var provider = providers
                 .findByTypeAndServerUrl(IdentityProviderType.GITHUB, SERVER)
                 .orElseGet(() -> providers.saveAndFlush(new IdentityProvider(IdentityProviderType.GITHUB, SERVER)));
-        providerId = Objects.requireNonNull(provider.getId());
+        serverId = Objects.requireNonNull(provider.getId());
         String slug = "stored-" + UUID.randomUUID();
         long installation = ThreadLocalRandom.current().nextLong(1_000_000, Integer.MAX_VALUE);
         var workspace = WorkspaceTestFixtures.persistInstallationWorkspace(
@@ -228,7 +228,7 @@ class GitHubStoredWorkIntegrationTest extends BaseIntegrationTest implements Ser
     void shouldShowAReviewerAsAskedWhileGitHubWaitsForTheReview() {
         var pull = pullRequest(7, true);
         long id = Objects.requireNonNull(pull.getId());
-        var provider = providers.findById(providerId).orElseThrow();
+        var provider = providers.findById(serverId).orElseThrow();
         var asked = users.saveAndFlush(TestUserFactory.createUser(nativeId(), "asked-" + UUID.randomUUID(), provider));
         var done = users.saveAndFlush(TestUserFactory.createUser(nativeId(), "done-" + UUID.randomUUID(), provider));
         review(pull, asked, PullRequestReview.State.APPROVED);
@@ -311,7 +311,7 @@ class GitHubStoredWorkIntegrationTest extends BaseIntegrationTest implements Ser
     }
 
     private void describe(GitHubWork work, int number, String title, String body) {
-        work.setProviderId(providerId);
+        work.setServerId(serverId);
         work.setRepository(repository);
         work.setNativeId(nativeId());
         work.setNumber(number);
@@ -326,7 +326,7 @@ class GitHubStoredWorkIntegrationTest extends BaseIntegrationTest implements Ser
 
     private void comment(@Nullable Issue issue, @Nullable PullRequest pull, String body) {
         var comment = new IssueComment();
-        comment.setProviderId(providerId);
+        comment.setServerId(serverId);
         comment.setNativeId(nativeId());
         comment.setIssue(issue);
         comment.setPullRequest(pull);
@@ -340,7 +340,7 @@ class GitHubStoredWorkIntegrationTest extends BaseIntegrationTest implements Ser
 
     private PullRequestReview review(PullRequest pull, User reviewer, PullRequestReview.State state) {
         var review = new PullRequestReview();
-        review.setProviderId(providerId);
+        review.setServerId(serverId);
         review.setNativeId(nativeId());
         review.setPullRequest(pull);
         review.setAuthor(reviewer);
@@ -354,7 +354,7 @@ class GitHubStoredWorkIntegrationTest extends BaseIntegrationTest implements Ser
     private void lineComment(PullRequest pull, PullRequestReview.State state, String body) {
         var review = review(pull, author, state);
         var thread = new PullRequestReviewThread();
-        thread.setProviderId(providerId);
+        thread.setServerId(serverId);
         thread.setNativeId(nativeId());
         thread.setNodeId("thread-of-" + thread.getNativeId());
         thread.setPullRequest(pull);
@@ -362,7 +362,7 @@ class GitHubStoredWorkIntegrationTest extends BaseIntegrationTest implements Ser
         thread.setLine(3);
         thread = threads.saveAndFlush(thread);
         var comment = new PullRequestReviewComment();
-        comment.setProviderId(providerId);
+        comment.setServerId(serverId);
         comment.setNativeId(nativeId());
         comment.setPullRequest(pull);
         comment.setReview(review);
@@ -384,7 +384,7 @@ class GitHubStoredWorkIntegrationTest extends BaseIntegrationTest implements Ser
     private Repository repository(String path) {
         var created = new Repository();
         created.setNativeId(nativeId());
-        created.setProviderId(providerId);
+        created.setServerId(serverId);
         created.setName("source");
         created.setNameWithOwner(path);
         created.setHtmlUrl(SERVER + "/" + path);
@@ -399,7 +399,7 @@ class GitHubStoredWorkIntegrationTest extends BaseIntegrationTest implements Ser
         var row = new ConnectedRepository();
         row.setWorkspaceId(workspaceId);
         row.setConnectionId(connectionId);
-        row.setProviderId(providerId);
+        row.setServerId(serverId);
         row.setNameWithOwner(repository.getNameWithOwner());
         row.setNativeId(repository.getNativeId());
         return row;

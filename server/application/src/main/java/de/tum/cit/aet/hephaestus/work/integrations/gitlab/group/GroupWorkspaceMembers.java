@@ -143,8 +143,8 @@ public class GroupWorkspaceMembers {
                 || root.getConnectionId() != grant.connectionId()
                 || source == null
                 || providers
-                        .findProviderId(source.kind().name(), source.serverUrl())
-                        .filter(root.getProviderId()::equals)
+                        .findServerId(source.kind().name(), source.serverUrl())
+                        .filter(root.getServerId()::equals)
                         .isEmpty()) return false;
         Long linked = workspaceGroups
                 .findByWorkspaceIdAndConnectionId(workspaceId, grant.connectionId())

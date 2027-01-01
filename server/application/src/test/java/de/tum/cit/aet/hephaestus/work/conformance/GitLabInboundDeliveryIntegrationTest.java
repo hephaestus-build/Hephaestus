@@ -120,7 +120,7 @@ class GitLabInboundDeliveryIntegrationTest extends InboundDeliveryContract {
         connected.saveAndFlush(ConnectedProjectFixtures.connected(
                 nativeId, Objects.requireNonNull(connection.getId()), path, nativeId));
         var project = new Project();
-        project.setProviderId(Objects.requireNonNull(provider.getId()));
+        project.setServerId(Objects.requireNonNull(provider.getId()));
         project.setNativeId(nativeId);
         project.setPathWithNamespace(path);
         project.setWebUrl(provider.getServerUrl() + "/" + path);

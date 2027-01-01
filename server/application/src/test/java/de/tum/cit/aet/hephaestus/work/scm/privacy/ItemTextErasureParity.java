@@ -58,7 +58,7 @@ public abstract class ItemTextErasureParity {
                             AUTHOR,
                             "native_id",
                             97_001L,
-                            "provider_id",
+                            "server_id",
                             PROVIDER,
                             "login",
                             "p6208",

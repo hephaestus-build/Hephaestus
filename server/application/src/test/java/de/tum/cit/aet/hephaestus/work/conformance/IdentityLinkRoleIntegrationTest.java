@@ -103,7 +103,7 @@ class IdentityLinkRoleIntegrationTest extends RealAuthIntegrationTest {
         var linked = callback(provider, principal, AuthIntentCookie.Intent.link(owner, null));
         long id = Objects.requireNonNull(linked.linkedIdentityId());
         doAnswer(_ -> {
-                    assertThat(links.resolveActiveAccountId(key.providerId(), key.subject(), null))
+                    assertThat(links.resolveActiveAccountId(key.serverId(), key.subject(), null))
                             .isEmpty();
                     throw new IllegalStateException("Tool cleanup failed");
                 })
@@ -114,7 +114,7 @@ class IdentityLinkRoleIntegrationTest extends RealAuthIntegrationTest {
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("Tool cleanup failed");
 
-        assertThat(links.resolveActiveAccountId(key.providerId(), key.subject(), null))
+        assertThat(links.resolveActiveAccountId(key.serverId(), key.subject(), null))
                 .contains(owner);
     }
 
@@ -138,10 +138,10 @@ class IdentityLinkRoleIntegrationTest extends RealAuthIntegrationTest {
 
         if (!IntegrationKind.FIGMA.equals(kind)) {
             long unclaimed = people.ensureHuman(key, "Member").requireAccountId();
-            assertThat(links.resolveAccountId(key.providerId(), key.subject(), key.teamId()))
+            assertThat(links.resolveAccountId(key.serverId(), key.subject(), key.teamId()))
                     .contains(unclaimed);
         }
-        assertThat(links.resolveActiveAccountId(key.providerId(), key.subject(), key.teamId()))
+        assertThat(links.resolveActiveAccountId(key.serverId(), key.subject(), key.teamId()))
                 .isEmpty();
         assertThatThrownBy(() -> callback(provider, principal, AuthIntentCookie.Intent.link(null, null)))
                 .isInstanceOf(
@@ -156,7 +156,7 @@ class IdentityLinkRoleIntegrationTest extends RealAuthIntegrationTest {
         assertThat(callback(provider, principal, intent).identityLinked()).isFalse();
         assertThatThrownBy(() -> callback(provider, principal, AuthIntentCookie.Intent.link(other, null)))
                 .isInstanceOf(AccountLinkConflictException.class);
-        assertThat(links.resolveActiveAccountId(key.providerId(), key.subject(), key.teamId()))
+        assertThat(links.resolveActiveAccountId(key.serverId(), key.subject(), key.teamId()))
                 .contains(owner);
         switch (kind.name()) {
             case "SLACK", "OUTLINE" ->
@@ -168,9 +168,9 @@ class IdentityLinkRoleIntegrationTest extends RealAuthIntegrationTest {
         }
 
         accounts.unlinkIdentity(owner, linkId);
-        assertThat(links.resolveActiveAccountId(key.providerId(), key.subject(), key.teamId()))
+        assertThat(links.resolveActiveAccountId(key.serverId(), key.subject(), key.teamId()))
                 .isEmpty();
-        assertThat(links.resolveHolderAccountId(key.providerId(), key.subject(), key.providerTeamId()))
+        assertThat(links.resolveHolderAccountId(key.serverId(), key.subject(), key.providerTeamId()))
                 .contains(owner);
         assertThat(links.resolveActiveAccountId(namespace(primary), "42", null)).contains(other);
         if (IntegrationKind.FIGMA.equals(kind)) {
@@ -183,7 +183,7 @@ class IdentityLinkRoleIntegrationTest extends RealAuthIntegrationTest {
                     .isEqualTo(new HumanAccount.Refused(HumanAccount.Refusal.DISABLED, owner));
         }
         assertThat(callback(provider, principal, intent).linkedIdentityId()).isEqualTo(linkId);
-        assertThat(links.resolveActiveAccountId(key.providerId(), key.subject(), key.teamId()))
+        assertThat(links.resolveActiveAccountId(key.serverId(), key.subject(), key.teamId()))
                 .contains(owner);
     }
 
@@ -207,12 +207,12 @@ class IdentityLinkRoleIntegrationTest extends RealAuthIntegrationTest {
         var one = callback(provider, member, intent);
         var two = callback(provider, teamMember(kind, "T2"), AuthIntentCookie.Intent.link(second, null));
         assertThat(two.identityLinked()).isTrue();
-        assertThat(links.resolveActiveAccountId(key.providerId(), key.subject(), "T1"))
+        assertThat(links.resolveActiveAccountId(key.serverId(), key.subject(), "T1"))
                 .contains(first);
         accounts.unlinkIdentity(first, Objects.requireNonNull(one.linkedIdentityId()));
-        assertThat(links.resolveActiveAccountId(key.providerId(), key.subject(), "T1"))
+        assertThat(links.resolveActiveAccountId(key.serverId(), key.subject(), "T1"))
                 .isEmpty();
-        assertThat(links.resolveActiveAccountId(key.providerId(), key.subject(), "T2"))
+        assertThat(links.resolveActiveAccountId(key.serverId(), key.subject(), "T2"))
                 .contains(second);
     }
 
@@ -227,9 +227,9 @@ class IdentityLinkRoleIntegrationTest extends RealAuthIntegrationTest {
         long hub = signIn(github, principal);
         long lab = signIn(gitlab, principal);
         assertThat(hub).isNotEqualTo(lab);
-        assertThat(links.resolveActiveAccountId(local.providerId(), "42", null)).isEmpty();
+        assertThat(links.resolveActiveAccountId(local.serverId(), "42", null)).isEmpty();
         assertThat(signIn(selfHosted, principal)).isEqualTo(unclaimed);
-        assertThat(links.resolveActiveAccountId(local.providerId(), "42", null)).contains(unclaimed);
+        assertThat(links.resolveActiveAccountId(local.serverId(), "42", null)).contains(unclaimed);
         assertThat(signIn(github, principal)).isEqualTo(hub);
         assertThat(signIn(gitlab, principal)).isEqualTo(lab);
     }
@@ -255,7 +255,7 @@ class IdentityLinkRoleIntegrationTest extends RealAuthIntegrationTest {
     }
 
     private long namespace(LoginProvider provider) {
-        return providers.resolveProviderId(provider.getType().name(), provider.getBaseUrl());
+        return providers.resolveServerId(provider.getType().name(), provider.getBaseUrl());
     }
 
     private static OAuth2User user(String subject) {

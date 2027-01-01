@@ -124,7 +124,7 @@ class GitHubPullRequestReviewCommentEventHandlerIntegrationTest extends BaseInte
         org.setUpdatedAt(Instant.now());
         org.setName("Hephaestus Test");
         org.setAvatarUrl("https://avatars.githubusercontent.com/u/215361191?v=4");
-        org.setProviderId(Objects.requireNonNull(gitProvider.getId()));
+        org.setServerId(Objects.requireNonNull(gitProvider.getId()));
         org = organizationRepository.save(org);
 
         // Create repository
@@ -138,7 +138,7 @@ class GitHubPullRequestReviewCommentEventHandlerIntegrationTest extends BaseInte
         testRepository.setCreatedAt(Instant.now());
         testRepository.setUpdatedAt(Instant.now());
         testRepository.setOrganization(org);
-        testRepository.setProviderId(Objects.requireNonNull(gitProvider.getId()));
+        testRepository.setServerId(Objects.requireNonNull(gitProvider.getId()));
         testRepository = repositoryRepository.save(testRepository);
 
         // Create workspace
@@ -161,7 +161,7 @@ class GitHubPullRequestReviewCommentEventHandlerIntegrationTest extends BaseInte
         testPullRequest.setRepository(testRepository);
         testPullRequest.setCreatedAt(Instant.now());
         testPullRequest.setUpdatedAt(Instant.now());
-        testPullRequest.setProviderId(Objects.requireNonNull(gitProvider.getId()));
+        testPullRequest.setServerId(Objects.requireNonNull(gitProvider.getId()));
         testPullRequest = pullRequestRepository.save(testPullRequest);
     }
 
@@ -181,7 +181,7 @@ class GitHubPullRequestReviewCommentEventHandlerIntegrationTest extends BaseInte
 
         pullRequestRepository.recordDiscussionRead(testPullRequest.getId(), true);
         // Verify comment doesn't exist initially
-        assertThat(commentRepository.findByNativeIdAndProviderId(event.comment().id(), gitProviderId()))
+        assertThat(commentRepository.findByNativeIdAndServerId(event.comment().id(), gitServerId()))
                 .isEmpty();
 
         handleIn(workspaceId, handler, event);
@@ -193,7 +193,7 @@ class GitHubPullRequestReviewCommentEventHandlerIntegrationTest extends BaseInte
                 .isFalse();
         assertThat(visibleReplies(required(event.comment().id()))).isZero();
         // Then - verify comment is created with required fields
-        assertThat(commentRepository.findByNativeIdAndProviderId(event.comment().id(), gitProviderId()))
+        assertThat(commentRepository.findByNativeIdAndServerId(event.comment().id(), gitServerId()))
                 .isPresent()
                 .get()
                 .satisfies(comment -> {
@@ -223,8 +223,8 @@ class GitHubPullRequestReviewCommentEventHandlerIntegrationTest extends BaseInte
 
         handleIn(workspaceId, handler, editEvent);
 
-        assertThat(commentRepository.findByNativeIdAndProviderId(
-                        editEvent.comment().id(), gitProviderId()))
+        assertThat(commentRepository.findByNativeIdAndServerId(
+                        editEvent.comment().id(), gitServerId()))
                 .isPresent()
                 .get()
                 .satisfies(comment -> {
@@ -245,8 +245,8 @@ class GitHubPullRequestReviewCommentEventHandlerIntegrationTest extends BaseInte
         // The created payload, delivered as an edit, carries the older words and the older updated_at.
         handleIn(workspaceId, handler, loadPayload("pull_request_review_comment.created", "edited"));
 
-        assertThat(commentRepository.findByNativeIdAndProviderId(
-                        editEvent.comment().id(), gitProviderId()))
+        assertThat(commentRepository.findByNativeIdAndServerId(
+                        editEvent.comment().id(), gitServerId()))
                 .get()
                 .satisfies(comment -> assertThat(comment.getBody())
                         .isEqualTo(editEvent.comment().body()));
@@ -264,8 +264,8 @@ class GitHubPullRequestReviewCommentEventHandlerIntegrationTest extends BaseInte
         handleIn(workspaceId, handler, createEvent);
 
         // Verify it exists
-        assertThat(commentRepository.findByNativeIdAndProviderId(
-                        createEvent.comment().id(), gitProviderId()))
+        assertThat(commentRepository.findByNativeIdAndServerId(
+                        createEvent.comment().id(), gitServerId()))
                 .isPresent();
 
         // Load deleted event
@@ -274,8 +274,8 @@ class GitHubPullRequestReviewCommentEventHandlerIntegrationTest extends BaseInte
         handleIn(workspaceId, handler, deleteEvent);
         handleIn(workspaceId, handler, deleteEvent);
 
-        assertThat(commentRepository.findByNativeIdAndProviderId(
-                        deleteEvent.comment().id(), gitProviderId()))
+        assertThat(commentRepository.findByNativeIdAndServerId(
+                        deleteEvent.comment().id(), gitServerId()))
                 .isEmpty();
         // Each delivery can withdraw receipts even after the first one removed the shared comment.
         var deleted = publications.inRepository(ScmDomainEvent.ReviewCommentDeleted.class, testRepository.getId());
@@ -308,8 +308,8 @@ class GitHubPullRequestReviewCommentEventHandlerIntegrationTest extends BaseInte
 
         handleIn(workspaceId, handler, createEvent);
 
-        assertThat(commentRepository.findByNativeIdAndProviderId(
-                        createEvent.comment().id(), gitProviderId()))
+        assertThat(commentRepository.findByNativeIdAndServerId(
+                        createEvent.comment().id(), gitServerId()))
                 .isEmpty();
         assertThat(storedThreads()).isEqualTo(threads);
         assertThat(publications.inRepository(ScmDomainEvent.ReviewCommentCreated.class, testRepository.getId()))
@@ -371,7 +371,7 @@ class GitHubPullRequestReviewCommentEventHandlerIntegrationTest extends BaseInte
         handleIn(workspaceId, handler, deletion);
         transactions.executeWithoutResult(status -> {
             threadRepository.completeNodeId(stored.threadId(), "PRRT_original");
-            commentRepository.deleteOnPullRequest(nextId - 1, gitProviderId(), testPullRequest.getId());
+            commentRepository.deleteOnPullRequest(nextId - 1, gitServerId(), testPullRequest.getId());
         });
 
         syncReply(nextId);
@@ -379,7 +379,7 @@ class GitHubPullRequestReviewCommentEventHandlerIntegrationTest extends BaseInte
         assertThat(storedThreads()).isOne();
         transactions.executeWithoutResult(status -> {
             var reply = commentRepository
-                    .findByNativeIdAndProviderId(nextId, gitProviderId())
+                    .findByNativeIdAndServerId(nextId, gitServerId())
                     .orElseThrow();
             assertThat(required(reply.getThread()).getId()).isEqualTo(stored.threadId());
         });
@@ -394,7 +394,7 @@ class GitHubPullRequestReviewCommentEventHandlerIntegrationTest extends BaseInte
         long replyId = deletion.comment().id() + 1;
         var copy = new PullRequestReviewThread();
         copy.setNativeId(replyId);
-        copy.setProviderId(gitProviderId());
+        copy.setServerId(gitServerId());
         copy.setPullRequest(testPullRequest);
         copy.setNodeId("PRRT_original");
         threadRepository.saveAndFlush(copy);
@@ -411,7 +411,7 @@ class GitHubPullRequestReviewCommentEventHandlerIntegrationTest extends BaseInte
         syncReply(replyId + 1);
         transactions.executeWithoutResult(status -> {
             var next = commentRepository
-                    .findByNativeIdAndProviderId(replyId + 1, gitProviderId())
+                    .findByNativeIdAndServerId(replyId + 1, gitServerId())
                     .orElseThrow();
             assertThat(required(next.getThread()).getId()).isEqualTo(stored.threadId());
         });
@@ -442,7 +442,7 @@ class GitHubPullRequestReviewCommentEventHandlerIntegrationTest extends BaseInte
         assertThat(visibleReplies(replyId)).isZero();
         var review = new PullRequestReview();
         review.setNativeId(123456L);
-        review.setProviderId(gitProviderId());
+        review.setServerId(gitServerId());
         review.setPullRequest(testPullRequest);
         review.setState(PullRequestReview.State.COMMENTED);
         review.setSubmittedAt(Instant.now());
@@ -461,10 +461,10 @@ class GitHubPullRequestReviewCommentEventHandlerIntegrationTest extends BaseInte
 
     private long storedReplies(long replyId) {
         return required(jdbc.queryForObject(
-                "SELECT count(*) FROM github.review_comment WHERE native_id = ? AND provider_id = ?",
+                "SELECT count(*) FROM github.review_comment WHERE native_id = ? AND server_id = ?",
                 Long.class,
                 replyId,
-                testRepository.getProviderId()));
+                testRepository.getServerId()));
     }
 
     private void syncReply(long replyId) {
@@ -525,10 +525,10 @@ class GitHubPullRequestReviewCommentEventHandlerIntegrationTest extends BaseInte
 
         return required(transactions.execute(status -> {
             var root = commentRepository
-                    .findByNativeIdAndProviderId(rootNativeId, gitProviderId())
+                    .findByNativeIdAndServerId(rootNativeId, gitServerId())
                     .orElseThrow();
             var reply = commentRepository
-                    .findByNativeIdAndProviderId(replyNativeId, gitProviderId())
+                    .findByNativeIdAndServerId(replyNativeId, gitServerId())
                     .orElseThrow();
             Long threadId = required(required(root.getThread()).getId());
             assertThat(required(reply.getThread()).getId()).isEqualTo(threadId);
@@ -572,7 +572,7 @@ class GitHubPullRequestReviewCommentEventHandlerIntegrationTest extends BaseInte
         return objectMapper.readValue(json, GitHubPullRequestReviewCommentEventDTO.class);
     }
 
-    private Long gitProviderId() {
+    private Long gitServerId() {
         Long id = gitProvider.getId();
         assertNotNull(id);
         return id;

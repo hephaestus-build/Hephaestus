@@ -33,10 +33,10 @@ import org.jspecify.annotations.Nullable;
         uniqueConstraints = {
             @UniqueConstraint(
                     name = "uq_project",
-                    columnNames = {"provider_id", "native_id"}),
+                    columnNames = {"server_id", "native_id"}),
             @UniqueConstraint(
                     name = "uq_project_path",
-                    columnNames = {"provider_id", "path_with_namespace"})
+                    columnNames = {"server_id", "path_with_namespace"})
         })
 @Getter
 @Setter

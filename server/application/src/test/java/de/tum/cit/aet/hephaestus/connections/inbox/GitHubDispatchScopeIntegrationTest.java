@@ -104,7 +104,7 @@ class GitHubDispatchScopeIntegrationTest extends BaseIntegrationTest {
         organization.setUpdatedAt(Instant.now());
         organization.setAvatarUrl("https://example.invalid/avatar");
         organization.setHtmlUrl("https://example.invalid/org");
-        organization.setProviderId(Objects.requireNonNull(provider.getId()));
+        organization.setServerId(Objects.requireNonNull(provider.getId()));
         organization = organizations.save(organization);
         var row = new Repository();
         row.setNativeId(REPOSITORY_NATIVE_ID);
@@ -115,7 +115,7 @@ class GitHubDispatchScopeIntegrationTest extends BaseIntegrationTest {
         row.setDefaultBranch("main");
         row.setCreatedAt(Instant.now());
         row.setUpdatedAt(Instant.now());
-        row.setProviderId(Objects.requireNonNull(provider.getId()));
+        row.setServerId(Objects.requireNonNull(provider.getId()));
         row.setOrganization(organization);
         repository = repositories.save(row);
     }
@@ -156,7 +156,7 @@ class GitHubDispatchScopeIntegrationTest extends BaseIntegrationTest {
         var target = workspace("dispatch-a", LOGIN);
         workspace("dispatch-b", LOGIN);
         Team team = new Team();
-        team.setProviderId(repository.getProviderId());
+        team.setServerId(repository.getServerId());
         team.setNativeId(14170707L);
         team.setOrganization(Objects.requireNonNull(repository.getOrganization()));
         team.setName("Moved");
@@ -242,7 +242,7 @@ class GitHubDispatchScopeIntegrationTest extends BaseIntegrationTest {
         related.setVisibility(Repository.Visibility.PUBLIC);
         related.setCreatedAt(Instant.now());
         related.setUpdatedAt(Instant.now());
-        related.setProviderId(repository.getProviderId());
+        related.setServerId(repository.getServerId());
         related = repositories.save(related);
         monitor(target);
         monitors.save(connectedRepository(other, related.getNameWithOwner(), related.getNativeId()));

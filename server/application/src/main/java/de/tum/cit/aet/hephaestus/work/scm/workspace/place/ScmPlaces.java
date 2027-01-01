@@ -119,7 +119,7 @@ public class ScmPlaces implements PlaceReader {
 
         for (var group : groups) {
             var source = Objects.requireNonNull(
-                    page.onConnection(group.connectionId()).sources().get(group.providerId()));
+                    page.onConnection(group.connectionId()).sources().get(group.serverId()));
             var node = nodes.computeIfAbsent(
                     group.key(),
                     key -> new Node(
@@ -135,8 +135,7 @@ public class ScmPlaces implements PlaceReader {
             node.avatarUrl = group.avatarUrl();
             node.parent = group.parentKey();
             node.mine |= group.mine();
-            byPath.computeIfAbsent(group.providerId(), ignored -> new HashMap<>())
-                    .put(path(group.path()), node);
+            byPath.computeIfAbsent(group.serverId(), ignored -> new HashMap<>()).put(path(group.path()), node);
         }
         addRepositories(workspaceId, accountId, page, nodes, byPath);
 
@@ -166,7 +165,7 @@ public class ScmPlaces implements PlaceReader {
         return tools.stream()
                 .flatMap(tool -> tool.groups(workspaceId, accountId, hiddenToo).stream())
                 .filter(group ->
-                        page.onConnection(group.connectionId()).sources().containsKey(group.providerId()))
+                        page.onConnection(group.connectionId()).sources().containsKey(group.serverId()))
                 .toList();
     }
 
@@ -255,7 +254,7 @@ public class ScmPlaces implements PlaceReader {
                 .sorted(Comparator.comparing(MonitoredRepository::path)
                         .thenComparingLong(MonitoredRepository::monitorId))
                 .forEach(row -> {
-                    var source = page.onConnection(row.connectionId()).sources().get(row.providerId());
+                    var source = page.onConnection(row.connectionId()).sources().get(row.serverId());
                     if (source == null) return;
                     var full = row.path();
                     var node = nodes.computeIfAbsent(
@@ -274,7 +273,7 @@ public class ScmPlaces implements PlaceReader {
                     node.connections.add(source.origin());
                     node.shown = true;
                     node.coverage.add(coverage(states.get(row.monitorId())));
-                    var parent = byPath.getOrDefault(row.providerId(), Map.of())
+                    var parent = byPath.getOrDefault(row.serverId(), Map.of())
                             .get(path(full.substring(0, Math.max(0, full.lastIndexOf('/')))));
                     node.parent = parent == null ? null : parent.key;
                 });
@@ -295,7 +294,7 @@ public class ScmPlaces implements PlaceReader {
         return monitors.repositories(workspaceId).stream()
                 .filter(row -> readable.containsKey(new RepositoryReadAccess.Source(row.connectionId(), row.id())))
                 .filter(row -> {
-                    var source = page.onConnection(row.connectionId()).sources().get(row.providerId());
+                    var source = page.onConnection(row.connectionId()).sources().get(row.serverId());
                     return source != null && source.kind().equals(tool);
                 })
                 .allMatch(row -> imported.contains(row.monitorId()));
@@ -384,7 +383,7 @@ public class ScmPlaces implements PlaceReader {
         for (var tool : tools) {
             for (var row : tool.members(workspaceId, connections.keySet())) {
                 var connection = page.onConnection(Objects.requireNonNull(connections.get(row.placeKey())));
-                if (connection.sources().containsKey(row.account().getProviderId()) && wanted.test(row.account()))
+                if (connection.sources().containsKey(row.account().getServerId()) && wanted.test(row.account()))
                     result.add(new Member(
                             row.placeKey(),
                             person(row.account(), connection),
@@ -423,7 +422,7 @@ public class ScmPlaces implements PlaceReader {
                 if (!kinds.contains(tool.tool())) continue;
                 for (var row : tool.actors(workspaceId, issues, changes)) {
                     if (!hidden.contains(row.getUserId())
-                            && connection.sources().containsKey(row.getProviderId()))
+                            && connection.sources().containsKey(row.getServerId()))
                         result.computeIfAbsent(row.getUserId(), ignored -> person(row, connection));
                 }
             }
@@ -456,7 +455,7 @@ public class ScmPlaces implements PlaceReader {
             result.put(
                     connectionId,
                     rows.stream()
-                            .filter(row -> named.contains(row.getUserId()) && known.contains(row.getProviderId()))
+                            .filter(row -> named.contains(row.getUserId()) && known.contains(row.getServerId()))
                             .collect(Collectors.toMap(StoredAccount::getUserId, row -> person(row, connection))));
         });
         return result;
@@ -468,9 +467,9 @@ public class ScmPlaces implements PlaceReader {
     }
 
     private static Person person(StoredAccount row, ScmReferences.Page page) {
-        var source = Objects.requireNonNull(page.sources().get(row.getProviderId()));
+        var source = Objects.requireNonNull(page.sources().get(row.getServerId()));
         var reference = page.person(
-                row.getProviderId(),
+                row.getServerId(),
                 row.getUserId(),
                 row.getLogin(),
                 row.getName(),

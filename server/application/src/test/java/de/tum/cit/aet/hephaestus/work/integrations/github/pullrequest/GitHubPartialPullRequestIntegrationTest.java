@@ -190,14 +190,14 @@ class GitHubPartialPullRequestIntegrationTest extends BaseIntegrationTest {
     @BeforeEach
     void setUp() {
         databaseTestUtils.cleanDatabase();
-        long providerId = Objects.requireNonNull(providers
+        long serverId = Objects.requireNonNull(providers
                 .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
                 .orElseGet(
                         () -> providers.save(new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com")))
                 .getId());
         Organization organization = new Organization();
         organization.setNativeId(215361191L);
-        organization.setProviderId(providerId);
+        organization.setServerId(serverId);
         organization.setLogin("HephaestusTest");
         organization.setName("Hephaestus Test");
         organization.setAvatarUrl("https://avatars.githubusercontent.com/u/215361191?v=4");
@@ -207,7 +207,7 @@ class GitHubPartialPullRequestIntegrationTest extends BaseIntegrationTest {
 
         repository = new Repository();
         repository.setNativeId(998279771L);
-        repository.setProviderId(providerId);
+        repository.setServerId(serverId);
         repository.setName("TestRepository");
         repository.setNameWithOwner("HephaestusTest/TestRepository");
         repository.setHtmlUrl("https://github.com/HephaestusTest/TestRepository");
@@ -1014,7 +1014,7 @@ class GitHubPartialPullRequestIntegrationTest extends BaseIntegrationTest {
         issue.setTitle("Issue #" + number);
         issue.setState(GitHubWork.State.OPEN);
         issue.setRepository(repository);
-        issue.setProviderId(Objects.requireNonNull(repository.getProviderId()));
+        issue.setServerId(Objects.requireNonNull(repository.getServerId()));
         issues.save(issue);
     }
 
@@ -1035,7 +1035,7 @@ class GitHubPartialPullRequestIntegrationTest extends BaseIntegrationTest {
                 SELECT e.item_version, e.pending_fence FROM item_event e
                 JOIN item i ON i.id = e.item_id AND i.workspace_id = e.workspace_id
                 WHERE e.name = 'github.pull_request.opened' AND i.kind='github.pull_request' AND i.native_id=? AND i.server_id=?
-                """, Long.toString(Objects.requireNonNull(stored().getNativeId())), stored().getProviderId());
+                """, Long.toString(Objects.requireNonNull(stored().getNativeId())), stored().getServerId());
     }
 
     private long edits() {
@@ -1047,7 +1047,7 @@ class GitHubPartialPullRequestIntegrationTest extends BaseIntegrationTest {
                 """,
                 Long.class,
                 Long.toString(Objects.requireNonNull(stored().getNativeId())),
-                stored().getProviderId()));
+                stored().getServerId()));
     }
 
     private void assertCounts(int commits, int additions, int deletions, int changedFiles) {

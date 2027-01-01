@@ -84,8 +84,8 @@ class ConnectedProviderAdapter implements ConnectedProvider {
     }
 
     @Override
-    public Optional<Long> findIdentityProviderId(long workspaceId) {
-        return repositorySources.providerId(workspaceId);
+    public Optional<Long> findIdentityServerId(long workspaceId) {
+        return repositorySources.serverId(workspaceId);
     }
 
     @Override

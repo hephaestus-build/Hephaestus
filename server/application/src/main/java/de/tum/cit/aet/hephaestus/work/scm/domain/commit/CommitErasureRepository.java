@@ -26,8 +26,8 @@ interface CommitErasureRepository extends Repository<Commit, Long> {
     String NOT_ALSO_ANOTHERS = """
           AND NOT EXISTS (
             SELECT 1 FROM "user" u
-            WHERE u.provider_id = :providerId AND lower(btrim(u.email)) = lower(btrim(:email))
-              AND NOT public.person_identity_erased(u.provider_id, CAST(u.native_id AS text), '')
+            WHERE u.server_id = :serverId AND lower(btrim(u.email)) = lower(btrim(:email))
+              AND NOT public.person_identity_erased(u.server_id, CAST(u.native_id AS text), '')
               AND ((u.id = c.author_id AND lower(c.author_email) = lower(:email))
                    OR (u.id = c.committer_id AND lower(c.committer_email) = lower(:email))
                    OR EXISTS (SELECT 1 FROM commit_contributor cc
@@ -36,7 +36,7 @@ interface CommitErasureRepository extends Repository<Commit, Long> {
 
     /** An address, in lower case, that a user has at their provider. */
     interface UserAddress {
-        long getProviderId();
+        long getServerId();
 
         String getAddress();
     }
@@ -44,7 +44,7 @@ interface CommitErasureRepository extends Repository<Commit, Long> {
     /** The addresses on the profiles of these users, and beside each link of a commit to them. */
     @WorkspaceAgnostic("An erasure reads the addresses of one person at their providers")
     @Query(value = """
-        SELECT DISTINCT u.provider_id AS "providerId", lower(btrim(held.address)) AS address FROM (
+        SELECT DISTINCT u.server_id AS "serverId", lower(btrim(held.address)) AS address FROM (
             SELECT id AS user_id, email AS address FROM "user" WHERE id IN (:userIds)
             UNION ALL SELECT author_id, author_email FROM git_commit WHERE author_id IN (:userIds)
             UNION ALL SELECT committer_id, committer_email FROM git_commit WHERE committer_id IN (:userIds)
@@ -67,10 +67,10 @@ interface CommitErasureRepository extends Repository<Commit, Long> {
                 UNION SELECT user_id FROM commit_contributor
                     WHERE user_id IS NOT NULL AND lower(email) = lower(:address)
             ) held JOIN "user" u ON u.id = held.user_id
-            WHERE u.provider_id = :providerId
-              AND NOT public.person_identity_erased(u.provider_id, CAST(u.native_id AS text), ''))
+            WHERE u.server_id = :serverId
+              AND NOT public.person_identity_erased(u.server_id, CAST(u.native_id AS text), ''))
         """, nativeQuery = true)
-    boolean heldBySomeoneNotErased(@Param("providerId") long providerId, @Param("address") String address);
+    boolean heldBySomeoneNotErased(@Param("serverId") long serverId, @Param("address") String address);
 
     /** The addresses, in lower case, of the places on the provider's commits that link nobody. */
     @WorkspaceAgnostic("An erasure looks for its addresses in the shared commits of one provider")
@@ -81,15 +81,15 @@ interface CommitErasureRepository extends Repository<Commit, Long> {
             UNION ALL SELECT c.repository_id, cc.email FROM commit_contributor cc JOIN git_commit c ON c.id = cc.commit_id
                 WHERE cc.user_id IS NULL
         ) held JOIN git_repository r ON r.id = held.repository_id
-        WHERE r.provider_id = :providerId AND held.address <> ''
+        WHERE r.server_id = :serverId AND held.address <> ''
         """, nativeQuery = true)
-    List<String> unlinkedAddresses(@Param("providerId") long providerId);
+    List<String> unlinkedAddresses(@Param("serverId") long serverId);
 
     /** Commits after {@code after} from which an erasure takes the email. */
     @WorkspaceAgnostic("An erasure removes one person's email from the shared commits of one provider")
     @Query(value = """
         SELECT c.id FROM git_commit c JOIN git_repository r ON r.id = c.repository_id
-        WHERE r.provider_id = :providerId AND c.id > :after AND c.id <> :except
+        WHERE r.server_id = :serverId AND c.id > :after AND c.id <> :except
           AND (lower(c.author_email) = lower(:email) OR lower(c.committer_email) = lower(:email)
                OR c.id IN (SELECT cc.commit_id FROM commit_contributor cc WHERE lower(cc.email) = lower(:email)))
         """ + NOT_ALSO_ANOTHERS + """
@@ -97,7 +97,7 @@ interface CommitErasureRepository extends Repository<Commit, Long> {
         LIMIT :limit
         """, nativeQuery = true)
     List<Long> findCommitsWithEmail(
-            @Param("providerId") long providerId,
+            @Param("serverId") long serverId,
             @Param("email") String email,
             @Param("except") long except,
             @Param("after") long after,
@@ -107,7 +107,7 @@ interface CommitErasureRepository extends Repository<Commit, Long> {
     @WorkspaceAgnostic("Keyed read of commits that an erasure has locked")
     @Query(value = """
         SELECT c.id FROM git_commit c JOIN git_repository r ON r.id = c.repository_id
-        WHERE r.provider_id = :providerId AND c.id IN (:commitIds)
+        WHERE r.server_id = :serverId AND c.id IN (:commitIds)
           AND (lower(c.author_email) = lower(:email) OR lower(c.committer_email) = lower(:email)
                OR EXISTS (SELECT 1 FROM commit_contributor cc
                           WHERE cc.commit_id = c.id AND lower(cc.email) = lower(:email)))
@@ -115,9 +115,7 @@ interface CommitErasureRepository extends Repository<Commit, Long> {
         ORDER BY c.id
         """, nativeQuery = true)
     List<Long> stillRemovable(
-            @Param("providerId") long providerId,
-            @Param("email") String email,
-            @Param("commitIds") List<Long> commitIds);
+            @Param("serverId") long serverId, @Param("email") String email, @Param("commitIds") List<Long> commitIds);
 
     /**
      * A removed contributor row takes its queue row along, and the correction job locks the queue before the commit. An

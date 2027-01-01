@@ -79,7 +79,7 @@ public class AccountReferenceService {
     }
 
     private static GitProviderRegistry.IdentityKey key(AccountIdentityQuery.IdentityView link) {
-        return new GitProviderRegistry.IdentityKey(link.providerId(), link.providerUserKey(), link.providerTeamId());
+        return new GitProviderRegistry.IdentityKey(link.serverId(), link.providerUserKey(), link.providerTeamId());
     }
 
     private AccountRefDTO describe(

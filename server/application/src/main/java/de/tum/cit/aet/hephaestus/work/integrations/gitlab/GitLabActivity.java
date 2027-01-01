@@ -122,7 +122,7 @@ class GitLabActivity {
                 .orElse(null);
         if (origin == null
                 || providers
-                        .findById(origin.providerId())
+                        .findById(origin.serverId())
                         .filter(provider -> provider.type() == IdentityProviderType.GITLAB
                                 && ScmOrigin.same(provider.serverUrl(), active.origin()))
                         .isEmpty()) return Optional.empty();
@@ -138,7 +138,7 @@ class GitLabActivity {
                 .orElse(null);
         var purpose = SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW;
         if (grant == null || !permissions.permits(item, purpose)) return Optional.empty();
-        var identity = new PersonIdentity(origin.providerId(), Long.toString(origin.authorId()), null);
+        var identity = new PersonIdentity(origin.serverId(), Long.toString(origin.authorId()), null);
         var author = identities
                 .accountFor(identity)
                 .flatMap(people::find)
@@ -146,7 +146,7 @@ class GitLabActivity {
                 .filter(People.AccountView::active)
                 .orElse(null);
         if (author == null
-                || removals.isRemoved(identity.providerId(), identity.subject(), null)
+                || removals.isRemoved(identity.serverId(), identity.subject(), null)
                 || !removals.removedAccounts(List.of(author.id())).isEmpty()
                 || items.currentVersion(item)
                         .filter(version -> version.value().equals(revision))
@@ -166,7 +166,7 @@ class GitLabActivity {
         var dependencies = new LinkedHashSet<String>();
         dependencies.add(SourceDependencies.writer(identity));
         var provider =
-                new IdentityProviderLookup.Provider(origin.providerId(), IdentityProviderType.GITLAB, active.origin());
+                new IdentityProviderLookup.Provider(origin.serverId(), IdentityProviderType.GITLAB, active.origin());
         IssueDetails.Read details = null;
         ChangeDiscussion.Said said;
         var writers = new LinkedHashSet<PersonIdentity>();

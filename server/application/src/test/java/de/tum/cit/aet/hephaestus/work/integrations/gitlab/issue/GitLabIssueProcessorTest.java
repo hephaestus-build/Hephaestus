@@ -91,7 +91,7 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
                 labels);
         testRepo = new Project();
         testRepo.setId(REPO_ID);
-        testRepo.setProviderId(PROVIDER_ID);
+        testRepo.setServerId(PROVIDER_ID);
         testRepo.setPathWithNamespace("acme/widgets");
         lenient().when(issueRepository.saveAndFlush(any(GitLabIssue.class))).thenAnswer(call -> {
             GitLabIssue issue = call.getArgument(0);
@@ -103,7 +103,7 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
     private void newRow() {
         var row = new GitLabIssue();
         row.setNativeId(RAW_ISSUE_ID);
-        row.setProviderId(PROVIDER_ID);
+        row.setServerId(PROVIDER_ID);
         row.setProject(testRepo);
         row.setIid(ISSUE_IID);
         when(issueRepository.insertIfAbsent(PROVIDER_ID, RAW_ISSUE_ID, REPO_ID, ISSUE_IID))
@@ -722,7 +722,7 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
     private GitLabIssue createIssueEntity() {
         GitLabIssue issue = new GitLabIssue();
         issue.setId(ENTITY_ISSUE_ID);
-        issue.setProviderId(PROVIDER_ID);
+        issue.setServerId(PROVIDER_ID);
         issue.setCreatedAt(Instant.parse("2026-01-31T18:03:35Z"));
         issue.setNativeId(RAW_ISSUE_ID);
         issue.setIid(ISSUE_IID);

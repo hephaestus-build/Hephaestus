@@ -191,7 +191,7 @@ class GitLabSubIssueReconciliationIntegrationTest extends BaseIntegrationTest {
                         .queryForList(
                                 """
                         SELECT e.state FROM review_occasion e JOIN item_event f USING(workspace_id,item_id,id) JOIN item i ON i.workspace_id=e.workspace_id AND i.id=e.item_id
-                        JOIN gitlab.issue w ON w.provider_id=i.server_id AND CAST(w.native_id AS text)=i.native_id
+                        JOIN gitlab.issue w ON w.server_id=i.server_id AND CAST(w.native_id AS text)=i.native_id
                         WHERE e.workspace_id=? AND i.kind=? AND w.id=? AND e.name=?
                           AND (e.item_version IS NOT NULL OR f.pending_fence IS NOT NULL)
                         """,
@@ -208,7 +208,7 @@ class GitLabSubIssueReconciliationIntegrationTest extends BaseIntegrationTest {
     void shouldKeepReportedProjectParentWhenItsIidCollidesWithALocalIssue() {
         var parentProjectPath = "team/parent-" + UUID.randomUUID();
         var parentRepository =
-                repository(providers.findById(repository.getProviderId()).orElseThrow(), 3, parentProjectPath);
+                repository(providers.findById(repository.getServerId()).orElseThrow(), 3, parentProjectPath);
         var reportedParent = issue(parentRepository, 6, 1, null);
         StoredWorkFixtures.parent(scopeId, existingChild.getId(), reportedParent.getId());
         assertThat(parentId(existingChild)).contains(reportedParent.getId());
@@ -248,7 +248,7 @@ class GitLabSubIssueReconciliationIntegrationTest extends BaseIntegrationTest {
     void shouldResolveParentUnderCurrentProviderWhenAnotherProviderHasTheSameProjectPathAndIid() {
         var parentProjectPath = "team/shared-parent-" + UUID.randomUUID();
         var parentRepository =
-                repository(providers.findById(repository.getProviderId()).orElseThrow(), 3, parentProjectPath);
+                repository(providers.findById(repository.getServerId()).orElseThrow(), 3, parentProjectPath);
         var reportedParent = issue(parentRepository, 6, 7, null);
         var otherProvider = providers.save(new IdentityProvider(
                 IdentityProviderType.GITLAB, "https://" + UUID.randomUUID() + ".gitlab.example.test"));
@@ -280,7 +280,7 @@ class GitLabSubIssueReconciliationIntegrationTest extends BaseIntegrationTest {
         assertUnrelatedLink();
 
         var parentRepository =
-                repository(providers.findById(repository.getProviderId()).orElseThrow(), 3, parentProjectPath);
+                repository(providers.findById(repository.getServerId()).orElseThrow(), 3, parentProjectPath);
         var reportedParent = issue(parentRepository, 6, 1, null);
         answers.add(page(3, false, null, node(1, null, true), node(2, 1, parentProjectPath), node(3, 1)));
 
@@ -602,7 +602,7 @@ class GitLabSubIssueReconciliationIntegrationTest extends BaseIntegrationTest {
 
     private Project repository(IdentityProvider provider, long nativeId, String path) {
         var created = new Project();
-        created.setProviderId(Objects.requireNonNull(provider.getId()));
+        created.setServerId(Objects.requireNonNull(provider.getId()));
         created.setNativeId(nativeId);
         created.setName(path.substring(path.lastIndexOf('/') + 1));
         created.setPathWithNamespace(path);
@@ -613,7 +613,7 @@ class GitLabSubIssueReconciliationIntegrationTest extends BaseIntegrationTest {
 
     private GitLabIssue issue(Project repo, long nativeId, int iid, @Nullable GitLabIssue parentIssue) {
         var created = new GitLabIssue();
-        created.setProviderId(repo.getProviderId());
+        created.setServerId(repo.getServerId());
         created.setNativeId(nativeId);
         created.setProject(repo);
         created.setIid(iid);

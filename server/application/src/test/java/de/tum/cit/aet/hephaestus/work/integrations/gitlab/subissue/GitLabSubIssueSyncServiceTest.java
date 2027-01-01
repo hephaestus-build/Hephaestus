@@ -209,7 +209,7 @@ class GitLabSubIssueSyncServiceTest extends BaseUnitTest {
         project.setId(REPO_ID);
         project.setNativeId(42L);
         project.setPathWithNamespace("acme/widgets");
-        project.setProviderId(7L);
+        project.setServerId(7L);
         return project;
     }
 }

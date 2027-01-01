@@ -75,8 +75,8 @@ public class StoredWorkReader {
         return ids.isEmpty() ? List.of() : all(repositories, tool -> tool.repositories(ids));
     }
 
-    public Optional<Long> repositoryId(long providerId, long nativeId) {
-        return one(repositories, tool -> tool.repositoryId(providerId, nativeId));
+    public Optional<Long> repositoryId(long serverId, long nativeId) {
+        return one(repositories, tool -> tool.repositoryId(serverId, nativeId));
     }
 
     /** As {@link ToolStoredRepositories#claimForIndex}. A repository that no tool stores any more refuses the caller. */

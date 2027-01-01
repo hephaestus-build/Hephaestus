@@ -470,7 +470,7 @@ class AccountProvisioningIntegrationTest extends RealAuthIntegrationTest {
     void shouldMoveTheKeptPlacesWhenAnUnclaimedSlackIdentityCompletesLinkSignIn() {
         String registration = "slack-claim-" + UUID.randomUUID();
         seedProvider(registration, LoginProvider.ProviderType.SLACK);
-        long provider = providers.resolveProviderId("SLACK", "https://" + registration + ".example");
+        long provider = providers.resolveServerId("SLACK", "https://" + registration + ".example");
         String subject = "U" + UUID.randomUUID().toString().substring(0, 8);
         var identity = new PersonIdentity(provider, subject, "T1");
         long source = people.ensureHuman(identity, "Slack developer").requireAccountId();
@@ -505,14 +505,14 @@ class AccountProvisioningIntegrationTest extends RealAuthIntegrationTest {
     void shouldReleaseOnlyTheVerifiedSlackTeamAndKeepTheDisconnectIfLinkingFails() {
         String registration = "slack-relink-" + UUID.randomUUID();
         seedProvider(registration, LoginProvider.ProviderType.SLACK);
-        long provider = providers.resolveProviderId("SLACK", "https://" + registration + ".example");
+        long provider = providers.resolveServerId("SLACK", "https://" + registration + ".example");
         long first =
                 persistedId(accountRepository.saveAndFlush(new Account("First")).getId());
         var second = accountRepository.saveAndFlush(new Account("Second"));
         long target = persistedId(second.getId());
         String subject = "U" + UUID.randomUUID();
         jdbc.update("""
-                INSERT INTO identity (account_id, provider_id, provider_user_key, provider_team_id, linked_via, disabled_at)
+                INSERT INTO identity (account_id, server_id, provider_user_key, provider_team_id, linked_via, disabled_at)
                 VALUES (?, ?, ?, 'T1', 'MANUAL', now()), (?, ?, ?, 'T2', 'MANUAL', now())
                 """, first, provider, subject, first, provider, subject);
         var principal = new DefaultOAuth2User(
@@ -687,7 +687,7 @@ class AccountProvisioningIntegrationTest extends RealAuthIntegrationTest {
             assertThat(accounts.stream()
                             .flatMap(account ->
                                     identityRepository.findActiveByAccountId(persistedId(account.getId())).stream())
-                            .map(Identity::getProviderId)
+                            .map(Identity::getServerId)
                             .distinct())
                     .hasSize(1);
         } finally {
@@ -999,7 +999,7 @@ class AccountProvisioningIntegrationTest extends RealAuthIntegrationTest {
         // Resolved before the race, because a new provider commits its namespace on its own.
         var row =
                 loginProviderRepository.findByRegistrationId("gitlab-sync-race").orElseThrow();
-        long provider = providers.resolveProviderId(row.getType().name(), row.getBaseUrl());
+        long provider = providers.resolveServerId(row.getType().name(), row.getBaseUrl());
         var attributes = dated
                 ? Map.<String, Object>of("id", "member", "created_at", CREATED)
                 : Map.<String, Object>of("id", "member");
@@ -1008,8 +1008,7 @@ class AccountProvisioningIntegrationTest extends RealAuthIntegrationTest {
         signInWhileAnotherIsOpen(
                 () -> {
                     syncMember("gitlab-sync-race", "member");
-                    jdbc.update(
-                            "UPDATE identity SET linked_at = '2019-01-01T00:00:00Z' WHERE provider_id = ?", provider);
+                    jdbc.update("UPDATE identity SET linked_at = '2019-01-01T00:00:00Z' WHERE server_id = ?", provider);
                 },
                 () -> {
                     assertThatThrownBy(() -> service.resolveOrProvision(
@@ -1022,7 +1021,7 @@ class AccountProvisioningIntegrationTest extends RealAuthIntegrationTest {
                 });
 
         assertThat(jdbc.queryForObject(
-                        "SELECT a.status FROM account a JOIN identity i ON i.account_id = a.id WHERE i.provider_id = ?",
+                        "SELECT a.status FROM account a JOIN identity i ON i.account_id = a.id WHERE i.server_id = ?",
                         String.class,
                         provider))
                 .isEqualTo("UNCLAIMED");
@@ -1294,8 +1293,8 @@ class AccountProvisioningIntegrationTest extends RealAuthIntegrationTest {
     /** A member sync names the person before the first sign-in. */
     private long syncMember(String registrationId, String subject) {
         var row = loginProviderRepository.findByRegistrationId(registrationId).orElseThrow();
-        long providerId = providers.resolveProviderId(row.getType().name(), row.getBaseUrl());
-        return people.ensureHuman(new PersonIdentity(providerId, subject, null), "Synced member")
+        long serverId = providers.resolveServerId(row.getType().name(), row.getBaseUrl());
+        return people.ensureHuman(new PersonIdentity(serverId, subject, null), "Synced member")
                 .requireAccountId();
     }
 
@@ -1378,7 +1377,7 @@ class AccountProvisioningIntegrationTest extends RealAuthIntegrationTest {
         provider.setDisplayName(registrationId);
         provider.setBaseUrl(
                 registrationId.equals("figma") ? "https://www.figma.com" : "https://" + registrationId + ".example");
-        provider.setServerId(providers.resolveProviderId(provider.getType().name(), provider.getBaseUrl()));
+        provider.setServerId(providers.resolveServerId(provider.getType().name(), provider.getBaseUrl()));
         provider.setClientId("test-client-id");
         provider.replaceClientSecret("test-client-secret", systemSecrets);
         provider.setScopes("read:user");

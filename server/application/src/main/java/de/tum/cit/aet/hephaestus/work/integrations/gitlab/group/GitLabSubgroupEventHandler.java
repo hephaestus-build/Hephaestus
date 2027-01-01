@@ -80,11 +80,10 @@ public class GitLabSubgroupEventHandler extends GitLabEventHandling<GitLabSubgro
             log.info("Skipped subgroup event: reason=notReportedInsideConnectedGroup, groupId={}", groupId);
             return;
         }
-        if (groups.find(route.connectionId(), route.providerId(), route.groupId())
-                .isEmpty()) {
+        if (groups.find(route.connectionId(), route.serverId(), route.groupId()).isEmpty()) {
             log.info("Skipped subgroup event: reason=connectedGroupNotStored, groupId={}", groupId);
             return;
         }
-        groups.store(route.connectionId(), route.providerId(), reported);
+        groups.store(route.connectionId(), route.serverId(), reported);
     }
 }

@@ -36,7 +36,7 @@ class FigmaFileAuthors implements SourcePeople.Indexed {
                 SELECT f.item_id,f.connection_id FROM figma.file f
                 JOIN item i ON i.workspace_id=f.workspace_id AND i.id=f.item_id AND i.kind='figma.file'
                 JOIN active_connection c ON c.workspace_id=f.workspace_id AND c.connection_id=f.connection_id
-                    AND c.kind='FIGMA' AND c.provider_id=i.server_id
+                    AND c.kind='FIGMA' AND c.server_id=i.server_id
                 WHERE f.workspace_id=? AND i.removed_at IS NULL AND f.item_id=ANY(CAST(? AS bigint[]))
                 """)
                 .params(workspaceId, requested.stream().map(ItemRef::itemId).toArray(Long[]::new))

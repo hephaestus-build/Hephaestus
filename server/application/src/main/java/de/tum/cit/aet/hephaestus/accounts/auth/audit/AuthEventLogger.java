@@ -33,7 +33,7 @@ public class AuthEventLogger {
         private @Nullable Long accountId;
         private @Nullable Long actingAccountId;
         private @Nullable String failureReason;
-        private @Nullable Long gitProviderId;
+        private @Nullable Long gitServerId;
         private @Nullable Long workspaceId;
         private @Nullable Long identityId;
         private @Nullable String details;
@@ -59,7 +59,7 @@ public class AuthEventLogger {
         }
 
         public Draft gitProvider(@Nullable Long id) {
-            this.gitProviderId = id;
+            this.gitServerId = id;
             return this;
         }
 
@@ -110,7 +110,7 @@ public class AuthEventLogger {
                         accountId,
                         actingAccountId,
                         failureReason,
-                        gitProviderId,
+                        gitServerId,
                         workspaceId,
                         identityId,
                         details,

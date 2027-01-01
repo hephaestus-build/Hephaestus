@@ -63,7 +63,7 @@ class GitLabLabelSyncServiceTest extends BaseUnitTest {
         repository.setId(7L);
         repository.setNativeId(4001L);
         repository.setPathWithNamespace("acme/widgets");
-        repository.setProviderId(77L);
+        repository.setServerId(77L);
         start = GitLabAdmissionTestFixtures.permit(admission, WORKSPACE_ID, repository, 3L);
         lenient().when(clients.getRateLimitRemaining(WORKSPACE_ID)).thenReturn(100);
         service = new GitLabLabelSyncService(

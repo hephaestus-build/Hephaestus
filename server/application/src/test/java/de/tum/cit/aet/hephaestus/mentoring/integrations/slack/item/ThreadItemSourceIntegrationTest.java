@@ -311,7 +311,7 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
                 .isTrue();
 
         var erased = new IdentityRestriction();
-        erased.setProviderId(fixture.providerId());
+        erased.setServerId(fixture.serverId());
         erased.setProviderUserKey("U2");
         erased.setProviderTeamId(fixture.teamId());
         erased.setKind(IdentityRestriction.Kind.ERASED);
@@ -943,11 +943,11 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
         return new Fixture(item, second, Objects.requireNonNull(provider.getId()), teamId);
     }
 
-    private long human(Workspace workspace, long providerId, String teamId, String subject) {
+    private long human(Workspace workspace, long serverId, String teamId, String subject) {
         var account = accounts.save(new Account("Human " + subject + " " + UUID.randomUUID()));
         var identity = new Identity();
         identity.setAccount(account);
-        identity.setProviderId(providerId);
+        identity.setServerId(serverId);
         identity.setProviderUserKey(subject);
         identity.setProviderTeamId(teamId);
         identity.setLinkedVia(Identity.LinkedVia.ROSTER);
@@ -973,7 +973,7 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
         messages.saveAndFlush(message);
     }
 
-    private record Fixture(ItemRef item, long secondAccountId, long providerId, String teamId) {}
+    private record Fixture(ItemRef item, long secondAccountId, long serverId, String teamId) {}
 
     private void assertUnavailable(ItemRef item, ItemCaptureCode code) {
         assertThatThrownBy(() -> source.pin(item, null))

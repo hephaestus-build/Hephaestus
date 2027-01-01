@@ -88,7 +88,7 @@ public abstract class GitLabTablesIntegrationTest extends BaseIntegrationTest {
 
     protected long workspaceId;
     protected long connectionId;
-    protected long providerId;
+    protected long serverId;
     protected Project project;
     protected ItemRef root;
     protected User author;
@@ -99,7 +99,7 @@ public abstract class GitLabTablesIntegrationTest extends BaseIntegrationTest {
         var provider = providers
                 .findByTypeAndServerUrl(IdentityProviderType.GITLAB, SERVER)
                 .orElseGet(() -> providers.saveAndFlush(new IdentityProvider(IdentityProviderType.GITLAB, SERVER)));
-        providerId = Objects.requireNonNull(provider.getId());
+        serverId = Objects.requireNonNull(provider.getId());
         String slug = "stored-" + UUID.randomUUID();
         var workspace = WorkspaceTestFixtures.persistGitLabWorkspace(
                 workspaces,
@@ -123,7 +123,7 @@ public abstract class GitLabTablesIntegrationTest extends BaseIntegrationTest {
 
     protected GitLabIssue issue(int iid, int notesCount) {
         var issue = new GitLabIssue();
-        issue.setProviderId(providerId);
+        issue.setServerId(serverId);
         issue.setNativeId(nativeId());
         issue.setProject(project);
         issue.setIid(iid);
@@ -141,7 +141,7 @@ public abstract class GitLabTablesIntegrationTest extends BaseIntegrationTest {
 
     protected MergeRequest mergeRequest(int iid, @Nullable Boolean readWhole) {
         var change = new MergeRequest();
-        change.setProviderId(providerId);
+        change.setServerId(serverId);
         change.setNativeId(nativeId());
         change.setProject(project);
         change.setIid(iid);
@@ -171,7 +171,7 @@ public abstract class GitLabTablesIntegrationTest extends BaseIntegrationTest {
     /** A note of a discussion is on a line of the changes; one without a discussion is on the work itself. */
     protected void note(GitLabWork work, @Nullable Discussion discussion, User writer, String body) {
         var note = new Note();
-        note.setProviderId(providerId);
+        note.setServerId(serverId);
         note.setNativeId(nativeId());
         note.setWork(work);
         note.setAuthor(writer);
@@ -190,7 +190,7 @@ public abstract class GitLabTablesIntegrationTest extends BaseIntegrationTest {
     protected Project project(String path) {
         var created = new Project();
         created.setNativeId(nativeId());
-        created.setProviderId(providerId);
+        created.setServerId(serverId);
         created.setName("source");
         created.setPathWithNamespace(path);
         created.setWebUrl(SERVER + "/" + path);
@@ -203,7 +203,7 @@ public abstract class GitLabTablesIntegrationTest extends BaseIntegrationTest {
         var row = new ConnectedProject();
         row.setWorkspaceId(workspaceId);
         row.setConnectionId(connectionId);
-        row.setProviderId(providerId);
+        row.setServerId(serverId);
         row.setPathWithNamespace(project.getPathWithNamespace());
         row.setNativeId(project.getNativeId());
         return row;

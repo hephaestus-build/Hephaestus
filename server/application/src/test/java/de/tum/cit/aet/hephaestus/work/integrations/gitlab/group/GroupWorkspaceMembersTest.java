@@ -96,7 +96,7 @@ class GroupWorkspaceMembersTest extends BaseUnitTest {
         root.setWorkspaceId(WORKSPACE);
         root.setConnectionId(grant.connectionId());
         root.setNativeId(500L);
-        root.setProviderId(PROVIDER);
+        root.setServerId(PROVIDER);
         members = new GroupWorkspaceMembers(
                 rosters,
                 workspaceGroups,
@@ -117,7 +117,7 @@ class GroupWorkspaceMembersTest extends BaseUnitTest {
         lenient().when(sync.active()).thenReturn(true);
         lenient().when(locks.hold(WORKSPACE, grant)).thenReturn(Optional.of(mock(LockedConnection.class)));
         lenient().when(connections.findActive(WORKSPACE, grant.connectionId())).thenReturn(Optional.of(connection));
-        lenient().when(providers.findProviderId(anyString(), anyString())).thenReturn(Optional.of(PROVIDER));
+        lenient().when(providers.findServerId(anyString(), anyString())).thenReturn(Optional.of(PROVIDER));
     }
 
     @ParameterizedTest

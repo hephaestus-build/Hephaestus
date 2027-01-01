@@ -284,14 +284,17 @@ public class GitLabDeletionSweepService {
         var cancellation = new GitLabSyncReports.Cancellation(handle);
         var targets = syncTargetProvider.getSyncTargetsForScope(scopeId, IntegrationKind.GITLAB);
         // Only the projects of the connected server: another one can have a project with the same path or id.
-        List<Project> repositories = ScmReadTarget.providerId(repositorySources, scopeId, IntegrationKind.GITLAB)
-                .map(providerId -> projects
-                        .findAllByProviderIdAndNativeIdIn(
-                                providerId,
-                                targets.stream().map(SyncTarget::nativeId).toList())
-                        .stream()
-                        .sorted(Comparator.comparing(Project::getPathWithNamespace))
-                        .toList())
+        List<Project> repositories = ScmReadTarget.serverId(repositorySources, scopeId, IntegrationKind.GITLAB)
+                .map(serverId ->
+                        projects
+                                .findAllByServerIdAndNativeIdIn(
+                                        serverId,
+                                        targets.stream()
+                                                .map(SyncTarget::nativeId)
+                                                .toList())
+                                .stream()
+                                .sorted(Comparator.comparing(Project::getPathWithNamespace))
+                                .toList())
                 .orElseGet(List::of);
         if (repositories.isEmpty()) {
             return SweepOutcome.NOTHING;

@@ -69,7 +69,7 @@ class GitLabConnectionReads {
                 .map(token -> new ConnectionRead(
                         token,
                         start.workspaceId(),
-                        start.providerId(),
+                        start.serverId(),
                         start.serverUrl(),
                         start.groupPath(),
                         start.originalMonitors()));

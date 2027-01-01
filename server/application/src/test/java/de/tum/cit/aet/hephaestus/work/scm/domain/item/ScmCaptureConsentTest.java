@@ -223,7 +223,7 @@ class ScmCaptureConsentTest extends BaseUnitTest {
 
     private User person(IdentityProvider provider, long nativeId) {
         var user = new User();
-        if (provider.getId() != null) user.setProviderId(Objects.requireNonNull(provider.getId()));
+        if (provider.getId() != null) user.setServerId(Objects.requireNonNull(provider.getId()));
         user.setNativeId(nativeId);
         user.setLogin("person-" + nativeId);
         user.setType(User.Type.USER);

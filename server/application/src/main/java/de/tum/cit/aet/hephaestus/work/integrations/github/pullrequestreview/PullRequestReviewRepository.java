@@ -28,7 +28,7 @@ public interface PullRequestReviewRepository extends JpaRepository<PullRequestRe
     @WorkspaceAgnostic("Reads every workspace's mirror rows; only tests call it, to check what sync stored")
     List<PullRequestReview> findAll();
 
-    Optional<PullRequestReview> findByNativeIdAndProviderId(Long nativeId, Long providerId);
+    Optional<PullRequestReview> findByNativeIdAndServerId(Long nativeId, Long serverId);
 
     @Query("""
         SELECT prr FROM PullRequestReview prr

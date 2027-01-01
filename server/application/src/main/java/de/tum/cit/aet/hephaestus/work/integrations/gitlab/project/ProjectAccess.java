@@ -32,7 +32,7 @@ public class ProjectAccess {
     private long workspaceId;
 
     @Column(nullable = false, updatable = false)
-    private long providerId;
+    private long serverId;
 
     public record Key(long connectedProjectId, long readerNativeId) implements Serializable {}
 }

@@ -50,8 +50,7 @@ public class ScmRepositoryItemLifecycle {
     @EventListener
     @Transactional
     public void onDeletedInTool(RepositoryDeletedInToolEvent event) {
-        remove(selections.rootsOnServer(
-                event.workspaceId(), event.connectionId(), event.providerId(), event.nativeId()));
+        remove(selections.rootsOnServer(event.workspaceId(), event.connectionId(), event.serverId(), event.nativeId()));
     }
 
     @EventListener
@@ -109,7 +108,7 @@ public class ScmRepositoryItemLifecycle {
                         workspaceId,
                         connectionId,
                         repository,
-                        Objects.requireNonNull(providers.get(repository.providerId()))));
+                        Objects.requireNonNull(providers.get(repository.serverId()))));
             } catch (ItemCaptureException denied) {
                 if (denied.code() != ItemCaptureCode.ITEM_NOT_VISIBLE) throw denied;
             }

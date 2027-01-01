@@ -19,7 +19,7 @@ final class ReviewDiscussions {
     private ReviewDiscussions() {}
 
     static WorkDiscussionsDTO read(
-            List<Reply> latest, ScmReferences.Page page, long providerId, ScmLinks links, Visible work, int limit) {
+            List<Reply> latest, ScmReferences.Page page, long serverId, ScmLinks links, Visible work, int limit) {
         var grouped = latest.stream()
                 .limit(limit)
                 // A comment whose discussion is not known yet stands for itself.
@@ -39,7 +39,7 @@ final class ReviewDiscussions {
                             .map(row -> new WorkReplyDTO(
                                     Long.toString(row.id()),
                                     page.person(
-                                            providerId,
+                                            serverId,
                                             row.author().id(),
                                             row.author().login(),
                                             row.author().name(),

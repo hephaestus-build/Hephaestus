@@ -69,8 +69,8 @@ public interface ConnectedRepositoryRepository extends JpaRepository<ConnectedRe
                 SELECT r.id AS repository_id, r.name_with_owner, m.connection_id, m.chosen_to_act AS chosen,
                     count(*) OVER (PARTITION BY r.id) AS connections
                 FROM github.connected_repository m
-                JOIN active_connection s USING (workspace_id,connection_id,provider_id)
-                JOIN github.repository r ON r.provider_id=m.provider_id AND r.native_id=m.native_id
+                JOIN active_connection s USING (workspace_id,connection_id,server_id)
+                JOIN github.repository r ON r.server_id=m.server_id AND r.native_id=m.native_id
                 WHERE m.workspace_id=:workspaceId
             ) reached WHERE connections > 1
             ORDER BY name_with_owner, repository_id, chosen DESC, connection_id
@@ -83,7 +83,7 @@ public interface ConnectedRepositoryRepository extends JpaRepository<ConnectedRe
     @NativeQuery("""
             UPDATE github.connected_repository m SET chosen_to_act=false FROM github.repository r
             WHERE m.workspace_id=:workspaceId AND r.id=:repositoryId
-                AND m.provider_id=r.provider_id AND m.native_id=r.native_id AND m.chosen_to_act
+                AND m.server_id=r.server_id AND m.native_id=r.native_id AND m.chosen_to_act
             """)
     int clearChosenToAct(long workspaceId, long repositoryId);
 
@@ -92,7 +92,7 @@ public interface ConnectedRepositoryRepository extends JpaRepository<ConnectedRe
     @NativeQuery("""
             UPDATE github.connected_repository m SET chosen_to_act=true FROM github.repository r
             WHERE m.workspace_id=:workspaceId AND m.connection_id=:connectionId AND r.id=:repositoryId
-                AND m.provider_id=r.provider_id AND m.native_id=r.native_id
+                AND m.server_id=r.server_id AND m.native_id=r.native_id
             """)
     int chooseToAct(long workspaceId, long repositoryId, long connectionId);
 
@@ -106,7 +106,7 @@ public interface ConnectedRepositoryRepository extends JpaRepository<ConnectedRe
     List<ConnectedRepository> findByWorkspaceIdAndConnectionId(long workspaceId, long connectionId);
 
     @Query(value = """
-            SELECT m.* FROM github.connected_repository m JOIN active_connection s USING (workspace_id,connection_id,provider_id)
+            SELECT m.* FROM github.connected_repository m JOIN active_connection s USING (workspace_id,connection_id,server_id)
             WHERE m.workspace_id=:workspaceId AND m.connection_id=:connectionId
             """, nativeQuery = true)
     List<ConnectedRepository> findActiveMonitors(
@@ -154,7 +154,7 @@ public interface ConnectedRepositoryRepository extends JpaRepository<ConnectedRe
     @WorkspaceAgnostic("The receiver fans out a verified event to each workspace that monitors its repository")
     @NativeQuery("""
             SELECT DISTINCT m.workspace_id FROM github.connected_repository m
-            JOIN active_connection s USING (workspace_id,connection_id,provider_id)
+            JOIN active_connection s USING (workspace_id,connection_id,server_id)
             WHERE m.name_with_owner=:nameWithOwner ORDER BY m.workspace_id
             """)
     List<Long> findWorkspaceIdsByNameWithOwner(@Param("nameWithOwner") String nameWithOwner);
@@ -166,30 +166,30 @@ public interface ConnectedRepositoryRepository extends JpaRepository<ConnectedRe
     @Query(value = """
             SELECT rtm.* FROM github.connected_repository rtm
             JOIN active_connection source ON rtm.workspace_id = source.workspace_id
-                AND rtm.connection_id = source.connection_id AND rtm.provider_id = source.provider_id
-            WHERE source.provider_id = :providerId AND rtm.native_id IN (:nativeIds)
+                AND rtm.connection_id = source.connection_id AND rtm.server_id = source.server_id
+            WHERE source.server_id = :serverId AND rtm.native_id IN (:nativeIds)
             """, nativeQuery = true)
     List<ConnectedRepository> findByNativeIdsOnSourceProvider(
-            @Param("nativeIds") Collection<Long> nativeIds, @Param("providerId") Long providerId);
+            @Param("nativeIds") Collection<Long> nativeIds, @Param("serverId") Long serverId);
 
     /** The workspaces with a proof that this repository is public, in id order. */
     @WorkspaceAgnostic("One provider-wide observation can end the public access of several workspaces")
     @Query(value = """
             SELECT DISTINCT monitor.workspace_id FROM (
-                SELECT rtm.workspace_id, rtm.native_id, source.provider_id FROM github.connected_repository rtm
+                SELECT rtm.workspace_id, rtm.native_id, source.server_id FROM github.connected_repository rtm
                 JOIN active_connection source ON source.workspace_id = rtm.workspace_id AND source.connection_id = rtm.connection_id
-                    AND source.provider_id = rtm.provider_id
+                    AND source.server_id = rtm.server_id
                 JOIN github.repository_proof proof ON proof.monitor_id = rtm.id
                 WHERE proof.public_observation_at IS NOT NULL) monitor
-            WHERE monitor.native_id = :nativeId AND monitor.provider_id = :providerId
+            WHERE monitor.native_id = :nativeId AND monitor.server_id = :serverId
             ORDER BY monitor.workspace_id
             """, nativeQuery = true)
-    List<Long> findWorkspaceIdsWithPublicProof(@Param("providerId") Long providerId, @Param("nativeId") Long nativeId);
+    List<Long> findWorkspaceIdsWithPublicProof(@Param("serverId") Long serverId, @Param("nativeId") Long nativeId);
 
     /** A null connection selects the whole workspace. A move can reach the monitor or the mirror first. */
     @Query(value = """
             SELECT DISTINCT r.id FROM github.connected_repository m JOIN github.repository r
-              ON r.provider_id = m.provider_id AND r.native_id = m.native_id
+              ON r.server_id = m.server_id AND r.native_id = m.native_id
             WHERE m.workspace_id = :workspaceId
               AND (CAST(:connectionId AS bigint) IS NULL OR m.connection_id = :connectionId)
             """, nativeQuery = true)
@@ -238,10 +238,10 @@ public interface ConnectedRepositoryRepository extends JpaRepository<ConnectedRe
     @WorkspaceAgnostic("An instance-wide exclusion finds the workspaces to ask again, each under its own lock")
     @Query(value = """
             SELECT DISTINCT m.workspace_id FROM github.connected_repository m
-            WHERE m.provider_id = :providerId AND m.native_id = :nativeId
+            WHERE m.server_id = :serverId AND m.native_id = :nativeId
             ORDER BY m.workspace_id
             """, nativeQuery = true)
-    List<Long> findWorkspaceIdsByProviderIdAndNativeId(long providerId, long nativeId);
+    List<Long> findWorkspaceIdsByServerIdAndNativeId(long serverId, long nativeId);
 
     /** One workspace's monitors of the repository with the given provider-stable id. */
     List<ConnectedRepository> findByWorkspaceIdAndConnectionIdAndNativeId(

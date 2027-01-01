@@ -30,7 +30,7 @@ class SuppressedPeopleIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 INSERT INTO account(id,display_name) VALUES (973303,'Linked Person');
                 """);
         jdbc.update("""
-                INSERT INTO identity(id,account_id,provider_id,provider_user_key,linked_via)
+                INSERT INTO identity(id,account_id,server_id,provider_user_key,linked_via)
                 VALUES (973304,973303,?,'only-linked','SIGN_IN')
                 """, gitHub);
         restrict(gitHub, "erased", "ERASED");
@@ -51,11 +51,11 @@ class SuppressedPeopleIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .isTrue();
     }
 
-    private void restrict(long providerId, String key, String kind) {
+    private void restrict(long serverId, String key, String kind) {
         jdbc.update(
-                "INSERT INTO identity_restriction(id,provider_id,provider_user_key,provider_team_id,kind) VALUES (?,?,?,'',?)",
+                "INSERT INTO identity_restriction(id,server_id,provider_user_key,provider_team_id,kind) VALUES (?,?,?,'',?)",
                 UUID.randomUUID(),
-                providerId,
+                serverId,
                 key,
                 kind);
     }

@@ -38,18 +38,18 @@ class ProjectReaders implements ToolRepositoryAccess {
     /** Row security shows the readers only to the workspace that listed them, so the read binds it first. */
     @Override
     public Set<Long> listingEveryReader(
-            long workspaceId, long providerId, Collection<Long> monitors, Collection<Long> readers) {
+            long workspaceId, long serverId, Collection<Long> monitors, Collection<Long> readers) {
         if (monitors.isEmpty() || readers.isEmpty()) return Set.of();
         Set<Long> named = Set.copyOf(readers);
         return Set.copyOf(queries.findListingEveryReader(
-                workspaceId, providerId, monitors, named, named.size(), visibility.maxAgeSeconds()));
+                workspaceId, serverId, monitors, named, named.size(), visibility.maxAgeSeconds()));
     }
 
     @Override
     public Set<Long> readByEveryCollaborator(
-            Collection<Long> repositoryIds, long providerId, IdentityProviderType type, Set<Long> readers) {
+            Collection<Long> repositoryIds, long serverId, IdentityProviderType type, Set<Long> readers) {
         if (type != IdentityProviderType.GITLAB || repositoryIds.isEmpty() || readers.isEmpty()) return Set.of();
-        return Set.copyOf(queries.findReadByEveryMember(repositoryIds, providerId, readers, readers.size()));
+        return Set.copyOf(queries.findReadByEveryMember(repositoryIds, serverId, readers, readers.size()));
     }
 
     @Override

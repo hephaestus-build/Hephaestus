@@ -133,29 +133,29 @@ class GitLabSelection implements AccessRule<GitLabSelection.Scope> {
                    a.native_id AS author, a.type AS author_type, c.connection_id, i.acting_connection_id=c.connection_id AS acting
             FROM item i JOIN item_connection c ON c.workspace_id=i.workspace_id AND c.item_id=i.id
             JOIN active_connection active ON active.workspace_id=c.workspace_id
-                AND active.connection_id=c.connection_id AND active.provider_id=i.server_id AND active.kind='GITLAB'
+                AND active.connection_id=c.connection_id AND active.server_id=i.server_id AND active.kind='GITLAB'
             JOIN item root ON root.workspace_id=c.workspace_id AND root.id=c.parent_item_id
                 AND root.kind='gitlab.project' AND root.removed_at IS NULL
-            JOIN gitlab.project r ON r.provider_id=root.server_id AND CAST(r.native_id AS text)=root.native_id
+            JOIN gitlab.project r ON r.server_id=root.server_id AND CAST(r.native_id AS text)=root.native_id
             JOIN gitlab.connected_project selected ON selected.workspace_id=c.workspace_id
-                AND selected.connection_id=c.connection_id AND selected.provider_id=r.provider_id
+                AND selected.connection_id=c.connection_id AND selected.server_id=r.server_id
                 AND selected.native_id=r.native_id AND selected.path_with_namespace=r.path_with_namespace
             -- Project the text key before the join so row security permits an index lookup on item.native_id.
             JOIN (
                 SELECT 'gitlab.merge_request' AS kind,project_id,native_id,CAST(native_id AS text) AS native_text,
-                       iid,id,head_sha,updated_at,title,description,author_id,provider_id,
+                       iid,id,head_sha,updated_at,title,description,author_id,server_id,
                        state,created_at,closed_at,merged_at,author_id=merge_user_id AS merged_by_author,base_sha
                 FROM gitlab.merge_request WHERE deleted_at IS NULL AND NOT authored_text_erased
                 UNION ALL
                 SELECT 'gitlab.work_item',project_id,native_id,CAST(native_id AS text) AS native_text,
-                       iid,id,NULL,updated_at,title,description,author_id,provider_id,
+                       iid,id,NULL,updated_at,title,description,author_id,server_id,
                        state,created_at,closed_at,NULL,NULL,NULL
                 FROM gitlab.issue WHERE NOT confidential AND deleted_at IS NULL AND NOT authored_text_erased
-            ) w ON w.kind=i.kind AND w.provider_id=i.server_id AND w.project_id=r.id AND w.native_text=i.native_id
-            LEFT JOIN public."user" a ON a.id=w.author_id AND a.provider_id=w.provider_id
-            WHERE (a.id IS NULL OR NOT public.person_identity_erased(a.provider_id,CAST(a.native_id AS text),''))
+            ) w ON w.kind=i.kind AND w.server_id=i.server_id AND w.project_id=r.id AND w.native_text=i.native_id
+            LEFT JOIN public."user" a ON a.id=w.author_id AND a.server_id=w.server_id
+            WHERE (a.id IS NULL OR NOT public.person_identity_erased(a.server_id,CAST(a.native_id AS text),''))
               AND i.workspace_id=? AND c.connection_id=? AND i.removed_at IS NULL
-              AND i.server_id=r.provider_id AND w.updated_at IS NOT NULL
+              AND i.server_id=r.server_id AND w.updated_at IS NOT NULL
             """;
 
     private static final String VISIBLE = SUBJECTS + """
@@ -260,9 +260,9 @@ class GitLabSelection implements AccessRule<GitLabSelection.Scope> {
     public Optional<Merge> merge(Receiver receiver, long project, long nativeId, long author) {
         return jdbc.sql(SUBJECTS + """
                 AND i.kind='gitlab.merge_request'
-                  AND r.provider_id=c.server_id AND r.native_id=?
-                  AND w.provider_id=c.server_id AND w.native_id=?
-                  AND a.provider_id=c.server_id AND a.native_id=?
+                  AND r.server_id=c.server_id AND r.native_id=?
+                  AND w.server_id=c.server_id AND w.native_id=?
+                  AND a.server_id=c.server_id AND a.native_id=?
                 """)
                 .params(receiver.workspaceId(), receiver.connectionId(), project, nativeId, author)
                 .query((row, index) -> new Merge(
@@ -279,13 +279,13 @@ class GitLabSelection implements AccessRule<GitLabSelection.Scope> {
         return rows(
                         receiver,
                         jdbc.sql(SUBJECTS + """
-                AND r.provider_id=c.server_id AND r.native_id=?
-                AND w.provider_id=c.server_id AND w.native_id=? AND i.kind=? AND EXISTS (
+                AND r.server_id=c.server_id AND r.native_id=?
+                AND w.server_id=c.server_id AND w.native_id=? AND i.kind=? AND EXISTS (
                     SELECT FROM gitlab.note n JOIN public."user" writer
-                        ON writer.id=n.author_id AND writer.provider_id=n.provider_id
-                    WHERE n.provider_id=w.provider_id AND n.native_id=? AND writer.native_id=?
+                        ON writer.id=n.author_id AND writer.server_id=n.server_id
+                    WHERE n.server_id=w.server_id AND n.native_id=? AND writer.native_id=?
                       AND NOT n.authored_text_erased
-                      AND NOT public.person_identity_erased(writer.provider_id,CAST(writer.native_id AS text),'')
+                      AND NOT public.person_identity_erased(writer.server_id,CAST(writer.native_id AS text),'')
                       AND ((i.kind='gitlab.merge_request' AND n.merge_request_id=w.id)
                         OR (i.kind='gitlab.work_item' AND n.issue_id=w.id)))
                 """)
@@ -368,21 +368,21 @@ class GitLabSelection implements AccessRule<GitLabSelection.Scope> {
                         v.withdrawn_at IS NOT NULL AS dismissed,
                         CASE WHEN v.id IS NOT NULL AND v.withdrawn_at IS NULL THEN v.approved_at
                              ELSE coalesce(r.state_changed_at,v.withdrawn_at) END AS submitted_at,
-                        p.reviewers_observed_at AS observed_at,a.provider_id,a.native_id,a.type,a.id=p.author_id AS by_author
+                        p.reviewers_observed_at AS observed_at,a.server_id,a.native_id,a.type,a.id=p.author_id AS by_author
                  FROM gitlab.merge_request p
                  JOIN (SELECT merge_request_id,user_id FROM gitlab.reviewer
                        UNION SELECT merge_request_id,user_id FROM gitlab.approval) users ON users.merge_request_id=p.id
-                 JOIN public."user" a ON a.id=users.user_id AND a.provider_id=p.provider_id
+                 JOIN public."user" a ON a.id=users.user_id AND a.server_id=p.server_id
                  LEFT JOIN gitlab.reviewer r ON r.merge_request_id=p.id AND r.user_id=users.user_id
                  LEFT JOIN gitlab.approval v ON v.merge_request_id=p.id AND v.user_id=users.user_id
                  WHERE p.id=? AND p.head_sha=?
-                   AND NOT public.person_identity_erased(a.provider_id,CAST(a.native_id AS text),'')
+                   AND NOT public.person_identity_erased(a.server_id,CAST(a.native_id AS text),'')
                  ORDER BY submitted_at NULLS LAST, a.native_id LIMIT 501
                  """)
                 .params(work.row(), work.version())
                 .query((row, index) -> {
                     var fields = new ArrayList<ItemContent.Part>();
-                    var author = new PersonIdentity(row.getLong("provider_id"), row.getString("native_id"), null);
+                    var author = new PersonIdentity(row.getLong("server_id"), row.getString("native_id"), null);
                     var state = row.getString("state");
                     if (index < 500 && "APPROVED".equals(state))
                         CapturedReferences.include(DiscussionEntries.Kind.REVIEW_DECISION, row.getLong("approval_id"));
@@ -410,14 +410,14 @@ class GitLabSelection implements AccessRule<GitLabSelection.Scope> {
                 SELECT 'note:' || c.native_id AS member,c.created_at,t.resolved_at,
                        c.new_path IS NOT NULL OR c.old_path IS NOT NULL AS on_code
                 FROM gitlab.note c JOIN gitlab.discussion t ON t.id=c.discussion_id
-                JOIN active_connection a ON a.provider_id=c.provider_id AND a.workspace_id=:workspace
+                JOIN active_connection a ON a.server_id=c.server_id AND a.workspace_id=:workspace
                   AND a.connection_id=:connection AND a.kind='GITLAB'
                 WHERE c.merge_request_id=:row AND t.merge_request_id=:row
                 """) : jdbc.sql("""
                 SELECT 'note:' || c.native_id AS member,c.created_at,t.resolved_at,
                        c.new_path IS NOT NULL OR c.old_path IS NOT NULL AS on_code
                 FROM gitlab.note c JOIN gitlab.discussion t ON t.id=c.discussion_id
-                JOIN active_connection a ON a.provider_id=c.provider_id AND a.workspace_id=:workspace
+                JOIN active_connection a ON a.server_id=c.server_id AND a.workspace_id=:workspace
                   AND a.connection_id=:connection AND a.kind='GITLAB'
                 WHERE c.issue_id=:row AND t.issue_id=c.issue_id
                 """);

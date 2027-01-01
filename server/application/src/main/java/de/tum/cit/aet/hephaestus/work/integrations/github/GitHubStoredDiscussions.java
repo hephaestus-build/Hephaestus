@@ -164,7 +164,7 @@ class GitHubStoredDiscussions implements ToolStoredDiscussions {
         if (review == null) return false;
         var pull = review.getPullRequest();
         return pull != null
-                && Objects.equals(review.getProviderId(), comment.getProviderId())
+                && Objects.equals(review.getServerId(), comment.getServerId())
                 && Objects.equals(pull.getId(), changeId)
                 && review.getState() != PullRequestReview.State.PENDING
                 && review.getState() != PullRequestReview.State.UNKNOWN;

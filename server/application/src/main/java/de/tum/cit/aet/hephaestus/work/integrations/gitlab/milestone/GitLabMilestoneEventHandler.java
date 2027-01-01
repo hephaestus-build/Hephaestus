@@ -101,6 +101,6 @@ public class GitLabMilestoneEventHandler extends GitLabEventHandling<GitLabMiles
             return;
         }
 
-        milestoneProcessor.process(dto, context.project().getProviderId(), context.project(), null);
+        milestoneProcessor.process(dto, context.project().getServerId(), context.project(), null);
     }
 }

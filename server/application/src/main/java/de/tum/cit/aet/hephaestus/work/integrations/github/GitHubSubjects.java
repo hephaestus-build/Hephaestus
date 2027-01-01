@@ -23,29 +23,29 @@ public class GitHubSubjects {
                    a.native_id AS author, c.connection_id, i.acting_connection_id=c.connection_id AS acting
             FROM item i JOIN item_connection c ON c.workspace_id=i.workspace_id AND c.item_id=i.id
             JOIN active_connection active ON active.workspace_id=c.workspace_id
-                AND active.connection_id=c.connection_id AND active.provider_id=i.server_id AND active.kind='GITHUB'
+                AND active.connection_id=c.connection_id AND active.server_id=i.server_id AND active.kind='GITHUB'
             JOIN item root ON root.workspace_id=c.workspace_id AND root.id=c.parent_item_id
                 AND root.kind='github.repository' AND root.removed_at IS NULL
-            JOIN github.repository r ON r.provider_id=root.server_id AND CAST(r.native_id AS text)=root.native_id
+            JOIN github.repository r ON r.server_id=root.server_id AND CAST(r.native_id AS text)=root.native_id
             JOIN github.connected_repository selected ON selected.workspace_id=c.workspace_id
-                AND selected.connection_id=c.connection_id AND selected.provider_id=r.provider_id
+                AND selected.connection_id=c.connection_id AND selected.server_id=r.server_id
                 AND selected.native_id=r.native_id AND selected.name_with_owner=r.name_with_owner
             -- Project the text key before the join so row security permits an index lookup on item.native_id.
             JOIN (
                 SELECT 'github.pull_request' AS kind,repository_id,native_id,CAST(native_id AS text) AS native_text,
-                       node_id,number,id,head_sha,updated_at,title,body,author_id,provider_id,
+                       node_id,number,id,head_sha,updated_at,title,body,author_id,server_id,
                        state,created_at,closed_at,merged_at,author_id=merged_by_id AS merged_by_author,base_sha
                 FROM github.pull_request WHERE deleted_at IS NULL AND NOT authored_text_erased
                 UNION ALL
                 SELECT 'github.issue',repository_id,native_id,CAST(native_id AS text) AS native_text,
-                       node_id,number,id,NULL,updated_at,title,body,author_id,provider_id,
+                       node_id,number,id,NULL,updated_at,title,body,author_id,server_id,
                        state,created_at,closed_at,NULL,NULL,NULL
                 FROM github.issue WHERE deleted_at IS NULL AND NOT authored_text_erased
-            ) w ON w.kind=i.kind AND w.provider_id=i.server_id AND w.repository_id=r.id AND w.native_text=i.native_id
-            LEFT JOIN public."user" a ON a.id=w.author_id AND a.provider_id=w.provider_id
-            WHERE (a.id IS NULL OR NOT public.person_identity_erased(a.provider_id,CAST(a.native_id AS text),''))
+            ) w ON w.kind=i.kind AND w.server_id=i.server_id AND w.repository_id=r.id AND w.native_text=i.native_id
+            LEFT JOIN public."user" a ON a.id=w.author_id AND a.server_id=w.server_id
+            WHERE (a.id IS NULL OR NOT public.person_identity_erased(a.server_id,CAST(a.native_id AS text),''))
               AND i.workspace_id=? AND c.connection_id=? AND i.removed_at IS NULL
-              AND i.server_id=r.provider_id AND btrim(w.node_id)<>'' AND w.updated_at IS NOT NULL
+              AND i.server_id=r.server_id AND btrim(w.node_id)<>'' AND w.updated_at IS NOT NULL
             """;
 
     public Optional<Subject> find(long workspaceId, long connectionId, long itemId) {

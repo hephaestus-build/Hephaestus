@@ -211,14 +211,14 @@ class GuardTriggerTimingDatabaseTest {
                                        github_installation_id,config)
                     VALUES (997114,997114,'GITHUB','997114','ACTIVE','https://github.com','https://github.com',
                             997114,'{"mode":"GITHUB_APP"}');
-                INSERT INTO github.connected_repository(id,workspace_id,connection_id,provider_id,generated_paths,
+                INSERT INTO github.connected_repository(id,workspace_id,connection_id,server_id,generated_paths,
                         name_with_owner,native_id,visibility_class,proof_state,proof_reason,proof_connection_id,
                         proof_access_generation,proof_generation_at,proof_changed_at)
                     SELECT 997114,997114,997114,id,'[]','course/proof-times',997114,'RESTRICTED','PROVEN',
                            'READERS_LISTED',997114,1,'2000-01-01','2000-01-01'
                     FROM integration_server WHERE type='GITHUB' AND server_url='https://github.com';
-                INSERT INTO github.repository_access(workspace_id,connected_repository_id,provider_id,reader_native_id)
-                    SELECT workspace_id,id,provider_id,11 FROM github.connected_repository WHERE id=997114;
+                INSERT INTO github.repository_access(workspace_id,connected_repository_id,server_id,reader_native_id)
+                    SELECT workspace_id,id,server_id,11 FROM github.connected_repository WHERE id=997114;
                 """);
 
         try (var suspension = connect(database);
@@ -232,7 +232,7 @@ class GuardTriggerTimingDatabaseTest {
                 }
                 end.execute("SET lock_timeout = '2s'");
                 try (var ended = end.executeQuery("""
-                        SELECT github.end_repository_listings(provider_id, native_id)
+                        SELECT github.end_repository_listings(server_id, native_id)
                         FROM github.connected_repository WHERE id=997114
                         """)) {
                     assertThat(ended.next()).isTrue();

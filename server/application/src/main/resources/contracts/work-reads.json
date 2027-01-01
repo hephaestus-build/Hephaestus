@@ -452,7 +452,7 @@
 								"byline": {
 									"type": "object",
 									"properties": {
-										"providerId": {
+										"serverId": {
 											"type": "string",
 											"minLength": 1,
 											"maxLength": 1024,
@@ -494,7 +494,7 @@
 										}
 									},
 									"required": [
-										"providerId",
+										"serverId",
 										"subject",
 										"time",
 										"version"

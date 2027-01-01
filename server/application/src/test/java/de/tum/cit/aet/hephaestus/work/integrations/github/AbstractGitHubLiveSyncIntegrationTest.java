@@ -78,7 +78,7 @@ public abstract class AbstractGitHubLiveSyncIntegrationTest extends BaseGitHubLi
 
     protected GitHubTestFixtureService fixtureService;
     protected Workspace workspace;
-    protected long githubProviderId;
+    protected long githubServerId;
 
     @BeforeAll
     void setUpFixtureService() {
@@ -97,7 +97,7 @@ public abstract class AbstractGitHubLiveSyncIntegrationTest extends BaseGitHubLi
                 .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
                 .orElseGet(() -> gitProviderRepository.save(
                         new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com")));
-        githubProviderId = Objects.requireNonNull(githubProvider.getId());
+        githubServerId = Objects.requireNonNull(githubProvider.getId());
         workspace = createWorkspace();
     }
 
@@ -198,7 +198,7 @@ public abstract class AbstractGitHubLiveSyncIntegrationTest extends BaseGitHubLi
 
     protected ReadersRead beginRepositoryRead(GitHubTestFixtureService.CreatedRepository repository) {
         return observations
-                .capture(workspace.getId(), githubProviderId, WorkspaceTestFixtures.sourceId(workspace.getId()), null)
+                .capture(workspace.getId(), githubServerId, WorkspaceTestFixtures.sourceId(workspace.getId()), null)
                 .forRepository(Objects.requireNonNull(repository.databaseId()));
     }
 

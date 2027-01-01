@@ -143,7 +143,7 @@ class ReviewCommandSettlementIntegrationTest extends AbstractCheckAdmissionInteg
         var target = command(kind);
         var event = target.event();
         var item = productItems.require(event.workspaceId(), event.itemId());
-        var author = new PersonIdentity(event.providerId(), Long.toString(event.authorNativeId()), null);
+        var author = new PersonIdentity(event.serverId(), Long.toString(event.authorNativeId()), null);
         var pinned = ItemFixtures.snapshot(item, Map.of("state", "OPEN", "draft", "false"))
                 .integration(new WorkspaceConnectionRef(
                         kind, event.workspaceId(), null, Objects.requireNonNull(item.connectionId())))
@@ -280,10 +280,10 @@ class ReviewCommandSettlementIntegrationTest extends AbstractCheckAdmissionInteg
                 .isEmpty();
     }
 
-    private long linkIdentity(Account account, long providerId) {
+    private long linkIdentity(Account account, long serverId) {
         var identity = new Identity();
         identity.setAccount(account);
-        identity.setProviderId(providerId);
+        identity.setServerId(serverId);
         long nativeId = ThreadLocalRandom.current().nextLong(1_000_000, Long.MAX_VALUE);
         identity.setProviderUserKey(Long.toString(nativeId));
         identities.saveAndFlush(identity);
@@ -299,8 +299,8 @@ class ReviewCommandSettlementIntegrationTest extends AbstractCheckAdmissionInteg
         var provider = providers
                 .findByTypeAndServerUrl(providerType, origin)
                 .orElseGet(() -> providers.saveAndFlush(new IdentityProvider(providerType, origin)));
-        long providerId = Objects.requireNonNull(provider.getId());
-        long author = linkIdentity(seed.account(), providerId);
+        long serverId = Objects.requireNonNull(provider.getId());
+        long author = linkIdentity(seed.account(), serverId);
 
         ConnectionConfig config = isGitHub ? new GitHubPatConfig(null) : new GitLabConfig(origin, author, null);
         long connectionId = connect(workspace.getId(), kind, config);
@@ -317,7 +317,7 @@ class ReviewCommandSettlementIntegrationTest extends AbstractCheckAdmissionInteg
         String repository = workspace.getAccountLogin() + "/work";
         String discussion = "gid://gitlab/Discussion/" + Long.toHexString(item);
         String address = isGitHub ? repository + "#1" : "gid://gitlab/MergeRequest/" + item + " " + discussion;
-        var event = new BotCommandReceivedEvent(kind, workspace.getId(), item, providerId, author, item, address);
+        var event = new BotCommandReceivedEvent(kind, workspace.getId(), item, serverId, author, item, address);
         // The reply first reads the thread: a command that is gone gets no answer.
         if (isGitHub) {
             github.personComment(repository, 1, item, "@hephaestus review");

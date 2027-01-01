@@ -67,7 +67,7 @@ public interface ToolWorkRows {
      */
     record Work(
             long repositoryId,
-            long providerId,
+            long serverId,
             String path,
             @Nullable String url,
             String state,

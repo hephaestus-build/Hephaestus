@@ -102,7 +102,7 @@ class GitHubSubIssueSyncServiceTest extends BaseUnitTest {
         repository.setNameWithOwner("acme/web");
         var provider = new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com");
         provider.setId(1L);
-        repository.setProviderId(Objects.requireNonNull(provider.getId()));
+        repository.setServerId(Objects.requireNonNull(provider.getId()));
         parent = new Issue();
         parent.setId(PARENT_ROW_ID);
         parent.setNativeId(PARENT_GITHUB_ID.longValue());
@@ -118,7 +118,7 @@ class GitHubSubIssueSyncServiceTest extends BaseUnitTest {
 
     @Test
     void shouldLinkAChildToItsParentByRepositoryAndNumberWhenRowIdsAreNotGitHubIds() {
-        when(repositoryRepository.findByNameWithOwnerAndProviderId("acme/web", 1L))
+        when(repositoryRepository.findByNameWithOwnerAndServerId("acme/web", 1L))
                 .thenReturn(Optional.of(repository));
         when(issueRepository.findByRepositoryIdAndNumber(REPO_ID, 20)).thenReturn(Optional.of(child));
         when(issueRepository.findByRepositoryIdAndNumber(REPO_ID, 19)).thenReturn(Optional.of(parent));

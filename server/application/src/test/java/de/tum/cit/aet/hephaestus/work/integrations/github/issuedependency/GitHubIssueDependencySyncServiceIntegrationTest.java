@@ -69,7 +69,7 @@ class GitHubIssueDependencySyncServiceIntegrationTest extends BaseIntegrationTes
         testRepository.setName("test-repo");
         testRepository.setNameWithOwner("test-org/test-repo-" + installation);
         testRepository.setHtmlUrl("https://github.com/test-org/test-repo");
-        testRepository.setProviderId(Objects.requireNonNull(gitProvider.getId()));
+        testRepository.setServerId(Objects.requireNonNull(gitProvider.getId()));
         testRepository = repositoryRepository.saveAndFlush(testRepository);
         StoredWorkFixtures.connectRepository(workspace, testRepository);
 
@@ -81,7 +81,7 @@ class GitHubIssueDependencySyncServiceIntegrationTest extends BaseIntegrationTes
         blockedIssue.setTitle("Feature: Implement something");
         blockedIssue.setState(GitHubWork.State.OPEN);
         blockedIssue.setRepository(testRepository);
-        blockedIssue.setProviderId(Objects.requireNonNull(gitProvider.getId()));
+        blockedIssue.setServerId(Objects.requireNonNull(gitProvider.getId()));
         blockedIssue = issueRepository.save(blockedIssue);
 
         // Create issue that will block
@@ -92,7 +92,7 @@ class GitHubIssueDependencySyncServiceIntegrationTest extends BaseIntegrationTes
         blockingIssue.setTitle("Bug: Fix prerequisite");
         blockingIssue.setState(GitHubWork.State.OPEN);
         blockingIssue.setRepository(testRepository);
-        blockingIssue.setProviderId(Objects.requireNonNull(gitProvider.getId()));
+        blockingIssue.setServerId(Objects.requireNonNull(gitProvider.getId()));
         blockingIssue = issueRepository.save(blockingIssue);
     }
 
@@ -100,7 +100,7 @@ class GitHubIssueDependencySyncServiceIntegrationTest extends BaseIntegrationTes
     void addingTwiceAndRemovingOneBlockerLeavesTheOtherOne() {
         var third = new Issue();
         third.setRepository(testRepository);
-        third.setProviderId(Objects.requireNonNull(gitProvider.getId()));
+        third.setServerId(Objects.requireNonNull(gitProvider.getId()));
         third.setNativeId(Objects.requireNonNull(blockingIssue.getNativeId()) + 1);
         third.setTitle("Second prerequisite");
         third.setNumber(6);

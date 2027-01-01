@@ -127,11 +127,11 @@ public class GitLabGroupSyncService {
         Set<Long> listedNativeIds = new HashSet<>();
 
         try {
-            long providerId = identityProviders
+            long serverId = identityProviders
                     .findId(IdentityProviderType.GITLAB, serverUrl)
                     .orElseThrow(() -> new IllegalStateException(
                             "IdentityProvider not found for type=GITLAB, serverUrl=" + serverUrl));
-            var read = admission.captureConnection(scopeId, providerId).orElse(null);
+            var read = admission.captureConnection(scopeId, serverId).orElse(null);
             Long groupId = organizationLinkService.connectedGroupId(scopeId).orElse(null);
             if (read == null || groupId == null) {
                 return GitLabSyncResult.aborted(GitLabSyncResult.Status.ABORTED_ERROR, List.of(), 0, 0);
@@ -198,7 +198,7 @@ public class GitLabGroupSyncService {
                         rootGroupId = admission
                                 .writeGroup(
                                         pageRead,
-                                        () -> groups.store(pageRead.connectionId(), providerId, seen)
+                                        () -> groups.store(pageRead.connectionId(), serverId, seen)
                                                 .getId())
                                 .orElse(null);
                     }
@@ -232,7 +232,7 @@ public class GitLabGroupSyncService {
                                 Objects.requireNonNull(project.fullPath()),
                                 serverUrl,
                                 () -> Optional.ofNullable(projects.storeListed(
-                                        project, providerId, null, metadata.forRepository(nativeId))));
+                                        project, serverId, null, metadata.forRepository(nativeId))));
                         if (applied.isPresent()) {
                             if (applied.get().isPresent()) {
                                 var stored = applied.get().get();
@@ -467,7 +467,7 @@ public class GitLabGroupSyncService {
                                 Objects.requireNonNull(project.fullPath()),
                                 serverUrl,
                                 () -> Optional.ofNullable(projects.storeListed(
-                                        project, read.providerId(), rootGroupId, metadata.forRepository(nativeId))));
+                                        project, read.serverId(), rootGroupId, metadata.forRepository(nativeId))));
                         if (applied.isPresent()) {
                             if (applied.get().isPresent()) {
                                 var stored = applied.get().get();

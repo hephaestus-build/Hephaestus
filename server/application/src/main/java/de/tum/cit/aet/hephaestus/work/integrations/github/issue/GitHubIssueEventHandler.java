@@ -97,12 +97,12 @@ public class GitHubIssueEventHandler extends WorkEventHandling<GitHubIssueEventD
         }
 
         User actor = null;
-        Long providerId = context.providerId();
-        if (event.sender() != null && providerId != null) {
+        Long serverId = context.serverId();
+        if (event.sender() != null && serverId != null) {
             // A deletion stores nobody.
             actor = event.actionType() == GitHubEventAction.Issue.DELETED
-                    ? userProcessor.stored(event.sender(), providerId).orElse(null)
-                    : userProcessor.findOrCreate(event.sender(), providerId);
+                    ? userProcessor.stored(event.sender(), serverId).orElse(null)
+                    : userProcessor.findOrCreate(event.sender(), serverId);
         }
         routeToProcessor(event, issueDto, context.withActorUserId(actor == null ? null : actor.getId()));
     }

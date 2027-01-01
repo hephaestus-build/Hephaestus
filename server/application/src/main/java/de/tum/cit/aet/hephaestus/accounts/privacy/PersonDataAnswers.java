@@ -63,7 +63,7 @@ class PersonDataAnswers {
                 scope.accountId() == null ? null : names.accountName(scope.accountId()),
                 scope.identities().stream()
                         .map(identity -> new ResolvedIdentityDTO(
-                                identity.providerId(),
+                                identity.serverId(),
                                 identity.subject(),
                                 identity.providerTeamId(),
                                 names.login(identity)))

@@ -89,8 +89,8 @@ class StoredWorkspaceSyncStates implements WorkspaceSyncStates, WorkspaceBoundPu
 
     @Override
     @Transactional(readOnly = true)
-    public boolean anyAwaitsTeamSync(Collection<Long> workspaceIds, long providerId, Instant since) {
-        return states.anyAwaitsTeamSync(workspaceIds.toArray(Long[]::new), providerId, since);
+    public boolean anyAwaitsTeamSync(Collection<Long> workspaceIds, long serverId, Instant since) {
+        return states.anyAwaitsTeamSync(workspaceIds.toArray(Long[]::new), serverId, since);
     }
 
     /** The purge keeps the row of the workspace, so no foreign key removes its state. */

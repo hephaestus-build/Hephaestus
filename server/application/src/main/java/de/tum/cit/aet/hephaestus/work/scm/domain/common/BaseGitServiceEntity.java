@@ -19,11 +19,11 @@ import org.jspecify.annotations.Nullable;
  * <ul>
  *   <li>{@link #id} — Synthetic auto-generated primary key</li>
  *   <li>{@link #nativeId} — The provider's original numeric ID (always positive)</li>
- *   <li>{@link #providerId} — ID of the provider instance</li>
+ *   <li>{@link #serverId} — ID of the provider instance</li>
  *   <li>{@link #createdAt} / {@link #updatedAt} — Audit timestamps from the provider</li>
  * </ul>
  * <p>
- * The combination of {@code (provider_id, native_id)} is unique per entity table,
+ * The combination of {@code (server_id, native_id)} is unique per entity table,
  * scoping native IDs to prevent cross-provider collisions.
  */
 @MappedSuperclass
@@ -41,7 +41,7 @@ public abstract class BaseGitServiceEntity {
      * The provider's original numeric ID, stored as a positive value. One exception: the erasure replaces the ID of an
      * erased person's GitLab review with {@code -id}, because GitLab sync derived it from that person's user ID.
      * <p>
-     * Combined with {@link #providerId}, this uniquely identifies the entity
+     * Combined with {@link #serverId}, this uniquely identifies the entity
      * across all provider instances.
      */
     @Column(name = "native_id", nullable = false)
@@ -51,8 +51,8 @@ public abstract class BaseGitServiceEntity {
 
     protected @Nullable Instant updatedAt;
 
-    @Column(name = "provider_id", nullable = false)
-    protected Long providerId;
+    @Column(name = "server_id", nullable = false)
+    protected Long serverId;
 
     /**
      * Same row: ids are only unique per table, so two entities are equal when they share an id and the

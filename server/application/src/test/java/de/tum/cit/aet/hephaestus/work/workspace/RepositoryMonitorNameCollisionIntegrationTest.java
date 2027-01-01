@@ -70,7 +70,7 @@ class RepositoryMonitorNameCollisionIntegrationTest extends AbstractWorkspaceInt
         var monitor = new ConnectedRepository();
         monitor.setWorkspaceId(workspace.getId());
         monitor.setConnectionId(connectionId);
-        monitor.setProviderId(WorkspaceTestFixtures.providerOf(monitor.getWorkspaceId(), connectionId));
+        monitor.setServerId(WorkspaceTestFixtures.providerOf(monitor.getWorkspaceId(), connectionId));
         monitor.setNativeId(nativeId);
         monitor.setNameWithOwner(name);
         return monitors.saveAndFlush(monitor);

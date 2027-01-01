@@ -21,12 +21,12 @@ class RepositorySourceQuery implements RepositorySources {
     private final IntegrationCatalog catalog;
 
     @Override
-    public Optional<Long> providerId(long workspaceId) {
+    public Optional<Long> serverId(long workspaceId) {
         return sources.findActive(workspaceId).map(ActiveConnection::serverId);
     }
 
     @Override
-    public Optional<Long> providerId(long workspaceId, String tool) {
+    public Optional<Long> serverId(long workspaceId, String tool) {
         return catalog.sourceKinds().stream()
                 .filter(kind -> kind.path().equals(tool))
                 .findFirst()
@@ -35,7 +35,7 @@ class RepositorySourceQuery implements RepositorySources {
     }
 
     @Override
-    public Map<Long, Long> providerIds(long workspaceId) {
+    public Map<Long, Long> serverIds(long workspaceId) {
         var ids = new HashMap<Long, Long>();
         for (var source : sources.activeSources(workspaceId)) {
             var id = source.serverId();
@@ -44,7 +44,7 @@ class RepositorySourceQuery implements RepositorySources {
         return Map.copyOf(ids);
     }
 
-    Optional<Long> providerId(ConnectionRepository.MonitorSource source) {
+    Optional<Long> serverId(ConnectionRepository.MonitorSource source) {
         return catalog.sourceKinds().stream()
                 .filter(kind -> catalog.connectableKinds().contains(kind))
                 .filter(kind -> kind.name().equals(source.kind()) && kind.providerType() != null)
@@ -54,9 +54,9 @@ class RepositorySourceQuery implements RepositorySources {
 
     record Registration(IntegrationKind kind, boolean publicRepositoryProvesAccess) {}
 
-    Optional<Registration> registered(long providerId) {
+    Optional<Registration> registered(long serverId) {
         return identityProviders
-                .findById(providerId)
+                .findById(serverId)
                 .flatMap(provider -> catalog.sourceKinds().stream()
                         .filter(kind -> catalog.connectableKinds().contains(kind))
                         .filter(kind -> kind.providerType() == provider.type())
@@ -66,21 +66,21 @@ class RepositorySourceQuery implements RepositorySources {
 
     @Override
     @Transactional(readOnly = true)
-    public Capture capture(long workspaceId, long providerId, long connectionId) {
-        var provider = registered(providerId).orElse(null);
+    public Capture capture(long workspaceId, long serverId, long connectionId) {
+        var provider = registered(serverId).orElse(null);
         if (provider == null) return Missing.UNREGISTERED_PROVIDER;
         return connections
-                .repositoryAccess(workspaceId, provider.kind().name(), providerId, connectionId)
+                .repositoryAccess(workspaceId, provider.kind().name(), serverId, connectionId)
                 .<Capture>map(access -> access)
                 .orElse(Missing.NO_ACTIVE_SOURCE);
     }
 
     @Override
     @Transactional(readOnly = true)
-    public Capture capture(long workspaceId, long providerId) {
-        var provider = registered(providerId).orElse(null);
+    public Capture capture(long workspaceId, long serverId) {
+        var provider = registered(serverId).orElse(null);
         if (provider == null) return Missing.UNREGISTERED_PROVIDER;
-        var matches = connections.repositoryAccess(workspaceId, provider.kind().name(), providerId);
+        var matches = connections.repositoryAccess(workspaceId, provider.kind().name(), serverId);
         return matches.size() == 1 ? matches.getFirst() : Missing.NO_ACTIVE_SOURCE;
     }
 

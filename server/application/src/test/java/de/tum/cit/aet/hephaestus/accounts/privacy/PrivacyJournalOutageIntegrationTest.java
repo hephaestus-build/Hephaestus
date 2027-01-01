@@ -299,12 +299,12 @@ class PrivacyJournalOutageIntegrationTest extends AbstractWorkspaceIntegrationTe
         administrator.setOrganizationAdmin(true);
         var administratorId =
                 Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
-        var providerId = Objects.requireNonNull(providers
+        var serverId = Objects.requireNonNull(providers
                 .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
                 .orElseGet(() ->
                         providers.saveAndFlush(new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com")))
                 .getId());
-        var subject = new PersonIdentity(providerId, "983157561", null);
+        var subject = new PersonIdentity(serverId, "983157561", null);
         var requestId = personData
                 .preview(administratorId, null, List.of(subject))
                 .request()
@@ -320,7 +320,7 @@ class PrivacyJournalOutageIntegrationTest extends AbstractWorkspaceIntegrationTe
 
         when(bucket.store(any(), any())).thenReturn(false);
         expectJournalPending(erasureReply(requestId, administratorId, true));
-        assertThat(removals.isRemoved(providerId, subject.subject(), null)).isTrue();
+        assertThat(removals.isRemoved(serverId, subject.subject(), null)).isTrue();
         personData.run(requestId);
         assertThat(personData.get(requestId).request().getState()).isEqualTo(PersonDataRequest.State.ERASING);
         assertThat(personData.get(requestId).request().getCompletedJson()).isEqualTo("{}");
@@ -334,7 +334,7 @@ class PrivacyJournalOutageIntegrationTest extends AbstractWorkspaceIntegrationTe
     void shouldSuppressProviderIdentityWhenSelfServiceErasureWaitsForTheBucket() {
         var account = accounts.saveAndFlush(new Account("Account pending erasure"));
         long accountId = Objects.requireNonNull(account.getId());
-        long providerId = Objects.requireNonNull(providers
+        long serverId = Objects.requireNonNull(providers
                 .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
                 .orElseGet(() ->
                         providers.saveAndFlush(new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com")))
@@ -342,7 +342,7 @@ class PrivacyJournalOutageIntegrationTest extends AbstractWorkspaceIntegrationTe
         String subject = Long.toString(accountId + 1_000_000_000);
         var identity = new Identity();
         identity.setAccount(account);
-        identity.setProviderId(providerId);
+        identity.setServerId(serverId);
         identity.setProviderUserKey(subject);
         identity.setProviderTeamId("");
         identities.saveAndFlush(identity);
@@ -360,7 +360,7 @@ class PrivacyJournalOutageIntegrationTest extends AbstractWorkspaceIntegrationTe
                 .jsonPath("$.type")
                 .isEqualTo(ProblemType.JOURNAL_PENDING.uri().toString());
 
-        assertThat(removals.isRemoved(providerId, subject, null)).isTrue();
+        assertThat(removals.isRemoved(serverId, subject, null)).isTrue();
         assertThat(fixtureRows.queryForList(
                         "SELECT state FROM person_data_request WHERE scope_json::jsonb->>'accountId' = ?",
                         String.class,

@@ -221,22 +221,22 @@ class WorkspaceConcurrentWritersIntegrationTest extends AbstractWorkspaceIntegra
 
     @Test
     void shouldReturnTheSameOrganizationWhenTwoWritersCreateItTogether() throws Exception {
-        long providerId = Objects.requireNonNull(ensureGitHubProvider().getId());
+        long serverId = Objects.requireNonNull(ensureGitHubProvider().getId());
         long nativeId = 7_000_000_000L + (UUID.randomUUID().getMostSignificantBits() & 0xFFFFFF);
         AtomicLong firstId = new AtomicLong();
 
         Future<Throwable> second = whileFirstWriterHoldsItsTransaction(
                 () -> firstId.set(Objects.requireNonNull(organizations
-                        .upsertIdentity(nativeId, "first-login", providerId)
+                        .upsertIdentity(nativeId, "first-login", serverId)
                         .getId())),
-                () -> organizations.upsertIdentity(nativeId, "second-login", providerId));
+                () -> organizations.upsertIdentity(nativeId, "second-login", serverId));
 
         assertThat(second.get(30, SECONDS)).isNull();
         assertThat(jdbc.queryForList(
-                        "SELECT id FROM github.organization WHERE native_id = ? AND provider_id = ?",
+                        "SELECT id FROM github.organization WHERE native_id = ? AND server_id = ?",
                         Long.class,
                         nativeId,
-                        providerId))
+                        serverId))
                 .containsExactly(firstId.get());
         assertThat(jdbc.queryForObject(
                         "SELECT login FROM github.organization WHERE id = ?", String.class, firstId.get()))
@@ -420,7 +420,7 @@ class WorkspaceConcurrentWritersIntegrationTest extends AbstractWorkspaceIntegra
         long administratorId = accountId(administratorUser);
         jdbc.update("UPDATE account SET status='ACTIVE',app_role='APP_ADMIN' WHERE id=?", administratorId);
         var actor = actor(userRepository.findById(fixture.userId()).orElseThrow());
-        var person = new PersonIdentity(actor.providerId(), actor.providerUserKey(), null);
+        var person = new PersonIdentity(actor.serverId(), actor.providerUserKey(), null);
         UUID request = Objects.requireNonNull(personData
                 .preview(administratorId, fixture.accountId(), List.of())
                 .request()
@@ -495,7 +495,7 @@ class WorkspaceConcurrentWritersIntegrationTest extends AbstractWorkspaceIntegra
         long administratorId = accountId(administratorUser);
         jdbc.update("UPDATE account SET status='ACTIVE',app_role='APP_ADMIN' WHERE id=?", administratorId);
         var actor = actor(userRepository.findById(fixture.userId()).orElseThrow());
-        var person = new PersonIdentity(actor.providerId(), actor.providerUserKey(), null);
+        var person = new PersonIdentity(actor.serverId(), actor.providerUserKey(), null);
         UUID request = Objects.requireNonNull(personData
                 .preview(administratorId, fixture.accountId(), List.of())
                 .request()

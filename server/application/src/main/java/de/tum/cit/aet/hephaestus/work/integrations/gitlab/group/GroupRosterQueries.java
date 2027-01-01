@@ -51,7 +51,7 @@ interface GroupRosterQueries extends Repository<Group, Long> {
                 UNION ALL
                 SELECT i.user_id, false, false FROM in_project i JOIN public."user" u ON u.id = i.user_id
                 WHERE i.highest IN (20, 30)
-                    AND NOT public.person_identity_erased(u.provider_id, CAST(u.native_id AS text), ''))
+                    AND NOT public.person_identity_erased(u.server_id, CAST(u.native_id AS text), ''))
             SELECT user_id, bool_or(admin) AS admin, bool_or(level_unknown) AS level_unknown
             FROM granted GROUP BY user_id
             """, nativeQuery = true)

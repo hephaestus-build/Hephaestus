@@ -77,7 +77,7 @@ class GitHubPushRepositoryIdentityIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldPersistPushWhenGitHubNativeIdDiffersFromGeneratedRepositoryId() {
         var organization = new Organization();
-        organization.setProviderId(Objects.requireNonNull(github.getId()));
+        organization.setServerId(Objects.requireNonNull(github.getId()));
         organization.setNativeId(nativeId);
         organization.setLogin(path.substring(0, path.indexOf('/')));
         organization.setName("Synthetic organization");
@@ -101,7 +101,7 @@ class GitHubPushRepositoryIdentityIntegrationTest extends BaseIntegrationTest {
         var foreign = repository(gitlab, nativeId);
         long incomingNativeId = Objects.requireNonNull(foreign.getId());
         assertThat(incomingNativeId).isBetween(1L, (long) Integer.MAX_VALUE);
-        assertThat(repositories.findByNativeIdAndProviderId(incomingNativeId, Objects.requireNonNull(github.getId())))
+        assertThat(repositories.findByNativeIdAndServerId(incomingNativeId, Objects.requireNonNull(github.getId())))
                 .isEmpty();
         String sha = commitSha();
 
@@ -127,7 +127,7 @@ class GitHubPushRepositoryIdentityIntegrationTest extends BaseIntegrationTest {
 
     private Repository repository(IdentityProvider provider, long providerNativeId) {
         var repository = new Repository();
-        repository.setProviderId(Objects.requireNonNull(provider.getId()));
+        repository.setServerId(Objects.requireNonNull(provider.getId()));
         repository.setNativeId(providerNativeId);
         repository.setName("target");
         repository.setNameWithOwner(path);

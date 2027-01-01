@@ -142,7 +142,7 @@ class CommitAuthorResolverIntegrationTest extends BaseIntegrationTest {
                 .getId());
     }
 
-    private long user(long providerId, String login, String name, @Nullable String email) {
+    private long user(long serverId, String login, String name, @Nullable String email) {
         var user = new User();
         user.setNativeId(ThreadLocalRandom.current().nextLong(1_000_000_000L, 1_000_000_000_000_000_000L));
         user.setLogin(login);
@@ -153,7 +153,7 @@ class CommitAuthorResolverIntegrationTest extends BaseIntegrationTest {
         user.setType(User.Type.USER);
         user.setCreatedAt(Instant.now());
         user.setUpdatedAt(Instant.now());
-        user.setProviderId(providerId);
+        user.setServerId(serverId);
         return Objects.requireNonNull(users.save(user).getId());
     }
 }

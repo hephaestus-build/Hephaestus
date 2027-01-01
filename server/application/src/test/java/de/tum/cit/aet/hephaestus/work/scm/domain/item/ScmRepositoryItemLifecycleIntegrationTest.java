@@ -224,7 +224,7 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
         var other = connectedWorkspace(
                 type,
                 providers
-                        .findById(fixture.repository().providerId())
+                        .findById(fixture.repository().serverId())
                         .orElseThrow()
                         .getServerUrl());
         var otherMonitor = monitor(other, fixture.repository());
@@ -331,7 +331,7 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
         var other = connectedWorkspace(
                 type,
                 providers
-                        .findById(fixture.repository().providerId())
+                        .findById(fixture.repository().serverId())
                         .orElseThrow()
                         .getServerUrl());
         reconcile(monitor(other, fixture.repository()), fixture.repository());
@@ -361,7 +361,7 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
         var other = connectedWorkspace(
                 type,
                 providers
-                        .findById(fixture.repository().providerId())
+                        .findById(fixture.repository().serverId())
                         .orElseThrow()
                         .getServerUrl());
         reconcile(monitor(other, fixture.repository()), fixture.repository());
@@ -443,7 +443,7 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
         assertActive(fixture.workspace(), itemId, true);
 
         monitorService.removeDeletedRepository(
-                space, WorkspaceTestFixtures.sourceId(space), repository.providerId(), repository.nativeId());
+                space, WorkspaceTestFixtures.sourceId(space), repository.serverId(), repository.nativeId());
 
         assertActive(fixture.workspace(), itemId, false);
         // GitHub tells each workspace itself.
@@ -666,7 +666,7 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
         reconcile(monitor(fixture.workspace(), stopped), stopped);
         long holder = repositoryItemId(fixture);
         var sibling = repository(
-                providers.findById(stopped.providerId()).orElseThrow(),
+                providers.findById(stopped.serverId()).orElseThrow(),
                 fixture.workspace().getAccountLogin() + "/sibling");
         reconcile(monitor(fixture.workspace(), sibling), sibling);
         long siblingItem = connectedPlace(
@@ -861,7 +861,7 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
         var monitor = monitor(fixture.workspace(), left);
         reconcile(monitor, left);
         long issueId = mirroredIssue(left, 1, false);
-        var provider = providers.findById(left.providerId()).orElseThrow();
+        var provider = providers.findById(left.serverId()).orElseThrow();
         var owner = new Fixture(
                 connectedWorkspace(IdentityProviderType.GITHUB, provider.getServerUrl()),
                 repository(provider, left.path() + "-renamed"));
@@ -893,7 +893,7 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
         var other = connectedWorkspace(
                 type,
                 providers
-                        .findById(fixture.repository().providerId())
+                        .findById(fixture.repository().serverId())
                         .orElseThrow()
                         .getServerUrl());
         monitor(other, fixture.repository());
@@ -1070,16 +1070,16 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
                 "INSERT INTO " + table + "_assignee(" + table.substring(table.indexOf('.') + 1)
                         + "_id,user_id) VALUES (?,?)",
                 workId,
-                person(repository.providerId()));
+                person(repository.serverId()));
     }
 
-    private long person(long providerId) {
+    private long person(long serverId) {
         long nativeId = randomId();
         return Objects.requireNonNull(fixtureRows.queryForObject(
-                "INSERT INTO \"user\"(native_id,provider_id,login,type) VALUES (?,?,?,'USER') RETURNING id",
+                "INSERT INTO \"user\"(native_id,server_id,login,type) VALUES (?,?,?,'USER') RETURNING id",
                 Long.class,
                 nativeId,
-                providerId,
+                serverId,
                 "person-" + nativeId));
     }
 
@@ -1087,7 +1087,7 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
             JOIN item_connection c ON c.workspace_id=i.workspace_id AND c.item_id=i.id
             JOIN item root ON root.workspace_id=i.workspace_id AND root.id=c.parent_item_id AND root.removed_at IS NULL
             JOIN\s""" + ScmItemQueryRepository.PLACES + """
-             place ON place.provider_id=root.server_id AND place.kind=root.kind
+             place ON place.server_id=root.server_id AND place.kind=root.kind
                 AND CAST(place.native_id AS text)=root.native_id AND place.id=w.repository_id
             """;
 
@@ -1133,7 +1133,7 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
         return fixtureRows
                 .queryForList(
                         "SELECT i.id FROM item i JOIN " + table
-                                + " w ON w.provider_id=i.server_id AND CAST(w.native_id AS text)=i.native_id"
+                                + " w ON w.server_id=i.server_id AND CAST(w.native_id AS text)=i.native_id"
                                 + " WHERE i.workspace_id=? AND i.kind=? AND w.id=?",
                         Long.class,
                         workspaceId,
@@ -1176,7 +1176,7 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
                         "SELECT id FROM item WHERE workspace_id=? AND server_id=? AND kind=? AND native_id=?",
                         Long.class,
                         workspaceId,
-                        place.providerId(),
+                        place.serverId(),
                         place.table(),
                         Long.toString(place.nativeId()))
                 .stream()
@@ -1252,7 +1252,7 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
                 List.of(mirroredIssue(fixture.repository(), 1, false), mirroredIssue(fixture.repository(), 2, false));
         reconcile(monitor(fixture.workspace(), fixture.repository()), fixture.repository());
         long holder = repositoryItemId(fixture);
-        long provider = fixture.repository().providerId();
+        long provider = fixture.repository().serverId();
         var bothChanged = new CyclicBarrier(2);
 
         var writers =

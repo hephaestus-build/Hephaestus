@@ -5,4 +5,4 @@ package de.tum.cit.aet.hephaestus.accounts.privacy.spi;
  *
  * @param nativeId the provider's ID of the account, which stays when the login changes
  */
-public record ProviderLogin(long providerId, long nativeId, String login) {}
+public record ProviderLogin(long serverId, long nativeId, String login) {}

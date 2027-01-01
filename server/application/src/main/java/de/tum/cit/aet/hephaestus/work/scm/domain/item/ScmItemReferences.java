@@ -93,7 +93,7 @@ public class ScmItemReferences implements ItemReferenceSource.Local {
                     .findFirst();
             if (connection.isEmpty()) continue;
             var page = all.onConnection(connection.get());
-            var provider = row.repository().providerId();
+            var provider = row.repository().serverId();
             var repository = page.repository(
                     provider,
                     repositoryId,

@@ -368,7 +368,7 @@ class IntegrationRowsIntegrationTest extends BaseIntegrationTest {
         var account = accounts.saveAndFlush(new Account("Reader"));
         var link = new Identity();
         link.setAccount(account);
-        link.setProviderId(provider);
+        link.setServerId(provider);
         link.setProviderTeamId(team);
         link.setProviderUserKey(subject);
         long id = identities.saveAndFlush(link).getId();

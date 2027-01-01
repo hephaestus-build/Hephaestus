@@ -438,14 +438,14 @@ class PasskeyLifecycleIntegrationTest extends RealAuthIntegrationTest {
         provider.setType(LoginProvider.ProviderType.GITHUB);
         provider.setDisplayName("GitHub");
         provider.setBaseUrl("https://passkey.example");
-        provider.setServerId(namespaces.resolveProviderId(provider.getType().name(), provider.getBaseUrl()));
+        provider.setServerId(namespaces.resolveServerId(provider.getType().name(), provider.getBaseUrl()));
         provider.setClientId("test-client-id");
         provider.replaceClientSecret("test-client-secret", secrets);
         provider.setScopes("read:user");
         providers.saveAndFlush(provider);
         var link = new Identity();
         link.setAccount(account);
-        link.setProviderId(namespaces.resolveProviderId("GITHUB", provider.getBaseUrl()));
+        link.setServerId(namespaces.resolveServerId("GITHUB", provider.getBaseUrl()));
         link.setProviderUserKey("passkey-owner");
         identities.saveAndFlush(link);
         var key = new PasskeyTestAuthenticator();

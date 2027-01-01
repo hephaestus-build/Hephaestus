@@ -155,13 +155,12 @@ public class WorkspaceQueryService {
     private Set<Team> linkedTeams(long accountId) {
         if (accounts.find(accountId).filter(People.AccountView::active).isEmpty()) return Set.of();
         var links = identities.activeLinksForAccount(accountId);
-        var instances = providers.requireByIds(links.stream()
-                .map(AccountIdentityQuery.IdentityView::providerId)
-                .collect(Collectors.toSet()));
+        var instances = providers.requireByIds(
+                links.stream().map(AccountIdentityQuery.IdentityView::serverId).collect(Collectors.toSet()));
         return links.stream()
                 .filter(link -> !link.providerUserKey().isBlank())
                 .flatMap(link -> {
-                    var instance = instances.get(link.providerId());
+                    var instance = instances.get(link.serverId());
                     if (instance == null) return Stream.empty();
                     return instance
                             .address()

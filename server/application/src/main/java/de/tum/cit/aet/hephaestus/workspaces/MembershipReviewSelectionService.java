@@ -50,11 +50,11 @@ public class MembershipReviewSelectionService implements MembershipReviewSelecti
     private Set<Long> reviewable(
             long workspaceId, Collection<Long> accountIds, boolean allAccounts, boolean anyAiChoice) {
         var sources = connections.activeSources(workspaceId);
-        var providerIds = sources.stream()
+        var serverIds = sources.stream()
                 .flatMap(source -> providers.findId(source.kind().scmProviderType(), source.serverUrl()).stream())
                 .collect(Collectors.toSet());
         var found = memberships.findEligibleAccountIds(
-                workspaceId, accountIds, allAccounts, anyAiChoice, sources.isEmpty(), providerIds);
+                workspaceId, accountIds, allAccounts, anyAiChoice, sources.isEmpty(), serverIds);
         var suppressed = removals.removedAccounts(found);
         return found.stream().filter(id -> !suppressed.contains(id)).collect(Collectors.toUnmodifiableSet());
     }

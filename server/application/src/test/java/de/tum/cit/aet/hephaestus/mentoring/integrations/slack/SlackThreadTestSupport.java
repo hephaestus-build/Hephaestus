@@ -66,7 +66,7 @@ public final class SlackThreadTestSupport {
         var account = accounts.saveAndFlush(new Account(login));
         var identity = new Identity();
         identity.setAccount(account);
-        identity.setProviderId(Objects.requireNonNull(provider.getId()));
+        identity.setServerId(Objects.requireNonNull(provider.getId()));
         identity.setProviderUserKey(Long.toString(nativeId));
         identity.setLinkedVia(Identity.LinkedVia.SIGN_IN);
         identities.saveAndFlush(identity);

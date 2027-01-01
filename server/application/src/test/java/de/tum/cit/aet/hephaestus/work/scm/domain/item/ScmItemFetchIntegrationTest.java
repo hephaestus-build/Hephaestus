@@ -304,7 +304,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
     private ItemRef issueItem(Fixture fixture) {
         var root = repositoryItem(fixture);
         var issue = new GitLabIssue();
-        issue.setProviderId(fixture.project().getProviderId());
+        issue.setServerId(fixture.project().getServerId());
         issue.setProject(fixture.project());
         issue.setNativeId(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
         issue.setIid(9);
@@ -576,8 +576,8 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
                 issues,
                 admission);
         int total = mergeRequest ? 1 : 0;
-        when(repositorySources.providerId(workspaceId, IntegrationKind.GITLAB.path()))
-                .thenReturn(Optional.of(project.connection().providerId()));
+        when(repositorySources.serverId(workspaceId, IntegrationKind.GITLAB.path()))
+                .thenReturn(Optional.of(project.connection().serverId()));
         when(mergeRequests.countMergeRequests(workspaceId, path)).thenReturn(total);
         when(targets.getSyncSession(workspaceId, IntegrationKind.GITLAB))
                 .thenReturn(Optional.of(new SyncSession(
@@ -821,7 +821,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
                 URL);
         var project = new Project();
         project.setNativeId(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
-        project.setProviderId(Objects.requireNonNull(provider.getId()));
+        project.setServerId(Objects.requireNonNull(provider.getId()));
         project.setName("source");
         project.setPathWithNamespace(slug + "/source");
         project.setWebUrl(URL + "/" + slug + "/source");
@@ -832,7 +832,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
         var row = new ConnectedProject();
         row.setWorkspaceId(workspace.getId());
         row.setConnectionId(connectionId);
-        row.setProviderId(project.getProviderId());
+        row.setServerId(project.getServerId());
         row.setPathWithNamespace(project.getPathWithNamespace());
         row.setNativeId(project.getNativeId());
         connected.saveAndFlush(row);
@@ -845,10 +845,10 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
         var author = users.saveAndFlush(TestUserFactory.createUser(
                 ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE),
                 "author-" + UUID.randomUUID(),
-                providers.findById(project.getProviderId()).orElseThrow()));
+                providers.findById(project.getServerId()).orElseThrow()));
         var pull = new MergeRequest();
         pull.setNativeId(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
-        pull.setProviderId(project.getProviderId());
+        pull.setServerId(project.getServerId());
         pull.setProject(project);
         pull.setIid(7);
         pull.setTitle("A pull request");

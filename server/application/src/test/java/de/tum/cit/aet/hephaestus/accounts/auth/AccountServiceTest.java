@@ -68,7 +68,7 @@ class AccountServiceTest extends BaseUnitTest {
     @BeforeEach
     void setUp() {
         lenient().when(providers.providerTypeName(anyLong())).thenReturn("GITHUB");
-        lenient().when(signInProviders.identityProviderIds()).thenReturn(Set.of(100L));
+        lenient().when(signInProviders.identityServerIds()).thenReturn(Set.of(100L));
         service = new AccountService(
                 accountRepository,
                 identityRepository,
@@ -85,18 +85,18 @@ class AccountServiceTest extends BaseUnitTest {
                 mock(IssuedJwtRepository.class));
     }
 
-    private static Identity link(long id, long gitProviderId) {
-        // Real owned entity, not a mock: stubbing getId()/getProviderId() would test the stub, not
+    private static Identity link(long id, long gitServerId) {
+        // Real owned entity, not a mock: stubbing getId()/getServerId() would test the stub, not
         // the service, and couple to getter names. Identity is @NoArgsConstructor + @Setter.
         Identity il = new Identity();
         il.setId(id);
-        il.setProviderId(gitProviderId);
+        il.setServerId(gitServerId);
         return il;
     }
 
     @Test
     void shouldDisableSecondaryIdentityAndRetainItsKeyWhenItIsDisconnected() {
-        when(signInProviders.identityProviderIds()).thenReturn(Set.of(100L, 101L));
+        when(signInProviders.identityServerIds()).thenReturn(Set.of(100L, 101L));
         List<Identity> active = List.of(link(10L, 100L), link(11L, 101L));
         when(identityRepository.findActiveByAccountIdForUpdate(1L)).thenReturn(active);
 

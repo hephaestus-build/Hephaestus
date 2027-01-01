@@ -170,7 +170,7 @@ class GitHubMemberEventHandlerIntegrationTest extends BaseIntegrationTest {
         // Create organization
         Organization org = new Organization();
         org.setNativeId(215361191L);
-        org.setProviderId(Objects.requireNonNull(gitProvider.getId()));
+        org.setServerId(Objects.requireNonNull(gitProvider.getId()));
         org.setLogin("HephaestusTest");
         org.setCreatedAt(Instant.now());
         org.setUpdatedAt(Instant.now());
@@ -181,7 +181,7 @@ class GitHubMemberEventHandlerIntegrationTest extends BaseIntegrationTest {
         // Create repository
         testRepository = new Repository();
         testRepository.setNativeId(998279771L);
-        testRepository.setProviderId(Objects.requireNonNull(gitProvider.getId()));
+        testRepository.setServerId(Objects.requireNonNull(gitProvider.getId()));
         testRepository.setName("TestRepository");
         testRepository.setNameWithOwner("HephaestusTest/TestRepository");
         testRepository.setHtmlUrl("https://github.com/HephaestusTest/TestRepository");
@@ -225,8 +225,8 @@ class GitHubMemberEventHandlerIntegrationTest extends BaseIntegrationTest {
         assertThat(event.action()).isEqualTo("added");
         // User should be created if member contains user info
         if (event.member() != null) {
-            assertThat(userRepository.findByNativeIdAndProviderId(
-                            required(event.member().id()), gitProviderId()))
+            assertThat(userRepository.findByNativeIdAndServerId(
+                            required(event.member().id()), gitServerId()))
                     .isPresent();
         }
     }
@@ -238,7 +238,7 @@ class GitHubMemberEventHandlerIntegrationTest extends BaseIntegrationTest {
         if (addEvent.member() != null) {
             User member = new User();
             member.setNativeId(required(addEvent.member().id()));
-            member.setProviderId(Objects.requireNonNull(gitProvider.getId()));
+            member.setServerId(Objects.requireNonNull(gitProvider.getId()));
             member.setLogin(addEvent.member().login());
             member.setAvatarUrl(required(addEvent.member().avatarUrl()));
             member.setCreatedAt(Instant.now());
@@ -276,7 +276,7 @@ class GitHubMemberEventHandlerIntegrationTest extends BaseIntegrationTest {
     void shouldRemoveTheStoredCollaboratorWhoWasErasedWhenGitHubStillReportsTheirAccess() throws Exception {
         handleIn(deliveryWorkspace, handler, loadPayload("member.added"));
         assertThat(storedCollaborator()).isPresent();
-        databaseTestUtils.erase(gitProviderId(), "231938035", null);
+        databaseTestUtils.erase(gitServerId(), "231938035", null);
 
         handleIn(deliveryWorkspace, handler, loadPayload("member.added"));
 
@@ -285,12 +285,12 @@ class GitHubMemberEventHandlerIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldStoreNobodyWhenAnErasedPersonWhomTheMirrorNeverHeldGetsAccess() throws Exception {
-        databaseTestUtils.erase(gitProviderId(), "231938035", null);
+        databaseTestUtils.erase(gitServerId(), "231938035", null);
 
         handleIn(deliveryWorkspace, handler, loadPayload("member.added"));
 
         assertThat(storedCollaborator()).isEmpty();
-        assertThat(userRepository.findByNativeIdAndProviderId(231_938_035L, gitProviderId()))
+        assertThat(userRepository.findByNativeIdAndServerId(231_938_035L, gitServerId()))
                 .isEmpty();
     }
 
@@ -304,7 +304,7 @@ class GitHubMemberEventHandlerIntegrationTest extends BaseIntegrationTest {
                 .isInstanceOf(ConnectionEndedException.class);
 
         assertThat(storedCollaborator()).isEmpty();
-        assertThat(userRepository.findByNativeIdAndProviderId(231_938_035L, gitProviderId()))
+        assertThat(userRepository.findByNativeIdAndServerId(231_938_035L, gitServerId()))
                 .isEmpty();
     }
 
@@ -368,7 +368,7 @@ class GitHubMemberEventHandlerIntegrationTest extends BaseIntegrationTest {
 
         handleIn(deliveryWorkspace, handler, loadPayload("member.removed"));
 
-        assertThat(userRepository.findByNativeIdAndProviderId(231_938_035L, gitProviderId()))
+        assertThat(userRepository.findByNativeIdAndServerId(231_938_035L, gitServerId()))
                 .isEmpty();
     }
 
@@ -505,7 +505,7 @@ class GitHubMemberEventHandlerIntegrationTest extends BaseIntegrationTest {
 
     private Optional<RepositoryCollaborator> storedCollaborator() {
         Long userId = userRepository
-                .findByNativeIdAndProviderId(231_938_035L, gitProviderId())
+                .findByNativeIdAndServerId(231_938_035L, gitServerId())
                 .map(User::getId)
                 .orElse(null);
         return userId == null
@@ -519,7 +519,7 @@ class GitHubMemberEventHandlerIntegrationTest extends BaseIntegrationTest {
         return objectMapper.readValue(json, GitHubMemberEventDTO.class);
     }
 
-    private Long gitProviderId() {
+    private Long gitServerId() {
         Long id = gitProvider.getId();
         assertNotNull(id);
         return id;

@@ -449,7 +449,7 @@ class GitLabSourceReaderTest extends BaseUnitTest {
     private static User user(long nativeId) {
         var user = new User();
         user.setNativeId(nativeId);
-        user.setProviderId(8L);
+        user.setServerId(8L);
         return user;
     }
 

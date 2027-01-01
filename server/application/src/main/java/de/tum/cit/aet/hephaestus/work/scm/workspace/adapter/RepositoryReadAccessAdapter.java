@@ -94,7 +94,7 @@ class RepositoryReadAccessAdapter implements RepositoryReadAccess {
                     .allowed()) return Optional.empty();
         } else {
             var linked = readers(Set.of(accountId)).stream()
-                    .filter(r -> r.links().providerId() == monitor.providerId())
+                    .filter(r -> r.links().serverId() == monitor.serverId())
                     .findFirst()
                     .orElse(null);
             if (linked == null || linked.nativeIds().size() != 1) return Optional.empty();
@@ -112,7 +112,7 @@ class RepositoryReadAccessAdapter implements RepositoryReadAccess {
                         Long.toString(repositoryId),
                         Long.toString(selection.id()),
                         Long.toString(selection.generation()),
-                        Long.toString(monitor.providerId()),
+                        Long.toString(monitor.serverId()),
                         levelsAt == null ? proof.name() : proof.name() + "/" + levelsAt,
                         observed.toString(),
                         reader)
@@ -172,7 +172,7 @@ class RepositoryReadAccessAdapter implements RepositoryReadAccess {
             AvailableMonitor monitor = available.get(row.monitorId());
             if (monitor == null || monitor.connectionId() != row.connectionId()) continue;
             var facts = new Monitor(
-                    row.providerId(),
+                    row.serverId(),
                     row.publicOnProvider(),
                     monitor.confirmedPublic(),
                     row.privateOnProvider(),
@@ -199,7 +199,7 @@ class RepositoryReadAccessAdapter implements RepositoryReadAccess {
             if (!enabled.isEmpty()) monitored.add(new ReadableRepository(row.id(), monitor, facts, enabled, readAt));
             if (!members.isEmpty()) {
                 var named = new Monitor(
-                        row.providerId(),
+                        row.serverId(),
                         false,
                         false,
                         row.privateOnProvider(),
@@ -242,9 +242,9 @@ class RepositoryReadAccessAdapter implements RepositoryReadAccess {
             Readers reader,
             Proof proof,
             Set<ReadableRepository> confirmed) {
-        long provider = reader.links().providerId();
+        long provider = reader.links().serverId();
         var onProvider = named.stream()
-                .filter(row -> row.monitor().providerId() == provider && ItemReadRule.proof(row.monitor()) == proof)
+                .filter(row -> row.monitor().serverId() == provider && ItemReadRule.proof(row.monitor()) == proof)
                 .toList();
         if (onProvider.isEmpty()) return;
         // The workspace listing names monitors. The collaborator mirror names repositories.
@@ -288,7 +288,7 @@ class RepositoryReadAccessAdapter implements RepositoryReadAccess {
                 .forEach((account, links) ->
                         links.forEach(link -> ItemReadRule.nativeUser(link.providerTeamId(), link.providerUserKey())
                                 .ifPresent(nativeId -> usersByProvider
-                                        .computeIfAbsent(link.providerId(), _ -> new HashMap<>())
+                                        .computeIfAbsent(link.serverId(), _ -> new HashMap<>())
                                         .put(account, nativeId))));
         return usersByProvider.entrySet().stream()
                 .filter(provider -> ItemReadRule.linkRefusal(

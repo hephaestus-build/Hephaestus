@@ -249,7 +249,7 @@ class SlackDiscussionTest extends BaseUnitTest {
     @Test
     void shouldChangeProofAfterResumeAndRefuseAReaderWhoLeft() {
         allow();
-        when(providers.findProviderId("SLACK", "https://slack.com")).thenReturn(Optional.of(3L));
+        when(providers.findServerId("SLACK", "https://slack.com")).thenReturn(Optional.of(3L));
         when(thread.getLastTs()).thenReturn(REPLY);
         var payload = json.createObjectNode().put("truncated", false);
         var message = payload.putArray("messages")
@@ -344,7 +344,7 @@ class SlackDiscussionTest extends BaseUnitTest {
         assertThat(message.edited()).isTrue();
         assertThat(message.sentAt()).isEqualTo(Instant.ofEpochSecond(1790000000, 2000));
         assertThat(discussion.read(access, pinned)).isEmpty();
-        when(providers.findProviderId("SLACK", "https://slack.com")).thenReturn(Optional.of(3L));
+        when(providers.findServerId("SLACK", "https://slack.com")).thenReturn(Optional.of(3L));
         var section = discussion.read(access, pinned).getFirst();
         assertThat(section.status()).isEqualTo("partial");
         assertThat(section.omissions()).isNotEmpty();

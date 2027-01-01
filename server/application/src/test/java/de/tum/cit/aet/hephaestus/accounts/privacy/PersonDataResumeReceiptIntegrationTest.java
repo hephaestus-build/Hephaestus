@@ -132,7 +132,7 @@ class PersonDataResumeReceiptIntegrationTest extends BaseIntegrationTest {
         personId = Objects.requireNonNull(person.getId());
         var link = new Identity();
         link.setAccount(person);
-        link.setProviderId(Objects.requireNonNull(provider.getId()));
+        link.setServerId(Objects.requireNonNull(provider.getId()));
         link.setProviderUserKey("42");
         links.saveAndFlush(link);
         var administrator = new Account("Administrator");
@@ -237,7 +237,7 @@ class PersonDataResumeReceiptIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldRedactRestoredItemTextAgainOnAResumeAndKeepEachReceipt() {
         long person =
-                Objects.requireNonNull(users.findByNativeIdAndProviderId(42L, Objects.requireNonNull(provider.getId()))
+                Objects.requireNonNull(users.findByNativeIdAndServerId(42L, Objects.requireNonNull(provider.getId()))
                         .orElseThrow()
                         .getId());
         long other = Objects.requireNonNull(users.saveAndFlush(TestUserFactory.createUser(43L, "other", provider))
@@ -278,7 +278,7 @@ class PersonDataResumeReceiptIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldCountOnlyNewCommentsWhenAResumeAlsoRedactsARestoredComment() {
         long person =
-                Objects.requireNonNull(users.findByNativeIdAndProviderId(42L, Objects.requireNonNull(provider.getId()))
+                Objects.requireNonNull(users.findByNativeIdAndServerId(42L, Objects.requireNonNull(provider.getId()))
                         .orElseThrow()
                         .getId());
         seedItemText("github.comment", 1L, person);
@@ -314,7 +314,7 @@ class PersonDataResumeReceiptIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldKeepTheTextOfAFrozenRowThatASyncGaveAnotherAuthorBeforeTheFirstPass() {
         long person =
-                Objects.requireNonNull(users.findByNativeIdAndProviderId(42L, Objects.requireNonNull(provider.getId()))
+                Objects.requireNonNull(users.findByNativeIdAndServerId(42L, Objects.requireNonNull(provider.getId()))
                         .orElseThrow()
                         .getId());
         long other = Objects.requireNonNull(users.saveAndFlush(TestUserFactory.createUser(43L, "other", provider))
@@ -351,7 +351,7 @@ class PersonDataResumeReceiptIntegrationTest extends BaseIntegrationTest {
     private void seedItemText(String table, long id, long author) {
         String[] columns = Objects.requireNonNull(ITEM_TEXT.get(table));
         var row = new HashMap<String, Object>(
-                Map.of("id", id, "native_id", id, "provider_id", Objects.requireNonNull(provider.getId())));
+                Map.of("id", id, "native_id", id, "server_id", Objects.requireNonNull(provider.getId())));
         row.put(columns[0], author);
         row.put(columns[1], "Text " + id);
         if (Set.of("github.issue", "github.pull_request", "github.milestone").contains(table)) {

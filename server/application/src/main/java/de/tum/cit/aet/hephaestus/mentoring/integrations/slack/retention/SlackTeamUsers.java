@@ -27,7 +27,7 @@ public record SlackTeamUsers(IdentityProviderLookup providers, ObjectMapper mapp
                 .orElse(null);
         if (slack == null) return List.of();
         return person.identities().stream()
-                .filter(identity -> identity.providerId() == slack && identity.teamId() != null)
+                .filter(identity -> identity.serverId() == slack && identity.teamId() != null)
                 .toList();
     }
 }

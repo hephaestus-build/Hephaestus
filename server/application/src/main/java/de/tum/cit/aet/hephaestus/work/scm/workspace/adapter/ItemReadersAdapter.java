@@ -84,7 +84,7 @@ class ItemReadersAdapter implements ItemReaders {
             for (var row : places.nodes(workspaceId, List.copyOf(items.keySet()))) {
                 var item = items.get(row.getId());
                 if (item != null
-                        && row.getConnectedProviderId() != null
+                        && row.getConnectedServerId() != null
                         && Objects.equals(item.connectionId(), row.getConnectionId()))
                     located.put(row.getId(), new Located(item, row.getRepositoryId()));
             }
@@ -96,9 +96,9 @@ class ItemReadersAdapter implements ItemReaders {
         if (repositoryIds.isEmpty()) return Set.of();
         var found = stored.repositories(repositoryIds);
         var known = providers.requireByIds(
-                found.stream().map(StoredRepository::providerId).collect(Collectors.toSet()));
+                found.stream().map(StoredRepository::serverId).collect(Collectors.toSet()));
         return found.stream()
-                .filter(repository -> Objects.requireNonNull(known.get(repository.providerId()))
+                .filter(repository -> Objects.requireNonNull(known.get(repository.serverId()))
                         .type()
                         .showsAllWorkToEachReader())
                 .map(StoredRepository::id)

@@ -160,7 +160,7 @@ class RegisteredSourceSuppressions implements SourceSuppressions {
         holder.identitiesForSources(workspaceId, itemKind, unsettled).forEach((sourceId, identities) -> {
             if (identities.stream()
                     .anyMatch(identity -> checked.computeIfAbsent(
-                            identity, key -> people.isRemoved(key.providerId(), key.subject(), key.teamId()))))
+                            identity, key -> people.isRemoved(key.serverId(), key.subject(), key.teamId()))))
                 suppressed.add(sourceId);
         });
         return Set.copyOf(suppressed);

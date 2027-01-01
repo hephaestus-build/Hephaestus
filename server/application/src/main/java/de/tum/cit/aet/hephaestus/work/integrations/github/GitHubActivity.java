@@ -177,7 +177,7 @@ public class GitHubActivity {
         Detail detail;
         var id = captures.storedId(item, active.connectionId()).orElse(null);
         if (id == null) return Optional.empty();
-        var provider = providers.findById(repo.getProviderId()).orElse(null);
+        var provider = providers.findById(repo.getServerId()).orElse(null);
         if (provider == null) return Optional.empty();
         if (item.kind().isIssue()) {
             var issue = issues.findByIdWithRepository(id).orElse(null);

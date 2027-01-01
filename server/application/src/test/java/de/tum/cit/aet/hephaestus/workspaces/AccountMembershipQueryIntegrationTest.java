@@ -160,7 +160,7 @@ class AccountMembershipQueryIntegrationTest extends BaseIntegrationTest {
         for (var account : List.of(erased, visible, foreign)) {
             var identity = new Identity();
             identity.setAccount(account);
-            identity.setProviderId(Objects.requireNonNull(account.equals(foreign) ? other.getId() : provider.getId()));
+            identity.setServerId(Objects.requireNonNull(account.equals(foreign) ? other.getId() : provider.getId()));
             identity.setProviderUserKey(account.equals(visible) ? "visible-key" : "erased-key");
             identities.saveAndFlush(identity);
         }
@@ -504,7 +504,7 @@ class AccountMembershipQueryIntegrationTest extends BaseIntegrationTest {
                 new IdentityProvider(IdentityProviderType.GITHUB, "https://batch-review.example.com"));
         var identity = new Identity();
         identity.setAccount(human);
-        identity.setProviderId(Objects.requireNonNull(provider.getId()));
+        identity.setServerId(Objects.requireNonNull(provider.getId()));
         identity.setProviderUserKey("batch-review-human");
         identities.saveAndFlush(identity);
         var unclaimed = accounts.saveAndFlush(Account.unclaimed("Unclaimed human"));
@@ -576,7 +576,7 @@ class AccountMembershipQueryIntegrationTest extends BaseIntegrationTest {
                 new IdentityProvider(IdentityProviderType.GITHUB, "https://eligibility.example.com"));
         var identity = new Identity();
         identity.setAccount(linked);
-        identity.setProviderId(Objects.requireNonNull(provider.getId()));
+        identity.setServerId(Objects.requireNonNull(provider.getId()));
         identity.setProviderUserKey("123");
         identities.saveAndFlush(identity);
         var connection = connections.saveAndFlush(new Connection(
@@ -643,7 +643,7 @@ class AccountMembershipQueryIntegrationTest extends BaseIntegrationTest {
                 .orElseGet(() -> providers.saveAndFlush(new IdentityProvider(type, origin)));
         var identity = new Identity();
         identity.setAccount(account);
-        identity.setProviderId(Objects.requireNonNull(provider.getId()));
+        identity.setServerId(Objects.requireNonNull(provider.getId()));
         identity.setProviderUserKey(key);
         identities.saveAndFlush(identity);
     }

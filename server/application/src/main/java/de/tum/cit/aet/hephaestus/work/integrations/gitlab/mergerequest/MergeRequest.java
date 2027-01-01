@@ -50,7 +50,7 @@ import org.slf4j.LoggerFactory;
         uniqueConstraints =
                 @UniqueConstraint(
                         name = "uq_merge_request",
-                        columnNames = {"provider_id", "native_id"}))
+                        columnNames = {"server_id", "native_id"}))
 @Getter
 @Setter
 @NoArgsConstructor

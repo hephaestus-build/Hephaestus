@@ -42,7 +42,7 @@ public class GitLabListedItems {
     public Applied applyToIssues(Project project, ListedItemChanges changes, Instant listedAt) {
         List<GitLabIssue> show = changes.show().isEmpty()
                 ? List.of()
-                : issues.lockHiddenBefore(project.getId(), project.getProviderId(), changes.show(), listedAt);
+                : issues.lockHiddenBefore(project.getId(), project.getServerId(), changes.show(), listedAt);
         show.forEach(issue -> issue.setDeletedAt(null));
         List<GitLabIssue> hide =
                 changes.hide().isEmpty() ? List.of() : issues.lockLive(project.getId(), changes.hide());
@@ -56,7 +56,7 @@ public class GitLabListedItems {
     public Applied applyToMergeRequests(Project project, ListedItemChanges changes, Instant listedAt) {
         List<MergeRequest> show = changes.show().isEmpty()
                 ? List.of()
-                : mergeRequests.lockHiddenBefore(project.getId(), project.getProviderId(), changes.show(), listedAt);
+                : mergeRequests.lockHiddenBefore(project.getId(), project.getServerId(), changes.show(), listedAt);
         show.forEach(mergeRequest -> mergeRequest.setDeletedAt(null));
         List<MergeRequest> hide =
                 changes.hide().isEmpty() ? List.of() : mergeRequests.lockLive(project.getId(), changes.hide());

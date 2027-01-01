@@ -22,11 +22,11 @@ public final class ScmReadTarget {
         return source;
     }
 
-    public static Optional<Long> providerId(RepositorySources sources, long workspaceId, IntegrationKind kind) {
+    public static Optional<Long> serverId(RepositorySources sources, long workspaceId, IntegrationKind kind) {
         Long target = WorkReadTarget.connectionId(workspaceId);
         return target == null
-                ? sources.providerId(workspaceId, kind.path())
-                : Optional.ofNullable(sources.providerIds(workspaceId).get(target));
+                ? sources.serverId(workspaceId, kind.path())
+                : Optional.ofNullable(sources.serverIds(workspaceId).get(target));
     }
 
     public static Optional<RateLimitSnapshot> limit(RepositoryLimits calls, long workspaceId) {

@@ -46,7 +46,7 @@ class RepositoryAvailabilityIntegrationTest extends AbstractWorkspaceIntegration
         var workspace = createWorkspace(slug, slug, slug, AccountType.ORG, owner);
         connectActivitySource(workspace, source);
         jdbc.update("""
-                INSERT INTO github.repository(provider_id, native_id, name, name_with_owner, html_url,
+                INSERT INTO github.repository(server_id, native_id, name, name_with_owner, html_url,
                     visibility, is_archived, is_disabled, is_private)
                 VALUES (?, 123, 'project', 'course/project', 'https://example.test/course/project',
                     'UNKNOWN', false, false, false) ON CONFLICT DO NOTHING
@@ -54,7 +54,7 @@ class RepositoryAvailabilityIntegrationTest extends AbstractWorkspaceIntegration
         var monitor = new ConnectedRepository();
         monitor.setWorkspaceId(workspace.getId());
         monitor.setConnectionId(WorkspaceTestFixtures.sourceId(workspace.getId()));
-        monitor.setProviderId(WorkspaceTestFixtures.providerOf(workspace.getId(), monitor.getConnectionId()));
+        monitor.setServerId(WorkspaceTestFixtures.providerOf(workspace.getId(), monitor.getConnectionId()));
         monitor.setNameWithOwner("course/project");
         monitor.setNativeId(123L);
         monitor.setIssueBackfillCheckpoint(17);

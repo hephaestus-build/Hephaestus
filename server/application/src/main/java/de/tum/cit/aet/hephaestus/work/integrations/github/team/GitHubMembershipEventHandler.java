@@ -162,7 +162,7 @@ public class GitHubMembershipEventHandler extends WorkEventHandling<GitHubMember
                 event.organization() != null ? event.organization().id() : null);
 
         // Resolve GitHub provider ID for user upsert
-        Long providerId = identityProviders
+        Long serverId = identityProviders
                 .findId(IdentityProviderType.GITHUB, GITHUB_SERVER_URL)
                 .orElseThrow(() -> new IllegalStateException("IdentityProvider not found for GitHub"));
         long teamId = Objects.requireNonNull(teamDto.id());
@@ -170,14 +170,12 @@ public class GitHubMembershipEventHandler extends WorkEventHandling<GitHubMember
         var role = current.role();
         var grant = current.grant();
         boolean removal = event.actionType() == GitHubEventAction.Membership.REMOVED;
-        if ((!removal || role != null)
-                && !erased.erased(providerId, Objects.requireNonNull(memberDto.getDatabaseId()))) {
-            var stored =
-                    teamRepository.findByNativeIdAndProviderIdAndSlugIgnoreCase(teamId, providerId, teamDto.slug());
+        if ((!removal || role != null) && !erased.erased(serverId, Objects.requireNonNull(memberDto.getDatabaseId()))) {
+            var stored = teamRepository.findByNativeIdAndServerIdAndSlugIgnoreCase(teamId, serverId, teamDto.slug());
             if (stored.isPresent() && role != null && grant != null) {
                 // The person's row commits in a transaction of its own, so the connection is held before it.
                 sourceWrites.write(grant, () -> {
-                    User user = userProcessor.ensureExists(memberDto, providerId);
+                    User user = userProcessor.ensureExists(memberDto, serverId);
                     if (user == null) {
                         log.warn(
                                 "Skipped membership event: reason=userNotFound, userNativeId={}",
@@ -198,11 +196,11 @@ public class GitHubMembershipEventHandler extends WorkEventHandling<GitHubMember
 
         // A listing may have found the person through the team even when the mirror holds no membership.
         readerRemovals.removedFromOrganization(
-                providerId, memberDto.getDatabaseId(), event.organization().login());
+                serverId, memberDto.getDatabaseId(), event.organization().login());
         teamRepository
-                .findByNativeIdAndProviderId(teamId, providerId)
+                .findByNativeIdAndServerId(teamId, serverId)
                 .ifPresent(team ->
-                        userProcessor.stored(memberDto, providerId).ifPresent(user -> handleMemberRemoved(team, user)));
+                        userProcessor.stored(memberDto, serverId).ifPresent(user -> handleMemberRemoved(team, user)));
     }
 
     private void storeMembership(Team team, User user, TeamMembership.Role role) {

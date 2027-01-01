@@ -50,11 +50,11 @@ public class ScmItemRows {
     List<Row> findConnected(long workspaceId, List<Long> ids) {
         if (ids.isEmpty()) return List.of();
         var connected = items.nodes(workspaceId, ids).stream()
-                .filter(node -> node.getConnectedProviderId() != null)
+                .filter(node -> node.getConnectedServerId() != null)
                 .toList();
         return join(connected).stream()
                 .filter(row -> Objects.equals(
-                        row.item().getConnectedProviderId(), row.repository().providerId()))
+                        row.item().getConnectedServerId(), row.repository().serverId()))
                 .toList();
     }
 
@@ -103,7 +103,7 @@ public class ScmItemRows {
         for (var monitor : monitored(workspaceId)) {
             var repository = monitor.repository();
             if (monitor.connectionId() != connectionId || !repository.path().equals(address.repositoryName())) continue;
-            var provider = providers.findById(repository.providerId()).orElse(null);
+            var provider = providers.findById(repository.serverId()).orElse(null);
             if (provider == null
                     || !provider.type().name().equals(tool)
                     || !provider.serverUrl().equals(serverUrl)) continue;
@@ -133,7 +133,7 @@ public class ScmItemRows {
                 .stream()
                 .collect(Collectors.toMap(StoredRepository::id, Function.identity()));
         var servers = providers.requireByIds(
-                repositories.values().stream().map(StoredRepository::providerId).collect(Collectors.toSet()));
+                repositories.values().stream().map(StoredRepository::serverId).collect(Collectors.toSet()));
         var works =
                 stored
                         .sources(nodes.stream()
@@ -147,7 +147,7 @@ public class ScmItemRows {
         for (var node : nodes) {
             var repository = repositories.get(node.getRepositoryId());
             if (repository == null) continue;
-            var provider = Objects.requireNonNull(servers.get(repository.providerId()));
+            var provider = Objects.requireNonNull(servers.get(repository.serverId()));
             if (!provider.type().name().equals(node.getTool())) continue;
             var work = isRepository(node) ? null : works.get(new Source(node.getKind(), node.getRowId()));
             if (isRepository(node) || (work != null && matches(node, work)))

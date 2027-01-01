@@ -249,7 +249,7 @@ class GitLabProjectScopeIntegrationTest extends AbstractWorkspaceIntegrationTest
         Workspace own = workspace("held-project", owner);
         Workspace other = workspace("held-shared", owner);
         IdentityProvider source = provider("https://held.example.test");
-        long sourceProviderId = Objects.requireNonNull(source.getId());
+        long sourceServerId = Objects.requireNonNull(source.getId());
         Connection connection = connect(own, source);
         WorkspaceTestFixtures.selectRepositories(own, RepositorySelection.ALL);
         connect(other, source);
@@ -287,7 +287,7 @@ class GitLabProjectScopeIntegrationTest extends AbstractWorkspaceIntegrationTest
                     softly.assertThat(issues.findLive(sibling.getId()))
                             .extracting(GitLabIssue::getTitle)
                             .containsExactly("Healthy sibling issue");
-                    softly.assertThat(userRepository.findByLoginAndProviderId("late-excluded-author", sourceProviderId))
+                    softly.assertThat(userRepository.findByLoginAndServerId("late-excluded-author", sourceServerId))
                             .isEmpty();
                     softly.assertThat(connected.findById(oldMonitorId)).isEmpty();
                     softly.assertThat(connected.findByWorkspaceIdAndConnectionIdAndPathWithNamespaceIgnoreCase(
@@ -401,25 +401,25 @@ class GitLabProjectScopeIntegrationTest extends AbstractWorkspaceIntegrationTest
         IdentityProvider source = gitProviderRepository
                 .findByTypeAndServerUrl(IdentityProviderType.GITLAB, origin)
                 .orElseGet(() -> provider(origin));
-        long sourceProviderId = Objects.requireNonNull(source.getId());
+        long sourceServerId = Objects.requireNonNull(source.getId());
         Connection connection = connect(own, source);
         WorkspaceTestFixtures.selectRepositories(own, RepositorySelection.ALL);
         monitor(own, NATIVE_ID);
         monitorService.removeRepositoryFromMonitor(own.getWorkspaceSlug(), connection.getId(), NAME);
-        assertThat(projects.findByProviderIdAndPathWithNamespace(sourceProviderId, NAME))
+        assertThat(projects.findByServerIdAndPathWithNamespace(sourceServerId, NAME))
                 .isEmpty();
         var answers =
                 new ArrayDeque<>(List.of(projectResponse(origin, NATIVE_ID), projectResponse(origin, NATIVE_ID + 1)));
         when(clients.forScope(eq(own.getId()), any())).thenReturn(projectClient(origin, answers));
 
         assertThat(projectSync.syncProject(own.getId(), origin, NAME)).isEmpty();
-        assertThat(projects.findByProviderIdAndPathWithNamespace(sourceProviderId, NAME))
+        assertThat(projects.findByServerIdAndPathWithNamespace(sourceServerId, NAME))
                 .isEmpty();
         assertThat(stoppedIds(own)).containsExactly(NATIVE_ID);
 
         var reused = projectSync.syncProject(own.getId(), origin, NAME).orElseThrow();
         assertThat(reused.getNativeId()).isEqualTo(NATIVE_ID + 1);
-        assertThat(projects.findByProviderIdAndNativeId(sourceProviderId, NATIVE_ID))
+        assertThat(projects.findByServerIdAndNativeId(sourceServerId, NATIVE_ID))
                 .isEmpty();
         assertThat(gitLabMonitors.monitorAllowed(
                         workspaces.findById(own.getId()).orElseThrow(), connection.getId(), List.of(reused)))
@@ -465,7 +465,7 @@ class GitLabProjectScopeIntegrationTest extends AbstractWorkspaceIntegrationTest
 
         assertThat(stored).extracting(Project::getNativeId).containsExactly(NATIVE_ID, NATIVE_ID);
         assertThat(stored).extracting(Project::getId).doesNotHaveDuplicates();
-        assertThat(stored).extracting(Project::getProviderId).doesNotHaveDuplicates();
+        assertThat(stored).extracting(Project::getServerId).doesNotHaveDuplicates();
     }
 
     @Test
@@ -475,7 +475,7 @@ class GitLabProjectScopeIntegrationTest extends AbstractWorkspaceIntegrationTest
         IdentityProvider source = gitProviderRepository
                 .findByTypeAndServerUrl(IdentityProviderType.GITLAB, origin)
                 .orElseGet(() -> provider(origin));
-        long providerId = Objects.requireNonNull(source.getId());
+        long serverId = Objects.requireNonNull(source.getId());
         Connection connection = connect(own, source);
         monitor(own, NATIVE_ID);
         monitorService.removeRepositoryFromMonitor(own.getWorkspaceSlug(), connection.getId(), NAME);
@@ -494,7 +494,7 @@ class GitLabProjectScopeIntegrationTest extends AbstractWorkspaceIntegrationTest
         assertThat(connected.findByWorkspaceIdAndConnectionIdAndPathWithNamespaceIgnoreCase(
                         own.getId(), WorkspaceTestFixtures.sourceId(own.getId()), addedPath))
                 .hasValueSatisfying(added -> assertThat(added.getNativeId()).isEqualTo(NATIVE_ID + 5));
-        assertThat(projects.findByProviderIdAndPathWithNamespace(providerId, addedPath))
+        assertThat(projects.findByServerIdAndPathWithNamespace(serverId, addedPath))
                 .isEmpty();
         assertThatThrownBy(
                         () -> monitorService.addRepositoryToMonitor(own.getWorkspaceSlug(), connection.getId(), NAME))
@@ -720,7 +720,7 @@ class GitLabProjectScopeIntegrationTest extends AbstractWorkspaceIntegrationTest
             if (phase == SyncType.LABELS) {
                 var label = new GitLabLabel();
                 label.setNativeId(1000L + iid);
-                label.setProviderId(Objects.requireNonNull(source.getId()));
+                label.setServerId(Objects.requireNonNull(source.getId()));
                 label.setProject(repository);
                 label.setName(title);
                 label.setColor("000000");
@@ -728,7 +728,7 @@ class GitLabProjectScopeIntegrationTest extends AbstractWorkspaceIntegrationTest
             } else {
                 var milestone = new GitLabMilestone();
                 milestone.setNativeId(1000L + iid);
-                milestone.setProviderId(Objects.requireNonNull(source.getId()));
+                milestone.setServerId(Objects.requireNonNull(source.getId()));
                 milestone.setProject(repository);
                 milestone.setIid(iid);
                 milestone.setTitle(title);
@@ -1503,7 +1503,7 @@ class GitLabProjectScopeIntegrationTest extends AbstractWorkspaceIntegrationTest
 
     private GitLabIssue numberedIssue(Project repository, int number, long nativeId) {
         GitLabIssue issue = new GitLabIssue();
-        issue.setProviderId(repository.getProviderId());
+        issue.setServerId(repository.getServerId());
         issue.setProject(repository);
         issue.setNativeId(nativeId);
         issue.setIid(number);
@@ -1550,7 +1550,7 @@ class GitLabProjectScopeIntegrationTest extends AbstractWorkspaceIntegrationTest
 
     private Project repository(IdentityProvider provider, long nativeId, String name) {
         Project repository = new Project();
-        repository.setProviderId(Objects.requireNonNull(provider.getId()));
+        repository.setServerId(Objects.requireNonNull(provider.getId()));
         repository.setNativeId(nativeId);
         repository.setPathWithNamespace(name);
         repository.setName(name.substring(name.lastIndexOf('/') + 1));
@@ -1562,7 +1562,7 @@ class GitLabProjectScopeIntegrationTest extends AbstractWorkspaceIntegrationTest
     /** The workspace follows the id at {@link #NAME}, also when no project with that id is stored. */
     private ConnectedProject monitor(Workspace workspace, long nativeId) {
         var project = new Project();
-        project.setProviderId(Objects.requireNonNull(servers.get(workspace.getId())));
+        project.setServerId(Objects.requireNonNull(servers.get(workspace.getId())));
         project.setNativeId(nativeId);
         project.setPathWithNamespace(NAME);
         return monitorOf(workspace, project);
@@ -1570,7 +1570,7 @@ class GitLabProjectScopeIntegrationTest extends AbstractWorkspaceIntegrationTest
 
     private GitLabIssue issue(Project repository) {
         GitLabIssue issue = new GitLabIssue();
-        issue.setProviderId(repository.getProviderId());
+        issue.setServerId(repository.getServerId());
         issue.setProject(repository);
         issue.setNativeId(7L);
         issue.setIid(7);

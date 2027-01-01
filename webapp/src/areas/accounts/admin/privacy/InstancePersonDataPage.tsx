@@ -43,7 +43,7 @@ import {
 
 export interface PersonIdentityInput {
 	inputId: string;
-	providerId: string;
+	serverId: string;
 	subject: string;
 	providerTeamId: string;
 }
@@ -103,11 +103,11 @@ function namesOf(
 	if (scope.accountName !== undefined) {
 		names.set(scope.accountName, scope.accountName);
 	}
-	for (const { login, providerId } of scope.identities) {
+	for (const { login, serverId } of scope.identities) {
 		if (login === undefined) {
 			continue;
 		}
-		const provider = providerById.get(providerId);
+		const provider = providerById.get(serverId);
 		if (!provider) {
 			names.set(login, login);
 			continue;
@@ -233,7 +233,7 @@ export function InstancePersonDataPage({
 							</Field>
 							{selection.identities.map((identity, index) => {
 								const needsWorkspace = loginProvider(
-									providers.find((provider) => String(provider.id) === identity.providerId)?.type,
+									providers.find((provider) => String(provider.id) === identity.serverId)?.type,
 								).workspaceId;
 								return (
 									<FieldSet key={identity.inputId} disabled={busy}>
@@ -242,12 +242,12 @@ export function InstancePersonDataPage({
 											<FieldLabel>Provider instance</FieldLabel>
 											<Select
 												items={providerItems}
-												value={identity.providerId === "" ? null : identity.providerId}
+												value={identity.serverId === "" ? null : identity.serverId}
 												required
 												disabled={busy}
 												onValueChange={(value) =>
 													updateIdentity(index, {
-														providerId: value ?? undefined,
+														serverId: value ?? undefined,
 														providerTeamId: "",
 													})
 												}
@@ -312,7 +312,7 @@ export function InstancePersonDataPage({
 												...selection.identities,
 												{
 													inputId: crypto.randomUUID(),
-													providerId: "",
+													serverId: "",
 													subject: "",
 													providerTeamId: "",
 												},
@@ -376,10 +376,10 @@ function ResolvedPerson({
 					</li>
 				)}
 				{scope.identities.map((identity) => {
-					const provider = providerById.get(identity.providerId);
+					const provider = providerById.get(identity.serverId);
 					return (
-						<li key={`${identity.providerId}:${identity.subject}:${identity.providerTeamId ?? ""}`}>
-							{provider ? providerLabel(provider) : `Provider ${identity.providerId}`}: user{" "}
+						<li key={`${identity.serverId}:${identity.subject}:${identity.providerTeamId ?? ""}`}>
+							{provider ? providerLabel(provider) : `Provider ${identity.serverId}`}: user{" "}
 							<code>{identity.subject}</code>
 							{identity.providerTeamId !== undefined && (
 								<>

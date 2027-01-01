@@ -69,7 +69,7 @@ public class GitLabCommitIdentityProvider implements CommitIdentityProvider {
 
     @Override
     public Batch answer(
-            String nameWithOwner, long providerId, long scopeId, ActiveConnection asked, Set<Question> questions) {
+            String nameWithOwner, long serverId, long scopeId, ActiveConnection asked, Set<Question> questions) {
         Map<Question, Answer> answers = new HashMap<>();
         CommitIdentityStop outage = null;
         HttpGraphQlClient client;
@@ -102,7 +102,7 @@ public class GitLabCommitIdentityProvider implements CommitIdentityProvider {
                 stop = CommitIdentityStop.after(replyOf(response), generation);
             } catch (RuntimeException failure) {
                 stop = CommitIdentityStop.after(failure, generation);
-                logFailure(providerId, failure);
+                logFailure(serverId, failure);
             }
             if (stop != null && stop.isOutage()) {
                 // One failing SHA must not prevent the next question. Stop after a second outage.
@@ -112,10 +112,10 @@ public class GitLabCommitIdentityProvider implements CommitIdentityProvider {
                 return new Batch(answers, stop);
             } else if (response != null) {
                 try {
-                    var answer = answer(providerId, question, response);
+                    var answer = answer(serverId, question, response);
                     if (answer != null) answers.put(question, answer);
                 } catch (RuntimeException failure) {
-                    logFailure(providerId, failure);
+                    logFailure(serverId, failure);
                 }
             }
         }
@@ -128,15 +128,15 @@ public class GitLabCommitIdentityProvider implements CommitIdentityProvider {
                 : ProviderReply.classify(ProviderReply.graphQlSignal(response, null, error -> false), Instant.now());
     }
 
-    private static void logFailure(long providerId, RuntimeException failure) {
+    private static void logFailure(long serverId, RuntimeException failure) {
         log.warn(
-                "GitLab commit identity read failed: providerId={}, cause={}",
-                providerId,
+                "GitLab commit identity read failed: serverId={}, cause={}",
+                serverId,
                 failure.getClass().getSimpleName());
     }
 
     /** Null when GitLab's answer does not settle the email. */
-    private @Nullable Answer answer(long providerId, Question question, ClientGraphQlResponse response) {
+    private @Nullable Answer answer(long serverId, Question question, ClientGraphQlResponse response) {
         if (!response.isValid() || !response.getErrors().isEmpty()) return null;
         var field = response.field("project.repository.commit");
         if (!(field.getValue() instanceof Map<?, ?> raw)
@@ -153,7 +153,7 @@ public class GitLabCommitIdentityProvider implements CommitIdentityProvider {
         var actor = commit.author();
         if (actor == null) return new Answer.NoAccount();
         long nativeId = GitLabSyncConstants.extractNumericId(actor.id());
-        if (removals.isRemoved(providerId, Long.toString(nativeId), null)) return new Answer.Erased();
+        if (removals.isRemoved(serverId, Long.toString(nativeId), null)) return new Answer.Erased();
         var local = users.findOrCreateUser(
                 new GitLabUserLookup(
                         actor.id(),
@@ -163,7 +163,7 @@ public class GitLabCommitIdentityProvider implements CommitIdentityProvider {
                         actor.webUrl(),
                         actor.publicEmail(),
                         actor.bot()),
-                providerId);
+                serverId);
         return local == null || local.getId() == null ? null : new Answer.Account(local.getId(), nativeId);
     }
 

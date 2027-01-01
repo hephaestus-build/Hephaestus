@@ -26,19 +26,19 @@ public final class TestUserFactory {
     }
 
     static User ensureUser(UserRepository repository, String login, long fallbackId, IdentityProvider provider) {
-        Long providerId = provider.getId();
-        assertNotNull(providerId);
+        Long serverId = provider.getId();
+        assertNotNull(serverId);
         return repository
-                .findByLoginAndProviderId(login, providerId)
+                .findByLoginAndServerId(login, serverId)
                 .orElseGet(() -> repository.save(createUser(fallbackId, login, provider)));
     }
 
     /** Creates an active identity during setup; disabled links are not reactivated. */
     static void ensureAccountForUser(AccountRepository accounts, IdentityRepository identities, User actor) {
-        Long providerId = actor.getProviderId();
-        assertNotNull(providerId);
+        Long serverId = actor.getServerId();
+        assertNotNull(serverId);
         String subject = actor.getNativeId().toString();
-        if (identities.findActiveByProviderSubject(providerId, subject, null).isPresent()) {
+        if (identities.findActiveByProviderSubject(serverId, subject, null).isPresent()) {
             return;
         }
         var account = new Account(actor.getLogin());
@@ -48,7 +48,7 @@ public final class TestUserFactory {
         account = accounts.saveAndFlush(account);
         var link = new Identity();
         link.setAccount(account);
-        link.setProviderId(providerId);
+        link.setServerId(serverId);
         link.setProviderUserKey(subject);
         identities.saveAndFlush(link);
     }
@@ -67,7 +67,7 @@ public final class TestUserFactory {
 
     public static User createUser(long id, String login, IdentityProvider provider) {
         User user = createUser(id, login);
-        user.setProviderId(Objects.requireNonNull(provider.getId()));
+        user.setServerId(Objects.requireNonNull(provider.getId()));
         return user;
     }
 }

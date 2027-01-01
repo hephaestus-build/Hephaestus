@@ -55,8 +55,8 @@ After the backfill, request a new review of that work. Existing results do not c
    SELECT id, slug FROM workspace WHERE slug = '<workspace slug>';
 
    SELECT r.id, c.connection_id, r.name_with_owner, p.type, p.server_url
-   FROM github.repository r JOIN integration_server p ON p.id = r.provider_id
-   JOIN github.connected_repository c ON c.provider_id = r.provider_id AND c.native_id = r.native_id
+   FROM github.repository r JOIN integration_server p ON p.id = r.server_id
+   JOIN github.connected_repository c ON c.server_id = r.server_id AND c.native_id = r.native_id
    JOIN workspace w ON w.id = c.workspace_id
    WHERE w.slug = '<workspace slug>' AND r.name_with_owner = '<owner/repo>';
    ```

@@ -12,7 +12,7 @@ import java.util.function.LongFunction;
  */
 public interface ErasedAddresses {
     /** Whether this address belonged to an erased person at this provider. Case does not matter. */
-    boolean isErased(long providerId, String address);
+    boolean isErased(long serverId, String address);
 
     /**
      * The addresses that the running erasure of this person keeps, by provider id, out of the candidates. It asks for the
@@ -22,5 +22,5 @@ public interface ErasedAddresses {
     Map<Long, Set<String>> beingErased(PersonScope person, LongFunction<? extends Collection<String>> candidates);
 
     /** Keeps the hash for good. Requires the caller's proof that the address is the erased person's and nobody else's. */
-    void keep(long providerId, String address);
+    void keep(long serverId, String address);
 }

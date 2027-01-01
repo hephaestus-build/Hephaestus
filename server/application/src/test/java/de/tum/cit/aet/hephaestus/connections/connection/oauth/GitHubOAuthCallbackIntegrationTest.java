@@ -182,7 +182,7 @@ class GitHubOAuthCallbackIntegrationTest extends AbstractWorkspaceIntegrationTes
                 workspace.getId(),
                 bound -> bound.update(
                         """
-                        INSERT INTO github.repository_access(workspace_id, connected_repository_id, provider_id, reader_native_id)
+                        INSERT INTO github.repository_access(workspace_id, connected_repository_id, server_id, reader_native_id)
                         VALUES (?, ?, ?, 7)
                         """, workspace.getId(), monitor, ensureGitHubProvider().getId()));
 

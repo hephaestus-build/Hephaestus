@@ -131,8 +131,8 @@ class GitLabNoteWebhookIntegrationTest extends GitLabTablesIntegrationTest {
 
         assertThat(jdbc.queryForMap(
                         "SELECT author_id, title, description, web_url, authored_text_erased FROM " + table(on)
-                                + " WHERE provider_id = ? AND native_id = ?",
-                        providerId,
+                                + " WHERE server_id = ? AND native_id = ?",
+                        serverId,
                         parent))
                 .containsEntry("author_id", null)
                 .containsEntry("title", "Erased work")
@@ -204,7 +204,7 @@ class GitLabNoteWebhookIntegrationTest extends GitLabTablesIntegrationTest {
         if (on == On.CHANGES) read(noteId);
 
         assertThat(rows()).isZero();
-        assertThat(discussions.find(providerId, change.getId(), "gid://gitlab/Discussion/" + discussionId))
+        assertThat(discussions.find(serverId, change.getId(), "gid://gitlab/Discussion/" + discussionId))
                 .isEmpty();
     }
 
@@ -234,9 +234,9 @@ class GitLabNoteWebhookIntegrationTest extends GitLabTablesIntegrationTest {
 
         assertThat(rows()).isZero();
         assertThat(jdbc.queryForList(
-                        "SELECT iid FROM " + table(on) + " WHERE provider_id = ? AND native_id = ?",
+                        "SELECT iid FROM " + table(on) + " WHERE server_id = ? AND native_id = ?",
                         Integer.class,
-                        providerId,
+                        serverId,
                         parent))
                 .containsExactly(on == On.ISSUE ? 5 : 2);
     }
@@ -249,7 +249,7 @@ class GitLabNoteWebhookIntegrationTest extends GitLabTablesIntegrationTest {
 
         receive(payload);
 
-        assertThat(issues.findByProviderIdAndNativeId(providerId, change.getNativeId()))
+        assertThat(issues.findByServerIdAndNativeId(serverId, change.getNativeId()))
                 .hasValueSatisfying(
                         stored -> assertThat(stored().get("issue_id")).isEqualTo(stored.getId()));
         assertThat(stored()).containsEntry("merge_request_id", null);
@@ -289,7 +289,7 @@ class GitLabNoteWebhookIntegrationTest extends GitLabTablesIntegrationTest {
 
         assertThat(commands()).singleElement().satisfies(command -> {
             assertThat(command.itemId()).isEqualTo(itemId);
-            assertThat(command.providerId()).isEqualTo(providerId);
+            assertThat(command.serverId()).isEqualTo(serverId);
             assertThat(command.authorNativeId()).isEqualTo(reviewer.getNativeId());
             assertThat(command.commentId()).isEqualTo(noteId);
         });
@@ -580,7 +580,7 @@ class GitLabNoteWebhookIntegrationTest extends GitLabTablesIntegrationTest {
     }
 
     private void erase(User person) {
-        databaseTestUtils.erase(providerId, String.valueOf(person.getNativeId()), null);
+        databaseTestUtils.erase(serverId, String.valueOf(person.getNativeId()), null);
     }
 
     private void delete(GitLabDeletedItem.Kind kind, long nativeId) {
@@ -594,16 +594,16 @@ class GitLabNoteWebhookIntegrationTest extends GitLabTablesIntegrationTest {
     private Map<String, @Nullable Object> stored() {
         return jdbc.queryForMap(
                 "SELECT id, author_id, body, issue_id, merge_request_id, new_path, commit_sha FROM gitlab.note"
-                        + " WHERE provider_id = ? AND native_id = ?",
-                providerId,
+                        + " WHERE server_id = ? AND native_id = ?",
+                serverId,
                 noteId);
     }
 
     private int rows() {
         return Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT count(*) FROM gitlab.note WHERE provider_id = ? AND native_id = ?",
+                "SELECT count(*) FROM gitlab.note WHERE server_id = ? AND native_id = ?",
                 Integer.class,
-                providerId,
+                serverId,
                 noteId));
     }
 
@@ -614,9 +614,9 @@ class GitLabNoteWebhookIntegrationTest extends GitLabTablesIntegrationTest {
     private void assertNoParentNorNote(On on, long parent) {
         assertThat(rows()).isZero();
         assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM " + table(on) + " WHERE provider_id = ? AND native_id = ?",
+                        "SELECT count(*) FROM " + table(on) + " WHERE server_id = ? AND native_id = ?",
                         Integer.class,
-                        providerId,
+                        serverId,
                         parent))
                 .isZero();
     }

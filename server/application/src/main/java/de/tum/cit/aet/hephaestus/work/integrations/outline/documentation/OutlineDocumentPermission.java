@@ -71,7 +71,7 @@ public class OutlineDocumentPermission {
     }
 
     private ItemReadRule.Writer writer(PersonIdentity identity) {
-        if (removals.isRemoved(identity.providerId(), identity.subject(), identity.teamId())) return Identity.REMOVED;
+        if (removals.isRemoved(identity.serverId(), identity.subject(), identity.teamId())) return Identity.REMOVED;
         final Optional<Long> account;
         try {
             account = identities.accountFor(identity);
@@ -101,11 +101,11 @@ public class OutlineDocumentPermission {
             var url = connection.serverUrl();
             if (ItemReadRule.serverRefusal(url).isPresent()) return Optional.empty();
             return Optional.ofNullable(connection.serverId())
-                    .map(providerId -> new Context(
+                    .map(serverId -> new Context(
                             header,
                             connection,
                             access.subjects().stream()
-                                    .map(subject -> new PersonIdentity(providerId, subject, connection.teamId()))
+                                    .map(subject -> new PersonIdentity(serverId, subject, connection.teamId()))
                                     .toList()));
         });
     }

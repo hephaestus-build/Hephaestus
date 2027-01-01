@@ -75,7 +75,7 @@ class RepositoryRemovalRecoveryAdapter implements RestoredRepositoryRemovals {
                 .filter(source -> repository == null
                         || providers
                                 .findId(IdentityProviderType.GITLAB, source.serverUrl())
-                                .filter(providerId -> providerId == repository.providerId())
+                                .filter(serverId -> serverId == repository.serverId())
                                 .isPresent())
                 .toList();
         if (nativeId == null

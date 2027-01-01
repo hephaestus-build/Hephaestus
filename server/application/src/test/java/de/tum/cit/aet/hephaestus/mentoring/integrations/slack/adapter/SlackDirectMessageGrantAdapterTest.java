@@ -39,7 +39,7 @@ class SlackDirectMessageGrantAdapterTest extends BaseUnitTest {
         when(identities.resolveActiveAccountId(5L, "ULEE", "T1")).thenReturn(Optional.of(7L));
         assertThat(permission.allows(owner, 7, "ULEE")).isFalse();
         assertThat(permission.recipient(9, 7)).isEmpty();
-        when(providers.findProviderId("SLACK", "https://slack.com")).thenReturn(Optional.of(5L));
+        when(providers.findServerId("SLACK", "https://slack.com")).thenReturn(Optional.of(5L));
         when(grants.find(9, 7))
                 .thenReturn(Optional.of(new SlackDirectMessageGrants.Grant(9, 3, "ULEE", Instant.EPOCH)));
         assertThat(permission.recipient(9, 7)).isEmpty();

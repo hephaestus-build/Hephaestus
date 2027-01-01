@@ -843,7 +843,7 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
                 connectedRepository(other, connection.getId(), first.getNameWithOwner(), first.getNativeId()));
         for (var monitor : List.of(active, sibling)) {
             var read = syncTargets.beginReadersProof(
-                    monitor.getWorkspaceId(), monitor.getId(), first.getNativeId(), first.getProviderId());
+                    monitor.getWorkspaceId(), monitor.getId(), first.getNativeId(), first.getServerId());
             syncTargets.recordRepositoryReaders(read, new ReaderListing.Listed(Set.of(11L)));
             assertThat(proof(monitor)).isEqualTo("PROVEN READERS_LISTED");
         }
@@ -1136,7 +1136,7 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
     private Repository repository(String name, long nativeId) {
         Repository repository = new Repository();
         repository.setNativeId(nativeId);
-        repository.setProviderId(Objects.requireNonNull(ensureGitHubProvider().getId()));
+        repository.setServerId(Objects.requireNonNull(ensureGitHubProvider().getId()));
         repository.setName(name.substring(name.lastIndexOf('/') + 1));
         repository.setNameWithOwner(name);
         repository.setHtmlUrl("https://github.com/" + name);

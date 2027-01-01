@@ -77,7 +77,7 @@ class GitLabUserServiceTest extends BaseUnitTest {
         verify(users, never()).storeErasedTombstone(anyLong(), anyLong());
 
         var tombstone = new User();
-        when(users.findByNativeIdAndProviderId(90_001L, PROVIDER_ID)).thenReturn(Optional.of(tombstone));
+        when(users.findByNativeIdAndServerId(90_001L, PROVIDER_ID)).thenReturn(Optional.of(tombstone));
         assertThat(service.erasedAuthor(90_001L, PROVIDER_ID)).isSameAs(tombstone);
 
         verify(users).storeErasedTombstone(90_001L, PROVIDER_ID);

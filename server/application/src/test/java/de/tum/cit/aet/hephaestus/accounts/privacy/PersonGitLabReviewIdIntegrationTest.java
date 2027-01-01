@@ -62,7 +62,7 @@ class PersonGitLabReviewIdIntegrationTest extends BaseIntegrationTest {
         databaseTestUtils.cleanDatabase();
         var provider = providers.saveAndFlush(
                 new IdentityProvider(IdentityProviderType.GITLAB, "https://gitlab.review-id.example.test"));
-        long providerId = Objects.requireNonNull(provider.getId());
+        long serverId = Objects.requireNonNull(provider.getId());
         var reviewer = users.saveAndFlush(TestUserFactory.createUser(REVIEWER, "review-id-target", provider));
         var colleague = users.saveAndFlush(TestUserFactory.createUser(4343L, "review-id-colleague", provider));
         var gitHub = providers.saveAndFlush(
@@ -76,12 +76,12 @@ class PersonGitLabReviewIdIntegrationTest extends BaseIntegrationTest {
         transactions.executeWithoutResult(status -> {
             var project = new Project();
             project.setNativeId(123L);
-            project.setProviderId(providerId);
+            project.setServerId(serverId);
             project.setPathWithNamespace("course/app");
             entities.persist(project);
             var request = new MergeRequest();
             request.setNativeId(MERGE_REQUEST);
-            request.setProviderId(providerId);
+            request.setServerId(serverId);
             request.setProject(project);
             request.setIid(5);
             request.setTitle("Add tests");
@@ -107,7 +107,7 @@ class PersonGitLabReviewIdIntegrationTest extends BaseIntegrationTest {
             entities.persist(discussion);
             var note = new Note();
             note.setNativeId(6209L);
-            note.setProviderId(providerId);
+            note.setServerId(serverId);
             note.setWork(request);
             note.setDiscussion(discussion);
             note.setNewPath("Test.java");
@@ -127,7 +127,7 @@ class PersonGitLabReviewIdIntegrationTest extends BaseIntegrationTest {
         var preview = service.preview(
                 adminId,
                 null,
-                List.of(new PersonIdentity(providerId, "4242", null), new PersonIdentity(gitHubId, "4242", null)));
+                List.of(new PersonIdentity(serverId, "4242", null), new PersonIdentity(gitHubId, "4242", null)));
         service.requestErasure(preview.request().getId(), adminId, true, false);
         service.run(preview.request().getId());
         assertThat(service.get(preview.request().getId()).request().getState())
@@ -167,7 +167,7 @@ class PersonGitLabReviewIdIntegrationTest extends BaseIntegrationTest {
         entities.persist(approval);
     }
 
-    private static Map<String, Object> review(long id, long nativeId, long providerId, Long author, String state) {
-        return Map.of("id", id, "native_id", nativeId, "provider_id", providerId, "author_id", author, "state", state);
+    private static Map<String, Object> review(long id, long nativeId, long serverId, Long author, String state) {
+        return Map.of("id", id, "native_id", nativeId, "server_id", serverId, "author_id", author, "state", state);
     }
 }

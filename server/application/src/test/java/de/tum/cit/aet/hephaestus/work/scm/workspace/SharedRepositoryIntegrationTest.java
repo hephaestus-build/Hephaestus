@@ -81,16 +81,16 @@ class SharedRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest {
         long provider = Objects.requireNonNull(ensureGitHubProvider().getId());
         long nativeId = ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE);
         repository = number("""
-                INSERT INTO github.repository(provider_id,native_id,name,name_with_owner,html_url,is_private,is_archived,is_disabled,visibility)
+                INSERT INTO github.repository(server_id,native_id,name,name_with_owner,html_url,is_private,is_archived,is_disabled,visibility)
                 VALUES (?,?,'work',?,'https://example.test/work',true,false,false,'PRIVATE') RETURNING id
                 """, provider, nativeId, slug + "/work");
         issue = number("""
-                INSERT INTO github.issue(provider_id,native_id,repository_id,number,title,state,html_url,is_locked,comments_count)
+                INSERT INTO github.issue(server_id,native_id,repository_id,number,title,state,html_url,is_locked,comments_count)
                 VALUES (?,?,?,1,'One','OPEN','https://example.test/work/1',false,0) RETURNING id
                 """, provider, nativeId, repository);
         for (long connection : List.of(first, second))
             jdbc.update("""
-                    INSERT INTO github.connected_repository(workspace_id,connection_id,provider_id,native_id,name_with_owner,generated_paths)
+                    INSERT INTO github.connected_repository(workspace_id,connection_id,server_id,native_id,name_with_owner,generated_paths)
                     VALUES (?,?,?,?,?,'[]')
                     """, id, connection, provider, nativeId, slug + "/work");
         repositoryItem = StoredWorkFixtures.selectPlace(id, first, repository).itemId();

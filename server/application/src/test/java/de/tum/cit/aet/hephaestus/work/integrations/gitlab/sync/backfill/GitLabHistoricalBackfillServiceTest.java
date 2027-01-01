@@ -108,15 +108,13 @@ class GitLabHistoricalBackfillServiceTest extends BaseUnitTest {
         Project repository = new Project();
         repository.setId(42L);
         repository.setNativeId(1L);
-        repository.setProviderId(20L);
+        repository.setServerId(20L);
         repository.setPathWithNamespace(REPO);
         originalPermit = GitLabAdmissionTestFixtures.permit(projectAdmission, SCOPE_ID, repository, SYNC_TARGET_ID);
         lenient()
-                .when(repositorySources.providerId(SCOPE_ID, IntegrationKind.GITLAB.path()))
+                .when(repositorySources.serverId(SCOPE_ID, IntegrationKind.GITLAB.path()))
                 .thenReturn(Optional.of(20L));
-        lenient()
-                .when(repositoryRepository.findByProviderIdAndNativeId(20L, 1L))
-                .thenReturn(Optional.of(repository));
+        lenient().when(repositoryRepository.findByServerIdAndNativeId(20L, 1L)).thenReturn(Optional.of(repository));
 
         lenient()
                 .when(syncTargetProvider.getSyncSessions(IntegrationKind.GITLAB))
@@ -146,7 +144,7 @@ class GitLabHistoricalBackfillServiceTest extends BaseUnitTest {
 
     @Test
     void shouldWarnInsteadOfReadingAnotherInstanceWhenThereIsNoConnectedProvider() {
-        when(repositorySources.providerId(SCOPE_ID, IntegrationKind.GITLAB.path()))
+        when(repositorySources.serverId(SCOPE_ID, IntegrationKind.GITLAB.path()))
                 .thenReturn(Optional.empty());
         service.repairCompletedRepositories(SCOPE_ID, handle);
         verify(handle).reportWarnings();
@@ -251,10 +249,10 @@ class GitLabHistoricalBackfillServiceTest extends BaseUnitTest {
         var other = new Project();
         other.setId(43L);
         other.setNativeId(2L);
-        other.setProviderId(20L);
+        other.setServerId(20L);
         other.setPathWithNamespace("acme/other");
         GitLabAdmissionTestFixtures.permit(projectAdmission, SCOPE_ID, other, 8L);
-        when(repositoryRepository.findByProviderIdAndNativeId(20L, 2L)).thenReturn(Optional.of(other));
+        when(repositoryRepository.findByServerIdAndNativeId(20L, 2L)).thenReturn(Optional.of(other));
         when(mergeRequests.countMergeRequests(SCOPE_ID, REPO))
                 .thenThrow(new IllegalStateException("GitLab unavailable"));
         when(mergeRequests.countMergeRequests(SCOPE_ID, "acme/other")).thenReturn(100);
@@ -269,10 +267,10 @@ class GitLabHistoricalBackfillServiceTest extends BaseUnitTest {
         var repository = new Project();
         repository.setId(42L);
         repository.setNativeId(1L);
-        repository.setProviderId(20L);
+        repository.setServerId(20L);
         repository.setPathWithNamespace(REPO);
         GitLabAdmissionTestFixtures.permit(projectAdmission, SCOPE_ID, repository, SYNC_TARGET_ID);
-        when(repositoryRepository.findByProviderIdAndNativeId(20L, 1L)).thenReturn(Optional.of(repository));
+        when(repositoryRepository.findByServerIdAndNativeId(20L, 1L)).thenReturn(Optional.of(repository));
         when(syncTargetProvider.getSyncSession(SCOPE_ID, IntegrationKind.GITLAB))
                 .thenReturn(Optional.of(new SyncSession(
                         SCOPE_ID,
@@ -540,10 +538,10 @@ class GitLabHistoricalBackfillServiceTest extends BaseUnitTest {
         var other = new Project();
         other.setId(43L);
         other.setNativeId(2L);
-        other.setProviderId(20L);
+        other.setServerId(20L);
         other.setPathWithNamespace("acme/other");
         var permit = GitLabAdmissionTestFixtures.permit(projectAdmission, SCOPE_ID, other, 8L);
-        when(repositoryRepository.findByProviderIdAndNativeId(20L, 2L)).thenReturn(Optional.of(other));
+        when(repositoryRepository.findByServerIdAndNativeId(20L, 2L)).thenReturn(Optional.of(other));
         return permit;
     }
 

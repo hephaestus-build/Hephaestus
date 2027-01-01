@@ -49,7 +49,7 @@ public class GitLabWebhookContextResolver {
             log.warn("Skipped {} event: reason=noAdmittedRoute, projectPath={}", eventLabel, safePath);
             return Optional.empty();
         }
-        Project project = projects.findByProviderIdAndPathWithNamespace(route.providerId(), pathWithNamespace)
+        Project project = projects.findByServerIdAndPathWithNamespace(route.serverId(), pathWithNamespace)
                 .orElse(null);
         if (project == null) {
             log.debug("Skipped {} event: reason=projectNotFound, projectPath={}", eventLabel, safePath);

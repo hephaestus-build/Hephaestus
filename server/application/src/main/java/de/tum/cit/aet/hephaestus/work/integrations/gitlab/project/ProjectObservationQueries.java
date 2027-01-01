@@ -23,17 +23,17 @@ interface ProjectObservationQueries extends Repository<Project, Long> {
 
     @Query(value = """
         SELECT id, native_id, proof_generation FROM gitlab.connected_project
-        WHERE workspace_id = :workspaceId AND connection_id = :connectionId AND provider_id = :providerId
+        WHERE workspace_id = :workspaceId AND connection_id = :connectionId AND server_id = :serverId
             AND (CAST(:monitor AS bigint) IS NULL OR id = :monitor)
         """, nativeQuery = true)
-    List<Snapshot> capture(long workspaceId, long connectionId, long providerId, @Nullable Long monitor);
+    List<Snapshot> capture(long workspaceId, long connectionId, long serverId, @Nullable Long monitor);
 
     record Access(boolean currentAccess, @Nullable Instant changedAt, boolean publicProvesAccess) {}
 
     @Query(value = """
             SELECT gitlab.store_project_observation(
                 :#{#read.scopeId()}, CAST(:#{#read.credential()?.connectionId()} AS bigint),
-                :#{#read.providerId()}, :#{#read.repositoryNativeId()}, CAST(:#{#read.syncTargetId()} AS bigint),
+                :#{#read.serverId()}, :#{#read.repositoryNativeId()}, CAST(:#{#read.syncTargetId()} AS bigint),
                 :#{#read.generation()}, CAST(:#{#read.requestedAt()} AS timestamptz), :observation, CAST(:visibility AS text),
                 CAST(:patch AS jsonb), :#{#access.currentAccess()}, CAST(:#{#access.changedAt()} AS timestamptz), :#{#access.publicProvesAccess()})
             """, nativeQuery = true)
@@ -47,11 +47,11 @@ interface ProjectObservationQueries extends Repository<Project, Long> {
     @WorkspaceAgnostic("A provider deletion names the project by server and native ID")
     @Query(value = """
         SELECT id FROM gitlab.project
-        WHERE provider_id = :providerId AND native_id = :nativeId AND :receivedAt <= statement_timestamp()
+        WHERE server_id = :serverId AND native_id = :nativeId AND :receivedAt <= statement_timestamp()
           AND (metadata_observed_at IS NULL OR metadata_observed_at < :receivedAt)
         FOR UPDATE
         """, nativeQuery = true)
-    Optional<Long> lockForDeletion(long providerId, long nativeId, Instant receivedAt);
+    Optional<Long> lockForDeletion(long serverId, long nativeId, Instant receivedAt);
 
     @Transactional(propagation = Propagation.MANDATORY)
     @WorkspaceAgnostic("Project sync stores who may open the work of one project")
@@ -80,11 +80,11 @@ interface ProjectObservationQueries extends Repository<Project, Long> {
             UPDATE gitlab.project AS r
             SET visibility = CASE WHEN r.visibility = 'PUBLIC' THEN 'UNKNOWN' ELSE r.visibility END,
                 metadata_observed_at = clock_timestamp()
-            WHERE r.id = :projectId AND r.provider_id = :providerId
+            WHERE r.id = :projectId AND r.server_id = :serverId
               AND (r.metadata_observed_at IS NULL OR r.metadata_observed_at < :checkedAt)
             """, nativeQuery = true)
     int restrictPublicAccess(
-            @Param("providerId") long providerId,
+            @Param("serverId") long serverId,
             @Param("projectId") long projectId,
             @Param("checkedAt") Instant checkedAt);
 
@@ -104,10 +104,10 @@ interface ProjectObservationQueries extends Repository<Project, Long> {
     @Query("""
             UPDATE Project r SET r.readersGeneration = r.readersGeneration + 1,
                 r.readersListedAt = CASE WHEN :clearProof = true THEN NULL ELSE r.readersListedAt END
-            WHERE r.providerId = :providerId AND r.nativeId IN :nativeIds
+            WHERE r.serverId = :serverId AND r.nativeId IN :nativeIds
             """)
     void invalidateReaderListings(
-            @Param("providerId") long providerId,
+            @Param("serverId") long serverId,
             @Param("nativeIds") List<Long> nativeIds,
             @Param("clearProof") boolean clearProof);
 

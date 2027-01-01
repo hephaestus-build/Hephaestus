@@ -50,7 +50,7 @@ class GitLabWebhookContextResolverTest {
     @BeforeEach
     void storeTheProjectAsResolved() {
         originalPermit = GitLabAdmissionTestFixtures.permit(projectAdmission, WORKSPACE_ID, project(PATH), 11L);
-        when(projects.findByProviderIdAndPathWithNamespace(PROVIDER_ID, PATH)).thenReturn(Optional.of(project(PATH)));
+        when(projects.findByServerIdAndPathWithNamespace(PROVIDER_ID, PATH)).thenReturn(Optional.of(project(PATH)));
         when(projects.findById(PROJECT_ID)).thenReturn(Optional.of(project(PATH)));
         when(routeWrites.holdActive(ROUTE)).thenReturn(true);
         when(routeWrites.admitProject(eq(ROUTE), any()))
@@ -111,7 +111,7 @@ class GitLabWebhookContextResolverTest {
         Project project = new Project();
         project.setId(PROJECT_ID);
         project.setNativeId(70L);
-        project.setProviderId(PROVIDER_ID);
+        project.setServerId(PROVIDER_ID);
         project.setPathWithNamespace(path);
         return project;
     }

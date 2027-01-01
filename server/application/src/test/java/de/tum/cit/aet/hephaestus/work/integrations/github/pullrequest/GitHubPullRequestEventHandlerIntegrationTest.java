@@ -372,7 +372,7 @@ class GitHubPullRequestEventHandlerIntegrationTest extends BaseIntegrationTest {
             });
 
             // Verify label was created in repository
-            assertThat(labelRepository.findByNativeIdAndProviderId(FIXTURE_LABEL_ID, testProviderId()))
+            assertThat(labelRepository.findByNativeIdAndServerId(FIXTURE_LABEL_ID, testServerId()))
                     .isPresent();
 
             // Verify Labeled event was published
@@ -454,7 +454,7 @@ class GitHubPullRequestEventHandlerIntegrationTest extends BaseIntegrationTest {
             });
 
             // Verify milestone was created in repository
-            assertThat(milestoneRepository.findByNativeIdAndProviderId(FIXTURE_MILESTONE_ID, testProviderId()))
+            assertThat(milestoneRepository.findByNativeIdAndServerId(FIXTURE_MILESTONE_ID, testServerId()))
                     .isPresent();
         }
 
@@ -567,7 +567,7 @@ class GitHubPullRequestEventHandlerIntegrationTest extends BaseIntegrationTest {
             team.setOrganization(Objects.requireNonNull(testRepository.getOrganization()));
             team.setHtmlUrl("https://github.com/orgs/" + FIXTURE_ORG_LOGIN + "/teams/" + slug);
             team.setPrivacy(Team.Privacy.VISIBLE);
-            team.setProviderId(Objects.requireNonNull(testProvider.getId()));
+            team.setServerId(Objects.requireNonNull(testProvider.getId()));
             return teamRepository.save(team);
         }
     }
@@ -667,7 +667,7 @@ class GitHubPullRequestEventHandlerIntegrationTest extends BaseIntegrationTest {
             handleIn(workspaceId, handler, loadPayload("pull_request.opened"));
 
             var author = userRepository
-                    .findByNativeIdAndProviderId(FIXTURE_AUTHOR_ID, testProviderId())
+                    .findByNativeIdAndServerId(FIXTURE_AUTHOR_ID, testServerId())
                     .orElseThrow();
             assertThat(author.getLogin()).isEqualTo(FIXTURE_AUTHOR_LOGIN);
             assertThat(author.getAvatarUrl()).isEqualTo(FIXTURE_AUTHOR_AVATAR_URL);
@@ -878,7 +878,7 @@ class GitHubPullRequestEventHandlerIntegrationTest extends BaseIntegrationTest {
         org.setUpdatedAt(Instant.now());
         org.setName("Hephaestus Test");
         org.setAvatarUrl("https://avatars.githubusercontent.com/u/" + FIXTURE_ORG_ID);
-        org.setProviderId(Objects.requireNonNull(gitProvider.getId()));
+        org.setServerId(Objects.requireNonNull(gitProvider.getId()));
         org = organizationRepository.save(org);
 
         // Create repository matching fixture data
@@ -892,7 +892,7 @@ class GitHubPullRequestEventHandlerIntegrationTest extends BaseIntegrationTest {
         testRepository.setCreatedAt(Instant.now());
         testRepository.setUpdatedAt(Instant.now());
         testRepository.setOrganization(org);
-        testRepository.setProviderId(Objects.requireNonNull(gitProvider.getId()));
+        testRepository.setServerId(Objects.requireNonNull(gitProvider.getId()));
         testRepository = repositoryRepository.save(testRepository);
 
         // Create workspace
@@ -914,7 +914,7 @@ class GitHubPullRequestEventHandlerIntegrationTest extends BaseIntegrationTest {
         return users.stream().map(User::getLogin).collect(Collectors.toSet());
     }
 
-    private Long testProviderId() {
+    private Long testServerId() {
         Long id = testProvider.getId();
         assertNotNull(id);
         return id;

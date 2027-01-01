@@ -1059,7 +1059,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest implements 
 
     @Test
     void shouldRollBackRosterAdmissionWhenTheCollectionWasRemoved() {
-        var author = PersonIdentity.of(providers.resolveProviderId("OUTLINE", SERVER_URL), "removed-author", "team-1");
+        var author = PersonIdentity.of(providers.resolveServerId("OUTLINE", SERVER_URL), "removed-author", "team-1");
         assertThat(people.findHuman(author)).isEmpty();
         assertThat(mirrorWriter.upsertDocument(
                         grant(),
@@ -2008,7 +2008,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest implements 
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void importingAnAuthorDoesNotMakeThemAWorkspaceMember(boolean disabled) {
-        long provider = providers.resolveProviderId("OUTLINE", SERVER_URL);
+        long provider = providers.resolveServerId("OUTLINE", SERVER_URL);
         var author = (HumanAccount.Ensured)
                 people.ensureHuman(PersonIdentity.of(provider, "user-1", "team-1"), "Ada Lovelace");
         if (disabled)

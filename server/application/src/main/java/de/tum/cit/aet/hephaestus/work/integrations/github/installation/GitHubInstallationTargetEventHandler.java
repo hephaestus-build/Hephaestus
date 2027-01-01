@@ -104,9 +104,9 @@ public class GitHubInstallationTargetEventHandler extends WorkEventHandling<GitH
             return;
         }
 
-        Long providerId = identityProviders
+        Long serverId = identityProviders
                 .findId(IdentityProviderType.GITHUB, GITHUB_SERVER_URL)
                 .orElseThrow(() -> new IllegalStateException("IdentityProvider not found for GitHub"));
-        organizationService.upsertIdentity(account.id(), login, Objects.requireNonNull(providerId));
+        organizationService.upsertIdentity(account.id(), login, Objects.requireNonNull(serverId));
     }
 }

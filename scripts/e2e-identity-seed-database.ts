@@ -24,8 +24,8 @@ void test("identity seeding uses the migrated PostgreSQL ownership and erasure c
 		const provider = await database.query<{ id: string }>(
 			"SELECT id::text FROM integration_server WHERE type='GITHUB' AND server_url='https://github.com'",
 		);
-		const providerId = provider.rows[0]?.id;
-		assert.ok(providerId !== undefined);
+		const serverId = provider.rows[0]?.id;
+		assert.ok(serverId !== undefined);
 		await context.test("refuses an account from another host", async () => {
 			await database.query(
 				"INSERT INTO organization(id,name,host) VALUES(986603,'Other organization','other.test')",
@@ -53,8 +53,8 @@ void test("identity seeding uses the migrated PostgreSQL ownership and erasure c
 				},
 			);
 			const linked = await database.query<{ account_id: string }>(
-				"SELECT account_id::text FROM identity WHERE provider_id=$1 AND provider_user_key='986619' AND disabled_at IS NULL",
-				[providerId],
+				"SELECT account_id::text FROM identity WHERE server_id=$1 AND provider_user_key='986619' AND disabled_at IS NULL",
+				[serverId],
 			);
 			assert.deepEqual(linked.rows, [{ account_id: "986601" }]);
 			const actor = await database.query<{ login: string }>(
@@ -69,21 +69,21 @@ void test("identity seeding uses the migrated PostgreSQL ownership and erasure c
 				async () => {
 					const scmId = 986_610 + index;
 					await database.query(
-						`INSERT INTO "user"(native_id,provider_id,login,type) VALUES($1,$2,$3,'USER')`,
-						[scmId, providerId, `retained-${scmId}`],
+						`INSERT INTO "user"(native_id,server_id,login,type) VALUES($1,$2,$3,'USER')`,
+						[scmId, serverId, `retained-${scmId}`],
 					);
 					if (refusal === "erased") {
 						await database.query(
-							"INSERT INTO identity_restriction(id,provider_id,provider_user_key,kind) VALUES($1,$2,$3,'ERASED')",
-							[randomUUID(), providerId, String(scmId)],
+							"INSERT INTO identity_restriction(id,server_id,provider_user_key,kind) VALUES($1,$2,$3,'ERASED')",
+							[randomUUID(), serverId, String(scmId)],
 						);
 					} else {
 						await database.query(
-							`INSERT INTO identity(account_id,provider_id,provider_user_key,linked_via,disabled_at)
+							`INSERT INTO identity(account_id,server_id,provider_user_key,linked_via,disabled_at)
 						 VALUES($1,$2,$3,'SIGN_IN',CASE WHEN $4 THEN now() END)`,
 							[
 								refusal === "foreign" ? 986_602 : 986_601,
-								providerId,
+								serverId,
 								String(scmId),
 								refusal === "disabled",
 							],

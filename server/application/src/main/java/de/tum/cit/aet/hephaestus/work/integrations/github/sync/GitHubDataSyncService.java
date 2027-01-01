@@ -195,23 +195,23 @@ public class GitHubDataSyncService {
         }
     }
 
-    private Optional<Repository> fetchRepositoryMetadata(SyncTarget target, long providerId, ReadersRead read) {
+    private Optional<Repository> fetchRepositoryMetadata(SyncTarget target, long serverId, ReadersRead read) {
         if (syncTargetProvider.isRepositoryUnavailable(target.scopeId(), target.id())) {
-            return fetchRepositoryMetadataById(providerId, read);
+            return fetchRepositoryMetadataById(serverId, read);
         }
         try {
             return repositorySyncService.syncRepository(
-                    read.scopeId(), target.repositoryNameWithOwner(), providerId, read.repositoryNativeId(), read);
+                    read.scopeId(), target.repositoryNameWithOwner(), serverId, read.repositoryNativeId(), read);
         } catch (RepositoryNotFoundOnGitProviderException | RepositoryIdentityMismatchException e) {
-            return fetchRepositoryMetadataById(providerId, read);
+            return fetchRepositoryMetadataById(serverId, read);
         }
     }
 
-    private Optional<Repository> fetchRepositoryMetadataById(long providerId, ReadersRead read) {
+    private Optional<Repository> fetchRepositoryMetadataById(long serverId, ReadersRead read) {
         String currentName = repositorySyncService.resolveRepositoryNameById(read.scopeId(), read.repositoryNativeId());
         try {
             return repositorySyncService.syncRepository(
-                    read.scopeId(), currentName, providerId, read.repositoryNativeId(), read);
+                    read.scopeId(), currentName, serverId, read.repositoryNativeId(), read);
         } catch (RepositoryIdentityMismatchException e) {
             // A rename between the two requests is incomplete metadata, not proof of absence.
             return Optional.empty();
@@ -242,13 +242,13 @@ public class GitHubDataSyncService {
             return false;
         }
 
-        long providerId = identityProviders
+        long serverId = identityProviders
                 .findId(IdentityProviderType.GITHUB, GITHUB_SERVER_URL)
                 .orElseThrow(() -> new IllegalStateException(
                         "IdentityProvider not found for type=GITHUB, serverUrl=" + GITHUB_SERVER_URL));
 
         Repository repository = repositoryRepository
-                .findByNativeIdAndProviderId(syncTarget.nativeId(), providerId)
+                .findByNativeIdAndServerId(syncTarget.nativeId(), serverId)
                 .orElse(null);
         String storedNameWithOwner = repository == null ? null : repository.getNameWithOwner();
         if (repository != null && !Objects.equals(nameWithOwner, storedNameWithOwner)) {
@@ -259,7 +259,7 @@ public class GitHubDataSyncService {
             return false;
         }
         ReadersRead readersRead =
-                syncTargetProvider.beginReadersProof(scopeId, syncTarget.id(), syncTarget.nativeId(), providerId);
+                syncTargetProvider.beginReadersProof(scopeId, syncTarget.id(), syncTarget.nativeId(), serverId);
         boolean repositoryCreatedDuringSync = false;
 
         // PAT workspaces start with only a ConnectedRepository entry — fetch and create the
@@ -271,7 +271,7 @@ public class GitHubDataSyncService {
                     safeNameWithOwner);
             Optional<Repository> syncedRepository;
             try {
-                syncedRepository = fetchRepositoryMetadata(syncTarget, providerId, readersRead);
+                syncedRepository = fetchRepositoryMetadata(syncTarget, serverId, readersRead);
             } catch (StaleRepositoryMetadataException e) {
                 return false;
             } catch (ConnectionEndedException | SyncRunLostException e) {
@@ -322,7 +322,7 @@ public class GitHubDataSyncService {
 
         try {
             if (!repositoryCreatedDuringSync) {
-                var syncedRepository = fetchRepositoryMetadata(syncTarget, providerId, readersRead);
+                var syncedRepository = fetchRepositoryMetadata(syncTarget, serverId, readersRead);
                 if (syncedRepository.isPresent()) {
                     repository = syncedRepository.get();
                     log.debug("Synced repository metadata: scopeId={}, repoId={}", scopeId, repositoryId);
@@ -368,7 +368,7 @@ public class GitHubDataSyncService {
 
             // Sync collaborators (with cooldown)
             int collaboratorsCount =
-                    syncCollaboratorsIfNeeded(syncTarget, scopeId, repositoryId, repositoryPublic, providerId);
+                    syncCollaboratorsIfNeeded(syncTarget, scopeId, repositoryId, repositoryPublic, serverId);
 
             // Sync labels (with cooldown — labels rarely change)
             int labelsCount = syncLabelsIfNeeded(syncTarget, scopeId, repositoryId);
@@ -909,11 +909,11 @@ public class GitHubDataSyncService {
      * @param scopeId the scope ID
      * @param repositoryId the mirror repository that this sync's metadata read stored
      * @param repositoryPublic whether this sync's metadata read showed the repository public
-     * @param providerId the provider the metadata read asked
+     * @param serverId the provider the metadata read asked
      * @return number of collaborators synced, or -1 if skipped due to cooldown
      */
     private int syncCollaboratorsIfNeeded(
-            SyncTarget syncTarget, Long scopeId, Long repositoryId, boolean repositoryPublic, long providerId) {
+            SyncTarget syncTarget, Long scopeId, Long repositoryId, boolean repositoryPublic, long serverId) {
         Instant now = Instant.now();
         Duration cooldown = Duration.ofMinutes(syncSchedulerProperties.cooldownMinutes());
         boolean mirrorDue = syncTarget.lastCollaboratorsSyncedAt() == null
@@ -934,7 +934,7 @@ public class GitHubDataSyncService {
         // since this snapshot names another repository, so a listing of the old one does not apply to it.
         long repositoryNativeId = syncTarget.nativeId();
         ReadersRead readersRead =
-                syncTargetProvider.beginReadersProof(scopeId, syncTarget.id(), repositoryNativeId, providerId);
+                syncTargetProvider.beginReadersProof(scopeId, syncTarget.id(), repositoryNativeId, serverId);
 
         var grant = sourceWrites.begin(scopeId, IntegrationKind.GITHUB);
         CollaboratorListing listing;

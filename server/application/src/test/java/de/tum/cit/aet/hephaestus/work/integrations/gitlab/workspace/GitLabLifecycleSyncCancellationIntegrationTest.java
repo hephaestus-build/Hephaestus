@@ -912,7 +912,7 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
         long connectionId = connection.getId();
         monitor.setWorkspaceId(workspaceId);
         monitor.setConnectionId(connectionId);
-        monitor.setProviderId(first.getProviderId());
+        monitor.setServerId(first.getServerId());
         monitor.setNativeId(909090L);
         monitor.setPathWithNamespace(workspace.getAccountLogin() + "/waiting");
         long monitorId =
@@ -1340,13 +1340,13 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
 
     @Test
     void stalePrivateProjectAnswerKeepsTheNewerRename() {
-        long providerId = first.getProviderId();
+        long serverId = first.getServerId();
         long nativeId = first.getNativeId();
         var older = observations
-                .capture(workspace.getId(), providerId, WorkspaceTestFixtures.sourceId(workspace.getId()), null)
+                .capture(workspace.getId(), serverId, WorkspaceTestFixtures.sourceId(workspace.getId()), null)
                 .forRepository(nativeId);
         var newer = observations
-                .capture(workspace.getId(), providerId, WorkspaceTestFixtures.sourceId(workspace.getId()), null)
+                .capture(workspace.getId(), serverId, WorkspaceTestFixtures.sourceId(workspace.getId()), null)
                 .forRepository(nativeId);
         String renamed = first.getPathWithNamespace() + "-renamed";
         projectStore.store(
@@ -1362,10 +1362,10 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
                         null,
                         null,
                         new GitLabProjectResponse.RepositoryInfo("release")),
-                providerId,
+                serverId,
                 newer);
 
-        projectStore.store(projectMetadata("private"), providerId, older);
+        projectStore.store(projectMetadata("private"), serverId, older);
 
         var repository = storedProjects.findById(first.getId()).orElseThrow();
         assertThat(repository.getPathWithNamespace()).isEqualTo(renamed);
@@ -1375,7 +1375,7 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
 
     @Test
     void staleDuplicateDirectListingKeepsTheNewerRename() {
-        long providerId = first.getProviderId();
+        long serverId = first.getServerId();
         long nativeId = first.getNativeId();
         String renamed = first.getPathWithNamespace() + "-renamed";
         var transport = mock(GitLabGraphQlClientProvider.class);
@@ -1386,7 +1386,7 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
             }
             // The direct query already took its snapshot. A separate refresh commits the rename first.
             var newer = observations
-                    .capture(workspace.getId(), providerId, WorkspaceTestFixtures.sourceId(workspace.getId()), null)
+                    .capture(workspace.getId(), serverId, WorkspaceTestFixtures.sourceId(workspace.getId()), null)
                     .forRepository(nativeId);
             projectStore.store(
                     new GitLabProjectResponse(
@@ -1401,7 +1401,7 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
                             null,
                             null,
                             new GitLabProjectResponse.RepositoryInfo("release")),
-                    providerId,
+                    serverId,
                     newer);
             return Mono.just(projectListing("private"));
         }));
@@ -1427,10 +1427,10 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
     }
 
     private void publishFirstProject() {
-        long providerId = first.getProviderId();
+        long serverId = first.getServerId();
         var read = syncTargetProvider.beginReadersProof(
-                workspace.getId(), monitor(first).getId(), first.getNativeId(), providerId);
-        assertThat(projectStore.store(projectMetadata("public"), providerId, read))
+                workspace.getId(), monitor(first).getId(), first.getNativeId(), serverId);
+        assertThat(projectStore.store(projectMetadata("public"), serverId, read))
                 .isNotNull();
     }
 
@@ -1582,7 +1582,7 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
     private Project monitoredRepository(String name, long nativeId) {
         Project repository = new Project();
         repository.setNativeId(nativeId);
-        repository.setProviderId(Objects.requireNonNull(ensureGitLabProvider().getId()));
+        repository.setServerId(Objects.requireNonNull(ensureGitLabProvider().getId()));
         repository.setName(name.substring(name.lastIndexOf('/') + 1));
         repository.setPathWithNamespace(name);
         repository.setWebUrl("https://gitlab.com/" + name);
@@ -1599,7 +1599,7 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
         ConnectedProject monitor = new ConnectedProject();
         monitor.setWorkspaceId(workspace.getId());
         monitor.setConnectionId(WorkspaceTestFixtures.sourceId(workspace.getId()));
-        monitor.setProviderId(repository.getProviderId());
+        monitor.setServerId(repository.getServerId());
         monitor.setNativeId(repository.getNativeId());
         monitor.setPathWithNamespace(repository.getPathWithNamespace());
         connectedProjects.saveAndFlush(monitor);

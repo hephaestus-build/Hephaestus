@@ -17,7 +17,7 @@ import org.jspecify.annotations.Nullable;
  * Represents an organizational grouping entity from a Git provider.
  * <p>
  * Maps to: GitHub Organization, GitLab Group (including nested groups).
- * Provider-scoped by {@code (provider_id, native_id)} unique constraint.
+ * Provider-scoped by {@code (server_id, native_id)} unique constraint.
  */
 @Entity
 @Getter
@@ -30,10 +30,10 @@ import org.jspecify.annotations.Nullable;
         uniqueConstraints = {
             @UniqueConstraint(
                     name = "uq_organization_provider_native_id",
-                    columnNames = {"provider_id", "native_id"}),
+                    columnNames = {"server_id", "native_id"}),
             @UniqueConstraint(
                     name = "uq_organization_provider_login",
-                    columnNames = {"provider_id", "login"}),
+                    columnNames = {"server_id", "login"}),
         })
 public class Organization extends GitHubEntity {
 

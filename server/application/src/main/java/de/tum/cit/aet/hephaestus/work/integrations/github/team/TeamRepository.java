@@ -21,45 +21,45 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Teams are shared mirror rows with no {@code workspace_id} (ADR 0077). A login is never a key: a provider can give it to
- * another organization. The tenancy check accepts a query with an id, with {@code provider_id} or with a bound
+ * another organization. The tenancy check accepts a query with an id, with {@code server_id} or with a bound
  * workspace. The marker on the type opens no bypass, so any other query needs its own (ADR 0206).
  */
 @Repository
 @WorkspaceAgnostic("SCM mirror rows are shared across workspaces; callers validate the provider or monitored scope")
 @Transactional(readOnly = true)
 public interface TeamRepository extends JpaRepository<Team, Long> {
-    Optional<Team> findByNativeIdAndProviderId(Long nativeId, Long providerId);
+    Optional<Team> findByNativeIdAndServerId(Long nativeId, Long serverId);
 
     /**
      * Hold the slug that GitHub checked for this team until the grant commits.
      */
     @Lock(LockModeType.PESSIMISTIC_READ)
-    Optional<Team> findByNativeIdAndProviderIdAndSlugIgnoreCase(long nativeId, long providerId, String slug);
+    Optional<Team> findByNativeIdAndServerIdAndSlugIgnoreCase(long nativeId, long serverId, String slug);
 
     /** The writer reads the row back in its own transaction before it fills in the provider's team details. */
     @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """
-        INSERT INTO github.team (native_id, provider_id, organization_id)
-        VALUES (:nativeId, :providerId, :organizationId)
-        ON CONFLICT (provider_id, native_id) DO NOTHING
+        INSERT INTO github.team (native_id, server_id, organization_id)
+        VALUES (:nativeId, :serverId, :organizationId)
+        ON CONFLICT (server_id, native_id) DO NOTHING
         """, nativeQuery = true)
     void insertIfAbsent(
             @Param("nativeId") long nativeId,
-            @Param("providerId") long providerId,
+            @Param("serverId") long serverId,
             @Param("organizationId") long organizationId);
 
-    List<Team> findAllByNativeIdInAndProviderId(Collection<Long> nativeIds, Long providerId);
+    List<Team> findAllByNativeIdInAndServerId(Collection<Long> nativeIds, Long serverId);
 
     /**
      * Every team of one organization, as entities, so that a delete reaches {@code team_membership} through
      * {@code Team}'s {@code CascadeType.REMOVE}.
      */
-    List<Team> findAllByOrganizationIdAndProviderId(long organizationId, long providerId);
+    List<Team> findAllByOrganizationIdAndServerId(long organizationId, long serverId);
 
     /** Lock only the current holder of the exact key constrained by uk_team_organization_slug. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    Optional<Team> findByOrganizationIdAndSlugAndProviderId(long organizationId, String slug, long providerId);
+    Optional<Team> findByOrganizationIdAndSlugAndServerId(long organizationId, String slug, long serverId);
 
     /**
      * Names and slugs can be reused. Only the provider and native ID identify the row whose memberships and
@@ -67,17 +67,17 @@ public interface TeamRepository extends JpaRepository<Team, Long> {
      * {@code organization}, and holds the write transaction through the field updates.
      */
     default Team findOrCreateForWrite(long nativeId, Organization organization, @Nullable String slug) {
-        long providerId = Objects.requireNonNull(organization.getProviderId());
+        long serverId = Objects.requireNonNull(organization.getServerId());
         long organizationId = Objects.requireNonNull(organization.getId());
-        Team team = findByNativeIdAndProviderId(nativeId, providerId).orElseGet(() -> {
-            insertIfAbsent(nativeId, providerId, organizationId);
-            return findByNativeIdAndProviderId(nativeId, providerId).orElseThrow();
+        Team team = findByNativeIdAndServerId(nativeId, serverId).orElseGet(() -> {
+            insertIfAbsent(nativeId, serverId, organizationId);
+            return findByNativeIdAndServerId(nativeId, serverId).orElseThrow();
         });
 
         String present = slug == null ? team.getSlug() : slug;
         if (present != null && !(team.belongsTo(organizationId) && present.equals(team.getSlug()))) {
             // Release the slug before the team takes it. A unique constraint failure aborts the transaction.
-            findByOrganizationIdAndSlugAndProviderId(organizationId, present, providerId)
+            findByOrganizationIdAndSlugAndServerId(organizationId, present, serverId)
                     .filter(previous -> previous.getNativeId() != nativeId)
                     .ifPresent(previous -> {
                         previous.setSlug("RENAMED_" + previous.getId());
@@ -100,14 +100,14 @@ public interface TeamRepository extends JpaRepository<Team, Long> {
             SELECT r.id FROM github.repository r WHERE r.organization_id = ANY(CAST(:organizationIds AS bigint[]))
               OR r.id = ANY(CAST(:repositoryIds AS bigint[]))
         )
-        SELECT t.id FROM github.team t WHERE t.organization_id IS NULL AND t.provider_id = :providerId AND (
+        SELECT t.id FROM github.team t WHERE t.organization_id IS NULL AND t.server_id = :serverId AND (
             t.id IN (SELECT id FROM below)
             OR EXISTS (SELECT 1 FROM github.team_repository p JOIN held h ON h.id = p.repository_id
                        WHERE p.team_id = t.id)
             OR EXISTS (SELECT 1 FROM github.requested_team q JOIN github.pull_request i ON i.id = q.pull_request_id
                        JOIN held h ON h.id = i.repository_id WHERE q.team_id = t.id))
         """, nativeQuery = true)
-    List<Long> findIdsWithoutOrganizationLinkedTo(long providerId, Long[] organizationIds, Long[] repositoryIds);
+    List<Long> findIdsWithoutOrganizationLinkedTo(long serverId, Long[] organizationIds, Long[] repositoryIds);
 
     /**
      * The IDs must not be empty: the tenancy check refuses the query without a key. The lock makes a sync that claims
@@ -146,7 +146,7 @@ public interface TeamRepository extends JpaRepository<Team, Long> {
 
     /** Teams with their memberships, for the teams that the permission query already loaded. */
     @EntityGraph(attributePaths = {"memberships", "memberships.user"})
-    List<Team> findWithMembershipsByOrganizationIdAndProviderId(long organizationId, long providerId);
+    List<Team> findWithMembershipsByOrganizationIdAndServerId(long organizationId, long serverId);
 
     @EntityGraph(attributePaths = {"memberships", "memberships.user"})
     Optional<Team> findWithMembershipsById(Long id);

@@ -100,12 +100,12 @@ class IdentityUniquenessDatabaseTest {
     }
 
     private static void insertIdentity(
-            Connection c, long accountId, long providerId, String providerUserKey, String providerTeamId)
+            Connection c, long accountId, long serverId, String providerUserKey, String providerTeamId)
             throws Exception {
         try (PreparedStatement ps = c.prepareStatement(
-                "INSERT INTO identity (account_id, provider_id, provider_user_key, provider_team_id, linked_via) VALUES (?, ?, ?, ?, 'SIGN_IN')")) {
+                "INSERT INTO identity (account_id, server_id, provider_user_key, provider_team_id, linked_via) VALUES (?, ?, ?, ?, 'SIGN_IN')")) {
             ps.setLong(1, accountId);
-            ps.setLong(2, providerId);
+            ps.setLong(2, serverId);
             ps.setString(3, providerUserKey);
             ps.setString(4, providerTeamId);
             ps.executeUpdate();

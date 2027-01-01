@@ -171,7 +171,7 @@ class GitLabWorkRowsIntegrationTest extends GitLabTablesIntegrationTest {
         return users.saveAndFlush(TestUserFactory.createUser(
                 nativeId(),
                 "person-" + UUID.randomUUID(),
-                providers.findById(providerId).orElseThrow()));
+                providers.findById(serverId).orElseThrow()));
     }
 
     private void approve(MergeRequest change, User person) {
@@ -192,9 +192,9 @@ class GitLabWorkRowsIntegrationTest extends GitLabTablesIntegrationTest {
 
     private void erase(User person) {
         jdbc.update(
-                "INSERT INTO identity_restriction (id, kind, provider_id, provider_user_key, provider_team_id)"
+                "INSERT INTO identity_restriction (id, kind, server_id, provider_user_key, provider_team_id)"
                         + " VALUES (gen_random_uuid(), 'ERASED', ?, ?, '')",
-                providerId,
+                serverId,
                 Long.toString(person.getNativeId()));
     }
 }

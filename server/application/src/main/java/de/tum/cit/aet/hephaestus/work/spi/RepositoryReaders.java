@@ -27,7 +27,7 @@ public interface RepositoryReaders {
             Long scopeId,
             @Nullable Long syncTargetId,
             long repositoryNativeId,
-            long providerId,
+            long serverId,
             long generation,
             Instant requestedAt,
             @Nullable Credential credential) {
@@ -35,29 +35,29 @@ public interface RepositoryReaders {
                 Long scopeId,
                 @Nullable Long syncTargetId,
                 long repositoryNativeId,
-                long providerId,
+                long serverId,
                 long generation,
                 Instant requestedAt) {
-            this(scopeId, syncTargetId, repositoryNativeId, providerId, generation, requestedAt, null);
+            this(scopeId, syncTargetId, repositoryNativeId, serverId, generation, requestedAt, null);
         }
     }
 
     /** The monitors and database time captured before a request that can return several repositories. */
     record RepositoryReads(
             Long scopeId,
-            long providerId,
+            long serverId,
             Instant requestedAt,
             Map<Long, ReadersRead> monitors,
             @Nullable Credential credential) {
-        public RepositoryReads(Long scopeId, long providerId, Instant requestedAt, Map<Long, ReadersRead> monitors) {
-            this(scopeId, providerId, requestedAt, monitors, null);
+        public RepositoryReads(Long scopeId, long serverId, Instant requestedAt, Map<Long, ReadersRead> monitors) {
+            this(scopeId, serverId, requestedAt, monitors, null);
         }
 
         public ReadersRead forRepository(long nativeId) {
             var monitored = monitors.get(nativeId);
             return monitored != null
                     ? monitored
-                    : new ReadersRead(scopeId, null, nativeId, providerId, -1, requestedAt, credential);
+                    : new ReadersRead(scopeId, null, nativeId, serverId, -1, requestedAt, credential);
         }
     }
 

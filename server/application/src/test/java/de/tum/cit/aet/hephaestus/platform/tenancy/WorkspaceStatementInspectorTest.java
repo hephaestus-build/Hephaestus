@@ -278,7 +278,7 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
     @ParameterizedTest
     @ValueSource(
             strings = {
-                "select i.id from github.issue i where i.provider_id=? and i.native_id=?",
+                "select i.id from github.issue i where i.server_id=? and i.native_id=?",
                 "select m.user_id from github.organization_member m where m.organization_id=?"
             })
     void shouldAcceptMirrorReadsByTheirSyncScope(String sql) {

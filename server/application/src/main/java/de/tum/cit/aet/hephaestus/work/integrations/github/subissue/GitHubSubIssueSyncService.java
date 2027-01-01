@@ -256,7 +256,7 @@ public class GitHubSubIssueSyncService {
                 .findId(IdentityProviderType.GITHUB, PersonSourceNamespace.GITHUB_DEFAULT_URL)
                 .orElseThrow(() -> new IllegalStateException("IdentityProvider not found for type=GITHUB, serverUrl="
                         + PersonSourceNamespace.GITHUB_DEFAULT_URL));
-        Long providerId = Objects.requireNonNull(provider);
+        Long serverId = Objects.requireNonNull(provider);
 
         log.info("Starting sub-issue sync: scopeId={}, repoCount={}", scopeId, targets.size());
 
@@ -266,8 +266,7 @@ public class GitHubSubIssueSyncService {
         for (var target : targets) {
             if (syncTargetProvider.isRepositoryUnavailable(scopeId, target.id())) continue;
             String repoNameWithOwner = target.repositoryNameWithOwner();
-            Optional<Repository> repoOpt =
-                    repositoryRepository.findByNativeIdAndProviderId(target.nativeId(), providerId);
+            Optional<Repository> repoOpt = repositoryRepository.findByNativeIdAndServerId(target.nativeId(), serverId);
             if (repoOpt.isEmpty()) {
                 log.debug(
                         "Skipped sub-issue sync: reason=repositoryNotFound, repoName={}",
@@ -523,7 +522,7 @@ public class GitHubSubIssueSyncService {
         }
 
         return repositoryRepository
-                .findByNameWithOwnerAndProviderId(nameWithOwner, childRepository.getProviderId())
+                .findByNameWithOwnerAndServerId(nameWithOwner, childRepository.getServerId())
                 .orElse(null);
     }
 

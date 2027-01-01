@@ -37,7 +37,7 @@ public interface ToolWorkPeople {
             @Nullable Place repository) {}
 
     /** The {@code tool} and the {@code serverUrl} are those of the provider. */
-    record Place(long repositoryId, long providerId, long nativeId, String tool, String serverUrl) {}
+    record Place(long repositoryId, long serverId, long nativeId, String tool, String serverUrl) {}
 
     /** A submitted review. An erased author is the author of the review or of its change. */
     record StoredReview(

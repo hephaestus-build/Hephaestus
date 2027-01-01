@@ -22,7 +22,7 @@ public interface Removals {
      * Whether the person of this exact provider identity is being removed or was removed. The answer stays, so ask again
      * after a mirror is recreated.
      */
-    boolean isRemoved(long providerId, String subject, @Nullable String teamId);
+    boolean isRemoved(long serverId, String subject, @Nullable String teamId);
 
     /** The accounts among {@code accountIds} that are being removed or were removed, or of which an identity was. */
     Set<Long> removedAccounts(Collection<Long> accountIds);

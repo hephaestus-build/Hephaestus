@@ -21,19 +21,19 @@ public final class GitLabAdmissionTestFixtures {
     private GitLabAdmissionTestFixtures() {}
 
     public static GitLabProjectAdmission.ConnectionRead connection(
-            GitLabProjectAdmission admission, long workspaceId, long providerId, String group) {
+            GitLabProjectAdmission admission, long workspaceId, long serverId, String group) {
         var read = new GitLabProjectAdmission.ConnectionRead(
                 new ConnectionFencingToken(1L, IntegrationKind.GITLAB, 0L, 0L),
                 workspaceId,
-                providerId,
+                serverId,
                 "https://gitlab.example",
                 group,
                 Map.of());
-        lenient().when(admission.captureConnection(workspaceId, providerId)).thenReturn(Optional.of(read));
+        lenient().when(admission.captureConnection(workspaceId, serverId)).thenReturn(Optional.of(read));
         lenient().when(admission.renewed(read)).thenReturn(read);
         lenient()
                 .when(admission.beginRepositoryReads(read))
-                .thenReturn(new RepositoryReads(workspaceId, providerId, Instant.EPOCH, Map.of()));
+                .thenReturn(new RepositoryReads(workspaceId, serverId, Instant.EPOCH, Map.of()));
         lenient()
                 .doAnswer(invocation -> {
                     Supplier<?> write = invocation.getArgument(1);
@@ -99,7 +99,7 @@ public final class GitLabAdmissionTestFixtures {
                                 token.lifecycleGeneration(),
                                 token.credentialGeneration() + 1),
                         began.workspaceId(),
-                        began.providerId(),
+                        began.serverId(),
                         began.serverUrl(),
                         began.groupPath(),
                         began.originalMonitors()),

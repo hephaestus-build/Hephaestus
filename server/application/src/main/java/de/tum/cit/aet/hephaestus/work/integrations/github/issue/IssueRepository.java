@@ -101,21 +101,21 @@ public interface IssueRepository extends JpaRepository<Issue, Long> {
             nativeQuery = true)
     Optional<Long> lockByRepositoryIdAndNumber(@Param("repositoryId") long repositoryId, @Param("number") int number);
 
-    @Query("SELECT i FROM Issue i WHERE i.providerId = :providerId AND i.nativeId IN :nativeIds")
-    List<Issue> findAllIssuesByProviderIdAndNativeIdIn(
-            @Param("providerId") Long providerId, @Param("nativeIds") Collection<Long> nativeIds);
+    @Query("SELECT i FROM Issue i WHERE i.serverId = :serverId AND i.nativeId IN :nativeIds")
+    List<Issue> findAllIssuesByServerIdAndNativeIdIn(
+            @Param("serverId") Long serverId, @Param("nativeIds") Collection<Long> nativeIds);
 
     /** Count only children imported on the same connection in the authorized repository. */
     @Query(value = """
             SELECT count(*) AS total, count(*) FILTER (WHERE child.state='CLOSED') AS completed
             FROM github.issue p
-            JOIN item parent ON parent.server_id=p.provider_id AND parent.native_id=CAST(p.native_id AS text)
+            JOIN item parent ON parent.server_id=p.server_id AND parent.native_id=CAST(p.native_id AS text)
                 AND parent.kind='github.issue' AND parent.removed_at IS NULL
             JOIN item_relation r ON r.workspace_id=parent.workspace_id AND r.to_item_id=parent.id
                 AND r.connection_id=parent.acting_connection_id AND r.kind='parent'
             JOIN item s ON s.workspace_id=r.workspace_id AND s.id=r.from_item_id AND s.kind=parent.kind
                 AND s.server_id=parent.server_id AND s.removed_at IS NULL
-            JOIN github.issue child ON child.provider_id=s.server_id AND CAST(child.native_id AS text)=s.native_id
+            JOIN github.issue child ON child.server_id=s.server_id AND CAST(child.native_id AS text)=s.native_id
                 AND child.repository_id=p.repository_id AND child.deleted_at IS NULL
             WHERE parent.workspace_id=:workspaceId AND p.id=:parentId
             """, nativeQuery = true)
@@ -138,7 +138,7 @@ public interface IssueRepository extends JpaRepository<Issue, Long> {
         i.deletedAt IS NULL AND EXISTS (
             SELECT 1 FROM Repository r, ConnectedRepository m
             WHERE r.id = i.repository.id AND m.workspaceId = :workspaceId AND m.nameWithOwner = r.nameWithOwner
-                AND monitor_covers_repository(m.workspaceId, m.connectionId, m.nativeId, m.providerId, r.nativeId, r.providerId) = true
+                AND monitor_covers_repository(m.workspaceId, m.connectionId, m.nativeId, m.serverId, r.nativeId, r.serverId) = true
         )
         """;
 
@@ -165,8 +165,8 @@ public interface IssueRepository extends JpaRepository<Issue, Long> {
             AND EXISTS (
                 SELECT 1 FROM ConnectedRepository m
                 WHERE m.workspaceId = :workspaceId AND m.nameWithOwner = i.repository.nameWithOwner
-                    AND monitor_covers_repository(m.workspaceId, m.connectionId, m.nativeId, m.providerId,
-                        i.repository.nativeId, i.repository.providerId) = true
+                    AND monitor_covers_repository(m.workspaceId, m.connectionId, m.nativeId, m.serverId,
+                        i.repository.nativeId, i.repository.serverId) = true
             )
         """)
     boolean existsUnknownCommentCount(@Param("workspaceId") long workspaceId, @Param("repositoryId") long repositoryId);
@@ -233,13 +233,13 @@ public interface IssueRepository extends JpaRepository<Issue, Long> {
     @Transactional
     @Query(value = """
         INSERT INTO github.issue (
-            native_id, provider_id, number, title, body, state, state_reason, html_url, is_locked,
+            native_id, server_id, number, title, body, state, state_reason, html_url, is_locked,
             closed_at, comments_count, last_sync_at, created_at, updated_at,
             author_id, repository_id, milestone_id, issue_type_id,
             sub_issues_total, sub_issues_completed
         )
         VALUES (
-            :nativeId, :providerId, :number, :title, :body, :state, :stateReason, :htmlUrl,
+            :nativeId, :serverId, :number, :title, :body, :state, :stateReason, :htmlUrl,
             COALESCE(:isLocked, false),
             :closedAt, :commentsCount, :lastSyncAt, :createdAt, :updatedAt,
             :authorId, :repositoryId, :milestoneId, :issueTypeId,
@@ -274,7 +274,7 @@ public interface IssueRepository extends JpaRepository<Issue, Long> {
         """, nativeQuery = true)
     int upsertCore(
             @Param("nativeId") @Nullable Long nativeId,
-            @Param("providerId") Long providerId,
+            @Param("serverId") Long serverId,
             @Param("number") int number,
             @Param("title") String title,
             @Param("body") @Nullable String body,

@@ -63,13 +63,13 @@ public class ExactPersonIdentityResolver implements PersonIdentityResolver {
         return jdbc.query(
                 "SELECT id,type,server_url FROM integration_server WHERE id = ANY(?)",
                 ExactPersonIdentityResolver::provider,
-                providerIds(identities));
+                serverIds(identities));
     }
 
-    private static SqlArrayValue providerIds(Collection<PersonIdentity> identities) {
+    private static SqlArrayValue serverIds(Collection<PersonIdentity> identities) {
         return new SqlArrayValue(
                 "bigint",
-                identities.stream().map(PersonIdentity::providerId).distinct().toArray());
+                identities.stream().map(PersonIdentity::serverId).distinct().toArray());
     }
 
     private static Provider provider(ResultSet rs, int row) throws SQLException {
@@ -84,7 +84,7 @@ public class ExactPersonIdentityResolver implements PersonIdentityResolver {
             isolation = Isolation.REPEATABLE_READ,
             noRollbackFor = ResponseStatusException.class)
     public Optional<Long> accountFor(PersonIdentity identity) {
-        var owners = linkedOwners(identity, List.of(providerRow(identity.providerId())));
+        var owners = linkedOwners(identity, List.of(providerRow(identity.serverId())));
         if (owners.size() > 1) throw conflict("The exact provider identity is linked to different accounts.");
         return owners.stream().findFirst();
     }
@@ -116,9 +116,9 @@ public class ExactPersonIdentityResolver implements PersonIdentityResolver {
         Long resolvedAccount = owners.stream().findFirst().orElse(null);
         if (resolvedAccount != null) {
             identities.addAll(jdbc.query(
-                    "SELECT provider_id, provider_user_key, NULLIF(provider_team_id,'') AS team_id FROM identity WHERE account_id = ?",
+                    "SELECT server_id, provider_user_key, NULLIF(provider_team_id,'') AS team_id FROM identity WHERE account_id = ?",
                     (rs, row) -> new PersonIdentity(
-                            rs.getLong("provider_id"),
+                            rs.getLong("server_id"),
                             Objects.requireNonNull(rs.getString("provider_user_key")),
                             rs.getString("team_id")),
                     resolvedAccount));
@@ -130,7 +130,7 @@ public class ExactPersonIdentityResolver implements PersonIdentityResolver {
             for (PersonIdentity identity : List.copyOf(identities)) {
                 if (IdentityProviderType.providerTeamIdFor(validateProvider(identity, providers))
                         == IdentityProviderType.ProviderTeamId.OPTIONAL)
-                    identities.add(new PersonIdentity(identity.providerId(), identity.subject(), null));
+                    identities.add(new PersonIdentity(identity.serverId(), identity.subject(), null));
             }
         }
         List<Long> users = new ArrayList<>();
@@ -146,7 +146,7 @@ public class ExactPersonIdentityResolver implements PersonIdentityResolver {
             }
         }
         List<PersonIdentity> ordered = identities.stream()
-                .sorted(Comparator.comparingLong(PersonIdentity::providerId)
+                .sorted(Comparator.comparingLong(PersonIdentity::serverId)
                         .thenComparing(PersonIdentity::subject)
                         .thenComparing(i -> Objects.requireNonNullElse(i.teamId(), "")))
                 .toList();
@@ -166,9 +166,9 @@ public class ExactPersonIdentityResolver implements PersonIdentityResolver {
                 IdentityProviderType.providerTeamIdFor(type) == IdentityProviderType.ProviderTeamId.OPTIONAL
                         && identity.teamId() == null;
         return jdbc.query(
-                "SELECT DISTINCT account_id FROM identity WHERE provider_id=? AND provider_user_key=? AND (provider_team_id=COALESCE(?,'') OR ?)",
+                "SELECT DISTINCT account_id FROM identity WHERE server_id=? AND provider_user_key=? AND (provider_team_id=COALESCE(?,'') OR ?)",
                 (rs, row) -> rs.getLong(1),
-                identity.providerId(),
+                identity.serverId(),
                 identity.subject(),
                 identity.teamId(),
                 instanceIdentity);
@@ -181,7 +181,7 @@ public class ExactPersonIdentityResolver implements PersonIdentityResolver {
 
     private String validateProvider(PersonIdentity identity, List<Provider> providers) {
         var provider = providers.stream()
-                .filter(candidate -> candidate.id() == identity.providerId())
+                .filter(candidate -> candidate.id() == identity.serverId())
                 .findFirst()
                 .orElseThrow(() -> invalid("The provider instance id does not exist"));
         String type = provider.type();
@@ -198,11 +198,11 @@ public class ExactPersonIdentityResolver implements PersonIdentityResolver {
         return type;
     }
 
-    private Provider providerRow(long providerId) {
+    private Provider providerRow(long serverId) {
         List<Provider> rows = jdbc.query(
                 "SELECT id,type,server_url FROM integration_server WHERE id = ?",
                 ExactPersonIdentityResolver::provider,
-                providerId);
+                serverId);
         if (rows.size() != 1) throw invalid("The provider instance id does not exist");
         return rows.getFirst();
     }

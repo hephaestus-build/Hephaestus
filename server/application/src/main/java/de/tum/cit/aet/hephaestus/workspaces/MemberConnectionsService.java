@@ -61,7 +61,7 @@ class MemberConnectionsService implements MemberConnections {
                 .toList();
         var counted = memberships.countJoining(
                 workspaceId,
-                people.stream().map(PersonIdentity::providerId).toArray(Long[]::new),
+                people.stream().map(PersonIdentity::serverId).toArray(Long[]::new),
                 people.stream().map(PersonIdentity::subject).toArray(String[]::new));
         return new Preview(counted.getListed(), counted.getJoining());
     }

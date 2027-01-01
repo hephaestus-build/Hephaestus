@@ -7,11 +7,11 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnedStores;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataRows;
-import de.tum.cit.aet.hephaestus.work.integrations.ProviderErasure;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
+import de.tum.cit.aet.hephaestus.work.integrations.ProviderErasure;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.scm.privacy.ScmPersonMirrorLookup;
 import de.tum.cit.aet.hephaestus.work.spi.RecordedScmWork;
@@ -44,7 +44,7 @@ class GitHubPersonDataIntegrationTest extends BaseIntegrationTest {
     private JdbcTemplate jdbc;
 
     private IdentityProvider provider;
-    private long providerId;
+    private long serverId;
     private long person;
     private long other;
     private long reviewer;
@@ -56,7 +56,7 @@ class GitHubPersonDataIntegrationTest extends BaseIntegrationTest {
         provider = providers
                 .findByTypeAndServerUrl(IdentityProviderType.GITHUB, SERVER)
                 .orElseGet(() -> providers.saveAndFlush(new IdentityProvider(IdentityProviderType.GITHUB, SERVER)));
-        providerId = Objects.requireNonNull(provider.getId());
+        serverId = Objects.requireNonNull(provider.getId());
         person = user();
         other = user();
         reviewer = user();
@@ -94,7 +94,8 @@ class GitHubPersonDataIntegrationTest extends BaseIntegrationTest {
             });
             assertThat(names.names(List.of(other))).contains("Patch Writer");
             assertThat(names.names(List.of(person))).doesNotContain("Patch Writer");
-            assertThat(recorded.peopleOn(change).get(authoredChange)).containsExactlyInAnyOrder(person, other, reviewer);
+            assertThat(recorded.peopleOn(change).get(authoredChange))
+                    .containsExactlyInAnyOrder(person, other, reviewer);
             assertThat(people.itemsNaming(List.of(other))).contains(authoredChange);
             assertThat(people.changesWrittenBy(List.of(other))).containsExactly(authoredChange);
             assertThat(people.changesWrittenBy(List.of(person))).isEmpty();
@@ -179,10 +180,10 @@ class GitHubPersonDataIntegrationTest extends BaseIntegrationTest {
         long review = id();
         long thread = id();
         jdbc.update(
-                "INSERT INTO github.organization (id, native_id, provider_id, login) VALUES (?, ?, ?, ?)",
+                "INSERT INTO github.organization (id, native_id, server_id, login) VALUES (?, ?, ?, ?)",
                 organization,
                 nativeId(),
-                providerId,
+                serverId,
                 "org-" + organization);
         jdbc.update(
                 "INSERT INTO github.organization_member (organization_id, user_id, role) VALUES (?, ?, 'MEMBER')",
@@ -190,13 +191,13 @@ class GitHubPersonDataIntegrationTest extends BaseIntegrationTest {
                 user);
         jdbc.update(
                 """
-                INSERT INTO github.repository (id, native_id, provider_id, organization_id, name, name_with_owner,
+                INSERT INTO github.repository (id, native_id, server_id, organization_id, name, name_with_owner,
                     html_url, visibility, is_archived, is_disabled, is_private)
                 VALUES (?, ?, ?, ?, 'source', ?, ?, 'PUBLIC', false, false, false)
                 """,
                 repository,
                 nativeId(),
-                providerId,
+                serverId,
                 organization,
                 "org-" + organization + "/source",
                 SERVER + "/org-" + organization + "/source");
@@ -205,28 +206,28 @@ class GitHubPersonDataIntegrationTest extends BaseIntegrationTest {
                 repository,
                 user);
         jdbc.update(
-                "INSERT INTO github.team (id, native_id, provider_id, organization_id, name) VALUES (?, ?, ?, ?, 'Team')",
+                "INSERT INTO github.team (id, native_id, server_id, organization_id, name) VALUES (?, ?, ?, ?, 'Team')",
                 team,
                 nativeId(),
-                providerId,
+                serverId,
                 organization);
         jdbc.update("INSERT INTO github.team_member (team_id, user_id, role) VALUES (?, ?, 'MEMBER')", team, user);
         jdbc.update("""
-                INSERT INTO github.milestone (id, native_id, provider_id, repository_id, number, title, state,
+                INSERT INTO github.milestone (id, native_id, server_id, repository_id, number, title, state,
                     creator_id)
                 VALUES (?, ?, ?, ?, 1, ?, 'OPEN', ?)
-                """, milestone, nativeId(), providerId, repository, words, user);
+                """, milestone, nativeId(), serverId, repository, words, user);
         jdbc.update("""
-                INSERT INTO github.issue (id, native_id, provider_id, repository_id, number, title, body, state,
+                INSERT INTO github.issue (id, native_id, server_id, repository_id, number, title, body, state,
                     is_locked, author_id, closed_by_id)
                 VALUES (?, ?, ?, ?, 1, 'An issue', ?, 'CLOSED', false, ?, ?)
-                """, issue, nativeId(), providerId, repository, words, user, user);
+                """, issue, nativeId(), serverId, repository, words, user, user);
         jdbc.update("INSERT INTO github.issue_assignee (issue_id, user_id) VALUES (?, ?)", issue, user);
         jdbc.update("""
-                INSERT INTO github.pull_request (id, native_id, provider_id, repository_id, number, title, body, state,
+                INSERT INTO github.pull_request (id, native_id, server_id, repository_id, number, title, body, state,
                     is_locked, author_id, closed_by_id, merged_by_id)
                 VALUES (?, ?, ?, ?, 2, 'A pull request', ?, 'MERGED', false, ?, ?, ?)
-                """, pull, nativeId(), providerId, repository, words, user, user, user);
+                """, pull, nativeId(), serverId, repository, words, user, user, user);
         jdbc.update("INSERT INTO github.pull_request_assignee (pull_request_id, user_id) VALUES (?, ?)", pull, user);
         // The reviewer whom the person asked is someone else, so that each store has a row of its own.
         jdbc.update("INSERT INTO github.requested_reviewer (pull_request_id, user_id) VALUES (?, ?)", pull, user);
@@ -239,27 +240,27 @@ class GitHubPersonDataIntegrationTest extends BaseIntegrationTest {
                 VALUES (?, ?, ?, now())
                 """, pull, team, user);
         jdbc.update(
-                "INSERT INTO github.comment (id, native_id, provider_id, issue_id, author_id, body) VALUES (?, ?, ?, ?, ?, ?)",
+                "INSERT INTO github.comment (id, native_id, server_id, issue_id, author_id, body) VALUES (?, ?, ?, ?, ?, ?)",
                 id(),
                 nativeId(),
-                providerId,
+                serverId,
                 issue,
                 user,
                 words);
         jdbc.update("""
-                INSERT INTO github.review (id, native_id, provider_id, pull_request_id, author_id, state, body,
+                INSERT INTO github.review (id, native_id, server_id, pull_request_id, author_id, state, body,
                     is_dismissed)
                 VALUES (?, ?, ?, ?, ?, 'COMMENTED', ?, false)
-                """, review, nativeId(), providerId, pull, user, words);
+                """, review, nativeId(), serverId, pull, user, words);
         jdbc.update("""
-                INSERT INTO github.review_thread (id, native_id, provider_id, pull_request_id, state, resolved_by_id)
+                INSERT INTO github.review_thread (id, native_id, server_id, pull_request_id, state, resolved_by_id)
                 VALUES (?, ?, ?, ?, 'RESOLVED', ?)
-                """, thread, nativeId(), providerId, pull, user);
+                """, thread, nativeId(), serverId, pull, user);
         jdbc.update("""
-                INSERT INTO github.review_comment (id, native_id, provider_id, pull_request_id, review_id, thread_id,
+                INSERT INTO github.review_comment (id, native_id, server_id, pull_request_id, review_id, thread_id,
                     author_id, body, line, original_line)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, 1)
-                """, id(), nativeId(), providerId, pull, review, thread, user, words);
+                """, id(), nativeId(), serverId, pull, review, thread, user, words);
         syncChange(pull, user);
         return pull;
     }

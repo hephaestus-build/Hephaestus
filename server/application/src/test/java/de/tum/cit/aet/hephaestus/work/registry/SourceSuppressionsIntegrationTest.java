@@ -83,7 +83,7 @@ class SourceSuppressionsIntegrationTest extends BaseIntegrationTest {
         databaseTestUtils.erase(provider, "42", "");
         seed.insert(
                 "github.repository",
-                Map.of("id", repository, "provider_id", provider, "native_id", repository, "name", "source"));
+                Map.of("id", repository, "server_id", provider, "native_id", repository, "name", "source"));
         monitorRepositoryAt(workspace, github.getServerUrl());
         root = StoredWorkFixtures.selectPlace(workspace, base + workspace, repository)
                 .itemId();
@@ -180,7 +180,7 @@ class SourceSuppressionsIntegrationTest extends BaseIntegrationTest {
                         repository,
                         "workspace_id",
                         workspaceId,
-                        "provider_id",
+                        "server_id",
                         Objects.requireNonNull(namespace.getId()),
                         "connection_id",
                         base + workspaceId,
@@ -202,7 +202,7 @@ class SourceSuppressionsIntegrationTest extends BaseIntegrationTest {
                 Map.of(
                         "id",
                         id,
-                        "provider_id",
+                        "server_id",
                         provider,
                         "native_id",
                         id,
@@ -223,7 +223,7 @@ class SourceSuppressionsIntegrationTest extends BaseIntegrationTest {
                 Map.of(
                         "id",
                         id,
-                        "provider_id",
+                        "server_id",
                         provider,
                         "native_id",
                         id,

@@ -308,7 +308,7 @@ class PersonDataStoreInventoryIntegrationTest extends BaseIntegrationTest {
         long accountId = Objects.requireNonNull(account.getId());
         var link = new Identity();
         link.setAccount(account);
-        link.setProviderId(Objects.requireNonNull(provider.getId()));
+        link.setServerId(Objects.requireNonNull(provider.getId()));
         link.setProviderUserKey("42");
         links.saveAndFlush(link);
         Boolean heldBefore = tx.execute(status -> removals.holdForAccount(accountId, Removals.AccountWrite.CONTENT));

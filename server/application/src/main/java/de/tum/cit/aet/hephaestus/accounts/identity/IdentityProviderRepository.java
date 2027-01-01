@@ -20,16 +20,16 @@ public interface IdentityProviderRepository extends JpaRepository<IdentityProvid
     @Query("""
             SELECT new de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup$Provider(
                 p.id, p.type, p.serverUrl, p.workspaceId)
-            FROM IdentityProvider p WHERE p.id = :providerId
+            FROM IdentityProvider p WHERE p.id = :serverId
             """)
-    Optional<IdentityProviderLookup.Provider> findViewById(long providerId);
+    Optional<IdentityProviderLookup.Provider> findViewById(long serverId);
 
     @Query("""
             SELECT new de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup$Provider(
                 p.id, p.type, p.serverUrl, p.workspaceId)
-            FROM IdentityProvider p WHERE p.id IN :providerIds
+            FROM IdentityProvider p WHERE p.id IN :serverIds
             """)
-    List<IdentityProviderLookup.Provider> findViewsByIdIn(Set<Long> providerIds);
+    List<IdentityProviderLookup.Provider> findViewsByIdIn(Set<Long> serverIds);
 
     @Query("""
             SELECT new de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup$Provider(

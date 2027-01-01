@@ -42,9 +42,9 @@ class StoppedProjectStore implements WorkspaceBoundPurge {
 
     /** Ends the stop and its receipt. */
     public void include(long workspaceId, long connectionId, String serverUrl, long nativeId) {
-        long providerId = provider(serverUrl);
-        projects.include(workspaceId, providerId, connectionId, nativeId);
-        projects.overrideUnassigned(workspaceId, providerId, connectionId, nativeId);
+        long serverId = provider(serverUrl);
+        projects.include(workspaceId, serverId, connectionId, nativeId);
+        projects.overrideUnassigned(workspaceId, serverId, connectionId, nativeId);
     }
 
     /** The purge keeps the row of the workspace, so no foreign key removes its stops. */

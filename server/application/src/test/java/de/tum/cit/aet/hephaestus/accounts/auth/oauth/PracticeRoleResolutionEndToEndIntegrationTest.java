@@ -103,7 +103,7 @@ class PracticeRoleResolutionEndToEndIntegrationTest extends RealAuthIntegrationT
         // (a) the stored subject IS the numeric id — exactly what the gate stringifies from
         // User.nativeId.
         assertThat(link.getProviderUserKey()).isEqualTo(String.valueOf(NATIVE_ID));
-        long loginResolvedProviderId = link.getProviderId();
+        long loginResolvedServerId = link.getServerId();
 
         // (b) the SCM side independently resolves the SAME git_provider row at the canonical
         // origin.
@@ -114,7 +114,7 @@ class PracticeRoleResolutionEndToEndIntegrationTest extends RealAuthIntegrationT
                         + origin
                         + " — login/SCM canonicalization"
                         + " diverged"));
-        assertThat(persistedId(scmProvider.getId())).isEqualTo(loginResolvedProviderId);
+        assertThat(persistedId(scmProvider.getId())).isEqualTo(loginResolvedServerId);
 
         // Synced SCM User for the same person under that same provider row.
         User user = userRepository.save(TestUserFactory.createUser(NATIVE_ID, "octocat", scmProvider));
@@ -123,7 +123,7 @@ class PracticeRoleResolutionEndToEndIntegrationTest extends RealAuthIntegrationT
         // THE PROOF: the (provider.id, valueOf(nativeId)) tuple the gate passes resolves the
         // granted flag.
         assertThat(accountFeatureRepository.existsActiveFeatureForProviderSubject(
-                        persistedId(user.getProviderId()), String.valueOf(user.getNativeId()), ROLE))
+                        persistedId(user.getServerId()), String.valueOf(user.getNativeId()), ROLE))
                 .isTrue();
     }
 
@@ -137,7 +137,7 @@ class PracticeRoleResolutionEndToEndIntegrationTest extends RealAuthIntegrationT
         provider.setType(type);
         provider.setDisplayName(registrationId);
         provider.setBaseUrl(baseUrl);
-        provider.setServerId(servers.resolveProviderId(provider.getType().name(), provider.getBaseUrl()));
+        provider.setServerId(servers.resolveServerId(provider.getType().name(), provider.getBaseUrl()));
         provider.setClientId("test-client-id");
         provider.replaceClientSecret("test-client-secret", systemSecrets);
         provider.setScopes("read_user");

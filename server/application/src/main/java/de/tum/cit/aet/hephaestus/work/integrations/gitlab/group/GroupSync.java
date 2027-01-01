@@ -99,10 +99,10 @@ public class GroupSync {
                 .orElse(null);
         Long rootNativeId =
                 connection == null ? null : GroupFacts.groupOf(connection).orElse(null);
-        Long providerId = ScmReadTarget.providerId(repositorySources, workspaceId, IntegrationKind.GITLAB)
+        Long serverId = ScmReadTarget.serverId(repositorySources, workspaceId, IntegrationKind.GITLAB)
                 .orElse(null);
         String rootPath = connection == null ? null : connection.accountPath();
-        if (rootNativeId == null || providerId == null || rootPath == null || rootPath.isBlank()) {
+        if (rootNativeId == null || serverId == null || rootPath == null || rootPath.isBlank()) {
             log.warn("Skipped group sync: reason=noConnectedGroup, workspaceId={}", workspaceId);
             return Result.NOTHING;
         }
@@ -136,7 +136,7 @@ public class GroupSync {
         all.add(rootSeen);
         all.addAll(listed);
         List<Group> stored = sourceWrites.write(
-                grant, () -> groups.storeTopDown(grant.connection().connectionId(), providerId, all));
+                grant, () -> groups.storeTopDown(grant.connection().connectionId(), serverId, all));
         Group storedRoot = stored.stream()
                 .filter(group -> group.getNativeId().equals(rootNativeId))
                 .findFirst()
@@ -147,7 +147,7 @@ public class GroupSync {
         var outage = new RepeatedOutage();
         for (Group group : RepeatedOutage.inRandomOrder(stored)) {
             try {
-                boolean groupWhole = syncMembers(client, grant, providerId, group);
+                boolean groupWhole = syncMembers(client, grant, serverId, group);
                 membersWhole &= groupWhole;
                 if (group.getNativeId().equals(rootNativeId)) rootWhole = groupWhole;
                 outage.answered();
@@ -206,7 +206,7 @@ public class GroupSync {
      *
      * @return whether the stored members now equal GitLab's
      */
-    private boolean syncMembers(HttpGraphQlClient client, SourceGrant grant, long providerId, Group group) {
+    private boolean syncMembers(HttpGraphQlClient client, SourceGrant grant, long serverId, Group group) {
         Optional<GitLabMembershipEvidence> read = GitLabMembershipEvidence.read(
                 client, clients, responses, grant.workspaceId(), group.getFullPath(), group.getNativeId());
         if (read.isEmpty()) return false;
@@ -218,10 +218,10 @@ public class GroupSync {
                 MemberOrigin origin = relation.getValue();
                 for (var grantOfUser :
                         relations.getOrDefault(relation.getKey(), Map.of()).values()) {
-                    if (users.isErased(grantOfUser.user(), providerId)) continue;
-                    User user = users.findOrCreateUser(grantOfUser.user(), providerId);
+                    if (users.isErased(grantOfUser.user(), serverId)) continue;
+                    User user = users.findOrCreateUser(grantOfUser.user(), serverId);
                     // An erasure admitted after the first check leaves no row to store: still an erased person.
-                    if (user == null && users.isErased(grantOfUser.user(), providerId)) continue;
+                    if (user == null && users.isErased(grantOfUser.user(), serverId)) continue;
                     if (user == null) {
                         everyone = false;
                         continue;

@@ -146,7 +146,7 @@ public class OutlineReaders {
         if (provider.isEmpty()) return Optional.empty();
         var active = identities.activeLinksForAccount(accountId);
         var candidates = active.stream()
-                .filter(link -> provider.get().equals(link.providerId()) && team.equals(link.providerTeamId()))
+                .filter(link -> provider.get().equals(link.serverId()) && team.equals(link.providerTeamId()))
                 .map(AccountIdentityQuery.IdentityView::providerUserKey)
                 .filter(subject -> !subject.isBlank())
                 .distinct()
@@ -158,7 +158,7 @@ public class OutlineReaders {
         // This checks the linked subjects as well as the account, including restrictions on other links.
         if (!removals.removedAccounts(Set.of(accountId)).isEmpty()) return Optional.empty();
         var links = active.stream()
-                .filter(link -> provider.get().equals(link.providerId())
+                .filter(link -> provider.get().equals(link.serverId())
                         && team.equals(link.providerTeamId())
                         && subjects.contains(link.providerUserKey()))
                 .map(AccountIdentityQuery.IdentityView::identityId)

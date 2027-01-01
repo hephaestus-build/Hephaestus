@@ -112,8 +112,8 @@ public class GitLabHistoricalBackfillService {
     public void repairCompletedRepositories(long workspaceId, SyncExecutionHandle handle) {
         var session = syncTargetProvider.getSyncSession(workspaceId, IntegrationKind.GITLAB);
         if (session.isEmpty()) return;
-        Long providerId = getGitLabProviderId(workspaceId);
-        if (providerId == null) {
+        Long serverId = getGitLabServerId(workspaceId);
+        if (serverId == null) {
             handle.reportWarnings();
             return;
         }
@@ -121,7 +121,7 @@ public class GitLabHistoricalBackfillService {
             if (handle.isCancellationRequested()) return;
             try {
                 if (syncTargetProvider.isRepositoryUnavailable(workspaceId, target.id())) continue;
-                var project = projects.findByProviderIdAndNativeId(providerId, target.nativeId())
+                var project = projects.findByServerIdAndNativeId(serverId, target.nativeId())
                         .orElseThrow(() -> new IllegalStateException("Stored repository not found"));
                 var read = admission
                         .capture(workspaceId, project)
@@ -193,8 +193,8 @@ public class GitLabHistoricalBackfillService {
 
     private int backfillSession(SyncSession session, @Nullable SyncExecutionHandle handle, int batchSize) {
         int processed = 0;
-        Long providerId = getGitLabProviderId(session.scopeId());
-        if (providerId == null) {
+        Long serverId = getGitLabServerId(session.scopeId());
+        if (serverId == null) {
             log.warn("Historical scan has no connected provider: workspaceId={}", session.scopeId());
             if (handle != null) handle.reportWarnings();
             return 0;
@@ -227,7 +227,7 @@ public class GitLabHistoricalBackfillService {
                 continue;
             }
 
-            Optional<Project> found = projects.findByProviderIdAndNativeId(providerId, target.nativeId());
+            Optional<Project> found = projects.findByServerIdAndNativeId(serverId, target.nativeId());
 
             if (found.isEmpty()) continue;
             Project project = found.get();
@@ -543,8 +543,8 @@ public class GitLabHistoricalBackfillService {
     }
 
     /** The provider of the active connection, including workspaces with no mirrored organization. */
-    private @Nullable Long getGitLabProviderId(long workspaceId) {
-        return ScmReadTarget.providerId(repositorySources, workspaceId, IntegrationKind.GITLAB)
+    private @Nullable Long getGitLabServerId(long workspaceId) {
+        return ScmReadTarget.serverId(repositorySources, workspaceId, IntegrationKind.GITLAB)
                 .orElse(null);
     }
 }

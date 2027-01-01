@@ -144,7 +144,7 @@ public class AccountWebController {
                 : accountService.identityProfiles(List.of(primary)).get(primary);
         var instances = instances(identities);
         List<LinkedProviderDTO> linkedProviders = identities.stream()
-                .map(identity -> Objects.requireNonNull(instances.get(identity.getProviderId())))
+                .map(identity -> Objects.requireNonNull(instances.get(identity.getServerId())))
                 .filter(provider -> !provider.workspaceOnly())
                 .map(provider -> new LinkedProviderDTO(
                         provider.id(),
@@ -162,7 +162,7 @@ public class AccountWebController {
                 profile != null ? profile.avatarUrl() : null,
                 profile != null ? profile.profileUrl() : null,
                 primary != null
-                        ? Objects.requireNonNull(instances.get(primary.getProviderId()))
+                        ? Objects.requireNonNull(instances.get(primary.getServerId()))
                                 .type()
                                 .name()
                         : null,
@@ -193,7 +193,7 @@ public class AccountWebController {
                         profiles.get(identity),
                         disconnectable.contains(identity.getId()),
                         confirmation,
-                        Objects.requireNonNull(instances.get(identity.getProviderId())),
+                        Objects.requireNonNull(instances.get(identity.getServerId())),
                         names))
                 .toList();
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(views);
@@ -256,7 +256,7 @@ public class AccountWebController {
 
     private Map<Long, IdentityProviderLookup.Provider> instances(List<Identity> identities) {
         return providers.requireByIds(
-                identities.stream().map(Identity::getProviderId).collect(Collectors.toSet()));
+                identities.stream().map(Identity::getServerId).collect(Collectors.toSet()));
     }
 
     private static IdentityViewDTO toView(

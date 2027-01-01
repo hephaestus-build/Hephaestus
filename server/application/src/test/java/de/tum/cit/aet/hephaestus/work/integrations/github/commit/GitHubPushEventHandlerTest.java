@@ -128,7 +128,7 @@ class GitHubPushEventHandlerTest extends BaseUnitTest {
         when(identityProviders.findId(IdentityProviderType.GITHUB, PersonSourceNamespace.GITHUB_DEFAULT_URL))
                 .thenReturn(Optional.of(Objects.requireNonNull(TestEntities.gitProvider(1L, IdentityProviderType.GITHUB)
                         .getId())));
-        when(repositoryRepository.findByNativeIdAndProviderId(100L, 1L)).thenReturn(repository);
+        when(repositoryRepository.findByNativeIdAndServerId(100L, 1L)).thenReturn(repository);
     }
 
     /** Feeds the walk the way JGit does: ask which shas are captured, then hand over each commit. */
@@ -210,7 +210,7 @@ class GitHubPushEventHandlerTest extends BaseUnitTest {
     private Repository createMockRepository(Long id, String nameWithOwner, String defaultBranch) {
         Repository repo = GitHubTestEntities.repository(id, nameWithOwner, defaultBranch);
         repo.setOrganization(null);
-        repo.setProviderId(1L);
+        repo.setServerId(1L);
         return repo;
     }
 
@@ -252,7 +252,7 @@ class GitHubPushEventHandlerTest extends BaseUnitTest {
 
             deliver(event);
 
-            verify(repositoryRepository, never()).findByNativeIdAndProviderId(anyLong(), anyLong());
+            verify(repositoryRepository, never()).findByNativeIdAndServerId(anyLong(), anyLong());
             verify(commitRepository, never()).upsertPushedCommit(any(), anyInt(), any());
         }
 
@@ -275,7 +275,7 @@ class GitHubPushEventHandlerTest extends BaseUnitTest {
 
             deliver(event);
 
-            verify(repositoryRepository, never()).findByNativeIdAndProviderId(anyLong(), anyLong());
+            verify(repositoryRepository, never()).findByNativeIdAndServerId(anyLong(), anyLong());
         }
 
         @Test
@@ -284,7 +284,7 @@ class GitHubPushEventHandlerTest extends BaseUnitTest {
 
             deliver(event);
 
-            verify(repositoryRepository, never()).findByNativeIdAndProviderId(anyLong(), anyLong());
+            verify(repositoryRepository, never()).findByNativeIdAndServerId(anyLong(), anyLong());
         }
 
         @Test
@@ -331,7 +331,7 @@ class GitHubPushEventHandlerTest extends BaseUnitTest {
 
             deliver(event);
 
-            verify(repositoryRepository, never()).findByNativeIdAndProviderId(anyLong(), anyLong());
+            verify(repositoryRepository, never()).findByNativeIdAndServerId(anyLong(), anyLong());
         }
 
         @Test

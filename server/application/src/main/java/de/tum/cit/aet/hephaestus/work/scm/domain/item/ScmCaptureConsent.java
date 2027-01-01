@@ -62,17 +62,17 @@ public class ScmCaptureConsent {
 
     /** Names {@code users} as contributors, with one read of their providers. */
     public Function<User, Contributor> contributorsFor(Collection<User> users) {
-        var ids = users.stream().map(User::getProviderId).collect(Collectors.toSet());
+        var ids = users.stream().map(User::getServerId).collect(Collectors.toSet());
         if (ids.contains(null))
             throw new ItemCaptureException(
                     ItemCaptureCode.STORED_RECORD_INVALID, "Contributor provider identity is unavailable");
         var instances = providers.requireByIds(ids);
-        return user -> Contributor.of(user, Objects.requireNonNull(instances.get(user.getProviderId())));
+        return user -> Contributor.of(user, Objects.requireNonNull(instances.get(user.getServerId())));
     }
 
     /** Whether AI may read this person's words in the work of others, such as in a label; it records no copy. */
     public boolean mayRead(User user, IdentityProviderLookup.Provider provider) {
-        return provider.id() == user.getProviderId() && mayRead(Contributor.of(user, provider));
+        return provider.id() == user.getServerId() && mayRead(Contributor.of(user, provider));
     }
 
     public boolean permitsChange(Contributor contributor) {
@@ -89,7 +89,7 @@ public class ScmCaptureConsent {
     }
 
     private Decision decide(PersonIdentity identity) {
-        if (removals.isRemoved(identity.providerId(), identity.subject(), null)) return Decision.ERASED;
+        if (removals.isRemoved(identity.serverId(), identity.subject(), null)) return Decision.ERASED;
         Optional<Long> accountId;
         try {
             accountId = identities.accountFor(identity);

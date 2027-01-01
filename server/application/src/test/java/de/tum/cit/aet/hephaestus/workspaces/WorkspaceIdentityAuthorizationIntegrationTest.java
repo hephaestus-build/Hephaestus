@@ -64,9 +64,9 @@ class WorkspaceIdentityAuthorizationIntegrationTest extends AbstractWorkspaceInt
         var connected = createWorkspace("identity-source", "Source", "source", AccountType.ORG, owner);
         createWorkspace("identity-hidden", "Hidden", "hidden", AccountType.ORG, owner);
         connectActivitySource(
-                connected, gitProviderRepository.findById(owner.getProviderId()).orElseThrow());
-        long providerId = owner.getProviderId();
-        people.claim(new PersonIdentity(providerId, owner.getNativeId().toString(), null));
+                connected, gitProviderRepository.findById(owner.getServerId()).orElseThrow());
+        long serverId = owner.getServerId();
+        people.claim(new PersonIdentity(serverId, owner.getNativeId().toString(), null));
         long accountId = accountId(owner);
         String token = "mock-jwt-user-sub-" + accountId;
 
@@ -104,18 +104,18 @@ class WorkspaceIdentityAuthorizationIntegrationTest extends AbstractWorkspaceInt
     void shouldKeepTheAccountMembershipWhenLoginsCollideOrItsProviderLinkIsDisabled() {
         persistUser("shared-login");
         var provider = ensureGitLabProvider();
-        var providerId = provider.getId();
-        assertNotNull(providerId);
+        var serverId = provider.getId();
+        assertNotNull(serverId);
         var owner = userRepository.saveAndFlush(TestUserFactory.createUser(987L, "shared-login", provider));
         var workspace = createWorkspace("identity-http", "Identity", "identity", AccountType.ORG, owner);
         workspaces.saveAndFlush(workspace);
         connectActivitySource(workspace, provider);
-        people.claim(new PersonIdentity(providerId, owner.getNativeId().toString(), null));
+        people.claim(new PersonIdentity(serverId, owner.getNativeId().toString(), null));
         var account = accounts.findById(accountId(owner)).orElseThrow();
         var accountId = account.getId();
         assertNotNull(accountId);
         var link = identities
-                .findActiveByProviderSubject(providerId, owner.getNativeId().toString(), null)
+                .findActiveByProviderSubject(serverId, owner.getNativeId().toString(), null)
                 .orElseThrow();
         String token = "mock-jwt-user-sub-" + accountId;
         String path = "/workspaces/identity-http/members/me";
@@ -228,14 +228,14 @@ class WorkspaceIdentityAuthorizationIntegrationTest extends AbstractWorkspaceInt
         for (var actor : List.of(firstActor, olderActor)) {
             var link = new Identity();
             link.setAccount(account);
-            link.setProviderId(actor.getProviderId());
+            link.setServerId(actor.getServerId());
             link.setProviderUserKey(actor.getNativeId().toString());
             identities.saveAndFlush(link);
         }
         var workspace = createWorkspace("identity-http-roles", "Roles", "roles", AccountType.ORG, olderActor);
         connectActivitySource(
                 workspace,
-                gitProviderRepository.findById(firstActor.getProviderId()).orElseThrow());
+                gitProviderRepository.findById(firstActor.getServerId()).orElseThrow());
         client.get()
                 .uri("/workspaces/identity-http-roles/members/me")
                 .headers(headers -> headers.setBearerAuth("mock-jwt-user-sub-" + accountId))
@@ -254,22 +254,22 @@ class WorkspaceIdentityAuthorizationIntegrationTest extends AbstractWorkspaceInt
     @ParameterizedTest
     @EnumSource(Account.Status.class)
     void shouldAdmitNewInteractionsOnlyWhenTheLinkedAccountIsActive(Account.Status status) {
-        var providerId = ensureGitLabProvider().getId();
-        assertNotNull(providerId);
+        var serverId = ensureGitLabProvider().getId();
+        assertNotNull(serverId);
         var account = AccountFixtures.withStatus("Lifecycle identity", status);
         account = accounts.saveAndFlush(account);
         var accountId = account.getId();
         assertNotNull(accountId);
         var link = new Identity();
         link.setAccount(account);
-        link.setProviderId(providerId);
+        link.setServerId(serverId);
         link.setProviderUserKey("789");
         identities.saveAndFlush(link);
 
         // Account lifecycle gates new interactions, not attribution of existing work or account
         // exports.
-        assertThat(identityQuery.resolveAccountId(providerId, "789", null)).contains(accountId);
-        assertThat(identityQuery.resolveActiveAccountId(providerId, "789", null).isPresent())
+        assertThat(identityQuery.resolveAccountId(serverId, "789", null)).contains(accountId);
+        assertThat(identityQuery.resolveActiveAccountId(serverId, "789", null).isPresent())
                 .isEqualTo(status == Account.Status.ACTIVE);
     }
 

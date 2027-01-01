@@ -474,18 +474,18 @@ class SlackChannelReaders implements ChannelReaders {
     }
 
     private @Nullable IdentityView link(long account, MessageTeam team) {
-        var provider = providers.findProviderId("SLACK", SlackConversationIdentityResolver.SLACK_SERVER_URL);
+        var provider = providers.findServerId("SLACK", SlackConversationIdentityResolver.SLACK_SERVER_URL);
         if (provider.isEmpty()) return null;
         var links = identities.activeLinksForAccount(account).stream()
                 .filter(row ->
-                        provider.get().equals(row.providerId()) && team.teamId().equals(row.providerTeamId()))
+                        provider.get().equals(row.serverId()) && team.teamId().equals(row.providerTeamId()))
                 .toList();
         if (links.size() != 1) return null;
         var identity = links.getFirst();
         String subject = identity.providerUserKey();
         if (subject.isBlank()
                 || identities
-                        .resolveActiveAccountId(identity.providerId(), subject, team.teamId())
+                        .resolveActiveAccountId(identity.serverId(), subject, team.teamId())
                         .filter(id -> id == account)
                         .isEmpty()
                 || !consent.ingestionAllowed(team.workspaceId(), team.teamId(), subject)) return null;

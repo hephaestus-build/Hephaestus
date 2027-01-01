@@ -114,7 +114,7 @@ class CommitAuthorResolverTest extends BaseUnitTest {
 
         @Test
         void shouldReturnTheUserWhenExactlyOneUserHasTheEmail() {
-            when(userRepository.findAllByEmailAndProviderId("a@example.com", PROVIDER))
+            when(userRepository.findAllByEmailAndServerId("a@example.com", PROVIDER))
                     .thenReturn(List.of(createUser(1L)));
 
             assertThat(resolver.resolveByEmail("a@example.com", PROVIDER, IdentityProviderType.GITHUB))
@@ -123,7 +123,7 @@ class CommitAuthorResolverTest extends BaseUnitTest {
 
         @Test
         void shouldReturnNullWhenSeveralUsersHaveTheEmail() {
-            when(userRepository.findAllByEmailAndProviderId("a@example.com", PROVIDER))
+            when(userRepository.findAllByEmailAndServerId("a@example.com", PROVIDER))
                     .thenReturn(List.of(createUser(1L), createUser(2L)));
 
             assertThat(resolver.resolveByEmail("a@example.com", PROVIDER, IdentityProviderType.GITHUB))
@@ -133,8 +133,8 @@ class CommitAuthorResolverTest extends BaseUnitTest {
         @Test
         void shouldResolveTheAccountIdWhenTheEmailIsAGitHubNoreplyAddress() {
             String email = "12345+octocat@users.noreply.github.com";
-            when(userRepository.findAllByEmailAndProviderId(email, PROVIDER)).thenReturn(List.of());
-            when(userRepository.findIdByNativeIdAndProviderId(12345L, PROVIDER)).thenReturn(Optional.of(3L));
+            when(userRepository.findAllByEmailAndServerId(email, PROVIDER)).thenReturn(List.of());
+            when(userRepository.findIdByNativeIdAndServerId(12345L, PROVIDER)).thenReturn(Optional.of(3L));
 
             assertThat(resolver.resolveByEmail(email, PROVIDER, IdentityProviderType.GITHUB))
                     .isEqualTo(3L);
@@ -142,12 +142,12 @@ class CommitAuthorResolverTest extends BaseUnitTest {
 
         @Test
         void shouldReturnNullWhenNoUserHasTheEmailAndItIsNoNoreplyAddress() {
-            when(userRepository.findAllByEmailAndProviderId("ab12cde@mytum.de", PROVIDER))
+            when(userRepository.findAllByEmailAndServerId("ab12cde@mytum.de", PROVIDER))
                     .thenReturn(List.of());
 
             assertThat(resolver.resolveByEmail("ab12cde@mytum.de", PROVIDER, IdentityProviderType.GITHUB))
                     .isNull();
-            verify(userRepository, never()).findIdByNativeIdAndProviderId(anyLong(), anyLong());
+            verify(userRepository, never()).findIdByNativeIdAndServerId(anyLong(), anyLong());
         }
     }
 
@@ -190,12 +190,12 @@ class CommitAuthorResolverTest extends BaseUnitTest {
 
     @Test
     void shouldResolveNoErasedPersonFromTheirNoreplyAddress() {
-        when(userRepository.findAllByEmailAndProviderId("12345+erased@users.noreply.github.com", 1L))
+        when(userRepository.findAllByEmailAndServerId("12345+erased@users.noreply.github.com", 1L))
                 .thenReturn(List.of());
         when(erased.erased(1L, 12345L)).thenReturn(true);
 
         assertThat(resolver.resolveByEmail("12345+erased@users.noreply.github.com", 1L, IdentityProviderType.GITHUB))
                 .isNull();
-        verify(userRepository, never()).findIdByNativeIdAndProviderId(anyLong(), anyLong());
+        verify(userRepository, never()).findIdByNativeIdAndServerId(anyLong(), anyLong());
     }
 }

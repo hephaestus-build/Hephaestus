@@ -15,7 +15,7 @@ public record AuthEventData(
         @Nullable Long accountId,
         @Nullable Long actingAccountId,
         @Nullable String failureReason,
-        @Nullable Long gitProviderId,
+        @Nullable Long gitServerId,
         @Nullable Long workspaceId,
         @Nullable Long identityId,
         @Nullable String details,

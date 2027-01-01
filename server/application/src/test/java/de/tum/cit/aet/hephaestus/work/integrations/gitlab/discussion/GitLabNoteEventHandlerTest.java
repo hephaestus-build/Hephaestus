@@ -423,7 +423,7 @@ class GitLabNoteEventHandlerTest extends BaseUnitTest {
         var project = new Project();
         project.setId(5L);
         project.setNativeId(246765L);
-        project.setProviderId(1L);
+        project.setServerId(1L);
         project.setPathWithNamespace(PROJECT_PATH);
         return project;
     }

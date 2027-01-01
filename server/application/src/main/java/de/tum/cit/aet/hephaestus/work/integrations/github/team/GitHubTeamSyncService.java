@@ -220,7 +220,7 @@ public class GitHubTeamSyncService {
         }
         // No repository for org-level teams.
         ProcessingContext context =
-                ProcessingContext.forSync(scopeId, organization.getProviderId(), IdentityProviderType.GITHUB);
+                ProcessingContext.forSync(scopeId, organization.getServerId(), IdentityProviderType.GITHUB);
         Set<Long> syncedTeamIds = new HashSet<>();
         // GitHub native ID -> persisted Team, for parent resolution after all teams are saved.
         Map<Long, Team> syncedTeamsByNativeId = new HashMap<>();
@@ -237,7 +237,7 @@ public class GitHubTeamSyncService {
         }
 
         // Parents resolve after every team is persisted, so a child listed before its parent still finds it.
-        resolveParents(syncedTeamsByNativeId, fetched, complete, Objects.requireNonNull(organization.getProviderId()));
+        resolveParents(syncedTeamsByNativeId, fetched, complete, Objects.requireNonNull(organization.getServerId()));
 
         // Only a complete listing removes stale teams: an aborted one (rate limit, error, pagination limit,
         // another organization on the login) would delete teams that still exist.
@@ -289,7 +289,7 @@ public class GitHubTeamSyncService {
      * where it is known: GitHub says that the team has none, or names one that is stored.
      */
     private void resolveParents(
-            Map<Long, Team> listedByNativeId, List<FetchedTeam> fetched, boolean complete, long providerId) {
+            Map<Long, Team> listedByNativeId, List<FetchedTeam> fetched, boolean complete, long serverId) {
         for (FetchedTeam entry : fetched) {
             Integer nativeId = entry.team().getDatabaseId();
             Team child = nativeId == null ? null : listedByNativeId.get(nativeId.longValue());
@@ -304,7 +304,7 @@ public class GitHubTeamSyncService {
                 parent = parentNativeId == null
                         ? null
                         : teamRepository
-                                .findByNativeIdAndProviderId(parentNativeId, providerId)
+                                .findByNativeIdAndServerId(parentNativeId, serverId)
                                 .orElse(null);
                 if (parent == null) continue;
             }
@@ -348,11 +348,11 @@ public class GitHubTeamSyncService {
 
             // Convert GraphQL User to GitHubUserDTO and ensure user exists
             GitHubUserDTO userDTO = convertUserToDTO(graphQlUser);
-            long providerId = team.getProviderId();
-            User user = userProcessor.ensureExists(userDTO, providerId);
+            long serverId = team.getServerId();
+            User user = userProcessor.ensureExists(userDTO, serverId);
 
             // An erased person is resolved and excluded: no relation, and stale removal deletes a stored one (#6185).
-            if (user != null && !erased.erased(providerId, Objects.requireNonNull(userDTO.getDatabaseId()))) {
+            if (user != null && !erased.erased(serverId, Objects.requireNonNull(userDTO.getDatabaseId()))) {
                 syncedMemberIds.add(user.getId());
 
                 TeamMembership existingMembership = existingMemberships.get(user.getId());
@@ -403,7 +403,7 @@ public class GitHubTeamSyncService {
      */
     private int syncTeamRepoPermissions(Team team, ListRead<GHTeamRepositoryEdge> repoEdges) {
         Set<TeamRepositoryPermission> freshPermissions = new HashSet<>();
-        Long providerId = team.getProviderId();
+        Long serverId = team.getServerId();
 
         for (var repoEdge : listed(repoEdges)) {
             if (repoEdge.getNode() == null || repoEdge.getNode().getDatabaseId() == null) {
@@ -416,7 +416,7 @@ public class GitHubTeamSyncService {
             // Look up by native ID + provider (NOT by internal auto-increment ID).
             // GitHub's databaseId is the provider's native numeric ID, which is different
             // from our internal auto-increment primary key.
-            var repoOpt = repositoryRepository.findByNativeIdAndProviderId(repoNativeId, providerId);
+            var repoOpt = repositoryRepository.findByNativeIdAndServerId(repoNativeId, serverId);
             if (repoOpt.isEmpty()) {
                 log.trace(
                         "Skipping unmonitored repository: teamName={}, repoNativeId={}, repoName={}",
@@ -543,14 +543,14 @@ public class GitHubTeamSyncService {
      * @param context           the processing context
      */
     private void removeDeletedTeams(Organization organization, Set<Long> syncedTeamIds, ProcessingContext context) {
-        long providerId = Objects.requireNonNull(context.providerId());
-        List<Team> existingTeams = teamRepository.findAllByOrganizationIdAndProviderId(
-                Objects.requireNonNull(organization.getId()), providerId);
+        long serverId = Objects.requireNonNull(context.serverId());
+        List<Team> existingTeams = teamRepository.findAllByOrganizationIdAndServerId(
+                Objects.requireNonNull(organization.getId()), serverId);
         int removed = 0;
 
         for (Team team : existingTeams) {
             if (!syncedTeamIds.contains(team.getNativeId())) {
-                teamProcessor.delete(team.getNativeId(), providerId);
+                teamProcessor.delete(team.getNativeId(), serverId);
                 removed++;
             }
         }

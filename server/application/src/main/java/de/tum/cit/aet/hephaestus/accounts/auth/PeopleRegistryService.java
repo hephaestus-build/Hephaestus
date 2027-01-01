@@ -54,7 +54,7 @@ public class PeopleRegistryService implements PeopleRegistry {
         // Erasure includes disabled keys. Keeping the old row would give that key two owners.
         // Deleting it clears the audit foreign key without moving the old account's history.
         identities.deleteDisconnectedLinksOfOtherAccounts(
-                identity.providerId(), identity.subject(), identity.providerTeamId(), linkingAccountId);
+                identity.serverId(), identity.subject(), identity.providerTeamId(), linkingAccountId);
     }
 
     @Override
@@ -121,7 +121,7 @@ public class PeopleRegistryService implements PeopleRegistry {
         // rollback-only, and a roster reconciliation would lose every other person's grant with it (#6185).
         if (!identityKeys.tryHoldAndLock(List.of(identity)))
             return new HumanAccount.Refused(Refusal.ERASED, owner(identity).orElse(null));
-        var existing = identities.findByExactKey(identity.providerId(), identity.subject(), identity.providerTeamId());
+        var existing = identities.findByExactKey(identity.serverId(), identity.subject(), identity.providerTeamId());
         if (!existing.isEmpty()) {
             var row = existing.getFirst();
             Long ownerId = identities.findOwnerId(row.getId()).orElse(null);
@@ -139,7 +139,7 @@ public class PeopleRegistryService implements PeopleRegistry {
         accounts.saveAndFlush(account);
         var row = new Identity();
         row.setAccount(account);
-        row.setProviderId(identity.providerId());
+        row.setServerId(identity.serverId());
         row.setProviderUserKey(identity.subject());
         row.setProviderTeamId(identity.providerTeamId());
         row.setLinkedVia(Identity.LinkedVia.ROSTER);
@@ -159,7 +159,7 @@ public class PeopleRegistryService implements PeopleRegistry {
     public List<String> linkedSubjects(PersonIdentity identity) {
         return owner(identity)
                 .map(accountId -> identities.findByAccount_Id(accountId).stream()
-                        .filter(row -> row.getProviderId().equals(identity.providerId())
+                        .filter(row -> row.getServerId().equals(identity.serverId())
                                 && row.getProviderTeamId().isEmpty())
                         .map(Identity::getProviderUserKey)
                         .toList())
@@ -167,7 +167,7 @@ public class PeopleRegistryService implements PeopleRegistry {
     }
 
     private Optional<Long> owner(PersonIdentity identity) {
-        return identities.findByExactKey(identity.providerId(), identity.subject(), identity.providerTeamId()).stream()
+        return identities.findByExactKey(identity.serverId(), identity.subject(), identity.providerTeamId()).stream()
                 .findFirst()
                 .flatMap(row -> identities.findOwnerId(row.getId()));
     }
@@ -176,10 +176,9 @@ public class PeopleRegistryService implements PeopleRegistry {
     @Transactional
     public long claim(PersonIdentity identity) {
         lockIdentity(identity);
-        var row =
-                identities.findByExactKey(identity.providerId(), identity.subject(), identity.providerTeamId()).stream()
-                        .findFirst()
-                        .orElseThrow(() -> conflict("This identity has no account to claim."));
+        var row = identities.findByExactKey(identity.serverId(), identity.subject(), identity.providerTeamId()).stream()
+                .findFirst()
+                .orElseThrow(() -> conflict("This identity has no account to claim."));
         var account = lockedOwner(row);
         boolean first = account.getStatus() == Account.Status.UNCLAIMED;
         if (first) account.claim();
@@ -201,7 +200,7 @@ public class PeopleRegistryService implements PeopleRegistry {
         if (claimedAccountId == unclaimedAccountId) return;
         var sourceIdentities = identities.findByAccount_Id(unclaimedAccountId);
         var sourceKeys = sourceIdentities.stream()
-                .map(i -> PersonIdentity.of(i.getProviderId(), i.getProviderUserKey(), i.getProviderTeamId()))
+                .map(i -> PersonIdentity.of(i.getServerId(), i.getProviderUserKey(), i.getProviderTeamId()))
                 .toList();
         switch (AccountJoining.ownership(sourceKeys, verifiedIdentity)) {
             case EMPTY -> throw conflict("The unclaimed account has no identity.");
@@ -220,7 +219,7 @@ public class PeopleRegistryService implements PeopleRegistry {
             throw conflict("Only an unclaimed account can be absorbed by its verified owner.");
         if (!identities.lockActiveIdentity(
                 unclaimedAccountId,
-                verifiedIdentity.providerId(),
+                verifiedIdentity.serverId(),
                 verifiedIdentity.subject(),
                 verifiedIdentity.providerTeamId())) throw conflict("The verified identity does not own this account.");
         sweepAdmission.admitAccountAbsorption(claim);

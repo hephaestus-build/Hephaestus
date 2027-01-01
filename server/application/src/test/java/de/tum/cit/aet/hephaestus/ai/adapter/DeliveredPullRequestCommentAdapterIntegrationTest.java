@@ -62,7 +62,7 @@ class DeliveredPullRequestCommentAdapterIntegrationTest extends AbstractWorkspac
     @Autowired
     private ItemOrigins origins;
 
-    private record Source(long workspaceId, long providerId) {}
+    private record Source(long workspaceId, long serverId) {}
 
     private final Map<Source, Long> sources = new HashMap<>();
 
@@ -159,8 +159,8 @@ class DeliveredPullRequestCommentAdapterIntegrationTest extends AbstractWorkspac
                 .insert(
                         "github.review",
                         Map.of(
-                                "provider_id",
-                                work.place().providerId(),
+                                "server_id",
+                                work.place().serverId(),
                                 "pull_request_id",
                                 work.id(),
                                 "native_id",
@@ -223,10 +223,10 @@ class DeliveredPullRequestCommentAdapterIntegrationTest extends AbstractWorkspac
                         + (work.place().gitHub()
                                 ? "github.comment (pull_request_id, html_url, "
                                 : "gitlab.note (merge_request_id, web_url, ")
-                        + "provider_id, native_id, author_id, body) VALUES (?, ?, ?, ?, ?, ?)",
+                        + "server_id, native_id, author_id, body) VALUES (?, ?, ?, ?, ?, ?)",
                 work.id(),
                 work.url() + "#note_" + nativeId,
-                work.place().providerId(),
+                work.place().serverId(),
                 nativeId,
                 owner.getId(),
                 body);
@@ -238,7 +238,7 @@ class DeliveredPullRequestCommentAdapterIntegrationTest extends AbstractWorkspac
 
     private void inline(Work work, long nativeId, String body) {
         boolean gitHub = work.place().gitHub();
-        long provider = work.place().providerId();
+        long provider = work.place().serverId();
         String threads = gitHub ? "github.review_thread" : "gitlab.discussion";
         String change = gitHub ? "pull_request_id" : "merge_request_id";
         var rows = new SchemaRowSeeder(fixtureRows);
@@ -246,7 +246,7 @@ class DeliveredPullRequestCommentAdapterIntegrationTest extends AbstractWorkspac
                 threads,
                 gitHub
                         ? Map.of(
-                                "provider_id",
+                                "server_id",
                                 provider,
                                 "native_id",
                                 nativeId,
@@ -256,7 +256,7 @@ class DeliveredPullRequestCommentAdapterIntegrationTest extends AbstractWorkspac
                                 "UNRESOLVED",
                                 change,
                                 work.id())
-                        : Map.of("provider_id", provider, "native_id", "thread-" + nativeId, change, work.id()));
+                        : Map.of("server_id", provider, "native_id", "thread-" + nativeId, change, work.id()));
         long thread = Objects.requireNonNull(fixtureRows.queryForObject(
                 "SELECT id FROM " + threads + " WHERE " + change + " = ? AND CAST(native_id AS text) = ?",
                 Long.class,
@@ -265,7 +265,7 @@ class DeliveredPullRequestCommentAdapterIntegrationTest extends AbstractWorkspac
         var comment = new HashMap<String, Object>(Map.of(
                 gitHub ? "thread_id" : "discussion_id",
                 thread,
-                "provider_id",
+                "server_id",
                 provider,
                 "native_id",
                 nativeId,
@@ -287,8 +287,8 @@ class DeliveredPullRequestCommentAdapterIntegrationTest extends AbstractWorkspac
                 .insert(
                         "github.review",
                         Map.of(
-                                "provider_id",
-                                work.place().providerId(),
+                                "server_id",
+                                work.place().serverId(),
                                 "pull_request_id",
                                 work.id(),
                                 "native_id",
@@ -305,14 +305,14 @@ class DeliveredPullRequestCommentAdapterIntegrationTest extends AbstractWorkspac
     }
 
     private long source(Workspace scope, Place project) {
-        return sources.computeIfAbsent(new Source(scope.getId(), project.providerId()), key -> {
+        return sources.computeIfAbsent(new Source(scope.getId(), project.serverId()), key -> {
             connectActivitySource(
-                    scope, gitProviderRepository.findById(key.providerId()).orElseThrow());
+                    scope, gitProviderRepository.findById(key.serverId()).orElseThrow());
             return Objects.requireNonNull(fixtureRows.queryForObject(
-                    "SELECT connection_id FROM active_connection WHERE kind IN ('GITHUB','GITLAB') AND workspace_id=? AND provider_id=?",
+                    "SELECT connection_id FROM active_connection WHERE kind IN ('GITHUB','GITLAB') AND workspace_id=? AND server_id=?",
                     Long.class,
                     key.workspaceId(),
-                    key.providerId()));
+                    key.serverId()));
         });
     }
 
@@ -328,7 +328,7 @@ class DeliveredPullRequestCommentAdapterIntegrationTest extends AbstractWorkspac
         var owner = new Principal(
                 workspaceId,
                 connection,
-                work.place().providerId(),
+                work.place().serverId(),
                 work.place().gitHub() ? "github" : "gitlab",
                 "team",
                 "bot");

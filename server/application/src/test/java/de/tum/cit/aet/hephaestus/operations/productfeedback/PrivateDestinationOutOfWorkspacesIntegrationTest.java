@@ -288,8 +288,8 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
     private long heldIn(Workspace holder, long nativeId, long issueId) {
         long repository = repositoryId(nativeId);
         jdbc.update(
-                "INSERT INTO github.issue(id, comments_count, is_locked, number, native_id, provider_id, repository_id,"
-                        + " title, body) SELECT ?, 0, false, 1, ?, provider_id, id, 'A report', 'The words' FROM github.repository"
+                "INSERT INTO github.issue(id, comments_count, is_locked, number, native_id, server_id, repository_id,"
+                        + " title, body) SELECT ?, 0, false, 1, ?, server_id, id, 'A report', 'The words' FROM github.repository"
                         + " WHERE id = ? ON CONFLICT DO NOTHING",
                 issueId,
                 issueId,
@@ -352,11 +352,11 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
         WorkspaceTestFixtures.connectGitHubApp(connections, elsewhere, 7716L);
         monitorRows.save(connectedRepository(elsewhere, PUBLIC, PUBLIC_ID));
 
-        long providerId = providers
+        long serverId = providers
                 .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
                 .map(IdentityProvider::getId)
                 .orElseThrow();
-        var found = statements.measure(() -> monitorQuery.workspacesMonitoring(providerId, PRIVATE_ID));
+        var found = statements.measure(() -> monitorQuery.workspacesMonitoring(serverId, PRIVATE_ID));
 
         assertThat(found.value())
                 .isEqualTo(Stream.of(workspace.getId(), otherWorkspace.getId())
@@ -826,11 +826,11 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
                 .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
                 .orElseThrow();
 
-        long providerId = Objects.requireNonNull(provider.getId());
+        long serverId = Objects.requireNonNull(provider.getId());
         var read = observations
-                .capture(workspace.getId(), providerId, WorkspaceTestFixtures.sourceId(workspace.getId()), null)
+                .capture(workspace.getId(), serverId, WorkspaceTestFixtures.sourceId(workspace.getId()), null)
                 .forRepository(PRIVATE_ID);
-        assertThat(service.syncRepository(workspace.getId(), "acme/old-reports", providerId, PRIVATE_ID, read))
+        assertThat(service.syncRepository(workspace.getId(), "acme/old-reports", serverId, PRIVATE_ID, read))
                 .isEmpty();
         assertThat(number(
                         "SELECT COUNT(*) FROM github.repository WHERE native_id = ? AND name_with_owner = 'acme/old-reports'",

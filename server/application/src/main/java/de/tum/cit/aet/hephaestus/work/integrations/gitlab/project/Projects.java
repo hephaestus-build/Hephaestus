@@ -41,12 +41,12 @@ public class Projects {
      * @return null when the answer cannot be stored: it misses a field, or it names another project than the read
      */
     @Transactional
-    public @Nullable Result store(@Nullable GitLabProjectResponse project, long providerId, ReadersRead read) {
+    public @Nullable Result store(@Nullable GitLabProjectResponse project, long serverId, ReadersRead read) {
         var holder = new HashMap<String, @Nullable Object>();
         if (project != null && project.group() == null) {
             holder.put("group_id", null);
         }
-        return store(project, providerId, holder, read);
+        return store(project, serverId, holder, read);
     }
 
     /**
@@ -58,17 +58,17 @@ public class Projects {
      */
     @Transactional
     public @Nullable Result storeListed(
-            @Nullable GitLabProjectResponse project, long providerId, @Nullable Long directlyIn, ReadersRead read) {
+            @Nullable GitLabProjectResponse project, long serverId, @Nullable Long directlyIn, ReadersRead read) {
         var holder = new HashMap<String, @Nullable Object>();
         if (directlyIn != null) {
             holder.put("group_id", directlyIn);
         }
-        return store(project, providerId, holder, read);
+        return store(project, serverId, holder, read);
     }
 
     private @Nullable Result store(
             @Nullable GitLabProjectResponse project,
-            long providerId,
+            long serverId,
             Map<String, @Nullable Object> holder,
             ReadersRead read) {
         if (project == null || project.id() == null || project.fullPath() == null || project.webUrl() == null) {
@@ -82,7 +82,7 @@ public class Projects {
             log.warn("Skipped project: reason=invalidGlobalId, gid={}", sanitizeForLog(project.id()));
             return null;
         }
-        if (nativeId != read.repositoryNativeId() || providerId != read.providerId()) return null;
+        if (nativeId != read.repositoryNativeId() || serverId != read.serverId()) return null;
 
         var patch = ProjectObservationStore.path(
                 project.fullPath(), Objects.requireNonNullElse(project.name(), project.fullPath()), project.webUrl());
@@ -97,7 +97,7 @@ public class Projects {
             if (credential == null) return null;
             patch.put(
                     "group_id",
-                    groups.store(credential.connectionId(), providerId, group).getId());
+                    groups.store(credential.connectionId(), serverId, group).getId());
         }
         patch.put("description", project.description());
         patch.put("archived", Boolean.TRUE.equals(project.archived()));

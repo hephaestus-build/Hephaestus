@@ -597,7 +597,9 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
                 })
                 .when(evidenceAuthorization)
                 .permitsForNewDelivery(anyLong(), anyCollection(), any());
-        doAnswer(call -> call.<Supplier<?>>getArgument(1).get()).when(evidenceAuthorization).asOneRead(anyLong(), any());
+        doAnswer(call -> call.<Supplier<?>>getArgument(1).get())
+                .when(evidenceAuthorization)
+                .asOneRead(anyLong(), any());
     }
 
     /** Every GET route is probed or listed, and every listed route still exists. */
@@ -1460,7 +1462,7 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
 
     private void identity(long account) {
         int rows = jdbc.update(
-                "INSERT INTO identity(account_id, provider_id, provider_user_key, linked_via)"
+                "INSERT INTO identity(account_id, server_id, provider_user_key, linked_via)"
                         + " SELECT ?, id, ?, 'MANUAL' FROM integration_server WHERE type = 'GITHUB' ORDER BY id LIMIT 1",
                 account,
                 // A provider identity's key is the provider's numeric user id.

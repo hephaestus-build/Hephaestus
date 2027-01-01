@@ -215,8 +215,8 @@ class FeedbackControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         Member reporter = user("feedback-erased-identity");
         UUID reportId = submitReportWithReporterEmail(reporter, "erased-identity@example.com");
         assertThat(jdbc.update("""
-                INSERT INTO identity_restriction (id, provider_id, provider_user_key, provider_team_id, kind)
-                SELECT gen_random_uuid(), provider_id, provider_user_key, provider_team_id, 'ERASED'
+                INSERT INTO identity_restriction (id, server_id, provider_user_key, provider_team_id, kind)
+                SELECT gen_random_uuid(), server_id, provider_user_key, provider_team_id, 'ERASED'
                 FROM identity WHERE account_id = ?
                 """, reporter.accountId())).isPositive();
 

@@ -33,9 +33,9 @@ interface GitHubPlaceRepository extends Repository<User, Long> {
                 WHERE t.repository_id=r.id AND member.user_id=u.id AND t.team_id=ANY(CAST(:teams AS bigint[]))) AS teamId,
         """ + StoredAccount.COLUMNS + """
         FROM github.connected_repository m
-        JOIN github.repository r ON r.provider_id=m.provider_id AND r.native_id=m.native_id
-        JOIN github.repository_access a ON a.workspace_id=m.workspace_id AND a.connected_repository_id=m.id AND a.provider_id=m.provider_id
-        JOIN public."user" u ON u.provider_id=a.provider_id AND u.native_id=a.reader_native_id
+        JOIN github.repository r ON r.server_id=m.server_id AND r.native_id=m.native_id
+        JOIN github.repository_access a ON a.workspace_id=m.workspace_id AND a.connected_repository_id=m.id AND a.server_id=m.server_id
+        JOIN public."user" u ON u.server_id=a.server_id AND u.native_id=a.reader_native_id
         LEFT JOIN github.repository_collaborator c ON c.repository_id=r.id AND c.user_id=u.id
         WHERE m.workspace_id=:workspaceId AND r.id=ANY(CAST(:repositories AS bigint[]))
           AND m.unavailable_since IS NULL AND u.type IN ('USER','BOT')
@@ -47,7 +47,7 @@ interface GitHubPlaceRepository extends Repository<User, Long> {
 
         long getNativeId();
 
-        long getProviderId();
+        long getServerId();
 
         long getConnectionId();
 
@@ -63,7 +63,7 @@ interface GitHubPlaceRepository extends Repository<User, Long> {
     }
 
     @Query(value = "WITH" + " " + StoredAccount.READER + """
-        SELECT o.id AS id, o.native_id AS nativeId, o.provider_id AS providerId, w.connection_id AS connectionId,
+        SELECT o.id AS id, o.native_id AS nativeId, o.server_id AS serverId, w.connection_id AS connectionId,
             o.login AS login, o.name AS name, o.avatar_url AS avatarUrl,
             EXISTS (SELECT 1 FROM github.organization_member m
                 WHERE m.organization_id = o.id AND m.user_id IN (SELECT id FROM reader)) AS mine
@@ -216,7 +216,7 @@ interface GitHubPlaceRepository extends Repository<User, Long> {
         SELECT p.team_id AS teamId, p.repository_id AS repositoryId FROM github.team_repository p
         WHERE p.team_id = ANY(CAST(:teams AS bigint[])) AND EXISTS (
             SELECT 1 FROM github.repository r JOIN github.connected_repository c
-              ON c.provider_id = r.provider_id AND c.native_id = r.native_id
+              ON c.server_id = r.server_id AND c.native_id = r.native_id
             WHERE r.id = p.repository_id AND c.workspace_id = :workspaceId)
         ORDER BY p.team_id
         """, nativeQuery = true)

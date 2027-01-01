@@ -42,7 +42,7 @@ class NativeIdProviderBindingArchTest extends HephaestusArchitectureTest {
     private static final String NAME = "[a-z_][a-z0-9_]*";
     private static final String PATH = "(?:" + NAME + "\\.)*";
     private static final String PROVIDER =
-            "(?:(?:source_)?provider_id|server_id|serverid|providerid|provider\\.id|(?:source_)?connection_id|connectionid|connection\\.id)";
+            "(?:(?:source_)?server_id|serverid|provider\\.id|(?:source_)?connection_id|connectionid|connection\\.id)";
     private static final String EQUALITY = "\\s*(?:=(?!=)|\\bin\\b)\\s*";
     private static final Pattern SQL_BLOCK = Pattern.compile("<sql(?:\\s[^>]*?)?>(.*?)</sql>", Pattern.DOTALL);
     private static final Pattern FUNCTION_BODY =
@@ -123,10 +123,10 @@ class NativeIdProviderBindingArchTest extends HephaestusArchitectureTest {
                 "SELECT r FROM Repo r WHERE r.nativeId IN :ids AND r.provider.id = :p | 0",
                 "SELECT i.id FROM item i WHERE i.server_id = :server AND i.native_id = :id | 0",
                 "SELECT i.id FROM item i WHERE i.workspace_id = :workspace AND i.native_id = :id | 1",
-                "SELECT i.id FROM item i JOIN github.issue w ON i.server_id=w.provider_id AND i.native_id=CAST(w.native_id AS text) | 0",
-                "SELECT i.id FROM item i JOIN github.issue w ON i.server_id=x.provider_id AND i.native_id=CAST(w.native_id AS text) | 1",
-                "SELECT id FROM item WHERE source_provider_id = :p AND source_native_id = :id | 0",
-                "SELECT id FROM item WHERE target_provider_id = :p AND source_native_id = :id | 1",
+                "SELECT i.id FROM item i JOIN github.issue w ON i.server_id=w.server_id AND i.native_id=CAST(w.native_id AS text) | 0",
+                "SELECT i.id FROM item i JOIN github.issue w ON i.server_id=x.server_id AND i.native_id=CAST(w.native_id AS text) | 1",
+                "SELECT id FROM item WHERE source_server_id = :p AND source_native_id = :id | 0",
+                "SELECT id FROM item WHERE target_server_id = :p AND source_native_id = :id | 1",
                 "SELECT r FROM Repo r WHERE r.nativeId = :id AND s.provider.id = :p | 1",
                 "SELECT r FROM Repo r WHERE r.nativeId = :id OR r.provider.id = :p | 1",
                 "SELECT r FROM Repo r WHERE r.nativeId = :id AND NOT r.provider.id = :p | 1",
@@ -170,8 +170,8 @@ class NativeIdProviderBindingArchTest extends HephaestusArchitectureTest {
         String retained = query.replace(MonitoredRepositoryScope.NATIVE_RTM_R, MonitoredRepositoryScope.RETAINED_RTM_R);
         scan(Path.of("fixture"), 1, retained, violations);
         assertThat(violations).isEmpty();
-        scan(Path.of("fixture"), 1, query.replace("rtm.provider_id = r.provider_id", "TRUE"), violations);
-        scan(Path.of("fixture"), 1, retained.replace("rtm.provider_id = r.provider_id", "TRUE"), violations);
+        scan(Path.of("fixture"), 1, query.replace("rtm.server_id = r.server_id", "TRUE"), violations);
+        scan(Path.of("fixture"), 1, retained.replace("rtm.server_id = r.server_id", "TRUE"), violations);
         assertThat(violations).hasSize(2);
     }
 
@@ -206,7 +206,7 @@ class NativeIdProviderBindingArchTest extends HephaestusArchitectureTest {
         assertThat(violations).isEmpty();
 
         for (String binding : List.of(
-                "p.provider_id=:#{#source.serverId()}",
+                "p.server_id=:#{#source.serverId()}",
                 "p.provider_team_id=:#{#source.providerTeamId()}",
                 "a.workspace_id=d.workspace_id",
                 "a.connection_id=d.connection_id",

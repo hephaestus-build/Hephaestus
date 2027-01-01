@@ -46,7 +46,7 @@ class ReviewCommands {
                 command.kind(),
                 command.workspaceId(),
                 command.connectionId(),
-                command.providerId(),
+                command.serverId(),
                 command.pullRequestId(),
                 command.authorId(),
                 command.commentId(),
@@ -56,7 +56,7 @@ class ReviewCommands {
     private boolean canRecover(SyncedReviewCommand command) {
         String reason;
         if (inbox.isEmpty() || inbox.get().isTooLateToRespond(command.createdAt())) reason = "tooLate";
-        else if (!monitors.workspacesMonitoring(command.providerId(), command.repositoryNativeId())
+        else if (!monitors.workspacesMonitoring(command.serverId(), command.repositoryNativeId())
                 .equals(List.of(command.workspaceId()))) reason = "sharedRepository";
         else return true;
         log.info(
@@ -68,7 +68,7 @@ class ReviewCommands {
     }
 
     private void request(ReviewCommandStored command) {
-        if (removals.isRemoved(command.providerId(), Long.toString(command.authorId()), null)) return;
+        if (removals.isRemoved(command.serverId(), Long.toString(command.authorId()), null)) return;
         var item = items.find(command.workspaceId(), command.connectionId(), command.pullRequestId())
                 .orElse(null);
         if (item == null) {
@@ -83,7 +83,7 @@ class ReviewCommands {
                 command.kind(),
                 command.workspaceId(),
                 item.itemId(),
-                command.providerId(),
+                command.serverId(),
                 command.authorId(),
                 command.commentId(),
                 command.replyAddress()));

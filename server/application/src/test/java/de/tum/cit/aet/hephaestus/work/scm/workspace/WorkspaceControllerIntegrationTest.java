@@ -704,7 +704,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
                 Long.class,
                 workspace.getId(),
                 monitor.getConnectionId(),
-                project.providerId(),
+                project.serverId(),
                 Long.toString(nativeId)));
         workspaceRepositoryMonitorService.removeRepositoryFromMonitor(
                 workspace.getWorkspaceSlug(), monitor.getConnectionId(), name);
@@ -714,7 +714,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
     private long projectRow(long workspaceId, long root) {
         return Objects.requireNonNull(fixtureRows.queryForObject("""
                 SELECT p.id FROM item i JOIN gitlab.project p
-                    ON p.provider_id=i.server_id AND CAST(p.native_id AS text)=i.native_id
+                    ON p.server_id=i.server_id AND CAST(p.native_id AS text)=i.native_id
                 WHERE i.workspace_id=? AND i.id=? AND i.kind='gitlab.project'
                 """, Long.class, workspaceId, root));
     }

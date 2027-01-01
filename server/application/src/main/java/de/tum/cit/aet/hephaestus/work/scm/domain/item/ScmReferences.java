@@ -34,18 +34,18 @@ public class ScmReferences {
     private final WorkReferences words;
 
     public Page page(long workspaceId) {
-        var ids = connections.providerIds(workspaceId);
+        var ids = connections.serverIds(workspaceId);
         var providersById = providers.requireByIds(Set.copyOf(ids.values()));
         var matched = new HashMap<Long, Map<Long, Source>>();
-        ids.forEach((connection, providerId) -> {
-            var provider = providersById.get(providerId);
+        ids.forEach((connection, serverId) -> {
+            var provider = providersById.get(serverId);
             if (provider == null) return;
             var kind = IntegrationKind.of(provider.type());
             if (kind == null || kind.family() != IntegrationFamily.SCM) return;
             var server = provider.type().sourceOrigin(provider.serverUrl()).orElse(null);
             if (server == null) return;
             ScmManifest.find(manifests, kind)
-                    .ifPresent(manifest -> matched.computeIfAbsent(providerId, ignored -> new HashMap<>())
+                    .ifPresent(manifest -> matched.computeIfAbsent(serverId, ignored -> new HashMap<>())
                             .put(
                                     connection,
                                     new Source(
@@ -83,9 +83,9 @@ public class ScmReferences {
 
         public Map<Long, Source> sources() {
             var selected = new HashMap<Long, Source>();
-            for (var providerId : sources.keySet()) {
-                var member = source(providerId);
-                if (member != null) selected.put(providerId, member);
+            for (var serverId : sources.keySet()) {
+                var member = source(serverId);
+                if (member != null) selected.put(serverId, member);
             }
             return Map.copyOf(selected);
         }
@@ -104,15 +104,15 @@ public class ScmReferences {
                     .collect(Collectors.toSet());
         }
 
-        private @Nullable Source source(long providerId) {
-            var candidates = sources.getOrDefault(providerId, Map.of());
+        private @Nullable Source source(long serverId) {
+            var candidates = sources.getOrDefault(serverId, Map.of());
             if (connectionId != null) return candidates.get(connectionId);
             return candidates.size() == 1 ? candidates.values().iterator().next() : null;
         }
 
-        private @Nullable Source source(long providerId, ProviderReference repository) {
-            if (!(repository instanceof Visible visible)) return source(providerId);
-            var candidates = sources.getOrDefault(providerId, Map.of());
+        private @Nullable Source source(long serverId, ProviderReference repository) {
+            if (!(repository instanceof Visible visible)) return source(serverId);
+            var candidates = sources.getOrDefault(serverId, Map.of());
             for (var entry : candidates.entrySet()) {
                 if ((connectionId == null || connectionId.equals(entry.getKey()))
                         && entry.getValue().origin().equals(visible.origin())) return entry.getValue();
@@ -130,16 +130,16 @@ public class ScmReferences {
                     : null;
         }
 
-        public ProviderReference repository(long providerId, long id, String path) {
-            return repository(providerId, id, path, null);
+        public ProviderReference repository(long serverId, long id, String path) {
+            return repository(serverId, id, path, null);
         }
 
-        public ProviderReference repository(long providerId, long id, String path, @Nullable String url) {
-            var source = source(providerId);
+        public ProviderReference repository(long serverId, long id, String path, @Nullable String url) {
+            var source = source(serverId);
             if (source == null && connectionId == null) {
                 var owner = owners.get(id);
                 if (owner != null)
-                    source = sources.getOrDefault(providerId, Map.of()).get(owner);
+                    source = sources.getOrDefault(serverId, Map.of()).get(owner);
             }
             if (source == null || path.isBlank()) return ProviderReference.UNAVAILABLE;
             var kind = source.kind().name().equals("GITLAB") ? ScmItemEvents.PROJECT : ScmItemEvents.REPOSITORY;
@@ -160,7 +160,7 @@ public class ScmReferences {
         }
 
         public ProviderReference work(
-                long providerId,
+                long serverId,
                 long id,
                 ItemKind kind,
                 int number,
@@ -168,7 +168,7 @@ public class ScmReferences {
                 @Nullable String url,
                 boolean draft,
                 ProviderReference repository) {
-            var source = source(providerId, repository);
+            var source = source(serverId, repository);
             if (source == null || number <= 0) return ProviderReference.UNAVAILABLE;
             var noun = words.noun(source.kind(), kind);
             var label = source.manifest().nativeNumber(kind, number);
@@ -215,8 +215,8 @@ public class ScmReferences {
                     place);
         }
 
-        public ProviderReference team(long providerId, long id, String name, @Nullable String slug) {
-            var source = source(providerId);
+        public ProviderReference team(long serverId, long id, String name, @Nullable String slug) {
+            var source = source(serverId);
             if (source == null) return ProviderReference.UNAVAILABLE;
             return new Visible(
                     "AVAILABLE",
@@ -237,13 +237,13 @@ public class ScmReferences {
         }
 
         public ProviderReference person(
-                long providerId,
+                long serverId,
                 long id,
                 String login,
                 @Nullable String name,
                 @Nullable String avatar,
                 @Nullable String url) {
-            var source = source(providerId);
+            var source = source(serverId);
             if (source == null) return ProviderReference.UNAVAILABLE;
             return source.origin()
                     .person(

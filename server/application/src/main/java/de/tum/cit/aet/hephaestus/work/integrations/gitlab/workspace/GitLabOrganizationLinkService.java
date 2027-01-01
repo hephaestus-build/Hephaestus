@@ -77,9 +77,9 @@ public class GitLabOrganizationLinkService {
                 .recordGroupPath(scopeId, fencingToken, path)
                 .orElseThrow(() -> new ConnectionEndedException(scopeId));
         fence.check();
-        ScmReadTarget.providerId(repositorySources, scopeId, IntegrationKind.GITLAB)
-                .flatMap(providerId -> groups.findByConnectionIdAndProviderIdAndNativeId(
-                        fencingToken.connectionId(), providerId, groupId))
+        ScmReadTarget.serverId(repositorySources, scopeId, IntegrationKind.GITLAB)
+                .flatMap(serverId ->
+                        groups.findByConnectionIdAndServerIdAndNativeId(fencingToken.connectionId(), serverId, groupId))
                 .ifPresent(group -> group.setFullPath(path));
         return true;
     }
@@ -93,10 +93,10 @@ public class GitLabOrganizationLinkService {
                 || workspaceGroups
                         .findByWorkspaceIdAndConnectionId(workspaceId, source.connectionId())
                         .isPresent()) return;
-        Group group = ScmReadTarget.providerId(repositorySources, workspaceId, IntegrationKind.GITLAB)
-                .flatMap(providerId -> GroupFacts.groupOf(source)
-                        .flatMap(nativeId -> groups.findByConnectionIdAndProviderIdAndNativeId(
-                                source.connectionId(), providerId, nativeId)))
+        Group group = ScmReadTarget.serverId(repositorySources, workspaceId, IntegrationKind.GITLAB)
+                .flatMap(serverId -> GroupFacts.groupOf(source)
+                        .flatMap(nativeId -> groups.findByConnectionIdAndServerIdAndNativeId(
+                                source.connectionId(), serverId, nativeId)))
                 .orElse(null);
         if (group == null) return;
         if (workspaceGroups

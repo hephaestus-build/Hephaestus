@@ -418,7 +418,7 @@ class SlackUserPreferencesAfterDisconnectIntegrationTest extends AbstractWorkspa
                         providers.saveAndFlush(new IdentityProvider(IdentityProviderType.SLACK, "https://slack.com")));
         var identity = new Identity();
         identity.setAccount(accountRepository.findById(owner).orElseThrow());
-        identity.setProviderId(Objects.requireNonNull(provider.getId()));
+        identity.setServerId(Objects.requireNonNull(provider.getId()));
         identity.setProviderTeamId(team);
         identity.setProviderUserKey(slackUserId);
         identity.setLinkedVia(Identity.LinkedVia.MANUAL);

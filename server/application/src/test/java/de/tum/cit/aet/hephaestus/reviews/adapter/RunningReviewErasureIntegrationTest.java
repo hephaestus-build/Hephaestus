@@ -719,7 +719,7 @@ class RunningReviewErasureIntegrationTest extends AbstractCheckAdmissionIntegrat
         String subject = "author-" + base.account().getId();
         var link = new Identity();
         link.setAccount(base.account());
-        link.setProviderId(provider);
+        link.setServerId(provider);
         link.setProviderUserKey(subject);
         identities.saveAndFlush(link);
         return new PersonIdentity(provider, subject, null);

@@ -19,7 +19,7 @@ record OrganizationProject(long account, long workspace, long server, long repos
                 VALUES (?, 'GITHUB', 'https://github.com', now()) RETURNING id
                 """, id);
         long repository = insert(owner, """
-                INSERT INTO github.repository(native_id, provider_id, name, name_with_owner, html_url, visibility,
+                INSERT INTO github.repository(native_id, server_id, name, name_with_owner, html_url, visibility,
                     default_branch, is_archived, is_disabled, is_private)
                 VALUES (123, ?, 'editor', 'course/editor', 'https://github.com/course/editor', 'PRIVATE',
                     'main', false, false, true) RETURNING id
@@ -29,7 +29,7 @@ record OrganizationProject(long account, long workspace, long server, long repos
                 VALUES (?, ?, ?, now())
                 """, id, workspace, account);
         owner.update("""
-                INSERT INTO identity(organization_id, account_id, provider_id, provider_user_key, linked_via, linked_at)
+                INSERT INTO identity(organization_id, account_id, server_id, provider_user_key, linked_via, linked_at)
                 VALUES (?, ?, ?, '321', 'SIGN_IN', now())
                 """, id, account, server);
         return new OrganizationProject(account, workspace, server, repository);

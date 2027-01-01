@@ -33,9 +33,9 @@ class RepositorySourceQueryTest extends BaseUnitTest {
     void shouldResolveOnlyTheExactToolPath() {
         when(sources.findActive(1L, IntegrationKind.GITLAB)).thenReturn(Optional.of(gitLab(10L, 41L, SERVER)));
 
-        assertThat(query.providerId(1L, "gitlab")).contains(7L);
-        assertThat(query.providerId(1L, "GITLAB")).isEmpty();
-        assertThat(query.providerId(1L, "unknown")).isEmpty();
+        assertThat(query.serverId(1L, "gitlab")).contains(7L);
+        assertThat(query.serverId(1L, "GITLAB")).isEmpty();
+        assertThat(query.serverId(1L, "unknown")).isEmpty();
     }
 
     @Test
@@ -59,6 +59,6 @@ class RepositorySourceQueryTest extends BaseUnitTest {
         when(other.connectionId()).thenReturn(12L);
         when(other.serverId()).thenReturn(8L);
         when(sources.activeSources(1L)).thenReturn(List.of(gitLab(10L, 41L, SERVER), gitLab(11L, 42L, SERVER), other));
-        assertThat(query.providerIds(1L)).isEqualTo(Map.of(10L, 7L, 11L, 7L, 12L, 8L));
+        assertThat(query.serverIds(1L)).isEqualTo(Map.of(10L, 7L, 11L, 7L, 12L, 8L));
     }
 }

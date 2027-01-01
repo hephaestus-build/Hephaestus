@@ -34,7 +34,7 @@ public final class SourceDependencies {
         return new CanonicalDigest()
                 .add("work.evidence")
                 .add("writer")
-                .add(Long.toString(identity.providerId()))
+                .add(Long.toString(identity.serverId()))
                 .add(identity.subject())
                 .addNullable(identity.teamId())
                 .hex();

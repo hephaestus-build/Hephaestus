@@ -24,13 +24,13 @@ public class OtherLinks {
         var actor = Optional.ofNullable(providers.actors(List.of(userId)).get(userId))
                 .filter(GitProviderRegistry.ActorProfile::human);
         if (actor.isEmpty()) return List.of();
-        long providerId = actor.get().providerId();
+        long serverId = actor.get().serverId();
         String subject = actor.get().providerUserKey();
-        List<Long> nativeIds = people.getObject().linkedSubjects(new PersonIdentity(providerId, subject, null)).stream()
+        List<Long> nativeIds = people.getObject().linkedSubjects(new PersonIdentity(serverId, subject, null)).stream()
                 .filter(other -> !other.equals(subject))
                 .flatMap(other -> exactNativeId(other).stream())
                 .toList();
-        return nativeIds.isEmpty() ? List.of() : users.findHumanIdsByProviderIdAndNativeIds(providerId, nativeIds);
+        return nativeIds.isEmpty() ? List.of() : users.findHumanIdsByServerIdAndNativeIds(serverId, nativeIds);
     }
 
     /** The native id that the subject names exactly; another spelling of the same number names another key. */

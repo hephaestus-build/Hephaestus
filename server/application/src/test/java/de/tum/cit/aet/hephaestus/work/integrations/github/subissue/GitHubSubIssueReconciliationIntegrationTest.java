@@ -85,7 +85,7 @@ class GitHubSubIssueReconciliationIntegrationTest extends BaseIntegrationTest {
         var allowedChild = issue(current, nativeId + 6, 22);
         assertThat(parentId(child)).isEmpty();
         assertThat(parentId(allowedChild)).isEmpty();
-        assertThat(repositories.findByNameWithOwnerAndProviderId(parentPath, Objects.requireNonNull(github.getId())))
+        assertThat(repositories.findByNameWithOwnerAndServerId(parentPath, Objects.requireNonNull(github.getId())))
                 .isEmpty();
 
         var childNode = node(child, current.getNameWithOwner());
@@ -249,7 +249,7 @@ class GitHubSubIssueReconciliationIntegrationTest extends BaseIntegrationTest {
 
     private Repository repository(IdentityProvider provider, long nativeId, String path) {
         var created = new Repository();
-        created.setProviderId(Objects.requireNonNull(provider.getId()));
+        created.setServerId(Objects.requireNonNull(provider.getId()));
         created.setNativeId(nativeId);
         created.setName(path.substring(path.lastIndexOf('/') + 1));
         created.setNameWithOwner(path);
@@ -272,7 +272,7 @@ class GitHubSubIssueReconciliationIntegrationTest extends BaseIntegrationTest {
 
     private Issue issue(Repository repository, long nativeId, int number) {
         var created = new Issue();
-        created.setProviderId(repository.getProviderId());
+        created.setServerId(repository.getServerId());
         created.setNativeId(nativeId);
         created.setRepository(repository);
         created.setNumber(number);

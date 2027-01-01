@@ -37,9 +37,9 @@ public class GitHubOrganizationProcessor {
 
     /** Memberships use the stored id of the organization on this provider. A membership event cannot create it. */
     @Transactional(readOnly = true)
-    public @Nullable Long storedId(long nativeId, long providerId) {
+    public @Nullable Long storedId(long nativeId, long serverId) {
         return organizationRepository
-                .findIdByNativeIdAndProviderId(nativeId, providerId)
+                .findIdByNativeIdAndServerId(nativeId, serverId)
                 .orElse(null);
     }
 
@@ -48,22 +48,22 @@ public class GitHubOrganizationProcessor {
      * Uses upsert pattern to handle both create and update scenarios.
      *
      * @param dto the GitHub organization DTO
-     * @param providerId the FK ID of the IdentityProvider entity
+     * @param serverId the FK ID of the IdentityProvider entity
      * @return the persisted Organization entity, or null if dto is invalid
      */
     @Transactional
-    public @Nullable Organization process(GitHubOrganizationEventDTO.GitHubOrganizationDTO dto, Long providerId) {
-        if (dto == null || dto.id() == null || providerId == null) {
+    public @Nullable Organization process(GitHubOrganizationEventDTO.GitHubOrganizationDTO dto, Long serverId) {
+        if (dto == null || dto.id() == null || serverId == null) {
             log.warn("Skipped organization processing: reason=nullOrMissingId");
             return null;
         }
         Long organizationId = Objects.requireNonNull(dto.id());
 
-        var existing = organizationRepository.findByNativeIdAndProviderId(organizationId, providerId);
-        boolean isNew = existing.isEmpty()
-                && organizationRepository.insertIfAbsent(organizationId, providerId, dto.login()) == 1;
+        var existing = organizationRepository.findByNativeIdAndServerId(organizationId, serverId);
+        boolean isNew =
+                existing.isEmpty() && organizationRepository.insertIfAbsent(organizationId, serverId, dto.login()) == 1;
         Organization organization = existing.orElseGet(() -> organizationRepository
-                .findByNativeIdAndProviderId(organizationId, providerId)
+                .findByNativeIdAndServerId(organizationId, serverId)
                 .orElseThrow());
 
         // Update fields
@@ -102,18 +102,18 @@ public class GitHubOrganizationProcessor {
      *
      * @param nativeId the provider's native numeric ID of the organization
      * @param newLogin the new login name
-     * @param providerId the FK ID of the IdentityProvider entity
+     * @param serverId the FK ID of the IdentityProvider entity
      * @return the updated Organization entity, or null if not found
      */
     @Transactional
-    public @Nullable Organization rename(Long nativeId, String newLogin, Long providerId) {
-        if (nativeId == null || newLogin == null || providerId == null) {
+    public @Nullable Organization rename(Long nativeId, String newLogin, Long serverId) {
+        if (nativeId == null || newLogin == null || serverId == null) {
             log.warn("Skipped organization rename: reason=nullParameter");
             return null;
         }
 
         return organizationRepository
-                .findByNativeIdAndProviderId(nativeId, providerId)
+                .findByNativeIdAndServerId(nativeId, serverId)
                 .map(org -> {
                     org.setLogin(newLogin);
                     Organization saved = organizationRepository.save(org);
@@ -127,18 +127,18 @@ public class GitHubOrganizationProcessor {
      * Delete an organization by its native ID and provider, with its teams.
      * <p>
      * @param nativeId   the provider's native numeric ID of the organization
-     * @param providerId the FK ID of the IdentityProvider entity
+     * @param serverId the FK ID of the IdentityProvider entity
      */
     @Transactional
-    public void delete(Long nativeId, Long providerId) {
-        if (nativeId == null || providerId == null) {
+    public void delete(Long nativeId, Long serverId) {
+        if (nativeId == null || serverId == null) {
             log.warn("Skipped organization delete: reason=nullParameter");
             return;
         }
 
-        organizationRepository.findByNativeIdAndProviderId(nativeId, providerId).ifPresent(org -> {
-            teamRepository.deleteAll(teamRepository.findAllByOrganizationIdAndProviderId(
-                    Objects.requireNonNull(org.getId()), providerId));
+        organizationRepository.findByNativeIdAndServerId(nativeId, serverId).ifPresent(org -> {
+            teamRepository.deleteAll(
+                    teamRepository.findAllByOrganizationIdAndServerId(Objects.requireNonNull(org.getId()), serverId));
             organizationRepository.delete(org);
             log.info("Deleted organization: nativeId={}", nativeId);
         });

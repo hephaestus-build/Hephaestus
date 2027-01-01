@@ -85,7 +85,7 @@ class GitHubMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
         org.setName("Hephaestus Test");
         org.setAvatarUrl("https://avatars.githubusercontent.com/u/" + FIXTURE_ORG_ID);
         org.setHtmlUrl("https://github.com/" + FIXTURE_ORG_LOGIN);
-        org.setProviderId(Objects.requireNonNull(githubProvider.getId()));
+        org.setServerId(Objects.requireNonNull(githubProvider.getId()));
         org = organizationRepository.save(org);
 
         // Create repository matching fixture data
@@ -99,7 +99,7 @@ class GitHubMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
         testRepository.setCreatedAt(Instant.now());
         testRepository.setUpdatedAt(Instant.now());
         testRepository.setOrganization(org);
-        testRepository.setProviderId(Objects.requireNonNull(githubProvider.getId()));
+        testRepository.setServerId(Objects.requireNonNull(githubProvider.getId()));
         testRepository = repositoryRepository.save(testRepository);
 
         // Create workspace
@@ -161,7 +161,7 @@ class GitHubMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
             assertThat(result.getRepository().getNativeId()).isEqualTo(FIXTURE_REPO_ID);
 
             // Verify persisted
-            assertThat(milestoneRepository.findByNativeIdAndProviderId(milestoneId, providerId()))
+            assertThat(milestoneRepository.findByNativeIdAndServerId(milestoneId, serverId()))
                     .isPresent();
         }
 
@@ -170,7 +170,7 @@ class GitHubMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
             Long milestoneId = 14028854L;
             Milestone existing = new Milestone();
             existing.setNativeId(milestoneId);
-            existing.setProviderId(Objects.requireNonNull(githubProvider.getId()));
+            existing.setServerId(Objects.requireNonNull(githubProvider.getId()));
             existing.setNumber(3);
             existing.setTitle("Old Title");
             existing.setDescription("Old description");
@@ -236,7 +236,7 @@ class GitHubMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
             Long existingId = 999888777L;
             Milestone existingMilestone = new Milestone();
             existingMilestone.setNativeId(existingId);
-            existingMilestone.setProviderId(Objects.requireNonNull(githubProvider.getId()));
+            existingMilestone.setServerId(Objects.requireNonNull(githubProvider.getId()));
             existingMilestone.setNumber(42);
             existingMilestone.setTitle("Existing Milestone");
             existingMilestone.setState(Milestone.State.OPEN);
@@ -288,7 +288,7 @@ class GitHubMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
 
             assertThat(result.getDescription()).isNull();
             assertThat(milestoneRepository
-                            .findByNativeIdAndProviderId(milestoneId, providerId())
+                            .findByNativeIdAndServerId(milestoneId, serverId())
                             .get()
                             .getDescription())
                     .isNull();
@@ -315,7 +315,7 @@ class GitHubMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
 
             assertThat(result.getDueOn()).isNull();
             assertThat(milestoneRepository
-                            .findByNativeIdAndProviderId(milestoneId, providerId())
+                            .findByNativeIdAndServerId(milestoneId, serverId())
                             .get()
                             .getDueOn())
                     .isNull();
@@ -394,14 +394,14 @@ class GitHubMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
                     null);
 
             // Verify user doesn't exist
-            assertThat(userRepository.findByNativeIdAndProviderId(newUserId, providerId()))
+            assertThat(userRepository.findByNativeIdAndServerId(newUserId, serverId()))
                     .isEmpty();
 
             Milestone result = processor.process(dto, testRepository, newCreator, createContext());
             assertNotNull(result);
 
             assertThat(result.getCreator()).isNotNull();
-            assertThat(userRepository.findByNativeIdAndProviderId(newUserId, providerId()))
+            assertThat(userRepository.findByNativeIdAndServerId(newUserId, serverId()))
                     .isPresent();
         }
 
@@ -576,7 +576,7 @@ class GitHubMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
         void shouldRefreshTheDescriptionOfAMilestoneThatAnIssueWebhookInsertedWhenASyncReadsTheSameVersion() {
             milestoneRepository.insertIfAbsent(
                     MILESTONE_ID,
-                    providerId(),
+                    serverId(),
                     9,
                     "Release",
                     null,
@@ -617,7 +617,7 @@ class GitHubMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
             Long milestoneId = 14028854L;
             Milestone milestone = new Milestone();
             milestone.setNativeId(milestoneId);
-            milestone.setProviderId(Objects.requireNonNull(githubProvider.getId()));
+            milestone.setServerId(Objects.requireNonNull(githubProvider.getId()));
             milestone.setNumber(3);
             milestone.setTitle("To Delete Milestone");
             milestone.setState(Milestone.State.OPEN);
@@ -625,12 +625,12 @@ class GitHubMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
             milestone.setRepository(testRepository);
             milestoneRepository.save(milestone);
 
-            assertThat(milestoneRepository.findByNativeIdAndProviderId(milestoneId, providerId()))
+            assertThat(milestoneRepository.findByNativeIdAndServerId(milestoneId, serverId()))
                     .isPresent();
 
             processor.delete(testRepository.getId(), 3);
 
-            assertThat(milestoneRepository.findByNativeIdAndProviderId(milestoneId, providerId()))
+            assertThat(milestoneRepository.findByNativeIdAndServerId(milestoneId, serverId()))
                     .isEmpty();
         }
 
@@ -643,7 +643,7 @@ class GitHubMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
         }
     }
 
-    private Long providerId() {
+    private Long serverId() {
         Long id = githubProvider.getId();
         assertNotNull(id);
         return id;

@@ -151,7 +151,7 @@ class DatabasePrivacyJournal implements PrivacyJournal {
         var identities = jdbc.query(
                 """
                 SELECT p.type, p.id, i.provider_user_key, NULLIF(i.provider_team_id, ''), i.linked_at
-                FROM identity i JOIN integration_server p ON p.id = i.provider_id
+                FROM identity i JOIN integration_server p ON p.id = i.server_id
                 WHERE i.account_id = ? ORDER BY i.id
                 """,
                 (row, index) -> new PersonDataRecovery.NativeIdentity(
@@ -184,7 +184,7 @@ class DatabasePrivacyJournal implements PrivacyJournal {
                         .query(
                                 """
                                 SELECT linked_at FROM identity
-                                WHERE provider_id = ? AND provider_user_key = ? AND provider_team_id = COALESCE(?, '')
+                                WHERE server_id = ? AND provider_user_key = ? AND provider_team_id = COALESCE(?, '')
                                 """,
                                 (row, index) -> Objects.requireNonNull(row.getTimestamp(1))
                                         .toInstant(),
@@ -225,7 +225,7 @@ class DatabasePrivacyJournal implements PrivacyJournal {
     private static PersonDataRecovery.NativeIdentity recoveryIdentity(
             PersonIdentity identity, List<PersonIdentityResolver.Provider> providers) {
         return providers.stream()
-                .filter(provider -> provider.id() == identity.providerId())
+                .filter(provider -> provider.id() == identity.serverId())
                 .findFirst()
                 .map(provider -> new PersonDataRecovery.NativeIdentity(
                         provider.type(), provider.id(), identity.subject(), identity.teamId()))

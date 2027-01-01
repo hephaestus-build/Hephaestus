@@ -291,7 +291,7 @@ class PersonalAiControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
     @Test
     void shouldRefuseBothWritesOfAProcessingRestrictedPersonButKeepTheWithdrawal() {
         choose("CLOUD", false);
-        databaseTestUtils.erase(person.getProviderId(), String.valueOf(person.getNativeId()), "");
+        databaseTestUtils.erase(person.getServerId(), String.valueOf(person.getNativeId()), "");
 
         confirmRefused("CLOUD", HttpStatus.FORBIDDEN);
         assertThat(scopeAt()).isNull();

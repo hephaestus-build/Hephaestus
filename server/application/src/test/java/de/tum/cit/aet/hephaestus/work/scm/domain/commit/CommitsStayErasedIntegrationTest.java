@@ -770,7 +770,7 @@ class CommitsStayErasedIntegrationTest extends BaseIntegrationTest {
 
     private void restrict() {
         jdbc.update(
-                "INSERT INTO identity_restriction(id,provider_id,provider_user_key,provider_team_id,kind)"
+                "INSERT INTO identity_restriction(id,server_id,provider_user_key,provider_team_id,kind)"
                         + " VALUES (?,?,?,'','ERASED')",
                 UUID.randomUUID(),
                 provider,
@@ -907,7 +907,7 @@ class CommitsStayErasedIntegrationTest extends BaseIntegrationTest {
 
     private long user(long nativeId, String login) {
         return Objects.requireNonNull(jdbc.queryForObject(
-                "INSERT INTO \"user\"(native_id,provider_id,login,type) VALUES (?,?,?,'USER') RETURNING id",
+                "INSERT INTO \"user\"(native_id,server_id,login,type) VALUES (?,?,?,'USER') RETURNING id",
                 Long.class,
                 nativeId,
                 provider,

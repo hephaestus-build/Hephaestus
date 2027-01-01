@@ -17,7 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 @WorkspaceAgnostic("SCM mirror rows are shared across workspaces; callers validate the provider or monitored scope")
 @Transactional(readOnly = true)
 public interface PullRequestReviewThreadRepository extends JpaRepository<PullRequestReviewThread, Long> {
-    Optional<PullRequestReviewThread> findByNativeIdAndProviderId(Long nativeId, Long providerId);
+    Optional<PullRequestReviewThread> findByNativeIdAndServerId(Long nativeId, Long serverId);
 
     /**
      * GitHub can list a different first comment after a deletion. A surviving comment identifies its thread even
@@ -25,39 +25,39 @@ public interface PullRequestReviewThreadRepository extends JpaRepository<PullReq
      * Return a scalar so the resolution writer can lock the row before it loads the entity.
      */
     default Optional<Long> findNativeIdByNodeOrComments(
-            long providerId, long pullRequestId, @Nullable String nodeId, List<Long> commentIds, long firstId) {
-        return findThreadOfComments(providerId, pullRequestId, commentIds)
-                .or(() -> nodeId == null ? Optional.empty() : findThreadByNode(providerId, pullRequestId, nodeId))
-                .or(() -> findThreadByRoot(providerId, pullRequestId, firstId));
+            long serverId, long pullRequestId, @Nullable String nodeId, List<Long> commentIds, long firstId) {
+        return findThreadOfComments(serverId, pullRequestId, commentIds)
+                .or(() -> nodeId == null ? Optional.empty() : findThreadByNode(serverId, pullRequestId, nodeId))
+                .or(() -> findThreadByRoot(serverId, pullRequestId, firstId));
     }
 
     @Query("""
             SELECT t.nativeId FROM PullRequestReviewThread t JOIN t.comments c
-            WHERE t.providerId = :providerId AND t.pullRequest.id = :pullRequestId
-              AND c.providerId = :providerId AND c.nativeId IN :commentIds
+            WHERE t.serverId = :serverId AND t.pullRequest.id = :pullRequestId
+              AND c.serverId = :serverId AND c.nativeId IN :commentIds
             ORDER BY t.id LIMIT 1
             """)
     Optional<Long> findThreadOfComments(
-            @Param("providerId") long providerId,
+            @Param("serverId") long serverId,
             @Param("pullRequestId") long pullRequestId,
             @Param("commentIds") List<Long> commentIds);
 
     @Query("""
             SELECT t.nativeId FROM PullRequestReviewThread t
-            WHERE t.providerId = :providerId AND t.pullRequest.id = :pullRequestId AND t.nodeId = :nodeId
+            WHERE t.serverId = :serverId AND t.pullRequest.id = :pullRequestId AND t.nodeId = :nodeId
             ORDER BY CASE WHEN t.comments IS EMPTY THEN 1 ELSE 0 END, t.id LIMIT 1
             """)
     Optional<Long> findThreadByNode(
-            @Param("providerId") long providerId,
+            @Param("serverId") long serverId,
             @Param("pullRequestId") long pullRequestId,
             @Param("nodeId") String nodeId);
 
     @Query("""
             SELECT t.nativeId FROM PullRequestReviewThread t
-            WHERE t.providerId = :providerId AND t.pullRequest.id = :pullRequestId AND t.nativeId = :firstId
+            WHERE t.serverId = :serverId AND t.pullRequest.id = :pullRequestId AND t.nativeId = :firstId
             """)
     Optional<Long> findThreadByRoot(
-            @Param("providerId") long providerId,
+            @Param("serverId") long serverId,
             @Param("pullRequestId") long pullRequestId,
             @Param("firstId") long firstId);
 
@@ -81,14 +81,14 @@ public interface PullRequestReviewThreadRepository extends JpaRepository<PullReq
     /**
      * Locks the thread without loading it, so a compare with its stored resolution and the write after it are atomic.
      * It must be the transaction's first read of the thread: the caller then reads it through
-     * {@link #findByNativeIdAndProviderId}, which sees what the last writer committed.
+     * {@link #findByNativeIdAndServerId}, which sees what the last writer committed.
      */
     @WorkspaceAgnostic("Sync locks one shared mirror row of a repository taken from the provider event")
     @Query(
-            value = "SELECT id FROM github.review_thread WHERE native_id = :nativeId AND provider_id = :providerId"
+            value = "SELECT id FROM github.review_thread WHERE native_id = :nativeId AND server_id = :serverId"
                     + " FOR NO KEY UPDATE",
             nativeQuery = true)
-    Optional<Long> lockByNativeIdAndProviderId(@Param("nativeId") long nativeId, @Param("providerId") long providerId);
+    Optional<Long> lockByNativeIdAndServerId(@Param("nativeId") long nativeId, @Param("serverId") long serverId);
 
     /** The threads with who resolved them and their comments, by id. */
     @Query("""

@@ -69,7 +69,7 @@ class CommitMirrorWritesIntegrationTest extends BaseIntegrationTest {
         created.setNameWithOwner("commits/" + name);
         created.setHtmlUrl("https://github.com/commits/" + name);
         created.setVisibility(Repository.Visibility.PRIVATE);
-        created.setProviderId(Objects.requireNonNull(provider.getId()));
+        created.setServerId(Objects.requireNonNull(provider.getId()));
         repository = repositories.save(created);
         email = name + "@example.com";
         assertThat(TenancyBypass.isActive()).isFalse();
@@ -334,7 +334,7 @@ class CommitMirrorWritesIntegrationTest extends BaseIntegrationTest {
         boolean recorded = observations
                 .observe(
                         RepositoryObservationStore.providerEvent(
-                                repository.getProviderId(), repository.getNativeId(), observations.databaseTime()),
+                                repository.getServerId(), repository.getNativeId(), observations.databaseTime()),
                         new RepositoryObservationStore.Observation(
                                 RepositoryObservationStore.Kind.PRIVATE,
                                 Repository.Visibility.PRIVATE,
@@ -360,7 +360,7 @@ class CommitMirrorWritesIntegrationTest extends BaseIntegrationTest {
         user.setType(User.Type.USER);
         user.setCreatedAt(Instant.now());
         user.setUpdatedAt(Instant.now());
-        user.setProviderId(repository.getProviderId());
+        user.setServerId(repository.getServerId());
         return Objects.requireNonNull(users.save(user).getId());
     }
 

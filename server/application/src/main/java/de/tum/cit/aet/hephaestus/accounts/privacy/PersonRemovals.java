@@ -38,15 +38,15 @@ public class PersonRemovals implements Removals {
     private final PlatformTransactionManager transactions;
 
     @Override
-    public boolean isRemoved(long providerId, String subject, @Nullable String teamId) {
-        return identityErased(providerId, subject, teamId);
+    public boolean isRemoved(long serverId, String subject, @Nullable String teamId) {
+        return identityErased(serverId, subject, teamId);
     }
 
-    private boolean identityErased(long providerId, String subject, @Nullable String teamId) {
+    private boolean identityErased(long serverId, String subject, @Nullable String teamId) {
         return Boolean.TRUE.equals(jdbc.queryForObject(
                 "SELECT public.person_identity_erased(?,?,?)",
                 Boolean.class,
-                providerId,
+                serverId,
                 subject,
                 Objects.requireNonNullElse(teamId, "")));
     }
@@ -109,7 +109,7 @@ public class PersonRemovals implements Removals {
             FROM account a
             LEFT JOIN identity i ON i.account_id=a.id
             WHERE a.id IN (:accountIds) AND (a.status IN ('DELETING','DELETED')
-                OR public.person_identity_erased(i.provider_id, i.provider_user_key, i.provider_team_id))
+                OR public.person_identity_erased(i.server_id, i.provider_user_key, i.provider_team_id))
             """, Map.of("accountIds", accountIds), Long.class));
     }
 
@@ -123,7 +123,7 @@ public class PersonRemovals implements Removals {
         requireFreshControlReads();
         lock(identities, true);
         for (var identity : identities) {
-            if (identityErased(identity.providerId(), identity.subject(), identity.teamId())) {
+            if (identityErased(identity.serverId(), identity.subject(), identity.teamId())) {
                 return false;
             }
         }
@@ -172,7 +172,7 @@ public class PersonRemovals implements Removals {
 
     private List<PersonIdentity> identitiesOf(Collection<Long> accountIds) {
         return jdbc.query(
-                "SELECT i.provider_id,i.provider_user_key,NULLIF(i.provider_team_id,'') FROM identity i JOIN"
+                "SELECT i.server_id,i.provider_user_key,NULLIF(i.provider_team_id,'') FROM identity i JOIN"
                         + " account a ON a.id=i.account_id WHERE i.account_id = ANY(?) AND a.status IN"
                         + " ('ACTIVE','UNCLAIMED')",
                 (rs, row) ->
@@ -206,8 +206,8 @@ public class PersonRemovals implements Removals {
         var nativeKeys = jdbc.query(
                 """
                 SELECT p.id,i.subject
-                FROM jsonb_to_recordset(CAST(? AS jsonb)) AS i("providerId" bigint,subject text)
-                JOIN integration_server p ON p.id=i."providerId"
+                FROM jsonb_to_recordset(CAST(? AS jsonb)) AS i("serverId" bigint,subject text)
+                JOIN integration_server p ON p.id=i."serverId"
                 """,
                 (rs, row) -> new NativeKey(rs.getLong(1), Objects.requireNonNull(rs.getString(2))),
                 mapper.writeValueAsString(identities));

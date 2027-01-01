@@ -47,8 +47,8 @@ public class ItemEventPersonDataCatalog implements PersonDataCatalog.WorkStores 
                                 + " jsonb_array_elements(t.evidence->'participants') p"
                                 + " WHERE CAST(p->>'userId' AS bigint) = ANY(:users)"
                                 + " OR EXISTS (SELECT 1 FROM jsonb_to_recordset(CAST(:identities AS jsonb))"
-                                + " AS i(\"providerId\" bigint,subject text,\"teamId\" text)"
-                                + " WHERE CAST(p->'identity'->>'providerId' AS bigint)=i.\"providerId\""
+                                + " AS i(\"serverId\" bigint,subject text,\"teamId\" text)"
+                                + " WHERE CAST(p->'identity'->>'serverId' AS bigint)=i.\"serverId\""
                                 + " AND p->'identity'->>'subject'=i.subject))",
                         "id,workspace_id,item_id,name,occurred_at,found_by",
                         "id",

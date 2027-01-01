@@ -283,7 +283,7 @@ public class GitHubInstallations implements ProviderEventReceiver.InstallationOw
     private boolean hasLeft(long workspaceId, long gitHubAccountId) {
         return identities
                 .resolveHolderAccountId(
-                        gitHubProviderId(), Long.toString(gitHubAccountId), PersonIdentity.providerTeamId(null))
+                        gitHubServerId(), Long.toString(gitHubAccountId), PersonIdentity.providerTeamId(null))
                 .filter(account -> memberships.hasMembership(workspaceId, account)
                         && memberships.activeRole(workspaceId, account).isEmpty())
                 .isPresent();
@@ -333,12 +333,12 @@ public class GitHubInstallations implements ProviderEventReceiver.InstallationOw
         if (accountId == null) {
             return false;
         }
-        return removals.holdForWrite(List.of(new PersonIdentity(gitHubProviderId(), accountId.toString(), null)));
+        return removals.holdForWrite(List.of(new PersonIdentity(gitHubServerId(), accountId.toString(), null)));
     }
 
-    long gitHubProviderId() {
+    long gitHubServerId() {
         return providers
-                .findProviderId("GITHUB", GITHUB_SERVER_URL)
+                .findServerId("GITHUB", GITHUB_SERVER_URL)
                 .orElseThrow(() -> new IllegalStateException("GitHub is not set up on this instance."));
     }
 

@@ -266,7 +266,7 @@ public class GitHubPullRequestCommitSyncService {
             SourceGrant grant, Repository repository, int number, Listed list, Set<Long> removed, Set<Long> left) {
         // A push stores its commits in another order, so the two can block each other.
         return sourceWrites.writeWithRetry(grant, () -> {
-            Set<Long> erased = erasedActors.holdAndFindErased(repository.getProviderId(), accounts(list));
+            Set<Long> erased = erasedActors.holdAndFindErased(repository.getServerId(), accounts(list));
             left.clear();
             left.addAll(erased);
             left.removeAll(removed);
@@ -298,7 +298,7 @@ public class GitHubPullRequestCommitSyncService {
                 .map(GHGitActor::getEmail)
                 .filter(Objects::nonNull)
                 .distinct()
-                .forEach(email -> erasedActors.removeEmailAtProvider(repository.getProviderId(), email));
+                .forEach(email -> erasedActors.removeEmailAtProvider(repository.getServerId(), email));
     }
 
     private Set<Long> accounts(Listed list) {
@@ -351,7 +351,7 @@ public class GitHubPullRequestCommitSyncService {
         Long account = nativeId(actor);
         Long userId = account == null
                 ? null
-                : users.findIdByNativeIdAndProviderId(account, repository.getProviderId())
+                : users.findIdByNativeIdAndServerId(account, repository.getServerId())
                         .orElse(null);
         String email = actor == null ? null : actor.getEmail();
         return new CommitObservation.Actor(
@@ -364,7 +364,7 @@ public class GitHubPullRequestCommitSyncService {
         // An answer with an error is refused, so a missing user means that no account owns the email.
         return actor != null
                 && actor.getEmail() != null
-                && erasedActors.erasedAddress(repository.getProviderId(), actor.getEmail());
+                && erasedActors.erasedAddress(repository.getServerId(), actor.getEmail());
     }
 
     private Optional<Long> account(@Nullable GHGitActor actor) {

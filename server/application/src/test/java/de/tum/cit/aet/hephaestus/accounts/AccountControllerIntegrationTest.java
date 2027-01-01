@@ -134,7 +134,7 @@ class AccountControllerIntegrationTest extends RealAuthIntegrationTest {
                 .orElseGet(() -> providers.save(new IdentityProvider(type, url)));
         var identity = new Identity();
         identity.setAccount(account);
-        identity.setProviderId(Objects.requireNonNull(provider.getId()));
+        identity.setServerId(Objects.requireNonNull(provider.getId()));
         identity.setProviderUserKey(key);
         identities.save(identity);
     }

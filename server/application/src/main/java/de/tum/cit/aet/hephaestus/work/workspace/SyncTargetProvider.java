@@ -185,14 +185,13 @@ public class SyncTargetProvider implements RecentRepositoryReads {
     }
 
     /** Takes the generation of the monitor and the database time before the provider is asked. */
-    public ReadersRead beginReadersProof(Long scopeId, Long syncTargetId, long repositoryNativeId, long providerId) {
+    public ReadersRead beginReadersProof(Long scopeId, Long syncTargetId, long repositoryNativeId, long serverId) {
         var row = held(syncTargetId)
                 .filter(found -> found.target().scopeId().equals(scopeId)
                         && found.target().nativeId() == repositoryNativeId)
                 .orElse(null);
-        if (row == null)
-            return new ReadersRead(scopeId, syncTargetId, repositoryNativeId, providerId, -1, Instant.EPOCH);
-        var batch = row.tool().capture(scopeId, providerId, row.target().connectionId(), syncTargetId);
+        if (row == null) return new ReadersRead(scopeId, syncTargetId, repositoryNativeId, serverId, -1, Instant.EPOCH);
+        var batch = row.tool().capture(scopeId, serverId, row.target().connectionId(), syncTargetId);
         var read = batch.forRepository(repositoryNativeId);
         return read.syncTargetId() != null
                 ? read
@@ -200,7 +199,7 @@ public class SyncTargetProvider implements RecentRepositoryReads {
                         scopeId,
                         syncTargetId,
                         repositoryNativeId,
-                        providerId,
+                        serverId,
                         -1,
                         batch.requestedAt(),
                         batch.credential());
@@ -241,7 +240,7 @@ public class SyncTargetProvider implements RecentRepositoryReads {
         // The person-data fence comes before the monitor lock, in the order erasure takes them: erasure holds the
         // fence while its removal of a collaborator locks the monitors. A person whom erasure removed is never stored.
         List<Long> admitted = listing instanceof ReaderListing.Listed listed
-                ? admitted(read.providerId(), listed.readerNativeIds())
+                ? admitted(read.serverId(), listed.readerNativeIds())
                 : List.of();
         String outcome = switch (listing) {
             case ReaderListing.Listed _ -> "LISTED";
@@ -255,7 +254,7 @@ public class SyncTargetProvider implements RecentRepositoryReads {
                 && connectionLocks
                         .lockRepositoryAnswer(
                                 read.scopeId(),
-                                read.providerId(),
+                                read.serverId(),
                                 credential.connectionId(),
                                 credential.generation(),
                                 credential.lifecycleGeneration())
@@ -278,21 +277,21 @@ public class SyncTargetProvider implements RecentRepositoryReads {
      * The readers that the person-data fence admits, holding the fence until this transaction ends. Sorted, so two
      * listings take the fence's locks in one order.
      */
-    private List<Long> admitted(long providerId, Set<Long> readerNativeIds) {
+    private List<Long> admitted(long serverId, Set<Long> readerNativeIds) {
         List<Long> sorted = readerNativeIds.stream().sorted().toList();
         if (sorted.isEmpty()
                 || removals.holdForWrite(sorted.stream()
-                        .map(reader -> identity(providerId, reader))
+                        .map(reader -> identity(serverId, reader))
                         .toList())) {
             return sorted;
         }
         return sorted.stream()
-                .filter(reader -> removals.holdForWrite(List.of(identity(providerId, reader))))
+                .filter(reader -> removals.holdForWrite(List.of(identity(serverId, reader))))
                 .toList();
     }
 
-    private static PersonIdentity identity(long providerId, long readerNativeId) {
-        return new PersonIdentity(providerId, Long.toString(readerNativeId), null);
+    private static PersonIdentity identity(long serverId, long readerNativeId) {
+        return new PersonIdentity(serverId, Long.toString(readerNativeId), null);
     }
 
     /** Stores the error of this pass, or removes only that pass's error. */
@@ -491,7 +490,7 @@ public class SyncTargetProvider implements RecentRepositoryReads {
      */
     @Transactional
     public void reconcileSyncTargetsForRepository(
-            long providerId, @Nullable Long nativeId, @Nullable String newNameWithOwner) {
+            long serverId, @Nullable Long nativeId, @Nullable String newNameWithOwner) {
         writeCheck.checkWithConnection();
         if (nativeId == null || newNameWithOwner == null || newNameWithOwner.isBlank()) {
             return;
@@ -499,7 +498,7 @@ public class SyncTargetProvider implements RecentRepositoryReads {
         // The body of the single target, so that a webhook and a sync give a moved repository its name in one way.
         var run = SyncRunFence.current();
         tools.stream()
-                .flatMap(tool -> tool.ofRepository(providerId, nativeId).stream())
+                .flatMap(tool -> tool.ofRepository(serverId, nativeId).stream())
                 .filter(target -> run.isEmpty() || run.orElseThrow().connectionId() == target.connectionId())
                 .forEach(target -> reconcileSyncTargetInTransaction(target.id(), nativeId, newNameWithOwner));
     }

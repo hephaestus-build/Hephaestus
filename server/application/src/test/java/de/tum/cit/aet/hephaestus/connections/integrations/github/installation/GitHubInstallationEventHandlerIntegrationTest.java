@@ -359,11 +359,11 @@ class GitHubInstallationEventHandlerIntegrationTest extends BaseIntegrationTest 
 
         assertThat(recordedConnections.findInstallationWorkspaceId(installation.id()))
                 .isEmpty();
-        long providerId = Objects.requireNonNull(gitProviderRepository
+        long serverId = Objects.requireNonNull(gitProviderRepository
                 .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
                 .orElseThrow()
                 .getId());
-        assertThat(organizationService.findId(account.id(), providerId)).isPresent();
+        assertThat(organizationService.findId(account.id(), serverId)).isPresent();
     }
 
     @Test

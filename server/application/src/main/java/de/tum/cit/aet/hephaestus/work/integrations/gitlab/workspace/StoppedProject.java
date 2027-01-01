@@ -21,7 +21,7 @@ import org.jspecify.annotations.Nullable;
         uniqueConstraints =
                 @UniqueConstraint(
                         name = "uk_stopped_project",
-                        columnNames = {"workspace_id", "connection_id", "provider_id", "native_id"}))
+                        columnNames = {"workspace_id", "connection_id", "server_id", "native_id"}))
 @Getter
 @NoArgsConstructor
 class StoppedProject {
@@ -31,7 +31,7 @@ class StoppedProject {
 
     private long workspaceId;
     private @Nullable Long connectionId;
-    private long providerId;
+    private long serverId;
     private long nativeId;
 
     /** An explicit inclusion on this connection overrides an unassigned stop. */

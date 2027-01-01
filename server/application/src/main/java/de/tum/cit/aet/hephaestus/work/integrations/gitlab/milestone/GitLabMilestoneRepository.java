@@ -19,12 +19,12 @@ import org.springframework.transaction.annotation.Transactional;
 @WorkspaceAgnostic("Milestones are shared by the workspaces of one GitLab server; a caller proves its connection first")
 @Transactional(readOnly = true)
 public interface GitLabMilestoneRepository extends JpaRepository<GitLabMilestone, Long> {
-    Optional<GitLabMilestone> findByProviderIdAndNativeId(long providerId, long nativeId);
+    Optional<GitLabMilestone> findByServerIdAndNativeId(long serverId, long nativeId);
 
     /** The lock makes the compare with the stored version and the write after it one step. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("SELECT m FROM GitLabMilestone m WHERE m.providerId = :providerId AND m.nativeId = :nativeId")
-    Optional<GitLabMilestone> lock(@Param("providerId") long providerId, @Param("nativeId") long nativeId);
+    @Query("SELECT m FROM GitLabMilestone m WHERE m.serverId = :serverId AND m.nativeId = :nativeId")
+    Optional<GitLabMilestone> lock(@Param("serverId") long serverId, @Param("nativeId") long nativeId);
 
     @WorkspaceAgnostic(
             "A sync or event of one project, whose connection it proved, names the project or one of its rows")
@@ -35,8 +35,8 @@ public interface GitLabMilestoneRepository extends JpaRepository<GitLabMilestone
     Optional<GitLabMilestone> findByGroup_IdAndIid(long groupId, int iid);
 
     /** The group that a milestone's address names, as far as it is stored. */
-    @Query("SELECT g FROM Group g WHERE g.providerId = :providerId AND LOWER(g.fullPath) = LOWER(:path)")
-    Optional<Group> findGroup(@Param("providerId") long providerId, @Param("path") String path);
+    @Query("SELECT g FROM Group g WHERE g.serverId = :serverId AND LOWER(g.fullPath) = LOWER(:path)")
+    Optional<Group> findGroup(@Param("serverId") long serverId, @Param("path") String path);
 
     /** The project's copy of a group's milestone, from before GitLab had its own tables. */
     @WorkspaceAgnostic(
@@ -53,13 +53,13 @@ public interface GitLabMilestoneRepository extends JpaRepository<GitLabMilestone
     @Modifying
     @Query(value = """
             INSERT INTO gitlab.milestone
-                (provider_id, native_id, project_id, group_id, iid, title, state, web_url, last_sync_at)
-            VALUES (:providerId, :nativeId, CAST(:projectId AS bigint), CAST(:groupId AS bigint), :#{#named.iid()},
+                (server_id, native_id, project_id, group_id, iid, title, state, web_url, last_sync_at)
+            VALUES (:serverId, :nativeId, CAST(:projectId AS bigint), CAST(:groupId AS bigint), :#{#named.iid()},
                 :#{#named.title()}, :#{#named.state()}, CAST(:#{#named.webUrl()} AS text), :now)
             ON CONFLICT DO NOTHING
             """, nativeQuery = true)
     void insertIfAbsent(
-            @Param("providerId") long providerId,
+            @Param("serverId") long serverId,
             @Param("nativeId") long nativeId,
             @Param("projectId") @Nullable Long projectId,
             @Param("groupId") @Nullable Long groupId,

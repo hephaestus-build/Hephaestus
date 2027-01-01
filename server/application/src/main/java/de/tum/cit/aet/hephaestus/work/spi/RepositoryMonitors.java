@@ -42,8 +42,8 @@ public class RepositoryMonitors {
     }
 
     /** In id order. */
-    public List<Long> workspacesMonitoring(long providerId, long nativeId) {
-        return ids(tool -> tool.workspacesMonitoring(providerId, nativeId));
+    public List<Long> workspacesMonitoring(long serverId, long nativeId) {
+        return ids(tool -> tool.workspacesMonitoring(serverId, nativeId));
     }
 
     /** In id order. */

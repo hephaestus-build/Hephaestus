@@ -146,7 +146,7 @@ class GitLabCommitMergeRequestLinkerTest extends BaseUnitTest {
         IdentityProvider provider = new IdentityProvider();
         provider.setId(2L);
         provider.setType(IdentityProviderType.GITLAB);
-        repository.setProviderId(Objects.requireNonNull(provider.getId()));
+        repository.setServerId(Objects.requireNonNull(provider.getId()));
         read = GitLabAdmissionTestFixtures.permit(projectAdmission, SCOPE_ID, repository, 7L);
     }
 
@@ -385,7 +385,7 @@ class GitLabCommitMergeRequestLinkerTest extends BaseUnitTest {
                 .thenReturn(2);
         User user = new User();
         user.setId(901L);
-        when(userRepository.findByNativeIdAndProviderId(eq(1L), eq(2L))).thenReturn(Optional.of(user));
+        when(userRepository.findByNativeIdAndServerId(eq(1L), eq(2L))).thenReturn(Optional.of(user));
         when(commitContributorRepository.backfillUserIdByEmail(anyString(), anyLong(), eq(901L)))
                 .thenReturn(1);
 
@@ -415,15 +415,15 @@ class GitLabCommitMergeRequestLinkerTest extends BaseUnitTest {
                 .thenReturn(2);
         User author = new User();
         author.setId(901L);
-        when(userRepository.findByNativeIdAndProviderId(eq(1L), eq(2L))).thenReturn(Optional.of(author));
+        when(userRepository.findByNativeIdAndServerId(eq(1L), eq(2L))).thenReturn(Optional.of(author));
         when(erasure.erased(2L, 1L)).thenReturn(false);
         when(erasure.erased(2L, 7L)).thenReturn(true);
 
         linker.linkCommits(SCOPE_ID, repository, UPDATED_AFTER);
 
-        verify(userRepository, never()).findByLoginAndProviderId(anyString(), anyLong());
+        verify(userRepository, never()).findByLoginAndServerId(anyString(), anyLong());
         // The erased check runs before the lookup, so the erased author's row is never read.
-        verify(userRepository, never()).findByNativeIdAndProviderId(7L, 2L);
+        verify(userRepository, never()).findByNativeIdAndServerId(7L, 2L);
         verify(userRepository).backfillEmailIfNull(1L, 2L, "named@tum.de");
         verify(userRepository, never()).backfillEmailIfNull(eq(7L), anyLong(), anyString());
         // The erased author is linked to no commit or contributor row again (#6189).
@@ -533,7 +533,7 @@ class GitLabCommitMergeRequestLinkerTest extends BaseUnitTest {
                 });
         User user = new User();
         user.setId(901L);
-        when(userRepository.findByNativeIdAndProviderId(1L, 2L)).thenReturn(Optional.of(user));
+        when(userRepository.findByNativeIdAndServerId(1L, 2L)).thenReturn(Optional.of(user));
 
         linker.linkCommits(SCOPE_ID, repository, UPDATED_AFTER);
 
@@ -553,7 +553,7 @@ class GitLabCommitMergeRequestLinkerTest extends BaseUnitTest {
 
         User user = new User();
         user.setId(901L);
-        when(userRepository.findByNativeIdAndProviderId(eq(1L), eq(2L))).thenReturn(Optional.of(user));
+        when(userRepository.findByNativeIdAndServerId(eq(1L), eq(2L))).thenReturn(Optional.of(user));
         // Contributor row is backfilled but no commit_author row is actually updated
         // (e.g. git_commit.author_id was already populated). The contributor update still succeeds.
         when(commitContributorRepository.backfillUserIdByEmail(anyString(), anyLong(), eq(901L)))

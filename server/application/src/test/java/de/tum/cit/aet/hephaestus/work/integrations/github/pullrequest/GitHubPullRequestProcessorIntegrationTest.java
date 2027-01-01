@@ -147,7 +147,7 @@ class GitHubPullRequestProcessorIntegrationTest extends BaseIntegrationTest {
         testOrganization.setName("Hephaestus Test");
         testOrganization.setAvatarUrl("https://avatars.githubusercontent.com/u/" + FIXTURE_ORG_ID);
         testOrganization.setHtmlUrl("https://github.com/" + FIXTURE_ORG_LOGIN);
-        testOrganization.setProviderId(Objects.requireNonNull(githubProvider.getId()));
+        testOrganization.setServerId(Objects.requireNonNull(githubProvider.getId()));
         testOrganization = organizationRepository.save(testOrganization);
 
         // Create repository matching fixture data
@@ -161,7 +161,7 @@ class GitHubPullRequestProcessorIntegrationTest extends BaseIntegrationTest {
         testRepository.setCreatedAt(Instant.now());
         testRepository.setUpdatedAt(Instant.now());
         testRepository.setOrganization(testOrganization);
-        testRepository.setProviderId(Objects.requireNonNull(githubProvider.getId()));
+        testRepository.setServerId(Objects.requireNonNull(githubProvider.getId()));
         testRepository = repositoryRepository.save(testRepository);
 
         testWorkspace = new Workspace();
@@ -181,7 +181,7 @@ class GitHubPullRequestProcessorIntegrationTest extends BaseIntegrationTest {
                 new StoredWorkFixtures.Place(
                         true,
                         testRepository.getId(),
-                        testRepository.getProviderId(),
+                        testRepository.getServerId(),
                         testRepository.getNativeId(),
                         testRepository.getNameWithOwner(),
                         testRepository.getHtmlUrl()));
@@ -492,7 +492,7 @@ class GitHubPullRequestProcessorIntegrationTest extends BaseIntegrationTest {
             PullRequest stubbed = stub(30);
             assertThat(stubbed.getNativeId()).isNull();
             Long commentId = Objects.requireNonNull(commentRepository
-                    .findByNativeIdAndProviderId(770_030L, providerId())
+                    .findByNativeIdAndServerId(770_030L, serverId())
                     .orElseThrow()
                     .getId());
             stubbed.setState(GitHubWork.State.CLOSED);
@@ -509,7 +509,7 @@ class GitHubPullRequestProcessorIntegrationTest extends BaseIntegrationTest {
             assertThat(hydrated.getNativeId()).isEqualTo(PULL_REQUEST_ID);
             commentProcessor.processWithParentCreation(comment(30), issueEnvelope(30), createContext());
             var retainedComment = commentRepository
-                    .findByNativeIdAndProviderId(770_030L, providerId())
+                    .findByNativeIdAndServerId(770_030L, serverId())
                     .orElseThrow();
             assertThat(retainedComment.getId()).isEqualTo(commentId);
             assertThat(retainedComment.getWork().getId()).isEqualTo(stubbed.getId());
@@ -539,7 +539,7 @@ class GitHubPullRequestProcessorIntegrationTest extends BaseIntegrationTest {
             renamed.setCreatedAt(Instant.now());
             renamed.setUpdatedAt(Instant.now());
             renamed.setOrganization(testOrganization);
-            renamed.setProviderId(Objects.requireNonNull(githubProvider.getId()));
+            renamed.setServerId(Objects.requireNonNull(githubProvider.getId()));
             return repositoryRepository.save(renamed);
         }
 
@@ -620,7 +620,7 @@ class GitHubPullRequestProcessorIntegrationTest extends BaseIntegrationTest {
             closed.setTitle("Issue #3");
             closed.setState(GitHubWork.State.OPEN);
             closed.setRepository(testRepository);
-            closed.setProviderId(Objects.requireNonNull(githubProvider.getId()));
+            closed.setServerId(Objects.requireNonNull(githubProvider.getId()));
             closed = issueRepository.save(closed);
 
             // ... and the sync row carries the same moment, with what only it reads.
@@ -827,7 +827,7 @@ class GitHubPullRequestProcessorIntegrationTest extends BaseIntegrationTest {
             synced.setOrganization(testOrganization);
             synced.setHtmlUrl("https://github.com/orgs/" + FIXTURE_ORG_LOGIN + "/teams/hephaetus");
             synced.setPrivacy(Team.Privacy.VISIBLE);
-            synced.setProviderId(Objects.requireNonNull(githubProvider.getId()));
+            synced.setServerId(Objects.requireNonNull(githubProvider.getId()));
             return teamRepository.save(synced).getId();
         }
 
@@ -878,7 +878,7 @@ class GitHubPullRequestProcessorIntegrationTest extends BaseIntegrationTest {
 
             assertThat(result.getAuthor()).isNotNull();
             assertThat(result.getAuthor().getLogin()).isEqualTo(FIXTURE_AUTHOR_LOGIN);
-            assertThat(userRepository.findByNativeIdAndProviderId(FIXTURE_AUTHOR_ID, providerId()))
+            assertThat(userRepository.findByNativeIdAndServerId(FIXTURE_AUTHOR_ID, serverId()))
                     .isPresent();
         }
 
@@ -938,7 +938,7 @@ class GitHubPullRequestProcessorIntegrationTest extends BaseIntegrationTest {
             assertThat(result.getLabels()).hasSize(1);
             Label label = result.getLabels().iterator().next();
             assertThat(label.getName()).isEqualTo(labelName);
-            assertThat(labelRepository.findByNativeIdAndProviderId(labelId, providerId()))
+            assertThat(labelRepository.findByNativeIdAndServerId(labelId, serverId()))
                     .isPresent();
         }
 
@@ -1006,7 +1006,7 @@ class GitHubPullRequestProcessorIntegrationTest extends BaseIntegrationTest {
 
             assertThat(result.getMilestone()).isNotNull();
             assertThat(result.getMilestone().getTitle()).isEqualTo("v1.0");
-            assertThat(milestoneRepository.findByNativeIdAndProviderId(milestoneId, providerId()))
+            assertThat(milestoneRepository.findByNativeIdAndServerId(milestoneId, serverId()))
                     .isPresent();
         }
     }
@@ -1556,7 +1556,7 @@ class GitHubPullRequestProcessorIntegrationTest extends BaseIntegrationTest {
         }
     }
 
-    private Long providerId() {
+    private Long serverId() {
         Long id = githubProvider.getId();
         assertNotNull(id);
         return id;

@@ -19,7 +19,7 @@ interface GitHubWorkRowsRepository extends Repository<PullRequest, Long> {
     /** The comment {@code c} in the code belongs to a submitted review of its own pull request. */
     String SUBMITTED = """
              EXISTS (SELECT 1 FROM github.review linked WHERE linked.id=c.review_id
-                AND linked.provider_id=c.provider_id AND linked.pull_request_id=c.pull_request_id
+                AND linked.server_id=c.server_id AND linked.pull_request_id=c.pull_request_id
                 AND linked.state NOT IN ('PENDING','UNKNOWN'))
             """;
 
@@ -36,7 +36,7 @@ interface GitHubWorkRowsRepository extends Repository<PullRequest, Long> {
         """;
 
     /** The person {@code a} is not erased. */
-    String KNOWN = " NOT public.person_identity_erased(a.provider_id,CAST(a.native_id AS text),'') ";
+    String KNOWN = " NOT public.person_identity_erased(a.server_id,CAST(a.native_id AS text),'') ";
 
     String ACCOUNT = " a.id AS user_id,a.login,a.name AS user_name,a.avatar_url,a.html_url AS profile ";
 
@@ -45,8 +45,8 @@ interface GitHubWorkRowsRepository extends Repository<PullRequest, Long> {
             " b.id AS by_id,b.login AS by_login,b.name AS by_name,b.avatar_url AS by_avatar,b.html_url AS by_profile ";
 
     String ASKED_BY = """
-         LEFT JOIN "user" b ON b.id=q.requested_by_id AND b.provider_id=w.provider_id
-           AND NOT public.person_identity_erased(b.provider_id,CAST(b.native_id AS text),'')
+         LEFT JOIN "user" b ON b.id=q.requested_by_id AND b.server_id=w.server_id
+           AND NOT public.person_identity_erased(b.server_id,CAST(b.native_id AS text),'')
         """;
 
     interface AccountRow {
@@ -102,7 +102,7 @@ interface GitHubWorkRowsRepository extends Repository<PullRequest, Long> {
           AND EXISTS (SELECT 1 FROM Item admitted JOIN ItemConnection copy
             ON copy.id.workspaceId=admitted.workspaceId AND copy.id.itemId=admitted.id
             WHERE admitted.workspaceId=:workspaceId AND admitted.removedAt IS NULL
-            AND admitted.sourceTool='GITHUB' AND admitted.kind=:kind AND admitted.serverId=p.providerId
+            AND admitted.sourceTool='GITHUB' AND admitted.kind=:kind AND admitted.serverId=p.serverId
             AND admitted.nativeId=CAST(p.nativeId AS String))
         """)
     List<PullRequest> findListedChanges(long workspaceId, ItemKind kind, Collection<Long> ids);
@@ -113,7 +113,7 @@ interface GitHubWorkRowsRepository extends Repository<PullRequest, Long> {
           AND EXISTS (SELECT 1 FROM Item admitted JOIN ItemConnection copy
             ON copy.id.workspaceId=admitted.workspaceId AND copy.id.itemId=admitted.id
             WHERE admitted.workspaceId=:workspaceId AND admitted.removedAt IS NULL
-            AND admitted.sourceTool='GITHUB' AND admitted.kind=:kind AND admitted.serverId=i.providerId
+            AND admitted.sourceTool='GITHUB' AND admitted.kind=:kind AND admitted.serverId=i.serverId
             AND admitted.nativeId=CAST(i.nativeId AS String))
         """)
     List<Issue> findListedIssues(long workspaceId, ItemKind kind, Collection<Long> ids);
@@ -222,7 +222,7 @@ interface GitHubWorkRowsRepository extends Repository<PullRequest, Long> {
     @WorkspaceAgnostic("ToolWorkRows is asked only for work that the reader may open")
     @NativeQuery("SELECT c.sha,c.authored_text_erased OR c.author_erased AS erased," + ACCOUNT + """
         FROM github.pull_request w JOIN git_commit c ON c.repository_id=w.repository_id AND c.sha IN (:shas)
-        LEFT JOIN "user" a ON a.id=c.author_id AND a.provider_id=w.provider_id AND a.login IS NOT NULL
+        LEFT JOIN "user" a ON a.id=c.author_id AND a.server_id=w.server_id AND a.login IS NOT NULL
           AND NOT c.author_erased AND
         """ + KNOWN
             + "WHERE w.id=:sourceId")

@@ -240,7 +240,7 @@ class GitHubRootErasureIntegrationTest extends BaseIntegrationTest {
     private Repository repository(long nativeId, String path) {
         var row = new Repository();
         row.setNativeId(nativeId);
-        row.setProviderId(providerId());
+        row.setServerId(serverId());
         row.setName(path.substring(path.indexOf('/') + 1));
         row.setNameWithOwner(path);
         row.setHtmlUrl("https://github.com/" + path);
@@ -255,15 +255,15 @@ class GitHubRootErasureIntegrationTest extends BaseIntegrationTest {
         var row = new ConnectedRepository();
         row.setWorkspaceId(workspace.getId());
         row.setConnectionId(connectionId);
-        row.setProviderId(providerId());
+        row.setServerId(serverId());
         row.setNameWithOwner(repository.getNameWithOwner());
         row.setNativeId(repository.getNativeId());
         connected.saveAndFlush(row);
     }
 
     private Organization organization(long nativeId, String login) {
-        organizations.upsert(nativeId, providerId(), login, login, null, "https://github.com/" + login);
-        return organizations.findByNativeIdAndProviderId(nativeId, providerId()).orElseThrow();
+        organizations.upsert(nativeId, serverId(), login, login, null, "https://github.com/" + login);
+        return organizations.findByNativeIdAndServerId(nativeId, serverId()).orElseThrow();
     }
 
     private void hold(Workspace workspace, Organization held) {
@@ -277,7 +277,7 @@ class GitHubRootErasureIntegrationTest extends BaseIntegrationTest {
     private Team team(@Nullable Organization of, long nativeId, String slug) {
         var row = new Team();
         row.setNativeId(nativeId);
-        row.setProviderId(providerId());
+        row.setServerId(serverId());
         row.setName(slug);
         row.setSlug(slug);
         if (of == null) row.setOrganizationMissingSince(Instant.now());
@@ -309,7 +309,7 @@ class GitHubRootErasureIntegrationTest extends BaseIntegrationTest {
     private long askForAReview(Team team, Repository repository) {
         var pull = new PullRequest();
         pull.setNativeId(9100L);
-        pull.setProviderId(providerId());
+        pull.setServerId(serverId());
         pull.setNumber(3);
         pull.setTitle("asks a team");
         pull.setState(GitHubWork.State.OPEN);
@@ -320,7 +320,7 @@ class GitHubRootErasureIntegrationTest extends BaseIntegrationTest {
         return pullRequests.saveAndFlush(stored).getId();
     }
 
-    private long providerId() {
+    private long serverId() {
         return Objects.requireNonNull(provider.getId());
     }
 }

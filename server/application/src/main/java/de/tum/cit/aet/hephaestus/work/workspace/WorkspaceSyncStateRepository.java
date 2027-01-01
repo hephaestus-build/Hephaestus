@@ -76,12 +76,10 @@ interface WorkspaceSyncStateRepository extends JpaRepository<WorkspaceSyncState,
     /** The function answers for workspaces that this transaction did not bind, and only with yes or no. */
     @WorkspaceAgnostic("The erasure and the daily deletion keep a team while any workspace that has settings for it"
             + " can claim it")
-    @Query(
-            value = "SELECT github.any_workspace_awaits_team_sync(:workspaceIds, :since, :providerId)",
-            nativeQuery = true)
+    @Query(value = "SELECT github.any_workspace_awaits_team_sync(:workspaceIds, :since, :serverId)", nativeQuery = true)
     boolean anyAwaitsTeamSync(
             @Param("workspaceIds") Long[] workspaceIds,
-            @Param("providerId") long providerId,
+            @Param("serverId") long serverId,
             @Param("since") Instant since);
 
     @Transactional(propagation = Propagation.MANDATORY)

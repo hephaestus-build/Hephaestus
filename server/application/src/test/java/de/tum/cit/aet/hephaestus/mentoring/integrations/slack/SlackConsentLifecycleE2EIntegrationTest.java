@@ -243,7 +243,7 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest {
                 .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
                 .orElseGet(() -> identityProviderRepository.save(
                         new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com")));
-        long slackProviderId = Objects.requireNonNull(identityProviderRepository
+        long slackServerId = Objects.requireNonNull(identityProviderRepository
                 .saveAndFlush(new IdentityProvider(IdentityProviderType.SLACK, "https://slack.com"))
                 .getId());
         Workspace workspace = workspaceRepository.save(WorkspaceTestFixtures.activeWorkspace("slack-e2e-lifecycle"));
@@ -342,7 +342,7 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest {
                         mapper));
         when(identityResolver.nativeSubject(any(), any()))
                 .thenAnswer(invocation ->
-                        new PersonIdentity(slackProviderId, invocation.getArgument(1), invocation.getArgument(0)));
+                        new PersonIdentity(slackServerId, invocation.getArgument(1), invocation.getArgument(0)));
         handler = new SlackInteractivityHandler(
                 mapper,
                 identityResolver,

@@ -221,9 +221,9 @@ class GitLabGroupSyncServiceTest extends BaseUnitTest {
         @Test
         void shouldKeepTheExactWorkspaceUrlForBothListingsWhenAnotherInstanceIsTheDefault() {
             String url = "https://GIT.example.test:443/";
-            long providerId = 205L;
-            when(identityProviders.findId(IdentityProviderType.GITLAB, url)).thenReturn(Optional.of(providerId));
-            var connection = GitLabAdmissionTestFixtures.connection(projectAdmission, 1L, providerId, "my-org");
+            long serverId = 205L;
+            when(identityProviders.findId(IdentityProviderType.GITLAB, url)).thenReturn(Optional.of(serverId));
+            var connection = GitLabAdmissionTestFixtures.connection(projectAdmission, 1L, serverId, "my-org");
             var nested = createMinimalProject("gid://gitlab/Project/10", "my-org/sub/a", "a");
             var direct = createMinimalProject("gid://gitlab/Project/20", "my-org/b", "b");
             GitLabAdmissionTestFixtures.discovery(projectAdmission, connection, 10L, "my-org/sub/a", url);
@@ -233,10 +233,10 @@ class GitLabGroupSyncServiceTest extends BaseUnitTest {
                     mockProjectsPageWithGroup(List.of(nested), LAST_PAGE),
                     mockProjectsPage(List.of(direct), LAST_PAGE));
             when(graphQlClientProvider.getRateLimitRemaining(1L)).thenReturn(100);
-            when(groups.store(anyLong(), eq(providerId), any())).thenReturn(root);
-            when(projects.storeListed(eq(nested), eq(providerId), any(), any()))
+            when(groups.store(anyLong(), eq(serverId), any())).thenReturn(root);
+            when(projects.storeListed(eq(nested), eq(serverId), any(), any()))
                     .thenReturn(new Result(true, createTestProject(10L)));
-            when(projects.storeListed(eq(direct), eq(providerId), any(), any()))
+            when(projects.storeListed(eq(direct), eq(serverId), any(), any()))
                     .thenReturn(new Result(true, createTestProject(20L)));
 
             var result = service.syncGroupProjects(1L, "my-org", url);

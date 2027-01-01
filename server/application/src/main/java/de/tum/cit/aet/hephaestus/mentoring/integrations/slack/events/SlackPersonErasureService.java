@@ -75,14 +75,14 @@ public class SlackPersonErasureService {
     private Optional<PersonIdentity> slackIdentity(String team, @Nullable String slackUserId) {
         if (slackUserId == null || slackUserId.isBlank()) return Optional.empty();
         return providers
-                .findProviderId("SLACK", SlackConversationIdentityResolver.SLACK_SERVER_URL)
+                .findServerId("SLACK", SlackConversationIdentityResolver.SLACK_SERVER_URL)
                 .map(provider -> new PersonIdentity(provider, slackUserId, team));
     }
 
     private static @Nullable PersonCopyIdentity copied(@Nullable PersonIdentity subject) {
         return subject == null
                 ? null
-                : new PersonCopyIdentity("SLACK", subject.providerId(), subject.subject(), subject.teamId());
+                : new PersonCopyIdentity("SLACK", subject.serverId(), subject.subject(), subject.teamId());
     }
 
     @Transactional

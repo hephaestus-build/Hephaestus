@@ -390,7 +390,7 @@ class ConnectionChannelControllerIntegrationTest extends AbstractWorkspaceIntegr
         long account = Objects.requireNonNull(fixtureRows.queryForObject(
                 "INSERT INTO account(display_name) VALUES (?) RETURNING id", Long.class, name));
         fixtureRows.update(
-                "INSERT INTO identity(account_id,provider_id,provider_user_key,provider_team_id,linked_at,linked_via)"
+                "INSERT INTO identity(account_id,server_id,provider_user_key,provider_team_id,linked_at,linked_via)"
                         + " VALUES (?,?,?,?,now(),'MANUAL')",
                 account,
                 slack,
@@ -400,7 +400,7 @@ class ConnectionChannelControllerIntegrationTest extends AbstractWorkspaceIntegr
 
     private void eraseIn(long slack, String teamId, String slackUserId) {
         fixtureRows.update(
-                "INSERT INTO identity_restriction(id,provider_id,provider_user_key,provider_team_id,kind)"
+                "INSERT INTO identity_restriction(id,server_id,provider_user_key,provider_team_id,kind)"
                         + " VALUES (?,?,?,?,'ERASED')",
                 UUID.randomUUID(),
                 slack,

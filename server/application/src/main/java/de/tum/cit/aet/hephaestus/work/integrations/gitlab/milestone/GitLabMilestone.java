@@ -33,7 +33,7 @@ import org.jspecify.annotations.Nullable;
         uniqueConstraints =
                 @UniqueConstraint(
                         name = "uq_milestone",
-                        columnNames = {"provider_id", "native_id"}))
+                        columnNames = {"server_id", "native_id"}))
 @Getter
 @Setter
 @NoArgsConstructor
@@ -43,7 +43,7 @@ public class GitLabMilestone {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    private long providerId;
+    private long serverId;
 
     private @Nullable Long nativeId;
 

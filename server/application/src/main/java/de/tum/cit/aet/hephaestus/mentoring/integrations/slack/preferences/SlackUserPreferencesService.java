@@ -105,7 +105,7 @@ public class SlackUserPreferencesService {
 
     private SlackUserPreferencesDTO preferencesOf(long accountId) {
         var account = accounts.holdActive(accountId);
-        Map<String, SlackLink> slackLinksByTeam = slackLinksByTeam(accountId, slackProviderId());
+        Map<String, SlackLink> slackLinksByTeam = slackLinksByTeam(accountId, slackServerId());
         if (slackLinksByTeam.isEmpty()) {
             return new SlackUserPreferencesDTO(List.of());
         }
@@ -139,7 +139,7 @@ public class SlackUserPreferencesService {
                 .filter(team -> !channelMessagesAllowed || !team.removed())
                 .toList();
         if (stored.isEmpty()) throw notFound("Slack is not connected for this workspace.");
-        Map<String, SlackLink> slackLinksByTeam = slackLinksByTeam(accountId, slackProviderId());
+        Map<String, SlackLink> slackLinksByTeam = slackLinksByTeam(accountId, slackServerId());
         StoredTeam binding = stored.stream()
                 .filter(candidate -> slackLinksByTeam.containsKey(candidate.teamId()))
                 .findFirst()
@@ -175,15 +175,15 @@ public class SlackUserPreferencesService {
             }
             // Erasure holds the native identity before the account. Take the same order and roll back every
             // tentative decision if the person, the primary DM link or the set of linked Slack users changed.
-            long providerId = slackProviderId();
+            long serverId = slackServerId();
             for (String user : slackLink.connectedSlackUserIds()) {
-                if (!(accounts.holdLinked(accountId, providerId, user, requiredTeamId)
+                if (!(accounts.holdLinked(accountId, serverId, user, requiredTeamId)
                                 instanceof Hold.Held<Long>(var locked))
                         || locked != generation) {
                     throw SlackBindingRevision.changed();
                 }
             }
-            var latest = slackLinksByTeam(accountId, providerId).get(requiredTeamId);
+            var latest = slackLinksByTeam(accountId, serverId).get(requiredTeamId);
             if (latest == null
                     || !latest.slackUserId().equals(slackLink.slackUserId())
                     || !latest.connectedSlackUserIds().equals(slackLink.connectedSlackUserIds())) {
@@ -230,20 +230,20 @@ public class SlackUserPreferencesService {
      * channel messages. A disabled link counts only while the account still holds its Slack user: no enabled link and
      * no newer link of another account names that user, so no one withdraws for another person.
      */
-    private Map<String, SlackLink> slackLinksByTeam(long accountId, long slackProviderId) {
+    private Map<String, SlackLink> slackLinksByTeam(long accountId, long slackServerId) {
         Map<String, List<AccountIdentityQuery.IdentityView>> held = new LinkedHashMap<>();
         // linksForAccounts lists the oldest first.
         accountIdentityQuery.linksForAccounts(List.of(accountId)).getOrDefault(accountId, List.of()).reversed().stream()
-                .filter(link -> isSlackLink(link, slackProviderId))
+                .filter(link -> isSlackLink(link, slackServerId))
                 .filter(link -> accountIdentityQuery
-                        .resolveHolderAccountId(slackProviderId, link.providerUserKey(), link.providerTeamId())
+                        .resolveHolderAccountId(slackServerId, link.providerUserKey(), link.providerTeamId())
                         .filter(holder -> holder == accountId)
                         .isPresent())
                 .forEach(link -> held.computeIfAbsent(link.providerTeamId(), team -> new ArrayList<>())
                         .add(link));
         Map<String, List<AccountIdentityQuery.IdentityView>> enabled = new LinkedHashMap<>();
         accountIdentityQuery.activeLinksForAccount(accountId).stream()
-                .filter(link -> isSlackLink(link, slackProviderId))
+                .filter(link -> isSlackLink(link, slackServerId))
                 .forEach(link -> enabled.computeIfAbsent(link.providerTeamId(), team -> new ArrayList<>())
                         .add(link));
         Map<String, SlackLink> byTeam = new LinkedHashMap<>();
@@ -264,8 +264,8 @@ public class SlackUserPreferencesService {
                 .toList();
     }
 
-    private static boolean isSlackLink(AccountIdentityQuery.IdentityView link, long slackProviderId) {
-        return Objects.equals(link.providerId(), slackProviderId)
+    private static boolean isSlackLink(AccountIdentityQuery.IdentityView link, long slackServerId) {
+        return Objects.equals(link.serverId(), slackServerId)
                 && hasText(link.providerTeamId())
                 && hasText(link.providerUserKey());
     }
@@ -338,8 +338,8 @@ public class SlackUserPreferencesService {
                 link.connectedSlackUserIds());
     }
 
-    private long slackProviderId() {
-        return gitProviderRegistry.resolveProviderId("SLACK", SLACK_SERVER_URL);
+    private long slackServerId() {
+        return gitProviderRegistry.resolveServerId("SLACK", SLACK_SERVER_URL);
     }
 
     private static boolean hasText(@Nullable String value) {

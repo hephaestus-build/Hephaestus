@@ -156,7 +156,7 @@ public class GitHubMemberEventHandler extends WorkEventHandling<GitHubMemberEven
             return;
         }
 
-        long providerId = Objects.requireNonNull(context.providerId());
+        long serverId = Objects.requireNonNull(context.serverId());
         Repository repository = Objects.requireNonNull(context.repository());
 
         // An erased person gets no relation; a stored one is removed (#6185).
@@ -164,10 +164,10 @@ public class GitHubMemberEventHandler extends WorkEventHandling<GitHubMemberEven
         SourceGrant grant = current.grant();
         if (role != null
                 && grant != null
-                && !erased.erased(providerId, Objects.requireNonNull(memberDto.getDatabaseId()))) {
+                && !erased.erased(serverId, Objects.requireNonNull(memberDto.getDatabaseId()))) {
             // The person's row commits in a transaction of its own, so the connection is held before it.
             sourceWrites.write(grant, () -> {
-                User user = userProcessor.ensureExists(memberDto, providerId);
+                User user = userProcessor.ensureExists(memberDto, serverId);
                 if (user == null) {
                     log.warn("Skipped member event: reason=userNotFound, userNativeId={}", memberDto.getDatabaseId());
                 } else {
@@ -178,10 +178,10 @@ public class GitHubMemberEventHandler extends WorkEventHandling<GitHubMemberEven
         } else {
             // Lock the repository before looking up the grant. A listing may still be writing it.
             readerRemovals.removedFromRepository(
-                    Objects.requireNonNull(context.providerId()),
+                    Objects.requireNonNull(context.serverId()),
                     memberDto.getDatabaseId(),
                     event.repository() == null ? null : event.repository().id());
-            userProcessor.stored(memberDto, providerId).ifPresent(user -> handleCollaboratorRemoved(repository, user));
+            userProcessor.stored(memberDto, serverId).ifPresent(user -> handleCollaboratorRemoved(repository, user));
         }
     }
 

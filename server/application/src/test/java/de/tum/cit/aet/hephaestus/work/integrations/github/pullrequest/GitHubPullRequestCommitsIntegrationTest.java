@@ -224,7 +224,7 @@ class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest {
         workspaceId = Objects.requireNonNull(workspace.getId());
         repository = new Repository();
         repository.setNativeId(id + 3);
-        repository.setProviderId(Objects.requireNonNull(provider.getId()));
+        repository.setServerId(Objects.requireNonNull(provider.getId()));
         repository.setName("listed-" + id);
         repository.setNameWithOwner(fullName);
         repository.setHtmlUrl("https://github.com/" + fullName);
@@ -719,10 +719,10 @@ class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest {
         var refusals = new AtomicInteger();
         erased = new ErasedCommitActors(commits, removals, context.getBean(CommitErasure.class)) {
             @Override
-            public Set<Long> holdAndFindErased(long providerId, Collection<Long> accounts) {
-                Set<Long> found = super.holdAndFindErased(providerId, accounts);
+            public Set<Long> holdAndFindErased(long serverId, Collection<Long> accounts) {
+                Set<Long> found = super.holdAndFindErased(serverId, accounts);
                 for (Person person : List.of(ada, grace))
-                    CompletableFuture.runAsync(() -> admitAnErasure(providerId, person))
+                    CompletableFuture.runAsync(() -> admitAnErasure(serverId, person))
                             .exceptionally(failure -> {
                                 if (NestedExceptionUtils.getMostSpecificCause(failure) instanceof SQLException refused
                                         && "55P03".equals(refused.getSQLState())) refusals.incrementAndGet();
@@ -739,10 +739,10 @@ class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest {
         assertThat(linked(pullRequest)).containsExactly(sha("a"));
     }
 
-    private void admitAnErasure(long providerId, Person person) {
+    private void admitAnErasure(long serverId, Person person) {
         transactions.executeWithoutResult(status -> {
             jdbc.execute("SET LOCAL lock_timeout = '50ms'");
-            removals.holdForErasure(List.of(new PersonIdentity(providerId, Long.toString(person.id()), null)));
+            removals.holdForErasure(List.of(new PersonIdentity(serverId, Long.toString(person.id()), null)));
         });
     }
 
@@ -801,7 +801,7 @@ class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest {
     private PullRequest pullRequest(int number, GitHubWork.State state, Instant updatedAt) {
         PullRequest pullRequest = new PullRequest();
         pullRequest.setNativeId(id + 100 + number);
-        pullRequest.setProviderId(Objects.requireNonNull(provider.getId()));
+        pullRequest.setServerId(Objects.requireNonNull(provider.getId()));
         pullRequest.setNumber(number);
         pullRequest.setTitle("Pull request " + number);
         pullRequest.setState(state);

@@ -30,7 +30,7 @@ class ShownAuthors {
             String account = row.path("accountId").asString("");
             if (!account.isBlank()) wrote.put(row.path("author").asString(""), account);
         }
-        var provider = providers.findProviderId("SLACK", "https://slack.com");
+        var provider = providers.findServerId("SLACK", "https://slack.com");
         if (wrote.isEmpty() || provider.isEmpty()) return Map.of();
         var standing = people.standing(workspaceId, List.of());
         var names = new HashMap<String, String>();

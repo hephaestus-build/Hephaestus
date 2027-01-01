@@ -77,7 +77,7 @@ class IssueWriterIntegrationTest extends BaseIntegrationTest {
         var provider = providers.save(
                 new IdentityProvider(IdentityProviderType.GITHUB, "https://" + UUID.randomUUID() + ".example.test"));
         var repo = new Repository();
-        repo.setProviderId(Objects.requireNonNull(provider.getId()));
+        repo.setServerId(Objects.requireNonNull(provider.getId()));
         repo.setNativeId(2001L);
         repo.setName("repo");
         repo.setNameWithOwner("owner/repo");

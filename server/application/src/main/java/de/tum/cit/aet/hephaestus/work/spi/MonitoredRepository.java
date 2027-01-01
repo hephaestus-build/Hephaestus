@@ -20,7 +20,7 @@ public record MonitoredRepository(
         long connectionId,
         long id,
         long nativeId,
-        long providerId,
+        long serverId,
         String path,
         @Nullable String defaultBranch,
         boolean publicOnProvider,

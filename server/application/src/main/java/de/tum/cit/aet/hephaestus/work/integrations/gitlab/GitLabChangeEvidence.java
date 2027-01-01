@@ -39,7 +39,7 @@ class GitLabChangeEvidence implements ToolChangeEvidence {
         var state = GitLabGeneralWords.checks(row.getPipelineSha(), row.getPipelineStatus());
         return new Work(
                 row.getId(),
-                row.getProviderId(),
+                row.getServerId(),
                 row.getProjectId(),
                 row.getPathWithNamespace(),
                 row.getProjectUrl(),

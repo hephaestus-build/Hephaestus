@@ -124,8 +124,8 @@ public class GitLabPushEventHandler extends GitLabEventHandling<GitLabPushEventD
         // Admission already stored the project as GitLab reports it; the payload's copy of its metadata is not written
         // over that.
         GitLabEventPreparation.AdmittedRoute admitted = route.get();
-        var preparedPush = transactions.execute(status -> projects.findByProviderIdAndPathWithNamespace(
-                        admitted.providerId(), projectPath)
+        var preparedPush = transactions.execute(status -> projects.findByServerIdAndPathWithNamespace(
+                        admitted.serverId(), projectPath)
                 .filter(stored -> routeWrites.admitProject(admitted, stored))
                 .flatMap(stored ->
                         admission.capture(admitted.workspaceId(), stored).map(read -> new PreparedPush(stored, read)))

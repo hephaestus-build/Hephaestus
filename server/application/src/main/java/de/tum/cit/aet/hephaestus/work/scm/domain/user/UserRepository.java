@@ -21,7 +21,7 @@ public interface UserRepository extends JpaRepository<User, Long> {
     interface IdentityProfileView {
         long getId();
 
-        long getProviderId();
+        long getServerId();
 
         long getNativeId();
 
@@ -36,15 +36,15 @@ public interface UserRepository extends JpaRepository<User, Long> {
     }
 
     @Query("""
-        SELECT u.id AS id, u.providerId AS providerId, u.nativeId AS nativeId, u.login AS login,
+        SELECT u.id AS id, u.serverId AS serverId, u.nativeId AS nativeId, u.login AS login,
                u.name AS displayName, u.avatarUrl AS avatarUrl, u.htmlUrl AS profileUrl
-        FROM User u WHERE u.providerId IN :providerIds AND u.nativeId IN :nativeIds
+        FROM User u WHERE u.serverId IN :serverIds AND u.nativeId IN :nativeIds
         """)
     List<IdentityProfileView> findIdentityProfiles(
-            @Param("providerIds") Collection<Long> providerIds, @Param("nativeIds") Collection<Long> nativeIds);
+            @Param("serverIds") Collection<Long> serverIds, @Param("nativeIds") Collection<Long> nativeIds);
 
     @Query("""
-        SELECT new de.tum.cit.aet.hephaestus.accounts.privacy.spi.ProviderLogin(u.providerId, u.nativeId, u.login)
+        SELECT new de.tum.cit.aet.hephaestus.accounts.privacy.spi.ProviderLogin(u.serverId, u.nativeId, u.login)
         FROM User u WHERE u.id IN :ids
         """)
     List<ProviderLogin> findProviderLogins(@Param("ids") Collection<Long> ids);
@@ -69,43 +69,42 @@ public interface UserRepository extends JpaRepository<User, Long> {
             SELECT u
             FROM User u
             WHERE LOWER(u.login) = LOWER(:login)
-              AND u.providerId = :providerId
+              AND u.serverId = :serverId
         """)
-    Optional<User> findByLoginAndProviderId(@Param("login") String login, @Param("providerId") Long providerId);
+    Optional<User> findByLoginAndServerId(@Param("login") String login, @Param("serverId") Long serverId);
 
     @Query("""
             SELECT u
             FROM User u
             WHERE LOWER(u.email) = LOWER(:email)
-              AND u.providerId = :providerId
+              AND u.serverId = :serverId
             ORDER BY u.id
         """)
-    List<User> findAllByEmailAndProviderId(@Param("email") String email, @Param("providerId") Long providerId);
+    List<User> findAllByEmailAndServerId(@Param("email") String email, @Param("serverId") Long serverId);
 
     @Query("""
             SELECT u.id
             FROM User u
             WHERE u.nativeId = :nativeId
-              AND u.providerId = :providerId
+              AND u.serverId = :serverId
         """)
-    Optional<Long> findIdByNativeIdAndProviderId(
-            @Param("nativeId") Long nativeId, @Param("providerId") Long providerId);
+    Optional<Long> findIdByNativeIdAndServerId(@Param("nativeId") Long nativeId, @Param("serverId") Long serverId);
 
     /** Only a verified actor pinned by the workspace boundary or a non-HTTP caller identifies the developer. */
     default Optional<User> getCurrentUser() {
         return CurrentScmIdentityHolder.getUserId().flatMap(this::findById);
     }
 
-    Optional<User> findByNativeIdAndProviderId(Long nativeId, Long providerId);
+    Optional<User> findByNativeIdAndServerId(Long nativeId, Long serverId);
 
     /** The human users of the provider with these native ids. */
     @Query("""
         SELECT u.id FROM User u
-        WHERE u.providerId = :providerId AND u.nativeId IN :nativeIds
+        WHERE u.serverId = :serverId AND u.nativeId IN :nativeIds
             AND u.type = de.tum.cit.aet.hephaestus.work.scm.domain.user.User$Type.USER
         """)
-    List<Long> findHumanIdsByProviderIdAndNativeIds(
-            @Param("providerId") long providerId, @Param("nativeIds") Collection<Long> nativeIds);
+    List<Long> findHumanIdsByServerIdAndNativeIds(
+            @Param("serverId") long serverId, @Param("nativeIds") Collection<Long> nativeIds);
 
     /**
      * The human actors behind an account's enabled links to a git provider, in the order of the link keys. A link with a
@@ -116,8 +115,8 @@ public interface UserRepository extends JpaRepository<User, Long> {
     @NativeQuery("""
         SELECT u.id, p.id, p.type, p.server_url, CAST(u.native_id AS text), u.login, COALESCE(u.name, u.login), true
         FROM standing_link_view l
-        JOIN integration_server_view p ON p.id = l.provider_id
-        JOIN "user" u ON u.provider_id = l.provider_id
+        JOIN integration_server_view p ON p.id = l.server_id
+        JOIN "user" u ON u.server_id = l.server_id
             AND u.native_id = CASE
                 WHEN l.provider_user_key ~ '^[0-9]+$' AND length(l.provider_user_key) <= 18
                     THEN CAST(l.provider_user_key AS bigint)
@@ -130,21 +129,21 @@ public interface UserRepository extends JpaRepository<User, Long> {
     /**
      * Try to acquire a transaction-scoped advisory lock on the given login.
      * <p>
-     * The lock key is derived from {@code hashtext(providerId || ':' || LOWER(login))}, so only
+     * The lock key is derived from {@code hashtext(serverId || ':' || LOWER(login))}, so only
      * operations on the same provider instance and (case-insensitive) login contend.
      *
      * @return true if the lock was acquired, false if another transaction holds it
      */
     @Query(
-            value = "SELECT pg_try_advisory_xact_lock(hashtext(CONCAT(:providerId\\:\\:text, ':', LOWER(:login))))",
+            value = "SELECT pg_try_advisory_xact_lock(hashtext(CONCAT(:serverId\\:\\:text, ':', LOWER(:login))))",
             nativeQuery = true)
-    boolean tryAcquireLoginLock(@Param("login") String login, @Param("providerId") Long providerId);
+    boolean tryAcquireLoginLock(@Param("login") String login, @Param("serverId") Long serverId);
 
     /** Serializes login checks, reassignment and upsert for a provider within the same transaction. */
     @Query(
-            value = "SELECT pg_advisory_xact_lock(hashtext(CONCAT(:providerId\\:\\:text, ':', LOWER(:login))))",
+            value = "SELECT pg_advisory_xact_lock(hashtext(CONCAT(:serverId\\:\\:text, ':', LOWER(:login))))",
             nativeQuery = true)
-    void acquireLoginLock(@Param("login") String login, @Param("providerId") Long providerId);
+    void acquireLoginLock(@Param("login") String login, @Param("serverId") Long serverId);
 
     /**
      * Releases a login reassigned by current provider evidence. Requires {@link #acquireLoginLock};
@@ -157,11 +156,11 @@ public interface UserRepository extends JpaRepository<User, Long> {
         UPDATE "user" SET login = 'RENAMED_' || id
         WHERE LOWER("user".login) = LOWER(:login)
           AND "user".native_id != :nativeId
-          AND "user".provider_id = :providerId
-          AND NOT public.person_identity_erased(:providerId, CAST(:nativeId AS text), '')
+          AND "user".server_id = :serverId
+          AND NOT public.person_identity_erased(:serverId, CAST(:nativeId AS text), '')
         """, nativeQuery = true)
     void freeLoginConflicts(
-            @Param("login") String login, @Param("nativeId") Long nativeId, @Param("providerId") Long providerId);
+            @Param("login") String login, @Param("nativeId") Long nativeId, @Param("serverId") Long serverId);
 
     /**
      * Stores the tombstone of an erased person whom the mirror does not hold yet. An item that names them as author then
@@ -173,12 +172,12 @@ public interface UserRepository extends JpaRepository<User, Long> {
     @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """
-        INSERT INTO "user" (native_id, provider_id, login, avatar_url, html_url, type)
-        SELECT :nativeId, :providerId, 'erased', '', '', 'USER'
-        WHERE public.person_identity_erased(:providerId, CAST(:nativeId AS text), '')
-        ON CONFLICT (provider_id, native_id) DO NOTHING
+        INSERT INTO "user" (native_id, server_id, login, avatar_url, html_url, type)
+        SELECT :nativeId, :serverId, 'erased', '', '', 'USER'
+        WHERE public.person_identity_erased(:serverId, CAST(:nativeId AS text), '')
+        ON CONFLICT (server_id, native_id) DO NOTHING
         """, nativeQuery = true)
-    void storeErasedTombstone(@Param("nativeId") long nativeId, @Param("providerId") long providerId);
+    void storeErasedTombstone(@Param("nativeId") long nativeId, @Param("serverId") long serverId);
 
     /**
      * Upserts by immutable provider/native id. Acquire the login lock first and either reject a
@@ -188,7 +187,7 @@ public interface UserRepository extends JpaRepository<User, Long> {
      */
     default void upsertUser(
             Long nativeId,
-            Long providerId,
+            Long serverId,
             String login,
             @Nullable String name,
             @Nullable String avatarUrl,
@@ -199,7 +198,7 @@ public interface UserRepository extends JpaRepository<User, Long> {
             @Nullable Instant updatedAt) {
         upsertUser(
                 nativeId,
-                providerId,
+                serverId,
                 login,
                 name,
                 avatarUrl,
@@ -222,10 +221,10 @@ public interface UserRepository extends JpaRepository<User, Long> {
     @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """
-        INSERT INTO "user" (native_id, provider_id, login, name, avatar_url, html_url, type, email, created_at, updated_at)
-        VALUES (:nativeId, :providerId, :login, :name, :avatarUrl, :htmlUrl, COALESCE(CAST(:type AS VARCHAR), :insertType),
+        INSERT INTO "user" (native_id, server_id, login, name, avatar_url, html_url, type, email, created_at, updated_at)
+        VALUES (:nativeId, :serverId, :login, :name, :avatarUrl, :htmlUrl, COALESCE(CAST(:type AS VARCHAR), :insertType),
                 :email, :createdAt, :updatedAt)
-        ON CONFLICT (provider_id, native_id) DO UPDATE SET
+        ON CONFLICT (server_id, native_id) DO UPDATE SET
             login = :login,
             name = COALESCE(CAST(:name AS VARCHAR), "user".name),
             avatar_url = :avatarUrl,
@@ -237,7 +236,7 @@ public interface UserRepository extends JpaRepository<User, Long> {
         """, nativeQuery = true)
     void upsertUser(
             @Param("nativeId") Long nativeId,
-            @Param("providerId") Long providerId,
+            @Param("serverId") Long serverId,
             @Param("login") String login,
             @Param("name") @Nullable String name,
             @Param("avatarUrl") @Nullable String avatarUrl,
@@ -263,9 +262,9 @@ public interface UserRepository extends JpaRepository<User, Long> {
     @Transactional
     @Query(value = """
             UPDATE "user" SET email = :email
-             WHERE native_id = :nativeId AND provider_id = :providerId AND email IS NULL
+             WHERE native_id = :nativeId AND server_id = :serverId AND email IS NULL
             RETURNING email IS NOT NULL
             """, nativeQuery = true)
     Optional<Boolean> backfillEmailIfNull(
-            @Param("nativeId") long nativeId, @Param("providerId") long providerId, @Param("email") String email);
+            @Param("nativeId") long nativeId, @Param("serverId") long serverId, @Param("email") String email);
 }

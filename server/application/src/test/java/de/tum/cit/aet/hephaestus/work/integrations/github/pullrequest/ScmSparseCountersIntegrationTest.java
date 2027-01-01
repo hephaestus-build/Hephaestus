@@ -35,7 +35,7 @@ class ScmSparseCountersIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private RepositoryRepository repositories;
 
-    private record Fixture(long providerId, long repositoryId) {}
+    private record Fixture(long serverId, long repositoryId) {}
 
     @ParameterizedTest
     @EnumSource(
@@ -133,7 +133,7 @@ class ScmSparseCountersIntegrationTest extends BaseIntegrationTest {
                 new IdentityProvider(providerType, "https://scm-" + UUID.randomUUID() + ".example.test"));
         Repository repository = new Repository();
         repository.setNativeId(2001L);
-        repository.setProviderId(Objects.requireNonNull(provider.getId()));
+        repository.setServerId(Objects.requireNonNull(provider.getId()));
         repository.setName("repo");
         repository.setNameWithOwner("owner/repo");
         repository.setHtmlUrl("https://scm.example/owner/repo");
@@ -153,7 +153,7 @@ class ScmSparseCountersIntegrationTest extends BaseIntegrationTest {
         Instant now = Instant.now();
         pullRequests.upsertCore(
                 4001L,
-                fixture.providerId(),
+                fixture.serverId(),
                 42,
                 "Pull request",
                 "body",
@@ -190,7 +190,7 @@ class ScmSparseCountersIntegrationTest extends BaseIntegrationTest {
         Instant now = Instant.now();
         issues.upsertCore(
                 4002L,
-                fixture.providerId(),
+                fixture.serverId(),
                 43,
                 "Issue",
                 "body",

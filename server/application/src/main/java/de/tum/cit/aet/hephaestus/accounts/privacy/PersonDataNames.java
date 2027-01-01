@@ -37,7 +37,7 @@ class PersonDataNames {
     @Nullable
     String login(PersonIdentity identity) {
         return resolver.providers().stream()
-                .filter(provider -> provider.id() == identity.providerId())
+                .filter(provider -> provider.id() == identity.serverId())
                 .flatMap(provider ->
                         people.stream().filter(lookup -> lookup.providerTypes().contains(provider.type())))
                 .map(lookup -> lookup.shownLogin(identity))

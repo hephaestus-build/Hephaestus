@@ -145,14 +145,14 @@ public class GitLabRepositorySync {
      * Best-effort: a per-target failure never aborts the sync.
      */
     private void reconcileMonitorIdentities(SyncSession session, @Nullable Set<Long> waiting) {
-        Long providerId = getGitLabProviderId(session.scopeId());
-        if (providerId == null) {
+        Long serverId = getGitLabServerId(session.scopeId());
+        if (serverId == null) {
             return;
         }
         for (SyncTarget target : session.syncTargets()) {
             if (waiting != null && !waiting.contains(target.id())) continue;
             try {
-                Project repo = projects.findByProviderIdAndNativeId(providerId, target.nativeId())
+                Project repo = projects.findByServerIdAndNativeId(serverId, target.nativeId())
                         .orElse(null);
                 if (repo != null) {
                     syncTargetProvider.reconcileSyncTargetIdentity(
@@ -266,8 +266,8 @@ public class GitLabRepositorySync {
                 totalCommits = 0;
         int reposProcessed = 0;
         int totalRepos = repos.size();
-        var providers = admission.providersFor(
-                repos.stream().map(Project::getProviderId).collect(Collectors.toSet()));
+        var providers =
+                admission.providersFor(repos.stream().map(Project::getServerId).collect(Collectors.toSet()));
 
         for (Project repo : repos) {
             // Cooperative cancel checkpoint between repositories (matches the manual runner): a cancelled
@@ -344,7 +344,7 @@ public class GitLabRepositorySync {
             }
 
             var metadataRead = syncTargetProvider.beginReadersProof(
-                    session.scopeId(), rtmId, read.nativeId(), read.connection().providerId());
+                    session.scopeId(), rtmId, read.nativeId(), read.connection().serverId());
             boolean unavailable = syncTargetProvider.isRepositoryUnavailable(session.scopeId(), rtmId);
             try {
                 var metadata = projectSyncService.fetchProjectById(session.scopeId(), repo.getNativeId());
@@ -364,7 +364,7 @@ public class GitLabRepositorySync {
                         read,
                         () -> projectSyncService
                                 .persistProject(
-                                        metadata.get(), read.connection().providerId(), metadataRead)
+                                        metadata.get(), read.connection().serverId(), metadataRead)
                                 .orElse(null));
                 if (!current(read)) continue;
                 if (refreshed.isEmpty()) {
@@ -920,7 +920,7 @@ public class GitLabRepositorySync {
         try {
             var read = admission.renewed(start);
             var readersRead = syncTargetProvider.beginReadersProof(
-                    scopeId, monitorId, read.nativeId(), read.connection().providerId());
+                    scopeId, monitorId, read.nativeId(), read.connection().serverId());
             ReaderListing listing = memberSync.listReaders(scopeId, project.getPathWithNamespace(), read.nativeId());
             if (listing instanceof ReaderListing.Stopped stopped
                     && !syncTargetProvider.readersListingDue(
@@ -1047,8 +1047,8 @@ public class GitLabRepositorySync {
     }
 
     /** The instance the scope's active connection is on; the same group path can exist on another one. */
-    private @Nullable Long getGitLabProviderId(Long scopeId) {
-        return ScmReadTarget.providerId(repositorySources, scopeId, IntegrationKind.GITLAB)
+    private @Nullable Long getGitLabServerId(Long scopeId) {
+        return ScmReadTarget.serverId(repositorySources, scopeId, IntegrationKind.GITLAB)
                 .orElse(null);
     }
 }

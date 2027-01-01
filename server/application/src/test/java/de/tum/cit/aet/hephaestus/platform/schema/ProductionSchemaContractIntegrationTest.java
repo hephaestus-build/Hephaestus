@@ -281,10 +281,10 @@ class ProductionSchemaContractIntegrationTest {
                 .isFalse();
     }
 
-    private Identity link(Account account, long providerId) {
+    private Identity link(Account account, long serverId) {
         Identity identity = new Identity();
         identity.setAccount(account);
-        identity.setProviderId(providerId);
+        identity.setServerId(serverId);
         identity.setProviderUserKey(IDENTITY_SUBJECT);
         return identities.save(identity);
     }

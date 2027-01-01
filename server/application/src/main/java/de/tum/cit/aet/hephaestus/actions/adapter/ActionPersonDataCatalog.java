@@ -43,10 +43,10 @@ public class ActionPersonDataCatalog implements PersonDataCatalog {
               SELECT a.id FROM agent_action a WHERE a.subject_account_id = :account
               UNION
               SELECT a.id FROM jsonb_to_recordset(CAST(:identities AS jsonb))
-                AS i("providerId" bigint, subject text, "teamId" text)
+                AS i("serverId" bigint, subject text, "teamId" text)
               JOIN agent_action a ON a.native_recipient IS NOT NULL
                 AND a.native_recipient->>'subject' = i.subject
-                AND CAST(a.native_recipient->>'providerId' AS bigint) = i."providerId"
+                AND CAST(a.native_recipient->>'serverId' AS bigint) = i."serverId"
                 AND a.native_recipient->>'teamId' IS NOT DISTINCT FROM i."teamId")
             """;
 
@@ -116,7 +116,7 @@ public class ActionPersonDataCatalog implements PersonDataCatalog {
     @WorkspaceAgnostic("Remove actions that name the erased account in all its workspaces")
     public void eraseAccount(long accountId) {
         String identities = jdbc.queryForObject("""
-                SELECT COALESCE(jsonb_agg(jsonb_build_object('providerId', provider_id,
+                SELECT COALESCE(jsonb_agg(jsonb_build_object('serverId', server_id,
                     'subject', provider_user_key, 'teamId', NULLIF(provider_team_id, ''))), '[]'::jsonb)::text
                 FROM person_view WHERE account_id = :account
                 """, Map.of("account", accountId), String.class);

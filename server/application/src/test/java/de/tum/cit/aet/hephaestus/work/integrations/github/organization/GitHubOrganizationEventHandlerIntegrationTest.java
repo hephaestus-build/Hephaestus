@@ -222,7 +222,7 @@ class GitHubOrganizationEventHandlerIntegrationTest extends BaseIntegrationTest 
         testOrganization.setName("Hephaestus Test");
         testOrganization.setAvatarUrl("https://avatars.githubusercontent.com/u/215361191?v=4");
         testOrganization.setHtmlUrl("https://github.com/HephaestusTest");
-        testOrganization.setProviderId(Objects.requireNonNull(githubProvider.getId()));
+        testOrganization.setServerId(Objects.requireNonNull(githubProvider.getId()));
         testOrganization = organizationRepository.save(testOrganization);
 
         // Create workspace
@@ -288,8 +288,8 @@ class GitHubOrganizationEventHandlerIntegrationTest extends BaseIntegrationTest 
         assertThat(organizationRepository.findById(testOrganization.getId())).isPresent();
         // User should be created if membership contains user info
         if (event.membership() != null && event.membership().user() != null) {
-            assertThat(userRepository.findByNativeIdAndProviderId(
-                            required(event.membership().user().id()), githubProviderId()))
+            assertThat(userRepository.findByNativeIdAndServerId(
+                            required(event.membership().user().id()), githubServerId()))
                     .isPresent();
         }
     }
@@ -301,7 +301,7 @@ class GitHubOrganizationEventHandlerIntegrationTest extends BaseIntegrationTest 
         if (addEvent.membership() != null && addEvent.membership().user() != null) {
             User member = new User();
             member.setNativeId(required(addEvent.membership().user().id()));
-            member.setProviderId(Objects.requireNonNull(githubProvider.getId()));
+            member.setServerId(Objects.requireNonNull(githubProvider.getId()));
             member.setLogin(addEvent.membership().user().login());
             member.setAvatarUrl(required(addEvent.membership().user().avatarUrl()));
             member.setCreatedAt(Instant.now());
@@ -330,7 +330,7 @@ class GitHubOrganizationEventHandlerIntegrationTest extends BaseIntegrationTest 
         long nativeUserId =
                 required(required(required(event.membership()).user()).id());
         User member = userRepository
-                .findByNativeIdAndProviderId(nativeUserId, githubProviderId())
+                .findByNativeIdAndServerId(nativeUserId, githubServerId())
                 .orElseThrow();
         assertThat(member.getId()).as("stored and GitHub ids must differ here").isNotEqualTo(nativeUserId);
         assertThat(membershipRepository.findUserIdsByOrganizationId(organizationId))
@@ -362,7 +362,7 @@ class GitHubOrganizationEventHandlerIntegrationTest extends BaseIntegrationTest 
         assertThat(membershipRepository.findUserIdsByOrganizationId(required(testOrganization.getId())))
                 .hasSize(disconnects ? 0 : 1);
         assertThat(userRepository
-                        .findByNativeIdAndProviderId(MEMBER_ID, githubProviderId())
+                        .findByNativeIdAndServerId(MEMBER_ID, githubServerId())
                         .isPresent())
                 .isEqualTo(!disconnects);
     }
@@ -464,7 +464,7 @@ class GitHubOrganizationEventHandlerIntegrationTest extends BaseIntegrationTest 
 
         long organizationId = required(testOrganization.getId());
         long userId = required(userRepository
-                .findByNativeIdAndProviderId(MEMBER_ID, githubProviderId())
+                .findByNativeIdAndServerId(MEMBER_ID, githubServerId())
                 .orElseThrow()
                 .getId());
         assertThat(membershipRepository.findByOrganizationIdAndUserId(organizationId, userId))
@@ -558,7 +558,7 @@ class GitHubOrganizationEventHandlerIntegrationTest extends BaseIntegrationTest 
         long nativeUserId =
                 required(required(required(added.membership()).user()).id());
         User member = userRepository
-                .findByNativeIdAndProviderId(nativeUserId, githubProviderId())
+                .findByNativeIdAndServerId(nativeUserId, githubServerId())
                 .orElseThrow();
         long otherUserId = required(userRepository
                 .save(TestUserFactory.createUser(nativeUserId + 1, "other-member", githubProvider))
@@ -566,7 +566,7 @@ class GitHubOrganizationEventHandlerIntegrationTest extends BaseIntegrationTest 
         membershipRepository.upsertMembership(organizationId, otherUserId, OrganizationMemberRole.MEMBER);
         assertThat(membershipRepository.findUserIdsByOrganizationId(organizationId))
                 .containsExactlyInAnyOrder(member.getId(), otherUserId);
-        databaseTestUtils.erase(githubProviderId(), Long.toString(nativeUserId), null);
+        databaseTestUtils.erase(githubServerId(), Long.toString(nativeUserId), null);
         var listener = mock(WorkspaceOrganizationMembershipAdapter.class, delegatesTo(membershipListener));
 
         // GitHub still lists the erased person; the delivery must neither store nor fail.
@@ -588,11 +588,11 @@ class GitHubOrganizationEventHandlerIntegrationTest extends BaseIntegrationTest 
         GitHubOrganizationEventDTO added = loadPayload("organization.member_added");
         long nativeUserId =
                 required(required(required(added.membership()).user()).id());
-        databaseTestUtils.erase(githubProviderId(), Long.toString(nativeUserId), null);
+        databaseTestUtils.erase(githubServerId(), Long.toString(nativeUserId), null);
 
         handleIn(deliveryWorkspace, handler, added);
 
-        assertThat(userRepository.findByNativeIdAndProviderId(nativeUserId, githubProviderId()))
+        assertThat(userRepository.findByNativeIdAndServerId(nativeUserId, githubServerId()))
                 .isEmpty();
         assertThat(membershipRepository.findUserIdsByOrganizationId(required(testOrganization.getId())))
                 .isEmpty();
@@ -620,7 +620,7 @@ class GitHubOrganizationEventHandlerIntegrationTest extends BaseIntegrationTest 
         ended.setNativeId(ORGANIZATION_ID + 1);
         ended.setLogin("ended");
         ended.setHtmlUrl("https://github.com/ended");
-        ended.setProviderId(githubProviderId());
+        ended.setServerId(githubServerId());
         ended = organizationRepository.save(ended);
         User member = userRepository.save(TestUserFactory.createUser(MEMBER_ID, "team-member", githubProvider));
         Team gone = storeTeam(501L, ended);
@@ -629,7 +629,7 @@ class GitHubOrganizationEventHandlerIntegrationTest extends BaseIntegrationTest 
             teamMembershipRepository.save(new TeamMembership(team, member, TeamMembership.Role.MEMBER));
         }
 
-        organizationProcessor.delete(ended.getNativeId(), githubProviderId());
+        organizationProcessor.delete(ended.getNativeId(), githubServerId());
 
         assertThat(organizationRepository.findAll())
                 .extracting(Organization::getId)
@@ -652,7 +652,7 @@ class GitHubOrganizationEventHandlerIntegrationTest extends BaseIntegrationTest 
 
         whileAnotherTransactionSuspends(workspace, () -> membershipListener.onMemberRemoved(removed));
         assertThat(currentRoles(workspace)).isEmpty();
-        assertThat(people.findHuman(new PersonIdentity(githubProviderId(), Long.toString(MEMBER_ID), null)))
+        assertThat(people.findHuman(new PersonIdentity(githubServerId(), Long.toString(MEMBER_ID), null)))
                 .as("no account for a person whom the paused workspace does not take")
                 .isEmpty();
 
@@ -738,7 +738,7 @@ class GitHubOrganizationEventHandlerIntegrationTest extends BaseIntegrationTest 
     private Team storeTeam(long nativeId, Organization organization) {
         Team team = new Team();
         team.setNativeId(nativeId);
-        team.setProviderId(githubProviderId());
+        team.setServerId(githubServerId());
         team.setOrganization(organization);
         team.setName("Backend");
         team.setSlug("backend");
@@ -752,7 +752,7 @@ class GitHubOrganizationEventHandlerIntegrationTest extends BaseIntegrationTest 
         return objectMapper.readValue(json, GitHubOrganizationEventDTO.class);
     }
 
-    private Long githubProviderId() {
+    private Long githubServerId() {
         Long id = githubProvider.getId();
         assertNotNull(id);
         return id;

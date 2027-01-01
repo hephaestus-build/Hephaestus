@@ -21,11 +21,11 @@ public interface DiscussionRepository extends JpaRepository<Discussion, Long> {
             "A sync or event of one project, whose connection it proved, names the project or one of its rows")
     @Query("""
             SELECT d FROM Discussion d
-            WHERE d.providerId = :providerId AND d.nativeId = :nativeId
+            WHERE d.serverId = :serverId AND d.nativeId = :nativeId
                 AND (d.mergeRequest.id = :workId OR d.issue.id = :workId)
             """)
     Optional<Discussion> find(
-            @Param("providerId") long providerId, @Param("workId") long workId, @Param("nativeId") String nativeId);
+            @Param("serverId") long serverId, @Param("workId") long workId, @Param("nativeId") String nativeId);
 
     @WorkspaceAgnostic(
             "A sync or event of one project, whose connection it proved, names the project or one of its rows")

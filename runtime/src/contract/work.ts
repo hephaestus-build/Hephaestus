@@ -106,7 +106,7 @@ const candidates = obj({
 });
 const value = str({ minLength: 1, maxLength: 1024, pattern: String.raw`\S` });
 export const byline = obj({
-	providerId: value,
+	serverId: value,
 	subject: value,
 	teamId: opt(value),
 	name: opt(value),

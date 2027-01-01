@@ -175,7 +175,7 @@ class ScmAdapterReplayIntegrationTest extends BaseIntegrationTest {
                             gitLabServers.require(null));
             if (github) {
                 var row = new Repository();
-                row.setProviderId(Objects.requireNonNull(provider.getId()));
+                row.setServerId(Objects.requireNonNull(provider.getId()));
                 row.setNativeId(702L);
                 row.setName("sample");
                 row.setNameWithOwner(PROJECT);
@@ -188,13 +188,13 @@ class ScmAdapterReplayIntegrationTest extends BaseIntegrationTest {
                 var connected = new ConnectedRepository();
                 connected.setWorkspaceId(workspace.getId());
                 connected.setConnectionId(WorkspaceTestFixtures.sourceId(workspace.getId()));
-                connected.setProviderId(row.getProviderId());
+                connected.setServerId(row.getServerId());
                 connected.setNameWithOwner(PROJECT);
                 connected.setNativeId(702L);
                 context.getBean(ConnectedRepositoryRepository.class).saveAndFlush(connected);
             } else {
                 var row = new Project();
-                row.setProviderId(Objects.requireNonNull(provider.getId()));
+                row.setServerId(Objects.requireNonNull(provider.getId()));
                 row.setNativeId(702L);
                 row.setName("sample");
                 row.setPathWithNamespace(PROJECT);

@@ -25,8 +25,8 @@ class OrganizationServiceTest extends BaseUnitTest {
     void shouldTakeTheLoginFromTheOrganizationThatHadItBefore() {
         Organization group = organization(5L, GROUP_ID, "course/intro");
         Organization before = organization(6L, 43L, "course/renamed");
-        when(organizations.findByNativeIdAndProviderId(GROUP_ID, PROVIDER_ID)).thenReturn(Optional.of(group));
-        when(organizations.findByLoginIgnoreCaseAndProviderId("course/renamed", PROVIDER_ID))
+        when(organizations.findByNativeIdAndServerId(GROUP_ID, PROVIDER_ID)).thenReturn(Optional.of(group));
+        when(organizations.findByLoginIgnoreCaseAndServerId("course/renamed", PROVIDER_ID))
                 .thenReturn(Optional.of(before));
 
         service.upsertIdentity(GROUP_ID, "course/renamed", PROVIDER_ID);
@@ -44,7 +44,7 @@ class OrganizationServiceTest extends BaseUnitTest {
         Organization organization = new Organization();
         organization.setId(id);
         organization.setNativeId(nativeId);
-        organization.setProviderId(PROVIDER_ID);
+        organization.setServerId(PROVIDER_ID);
         organization.setLogin(login);
         return organization;
     }

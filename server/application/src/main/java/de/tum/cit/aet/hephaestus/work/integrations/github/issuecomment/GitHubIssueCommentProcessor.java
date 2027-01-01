@@ -206,14 +206,13 @@ public class GitHubIssueCommentProcessor extends BaseGitHubProcessor {
             GitHubCommentDTO dto, GitHubWork issue, ProcessingContext context, CommentRead read) {
         Long issueId = issue.getId();
         Long commentId = Objects.requireNonNull(dto.id());
-        Long providerId = Objects.requireNonNull(context.providerId());
+        Long serverId = Objects.requireNonNull(context.serverId());
         long repositoryId = Objects.requireNonNull(context.repository()).getId();
         if (deletedItems.contains(repositoryId, DeletedItemKind.COMMENT, commentId)) {
             log.debug("Skipped comment: reason=deletedOnGitHub, commentId={}", commentId);
             return null;
         }
-        Optional<IssueComment> existingOpt =
-                commentRepository.findForUpdateByNativeIdAndProviderId(commentId, providerId);
+        Optional<IssueComment> existingOpt = commentRepository.findForUpdateByNativeIdAndServerId(commentId, serverId);
         boolean isNew = existingOpt.isEmpty();
         // An older payload would restore older words (sync-lifecycle.mdx).
         if (!isNew
@@ -232,7 +231,7 @@ public class GitHubIssueCommentProcessor extends BaseGitHubProcessor {
         // Set nativeId and provider for new comments
         if (isNew) {
             comment.setNativeId(commentId);
-            comment.setProviderId(Objects.requireNonNull(context.providerId()));
+            comment.setServerId(Objects.requireNonNull(context.serverId()));
         }
 
         // Update body if changed
@@ -260,7 +259,7 @@ public class GitHubIssueCommentProcessor extends BaseGitHubProcessor {
         // Link author if present and not already set. A marked row takes none: the trigger discards it, so the
         // event must not name it (#6208).
         if (dto.author() != null && comment.getAuthor() == null && !comment.isAuthoredTextErased()) {
-            User author = findOrCreateAuthor(dto.author(), providerId);
+            User author = findOrCreateAuthor(dto.author(), serverId);
             if (author != null) {
                 comment.setAuthor(author);
                 changedFields.add("author");
@@ -286,7 +285,7 @@ public class GitHubIssueCommentProcessor extends BaseGitHubProcessor {
                             context.scopeId(),
                             read.connectionId(),
                             issueId,
-                            providerId,
+                            serverId,
                             authorId,
                             commentId,
                             repository.getNativeId(),
@@ -329,8 +328,8 @@ public class GitHubIssueCommentProcessor extends BaseGitHubProcessor {
         if (parent == null || parent.isPullRequest() != issue.isPullRequest()) return;
         // For a pull request the payload carries the issue id, not the pull request id.
         if (!issue.isPullRequest() && !Objects.equals(parent.getNativeId(), issue.getDatabaseId())) return;
-        var stored = commentRepository.findForUpdateByNativeIdAndProviderId(
-                commentId, Objects.requireNonNull(context.providerId()));
+        var stored = commentRepository.findForUpdateByNativeIdAndServerId(
+                commentId, Objects.requireNonNull(context.serverId()));
         if (stored.isPresent()) {
             var comment = stored.get();
             if (!Objects.equals(comment.getWork().getId(), parent.getId())) return;

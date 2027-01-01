@@ -240,7 +240,7 @@ class ConnectionProjectControllerIntegrationTest extends AbstractWorkspaceIntegr
     private void importProject() {
         var project = new Project();
         project.setNativeId(NATIVE_ID);
-        project.setProviderId(Objects.requireNonNull(ensureGitLabProvider().getId()));
+        project.setServerId(Objects.requireNonNull(ensureGitLabProvider().getId()));
         project.setName("handbook");
         project.setPathWithNamespace(PATH);
         projects.saveAndFlush(project);

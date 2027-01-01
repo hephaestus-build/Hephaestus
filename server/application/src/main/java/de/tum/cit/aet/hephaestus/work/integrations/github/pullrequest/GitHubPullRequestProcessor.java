@@ -156,8 +156,8 @@ public class GitHubPullRequestProcessor extends BaseGitHubProcessor {
             return null;
         }
 
-        Long providerId = Objects.requireNonNull(context.providerId(), "Pull request processing requires a provider");
-        if (!providerId.equals(repository.getProviderId())) return null;
+        Long serverId = Objects.requireNonNull(context.serverId(), "Pull request processing requires a provider");
+        if (!serverId.equals(repository.getServerId())) return null;
         // Check if this is an update (for event publishing purposes)
         Optional<PullRequest> existingOpt =
                 pullRequestRepository.findForUpdateByRepositoryIdAndNumber(repository.getId(), dto.number());
@@ -217,7 +217,7 @@ public class GitHubPullRequestProcessor extends BaseGitHubProcessor {
                 // GitHub's id of the pull request does not age: an older payload still carries it.
                 boolean identityChanged = existing.identify(dbId, dto.nodeId());
                 boolean sameVersion = !ProviderStateVersion.isOlder(dto.updatedAt(), existing.getUpdatedAt());
-                boolean changed = sameVersion && updateReviewRequests(dto, existing, providerId, context.observedAt());
+                boolean changed = sameVersion && updateReviewRequests(dto, existing, serverId, context.observedAt());
                 changed |= sameVersion && applySyncOnlyFacts(dto, existing);
                 boolean closingIssuesChanged = sameVersion && replaceClosingIssues(dto, existing, repository, context);
                 PullRequest stored = changed || identityChanged || closingIssuesChanged
@@ -236,8 +236,8 @@ public class GitHubPullRequestProcessor extends BaseGitHubProcessor {
             }
         }
 
-        User author = dto.author() != null ? findOrCreateAuthor(dto.author(), providerId) : null;
-        User mergedBy = dto.mergedBy() != null ? findOrCreateUser(dto.mergedBy(), providerId) : null;
+        User author = dto.author() != null ? findOrCreateAuthor(dto.author(), serverId) : null;
+        User mergedBy = dto.mergedBy() != null ? findOrCreateUser(dto.mergedBy(), serverId) : null;
         Milestone milestone = dto.milestone() != null ? findOrCreateMilestone(dto.milestone(), repository) : null;
 
         // Extract branch info
@@ -297,7 +297,7 @@ public class GitHubPullRequestProcessor extends BaseGitHubProcessor {
         boolean closingIssuesChanged = replaceClosingIssues(dto, pr, repository, context);
         // Handle ManyToMany relationships (labels, assignees, requestedReviewers)
         boolean relationshipsChanged =
-                updateRelationships(dto, pr, repository, providerId, context.observedAt()) || closingIssuesChanged;
+                updateRelationships(dto, pr, repository, serverId, context.observedAt()) || closingIssuesChanged;
 
         // Save identity and relationship changes; only relationships are a change of the work.
         if (identityChanged || relationshipsChanged) {
@@ -416,30 +416,29 @@ public class GitHubPullRequestProcessor extends BaseGitHubProcessor {
      * @return true if any relationships were changed
      */
     private boolean updateRelationships(
-            GitHubPullRequestDTO dto, PullRequest pr, Repository repository, Long providerId, Instant observedAt) {
+            GitHubPullRequestDTO dto, PullRequest pr, Repository repository, Long serverId, Instant observedAt) {
         boolean assigneesChanged =
-                updateAssignees(Objects.requireNonNullElse(dto.assignees(), List.of()), pr.getAssignees(), providerId);
+                updateAssignees(Objects.requireNonNullElse(dto.assignees(), List.of()), pr.getAssignees(), serverId);
         boolean labelsChanged =
                 updateLabels(Objects.requireNonNullElse(dto.labels(), List.of()), pr.getLabels(), repository);
-        boolean reviewRequestsChanged = updateReviewRequests(dto, pr, providerId, observedAt);
+        boolean reviewRequestsChanged = updateReviewRequests(dto, pr, serverId, observedAt);
         boolean syncOnlyFactsChanged = applySyncOnlyFacts(dto, pr);
         return assigneesChanged || labelsChanged || reviewRequestsChanged || syncOnlyFactsChanged;
     }
 
     /** The people and teams the payload asks for a review, received at {@code observedAt}. */
-    private boolean updateReviewRequests(
-            GitHubPullRequestDTO dto, PullRequest pr, Long providerId, Instant observedAt) {
-        boolean reviewersChanged = updateRequestedReviewers(dto.requestedReviewers(), pr, providerId, observedAt);
+    private boolean updateReviewRequests(GitHubPullRequestDTO dto, PullRequest pr, Long serverId, Instant observedAt) {
+        boolean reviewersChanged = updateRequestedReviewers(dto.requestedReviewers(), pr, serverId, observedAt);
         boolean teamsChanged = dto.requestedTeamIds() != null
-                && pr.replaceRequestedTeams(requestedTeams(dto.requestedTeamIds(), providerId), observedAt);
+                && pr.replaceRequestedTeams(requestedTeams(dto.requestedTeamIds(), serverId), observedAt);
         return reviewersChanged || teamsChanged;
     }
 
     /** The requested teams Hephaestus has synced; a team it does not know is left out. */
-    private Set<Team> requestedTeams(List<Long> nativeIds, Long providerId) {
+    private Set<Team> requestedTeams(List<Long> nativeIds, Long serverId) {
         return nativeIds.isEmpty()
                 ? Set.of()
-                : new HashSet<>(teamRepository.findAllByNativeIdInAndProviderId(nativeIds, providerId));
+                : new HashSet<>(teamRepository.findAllByNativeIdInAndServerId(nativeIds, serverId));
     }
 
     /**
@@ -700,9 +699,9 @@ public class GitHubPullRequestProcessor extends BaseGitHubProcessor {
 
         boolean isNew = !commitRepository.existsByShaAndRepositoryId(info.sha(), repository.getId());
 
-        Long providerId = repository.getProviderId();
-        Long authorId = commitAuthorResolver.resolveByLogin(info.authorLogin(), providerId);
-        Long committerId = commitAuthorResolver.resolveByLogin(info.committerLogin(), providerId);
+        Long serverId = repository.getServerId();
+        Long authorId = commitAuthorResolver.resolveByLogin(info.authorLogin(), serverId);
+        Long committerId = commitAuthorResolver.resolveByLogin(info.committerLogin(), serverId);
 
         String htmlUrl = "https://github.com/" + repository.getNameWithOwner() + "/commit/" + info.sha();
 

@@ -27,7 +27,7 @@ public interface RepositoryAccessRepository extends JpaRepository<RepositoryAcce
      */
     @Query(value = """
             SELECT github.store_repository_readers(:workspaceId, CAST(:#{#read.credential()?.connectionId()} AS bigint),
-                :#{#read.providerId()}, :#{#read.repositoryNativeId()}, :#{#read.syncTargetId()}, :#{#read.generation()},
+                :#{#read.serverId()}, :#{#read.repositoryNativeId()}, :#{#read.syncTargetId()}, :#{#read.generation()},
                 CAST(:#{#read.requestedAt()} AS timestamptz), :outcome, CAST(:readers AS bigint[]))
             """, nativeQuery = true)
     boolean storeReaders(
@@ -44,19 +44,19 @@ public interface RepositoryAccessRepository extends JpaRepository<RepositoryAcce
             "The provider removed a person's access to these repositories: a fact about the repositories that"
                     + " ends that person's reader rows in every workspace that monitors them")
     @Query(
-            value = "SELECT github.forget_repository_reader(:providerId, CAST(:repositories AS bigint[]),"
+            value = "SELECT github.forget_repository_reader(:serverId, CAST(:repositories AS bigint[]),"
                     + " :readerNativeId)",
             nativeQuery = true)
     int forgetReader(
-            @Param("providerId") long providerId,
+            @Param("serverId") long serverId,
             @Param("repositories") Long[] repositoryNativeIds,
             @Param("readerNativeId") long readerNativeId);
 
     /** Ends every monitor's listing of the repository on the provider, such as after a team lost its access. */
     @WorkspaceAgnostic("The provider removed access to one repository that the mirror cannot attribute: it ends the"
             + " listing of every workspace that monitors it")
-    @Query(value = "SELECT github.end_repository_listings(:providerId, :repositoryNativeId)", nativeQuery = true)
-    int endListings(@Param("providerId") long providerId, @Param("repositoryNativeId") long repositoryNativeId);
+    @Query(value = "SELECT github.end_repository_listings(:serverId, :repositoryNativeId)", nativeQuery = true)
+    int endListings(@Param("serverId") long serverId, @Param("repositoryNativeId") long repositoryNativeId);
 
     /**
      * Those of these {@code monitors} whose proven listing names all {@code readerCount} of the {@code readers}. The
@@ -72,13 +72,13 @@ public interface RepositoryAccessRepository extends JpaRepository<RepositoryAcce
               AND proof.visibility_class = 'RESTRICTED' AND proof.proof_state = 'PROVEN'
               AND m.readers_synced_at > statement_timestamp() - make_interval(secs => :maxAgeSeconds)
               AND m.readers_synced_at <= statement_timestamp()
-              AND r.provider_id = :providerId AND r.reader_native_id IN (:readers)
+              AND r.server_id = :serverId AND r.reader_native_id IN (:readers)
             GROUP BY m.id
             HAVING count(*) = :readerCount
             """, nativeQuery = true)
     List<Long> findListingEveryReader(
             @Param("workspaceId") long workspaceId,
-            @Param("providerId") long providerId,
+            @Param("serverId") long serverId,
             @Param("monitors") Collection<Long> monitors,
             @Param("readers") Collection<Long> readers,
             @Param("readerCount") int readerCount,

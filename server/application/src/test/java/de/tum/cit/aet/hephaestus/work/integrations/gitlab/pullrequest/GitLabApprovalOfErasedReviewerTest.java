@@ -91,10 +91,10 @@ class GitLabApprovalOfErasedReviewerTest extends BaseUnitTest {
         var repository = new Project();
         repository.setId(10L);
         repository.setNativeId(PROJECT);
-        repository.setProviderId(Objects.requireNonNull(gitLab.getId()));
+        repository.setServerId(Objects.requireNonNull(gitLab.getId()));
         pr = new MergeRequest();
         pr.setId(20L);
-        pr.setProviderId(PROVIDER_ID);
+        pr.setServerId(PROVIDER_ID);
         pr.setNativeId(MR);
         pr.setIid(5);
         pr.setTitle("Add awesome feature");
@@ -295,7 +295,7 @@ class GitLabApprovalOfErasedReviewerTest extends BaseUnitTest {
         user.setId(nativeId + 1000);
         user.setNativeId(nativeId);
         user.setLogin("user" + nativeId);
-        user.setProviderId(Objects.requireNonNull(gitLab.getId()));
+        user.setServerId(Objects.requireNonNull(gitLab.getId()));
         return user;
     }
 

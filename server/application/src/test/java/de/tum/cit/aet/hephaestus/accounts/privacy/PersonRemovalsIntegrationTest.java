@@ -188,7 +188,7 @@ class PersonRemovalsIntegrationTest extends BaseIntegrationTest {
                 Map.of(
                         "id",
                         812202L,
-                        "provider_id",
+                        "server_id",
                         alias.getId(),
                         "native_id",
                         812202L,
@@ -228,7 +228,7 @@ class PersonRemovalsIntegrationTest extends BaseIntegrationTest {
                         "[]",
                         "connection_id",
                         812204L,
-                        "provider_id",
+                        "server_id",
                         aliasId,
                         "name_with_owner",
                         "team/source"));
@@ -237,7 +237,7 @@ class PersonRemovalsIntegrationTest extends BaseIntegrationTest {
                 Map.of(
                         "id",
                         812205L,
-                        "provider_id",
+                        "server_id",
                         alias.getId(),
                         "native_id",
                         812205L,
@@ -287,7 +287,7 @@ class PersonRemovalsIntegrationTest extends BaseIntegrationTest {
 
         assertThat(jdbc.queryForObject(
                         "SELECT active_request_id FROM identity_restriction"
-                                + " WHERE provider_id=? AND provider_user_key='42' AND provider_team_id='' AND kind='ERASED'",
+                                + " WHERE server_id=? AND provider_user_key='42' AND provider_team_id='' AND kind='ERASED'",
                         UUID.class,
                         alias.getId()))
                 .as("the alias carries the restriction and the request that owns it")
@@ -337,7 +337,7 @@ class PersonRemovalsIntegrationTest extends BaseIntegrationTest {
 
         assertThat(jdbc.queryForObject(
                         "SELECT count(*) FROM identity_restriction"
-                                + " WHERE provider_id=? AND provider_user_key='42' AND provider_team_id='' AND kind='ERASED'",
+                                + " WHERE server_id=? AND provider_user_key='42' AND provider_team_id='' AND kind='ERASED'",
                         Long.class,
                         alias))
                 .isEqualTo(1L);
@@ -419,12 +419,12 @@ class PersonRemovalsIntegrationTest extends BaseIntegrationTest {
             assertThat(writer.get(10, TimeUnit.SECONDS)).isFalse();
             new TransactionTemplate(transactions)
                     .executeWithoutResult(status -> assertThat(removals.holdForWrite(
-                                    List.of(new PersonIdentity(aliasIdentity.providerId(), identity.subject(), "T2"))))
+                                    List.of(new PersonIdentity(aliasIdentity.serverId(), identity.subject(), "T2"))))
                             .isTrue());
             assertThat(jdbc.queryForList(
-                            "SELECT provider_team_id FROM identity_restriction WHERE provider_id=? AND provider_user_key=?",
+                            "SELECT provider_team_id FROM identity_restriction WHERE server_id=? AND provider_user_key=?",
                             String.class,
-                            aliasIdentity.providerId(),
+                            aliasIdentity.serverId(),
                             identity.subject()))
                     .as("the alias carries the restriction of the erased Slack team only")
                     .containsExactly("T1");
@@ -432,10 +432,10 @@ class PersonRemovalsIntegrationTest extends BaseIntegrationTest {
             release.countDown();
             // The erasure copied its restriction to the alias row; a Slack row other than https://slack.com must not
             // outlive this test, or every later Slack identity resolves to it and is refused.
-            jdbc.update("DELETE FROM identity_restriction WHERE provider_id=?", aliasIdentity.providerId());
-            providers.deleteById(aliasIdentity.providerId());
+            jdbc.update("DELETE FROM identity_restriction WHERE server_id=?", aliasIdentity.serverId());
+            providers.deleteById(aliasIdentity.serverId());
         }
-        assertThat(providers.findById(aliasIdentity.providerId())).isEmpty();
+        assertThat(providers.findById(aliasIdentity.serverId())).isEmpty();
     }
 
     /** What a writer holds after each hold: the person's lock, and how it locks the account row. */
@@ -603,7 +603,7 @@ class PersonRemovalsIntegrationTest extends BaseIntegrationTest {
         TestUserFactory.ensureAccountForUser(fixtureSql, accounts, identityRows, user);
         return Objects.requireNonNull(identityRows
                 .findActiveByProviderSubject(
-                        user.getProviderId(), user.getNativeId().toString(), null)
+                        user.getServerId(), user.getNativeId().toString(), null)
                 .orElseThrow()
                 .getAccount()
                 .getId());

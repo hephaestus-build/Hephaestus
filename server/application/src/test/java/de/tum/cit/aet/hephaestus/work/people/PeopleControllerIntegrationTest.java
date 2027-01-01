@@ -137,7 +137,7 @@ class PeopleControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
         organization.setNativeId(nativeIds.incrementAndGet());
         organization.setLogin(LOGIN);
         organization.setHtmlUrl("https://github.com/" + LOGIN);
-        organization.setProviderId(Objects.requireNonNull(ensureGitHubProvider().getId()));
+        organization.setServerId(Objects.requireNonNull(ensureGitHubProvider().getId()));
         organization = organizations.save(organization);
         WorkspaceTestFixtures.linkOrganization(workspace, organization.getId());
         ensureAdminMembership(workspace);
@@ -228,9 +228,9 @@ class PeopleControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
         jdbc.update(
                 "UPDATE github.issue SET deleted_at = now() WHERE repository_id = ? AND number = 2", readable.getId());
         jdbc.update(
-                "INSERT INTO github.comment (native_id, provider_id, issue_id, author_id, body) VALUES (?, ?, ?, ?, 'Done')",
+                "INSERT INTO github.comment (native_id, server_id, issue_id, author_id, body) VALUES (?, ?, ?, ?, 'Done')",
                 nativeIds.incrementAndGet(),
-                readable.getProviderId(),
+                readable.getServerId(),
                 closed,
                 commenter.getId());
         jdbc.update("INSERT INTO github.issue_assignee (issue_id, user_id) VALUES (?, ?)", closed, assignee.getId());
@@ -1055,7 +1055,7 @@ class PeopleControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .orElseGet(() -> gitProviderRepository.save(new IdentityProvider(type, server)));
         var link = new Identity();
         link.setAccount(accountRepository.findById(account).orElseThrow());
-        link.setProviderId(Objects.requireNonNull(provider.getId()));
+        link.setServerId(Objects.requireNonNull(provider.getId()));
         link.setProviderUserKey(subject);
         link.setProviderTeamId(team);
         identities.save(link);
@@ -1132,7 +1132,7 @@ class PeopleControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
         created.setOrganization(organization);
         created.setHtmlUrl("https://github.com/orgs/" + LOGIN + "/teams/" + name);
         created.setPrivacy(privacy);
-        created.setProviderId(organization.getProviderId());
+        created.setServerId(organization.getServerId());
         return teams.save(created);
     }
 
@@ -1144,7 +1144,7 @@ class PeopleControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
         created.setHtmlUrl("https://github.com/" + LOGIN + "/" + name);
         created.setVisibility(Repository.Visibility.PRIVATE);
         created.setPrivate(true);
-        created.setProviderId(organization.getProviderId());
+        created.setServerId(organization.getServerId());
         created = repositories.save(created);
         monitors.save(connectedRepository(
                 workspace,
@@ -1157,12 +1157,12 @@ class PeopleControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private void openIssue(Repository repository, User author, int number) {
         jdbc.update(
                 """
-                INSERT INTO github.issue (native_id, provider_id, repository_id, number, state, is_locked,
+                INSERT INTO github.issue (native_id, server_id, repository_id, number, state, is_locked,
                     comments_count, author_id, title)
                 VALUES (?, ?, ?, ?, 'OPEN', false, 0, ?, ?)
                 """,
                 nativeIds.incrementAndGet(),
-                repository.getProviderId(),
+                repository.getServerId(),
                 repository.getId(),
                 number,
                 author.getId(),

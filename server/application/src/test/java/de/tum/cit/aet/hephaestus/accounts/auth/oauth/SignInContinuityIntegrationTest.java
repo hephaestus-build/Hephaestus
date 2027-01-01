@@ -321,9 +321,9 @@ class SignInContinuityIntegrationTest extends RealAuthIntegrationTest {
         // Another account disconnected the identity earlier. A link replaces that row, a refusal must not.
         long former = accountId(accounts.saveAndFlush(new Account("Former holder")));
         jdbc.update("""
-                INSERT INTO identity (account_id, provider_id, provider_user_key, provider_team_id, linked_via, disabled_at)
+                INSERT INTO identity (account_id, server_id, provider_user_key, provider_team_id, linked_via, disabled_at)
                 VALUES (?, ?, ?, '', 'MANUAL', now())
-                """, former, providerId("git"), SUBJECT);
+                """, former, serverId("git"), SUBJECT);
         var before = rows();
         var link = AuthIntentCookie.Intent.link(target, null);
 
@@ -487,8 +487,7 @@ class SignInContinuityIntegrationTest extends RealAuthIntegrationTest {
 
     /** A member sync stored the person at {@link #STORED}. */
     private long syncMember(String registrationId) {
-        long account = people.ensureHuman(
-                        new PersonIdentity(providerId(registrationId), SUBJECT, null), "Synced member")
+        long account = people.ensureHuman(new PersonIdentity(serverId(registrationId), SUBJECT, null), "Synced member")
                 .requireAccountId();
         jdbc.update("UPDATE identity SET linked_at = ? WHERE account_id = ?", Timestamp.from(STORED), account);
         return account;
@@ -500,16 +499,16 @@ class SignInContinuityIntegrationTest extends RealAuthIntegrationTest {
         provider.setType(type);
         provider.setDisplayName(registrationId);
         provider.setBaseUrl("https://" + registrationId + ".example");
-        provider.setServerId(providers.resolveProviderId(provider.getType().name(), provider.getBaseUrl()));
+        provider.setServerId(providers.resolveServerId(provider.getType().name(), provider.getBaseUrl()));
         provider.setClientId("test-client-id");
         provider.replaceClientSecret("test-client-secret", secrets);
         provider.setScopes("read_user");
         loginProviders.saveAndFlush(provider);
     }
 
-    private long providerId(String registrationId) {
+    private long serverId(String registrationId) {
         var row = loginProviders.findByRegistrationId(registrationId).orElseThrow();
-        return providers.resolveProviderId(row.getType().name(), row.getBaseUrl());
+        return providers.resolveServerId(row.getType().name(), row.getBaseUrl());
     }
 
     private String rowVersion(String registrationId) {

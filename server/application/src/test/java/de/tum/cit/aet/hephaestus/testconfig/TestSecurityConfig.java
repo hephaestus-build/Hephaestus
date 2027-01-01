@@ -140,9 +140,9 @@ public class TestSecurityConfig {
                     providers
                             .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
                             .flatMap(provider ->
-                                    users.findByLoginAndProviderId(username, Objects.requireNonNull(provider.getId())))
+                                    users.findByLoginAndServerId(username, Objects.requireNonNull(provider.getId())))
                             .flatMap(actor -> identities.findActiveByProviderSubject(
-                                    actor.getProviderId(), actor.getNativeId().toString(), null))
+                                    actor.getServerId(), actor.getNativeId().toString(), null))
                             .map(link -> Objects.requireNonNull(
                                             link.getAccount().getId())
                                     .toString())

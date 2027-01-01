@@ -214,7 +214,7 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
         for (IdentityProvider gitlab : instances) {
             Identity link = new Identity();
             link.setAccount(account);
-            link.setProviderId(persistedId(gitlab.getId()));
+            link.setServerId(persistedId(gitlab.getId()));
             long nativeId = subject(account, gitlab);
             TestUserFactory.ensureUser(fixtureSql, userRepository, login, nativeId, gitlab);
             link.setProviderUserKey(String.valueOf(nativeId));
@@ -238,7 +238,7 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
         User scmUser = TestUserFactory.ensureUser(fixtureSql, userRepository, login, nativeId, gitlab);
         Identity link = new Identity();
         link.setAccount(account);
-        link.setProviderId(persistedId(gitlab.getId()));
+        link.setServerId(persistedId(gitlab.getId()));
         link.setProviderUserKey(String.valueOf(nativeId));
         identityRepository.save(link);
         long accountId = persistedId(account.getId());
@@ -957,7 +957,7 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
         Account account = accountRepository.save(new Account("first-admin"));
         Identity link = new Identity();
         link.setAccount(account);
-        link.setProviderId(persistedId(gitLabInstance(DEFAULT_INSTANCE).getId()));
+        link.setServerId(persistedId(gitLabInstance(DEFAULT_INSTANCE).getId()));
         link.setProviderUserKey("71234");
         identityRepository.save(link);
 

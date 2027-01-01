@@ -121,7 +121,7 @@ public class GitLabSelectedMembershipProjection implements SelectedProjectMember
         if (snapshot == null) return Optional.empty();
         return tryReadGrants(snapshot)
                 .map(granted -> granted.stream()
-                        .flatMap(person -> userService.identity(person, snapshot.providerId()).stream())
+                        .flatMap(person -> userService.identity(person, snapshot.serverId()).stream())
                         .toList());
     }
 
@@ -198,7 +198,7 @@ public class GitLabSelectedMembershipProjection implements SelectedProjectMember
     private Outcome apply(Snapshot snapshot, Collection<GitLabUserLookup> granted) {
         long workspaceId = snapshot.workspaceId();
         List<PersonIdentity> people = granted.stream()
-                .flatMap(person -> userService.identity(person, snapshot.providerId()).stream())
+                .flatMap(person -> userService.identity(person, snapshot.serverId()).stream())
                 .toList();
         ProviderSync sync = syncLocks.lock(workspaceId, people).orElse(null);
         if (sync == null) {
@@ -213,10 +213,10 @@ public class GitLabSelectedMembershipProjection implements SelectedProjectMember
         Map<Long, ProviderMembers.Role> desired = new HashMap<>();
         for (GitLabUserLookup person : granted) {
             // Omit erased people from the listing (#6185).
-            if (userService.isErased(person, snapshot.providerId())) continue;
-            User user = userService.findOrCreateUser(person, snapshot.providerId());
+            if (userService.isErased(person, snapshot.serverId())) continue;
+            User user = userService.findOrCreateUser(person, snapshot.serverId());
             // An erasure admitted after the first check leaves no mirror row to store: still an erased person.
-            if (user == null && userService.isErased(person, snapshot.providerId())) continue;
+            if (user == null && userService.isErased(person, snapshot.serverId())) continue;
             if (user == null) {
                 // The listing is incomplete without this person. The other mirror rows stored so far stay.
                 log.warn("Skipped selected membership changes: reason=userNotResolved, workspaceId={}", workspaceId);

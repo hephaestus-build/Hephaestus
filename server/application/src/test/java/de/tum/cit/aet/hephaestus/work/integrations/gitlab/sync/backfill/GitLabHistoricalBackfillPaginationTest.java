@@ -371,14 +371,14 @@ class GitLabHistoricalBackfillPaginationTest extends BaseUnitTest {
             var repository = new Project();
             repository.setId(42L);
             repository.setNativeId(1L);
-            repository.setProviderId(20L);
+            repository.setServerId(20L);
             repository.setPathWithNamespace(REPO);
             var admission = mock(GitLabProjectAdmission.class);
             GitLabAdmissionTestFixtures.permit(admission, SCOPE_ID, repository, TARGET_ID);
             var repositories = mock(ProjectRepository.class);
-            when(repositories.findByProviderIdAndNativeId(20L, 1L)).thenReturn(Optional.of(repository));
+            when(repositories.findByServerIdAndNativeId(20L, 1L)).thenReturn(Optional.of(repository));
             var repositorySources = mock(RepositorySources.class);
-            when(repositorySources.providerId(SCOPE_ID, IntegrationKind.GITLAB.path()))
+            when(repositorySources.serverId(SCOPE_ID, IntegrationKind.GITLAB.path()))
                     .thenReturn(Optional.of(20L));
 
             when(targets.getSyncSession(SCOPE_ID, IntegrationKind.GITLAB))

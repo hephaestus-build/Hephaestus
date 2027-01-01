@@ -104,19 +104,19 @@ public class GitLabNoteProcessor extends BaseGitLabProcessor {
     /** Stores the note of a webhook. {@code actor} is who acted, which for an edit is the editor. */
     public Result storeDelivered(
             NoteData data, GitLabWork parent, @Nullable GitLabWebhookUser actor, ProcessingContext context) {
-        User author = isErased(data, parent) ? null : findAuthor(data.authorId(), actor, parent.getProviderId());
+        User author = isErased(data, parent) ? null : findAuthor(data.authorId(), actor, parent.getServerId());
         return store(data, parent, author, context.event(), CommentRead.UNCONFIRMED);
     }
 
     public Result storeRead(
             NoteData data, GitLabWork parent, @Nullable GitLabUserLookup from, EventContext context, CommentRead read) {
-        User author = from == null || isErased(data, parent) ? null : findOrCreateAuthor(from, parent.getProviderId());
+        User author = from == null || isErased(data, parent) ? null : findOrCreateAuthor(from, parent.getServerId());
         return store(data, parent, author, context, read);
     }
 
     /** Whether a note with this id belongs to other work. A caller asks before it stores anything for the note. */
-    public boolean belongsToAnother(long nativeId, long providerId, @Nullable GitLabWork parent) {
-        return notes.findByProviderIdAndNativeId(providerId, nativeId)
+    public boolean belongsToAnother(long nativeId, long serverId, @Nullable GitLabWork parent) {
+        return notes.findByServerIdAndNativeId(serverId, nativeId)
                 .filter(note -> GitLabItemIdentity.refusesNote(nativeId, parent, note.getWork()))
                 .isPresent();
     }
@@ -126,7 +126,7 @@ public class GitLabNoteProcessor extends BaseGitLabProcessor {
     }
 
     private boolean isErased(NoteData data, GitLabWork parent) {
-        return erased(parent.getProviderId(), data.authorId());
+        return erased(parent.getServerId(), data.authorId());
     }
 
     private Result store(
@@ -134,7 +134,7 @@ public class GitLabNoteProcessor extends BaseGitLabProcessor {
         if (isDeleted(parent.getProject(), data.nativeId())) return new Result(Outcome.DELETED, null);
         // The row lock comes first, so the check of the author sees an erasure that blanked the row before this write.
         // A later erasure waits for this write. The database blanks a new note of an erased person.
-        Note stored = notes.lock(parent.getProviderId(), data.nativeId()).orElse(null);
+        Note stored = notes.lock(parent.getServerId(), data.nativeId()).orElse(null);
         if (stored != null && GitLabItemIdentity.refusesNote(data.nativeId(), parent, stored.getWork()))
             return new Result(Outcome.REFUSED, null);
         if (skipped(isErased(data, parent))) {
@@ -163,7 +163,7 @@ public class GitLabNoteProcessor extends BaseGitLabProcessor {
     private static Note newNote(NoteData data, GitLabWork parent) {
         var note = new Note();
         note.setNativeId(data.nativeId());
-        note.setProviderId(parent.getProviderId());
+        note.setServerId(parent.getServerId());
         note.setWork(parent);
         // A note without an author and without words reads as erased.
         note.setBody("");
@@ -210,7 +210,7 @@ public class GitLabNoteProcessor extends BaseGitLabProcessor {
         Discussion held = note.getDiscussion();
         if (held != null && nativeId.equals(held.getNativeId())) return;
         Discussion named = discussions
-                .find(note.getProviderId(), note.getWork().getId(), nativeId)
+                .find(note.getServerId(), note.getWork().getId(), nativeId)
                 .orElse(null);
         if (named == null) {
             named = held != null && held.getNativeId() == null ? held : Discussion.on(note.getWork());
@@ -258,7 +258,7 @@ public class GitLabNoteProcessor extends BaseGitLabProcessor {
                 context.scopeId(),
                 read.connectionId(),
                 parent.getId(),
-                parent.getProviderId(),
+                parent.getServerId(),
                 author.getNativeId(),
                 note.getNativeId(),
                 parent.getProject().getNativeId(),

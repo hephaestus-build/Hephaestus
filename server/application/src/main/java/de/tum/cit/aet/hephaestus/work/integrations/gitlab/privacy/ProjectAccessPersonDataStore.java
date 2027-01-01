@@ -36,7 +36,7 @@ final class ProjectAccessPersonDataStore implements PersonDataCatalog.Store {
                 (rs, row) -> new PersonDataSelection.RowKey(Map.of(
                         "workspace_id", Long.toString(rs.getLong(1)),
                         "connected_project_id", Long.toString(rs.getLong(2)),
-                        "provider_id", Long.toString(rs.getLong(3)),
+                        "server_id", Long.toString(rs.getLong(3)),
                         "reader_native_id", Long.toString(rs.getLong(4))))));
     }
 
@@ -47,9 +47,9 @@ final class ProjectAccessPersonDataStore implements PersonDataCatalog.Store {
                 """
                 SELECT to_jsonb(r)::text FROM gitlab.project_reader_keys(CAST(:identities AS jsonb)) r
                 JOIN jsonb_to_recordset(CAST(:keys AS jsonb)) k(workspace_id bigint, connected_project_id bigint,
-                    provider_id bigint, reader_native_id bigint)
-                USING (workspace_id, connected_project_id, provider_id, reader_native_id)
-                ORDER BY r.workspace_id, r.connected_project_id, r.provider_id, r.reader_native_id
+                    server_id bigint, reader_native_id bigint)
+                USING (workspace_id, connected_project_id, server_id, reader_native_id)
+                ORDER BY r.workspace_id, r.connected_project_id, r.server_id, r.reader_native_id
                 """,
                 Map.of(
                         "identities",

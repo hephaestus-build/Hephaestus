@@ -30,8 +30,8 @@ class ErasureRequestFrozenRows implements ErasureRequestRows {
     public List<PersonIdentity> erasedWithoutTeam() {
         return jdbc.query(
                 """
-                SELECT DISTINCT provider_id, provider_user_key FROM identity_restriction
-                WHERE kind = 'ERASED' AND provider_team_id = '' ORDER BY provider_id, provider_user_key
+                SELECT DISTINCT server_id, provider_user_key FROM identity_restriction
+                WHERE kind = 'ERASED' AND provider_team_id = '' ORDER BY server_id, provider_user_key
                 """, (rs, row) -> new PersonIdentity(rs.getLong(1), Objects.requireNonNull(rs.getString(2)), null));
     }
 
@@ -40,10 +40,10 @@ class ErasureRequestFrozenRows implements ErasureRequestRows {
     public List<PersonIdentity> erased(IdentityProviderType type) {
         return jdbc.query(
                 """
-                SELECT r.provider_id, r.provider_user_key, NULLIF(r.provider_team_id, '')
-                FROM identity_restriction r JOIN integration_server p ON p.id = r.provider_id
+                SELECT r.server_id, r.provider_user_key, NULLIF(r.provider_team_id, '')
+                FROM identity_restriction r JOIN integration_server p ON p.id = r.server_id
                 WHERE r.kind = 'ERASED' AND p.type = ?
-                ORDER BY r.provider_id, r.provider_user_key, r.provider_team_id
+                ORDER BY r.server_id, r.provider_user_key, r.provider_team_id
                 """,
                 (rs, row) ->
                         new PersonIdentity(rs.getLong(1), Objects.requireNonNull(rs.getString(2)), rs.getString(3)),
@@ -59,7 +59,7 @@ class ErasureRequestFrozenRows implements ErasureRequestRows {
                 SELECT q.selections_json, q.completed_json, q.selected_again_at IS NULL
                 FROM identity_restriction r
                 JOIN person_data_request q ON q.id = r.active_request_id
-                WHERE r.provider_id = ? AND r.provider_user_key = ? AND r.provider_team_id = ? AND r.kind = 'ERASED'
+                WHERE r.server_id = ? AND r.provider_user_key = ? AND r.provider_team_id = ? AND r.kind = 'ERASED'
                   AND q.state IN ('ERASING','FAILED') AND q.selections_json IS NOT NULL
                 FOR SHARE OF q
                 """,
@@ -67,7 +67,7 @@ class ErasureRequestFrozenRows implements ErasureRequestRows {
                         Objects.requireNonNull(rs.getString(1)),
                         Objects.requireNonNullElse(rs.getString(2), "{}"),
                         rs.getBoolean(3)),
-                identity.providerId(),
+                identity.serverId(),
                 identity.subject(),
                 identity.providerTeamId())) {
             everyRow |= request.selectsAgain();

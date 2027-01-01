@@ -69,10 +69,10 @@ class AccountIdentityQueryServiceTest extends BaseUnitTest {
         assertThat(GitProviderRegistry.linkReferenceId(70)).isEqualTo("identity:70");
     }
 
-    private static Identity link(long id, long providerId, String teamId) {
+    private static Identity link(long id, long serverId, String teamId) {
         var link = new Identity();
         link.setId(id);
-        link.setProviderId(providerId);
+        link.setServerId(serverId);
         link.setProviderUserKey(Long.toString(id));
         link.setProviderTeamId(teamId);
         return link;

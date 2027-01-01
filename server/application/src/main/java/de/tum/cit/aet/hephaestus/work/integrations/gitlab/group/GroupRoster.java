@@ -14,8 +14,8 @@ class GroupRoster implements ToolOrganizationRoster {
     private final GroupRosterQueries rosters;
 
     @Override
-    public Set<Long> people(long connectionId, long providerId, long accountId) {
-        return groups.findByConnectionIdAndProviderIdAndNativeId(connectionId, providerId, accountId).stream()
+    public Set<Long> people(long connectionId, long serverId, long accountId) {
+        return groups.findByConnectionIdAndServerIdAndNativeId(connectionId, serverId, accountId).stream()
                 .flatMap(group -> rosters.roster(group.getId()).stream())
                 .map(GroupRosterQueries.Entry::userId)
                 .collect(Collectors.toUnmodifiableSet());

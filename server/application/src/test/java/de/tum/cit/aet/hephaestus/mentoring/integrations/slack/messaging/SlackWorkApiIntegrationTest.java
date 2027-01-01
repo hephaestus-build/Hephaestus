@@ -133,7 +133,7 @@ class SlackWorkApiIntegrationTest extends ToolWorkContract {
     private void link(long account, IdentityProvider provider, String team, String subject) {
         var identity = new Identity();
         identity.setAccount(accountRepository.getReferenceById(account));
-        identity.setProviderId(Objects.requireNonNull(provider.getId()));
+        identity.setServerId(Objects.requireNonNull(provider.getId()));
         identity.setProviderUserKey(subject);
         identity.setProviderTeamId(team);
         identity.setLinkedVia(Identity.LinkedVia.ROSTER);

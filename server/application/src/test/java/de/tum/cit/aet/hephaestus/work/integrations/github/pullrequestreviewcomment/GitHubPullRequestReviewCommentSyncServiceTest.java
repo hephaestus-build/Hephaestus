@@ -139,7 +139,7 @@ class GitHubPullRequestReviewCommentSyncServiceTest extends BaseUnitTest {
         when(threads.findNativeIdByNodeOrComments(
                         eq(PROVIDER_ID), eq(5L), any(), eq(List.of(ROOT_COMMENT_ID)), eq(ROOT_COMMENT_ID)))
                 .thenReturn(Optional.of(ROOT_COMMENT_ID));
-        when(threads.findByNativeIdAndProviderId(ROOT_COMMENT_ID, PROVIDER_ID)).thenReturn(Optional.of(thread));
+        when(threads.findByNativeIdAndServerId(ROOT_COMMENT_ID, PROVIDER_ID)).thenReturn(Optional.of(thread));
         return thread;
     }
 
@@ -148,7 +148,7 @@ class GitHubPullRequestReviewCommentSyncServiceTest extends BaseUnitTest {
         provider.setId(PROVIDER_ID);
         var repository = new Repository();
         repository.setId(3L);
-        repository.setProviderId(Objects.requireNonNull(provider.getId()));
+        repository.setServerId(Objects.requireNonNull(provider.getId()));
         var pullRequest = new PullRequest();
         pullRequest.setId(5L);
         pullRequest.setRepository(repository);

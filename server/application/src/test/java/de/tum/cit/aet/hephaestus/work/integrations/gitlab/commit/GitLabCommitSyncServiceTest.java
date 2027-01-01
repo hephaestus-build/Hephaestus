@@ -89,7 +89,7 @@ class GitLabCommitSyncServiceTest extends BaseUnitTest {
         repository.setPathWithNamespace("group/project");
         repository.setDefaultBranch("main");
         repository.setNativeId(7L);
-        repository.setProviderId(Objects.requireNonNull(provider.getId()));
+        repository.setServerId(Objects.requireNonNull(provider.getId()));
         return repository;
     }
 }

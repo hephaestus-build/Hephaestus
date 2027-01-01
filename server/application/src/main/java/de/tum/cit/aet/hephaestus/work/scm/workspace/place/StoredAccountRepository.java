@@ -14,7 +14,7 @@ interface StoredAccountRepository extends Repository<User, Long> {
     /** These stored accounts. An account whose person was erased is left out. */
     @Query(value = "SELECT" + StoredAccount.COLUMNS + """
         FROM public."user" u WHERE u.id = ANY(CAST(:users AS bigint[])) AND u.type IN ('USER', 'BOT')
-          AND u.login IS NOT NULL AND NOT public.person_identity_erased(u.provider_id, CAST(u.native_id AS text), '')
+          AND u.login IS NOT NULL AND NOT public.person_identity_erased(u.server_id, CAST(u.native_id AS text), '')
         """, nativeQuery = true)
     List<StoredAccount> accounts(long workspaceId, Long[] users);
 
@@ -28,11 +28,11 @@ interface StoredAccountRepository extends Repository<User, Long> {
     /** The current members who linked one of these stored accounts, with every stored account that they linked. */
     @Query(value = """
         SELECT DISTINCT m.account_id AS accountId, peer.id AS userId FROM public."user" u
-        JOIN public.standing_link_view i ON i.provider_id = u.provider_id AND i.provider_team_id = ''
+        JOIN public.standing_link_view i ON i.server_id = u.server_id AND i.provider_team_id = ''
             AND i.provider_user_key = CAST(u.native_id AS text)
         JOIN public.member_view m ON m.account_id = i.account_id AND m.workspace_id = :workspaceId AND m.is_current
         LEFT JOIN public.standing_link_view other ON other.account_id = m.account_id AND other.provider_team_id = ''
-        LEFT JOIN public."user" peer ON peer.provider_id = other.provider_id AND peer.type = 'USER'
+        LEFT JOIN public."user" peer ON peer.server_id = other.server_id AND peer.type = 'USER'
             AND CAST(peer.native_id AS text) = other.provider_user_key
         WHERE u.id = ANY(CAST(:users AS bigint[])) AND u.type = 'USER'
         """, nativeQuery = true)
@@ -41,7 +41,7 @@ interface StoredAccountRepository extends Repository<User, Long> {
     /** The stored accounts that these current members linked. */
     @Query(value = """
         SELECT u.id FROM public."user" u
-        JOIN public.standing_link_view i ON i.provider_id = u.provider_id AND i.provider_team_id = ''
+        JOIN public.standing_link_view i ON i.server_id = u.server_id AND i.provider_team_id = ''
             AND i.provider_user_key = CAST(u.native_id AS text)
         JOIN public.member_view m ON m.account_id = i.account_id AND m.workspace_id = :workspaceId AND m.is_current
         WHERE m.account_id = ANY(CAST(:accountIds AS bigint[]))

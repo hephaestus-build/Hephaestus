@@ -27,10 +27,10 @@ public class OutlinePersonSubjects {
     public List<At> of(PersonScope person) {
         var byServer = person.identities().stream()
                 .filter(identity -> providers
-                        .findById(identity.providerId())
+                        .findById(identity.serverId())
                         .filter(provider -> provider.type() == IdentityProviderType.OUTLINE)
                         .isPresent())
-                .collect(Collectors.groupingBy(PersonIdentity::providerId));
+                .collect(Collectors.groupingBy(PersonIdentity::serverId));
         return sources.at(byServer.keySet()).stream()
                 .flatMap(source -> at(source, byServer).stream())
                 .toList();

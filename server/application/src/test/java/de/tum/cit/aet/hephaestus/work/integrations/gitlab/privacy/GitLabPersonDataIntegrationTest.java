@@ -5,16 +5,16 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnedStores;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataRows;
-import de.tum.cit.aet.hephaestus.work.integrations.ProviderErasure;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.work.integrations.ProviderErasure;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.spi.RecordedScmWork;
 import de.tum.cit.aet.hephaestus.work.spi.WorkPeople;
@@ -52,7 +52,7 @@ class GitLabPersonDataIntegrationTest extends BaseIntegrationTest {
 
     private Workspace workspace;
     private IdentityProvider provider;
-    private long providerId;
+    private long serverId;
     private long person;
     private long other;
     private long reviewer;
@@ -67,7 +67,7 @@ class GitLabPersonDataIntegrationTest extends BaseIntegrationTest {
         provider = providers
                 .findByTypeAndServerUrl(IdentityProviderType.GITLAB, SERVER)
                 .orElseGet(() -> providers.saveAndFlush(new IdentityProvider(IdentityProviderType.GITLAB, SERVER)));
-        providerId = Objects.requireNonNull(provider.getId());
+        serverId = Objects.requireNonNull(provider.getId());
         person = user();
         other = user();
         reviewer = user();
@@ -97,7 +97,8 @@ class GitLabPersonDataIntegrationTest extends BaseIntegrationTest {
         transactions.executeWithoutResult(status -> {
             owners.ofWorkspaceJob(workspace.getId());
             var change = List.of(authoredChange);
-            assertThat(recorded.peopleOn(change).get(authoredChange)).containsExactlyInAnyOrder(person, other, reviewer);
+            assertThat(recorded.peopleOn(change).get(authoredChange))
+                    .containsExactlyInAnyOrder(person, other, reviewer);
             assertThat(people.itemsNaming(List.of(other))).contains(authoredChange);
             assertThat(people.changesWrittenBy(List.of(other))).containsExactly(authoredChange);
             assertThat(people.changesWrittenBy(List.of(person))).isEmpty();
@@ -183,37 +184,37 @@ class GitLabPersonDataIntegrationTest extends BaseIntegrationTest {
         long discussion = id();
         String path = "group-" + group;
         jdbc.update(
-                "INSERT INTO gitlab.\"group\" (id, native_id, provider_id, full_path, workspace_id, connection_id) VALUES (?, ?, ?, ?, ?, ?)",
+                "INSERT INTO gitlab.\"group\" (id, native_id, server_id, full_path, workspace_id, connection_id) VALUES (?, ?, ?, ?, ?, ?)",
                 group,
                 nativeId(),
-                providerId,
+                serverId,
                 path,
                 workspace.getId(),
                 WorkspaceTestFixtures.connectionOf(workspace));
         jdbc.update("INSERT INTO gitlab.group_member (group_id, user_id, origin) VALUES (?, ?, 'DIRECT')", group, user);
         jdbc.update("""
-                INSERT INTO gitlab.project (id, native_id, provider_id, group_id, path_with_namespace, archived)
+                INSERT INTO gitlab.project (id, native_id, server_id, group_id, path_with_namespace, archived)
                 VALUES (?, ?, ?, ?, ?, false)
-                """, project, nativeId(), providerId, group, path + "/source");
+                """, project, nativeId(), serverId, group, path + "/source");
         jdbc.update(
                 "INSERT INTO gitlab.project_member (project_id, user_id, origin) VALUES (?, ?, 'DIRECT')",
                 project,
                 user);
         jdbc.update("""
-                INSERT INTO gitlab.milestone (id, native_id, provider_id, project_id, iid, title, state, creator_id)
+                INSERT INTO gitlab.milestone (id, native_id, server_id, project_id, iid, title, state, creator_id)
                 VALUES (?, ?, ?, ?, 1, ?, 'active', ?)
-                """, milestone, nativeId(), providerId, project, words, user);
+                """, milestone, nativeId(), serverId, project, words, user);
         jdbc.update("""
-                INSERT INTO gitlab.issue (id, native_id, provider_id, project_id, iid, title, description, state,
+                INSERT INTO gitlab.issue (id, native_id, server_id, project_id, iid, title, description, state,
                     author_id, closed_by_id)
                 VALUES (?, ?, ?, ?, 1, 'An issue', ?, 'closed', ?, ?)
-                """, issue, nativeId(), providerId, project, words, user, user);
+                """, issue, nativeId(), serverId, project, words, user, user);
         jdbc.update("INSERT INTO gitlab.issue_assignee (issue_id, user_id) VALUES (?, ?)", issue, user);
         jdbc.update("""
-                INSERT INTO gitlab.merge_request (id, native_id, provider_id, project_id, iid, title, description,
+                INSERT INTO gitlab.merge_request (id, native_id, server_id, project_id, iid, title, description,
                     state, author_id, closed_by_id, merge_user_id)
                 VALUES (?, ?, ?, ?, 1, 'A merge request', ?, 'merged', ?, ?, ?)
-                """, change, nativeId(), providerId, project, words, user, user, user);
+                """, change, nativeId(), serverId, project, words, user, user, user);
         jdbc.update(
                 "INSERT INTO gitlab.merge_request_assignee (merge_request_id, user_id) VALUES (?, ?)", change, user);
         // The reviewer whom the person asked is someone else, so that each store has a row of its own.
@@ -228,13 +229,13 @@ class GitLabPersonDataIntegrationTest extends BaseIntegrationTest {
                 change,
                 user);
         jdbc.update("""
-                INSERT INTO gitlab.discussion (id, native_id, provider_id, merge_request_id, resolved, resolved_by_id)
+                INSERT INTO gitlab.discussion (id, native_id, server_id, merge_request_id, resolved, resolved_by_id)
                 VALUES (?, ?, ?, ?, true, ?)
-                """, discussion, "discussion-" + discussion, providerId, change, user);
+                """, discussion, "discussion-" + discussion, serverId, change, user);
         jdbc.update("""
-                INSERT INTO gitlab.note (id, native_id, provider_id, merge_request_id, discussion_id, author_id, body)
+                INSERT INTO gitlab.note (id, native_id, server_id, merge_request_id, discussion_id, author_id, body)
                 VALUES (?, ?, ?, ?, ?, ?, ?)
-                """, id(), nativeId(), providerId, change, discussion, user, words);
+                """, id(), nativeId(), serverId, change, discussion, user, words);
         syncChange(change, user);
         return change;
     }

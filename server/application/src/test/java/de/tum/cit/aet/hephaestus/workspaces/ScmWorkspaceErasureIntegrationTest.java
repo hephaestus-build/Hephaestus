@@ -501,7 +501,7 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     private List<Team> teamsFor(Organization organization) {
-        return teamRepository.findAllByOrganizationIdAndProviderId(organization.getId(), organization.getProviderId());
+        return teamRepository.findAllByOrganizationIdAndServerId(organization.getId(), organization.getServerId());
     }
 
     private Organization persistOrganization(long nativeId, String login) {
@@ -509,7 +509,7 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
         organization.setNativeId(nativeId);
         organization.setLogin(login);
         organization.setName("Org " + login);
-        organization.setProviderId(Objects.requireNonNull(gitProvider.getId()));
+        organization.setServerId(Objects.requireNonNull(gitProvider.getId()));
         organization.setCreatedAt(Instant.now());
         organization.setUpdatedAt(Instant.now());
         return organizationRepository.save(organization);
@@ -524,7 +524,7 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
     private Team persistTeam(@Nullable Organization organization, long nativeId, String slug) {
         Team team = new Team();
         team.setNativeId(nativeId);
-        team.setProviderId(Objects.requireNonNull(gitProvider.getId()));
+        team.setServerId(Objects.requireNonNull(gitProvider.getId()));
         team.setName(slug);
         team.setSlug(slug);
         if (organization == null) {
@@ -554,7 +554,7 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
         repo.setDefaultBranch("main");
         repo.setCreatedAt(Instant.now());
         repo.setUpdatedAt(Instant.now());
-        repo.setProviderId(Objects.requireNonNull(gitProvider.getId()));
+        repo.setServerId(Objects.requireNonNull(gitProvider.getId()));
         return repositoryRepository.save(repo);
     }
 
@@ -567,7 +567,7 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
         issue.setHtmlUrl(repo.getHtmlUrl() + "/issues/" + number);
         issue.setCreatedAt(Instant.now());
         issue.setUpdatedAt(Instant.now());
-        issue.setProviderId(Objects.requireNonNull(gitProvider.getId()));
+        issue.setServerId(Objects.requireNonNull(gitProvider.getId()));
         issue.setRepository(repo);
         issueRepository.save(issue);
     }
@@ -576,7 +576,7 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
         var row = new ConnectedRepository();
         row.setWorkspaceId(workspace.getId());
         row.setConnectionId(Objects.requireNonNull(workspace.getMembershipConnectionId()));
-        row.setProviderId(repository.getProviderId());
+        row.setServerId(repository.getServerId());
         row.setNameWithOwner(repository.getNameWithOwner());
         row.setNativeId(repository.getNativeId());
         connected.save(row);

@@ -52,10 +52,10 @@ class AccountProviderRegistryIntegrationTest extends BaseIntegrationTest {
         var old = providers.saveAndFlush(new IdentityProvider(IdentityProviderType.GITLAB, origin + "/other"));
 
         assertThat(resolver.providerServerUrl(old.getId())).isNull();
-        assertThatThrownBy(() -> resolver.resolveProviderId("GITLAB", origin))
+        assertThatThrownBy(() -> resolver.resolveServerId("GITLAB", origin))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("stored provider address");
-        assertThat(resolver.findProviderId("GITLAB", origin)).isEmpty();
+        assertThat(resolver.findServerId("GITLAB", origin)).isEmpty();
         assertThat(resolver.visibleOrigins(
                         7L, List.of(new IdentityKey(Objects.requireNonNull(old.getId()), "user", ""))))
                 .isEmpty();
@@ -68,7 +68,7 @@ class AccountProviderRegistryIntegrationTest extends BaseIntegrationTest {
         var reader = new TransactionTemplate(transactionManager);
         reader.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         Long id = outer.execute(status -> {
-            long created = resolver.resolveProviderId("GITLAB", origin + "/");
+            long created = resolver.resolveServerId("GITLAB", origin + "/");
             var visible = reader.execute(read -> providers.existsById(created));
             assertThat(visible).isTrue();
             status.setRollbackOnly();
@@ -113,9 +113,9 @@ class AccountProviderRegistryIntegrationTest extends BaseIntegrationTest {
         var provider =
                 providers.saveAndFlush(new IdentityProvider(IdentityProviderType.GITLAB, "HTTPS://" + host + ":443/"));
         long id = Objects.requireNonNull(provider.getId());
-        assertThat(resolver.findProviderId("GITLAB", "https://" + host + "/")).contains(id);
-        assertThat(resolver.findProviderId("GITHUB", "https://" + host)).isEmpty();
-        assertThat(resolver.resolveProviderId("GITLAB", "https://" + host)).isEqualTo(id);
+        assertThat(resolver.findServerId("GITLAB", "https://" + host + "/")).contains(id);
+        assertThat(resolver.findServerId("GITHUB", "https://" + host)).isEmpty();
+        assertThat(resolver.resolveServerId("GITLAB", "https://" + host)).isEqualTo(id);
         assertThat(resolver.providerServerUrl(id)).isEqualTo("https://" + host);
     }
 
@@ -135,9 +135,9 @@ class AccountProviderRegistryIntegrationTest extends BaseIntegrationTest {
         var profiles = resolver.profiles(List.of(
                 firstKey,
                 secondKey,
-                new GitProviderRegistry.IdentityKey(firstKey.providerId(), "7", "team"),
-                new GitProviderRegistry.IdentityKey(firstKey.providerId(), "U7", ""),
-                new GitProviderRegistry.IdentityKey(firstKey.providerId(), "99", "")));
+                new GitProviderRegistry.IdentityKey(firstKey.serverId(), "7", "team"),
+                new GitProviderRegistry.IdentityKey(firstKey.serverId(), "U7", ""),
+                new GitProviderRegistry.IdentityKey(firstKey.serverId(), "99", "")));
         assertThat(profiles).containsOnlyKeys(firstKey, secondKey);
         assertThat(profiles.get(firstKey))
                 .isEqualTo(new GitProviderRegistry.IdentityProfile(

@@ -206,7 +206,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                         installation)
                 .getId());
         grant = SourceWritesFixture.grant(workspaceId, IntegrationKind.GITHUB);
-        long providerId = Objects.requireNonNull(providers
+        long serverId = Objects.requireNonNull(providers
                 .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
                 .orElseGet(() ->
                         providers.saveAndFlush(new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com")))
@@ -216,9 +216,9 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
         repositoryNativeId = nativeId;
         repositoryId =
                 Objects.requireNonNull(jdbc.queryForObject("""
-                INSERT INTO github.repository(native_id,provider_id,name,name_with_owner,is_private,is_archived,is_disabled,html_url,visibility)
+                INSERT INTO github.repository(native_id,server_id,name,name_with_owner,is_private,is_archived,is_disabled,html_url,visibility)
                 VALUES (?,?,'repo',?,false,false,false,'https://example.com/repo','PUBLIC') RETURNING id
-                """, Long.class, nativeId, providerId, "outside/" + unique));
+                """, Long.class, nativeId, serverId, "outside/" + unique));
 
         JsonMapper mapper = GitHubGraphQlConfig.gitHubGraphQlObjectMapper(context.getBean(JsonMapper.class));
         // A response decodes its body with its own codecs, not with those of the client. Without GitHub's mapper here,
@@ -277,12 +277,12 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                 "owner":{"__typename":"Organization","databaseId":%d,"login":"outside-org-%d"}}}}
                 """.formatted(RATE_LIMIT, nativeId, name, name, 5_000_000L + gitHubId, repositoryId));
 
-        long providerId = Objects.requireNonNull(
+        long serverId = Objects.requireNonNull(
                 IdentityProviderFixtures.gitHub(providers).getId());
         var metadata = context.getBean(RepositoryObservationStore.class)
-                .capture(workspaceId, providerId, WorkspaceTestFixtures.sourceId(workspaceId), null)
+                .capture(workspaceId, serverId, WorkspaceTestFixtures.sourceId(workspaceId), null)
                 .forRepository(nativeId);
-        var synced = repositories().syncRepository(workspaceId, name, providerId, nativeId, metadata);
+        var synced = repositories().syncRepository(workspaceId, name, serverId, nativeId, metadata);
 
         assertThat(synced).isPresent();
         assertThat(requests).containsExactly(new Request(Thread.currentThread().getName(), false));
@@ -304,16 +304,16 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                 repository.getNameWithOwner(),
                 repository.getNativeId()));
         var syncTargets = context.getBean(SyncTargetProvider.class);
-        long providerId = Objects.requireNonNull(
+        long serverId = Objects.requireNonNull(
                 IdentityProviderFixtures.gitHub(providers).getId());
         syncTargets.recordRepositoryLoss(
-                syncTargets.beginReadersProof(workspaceId, monitor.getId(), repository.getNativeId(), providerId));
-        var read = syncTargets.beginReadersProof(workspaceId, monitor.getId(), repository.getNativeId(), providerId);
+                syncTargets.beginReadersProof(workspaceId, monitor.getId(), repository.getNativeId(), serverId));
+        var read = syncTargets.beginReadersProof(workspaceId, monitor.getId(), repository.getNativeId(), serverId);
         var visibility = privateRepository ? Repository.Visibility.PRIVATE : Repository.Visibility.PUBLIC;
         serveRepositoryMetadata(repository, visibility);
 
         var synced = repositories()
-                .syncRepository(workspaceId, repository.getNameWithOwner(), providerId, repository.getNativeId(), read);
+                .syncRepository(workspaceId, repository.getNameWithOwner(), serverId, repository.getNativeId(), read);
 
         assertThat(synced).get().extracting(Repository::getVisibility).isEqualTo(visibility);
         var recovered = monitors.findById(monitor.getId()).orElseThrow();
@@ -337,10 +337,10 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
         var monitor = context.getBean(ConnectedRepositoryRepository.class)
                 .saveAndFlush(connectedRepository(workspace, repository.getNameWithOwner(), repository.getNativeId()));
         var syncTargets = context.getBean(SyncTargetProvider.class);
-        long providerId = Objects.requireNonNull(provider.getId());
+        long serverId = Objects.requireNonNull(provider.getId());
         confirm(
                 context.getBean(RepositoryObservationStore.class),
-                syncTargets.beginReadersProof(workspaceId, monitor.getId(), repository.getNativeId(), providerId),
+                syncTargets.beginReadersProof(workspaceId, monitor.getId(), repository.getNativeId(), serverId),
                 true);
         // No account is named, so only a repository that counts as public is confirmed.
         var access = context.getBean(RepositoryReadAccess.class);
@@ -348,18 +348,18 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                 .contains(repositoryId);
         assertThat(countsAsPublic.getAsBoolean()).isTrue();
 
-        var older = syncTargets.beginReadersProof(workspaceId, monitor.getId(), repository.getNativeId(), providerId);
-        var newer = syncTargets.beginReadersProof(workspaceId, monitor.getId(), repository.getNativeId(), providerId);
+        var older = syncTargets.beginReadersProof(workspaceId, monitor.getId(), repository.getNativeId(), serverId);
+        var newer = syncTargets.beginReadersProof(workspaceId, monitor.getId(), repository.getNativeId(), serverId);
         var sync = repositories();
         serveRepositoryMetadata(repository, Repository.Visibility.PRIVATE);
         assertThat(sync.syncRepository(
-                        workspaceId, repository.getNameWithOwner(), providerId, repository.getNativeId(), newer))
+                        workspaceId, repository.getNameWithOwner(), serverId, repository.getNativeId(), newer))
                 .isPresent();
         assertThat(countsAsPublic.getAsBoolean()).isFalse();
 
         serveRepositoryMetadata(repository, Repository.Visibility.PUBLIC);
         var rejected = catchThrowable(() -> sync.syncRepository(
-                workspaceId, repository.getNameWithOwner(), providerId, repository.getNativeId(), older));
+                workspaceId, repository.getNameWithOwner(), serverId, repository.getNativeId(), older));
 
         assertSoftly(softly -> {
             softly.assertThat(mirrors.findById(repositoryId).orElseThrow().getVisibility())
@@ -373,16 +373,16 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldStoreARepositoryAtThePathThatTheCopyOfAnotherOneHolds() {
         long nativeId = 4_500_000L + gitHubId;
-        long providerId = Objects.requireNonNull(
+        long serverId = Objects.requireNonNull(
                 IdentityProviderFixtures.gitHub(providers).getId());
         String path = Objects.requireNonNull(jdbc.queryForObject(
                 "SELECT name_with_owner FROM github.repository WHERE id = ?", String.class, repositoryId));
         jdbc.update(
-                "INSERT INTO github.connected_repository(workspace_id, connection_id, provider_id,"
+                "INSERT INTO github.connected_repository(workspace_id, connection_id, server_id,"
                         + " generated_paths, name_with_owner, native_id) VALUES (?, ?, ?, '[]', ?, ?)",
                 workspaceId,
                 WorkspaceTestFixtures.sourceId(workspaceId),
-                providerId,
+                serverId,
                 path,
                 repositoryNativeId);
         serve("""
@@ -390,10 +390,10 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                 "url":"https://github.com/%s","isPrivate":false,"isArchived":false,"isDisabled":false}}}
                 """.formatted(RATE_LIMIT, nativeId, path, path));
         var read = context.getBean(RepositoryObservationStore.class)
-                .capture(workspaceId, providerId, WorkspaceTestFixtures.sourceId(workspaceId), null)
+                .capture(workspaceId, serverId, WorkspaceTestFixtures.sourceId(workspaceId), null)
                 .forRepository(nativeId);
 
-        var synced = repositories().syncRepository(workspaceId, path, providerId, nativeId, read);
+        var synced = repositories().syncRepository(workspaceId, path, serverId, nativeId, read);
 
         assertThat(synced).get().satisfies(repository -> {
             assertThat(repository.getNativeId()).isEqualTo(nativeId);
@@ -707,10 +707,10 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
         assertThat(teamMembers(team)).containsExactlyInAnyOrder(kept, erased);
         for (long nativeId : List.of(erasedNativeId, neverStoredNativeId)) {
             jdbc.update(
-                    "INSERT INTO identity_restriction(id,provider_id,provider_user_key,provider_team_id,kind)"
+                    "INSERT INTO identity_restriction(id,server_id,provider_user_key,provider_team_id,kind)"
                             + " VALUES (?,?,?,'','ERASED')",
                     UUID.randomUUID(),
-                    organization.getProviderId(),
+                    organization.getServerId(),
                     Long.toString(nativeId));
         }
 
@@ -722,10 +722,10 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
 
         assertThat(teamMembers(team)).containsExactly(kept);
         assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM \"user\" WHERE native_id = ? AND provider_id = ?",
+                        "SELECT count(*) FROM \"user\" WHERE native_id = ? AND server_id = ?",
                         Long.class,
                         neverStoredNativeId,
-                        organization.getProviderId()))
+                        organization.getServerId()))
                 .isZero();
     }
 
@@ -1143,10 +1143,10 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
     private long teamWithTheMembersOf(long team, long nativeId, @Nullable Long organizationId) {
         long created = Objects.requireNonNull(
                 jdbc.queryForObject("""
-                INSERT INTO github.team (name, slug, organization_id, organization_missing_since, privacy, native_id, provider_id,
+                INSERT INTO github.team (name, slug, organization_id, organization_missing_since, privacy, native_id, server_id,
                     created_at, updated_at)
                 SELECT name, slug || '-' || ?::text, ?::bigint, CASE WHEN ?::bigint IS NULL THEN now() END, privacy, ?,
-                    provider_id, now(), now()
+                    server_id, now(), now()
                 FROM github.team WHERE id = ? RETURNING id
                 """, Long.class, nativeId, organizationId, organizationId, nativeId, team));
         jdbc.update(
@@ -1227,7 +1227,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
         successor.setNativeId(3_900_000L + gitHubId);
         successor.setLogin(name);
         successor.setHtmlUrl("https://github.com/" + name);
-        successor.setProviderId(organization.getProviderId());
+        successor.setServerId(organization.getServerId());
         return organizations.saveAndFlush(successor);
     }
 
@@ -1556,23 +1556,23 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldStopCountingTeamReadersBeforeTheOrganizationIsLinked() {
-        long providerId = Objects.requireNonNull(
+        long serverId = Objects.requireNonNull(
                 IdentityProviderFixtures.gitHub(providers).getId());
         String owner = "group-" + gitHubId;
         jdbc.update("UPDATE github.repository SET name_with_owner = ? WHERE id = ?", owner + "/repo", repositoryId);
         storedReader("former-" + repositoryId);
         var removals = context.getBean(GitHubReaderRemovals.class);
 
-        removals.removedFromOrganization(providerId, readerId(1), owner + "-other");
+        removals.removedFromOrganization(serverId, readerId(1), owner + "-other");
         assertThat(readersListed()).isTrue();
-        removals.removedFromOrganization(providerId, readerId(1), owner);
+        removals.removedFromOrganization(serverId, readerId(1), owner);
         assertThat(readersListed()).isFalse();
     }
 
     @Test
     void shouldDiscardAListingWhenAccessEndsBetweenPages() {
         var removals = context.getBean(GitHubReaderRemovals.class);
-        long providerId = Objects.requireNonNull(
+        long serverId = Objects.requireNonNull(
                 IdentityProviderFixtures.gitHub(providers).getId());
         var sync = collaborators();
         serve(collaboratorsPage(
@@ -1584,7 +1584,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                 "\"pageInfo\":{\"hasNextPage\":false,\"endCursor\":null},\"totalCount\":2",
                 collaborator("remaining-" + repositoryId, 2)));
         // A removal can arrive before the first listing has stored any collaborator row.
-        beforeSecondAnswer = () -> removals.removedFromRepository(providerId, readerId(1), repositoryNativeId);
+        beforeSecondAnswer = () -> removals.removedFromRepository(serverId, readerId(1), repositoryNativeId);
 
         var listing = sync.listCollaborators(workspaceId, repositoryId, repositoryNativeId);
         assertThat(requests).hasSize(2);
@@ -1606,14 +1606,14 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
     /** A collaborator that an earlier complete listing stored, with that listing's proof. */
     private String storedReader(String login) {
         jdbc.update(
-                "INSERT INTO \"user\"(native_id,provider_id,login,type) SELECT ?,provider_id,?,'USER' FROM github.repository"
+                "INSERT INTO \"user\"(native_id,server_id,login,type) SELECT ?,server_id,?,'USER' FROM github.repository"
                         + " WHERE id = ?",
                 9_300_000L + gitHubId,
                 login,
                 repositoryId);
         jdbc.update(
                 "INSERT INTO github.repository_collaborator(repository_id,user_id,permission) SELECT ?,u.id,'READ' FROM"
-                        + " \"user\" u JOIN github.repository r ON r.provider_id = u.provider_id WHERE r.id = ? AND u.login = ?",
+                        + " \"user\" u JOIN github.repository r ON r.server_id = u.server_id WHERE r.id = ? AND u.login = ?",
                 repositoryId,
                 repositoryId,
                 login);
@@ -1639,16 +1639,16 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldLeaveAnErasedCollaboratorsRowUnchangedAndStoreNoRelationWhenGitHubListsThem() {
-        long providerId = Objects.requireNonNull(providers
+        long serverId = Objects.requireNonNull(providers
                 .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
                 .orElseThrow()
                 .getId());
         long erasedNativeId = readerId(2);
         long erasedUserId = Objects.requireNonNull(jdbc.queryForObject(
-                "INSERT INTO \"user\"(native_id,provider_id,login,type) VALUES (?,?,?,'USER') RETURNING id",
+                "INSERT INTO \"user\"(native_id,server_id,login,type) VALUES (?,?,?,'USER') RETURNING id",
                 Long.class,
                 erasedNativeId,
-                providerId,
+                serverId,
                 "late-edge-" + repositoryId));
         // A relation that a sync racing the erasure stored: the erasure's frozen selection did not hold it.
         jdbc.update(
@@ -1659,10 +1659,10 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                 "UPDATE \"user\" SET login='erased:'||id, name=NULL, email=NULL, avatar_url='', html_url='' WHERE id=?",
                 erasedUserId);
         jdbc.update(
-                "INSERT INTO identity_restriction(id,provider_id,provider_user_key,provider_team_id,kind)"
+                "INSERT INTO identity_restriction(id,server_id,provider_user_key,provider_team_id,kind)"
                         + " VALUES (?,?,?,'','ERASED')",
                 UUID.randomUUID(),
-                providerId,
+                serverId,
                 Long.toString(erasedNativeId));
         String login = "collaborator-" + repositoryId;
         String erased = """
@@ -1706,23 +1706,23 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
      */
     @Test
     void shouldStoreTheListedCollaboratorsWhenAnotherTransactionDeletesAStaleOneFirst() throws Exception {
-        long providerId = Objects.requireNonNull(providers
+        long serverId = Objects.requireNonNull(providers
                 .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
                 .orElseThrow()
                 .getId());
         // Both stale users' GitHub ids lie above readerId's range, so neither is ever the listed collaborator.
         long staleUserId = Objects.requireNonNull(jdbc.queryForObject(
-                "INSERT INTO \"user\"(native_id,provider_id,login,type) VALUES (?,?,?,'USER') RETURNING id",
+                "INSERT INTO \"user\"(native_id,server_id,login,type) VALUES (?,?,?,'USER') RETURNING id",
                 Long.class,
                 30_000_000L + gitHubId,
-                providerId,
+                serverId,
                 "stale-collaborator-" + repositoryId));
         // A second stale collaborator that nothing else deletes: the sync's own delete removes it.
         long goneUserId = Objects.requireNonNull(jdbc.queryForObject(
-                "INSERT INTO \"user\"(native_id,provider_id,login,type) VALUES (?,?,?,'USER') RETURNING id",
+                "INSERT INTO \"user\"(native_id,server_id,login,type) VALUES (?,?,?,'USER') RETURNING id",
                 Long.class,
                 32_000_000L + gitHubId,
-                providerId,
+                serverId,
                 "gone-collaborator-" + repositoryId));
         for (long userId : List.of(staleUserId, goneUserId)) {
             jdbc.update(
@@ -1758,7 +1758,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldNeitherCountNorKeepAnOrganizationMembershipTheDatabaseRefusedForAnErasure() {
-        long providerId = Objects.requireNonNull(providers
+        long serverId = Objects.requireNonNull(providers
                 .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
                 .orElseThrow()
                 .getId());
@@ -1773,13 +1773,13 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                 .organization();
         long organizationId = Objects.requireNonNull(organization.getId());
         long erasedUserId = Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT id FROM \"user\" WHERE native_id=? AND provider_id=?", Long.class, erasedNativeId, providerId));
+                "SELECT id FROM \"user\" WHERE native_id=? AND server_id=?", Long.class, erasedNativeId, serverId));
         assertThat(memberships(organizationId)).contains(erasedUserId);
         jdbc.update(
-                "INSERT INTO identity_restriction(id,provider_id,provider_user_key,provider_team_id,kind)"
+                "INSERT INTO identity_restriction(id,server_id,provider_user_key,provider_team_id,kind)"
                         + " VALUES (?,?,?,'','ERASED')",
                 UUID.randomUUID(),
-                providerId,
+                serverId,
                 Long.toString(erasedNativeId));
         assertThat(jdbc.update(
                         "INSERT INTO github.organization_member(organization_id,user_id,role) VALUES (?,?,'ADMIN')"
@@ -1793,7 +1793,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
         organizations.syncOrganization(workspaceId, organizationLogin);
 
         long memberUserId = Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT id FROM \"user\" WHERE native_id=? AND provider_id=?", Long.class, memberNativeId, providerId));
+                "SELECT id FROM \"user\" WHERE native_id=? AND server_id=?", Long.class, memberNativeId, serverId));
         assertThat(memberships(organizationId))
                 .as("the refused row is not kept, so stale removal deletes the stored one")
                 .containsExactly(memberUserId);
@@ -2163,8 +2163,8 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
 
     private long secondRepository(long nativeId) {
         return Objects.requireNonNull(jdbc.queryForObject("""
-                INSERT INTO github.repository(native_id,provider_id,name,name_with_owner,is_private,is_archived,is_disabled,html_url,visibility)
-                SELECT ?,provider_id,'repo2',name_with_owner || '-2',false,false,false,'https://example.com/repo2','PUBLIC'
+                INSERT INTO github.repository(native_id,server_id,name,name_with_owner,is_private,is_archived,is_disabled,html_url,visibility)
+                SELECT ?,server_id,'repo2',name_with_owner || '-2',false,false,false,'https://example.com/repo2','PUBLIC'
                 FROM github.repository WHERE id = ? RETURNING id
                 """, Long.class, nativeId, repositoryId));
     }
@@ -2174,7 +2174,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
         organization.setNativeId(3_000_000L + gitHubId);
         organization.setLogin("outside-org-" + repositoryId);
         organization.setHtmlUrl("https://github.com/outside-org-" + repositoryId);
-        organization.setProviderId(Objects.requireNonNull(
+        organization.setServerId(Objects.requireNonNull(
                 IdentityProviderFixtures.gitHub(providers).getId()));
         return context.getBean(OrganizationRepository.class).save(organization);
     }

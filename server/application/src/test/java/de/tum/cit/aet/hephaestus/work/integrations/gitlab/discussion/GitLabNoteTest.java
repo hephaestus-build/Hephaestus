@@ -110,7 +110,7 @@ class GitLabNoteTest extends BaseUnitTest {
                 deletedItems);
         project.setId(PROJECT_ID);
         project.setNativeId(PROJECT_NATIVE_ID);
-        project.setProviderId(PROVIDER_ID);
+        project.setServerId(PROVIDER_ID);
         project.setPathWithNamespace("hephaestustest/demo-repository");
         when(notes.save(any(Note.class))).thenAnswer(call -> {
             Note note = call.getArgument(0);
@@ -141,7 +141,7 @@ class GitLabNoteTest extends BaseUnitTest {
     void shouldAttributeTheNoteToItsAuthorWhenSomeoneElseEditsIt(On on) {
         storedParent(on);
         User author = person(200L, AUTHOR);
-        when(storedUsers.findByNativeIdAndProviderId(AUTHOR, PROVIDER_ID)).thenReturn(Optional.of(author));
+        when(storedUsers.findByNativeIdAndServerId(AUTHOR, PROVIDER_ID)).thenReturn(Optional.of(author));
 
         assertThat(stored(deliver(on, EDITOR, AUTHOR)).getAuthor()).isSameAs(author);
 
@@ -157,7 +157,7 @@ class GitLabNoteTest extends BaseUnitTest {
 
         assertThat(stored(deliver(on, EDITOR, AUTHOR)).getAuthor()).isSameAs(author);
 
-        verify(storedUsers, never()).findByNativeIdAndProviderId(anyLong(), anyLong());
+        verify(storedUsers, never()).findByNativeIdAndServerId(anyLong(), anyLong());
     }
 
     @ParameterizedTest
@@ -288,8 +288,7 @@ class GitLabNoteTest extends BaseUnitTest {
         User commenter = person(200L, AUTHOR);
         when(users.findOrCreateUser(any(GitLabWebhookUser.class), anyLong())).thenReturn(commenter);
         User parentAuthor = person(300L, PARENT_AUTHOR);
-        when(storedUsers.findByNativeIdAndProviderId(PARENT_AUTHOR, PROVIDER_ID))
-                .thenReturn(Optional.of(parentAuthor));
+        when(storedUsers.findByNativeIdAndServerId(PARENT_AUTHOR, PROVIDER_ID)).thenReturn(Optional.of(parentAuthor));
 
         Note note = stored(deliver(on, AUTHOR, AUTHOR, PARENT_AUTHOR, "Words"));
 
@@ -621,7 +620,7 @@ class GitLabNoteTest extends BaseUnitTest {
         issue.setId(id);
         issue.setNativeId(nativeId);
         issue.setIid(5);
-        issue.setProviderId(PROVIDER_ID);
+        issue.setServerId(PROVIDER_ID);
         issue.setProject(project);
         return issue;
     }
@@ -631,7 +630,7 @@ class GitLabNoteTest extends BaseUnitTest {
         mergeRequest.setId(id);
         mergeRequest.setNativeId(nativeId);
         mergeRequest.setIid(2);
-        mergeRequest.setProviderId(PROVIDER_ID);
+        mergeRequest.setServerId(PROVIDER_ID);
         mergeRequest.setProject(project);
         return mergeRequest;
     }
@@ -653,7 +652,7 @@ class GitLabNoteTest extends BaseUnitTest {
             discussion.setNativeId(DISCUSSION);
             note.setDiscussion(discussion);
         }
-        when(notes.findByProviderIdAndNativeId(PROVIDER_ID, NOTE_ID)).thenReturn(Optional.of(note));
+        when(notes.findByServerIdAndNativeId(PROVIDER_ID, NOTE_ID)).thenReturn(Optional.of(note));
         when(notes.lock(PROVIDER_ID, NOTE_ID)).thenReturn(Optional.of(note));
         return note;
     }
@@ -662,7 +661,7 @@ class GitLabNoteTest extends BaseUnitTest {
         var note = new Note();
         note.setId(nativeId == NOTE_ID ? NOTE_ROW : 9L);
         note.setNativeId(nativeId);
-        note.setProviderId(PROVIDER_ID);
+        note.setServerId(PROVIDER_ID);
         return note;
     }
 

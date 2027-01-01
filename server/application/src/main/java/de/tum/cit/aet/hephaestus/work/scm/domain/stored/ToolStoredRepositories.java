@@ -28,7 +28,7 @@ public interface ToolStoredRepositories {
     record Reader(long workspaceId, long connectionId) {}
 
     /** The id of the repository that this provider knows by its own ID. */
-    Optional<Long> repositoryId(long providerId, long nativeId);
+    Optional<Long> repositoryId(long serverId, long nativeId);
 
     /**
      * Whether the workspace monitors the repository through this connection.

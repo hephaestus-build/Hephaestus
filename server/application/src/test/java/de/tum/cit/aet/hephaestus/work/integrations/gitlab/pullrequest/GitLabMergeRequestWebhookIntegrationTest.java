@@ -594,7 +594,7 @@ class GitLabMergeRequestWebhookIntegrationTest extends GitLabTablesIntegrationTe
             second = users.saveAndFlush(TestUserFactory.createUser(
                     nativeId(),
                     "second-" + UUID.randomUUID(),
-                    providers.findById(providerId).orElseThrow()));
+                    providers.findById(serverId).orElseThrow()));
         }
 
         @Test
@@ -1066,7 +1066,7 @@ class GitLabMergeRequestWebhookIntegrationTest extends GitLabTablesIntegrationTe
     }
 
     private void erase(User person) {
-        databaseTestUtils.erase(providerId, String.valueOf(person.getNativeId()), null);
+        databaseTestUtils.erase(serverId, String.valueOf(person.getNativeId()), null);
     }
 
     private void delete(GitLabDeletedItem.Kind kind) {
@@ -1074,23 +1074,19 @@ class GitLabMergeRequestWebhookIntegrationTest extends GitLabTablesIntegrationTe
     }
 
     private MergeRequest stored() {
-        return mergeRequests
-                .findByProviderIdAndNativeId(providerId, mergeRequestId)
-                .orElseThrow();
+        return mergeRequests.findByServerIdAndNativeId(serverId, mergeRequestId).orElseThrow();
     }
 
     private Map<String, @Nullable Object> row() {
         return jdbc.queryForMap(
-                "SELECT * FROM gitlab.merge_request WHERE provider_id = ? AND native_id = ?",
-                providerId,
-                mergeRequestId);
+                "SELECT * FROM gitlab.merge_request WHERE server_id = ? AND native_id = ?", serverId, mergeRequestId);
     }
 
     private int rows() {
         return Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT count(*) FROM gitlab.merge_request WHERE provider_id = ? AND native_id = ?",
+                "SELECT count(*) FROM gitlab.merge_request WHERE server_id = ? AND native_id = ?",
                 Integer.class,
-                providerId,
+                serverId,
                 mergeRequestId));
     }
 

@@ -372,7 +372,7 @@ class GitLabIidReuseIntegrationTest extends GitLabTablesIntegrationTest {
         @Test
         void shouldKeepAnotherIssueOutOfARowThatWasOnlyNamed() {
             transactionTemplate.executeWithoutResult(
-                    status -> issues.insertIfAbsent(providerId, itemA, project.getId(), IID));
+                    status -> issues.insertIfAbsent(serverId, itemA, project.getId(), IID));
 
             var result = issueProcessor.processFromSync(
                     issueSync(itemB, "The new issue", CREATED.plusSeconds(60)), syncContext());
@@ -596,7 +596,7 @@ class GitLabIidReuseIntegrationTest extends GitLabTablesIntegrationTest {
     private static Project projectOn(IdentityProvider host) {
         var other = new Project();
         other.setNativeId(nativeId());
-        other.setProviderId(Objects.requireNonNull(host.getId()));
+        other.setServerId(Objects.requireNonNull(host.getId()));
         other.setName("widgets");
         other.setPathWithNamespace("acme/widgets-" + other.getNativeId());
         other.setWebUrl(host.getServerUrl() + "/" + other.getPathWithNamespace());

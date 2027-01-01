@@ -20,7 +20,7 @@ public final class ReadableItems {
     public static final String FILES = "selected.permission=2";
 
     private static final String WORK = """
-            (SELECT w.id,w.provider_id,w.native_id,'github.issue' AS kind,w.repository_id,w.author_id,
+            (SELECT w.id,w.server_id,w.native_id,'github.issue' AS kind,w.repository_id,w.author_id,
                 w.title,'#'||w.number AS reference,w.created_at,coalesce(w.updated_at,w.created_at) AS changed_at,
                 CASE WHEN w.state='CLOSED' THEN w.closed_at END AS closed_at,
                 CASE WHEN w.state='CLOSED' THEN 'closed'
@@ -28,7 +28,7 @@ public final class ReadableItems {
                          THEN 'no_reply' WHEN w.state IS NOT NULL THEN 'open' END AS status,CAST(NULL AS text) AS checks
              FROM github.issue w WHERE w.deleted_at IS NULL AND NOT w.authored_text_erased
              UNION ALL
-             SELECT w.id,w.provider_id,w.native_id,'github.pull_request',w.repository_id,w.author_id,
+             SELECT w.id,w.server_id,w.native_id,'github.pull_request',w.repository_id,w.author_id,
                 w.title,'#'||w.number,w.created_at,coalesce(w.updated_at,w.created_at),
                 CASE WHEN w.state='MERGED' OR w.merged THEN w.merged_at WHEN w.state='CLOSED' THEN w.closed_at END,
                 CASE WHEN w.state='MERGED' OR w.merged THEN 'merged' WHEN w.state='CLOSED' THEN 'closed'
@@ -40,7 +40,7 @@ public final class ReadableItems {
                 CASE WHEN w.checks_sha=w.head_sha THEN w.checks_state END
              FROM github.pull_request w WHERE w.deleted_at IS NULL AND NOT w.authored_text_erased
              UNION ALL
-             SELECT w.id,w.provider_id,w.native_id,'gitlab.work_item',w.project_id,w.author_id,
+             SELECT w.id,w.server_id,w.native_id,'gitlab.work_item',w.project_id,w.author_id,
                 w.title,'#'||w.iid,w.created_at,coalesce(w.updated_at,w.created_at),
                 CASE WHEN w.state='closed' THEN w.closed_at END,
                 CASE WHEN w.state='closed' THEN 'closed'
@@ -48,7 +48,7 @@ public final class ReadableItems {
                          THEN 'no_reply' WHEN w.state IS NOT NULL THEN 'open' END,NULL
              FROM gitlab.issue w WHERE w.deleted_at IS NULL AND NOT w.authored_text_erased AND NOT w.confidential
              UNION ALL
-             SELECT w.id,w.provider_id,w.native_id,'gitlab.merge_request',w.project_id,w.author_id,
+             SELECT w.id,w.server_id,w.native_id,'gitlab.merge_request',w.project_id,w.author_id,
                 w.title,'!'||w.iid,w.created_at,coalesce(w.updated_at,w.created_at),
                 CASE WHEN w.state='merged' THEN w.merged_at WHEN w.state='closed' THEN w.closed_at END,
                 CASE WHEN w.state='merged' THEN 'merged' WHEN w.state='closed' THEN 'closed'
@@ -62,13 +62,13 @@ public final class ReadableItems {
             """;
 
     public static final String NATIVE_WORK = " FROM item i JOIN " + WORK + """
-             w ON w.kind=i.kind AND w.provider_id=i.server_id AND CAST(w.native_id AS text)=i.native_id
+             w ON w.kind=i.kind AND w.server_id=i.server_id AND CAST(w.native_id AS text)=i.native_id
             """;
 
     // Select the copy before asking for a page or count. Files must be readable on this very connection.
     public static final String JOINS = NATIVE_WORK + " JOIN " + ScmItemQueryRepository.PLACES + """
-             place ON place.id=w.repository_id AND place.provider_id=w.provider_id
-            JOIN item root ON root.server_id=place.provider_id AND root.workspace_id=i.workspace_id AND root.kind=place.kind
+             place ON place.id=w.repository_id AND place.server_id=w.server_id
+            JOIN item root ON root.server_id=place.server_id AND root.workspace_id=i.workspace_id AND root.kind=place.kind
                 AND root.native_id=CAST(place.native_id AS text) AND root.removed_at IS NULL
             JOIN LATERAL (
                 SELECT c.connection_id,CASE WHEN i.kind IN ('github.issue','gitlab.work_item')

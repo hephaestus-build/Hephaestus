@@ -89,7 +89,7 @@ class GitHubRootErasure implements ToolRootErasure {
 
     private int delete(Organization organization, List<Team> unclaimed) {
         var gone = new ArrayList<Team>(
-                teams.findAllByOrganizationIdAndProviderId(organization.getId(), organization.getProviderId()));
+                teams.findAllByOrganizationIdAndServerId(organization.getId(), organization.getServerId()));
         // Another workspace whose team sync can still claim the team keeps its settings for it.
         unclaimed.stream()
                 .filter(team -> !UnclaimedTeamRetentionJob.awaitsATeamSync(team, teams, states))
@@ -102,6 +102,6 @@ class GitHubRootErasure implements ToolRootErasure {
     private List<Long> unclaimedTeams(
             Organization organization, Collection<Long> organizationIds, Collection<Long> repositoryIds) {
         return teams.findIdsWithoutOrganizationLinkedTo(
-                organization.getProviderId(), organizationIds.toArray(Long[]::new), repositoryIds.toArray(Long[]::new));
+                organization.getServerId(), organizationIds.toArray(Long[]::new), repositoryIds.toArray(Long[]::new));
     }
 }

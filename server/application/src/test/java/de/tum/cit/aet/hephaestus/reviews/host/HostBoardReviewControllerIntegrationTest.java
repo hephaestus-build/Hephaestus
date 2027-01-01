@@ -548,7 +548,7 @@ class HostBoardReviewControllerIntegrationTest extends AbstractHostSessionIntegr
         long provider = Objects.requireNonNull(
                 IdentityProviderFixtures.gitHub(identityProviders).getId());
         jdbc.update(
-                "INSERT INTO identity (account_id, provider_id, provider_user_key, linked_via)"
+                "INSERT INTO identity (account_id, server_id, provider_user_key, linked_via)"
                         + " VALUES (?, ?, ?, 'MANUAL')",
                 sender.account(),
                 provider,

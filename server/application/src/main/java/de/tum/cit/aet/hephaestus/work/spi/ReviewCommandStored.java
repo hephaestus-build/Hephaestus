@@ -18,7 +18,7 @@ public record ReviewCommandStored(
         @ContentFree IntegrationKind kind,
         long workspaceId,
         long connectionId,
-        long providerId,
+        long serverId,
         long pullRequestId,
         long authorId,
         long commentId,

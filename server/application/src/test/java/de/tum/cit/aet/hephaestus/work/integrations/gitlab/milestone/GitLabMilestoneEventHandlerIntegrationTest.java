@@ -252,7 +252,7 @@ class GitLabMilestoneEventHandlerIntegrationTest extends BaseIntegrationTest {
         repo.setDefaultBranch("main");
         repo.setCreatedAt(Instant.now());
         repo.setUpdatedAt(Instant.now());
-        repo.setProviderId(Objects.requireNonNull(provider.getId()));
+        repo.setServerId(Objects.requireNonNull(provider.getId()));
         savedRepo = repositoryRepository.save(repo);
 
         Workspace workspace = new Workspace();
@@ -273,7 +273,7 @@ class GitLabMilestoneEventHandlerIntegrationTest extends BaseIntegrationTest {
         var monitor = new ConnectedProject();
         monitor.setWorkspaceId(workspace.getId());
         monitor.setConnectionId(WorkspaceTestFixtures.sourceId(workspace.getId()));
-        monitor.setProviderId(savedRepo.getProviderId());
+        monitor.setServerId(savedRepo.getServerId());
         monitor.setPathWithNamespace(savedRepo.getPathWithNamespace());
         monitor.setNativeId(savedRepo.getNativeId());
         monitors.saveAndFlush(monitor);

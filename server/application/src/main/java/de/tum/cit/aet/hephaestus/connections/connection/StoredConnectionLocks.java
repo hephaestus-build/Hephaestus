@@ -24,20 +24,20 @@ class StoredConnectionLocks implements ConnectionLocks, RepositorySourceLocks {
     private final RepositorySourceQuery repositorySources;
 
     @Override
-    public Optional<Long> lockProviderId(long workspaceId, long connectionId) {
-        return connections.lockMonitorSource(workspaceId, connectionId).flatMap(repositorySources::providerId);
+    public Optional<Long> lockServerId(long workspaceId, long connectionId) {
+        return connections.lockMonitorSource(workspaceId, connectionId).flatMap(repositorySources::serverId);
     }
 
     @Override
     public Optional<RepositorySources.Answer> lockRepositoryAnswer(
-            long workspaceId, long providerId, long connectionId, long credentialGeneration, long lifecycleGeneration) {
+            long workspaceId, long serverId, long connectionId, long credentialGeneration, long lifecycleGeneration) {
         return repositorySources
-                .registered(providerId)
+                .registered(serverId)
                 .flatMap(provider -> connections
                         .lockRepositoryAnswer(
                                 workspaceId,
                                 provider.kind().name(),
-                                providerId,
+                                serverId,
                                 connectionId,
                                 credentialGeneration,
                                 lifecycleGeneration)

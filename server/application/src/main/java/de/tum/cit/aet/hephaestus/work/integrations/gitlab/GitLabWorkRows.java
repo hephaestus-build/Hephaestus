@@ -46,7 +46,7 @@ class GitLabWorkRows implements ToolWorkRows {
         var milestone = milestone(issue.getMilestone());
         return new Work(
                 project.getId(),
-                project.getProviderId(),
+                project.getServerId(),
                 project.getPathWithNamespace(),
                 project.getWebUrl(),
                 issue.getState() == GitLabIssue.State.CLOSED ? "CLOSED" : "OPEN",
@@ -87,7 +87,7 @@ class GitLabWorkRows implements ToolWorkRows {
         boolean counted = change.getReadWholeAt() != null || (commits != null && commits > 0);
         return new Work(
                 project.getId(),
-                project.getProviderId(),
+                project.getServerId(),
                 project.getPathWithNamespace(),
                 project.getWebUrl(),
                 switch (Objects.requireNonNull(change.getState())) {

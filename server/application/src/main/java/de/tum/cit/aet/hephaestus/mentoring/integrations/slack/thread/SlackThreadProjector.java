@@ -236,9 +236,9 @@ public class SlackThreadProjector implements ThreadProjection {
 
     private List<String> linkedSubjects(long audienceAccountId, String team) {
         return providers
-                .findProviderId("SLACK", SlackConversationIdentityResolver.SLACK_SERVER_URL)
+                .findServerId("SLACK", SlackConversationIdentityResolver.SLACK_SERVER_URL)
                 .map(slack -> identities.activeLinksForAccount(audienceAccountId).stream()
-                        .filter(link -> slack.equals(link.providerId()) && team.equals(link.providerTeamId()))
+                        .filter(link -> slack.equals(link.serverId()) && team.equals(link.providerTeamId()))
                         .map(AccountIdentityQuery.IdentityView::providerUserKey)
                         .toList())
                 .orElse(List.of());
@@ -397,7 +397,7 @@ public class SlackThreadProjector implements ThreadProjection {
 
     private long slackServer() {
         return providers
-                .findProviderId("SLACK", SlackConversationIdentityResolver.SLACK_SERVER_URL)
+                .findServerId("SLACK", SlackConversationIdentityResolver.SLACK_SERVER_URL)
                 .orElseThrow(() -> new IllegalStateException("The Slack server is missing."));
     }
 

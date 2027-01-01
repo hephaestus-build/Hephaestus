@@ -130,7 +130,7 @@ class MessageEvidenceTest {
     @Test
     void shouldNameAnAuthorOnlyWhileTheWorkspaceShowsThem() {
         var member = new AccountRefDTO("9", Account.Status.ACTIVE, "Name now", null, List.of());
-        when(providers.findProviderId("SLACK", "https://slack.com")).thenReturn(Optional.of(5L));
+        when(providers.findServerId("SLACK", "https://slack.com")).thenReturn(Optional.of(5L));
         when(identities.resolveActiveAccountIds(5L, Set.of("C"), "T")).thenReturn(Map.of("C", 9L));
         when(people.standing(1, List.of())).thenReturn(new PersonKeys.Standing(Map.of(9L, member), Set.of(), null));
         assertThat(author()).contains("Name now").doesNotContain("Name at the review");

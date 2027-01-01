@@ -94,7 +94,7 @@ class GitLabNoteReconciliationServiceTest extends BaseUnitTest {
     void setUp() {
         repository.setId(500L);
         repository.setPathWithNamespace("team/notes");
-        repository.setProviderId(1L);
+        repository.setServerId(1L);
         repository.setNativeId(4001L);
         read = GitLabAdmissionTestFixtures.permit(admission, WORKSPACE, repository, 7L);
         when(links.mayWrite(WORKSPACE, repository)).thenReturn(true);

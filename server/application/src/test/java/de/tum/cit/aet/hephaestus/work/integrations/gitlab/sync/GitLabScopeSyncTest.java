@@ -549,7 +549,7 @@ class GitLabScopeSyncTest extends BaseUnitTest {
         sibling.setId(100L);
         sibling.setNativeId(124L);
         sibling.setPathWithNamespace("course/sibling");
-        sibling.setProviderId(stopped.getProviderId());
+        sibling.setServerId(stopped.getServerId());
         GitLabAdmissionTestFixtures.permit(projectAdmission, WORKSPACE_ID, sibling, 78L);
         var siblingTarget = SyncTargetTestBuilder.syncTarget()
                 .id(78L)
@@ -1352,7 +1352,7 @@ class GitLabScopeSyncTest extends BaseUnitTest {
                 .thenReturn(Optional.of(session));
         when(syncTargetProvider.getSyncTargetsForScope(WORKSPACE_ID, IntegrationKind.GITLAB))
                 .thenReturn(List.of(target));
-        project.setProviderId(1L);
+        project.setServerId(1L);
         var metadata = mock(GitLabProjectResponse.class);
         lenient()
                 .when(projectSyncService.fetchProjectById(WORKSPACE_ID, PROJECT_NATIVE_ID))

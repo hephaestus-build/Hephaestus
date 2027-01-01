@@ -546,7 +546,7 @@ public class CheckSourceAuthorization implements CheckProofAccess {
 
         boolean personSuppressed(PersonKey person) {
             return suppressedPeople.computeIfAbsent(
-                    person, key -> removals.isRemoved(key.providerId(), key.subject(), key.teamId()));
+                    person, key -> removals.isRemoved(key.serverId(), key.subject(), key.teamId()));
         }
 
         /** Whom a copy names on a server registered in this organization. */
@@ -569,7 +569,7 @@ public class CheckSourceAuthorization implements CheckProofAccess {
             return owners.computeIfAbsent(person, key -> {
                 try {
                     return Optional.of(
-                            people.accountFor(new PersonIdentity(key.providerId(), key.subject(), key.teamId())));
+                            people.accountFor(new PersonIdentity(key.serverId(), key.subject(), key.teamId())));
                 } catch (ResponseStatusException unattributable) {
                     return Optional.empty();
                 }
@@ -602,7 +602,7 @@ public class CheckSourceAuthorization implements CheckProofAccess {
     private record PartKey(long itemId, SourceReadAudience audience) {}
 
     private record PersonKey(
-            long providerId, String subject, @Nullable String teamId) {}
+            long serverId, String subject, @Nullable String teamId) {}
 
     private boolean custodyAuthorized(
             long workspaceId,

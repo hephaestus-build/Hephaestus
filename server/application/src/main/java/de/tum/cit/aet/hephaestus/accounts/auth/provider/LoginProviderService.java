@@ -156,7 +156,7 @@ public class LoginProviderService implements SystemSecretOwner {
     public LoginProvider create(Draft draft) {
         String identifierClaim = prepare(draft);
         return Objects.requireNonNull(transactions.execute(status -> {
-            LoginProvider saved = insert(draft, identifierClaim, servers::resolveProviderId);
+            LoginProvider saved = insert(draft, identifierClaim, servers::resolveServerId);
             audit(AuthEvent.EventType.LOGIN_PROVIDER_CREATED, saved, null);
             return saved;
         }));
@@ -489,7 +489,7 @@ public class LoginProviderService implements SystemSecretOwner {
         provider.setType(type);
         provider.setDisplayName(displayName);
         provider.setBaseUrl(baseUrl);
-        provider.setServerId(servers.resolveProviderId(provider.getType().name(), provider.getBaseUrl()));
+        provider.setServerId(servers.resolveServerId(provider.getType().name(), provider.getBaseUrl()));
         provider.setClientId(clientId);
         provider.replaceClientSecret(clientSecret, secrets);
         provider.setScopes(scopes);

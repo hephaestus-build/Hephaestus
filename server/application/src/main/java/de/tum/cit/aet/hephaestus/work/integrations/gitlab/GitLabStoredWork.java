@@ -92,8 +92,8 @@ class GitLabStoredWork implements ToolStoredWork, ToolStoredRepositories {
     }
 
     @Override
-    public Optional<Long> repositoryId(long providerId, long nativeId) {
-        return projects.findByProviderIdAndNativeId(providerId, nativeId).map(Project::getId);
+    public Optional<Long> repositoryId(long serverId, long nativeId) {
+        return projects.findByServerIdAndNativeId(serverId, nativeId).map(Project::getId);
     }
 
     @Override
@@ -103,7 +103,7 @@ class GitLabStoredWork implements ToolStoredWork, ToolStoredRepositories {
 
     @Override
     public List<Reader> claimReaders(StoredRepository repository, @Nullable Long workspaceId) {
-        return sources.claimReaders(repository.providerId(), repository.nativeId(), repository.path(), workspaceId);
+        return sources.claimReaders(repository.serverId(), repository.nativeId(), repository.path(), workspaceId);
     }
 
     @Override
@@ -299,7 +299,7 @@ class GitLabStoredWork implements ToolStoredWork, ToolStoredRepositories {
     private static StoredRepository stored(Project project) {
         return new StoredRepository(
                 project.getId(),
-                project.getProviderId(),
+                project.getServerId(),
                 project.getNativeId(),
                 project.getPathWithNamespace(),
                 project.getWebUrl(),

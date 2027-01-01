@@ -34,7 +34,7 @@ import org.jspecify.annotations.Nullable;
  *
  * @param scopeId The scope this data belongs to
  * @param repository The repository being processed (JPA entity - transaction required)
- * @param providerId The provider instance that scopes native IDs
+ * @param serverId The provider instance that scopes native IDs
  * @param providerType The kind known to the sync or webhook adapter
  * @param observedAt When Hephaestus received what is processed: when the inbox stored the webhook,
  *     or when a sync asked for the page. Issue, pull request, merge request and milestone processing compare this
@@ -50,7 +50,7 @@ import org.jspecify.annotations.Nullable;
 public record ProcessingContext(
         @Nullable Long scopeId,
         @Nullable Repository repository,
-        @Nullable Long providerId,
+        @Nullable Long serverId,
         @Nullable IdentityProviderType providerType,
         Instant observedAt,
         String correlationId,
@@ -62,7 +62,7 @@ public record ProcessingContext(
         return new ProcessingContext(
                 scopeId,
                 repository,
-                providerId,
+                serverId,
                 providerType,
                 observedAt,
                 correlationId,
@@ -76,7 +76,7 @@ public record ProcessingContext(
         return new ProcessingContext(
                 scopeId,
                 repository,
-                providerId,
+                serverId,
                 providerType,
                 observedAt,
                 correlationId,
@@ -93,8 +93,8 @@ public record ProcessingContext(
         return new ProcessingContext(
                 scopeId,
                 repository,
-                repository != null ? repository.getProviderId() : null,
-                repository != null && repository.getProviderId() != null ? type : null,
+                repository != null ? repository.getServerId() : null,
+                repository != null && repository.getServerId() != null ? type : null,
                 Instant.now(),
                 UUID.randomUUID().toString(),
                 null,
@@ -106,11 +106,11 @@ public record ProcessingContext(
      * Creates a context for sync operations that are not repository-scoped
      * (e.g., organization-level project sync, team sync).
      */
-    public static ProcessingContext forSync(@Nullable Long scopeId, Long providerId, IdentityProviderType type) {
+    public static ProcessingContext forSync(@Nullable Long scopeId, Long serverId, IdentityProviderType type) {
         return new ProcessingContext(
                 scopeId,
                 null,
-                providerId,
+                serverId,
                 type,
                 Instant.now(),
                 UUID.randomUUID().toString(),
@@ -127,8 +127,8 @@ public record ProcessingContext(
         return new ProcessingContext(
                 scopeId,
                 repository,
-                repository != null ? repository.getProviderId() : null,
-                repository != null && repository.getProviderId() != null ? type : null,
+                repository != null ? repository.getServerId() : null,
+                repository != null && repository.getServerId() != null ? type : null,
                 Instant.now(),
                 UUID.randomUUID().toString(),
                 action,

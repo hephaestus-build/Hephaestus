@@ -12,7 +12,7 @@ import org.jspecify.annotations.Nullable;
 public interface GitLabWork {
     Long getId();
 
-    Long getProviderId();
+    Long getServerId();
 
     Long getNativeId();
 

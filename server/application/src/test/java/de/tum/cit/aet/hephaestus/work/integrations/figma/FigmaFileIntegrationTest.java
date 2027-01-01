@@ -483,7 +483,7 @@ class FigmaFileIntegrationTest extends AbstractWorkspaceIntegrationTest {
         fixtureSql.write(jdbc -> {
             var identity = new Identity();
             identity.setAccount(accountRepository.findById(member).orElseThrow());
-            identity.setProviderId(Objects.requireNonNull(connection.getServerId()));
+            identity.setServerId(Objects.requireNonNull(connection.getServerId()));
             identity.setProviderUserKey("reader");
             identities.saveAndFlush(identity);
         });

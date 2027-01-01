@@ -95,7 +95,7 @@ class GitHubPullRequestReviewThreadEventHandlerTest extends BaseUnitTest {
     void shouldRecordTheSenderAsTheActorOfAThreadEvent() throws Exception {
         var event = unresolved();
         var repository = new Repository();
-        repository.setProviderId(7L);
+        repository.setServerId(7L);
         var sender = new User();
         sender.setId(99L);
         when(userProcessor.ensureExists(event.sender(), 7L)).thenReturn(sender);

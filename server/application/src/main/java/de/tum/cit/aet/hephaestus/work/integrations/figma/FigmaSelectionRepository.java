@@ -65,7 +65,7 @@ class FigmaSelectionRepository {
                 SELECT f.item_id,f.comments_checked_at,statement_timestamp(),f.reported_version
                 FROM figma.file f JOIN item i ON i.workspace_id=f.workspace_id AND i.id=f.item_id
                 JOIN active_connection c ON c.workspace_id=f.workspace_id AND c.connection_id=f.connection_id
-                    AND c.kind='FIGMA' AND i.server_id=c.provider_id AND i.source_tool=c.kind AND i.kind='figma.file'
+                    AND c.kind='FIGMA' AND i.server_id=c.server_id AND i.source_tool=c.kind AND i.kind='figma.file'
                 JOIN figma.selection s ON s.workspace_id=f.workspace_id AND s.connection_id=f.connection_id AND s.id=f.selection_id
                 WHERE f.workspace_id=? AND f.connection_id=? AND f.selection_id=? AND f.version=? AND i.native_id=? AND s.workspace_visible
                 """)
@@ -139,7 +139,7 @@ class FigmaSelectionRepository {
         return jdbc.sql("""
                 SELECT f.item_id FROM figma.file f JOIN item i ON i.workspace_id=f.workspace_id AND i.id=f.item_id
                 JOIN active_connection c ON c.workspace_id=f.workspace_id AND c.connection_id=f.connection_id
-                    AND c.kind='FIGMA' AND i.server_id=c.provider_id AND i.source_tool=c.kind AND i.kind='figma.file'
+                    AND c.kind='FIGMA' AND i.server_id=c.server_id AND i.source_tool=c.kind AND i.kind='figma.file'
                 JOIN figma.selection s ON s.workspace_id=f.workspace_id AND s.connection_id=f.connection_id AND s.id=f.selection_id
                 WHERE f.workspace_id=? AND f.connection_id=? AND f.selection_id=? AND f.revision=?
                   AND s.scope || '/' || i.native_id=? FOR UPDATE OF f
@@ -157,7 +157,7 @@ class FigmaSelectionRepository {
                 FROM figma.selection s JOIN active_connection c ON c.workspace_id=s.workspace_id AND c.connection_id=s.connection_id
                 LEFT JOIN figma.file f ON f.workspace_id=s.workspace_id AND f.connection_id=s.connection_id
                     AND f.selection_id=s.id AND f.item_id IN
-                       (SELECT id FROM item WHERE workspace_id=s.workspace_id AND server_id=c.provider_id AND kind='figma.file' AND native_id=?)
+                       (SELECT id FROM item WHERE workspace_id=s.workspace_id AND server_id=c.server_id AND kind='figma.file' AND native_id=?)
                 WHERE s.workspace_id=? AND s.connection_id=? AND s.id=? AND s.scope=? AND c.kind='FIGMA'
                 """)
                 .params(

@@ -462,7 +462,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                 .readWaiting(anyLong(), any(), any());
         when(groupSync.syncGroupProjects(anyLong(), eq(GROUP), eq(SERVER_URL)))
                 .thenAnswer(invocation -> GitLabSyncResult.completed(List.of(discoveredRepository()), 1, 0, 0));
-        doAnswer(invocation -> projects.findByProviderIdAndNativeId(gitLabProviderId(), REPOSITORY_NATIVE_ID)
+        doAnswer(invocation -> projects.findByServerIdAndNativeId(gitLabServerId(), REPOSITORY_NATIVE_ID)
                         .map(repository -> reported(REPOSITORY_NATIVE_ID, repository.getPathWithNamespace())))
                 .when(projectSyncService)
                 .fetchProjectById(anyLong(), eq(REPOSITORY_NATIVE_ID));
@@ -809,7 +809,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
 
         assertThat(syncBlocked.await(30, SECONDS)).isTrue();
         assertThat(webhookId(connected)).isEqualTo(WEBHOOK_ID);
-        assertThat(projects.findByProviderIdAndPathWithNamespace(gitLabProviderId(), REPOSITORY))
+        assertThat(projects.findByServerIdAndPathWithNamespace(gitLabServerId(), REPOSITORY))
                 .isEmpty();
         deliver(connected, fixture("gitlab/issue.open.json"), "issue");
         deliver(connected, fixture("gitlab/note.issue.create.json"), "note");
@@ -863,10 +863,10 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
 
         assertThat(WorkspaceTestFixtures.groupOf(
                         workspaceRepository.findById(connected.getId()).orElseThrow()))
-                .isEqualTo(groups.findByConnectionIdAndProviderIdAndNativeId(
+                .isEqualTo(groups.findByConnectionIdAndServerIdAndNativeId(
                                 WorkspaceTestFixtures.sourceId(
                                         Objects.requireNonNull(workspace).getId()),
-                                gitLabProviderId(),
+                                gitLabServerId(),
                                 GROUP_ID)
                         .orElseThrow()
                         .getId());
@@ -906,7 +906,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         deliver(connected, fixture("gitlab/member.add.json"), "member");
 
         assertIssueAndNotePersistedOnce();
-        Project nested = projects.findByProviderIdAndPathWithNamespace(gitLabProviderId(), NESTED_PROJECT)
+        Project nested = projects.findByServerIdAndPathWithNamespace(gitLabServerId(), NESTED_PROJECT)
                 .orElseThrow();
         assertThat(nested.getNativeId()).isEqualTo(NESTED_PROJECT_ID);
         assertThat(connectedProjects.findByWorkspaceIdAndConnectionIdAndPathWithNamespaceIgnoreCase(
@@ -914,7 +914,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                 .isPresent();
         await().atMost(Duration.ofSeconds(20)).untilAsserted(() -> {
             Long userId = userRepository
-                    .findByNativeIdAndProviderId(MEMBER_USER_ID, gitLabProviderId())
+                    .findByNativeIdAndServerId(MEMBER_USER_ID, gitLabServerId())
                     .orElseThrow()
                     .getId();
             assertThat(groupMembers.findById(new GroupMember.Id(subgroup.getId(), userId, MemberOrigin.DIRECT)))
@@ -922,7 +922,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                             assertThat(membership.getAccessLevel()).isEqualTo("MAINTAINER"));
         });
         Long userId = userRepository
-                .findByNativeIdAndProviderId(MEMBER_USER_ID, gitLabProviderId())
+                .findByNativeIdAndServerId(MEMBER_USER_ID, gitLabServerId())
                 .orElseThrow()
                 .getId();
         GroupMember.Id membershipId = new GroupMember.Id(subgroup.getId(), userId, MemberOrigin.DIRECT);
@@ -1034,10 +1034,10 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         deliver(connected, fixture("gitlab/subgroup.create.json"), "subgroup-created");
         awaitAcknowledged();
 
-        Group stored = groups.findByConnectionIdAndProviderIdAndNativeId(
+        Group stored = groups.findByConnectionIdAndServerIdAndNativeId(
                         WorkspaceTestFixtures.sourceId(
                                 Objects.requireNonNull(workspace).getId()),
-                        gitLabProviderId(),
+                        gitLabServerId(),
                         SUBGROUP_ID)
                 .orElseThrow();
         assertThat(stored.getName()).isEqualTo("Confirmed");
@@ -1118,7 +1118,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         Project unchanged = projects.findById(victim.getId()).orElseThrow();
         assertThat(unchanged.getPathWithNamespace()).isEqualTo("othergroup/secret-project");
         assertThat(unchanged.getNativeId()).isEqualTo(555L);
-        assertThat(projects.findByProviderIdAndPathWithNamespace(gitLabProviderId(), forgedPath))
+        assertThat(projects.findByServerIdAndPathWithNamespace(gitLabServerId(), forgedPath))
                 .isEmpty();
         assertThat(AcrossWorkspaces.all(issueRepository))
                 .noneMatch(issue -> NATIVE_ISSUE_ID.equals(issue.getNativeId()));
@@ -1298,7 +1298,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                 .orElseThrow()
                 .getId();
         long item = Objects.requireNonNull(eventJdbc.queryForObject(
-                "SELECT i.id FROM item i JOIN gitlab.issue w ON w.provider_id=i.server_id AND CAST(w.native_id AS text)=i.native_id WHERE i.workspace_id=? AND w.id=? AND i.kind='gitlab.work_item'",
+                "SELECT i.id FROM item i JOIN gitlab.issue w ON w.server_id=i.server_id AND CAST(w.native_id AS text)=i.native_id WHERE i.workspace_id=? AND w.id=? AND i.kind='gitlab.work_item'",
                 Long.class,
                 connected.getId(),
                 issue));
@@ -1358,10 +1358,10 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                 .isPresent();
         assertThat(projects.findById(project.getId()).orElseThrow().getPathWithNamespace())
                 .isEqualTo(renamed);
-        Group root = groups.findByConnectionIdAndProviderIdAndNativeId(
+        Group root = groups.findByConnectionIdAndServerIdAndNativeId(
                         WorkspaceTestFixtures.sourceId(
                                 Objects.requireNonNull(workspace).getId()),
-                        gitLabProviderId(),
+                        gitLabServerId(),
                         GROUP_ID)
                 .orElseThrow();
         assertThat(root.getFullPath()).isEqualTo("renamed-group");
@@ -1513,9 +1513,9 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         deliver(connected, excludedIssue, "unselected-issue");
         awaitAcknowledged();
 
-        assertThat(projects.findByProviderIdAndNativeId(gitLabProviderId(), unselectedId))
+        assertThat(projects.findByServerIdAndNativeId(gitLabServerId(), unselectedId))
                 .isEmpty();
-        assertThat(projects.findByProviderIdAndPathWithNamespace(gitLabProviderId(), unselected))
+        assertThat(projects.findByServerIdAndPathWithNamespace(gitLabServerId(), unselected))
                 .isEmpty();
         assertThat(connectedProjects.findByWorkspaceIdAndConnectionIdAndNativeId(
                         workspaceId, WorkspaceTestFixtures.sourceId(workspaceId), unselectedId))
@@ -1567,7 +1567,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         initializationService.initialize(
                 workspaceRepository.findById(workspaceId).orElseThrow());
 
-        assertThat(projects.findByProviderIdAndNativeId(gitLabProviderId(), createdId))
+        assertThat(projects.findByServerIdAndNativeId(gitLabServerId(), createdId))
                 .isEmpty();
         assertThat(connectedProjects.findByWorkspaceIdAndConnectionIdAndNativeId(
                         workspaceId, WorkspaceTestFixtures.sourceId(workspaceId), createdId))
@@ -1820,7 +1820,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         Workspace selecting = workspaceRepository.findById(workspaceId).orElseThrow();
         WorkspaceTestFixtures.selectRepositories(selecting, RepositorySelection.SELECTED);
         GitLabProjectAdmission.ConnectionRead before =
-                admission.captureConnection(workspaceId, gitLabProviderId()).orElseThrow();
+                admission.captureConnection(workspaceId, gitLabServerId()).orElseThrow();
         doReturn(Optional.of(reported(NESTED_PROJECT_ID, NESTED_PROJECT)))
                 .when(projectSyncService)
                 .fetchProject(workspaceId, NESTED_PROJECT);
@@ -1835,7 +1835,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         assertThat(admission.discover(before, NESTED_PROJECT_ID, NESTED_PROJECT, SERVER_URL, () -> "written"))
                 .isEmpty();
         GitLabProjectAdmission.ConnectionRead after =
-                admission.captureConnection(workspaceId, gitLabProviderId()).orElseThrow();
+                admission.captureConnection(workspaceId, gitLabServerId()).orElseThrow();
         assertThat(admission.discover(after, NESTED_PROJECT_ID, NESTED_PROJECT, SERVER_URL, () -> "written"))
                 .contains("written");
     }
@@ -1844,9 +1844,8 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
     void shouldAdmitAProjectCreatedAfterTheReadWhenTheWorkspaceFollowsTheWholeGroup() throws Exception {
         Workspace connected = connectGroup();
         awaitMonitoringIdle();
-        GitLabProjectAdmission.ConnectionRead read = admission
-                .captureConnection(connected.getId(), gitLabProviderId())
-                .orElseThrow();
+        GitLabProjectAdmission.ConnectionRead read =
+                admission.captureConnection(connected.getId(), gitLabServerId()).orElseThrow();
 
         assertThat(admission.discover(read, 2_216_004L, GROUP + "/created-later", SERVER_URL, () -> "written"))
                 .contains("written");
@@ -1858,7 +1857,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         awaitMonitoringIdle();
         long workspaceId = connected.getId();
         GitLabProjectAdmission.ConnectionRead before =
-                admission.captureConnection(workspaceId, gitLabProviderId()).orElseThrow();
+                admission.captureConnection(workspaceId, gitLabServerId()).orElseThrow();
 
         ConnectionFixtures.storeToken(
                 tokenReplacement, connectionRepository, workspaceId, IntegrationKind.GITLAB, "replaced");
@@ -1866,7 +1865,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         assertThat(admission.discover(before, 2_216_004L, GROUP + "/created-later", SERVER_URL, () -> "written"))
                 .isEmpty();
         GitLabProjectAdmission.ConnectionRead after =
-                admission.captureConnection(workspaceId, gitLabProviderId()).orElseThrow();
+                admission.captureConnection(workspaceId, gitLabServerId()).orElseThrow();
         assertThat(admission.discover(after, 2_216_004L, GROUP + "/created-later", SERVER_URL, () -> "written"))
                 .contains("written");
     }
@@ -1888,7 +1887,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         Project shared = foreignRepository(sharedPath, sharedId);
         ConnectedProject held = connectProject(holder, sharedPath, sharedId);
         GitLabProjectAdmission.ConnectionRead read =
-                admission.captureConnection(workspaceId, gitLabProviderId()).orElseThrow();
+                admission.captureConnection(workspaceId, gitLabServerId()).orElseThrow();
 
         assertThat(admission.discover(read, sharedId, sharedPath, SERVER_URL, () -> "written"))
                 .isEmpty();
@@ -1913,7 +1912,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         TestUserFactory.ensureUser(fixtureSql, userRepository, login, nativeId, gitlab);
         Identity link = new Identity();
         link.setAccount(account);
-        link.setProviderId(Objects.requireNonNull(gitlab.getId()));
+        link.setServerId(Objects.requireNonNull(gitlab.getId()));
         link.setProviderUserKey(String.valueOf(nativeId));
         identityRepository.save(link);
         String token = "mock-jwt-sub-" + account.getId();
@@ -2075,7 +2074,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                         "SELECT id FROM item WHERE workspace_id=? AND server_id=? AND native_id=? AND kind='gitlab.project' AND removed_at IS NULL",
                         (row, number) -> row.getLong(1),
                         target.getId(),
-                        project.getProviderId(),
+                        project.getServerId(),
                         Long.toString(project.getNativeId()))
                 .stream()
                 .findFirst();
@@ -2412,7 +2411,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         // as they were.
         MergeRequest mergeRequest =
                 deliverMergeRequestUpdateWhileGitLabIsRead(connected -> transactionTemplate.executeWithoutResult(
-                        status -> projects.findByProviderIdAndPathWithNamespace(gitLabProviderId(), REPOSITORY)
+                        status -> projects.findByServerIdAndPathWithNamespace(gitLabServerId(), REPOSITORY)
                                 .orElseThrow()
                                 .setPathWithNamespace("elsewhere/demo-repository")));
 
@@ -2490,7 +2489,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         // Another workspace's connection records the move; this connection and its monitor are left
         // as they were.
         MergeRequest merged = deliverMergeWhileGitLabIsRead(connected -> transactionTemplate.executeWithoutResult(
-                status -> projects.findByProviderIdAndPathWithNamespace(gitLabProviderId(), REPOSITORY)
+                status -> projects.findByServerIdAndPathWithNamespace(gitLabServerId(), REPOSITORY)
                         .orElseThrow()
                         .setPathWithNamespace("elsewhere/demo-repository")));
 
@@ -2579,13 +2578,13 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
 
     private Long userId(long nativeId) {
         return userRepository
-                .findByNativeIdAndProviderId(nativeId, gitLabProviderId())
+                .findByNativeIdAndServerId(nativeId, gitLabServerId())
                 .orElseThrow()
                 .getId();
     }
 
     private MergeRequest storedMergeRequest() {
-        Project repository = projects.findByProviderIdAndNativeId(gitLabProviderId(), REPOSITORY_NATIVE_ID)
+        Project repository = projects.findByServerIdAndNativeId(gitLabServerId(), REPOSITORY_NATIVE_ID)
                 .orElseThrow();
         return mergeRequests
                 .findByProject_IdAndIidAndDeletedAtIsNull(repository.getId(), MERGE_REQUEST_IID)
@@ -2811,7 +2810,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         ConnectedProject project = new ConnectedProject();
         project.setWorkspaceId(target.getId());
         project.setConnectionId(connection);
-        project.setProviderId(Objects.requireNonNull(gitLabProvider().getId()));
+        project.setServerId(Objects.requireNonNull(gitLabProvider().getId()));
         project.setPathWithNamespace(path);
         project.setNativeId(nativeId);
         return connectedProjects.saveAndFlush(project);
@@ -2835,10 +2834,10 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
 
     /** A repository another workspace owns, outside this test's connected group. */
     private Project foreignRepository(String nameWithOwner, long nativeId) {
-        return foreignRepository(nameWithOwner, nativeId, gitLabProviderId());
+        return foreignRepository(nameWithOwner, nativeId, gitLabServerId());
     }
 
-    private Project foreignRepository(String nameWithOwner, long nativeId, long providerId) {
+    private Project foreignRepository(String nameWithOwner, long nativeId, long serverId) {
         Project repository = new Project();
         repository.setNativeId(nativeId);
         repository.setName(nameWithOwner.substring(nameWithOwner.lastIndexOf('/') + 1));
@@ -2848,11 +2847,11 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         repository.setDefaultBranch("main");
         repository.setCreatedAt(Instant.now());
         repository.setUpdatedAt(Instant.now());
-        repository.setProviderId(providerId);
+        repository.setServerId(serverId);
         return projects.save(repository);
     }
 
-    private long gitLabProviderId() {
+    private long gitLabServerId() {
         return Objects.requireNonNull(gitLabProvider().getId());
     }
 
@@ -2936,16 +2935,16 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
 
     /** The stored row of a group, which the group sync writes. */
     private Group group(long nativeId, String path) {
-        long providerId = gitLabProviderId();
+        long serverId = gitLabServerId();
         long connectionId =
                 WorkspaceTestFixtures.sourceId(Objects.requireNonNull(workspace).getId());
-        return groups.findByConnectionIdAndProviderIdAndNativeId(connectionId, providerId, nativeId)
+        return groups.findByConnectionIdAndServerIdAndNativeId(connectionId, serverId, nativeId)
                 .orElseGet(() -> {
                     Group group = new Group();
                     group.setWorkspaceId(Objects.requireNonNull(workspace).getId());
                     group.setConnectionId(connectionId);
                     group.setNativeId(nativeId);
-                    group.setProviderId(providerId);
+                    group.setServerId(serverId);
                     group.setFullPath(path);
                     group.setName(path.substring(path.lastIndexOf('/') + 1));
                     group.setWebUrl(SERVER_URL + "/" + path);
@@ -2955,7 +2954,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
 
     /** The rows GitLab project discovery writes for the group's one project. */
     private Project discoveredRepository() {
-        return projects.findByProviderIdAndPathWithNamespace(gitLabProviderId(), REPOSITORY)
+        return projects.findByServerIdAndPathWithNamespace(gitLabServerId(), REPOSITORY)
                 .orElseGet(() -> {
                     IdentityProvider provider = gitLabProvider();
                     Group group = group(GROUP_ID, GROUP);
@@ -2970,7 +2969,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                     repository.setCreatedAt(Instant.now());
                     repository.setUpdatedAt(Instant.now());
                     repository.setGroup(group);
-                    repository.setProviderId(Objects.requireNonNull(provider.getId()));
+                    repository.setServerId(Objects.requireNonNull(provider.getId()));
                     return projects.save(repository);
                 });
     }

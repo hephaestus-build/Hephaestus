@@ -81,9 +81,9 @@ public class ExcludedRepositoryWithdrawalService {
      * The rows are those of the event's own provider, so each proves where it came from, also in a workspace whose
      * source is another provider now. This runs before the monitors go, because the last one deletes the mirror row.
      */
-    private int withdrawHoldings(RepositoryExcludedFromWorkspacesEvent event, long providerId) {
+    private int withdrawHoldings(RepositoryExcludedFromWorkspacesEvent event, long serverId) {
         List<Long> repositoryIds =
-                work.repositoryId(providerId, event.nativeId()).stream().toList();
+                work.repositoryId(serverId, event.nativeId()).stream().toList();
         if (repositoryIds.isEmpty()) return 0;
         var holders = new TreeSet<>(items.workspaces(repositoryIds.toArray(Long[]::new)));
         int failed = 0;

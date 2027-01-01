@@ -52,7 +52,7 @@ final class ToolChanges {
 
         long getNativeId();
 
-        long getProviderId();
+        long getServerId();
 
         long repositoryId();
 
@@ -165,12 +165,12 @@ final class ToolChanges {
 
     /** A public repository that the connection reads. */
     StoredRepository connected(
-            IdentityProviderType type, long workspaceId, long connectionId, long providerId, String path, String url) {
+            IdentityProviderType type, long workspaceId, long connectionId, long serverId, String path, String url) {
         long id;
         if (type == IdentityProviderType.GITLAB) {
             var project = new Project();
             project.setNativeId(nativeId());
-            project.setProviderId(providerId);
+            project.setServerId(serverId);
             project.setName("source");
             project.setPathWithNamespace(path);
             project.setWebUrl(url);
@@ -180,7 +180,7 @@ final class ToolChanges {
         } else {
             var repository = new Repository();
             repository.setNativeId(nativeId());
-            repository.setProviderId(providerId);
+            repository.setServerId(serverId);
             repository.setName("source");
             repository.setNameWithOwner(path);
             repository.setHtmlUrl(url);
@@ -203,7 +203,7 @@ final class ToolChanges {
             var row = new ConnectedProject();
             row.setWorkspaceId(workspaceId);
             row.setConnectionId(connectionId);
-            row.setProviderId(repository.providerId());
+            row.setServerId(repository.serverId());
             row.setPathWithNamespace(path);
             row.setNativeId(repository.nativeId());
             beans.getBean(ConnectedProjectRepository.class).saveAndFlush(row);
@@ -211,7 +211,7 @@ final class ToolChanges {
             var row = new ConnectedRepository();
             row.setWorkspaceId(workspaceId);
             row.setConnectionId(connectionId);
-            row.setProviderId(repository.providerId());
+            row.setServerId(repository.serverId());
             row.setNameWithOwner(path);
             row.setNativeId(repository.nativeId());
             beans.getBean(ConnectedRepositoryRepository.class).saveAndFlush(row);
@@ -223,7 +223,7 @@ final class ToolChanges {
         if (type == IdentityProviderType.GITLAB) {
             var row = new MergeRequest();
             row.setNativeId(nativeId());
-            row.setProviderId(repository.providerId());
+            row.setServerId(repository.serverId());
             row.setProject(beans.getBean(ProjectRepository.class)
                     .findById(repository.id())
                     .orElseThrow());
@@ -244,7 +244,7 @@ final class ToolChanges {
         }
         var row = new PullRequest();
         row.setNativeId(nativeId());
-        row.setProviderId(repository.providerId());
+        row.setServerId(repository.serverId());
         row.setRepository(beans.getBean(RepositoryRepository.class)
                 .findById(repository.id())
                 .orElseThrow());
@@ -335,7 +335,7 @@ final class ToolChanges {
     private static PullRequestReview submitted(
             PullRequest change, User reviewer, PullRequestReview.State state, Instant at) {
         var review = new PullRequestReview();
-        review.setProviderId(change.getProviderId());
+        review.setServerId(change.getServerId());
         review.setNativeId(nativeId());
         review.setPullRequest(change);
         review.setAuthor(reviewer);
@@ -361,8 +361,8 @@ final class ToolChanges {
         }
 
         @Override
-        public long getProviderId() {
-            return row.getProviderId();
+        public long getServerId() {
+            return row.getServerId();
         }
 
         @Override
@@ -500,8 +500,8 @@ final class ToolChanges {
         }
 
         @Override
-        public long getProviderId() {
-            return row.getProviderId();
+        public long getServerId() {
+            return row.getServerId();
         }
 
         @Override

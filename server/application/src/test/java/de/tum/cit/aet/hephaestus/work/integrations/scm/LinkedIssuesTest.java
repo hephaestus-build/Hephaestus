@@ -103,7 +103,7 @@ class LinkedIssuesTest extends BaseUnitTest {
                         "2 issues that this change names and that Hephaestus has not read",
                         "1 issue that Hephaestus may not read");
         assertThat(JsonMapper.builder().build().writeValueAsString(read))
-                .doesNotContain("Private words", "Confidential", "providerId");
+                .doesNotContain("Private words", "Confidential", "serverId");
     }
 
     @Test
@@ -266,7 +266,7 @@ class LinkedIssuesTest extends BaseUnitTest {
         var user = new User();
         user.setId(nativeId);
         user.setNativeId(nativeId);
-        user.setProviderId(8L);
+        user.setServerId(8L);
         return user;
     }
 }

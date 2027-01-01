@@ -16,20 +16,20 @@ import org.springframework.transaction.annotation.Transactional;
 @WorkspaceAgnostic("The caller proves the connection before reading its group tree")
 @Transactional(readOnly = true)
 public interface GroupRepository extends JpaRepository<Group, Long> {
-    Optional<Group> findByConnectionIdAndProviderIdAndNativeId(long connectionId, long providerId, long nativeId);
+    Optional<Group> findByConnectionIdAndServerIdAndNativeId(long connectionId, long serverId, long nativeId);
 
     /** Concurrent reads of the same group converge within one connection. */
     @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """
-            INSERT INTO gitlab."group" (workspace_id, connection_id, provider_id, native_id, full_path, created_at)
-            SELECT workspace_id, connection_id, provider_id, :nativeId, :fullPath, CAST(:createdAt AS timestamptz)
-            FROM active_connection WHERE kind='GITLAB' AND connection_id = :connectionId AND provider_id = :providerId
+            INSERT INTO gitlab."group" (workspace_id, connection_id, server_id, native_id, full_path, created_at)
+            SELECT workspace_id, connection_id, server_id, :nativeId, :fullPath, CAST(:createdAt AS timestamptz)
+            FROM active_connection WHERE kind='GITLAB' AND connection_id = :connectionId AND server_id = :serverId
             ON CONFLICT (connection_id, native_id) DO NOTHING
             """, nativeQuery = true)
     int insertIfAbsent(
             @Param("connectionId") long connectionId,
-            @Param("providerId") long providerId,
+            @Param("serverId") long serverId,
             @Param("nativeId") long nativeId,
             @Param("fullPath") String fullPath,
             @Param("createdAt") @Nullable Instant createdAt);

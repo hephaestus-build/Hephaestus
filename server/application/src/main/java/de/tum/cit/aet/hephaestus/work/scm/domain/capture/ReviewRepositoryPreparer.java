@@ -101,7 +101,7 @@ public class ReviewRepositoryPreparer {
         if (!integration.kind().equals(connection.kind()) || integration.connectionId() != connection.connectionId())
             throw new ItemCaptureException(ItemCaptureCode.ITEM_NOT_VISIBLE, "SCM connection changed");
         var provider = providers
-                .findById(repository.providerId())
+                .findById(repository.serverId())
                 .orElseThrow(() -> new ItemCaptureException(
                         ItemCaptureCode.STORED_RECORD_INVALID, "Repository provider is missing"));
         if (!integration.kind().equals(IntegrationKind.of(provider.type())) || !connection.isAt(provider.serverUrl()))

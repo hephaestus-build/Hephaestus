@@ -97,7 +97,7 @@ public class SlackChannels {
                 .filter(channel -> channel.getId().toString().equals(channelId))
                 .findFirst()
                 .orElseThrow(() -> new EntityNotFoundException("Channel", channelId));
-        var provider = providers.findProviderId("SLACK", "https://slack.com");
+        var provider = providers.findServerId("SLACK", "https://slack.com");
         var inside = Objects.requireNonNull(transactions.execute(status -> {
             var channel = withMembers(workspaceId, chosen);
             if (channel == null || provider.isEmpty()) return new Inside(null, List.of());
@@ -154,7 +154,7 @@ public class SlackChannels {
                 .filter(entry -> entry.personKey().matches("member[.][0-9]{1,18}"))
                 .collect(Collectors.toMap(
                         AccountMemberships::accountKey, AccountMemberships::personKey, (first, second) -> first));
-        var provider = providers.findProviderId("SLACK", "https://slack.com");
+        var provider = providers.findServerId("SLACK", "https://slack.com");
         if (seen.isEmpty() || provider.isEmpty()) return List.of();
         var readable = of(workspaceId, accountId, readers.open(workspaceId, accountId));
         return Objects.requireNonNull(transactions.execute(status -> {
@@ -200,7 +200,7 @@ public class SlackChannels {
         var linked = identities.activeLinksForAccounts(accounts);
         var named = linked.values().stream()
                 .flatMap(List::stream)
-                .filter(link -> link.providerId().equals(provider)
+                .filter(link -> link.serverId().equals(provider)
                         && link.providerTeamId() != null
                         && teams.contains(link.providerTeamId()))
                 .toList();
@@ -220,7 +220,7 @@ public class SlackChannels {
     }
 
     private static GitProviderRegistry.IdentityKey key(AccountIdentityQuery.IdentityView link) {
-        return new GitProviderRegistry.IdentityKey(link.providerId(), link.providerUserKey(), link.providerTeamId());
+        return new GitProviderRegistry.IdentityKey(link.serverId(), link.providerUserKey(), link.providerTeamId());
     }
 
     private record Link(long account, String team, String user, String accountKey) implements Comparable<Link> {

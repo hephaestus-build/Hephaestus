@@ -132,7 +132,7 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
         project = new Project();
         project.setId(PROJECT_ID);
         project.setNativeId(NATIVE_PROJECT_ID);
-        project.setProviderId(PROVIDER_ID);
+        project.setServerId(PROVIDER_ID);
         project.setPathWithNamespace("gitlab-org/gitlab");
         lenient().when(mergeRequests.saveAndFlush(any(MergeRequest.class))).thenAnswer(call -> call.getArgument(0));
         lenient().when(approvals.findByMergeRequest_Id(100L)).thenReturn(approvalRows);
@@ -538,7 +538,7 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
             MergeRequest row = emptyNumber();
             GitLabIssue closed = issue(81L, 41);
             GitLabIssue moved = issue(82L, 43);
-            when(issues.findByProviderIdAndNativeIdIn(PROVIDER_ID, List.of(81L, 82L)))
+            when(issues.findByServerIdAndNativeIdIn(PROVIDER_ID, List.of(81L, 82L)))
                     .thenReturn(List.of(closed, moved));
             var read = page();
             read.pipeline = GitLabHeadPipeline.reported("FAILED", "d".repeat(40));
@@ -1152,7 +1152,7 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
     private MergeRequest row() {
         var row = new MergeRequest();
         row.setId(100L);
-        row.setProviderId(PROVIDER_ID);
+        row.setServerId(PROVIDER_ID);
         row.setNativeId(NATIVE_ID);
         row.setProject(project);
         row.setIid(IID);
@@ -1183,7 +1183,7 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
     private GitLabIssue issue(long nativeId, int iid) {
         var issue = new GitLabIssue();
         issue.setId(nativeId + 9_000);
-        issue.setProviderId(PROVIDER_ID);
+        issue.setServerId(PROVIDER_ID);
         issue.setNativeId(nativeId);
         issue.setIid(iid);
         issue.setProject(project);
@@ -1203,7 +1203,7 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
     private static User user(long id, long nativeId) {
         var user = new User();
         user.setId(id);
-        user.setProviderId(PROVIDER_ID);
+        user.setServerId(PROVIDER_ID);
         user.setNativeId(nativeId);
         user.setLogin("user" + nativeId);
         user.setType(User.Type.USER);

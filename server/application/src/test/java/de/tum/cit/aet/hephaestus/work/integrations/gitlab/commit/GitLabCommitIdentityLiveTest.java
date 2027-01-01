@@ -120,7 +120,7 @@ class GitLabCommitIdentityLiveTest extends BaseIntegrationTest {
     private final List<Long> workspaceIds = new ArrayList<>();
     private final List<Long> repositoryIds = new ArrayList<>();
 
-    record Scope(long workspaceId, long repositoryId, long providerId, long wrongUserId, long monitorId) {}
+    record Scope(long workspaceId, long repositoryId, long serverId, long wrongUserId, long monitorId) {}
 
     @UnboundEntryPoint
     @Test
@@ -138,7 +138,7 @@ class GitLabCommitIdentityLiveTest extends BaseIntegrationTest {
                                     null,
                                     fixture.email(),
                                     false),
-                            scope.providerId()))
+                            scope.serverId()))
                     .getId();
             fixture.rename();
             seedAndRun(scope);
@@ -184,13 +184,13 @@ class GitLabCommitIdentityLiveTest extends BaseIntegrationTest {
             var metadata = observations
                     .capture(
                             scope.workspaceId(),
-                            scope.providerId(),
+                            scope.serverId(),
                             WorkspaceTestFixtures.sourceId(scope.workspaceId()),
                             null)
                     .forRepository(fixture.projectId());
             var discovered = projects.fetchProjectById(scope.workspaceId(), fixture.projectId())
                     .orElseThrow();
-            Project moved = projects.persistProject(discovered, scope.providerId(), metadata)
+            Project moved = projects.persistProject(discovered, scope.serverId(), metadata)
                     .orElseThrow();
             assertThat(moved.getId()).isEqualTo(scope.repositoryId());
             assertThat(moved.getNativeId()).isEqualTo(fixture.projectId());
@@ -228,7 +228,7 @@ class GitLabCommitIdentityLiveTest extends BaseIntegrationTest {
         repositoryIds.add(project.getId());
         var monitor = connected.saveAndFlush(ConnectedProjectFixtures.connected(workspace.getId(), project));
         var wrong = new User();
-        wrong.setProviderId(Objects.requireNonNull(provider.getId()));
+        wrong.setServerId(Objects.requireNonNull(provider.getId()));
         wrong.setNativeId(1_000_000_000L + fixture.userId());
         wrong.setLogin("wrong-" + fixture.groupPath());
         wrong.setType(User.Type.USER);

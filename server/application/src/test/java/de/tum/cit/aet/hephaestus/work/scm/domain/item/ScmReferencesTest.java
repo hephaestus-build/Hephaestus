@@ -48,7 +48,7 @@ class ScmReferencesTest extends BaseUnitTest {
             new WorkReferences(ScmLabelFixtures.manifests(), ScmLabelFixtures.descriptors()));
 
     private void connect(IntegrationKind kind) {
-        when(connections.providerIds(4L)).thenReturn(Map.of(8L, 7L));
+        when(connections.serverIds(4L)).thenReturn(Map.of(8L, 7L));
         var type = kind.scmProviderType();
         when(providers.requireByIds(Set.of(7L)))
                 .thenReturn(Map.of(7L, new IdentityProviderLookup.Provider(7L, type, SERVER)));
@@ -146,7 +146,7 @@ class ScmReferencesTest extends BaseUnitTest {
     @Test
     void shouldRejectMissingAndAmbiguousConnections() {
         connect(IntegrationKind.GITHUB);
-        when(connections.providerIds(4L)).thenReturn(Map.of(8L, 7L, 9L, 7L));
+        when(connections.serverIds(4L)).thenReturn(Map.of(8L, 7L, 9L, 7L));
         var levels = new FeatureLevels(Set.of(), Set.of(), null);
         when(repositories.repositories(4L))
                 .thenReturn(List.of(new MonitoredRepository(
@@ -207,7 +207,7 @@ class ScmReferencesTest extends BaseUnitTest {
     void shouldPreviewOnlyWhatTheConnectionWithTheGrantKnows(IntegrationKind kind) {
         connect(kind);
         var change = kind.equals(IntegrationKind.GITHUB) ? ScmItemEvents.PULL_REQUEST : ScmItemEvents.MERGE_REQUEST;
-        when(connections.providerIds(4L)).thenReturn(Map.of(8L, 7L, 9L, 7L));
+        when(connections.serverIds(4L)).thenReturn(Map.of(8L, 7L, 9L, 7L));
         var queries = mock(ScmItemRows.class);
         var access = mock(RepositoryReadAccess.class);
         var source = new ScmItemReferences(queries, access, references);
@@ -283,7 +283,7 @@ class ScmReferencesTest extends BaseUnitTest {
         verify(queries).find(4L, ids);
         verify(queries).readers(4L, rows);
         verify(access).features(4L, 51L);
-        verify(connections).providerIds(4L);
+        verify(connections).serverIds(4L);
         verify(providers).requireByIds(Set.of(7L));
     }
 }

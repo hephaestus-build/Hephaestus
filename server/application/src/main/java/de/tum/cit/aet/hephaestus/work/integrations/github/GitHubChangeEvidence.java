@@ -33,7 +33,7 @@ class GitHubChangeEvidence implements ToolChangeEvidence {
         return rows.findWork(workspaceId, connectionId, itemId, tool, header, KINDS)
                 .map(row -> new Work(
                         row.getId(),
-                        row.getProviderId(),
+                        row.getServerId(),
                         row.getRepositoryId(),
                         row.getNameWithOwner(),
                         row.getRepositoryUrl(),

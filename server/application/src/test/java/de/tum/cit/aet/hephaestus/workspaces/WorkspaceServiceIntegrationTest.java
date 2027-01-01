@@ -125,7 +125,7 @@ class WorkspaceServiceIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 998878L, installedAccountId, "reassigned-installation", GitHubAccountType.USER, null);
 
         var installedActor = userRepository
-                .findByNativeIdAndProviderId(
+                .findByNativeIdAndServerId(
                         installedAccountId,
                         Objects.requireNonNull(ensureGitHubProvider().getId()))
                 .orElseThrow();
@@ -140,12 +140,12 @@ class WorkspaceServiceIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Test
     void shouldGiveAnErasedPersonsInstallationNoHumanOwnerAndKeepTheirTombstone() {
-        long providerId = Objects.requireNonNull(ensureGitHubProvider().getId());
+        long serverId = Objects.requireNonNull(ensureGitHubProvider().getId());
         User erasedOwner = persistUser("erased-installer-" + UUID.randomUUID());
         jdbc.update(
                 "UPDATE \"user\" SET login='erased:'||id, name=NULL, email=NULL, avatar_url='', html_url='' WHERE id=?",
                 erasedOwner.getId());
-        databaseTestUtils.erase(providerId, Long.toString(erasedOwner.getNativeId()), null);
+        databaseTestUtils.erase(serverId, Long.toString(erasedOwner.getNativeId()), null);
         // A person who holds the login the installation names now: an erased owner's stale login must not rename them.
         String installedLogin = "installed-" + UUID.randomUUID();
         User loginHolder = persistUser(installedLogin);
@@ -299,7 +299,7 @@ class WorkspaceServiceIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Test
     void shouldLeaveTheCallersTransactionCommittableWhenItCatchesARefusedIdentity() {
         User erased = persistUser("refused-" + UUID.randomUUID());
-        databaseTestUtils.erase(erased.getProviderId(), Long.toString(erased.getNativeId()), null);
+        databaseTestUtils.erase(erased.getServerId(), Long.toString(erased.getNativeId()), null);
 
         Boolean committable = new TransactionTemplate(transactionManager).execute(status -> {
             assertThatThrownBy(

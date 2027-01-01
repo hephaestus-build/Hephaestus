@@ -2,7 +2,7 @@
 # the child table for each of them. SchemaIndexIntegrationTest fails when a foreign key outside this list has
 # no index, and when a listed one gains its index, so the list only shrinks. Format: table.constraint
 activity_automation.sfk_activity_automation_workspace
-auth_event.sfk_auth_event_git_provider_id
+auth_event.sfk_auth_event_git_server_id
 auth_event.sfk_auth_event_identity
 auth_event.sfk_auth_event_workspace_id
 config_audit_event.sfk_config_audit_event_acting_account_id

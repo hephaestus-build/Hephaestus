@@ -271,7 +271,7 @@ abstract class RepositoryObservationRules {
         resetState("UNMONITORED");
         // The ended connection on another server has the same native ID.
         jdbc.execute(tool.sql("""
-            INSERT INTO github.connected_repository(id, workspace_id,connection_id,provider_id, generated_paths, name_with_owner, native_id)
+            INSERT INTO github.connected_repository(id, workspace_id,connection_id,server_id, generated_paths, name_with_owner, native_id)
             VALUES (979623,979603,979603,
                     (SELECT id FROM integration_server WHERE type = 'GITHUB' AND server_url = 'https://other.example.test'),
                     '[]', 'other/provider', 979619);
@@ -279,7 +279,7 @@ abstract class RepositoryObservationRules {
         // An admin of another workspace added the new repository, so its monitor is at the path before
         // its first sync.
         jdbc.execute(tool.sql("""
-            INSERT INTO github.connected_repository(id, workspace_id,connection_id,provider_id, generated_paths, name_with_owner, native_id)
+            INSERT INTO github.connected_repository(id, workspace_id,connection_id,server_id, generated_paths, name_with_owner, native_id)
             VALUES (979624,979602,979602,
                     (SELECT id FROM integration_server WHERE type = 'GITHUB' AND server_url = 'https://github.com'),
                     '[]', 'test/old', 979620);
@@ -404,12 +404,12 @@ abstract class RepositoryObservationRules {
         jdbc.execute(tool.sql("""
                 DELETE FROM github.connected_repository WHERE workspace_id IN (979601, 979602, 979603);
                 DELETE FROM github.repository WHERE native_id IN (979619, 979620);
-                INSERT INTO github.repository(id, provider_id, native_id, name, name_with_owner, html_url,
+                INSERT INTO github.repository(id, server_id, native_id, name, name_with_owner, html_url,
                     is_private, is_archived, is_disabled, visibility, metadata_observed_at, default_branch)
                 SELECT 979611, id, 979619, 'old', 'test/old', 'https://github.com/test/old',
                     false, false, false, 'PUBLIC', '2020-01-01', 'main' FROM integration_server
                 WHERE type = 'GITHUB' AND server_url = 'https://github.com';
-                INSERT INTO github.connected_repository(id, workspace_id,connection_id,provider_id, generated_paths, name_with_owner,
+                INSERT INTO github.connected_repository(id, workspace_id,connection_id,server_id, generated_paths, name_with_owner,
                     native_id, proof_generation, proof_generation_at)
                 VALUES (979621,979601,979601,
                         (SELECT id FROM integration_server WHERE type = 'GITHUB' AND server_url = 'https://github.com'),
@@ -417,7 +417,7 @@ abstract class RepositoryObservationRules {
                 """));
         if (!beforeB.equals("UNMONITORED")) {
             jdbc.update(tool.sql("""
-                    INSERT INTO github.connected_repository(id, workspace_id,connection_id,provider_id, generated_paths, name_with_owner,
+                    INSERT INTO github.connected_repository(id, workspace_id,connection_id,server_id, generated_paths, name_with_owner,
                         native_id, repository_visibility_confirmed_at, public_observation_at, unavailable_since,
                         proof_generation_at, proof_connection_id, proof_access_generation)
                     VALUES (979622,979602,979602,

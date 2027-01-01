@@ -93,7 +93,7 @@ function PersonDataRoute() {
 			body: {
 				accountId: selection.accountId === "" ? undefined : Number(selection.accountId),
 				identities: selection.identities.map((identity) => ({
-					providerId: Number(identity.providerId),
+					serverId: Number(identity.serverId),
 					subject: identity.subject,
 					...(identity.providerTeamId === "" ? {} : { providerTeamId: identity.providerTeamId }),
 				})),

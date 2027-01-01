@@ -25,18 +25,17 @@ public interface ToolRepositoryAccess {
      * @param monitors the ids of monitors of this workspace
      * @param readers the tool's ids of the users
      */
-    Set<Long> listingEveryReader(
-            long workspaceId, long providerId, Collection<Long> monitors, Collection<Long> readers);
+    Set<Long> listingEveryReader(long workspaceId, long serverId, Collection<Long> monitors, Collection<Long> readers);
 
     /**
      * Those of these stored repositories where every one of {@code readers} is a collaborator with a role that reads
      * code.
      *
      * @param repositoryIds taken from the repositories that the workspace monitors
-     * @param type the kind of the server {@code providerId}
+     * @param type the kind of the server {@code serverId}
      */
     Set<Long> readByEveryCollaborator(
-            Collection<Long> repositoryIds, long providerId, IdentityProviderType type, Set<Long> readers);
+            Collection<Long> repositoryIds, long serverId, IdentityProviderType type, Set<Long> readers);
 
     /** The proof of each monitored repository of every workspace, for the operator's gauges. */
     List<MonitoredReadersProof> proofs();

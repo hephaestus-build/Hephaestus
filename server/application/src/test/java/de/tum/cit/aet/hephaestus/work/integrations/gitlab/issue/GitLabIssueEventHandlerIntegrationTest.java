@@ -182,13 +182,13 @@ class GitLabIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
     /** The first event of an erased person whom the mirror never held: an empty row, and an issue without text (#6208). */
     @Test
     void shouldStoreAnEmptyRowAndNoTextWhenTheFirstEventNamesAnErasedAuthor() throws IOException {
-        long providerId = persistedId(savedProvider);
-        databaseTestUtils.erase(providerId, Long.toString(NATIVE_USER_ID), null);
+        long serverId = persistedId(savedProvider);
+        databaseTestUtils.erase(serverId, Long.toString(NATIVE_USER_ID), null);
 
         handleOnRoute(loadPayload("issue.open"));
 
         Map<String, @Nullable Object> row = fixtureRows.queryForMap(
-                "SELECT * FROM \"user\" WHERE native_id=? AND provider_id=?", NATIVE_USER_ID, providerId);
+                "SELECT * FROM \"user\" WHERE native_id=? AND server_id=?", NATIVE_USER_ID, serverId);
         assertThat(row)
                 .containsEntry("login", "erased:" + row.get("id"))
                 .containsEntry("type", "USER")
@@ -198,7 +198,7 @@ class GitLabIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
                 .as("the columns that hold a value")
                 .filteredOn(column -> column.getValue() != null && !"".equals(column.getValue()))
                 .extracting(Map.Entry::getKey)
-                .containsExactlyInAnyOrder("id", "native_id", "provider_id", "login", "type");
+                .containsExactlyInAnyOrder("id", "native_id", "server_id", "login", "type");
         assertThat(fixtureRows.queryForMap(
                         "SELECT author_id,title,description,web_url,authored_text_erased FROM gitlab.issue"
                                 + " WHERE project_id=? AND iid=?",
@@ -353,7 +353,7 @@ class GitLabIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
                 assertThat(issue.getWebUrl()).isEqualTo(FIXTURE_ISSUE_HTML_URL);
 
                 // Provider
-                assertThat(issue.getProviderId()).isEqualTo(savedProvider.getId());
+                assertThat(issue.getServerId()).isEqualTo(savedProvider.getId());
 
                 // Timestamps
                 assertThat(issue.getCreatedAt()).isNotNull();
@@ -474,7 +474,7 @@ class GitLabIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
             assertThat(context.actorUserId())
                     .isNotNull()
                     .isNotEqualTo(Objects.requireNonNull(issue.getAuthor()).getId());
-            assertThat(userRepository.findByNativeIdAndProviderId(
+            assertThat(userRepository.findByNativeIdAndServerId(
                             987654321L, Objects.requireNonNull(savedProvider.getId())))
                     .map(user -> user.getId())
                     .contains(context.actorUserId());
@@ -503,7 +503,7 @@ class GitLabIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
                     .context());
             assertThat(context.actorUserId())
                     .isEqualTo(userRepository
-                            .findByNativeIdAndProviderId(987654321L, Objects.requireNonNull(savedProvider.getId()))
+                            .findByNativeIdAndServerId(987654321L, Objects.requireNonNull(savedProvider.getId()))
                             .orElseThrow()
                             .getId());
             assertThat(Objects.requireNonNull(issueRepository
@@ -731,10 +731,10 @@ class GitLabIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
             // Wrap in transaction to avoid LazyInitializationException when accessing provider
             transactionTemplate.executeWithoutResult(status -> {
                 var author = userRepository
-                        .findByNativeIdAndProviderId(NATIVE_USER_ID, persistedId(savedProvider))
+                        .findByNativeIdAndServerId(NATIVE_USER_ID, persistedId(savedProvider))
                         .orElseThrow();
                 assertThat(author.getLogin()).isEqualTo(FIXTURE_AUTHOR_LOGIN);
-                assertThat(author.getProviderId()).isEqualTo(savedProvider.getId());
+                assertThat(author.getServerId()).isEqualTo(savedProvider.getId());
                 assertThat(author.getHtmlUrl()).isEqualTo("https://gitlab.lrz.de/ab12cde");
             });
         }
@@ -825,7 +825,7 @@ class GitLabIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
             assignee.setAvatarUrl("");
             assignee.setHtmlUrl("https://gitlab.lrz.de/former-assignee");
             assignee.setType(User.Type.USER);
-            assignee.setProviderId(Objects.requireNonNull(savedProvider.getId()));
+            assignee.setServerId(Objects.requireNonNull(savedProvider.getId()));
             issue.getAssignees().add(userRepository.save(assignee));
             issueRepository.save(issue);
         });
@@ -862,7 +862,7 @@ class GitLabIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
         repo.setCreatedAt(Instant.now());
         repo.setUpdatedAt(Instant.now());
 
-        repo.setProviderId(Objects.requireNonNull(savedProvider.getId()));
+        repo.setServerId(Objects.requireNonNull(savedProvider.getId()));
         savedRepo = repositoryRepository.save(repo);
 
         var workspace =

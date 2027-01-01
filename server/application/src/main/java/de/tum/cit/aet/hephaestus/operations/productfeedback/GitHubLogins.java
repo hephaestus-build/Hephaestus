@@ -17,11 +17,11 @@ class GitHubLogins {
 
     Optional<String> of(long accountId) {
         for (var link : identities.activeLinksForAccount(accountId)) {
-            if (!"GITHUB".equals(providers.providerTypeName(link.providerId()).toUpperCase(Locale.ROOT))) continue;
-            String server = providers.providerServerUrl(link.providerId());
+            if (!"GITHUB".equals(providers.providerTypeName(link.serverId()).toUpperCase(Locale.ROOT))) continue;
+            String server = providers.providerServerUrl(link.serverId());
             if (server == null || !server.toLowerCase(Locale.ROOT).contains("github.com")) continue;
-            var key = new GitProviderRegistry.IdentityKey(
-                    link.providerId(), link.providerUserKey(), link.providerTeamId());
+            var key =
+                    new GitProviderRegistry.IdentityKey(link.serverId(), link.providerUserKey(), link.providerTeamId());
             var profile = providers.profiles(List.of(key)).get(key);
             if (profile != null && profile.login() != null) return Optional.of(profile.login());
         }

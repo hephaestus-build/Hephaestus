@@ -204,7 +204,7 @@ class PersonDataDeliveryIntegrationTest extends AbstractWorkspaceIntegrationTest
     @Test
     void shouldTellTheAdminWhetherTheIdentitiesFoundAnyData() {
         long provider = Objects.requireNonNull(ensureGitHubProvider().getId());
-        var mistyped = List.<Map<String, Object>>of(Map.of("providerId", provider, "subject", unlinkedUserId()));
+        var mistyped = List.<Map<String, Object>>of(Map.of("serverId", provider, "subject", unlinkedUserId()));
         preview(null, mistyped);
 
         assertThat(answerToTheAdmin(preview(null, mistyped)).path("dataFound").asBoolean(true))
@@ -249,7 +249,7 @@ class PersonDataDeliveryIntegrationTest extends AbstractWorkspaceIntegrationTest
 
         // The person's ID is still known here, but the row holds a stand-in for the login.
         var formerId = List.<Map<String, Object>>of(
-                Map.of("providerId", user.getProviderId(), "subject", Long.toString(user.getNativeId())));
+                Map.of("serverId", user.getServerId(), "subject", Long.toString(user.getNativeId())));
         assertThat(answerToTheAdmin(preview(null, formerId)).path("scope").path("identities"))
                 .singleElement()
                 .satisfies(identity -> assertThat(identity.has("login")).isFalse());
@@ -291,12 +291,8 @@ class PersonDataDeliveryIntegrationTest extends AbstractWorkspaceIntegrationTest
         JsonNode scope = answerToTheAdmin(preview(
                         null,
                         List.of(
-                                Map.of(
-                                        "providerId",
-                                        known.getProviderId(),
-                                        "subject",
-                                        Long.toString(known.getNativeId())),
-                                Map.of("providerId", known.getProviderId(), "subject", unknown))))
+                                Map.of("serverId", known.getServerId(), "subject", Long.toString(known.getNativeId())),
+                                Map.of("serverId", known.getServerId(), "subject", unknown))))
                 .path("scope");
 
         assertThat(scope.has("accountName")).isFalse();
@@ -314,8 +310,7 @@ class PersonDataDeliveryIntegrationTest extends AbstractWorkspaceIntegrationTest
         jdbc.update("UPDATE \"user\" SET login='RENAMED_'||id WHERE id=?", user.getId());
 
         UUID request = preview(
-                null,
-                List.of(Map.of("providerId", user.getProviderId(), "subject", Long.toString(user.getNativeId()))));
+                null, List.of(Map.of("serverId", user.getServerId(), "subject", Long.toString(user.getNativeId()))));
 
         assertThat(answerToTheAdmin(request).path("scope").path("identities"))
                 .singleElement()
@@ -456,7 +451,7 @@ class PersonDataDeliveryIntegrationTest extends AbstractWorkspaceIntegrationTest
     @Test
     void shouldRefuseTheDeliveryWhenThePreviewNamesNoAccountOrAForeignIdentity() {
         long provider = Objects.requireNonNull(ensureGitHubProvider().getId());
-        var identity = List.<Map<String, Object>>of(Map.of("providerId", provider, "subject", unlinkedUserId()));
+        var identity = List.<Map<String, Object>>of(Map.of("serverId", provider, "subject", unlinkedUserId()));
 
         deliver(preview(null, identity)).isEqualTo(409).expectBody(Void.class);
         deliver(preview(person, identity)).isEqualTo(409).expectBody(Void.class);
@@ -510,8 +505,8 @@ class PersonDataDeliveryIntegrationTest extends AbstractWorkspaceIntegrationTest
         assertThat(delivery.render(request, act)).isPresent();
 
         assertThat(jdbc.update("""
-                INSERT INTO identity_restriction(id,provider_id,provider_user_key,provider_team_id,kind)
-                SELECT gen_random_uuid(),provider_id,provider_user_key,provider_team_id,'ERASED'
+                INSERT INTO identity_restriction(id,server_id,provider_user_key,provider_team_id,kind)
+                SELECT gen_random_uuid(),server_id,provider_user_key,provider_team_id,'ERASED'
                   FROM identity WHERE account_id=?
                 """, linked)).isPositive();
         assertThat(jdbc.queryForObject("SELECT status FROM account WHERE id=?", String.class, linked))

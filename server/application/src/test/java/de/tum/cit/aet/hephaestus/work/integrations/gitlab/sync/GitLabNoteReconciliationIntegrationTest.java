@@ -343,7 +343,7 @@ class GitLabNoteReconciliationIntegrationTest extends GitLabTablesIntegrationTes
                         .reconcileParent(issue)
                         .removed())
                 .isEqualTo(2);
-        assertThat(notes.findByProviderIdAndNativeId(providerId, note(5304))).isPresent();
+        assertThat(notes.findByServerIdAndNativeId(serverId, note(5304))).isPresent();
     }
 
     @Test
@@ -627,7 +627,7 @@ class GitLabNoteReconciliationIntegrationTest extends GitLabTablesIntegrationTes
             long workspace, ExchangeFunction exchange, ExchangeFunction confirmation, ExchangeFunction parent) {
         return service(
                 workspace,
-                providers.findById(providerId).orElseThrow().getServerUrl(),
+                providers.findById(serverId).orElseThrow().getServerUrl(),
                 () -> WebClient.builder().exchangeFunction(request -> {
                     assertThat(request.url().getRawPath())
                             .startsWith("/api/v4/projects/" + project.getNativeId() + "/");
@@ -718,7 +718,7 @@ class GitLabNoteReconciliationIntegrationTest extends GitLabTablesIntegrationTes
         var place = new StoredWorkFixtures.Place(
                 false,
                 project.getId(),
-                providerId,
+                serverId,
                 project.getNativeId(),
                 project.getPathWithNamespace(),
                 Objects.requireNonNull(project.getWebUrl()));
@@ -747,7 +747,7 @@ class GitLabNoteReconciliationIntegrationTest extends GitLabTablesIntegrationTes
 
     private Note unsaved(GitLabWork parent, int number) {
         var note = new Note();
-        note.setProviderId(providerId);
+        note.setServerId(serverId);
         note.setNativeId(note(number));
         note.setWork(parent);
         note.setAuthor(reviewer);

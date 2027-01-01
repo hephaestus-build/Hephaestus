@@ -80,7 +80,7 @@ public class ProviderSyncLocks {
                 workspaceId,
                 providers.actors(scmUserIds).values().stream()
                         .filter(GitProviderRegistry.ActorProfile::human)
-                        .map(actor -> new PersonIdentity(actor.providerId(), actor.providerUserKey(), null))
+                        .map(actor -> new PersonIdentity(actor.serverId(), actor.providerUserKey(), null))
                         .toList());
     }
 

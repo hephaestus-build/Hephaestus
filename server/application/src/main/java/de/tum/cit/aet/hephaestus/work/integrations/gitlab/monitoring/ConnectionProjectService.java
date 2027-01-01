@@ -76,8 +76,8 @@ public class ConnectionProjectService {
         var read = connected.findAllByWorkspaceIdAndConnectionId(workspaceId, connection.connectionId());
         var imported = read.isEmpty()
                 ? List.<Project>of()
-                : projects.findAllByProviderIdAndNativeIdIn(
-                        read.getFirst().getProviderId(),
+                : projects.findAllByServerIdAndNativeIdIn(
+                        read.getFirst().getServerId(),
                         read.stream().map(ConnectedProject::getNativeId).toList());
         var byNativeId = imported.stream().collect(Collectors.toMap(Project::getNativeId, Function.identity()));
         var shared = sharing.list(workspaceId).stream()

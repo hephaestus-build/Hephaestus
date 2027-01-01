@@ -24,9 +24,9 @@ public class GitHubTimelineRecorder {
 
     @Transactional
     public void record(GitHubWork work, GitHubTimeline timeline, ProcessingContext context) {
-        long providerId = Objects.requireNonNull(context.providerId());
+        long serverId = Objects.requireNonNull(context.serverId());
         for (var act : timeline.acts()) {
-            Long by = stored(act.by(), providerId);
+            Long by = stored(act.by(), serverId);
             switch (act) {
                 case GitHubTimeline.Closed closed -> {
                     if (by == null) continue;
@@ -34,17 +34,17 @@ public class GitHubTimelineRecorder {
                     else actors.closedIssue(work.getId(), closed.at(), by);
                 }
                 case GitHubTimeline.Requested asked -> {
-                    Long person = stored(asked.person(), providerId);
+                    Long person = stored(asked.person(), serverId);
                     if (person != null) actors.requestedPerson(work.getId(), person, asked.at(), by);
                     if (asked.teamId() != null)
-                        actors.requestedTeam(work.getId(), providerId, asked.teamId(), asked.at(), by);
+                        actors.requestedTeam(work.getId(), serverId, asked.teamId(), asked.at(), by);
                 }
             }
         }
     }
 
-    private @Nullable Long stored(@Nullable GitHubUserDTO dto, long providerId) {
-        User user = dto == null ? null : users.findOrCreate(dto, providerId);
+    private @Nullable Long stored(@Nullable GitHubUserDTO dto, long serverId) {
+        User user = dto == null ? null : users.findOrCreate(dto, serverId);
         return user == null ? null : user.getId();
     }
 }

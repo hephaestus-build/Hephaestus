@@ -597,9 +597,9 @@ Copies already posted on a provider stay there.
 1. List each Outline person that an instance-only erasure erased:
 
    ```sql
-   SELECT r.provider_id, r.provider_user_key AS subject
+   SELECT r.server_id, r.provider_user_key AS subject
    FROM identity_restriction r
-   JOIN integration_server p ON p.id = r.provider_id
+   JOIN integration_server p ON p.id = r.server_id
    WHERE r.kind = 'ERASED' AND p.type = 'OUTLINE' AND r.provider_team_id = '' AND r.active_request_id IS NULL;
    ```
 
@@ -689,7 +689,7 @@ The purge can miss a workspace that Hephaestus did not mark. Examples:
    ```sql
    SELECT p.server_url AS provider_host, r.provider_user_key AS github_user_id
    FROM identity_restriction r
-   JOIN integration_server p ON p.id = r.provider_id
+   JOIN integration_server p ON p.id = r.server_id
    WHERE r.kind = 'ERASED' AND p.type = 'GITHUB' AND r.active_request_id IS NULL;
    ```
 

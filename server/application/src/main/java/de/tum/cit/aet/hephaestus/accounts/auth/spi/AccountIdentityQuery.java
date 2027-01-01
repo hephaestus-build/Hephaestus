@@ -35,29 +35,29 @@ public interface AccountIdentityQuery {
      * for live access. The team is part of the identity key for Slack/Outline and null for
      * GitHub/GitLab.
      */
-    Optional<Long> resolveAccountId(Long providerId, String subject, @Nullable String teamId);
+    Optional<Long> resolveAccountId(Long serverId, String subject, @Nullable String teamId);
 
     /**
      * The account that holds the link of this provider, subject and team, enabled or disabled. A disconnect disables
      * the link but leaves it on its account, so an erasure that follows a person still finds them after it.
      */
-    Optional<Long> resolveHolderAccountId(Long providerId, String subject, String teamId);
+    Optional<Long> resolveHolderAccountId(Long serverId, String subject, String teamId);
 
     /**
      * Like {@link #resolveAccountId}, but requires an active account for admission to a new
      * interaction.
      */
-    Optional<Long> resolveActiveAccountId(Long providerId, String subject, @Nullable String teamId);
+    Optional<Long> resolveActiveAccountId(Long serverId, String subject, @Nullable String teamId);
 
     /** The same active-account check for multiple subjects of one provider and team. Absent keys prove nothing. */
-    Map<String, Long> resolveActiveAccountIds(Long providerId, Collection<String> subjects, @Nullable String teamId);
+    Map<String, Long> resolveActiveAccountIds(Long serverId, Collection<String> subjects, @Nullable String teamId);
 
     record LinkedAccount(long identityId, long accountId) {}
 
-    Map<String, LinkedAccount> activeLinks(long providerId, Collection<String> subjects, String teamId);
+    Map<String, LinkedAccount> activeLinks(long serverId, Collection<String> subjects, String teamId);
 
     /** Holds the active links until the caller commits its dependent rows. Keys are native subjects, values are link IDs. */
-    Map<String, Long> holdActiveLinks(long providerId, Collection<String> subjects, String teamId);
+    Map<String, Long> holdActiveLinks(long serverId, Collection<String> subjects, String teamId);
 
-    record IdentityView(Long identityId, Long providerId, String providerUserKey, String providerTeamId) {}
+    record IdentityView(Long identityId, Long serverId, String providerUserKey, String providerTeamId) {}
 }

@@ -255,7 +255,7 @@ class ConnectedProviderAdapterTest extends BaseUnitTest {
         when(identityProviders.findId(IdentityProviderType.GITLAB, SELF_HOSTED_GITLAB))
                 .thenReturn(Optional.of(9L));
 
-        assertThat(adapter.findIdentityProviderId(WORKSPACE)).contains(9L);
+        assertThat(adapter.findIdentityServerId(WORKSPACE)).contains(9L);
     }
 
     @Test
@@ -273,7 +273,7 @@ class ConnectedProviderAdapterTest extends BaseUnitTest {
         when(sources.findActive(WORKSPACE)).thenReturn(Optional.empty());
 
         assertThat(adapter.activeSources(WORKSPACE)).isEmpty();
-        assertThat(adapter.findIdentityProviderId(WORKSPACE)).isEmpty();
+        assertThat(adapter.findIdentityServerId(WORKSPACE)).isEmpty();
         verifyNoInteractions(identityProviders);
     }
 

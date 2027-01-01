@@ -24,7 +24,7 @@ public interface WorkspaceSyncStates {
     void recordSynced(long workspaceId, ConnectionFencingToken source, Part part, Instant syncedAt);
 
     /** Whether one of these workspaces has not finished a sync that listed every team of its account after {@code since}. */
-    boolean anyAwaitsTeamSync(Collection<Long> workspaceIds, long providerId, Instant since);
+    boolean anyAwaitsTeamSync(Collection<Long> workspaceIds, long serverId, Instant since);
 
     record Times(
             @Nullable Instant issueTypes,

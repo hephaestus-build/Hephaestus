@@ -44,7 +44,7 @@ class SlackConversationIdentityResolverTest extends BaseUnitTest {
 
     @Test
     void shouldResolveTheVerifiedDeveloperForAnActiveAccount() {
-        when(providers.resolveProviderId("SLACK", "https://slack.com")).thenReturn(5L);
+        when(providers.resolveServerId("SLACK", "https://slack.com")).thenReturn(5L);
         when(identities.resolveActiveAccountId(5L, "U1", "T1")).thenReturn(Optional.of(7L));
         when(memberships.membershipsForAccount(7L))
                 .thenReturn(
@@ -72,7 +72,7 @@ class SlackConversationIdentityResolverTest extends BaseUnitTest {
 
     @Test
     void shouldResolveNothingForAnUnlinkedSlackIdentity() {
-        when(providers.resolveProviderId("SLACK", "https://slack.com")).thenReturn(5L);
+        when(providers.resolveServerId("SLACK", "https://slack.com")).thenReturn(5L);
         when(identities.resolveAccountId(5L, "U1", "T1")).thenReturn(Optional.empty());
 
         assertThat(resolver.resolveAccountId(42L, "T1", "U1")).isEmpty();
@@ -81,7 +81,7 @@ class SlackConversationIdentityResolverTest extends BaseUnitTest {
 
     @Test
     void shouldResolveOutboundSlackIdentityUsingProviderSubjectAndExactTeam() {
-        when(providers.resolveProviderId("SLACK", "https://slack.com")).thenReturn(5L);
+        when(providers.resolveServerId("SLACK", "https://slack.com")).thenReturn(5L);
         when(identities.activeLinksForAccount(7L))
                 .thenReturn(List.of(
                         new AccountIdentityQuery.IdentityView(1L, 5L, "U-other", "T2"),
@@ -100,7 +100,7 @@ class SlackConversationIdentityResolverTest extends BaseUnitTest {
 
     @Test
     void shouldNotAdmitConversationInteractionForInactiveAccount() {
-        when(providers.resolveProviderId("SLACK", "https://slack.com")).thenReturn(5L);
+        when(providers.resolveServerId("SLACK", "https://slack.com")).thenReturn(5L);
         when(identities.resolveActiveAccountId(5L, "U1", "T1")).thenReturn(Optional.empty());
         assertThat(resolver.resolveActiveAccountId(42L, "T1", "U1")).isEmpty();
         verifyNoInteractions(memberships, users);
@@ -108,7 +108,7 @@ class SlackConversationIdentityResolverTest extends BaseUnitTest {
 
     @Test
     void shouldResolveTheHolderOfADisconnectedLinkWithinTheExactTeamWhenAnErasureFollowsThePerson() {
-        when(providers.resolveProviderId("SLACK", "https://slack.com")).thenReturn(5L);
+        when(providers.resolveServerId("SLACK", "https://slack.com")).thenReturn(5L);
         when(identities.resolveHolderAccountId(5L, "U1", "T1")).thenReturn(Optional.of(7L));
 
         assertThat(resolver.resolveLinkHolderAccountId("T1", "U1")).contains(7L);
@@ -120,7 +120,7 @@ class SlackConversationIdentityResolverTest extends BaseUnitTest {
     }
 
     private void givenMembership(long workspaceId) {
-        when(providers.resolveProviderId("SLACK", "https://slack.com")).thenReturn(5L);
+        when(providers.resolveServerId("SLACK", "https://slack.com")).thenReturn(5L);
         when(identities.resolveAccountId(5L, "U1", "T1")).thenReturn(Optional.of(7L));
         when(memberships.membershipsForAccount(7L))
                 .thenReturn(List.of(

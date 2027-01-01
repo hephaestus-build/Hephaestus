@@ -24,8 +24,8 @@ public class ErasedScmPeople {
     private final List<ScmPersonWriteListener> listeners;
 
     /** An SCM person's subject is the decimal native ID, with no team. */
-    public boolean erased(long providerId, long nativeId) {
-        boolean erased = removals.isRemoved(providerId, Long.toString(nativeId), null);
+    public boolean erased(long serverId, long nativeId) {
+        boolean erased = removals.isRemoved(serverId, Long.toString(nativeId), null);
         if (!erased) admitted();
         return erased;
     }

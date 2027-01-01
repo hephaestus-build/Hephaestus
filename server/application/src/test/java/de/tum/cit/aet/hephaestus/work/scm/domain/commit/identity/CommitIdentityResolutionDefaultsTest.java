@@ -64,7 +64,7 @@ class CommitIdentityResolutionDefaultsTest extends BaseUnitTest {
                             new IdentityProviderLookup.Provider(
                                     3, IdentityProviderType.GITLAB, "https://gitlab.example.org")));
             var repository = mock(CommitIdentityResolutionRepository.PendingRepository.class);
-            when(repository.getProviderId()).thenReturn(3L);
+            when(repository.getServerId()).thenReturn(3L);
             when(repository.getRepositoryId()).thenReturn(4L);
             when(repository.getNativeId()).thenReturn(5L);
             when(repository.getEmails())

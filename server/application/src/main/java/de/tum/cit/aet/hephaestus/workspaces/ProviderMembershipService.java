@@ -50,8 +50,7 @@ class ProviderMembershipService implements ProviderMembers {
 
     private HumanAccount humanFor(GitProviderRegistry.ActorProfile actor) {
         return people.getObject()
-                .ensureHuman(
-                        new PersonIdentity(actor.providerId(), actor.providerUserKey(), null), actor.displayName());
+                .ensureHuman(new PersonIdentity(actor.serverId(), actor.providerUserKey(), null), actor.displayName());
     }
 
     @Override
@@ -169,7 +168,7 @@ class ProviderMembershipService implements ProviderMembers {
             if (!sync.holds(actor)) {
                 // Listed after the sync chose whom to hold: the next sync decides this person's grant.
                 people.getObject()
-                        .findHuman(new PersonIdentity(actor.providerId(), actor.providerUserKey(), null))
+                        .findHuman(new PersonIdentity(actor.serverId(), actor.providerUserKey(), null))
                         .ifPresent(untouched::add);
                 continue;
             }
@@ -228,8 +227,7 @@ class ProviderMembershipService implements ProviderMembers {
         // An erased person departs: their effective role is none, whatever the provider lists.
         boolean erased = false;
         if (role == null) {
-            account =
-                    people.getObject().findHuman(new PersonIdentity(actor.providerId(), actor.providerUserKey(), null));
+            account = people.getObject().findHuman(new PersonIdentity(actor.serverId(), actor.providerUserKey(), null));
         } else {
             switch (humanFor(actor)) {
                 case HumanAccount.Ensured ensured -> account = Optional.of(ensured.accountId());
@@ -253,7 +251,7 @@ class ProviderMembershipService implements ProviderMembers {
         Workspace workspace = sync.workspace();
         var actor = requireHuman(scmUserId);
         people.getObject()
-                .findHuman(new PersonIdentity(actor.providerId(), actor.providerUserKey(), null))
+                .findHuman(new PersonIdentity(actor.serverId(), actor.providerUserKey(), null))
                 .map(accountId -> decisions.find(workspace, accountId))
                 .filter(member -> member.getLeftAt() == null
                         && member.getRole() != role

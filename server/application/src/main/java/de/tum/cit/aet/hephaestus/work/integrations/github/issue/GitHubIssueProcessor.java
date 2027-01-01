@@ -149,8 +149,8 @@ public class GitHubIssueProcessor extends BaseGitHubProcessor {
         }
 
         Repository repository = Objects.requireNonNull(context.repository(), "Issue processing requires a repository");
-        Long providerId = Objects.requireNonNull(context.providerId(), "Issue processing requires a provider");
-        if (!providerId.equals(repository.getProviderId())) return null;
+        Long serverId = Objects.requireNonNull(context.serverId(), "Issue processing requires a provider");
+        if (!serverId.equals(repository.getServerId())) return null;
         if (namesPullRequest(dto, context)) {
             log.debug("Skipped issue processing: reason=pullRequest, issueNumber={}", dto.number());
             return null;
@@ -189,7 +189,7 @@ public class GitHubIssueProcessor extends BaseGitHubProcessor {
         }
 
         // Resolve related entities BEFORE the upsert
-        User author = dto.author() != null ? findOrCreateAuthor(dto.author(), providerId) : null;
+        User author = dto.author() != null ? findOrCreateAuthor(dto.author(), serverId) : null;
         Milestone milestone = dto.milestone() != null ? findOrCreateMilestone(dto.milestone(), repository) : null;
         IssueType issueType = null;
         if (dto.issueType() != null && repository.getOrganization() != null) {
@@ -229,7 +229,7 @@ public class GitHubIssueProcessor extends BaseGitHubProcessor {
         }
 
         // ManyToMany relationships (labels, assignees) can't be handled by the native upsert.
-        boolean relationshipsChanged = updateRelationships(dto, issue, repository, providerId);
+        boolean relationshipsChanged = updateRelationships(dto, issue, repository, serverId);
 
         if (relationshipsChanged) {
             issue = issueRepository.save(issue);
@@ -280,9 +280,9 @@ public class GitHubIssueProcessor extends BaseGitHubProcessor {
      *
      * @return true if any relationships were changed
      */
-    private boolean updateRelationships(GitHubIssueDTO dto, Issue issue, Repository repository, Long providerId) {
-        boolean assigneesChanged = updateAssignees(
-                Objects.requireNonNullElse(dto.assignees(), List.of()), issue.getAssignees(), providerId);
+    private boolean updateRelationships(GitHubIssueDTO dto, Issue issue, Repository repository, Long serverId) {
+        boolean assigneesChanged =
+                updateAssignees(Objects.requireNonNullElse(dto.assignees(), List.of()), issue.getAssignees(), serverId);
         boolean labelsChanged =
                 updateLabels(Objects.requireNonNullElse(dto.labels(), List.of()), issue.getLabels(), repository);
         return assigneesChanged || labelsChanged;

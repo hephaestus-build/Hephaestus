@@ -230,15 +230,15 @@ public class GitHubCollaboratorSyncService {
         }
         // Claim the generation before writing any user or collaborator.
         if (!observations.readersListed(repositoryId, listedFrom, generation)) return new CollaboratorWrite(0, 0);
-        long providerId = repository.getProviderId();
+        long serverId = repository.getServerId();
         Set<Long> syncedUserIds = new HashSet<>();
         int synced = 0;
         for (ListedCollaborator entry : fetched) {
-            User user = userProcessor.findOrCreate(entry.user(), providerId);
+            User user = userProcessor.findOrCreate(entry.user(), serverId);
             // An erased person is resolved and excluded: no relation, and stale removal deletes a stored one (#6185).
             if (user == null
                     || erased.erased(
-                            providerId, Objects.requireNonNull(entry.user().getDatabaseId()))) {
+                            serverId, Objects.requireNonNull(entry.user().getDatabaseId()))) {
                 continue;
             }
             upsertCollaborator(repository, user, entry.permission());

@@ -128,18 +128,18 @@ public class GitHubPullRequestReviewThreadProcessor {
             Long pullRequestId,
             GitHubPullRequestReviewThreadEventDTO.GitHubThreadDTO event,
             ProcessingContext context) {
-        long providerId = Objects.requireNonNull(context.providerId());
+        long serverId = Objects.requireNonNull(context.serverId());
         var ids = event.comments().stream()
                 .filter(Objects::nonNull)
                 .map(comment -> comment.id())
                 .filter(Objects::nonNull)
                 .toList();
         var threadId = threadRepository
-                .findNativeIdByNodeOrComments(providerId, pullRequestId, event.nodeId(), ids, ids.getFirst())
+                .findNativeIdByNodeOrComments(serverId, pullRequestId, event.nodeId(), ids, ids.getFirst())
                 .orElse(null);
         if (threadId == null) return Optional.empty();
-        threadRepository.lockByNativeIdAndProviderId(threadId, providerId);
-        Optional<PullRequestReviewThread> found = threadRepository.findByNativeIdAndProviderId(threadId, providerId);
+        threadRepository.lockByNativeIdAndServerId(threadId, serverId);
+        Optional<PullRequestReviewThread> found = threadRepository.findByNativeIdAndServerId(threadId, serverId);
         found.ifPresent(thread -> recordNodeId(thread, event.nodeId()));
         return found;
     }

@@ -9,11 +9,11 @@ public interface StoredAccount {
      * account that linked it is there also for a person who left or is being removed: the caller withholds by it.
      */
     String COLUMNS = """
-             u.id AS userId, u.provider_id AS providerId, u.login AS login, u.name AS name,
+             u.id AS userId, u.server_id AS serverId, u.login AS login, u.name AS name,
             u.avatar_url AS avatarUrl, u.html_url AS htmlUrl,
             (u.type = 'BOT' OR EXISTS (SELECT 1 FROM public.activity_automation machine
                 WHERE machine.workspace_id = :workspaceId AND machine.user_id = u.id)) AS automated,
-            (SELECT i.account_id FROM public.standing_link_view i WHERE i.provider_id = u.provider_id AND i.provider_team_id = ''
+            (SELECT i.account_id FROM public.standing_link_view i WHERE i.server_id = u.server_id AND i.provider_team_id = ''
                 AND i.provider_user_key = CAST(u.native_id AS text)) AS accountId
         """;
 
@@ -22,7 +22,7 @@ public interface StoredAccount {
         reader (id) AS (
             SELECT u.id FROM public.standing_link_view link
             JOIN public.member_view m ON m.account_id = link.account_id AND m.workspace_id = :workspaceId AND m.is_current
-            JOIN public."user" u ON u.provider_id = link.provider_id AND u.type = 'USER'
+            JOIN public."user" u ON u.server_id = link.server_id AND u.type = 'USER'
                 AND CAST(u.native_id AS text) = link.provider_user_key
             WHERE link.provider_team_id = '' AND link.account_id = :accountId
         )
@@ -30,7 +30,7 @@ public interface StoredAccount {
 
     long getUserId();
 
-    long getProviderId();
+    long getServerId();
 
     String getLogin();
 

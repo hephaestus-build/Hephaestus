@@ -58,9 +58,9 @@ public class AuthEvent {
     @Nullable
     private String failureReason;
 
-    @Column(name = "provider_id")
+    @Column(name = "server_id")
     @Nullable
-    private Long providerId;
+    private Long serverId;
 
     @Column(name = "workspace_id")
     @Nullable
@@ -219,7 +219,7 @@ public class AuthEvent {
         e.accountId = data.accountId();
         e.actingAccountId = data.actingAccountId();
         e.failureReason = data.failureReason();
-        e.providerId = data.gitProviderId();
+        e.serverId = data.gitServerId();
         e.workspaceId = data.workspaceId();
         e.identityId = data.identityId();
         e.ipInet = ipInet;

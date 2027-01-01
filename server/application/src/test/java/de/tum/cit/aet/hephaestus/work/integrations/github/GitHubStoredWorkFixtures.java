@@ -86,7 +86,7 @@ public final class GitHubStoredWorkFixtures {
     public static StoredReview stored(PullRequestReview review) {
         if (review.getId() == null) review.setId(IDS.incrementAndGet());
         if (review.getNativeId() == null) review.setNativeId(review.getId());
-        if (review.getProviderId() == null) review.setProviderId(1L);
+        if (review.getServerId() == null) review.setServerId(1L);
         if (review.getState() == null) review.setState(PullRequestReview.State.COMMENTED);
         var reviews = mock(PullRequestReviewRepository.class, withSettings().strictness(Strictness.LENIENT));
         lenient().when(reviews.findAllByIdWithPeople(List.of(review.getId()))).thenReturn(List.of(review));
@@ -113,12 +113,12 @@ public final class GitHubStoredWorkFixtures {
     public static <T extends GitHubWork> T complete(T work) {
         if (work.getId() == null) work.setId(IDS.incrementAndGet());
         if (work.getNativeId() == null) work.setNativeId(work.getId());
-        if (work.getProviderId() == null) work.setProviderId(1L);
+        if (work.getServerId() == null) work.setServerId(1L);
         if (work.getRepository() == null) work.setRepository(new Repository());
         var repository = work.getRepository();
         if (repository.getId() == null) repository.setId(IDS.incrementAndGet());
         if (repository.getNativeId() == null) repository.setNativeId(repository.getId());
-        if (repository.getProviderId() == null) repository.setProviderId(work.getProviderId());
+        if (repository.getServerId() == null) repository.setServerId(work.getServerId());
         if (repository.getNameWithOwner() == null) repository.setNameWithOwner("owner/repo");
         return work;
     }

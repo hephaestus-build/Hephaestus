@@ -80,7 +80,7 @@ final class InstallationAccountPersonDataStore implements PersonDataCatalog.Stor
      * connection stores decides, because a login can pass to another person. Without an ID, the login names the workspace.
      */
     private Stream<OwnConnection> installedOn(ProviderLogin account) {
-        var provider = providers.findById(account.providerId()).orElseThrow();
+        var provider = providers.findById(account.serverId()).orElseThrow();
         String kind = provider.type().name();
         String accountId = Long.toString(account.nativeId());
         Set<Long> own = new TreeSet<>(workspaces.findPersonal(account.login()));

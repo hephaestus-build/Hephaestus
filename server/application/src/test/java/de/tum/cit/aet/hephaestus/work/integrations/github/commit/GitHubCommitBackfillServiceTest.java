@@ -203,7 +203,7 @@ class GitHubCommitBackfillServiceTest extends BaseUnitTest {
     private static Repository createMockRepository(Long id, String nameWithOwner, @Nullable String defaultBranch) {
         Repository repo = GitHubTestEntities.repository(id, nameWithOwner, "main");
         repo.setDefaultBranch(defaultBranch);
-        repo.setProviderId(1L);
+        repo.setServerId(1L);
         return repo;
     }
 

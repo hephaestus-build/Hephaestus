@@ -8,7 +8,7 @@ import java.util.List;
 /** The part of {@link ToolSyncTargets} that proves who reads a repository. */
 interface ToolReaderProofs {
     /** Takes the generation of this monitor's proof and the database time, before the tool is asked. */
-    RepositoryReads capture(long workspaceId, long providerId, long connectionId, long syncTargetId);
+    RepositoryReads capture(long workspaceId, long serverId, long connectionId, long syncTargetId);
 
     /** The tool does not show the repository to the connection of this read. */
     void recordLoss(ReadersRead read);

@@ -29,13 +29,13 @@ public class CommitEmailErasure {
     private final Clock clock;
 
     /** Removes the email from every commit but one, with each link beside it. Returns the number of cleared links. */
-    int remove(long providerId, String email, long exceptCommitId) {
-        return inBatches(providerId, email, exceptCommitId, commitIds -> removeFrom(commitIds, email));
+    int remove(long serverId, String email, long exceptCommitId) {
+        return inBatches(serverId, email, exceptCommitId, commitIds -> removeFrom(commitIds, email));
     }
 
     /** As {@link #remove}, but only from this commit, in the caller's transaction. */
-    int removeFromOne(long providerId, String email, long commitId) {
-        return lockAndRemove(providerId, email, List.of(commitId), commitIds -> removeFrom(commitIds, email));
+    int removeFromOne(long serverId, String email, long commitId) {
+        return lockAndRemove(serverId, email, List.of(commitId), commitIds -> removeFrom(commitIds, email));
     }
 
     private int removeFrom(List<Long> commitIds, String email) {
@@ -57,10 +57,10 @@ public class CommitEmailErasure {
         // alone.
         var matches = Objects.requireNonNull(
                 transactions.execute(status -> erasedAddresses.beingErased(person, erasures::unlinkedAddresses)));
-        matches.forEach((providerId, found) -> {
+        matches.forEach((serverId, found) -> {
             for (String address : found)
-                if (Boolean.TRUE.equals(transactions.execute(status -> addresses.isNobodyElses(providerId, address))))
-                    inBatches(providerId, address, NO_COMMIT, commitIds -> {
+                if (Boolean.TRUE.equals(transactions.execute(status -> addresses.isNobodyElses(serverId, address))))
+                    inBatches(serverId, address, NO_COMMIT, commitIds -> {
                         int marked = erasures.markUnlinkedPlacesOfEmail(commitIds, address, clock.instant());
                         erasures.deleteUnlinkedContributorsWithEmail(commitIds, address);
                         return marked;
@@ -76,24 +76,24 @@ public class CommitEmailErasure {
         erasures.lockCommits(ids);
     }
 
-    private int lockAndRemove(long providerId, String email, List<Long> commitIds, ToIntFunction<List<Long>> removal) {
+    private int lockAndRemove(long serverId, String email, List<Long> commitIds, ToIntFunction<List<Long>> removal) {
         lock(commitIds);
         // A writer that held a commit until now can have linked another person there.
-        var removable = erasures.stillRemovable(providerId, email, commitIds);
+        var removable = erasures.stillRemovable(serverId, email, commitIds);
         if (removable.isEmpty()) return 0;
         return removal.applyAsInt(removable);
     }
 
-    private int inBatches(long providerId, String email, long exceptCommitId, ToIntFunction<List<Long>> removal) {
+    private int inBatches(long serverId, String email, long exceptCommitId, ToIntFunction<List<Long>> removal) {
         int total = 0;
         long after = 0;
         List<Long> batch;
         do {
-            batch = erasures.findCommitsWithEmail(providerId, email, exceptCommitId, after, BATCH_SIZE);
+            batch = erasures.findCommitsWithEmail(serverId, email, exceptCommitId, after, BATCH_SIZE);
             if (batch.isEmpty()) break;
             List<Long> commitIds = batch;
             total += Objects.requireNonNull(
-                    transactions.execute(status -> lockAndRemove(providerId, email, commitIds, removal)));
+                    transactions.execute(status -> lockAndRemove(serverId, email, commitIds, removal)));
             after = batch.getLast();
         } while (batch.size() == BATCH_SIZE);
         return total;

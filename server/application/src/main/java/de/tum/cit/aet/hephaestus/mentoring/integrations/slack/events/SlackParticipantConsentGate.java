@@ -86,7 +86,7 @@ public class SlackParticipantConsentGate {
     /** The permanent control of an erasure. It is separate from the reversible consent, and it holds in every workspace. */
     public boolean isErased(String teamId, String slackUserId) {
         return providers
-                .findProviderId("SLACK", "https://slack.com")
+                .findServerId("SLACK", "https://slack.com")
                 .filter(provider -> removals.isRemoved(provider, slackUserId, teamId))
                 .isPresent();
     }

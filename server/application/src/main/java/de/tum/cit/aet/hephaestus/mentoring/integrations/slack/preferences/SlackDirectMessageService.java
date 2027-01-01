@@ -36,7 +36,7 @@ public class SlackDirectMessageService {
     @Transactional
     public void grant(long workspaceId, long accountId, @Nullable String bindingRevision) {
         OwnBinding own = ownBinding(workspaceId, accountId);
-        long generation = require(accounts.holdLinked(accountId, own.providerId(), own.slackUserId(), own.teamId()));
+        long generation = require(accounts.holdLinked(accountId, own.serverId(), own.slackUserId(), own.teamId()));
         require(memberships.holdMember(workspaceId, accountId));
         var current = require(bindings.holdActive(workspaceId, own.connectionId()));
         if (!current.teamId().equals(own.teamId()) || !own.equals(ownBinding(workspaceId, accountId))) {
@@ -62,15 +62,15 @@ public class SlackDirectMessageService {
 
     /** The workspace's active Slack connection and the account's Slack link for its team. */
     private record OwnBinding(
-            long connectionId, long providerId, String teamId, String slackUserId, List<String> connectedUsers) {}
+            long connectionId, long serverId, String teamId, String slackUserId, List<String> connectedUsers) {}
 
     private OwnBinding ownBinding(long workspaceId, long accountId) {
         var team =
                 teams.findActive(workspaceId).orElseThrow(() -> notFound("Slack is not connected for this workspace."));
         String teamId = team.teamId();
-        long providerId = providers.resolveProviderId("SLACK", SlackUserPreferencesService.SLACK_SERVER_URL);
+        long serverId = providers.resolveServerId("SLACK", SlackUserPreferencesService.SLACK_SERVER_URL);
         var users = identities.activeLinksForAccount(accountId).stream()
-                .filter(found -> Objects.equals(found.providerId(), providerId))
+                .filter(found -> Objects.equals(found.serverId(), serverId))
                 .filter(found -> Objects.equals(found.providerTeamId(), teamId))
                 .map(AccountIdentityQuery.IdentityView::providerUserKey)
                 .filter(key -> !key.isBlank())
@@ -79,7 +79,7 @@ public class SlackDirectMessageService {
         if (users.size() != 1) throw notFound("Slack account is not linked for this workspace.");
         return new OwnBinding(
                 team.connection().connectionId(),
-                providerId,
+                serverId,
                 teamId,
                 users.getFirst(),
                 users.stream().sorted().toList());

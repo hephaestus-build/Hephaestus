@@ -219,16 +219,16 @@ public class WorkspaceRepositoryMonitorService {
      * Stops a repository that the tool deleted, also if the workspace is suspended, and erases the words of its work. A
      * workspace that stopped it before has only the words left.
      *
-     * @param providerId the server of the repository, or null if none is stored, and then no words of it are stored
+     * @param serverId the server of the repository, or null if none is stored, and then no words of it are stored
      */
     @Transactional
-    public void removeDeletedRepository(long workspaceId, long connectionId, @Nullable Long providerId, long nativeId) {
+    public void removeDeletedRepository(long workspaceId, long connectionId, @Nullable Long serverId, long nativeId) {
         // Another tool can have a repository with the same ID.
-        if (providerId == null || workspaceLocks.lock(workspaceId).isEmpty()) return;
+        if (serverId == null || workspaceLocks.lock(workspaceId).isEmpty()) return;
         var source = sources.findActive(workspaceId, connectionId)
                 .filter(active -> identityProviders
                         .findId(active.kind().scmProviderType(), active.serverUrl())
-                        .filter(providerId::equals)
+                        .filter(serverId::equals)
                         .isPresent())
                 .orElse(null);
         if (source == null || locks.hold(workspaceId, source.fencingToken()).isEmpty()) return;
@@ -237,7 +237,7 @@ public class WorkspaceRepositoryMonitorService {
                 monitors.find(workspaceId, source.connectionId(), nativeId).stream()
                         .map(monitor -> removalOf(monitor, false))
                         .toList());
-        eventPublisher.publishEvent(new RepositoryDeletedInToolEvent(workspaceId, providerId, nativeId));
+        eventPublisher.publishEvent(new RepositoryDeletedInToolEvent(workspaceId, serverId, nativeId));
     }
 
     /** A removal keeps the native repository id carried by the payload; null only for a payload that omitted it. */
@@ -382,13 +382,13 @@ public class WorkspaceRepositoryMonitorService {
                 .orElse(null);
         if (credential == null) return;
 
-        Long providerId = identityProviders
+        Long serverId = identityProviders
                 .findId(IdentityProviderType.GITHUB, GITHUB_SERVER_URL)
                 .orElseThrow(() -> new IllegalStateException(
                         "GitHub is not set up on this instance. Ask your" + " instance operator to set it up."));
 
         // The inbox timestamp orders this payload. Only a pre-request generation can restore access.
-        var read = new ReadersRead(workspaceId, null, snapshot.id(), providerId, -1L, observedAt, credential);
+        var read = new ReadersRead(workspaceId, null, snapshot.id(), serverId, -1L, observedAt, credential);
         if (ensureRepositoryFromSnapshot(
                 accounts.organizationId(workspaceId, credential.connectionId()).orElse(null),
                 read,
@@ -417,10 +417,10 @@ public class WorkspaceRepositoryMonitorService {
         if (captured == null || captured.isEmpty()) return false;
         long workspaceId = captured.orElseThrow().workspaceId();
         var authority = captured.orElseThrow().connection();
-        Long providerId = identityProviders
+        Long serverId = identityProviders
                 .findId(IdentityProviderType.GITHUB, GITHUB_SERVER_URL)
                 .orElseThrow();
-        var reads = observations.capture(workspaceId, providerId, authority.connectionId(), null);
+        var reads = observations.capture(workspaceId, serverId, authority.connectionId(), null);
         var snapshots = installationRepositories.enumerate(installationId);
         if (snapshots.isEmpty()) {
             log.warn(

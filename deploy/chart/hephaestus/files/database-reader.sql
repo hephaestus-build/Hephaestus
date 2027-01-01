@@ -257,7 +257,7 @@ BEGIN
             WHEN allowed_table.value ? 'workspace_id' THEN
                 '(SELECT w.organization_id FROM public.workspace w WHERE w.id = source.workspace_id)'
             WHEN allowed_table.key LIKE '%.%' THEN
-                '(SELECT s.organization_id FROM public.integration_server s WHERE s.id = source.provider_id)'
+                '(SELECT s.organization_id FROM public.integration_server s WHERE s.id = source.server_id)'
             WHEN allowed_table.key IN ('llm_model', 'llm_connection', 'llm_call_pool') THEN 'NULL::bigint'
         END;
         IF scope IS NULL THEN RAISE EXCEPTION 'Missing organization for %', allowed_table.key; END IF;

@@ -98,7 +98,7 @@ class OutlineAuthorshipErasureIntegrationTest extends BaseIntegrationTest implem
 
     private Workspace workspace;
     private Connection connection;
-    private long providerId;
+    private long serverId;
     private String erased;
 
     @Override
@@ -122,7 +122,7 @@ class OutlineAuthorshipErasureIntegrationTest extends BaseIntegrationTest implem
         collection.setState(OutlineCollection.MirrorState.ENABLED);
         collection.setSyncStatus(OutlineCollection.SyncStatus.PENDING);
         databaseTestUtils.saveInWorkspace(workspace.getId(), collections, collection);
-        providerId = Objects.requireNonNull(providers
+        serverId = Objects.requireNonNull(providers
                 .findByTypeAndServerUrl(IdentityProviderType.OUTLINE, SERVER)
                 .orElseGet(() -> providers.saveAndFlush(new IdentityProvider(IdentityProviderType.OUTLINE, SERVER)))
                 .getId());
@@ -194,8 +194,8 @@ class OutlineAuthorshipErasureIntegrationTest extends BaseIntegrationTest implem
         String disabled = other();
         export(disabled, "Ada", null, null, List.of());
         assertThat(jdbc.update(
-                        "UPDATE identity SET disabled_at = now() WHERE provider_id = ? AND provider_user_key = ?",
-                        providerId,
+                        "UPDATE identity SET disabled_at = now() WHERE server_id = ? AND provider_user_key = ?",
+                        serverId,
                         disabled))
                 .isOne();
 
@@ -208,9 +208,9 @@ class OutlineAuthorshipErasureIntegrationTest extends BaseIntegrationTest implem
         assertTeamWords(following);
         assertThat(following.getCreatedBySubject()).isEqualTo(next);
         assertThat(jdbc.queryForObject(
-                        "SELECT disabled_at IS NOT NULL FROM identity WHERE provider_id = ? AND provider_user_key = ?",
+                        "SELECT disabled_at IS NOT NULL FROM identity WHERE server_id = ? AND provider_user_key = ?",
                         Boolean.class,
-                        providerId,
+                        serverId,
                         disabled))
                 .isTrue();
     }
@@ -226,7 +226,7 @@ class OutlineAuthorshipErasureIntegrationTest extends BaseIntegrationTest implem
         var release = new CountDownLatch(1);
         CompletableFuture<Void> erasure =
                 CompletableFuture.runAsync(OrganizationJobs.capture(() -> transactions.executeWithoutResult(status -> {
-                    removals.holdForErasure(List.of(new PersonIdentity(providerId, late, TEAM)));
+                    removals.holdForErasure(List.of(new PersonIdentity(serverId, late, TEAM)));
                     held.countDown();
                     await(release);
                     restrict(late);
@@ -258,7 +258,7 @@ class OutlineAuthorshipErasureIntegrationTest extends BaseIntegrationTest implem
                 .filter(candidate -> candidate.store().equals("outline_document"))
                 .findFirst()
                 .orElseThrow();
-        var person = new PersonScope(null, List.of(new PersonIdentity(providerId, victim, TEAM)), List.of());
+        var person = new PersonScope(null, List.of(new PersonIdentity(serverId, victim, TEAM)), List.of());
         var erasedOnce = new AtomicBoolean();
         Instant archivedAt = Instant.now();
 
@@ -292,9 +292,9 @@ class OutlineAuthorshipErasureIntegrationTest extends BaseIntegrationTest implem
 
     private void restrict(String subject) {
         jdbc.update(
-                "INSERT INTO identity_restriction(id,provider_id,provider_user_key,provider_team_id,kind) VALUES (?,?,?,?,'ERASED')",
+                "INSERT INTO identity_restriction(id,server_id,provider_user_key,provider_team_id,kind) VALUES (?,?,?,?,'ERASED')",
                 UUID.randomUUID(),
-                providerId,
+                serverId,
                 subject,
                 TEAM);
     }

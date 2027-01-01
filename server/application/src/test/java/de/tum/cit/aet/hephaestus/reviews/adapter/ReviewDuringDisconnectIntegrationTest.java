@@ -239,7 +239,7 @@ class ReviewDuringDisconnectIntegrationTest extends AbstractCheckAdmissionIntegr
                     .orElseGet(() -> providers.saveAndFlush(new IdentityProvider(kind.scmProviderType(), url)));
             var link = new Identity();
             link.setAccount(base.account());
-            link.setProviderId(Objects.requireNonNull(provider.getId()));
+            link.setServerId(Objects.requireNonNull(provider.getId()));
             link.setProviderUserKey(Long.toString(randomId()));
             identities.saveAndFlush(link);
         }

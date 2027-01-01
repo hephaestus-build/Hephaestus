@@ -175,7 +175,7 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
             Long commitId = 45L;
             Commit commit = commitNeedingEnrichment(sha, commitId);
             when(commitRepository.nativeUserErased(commitId, 2001L)).thenReturn(true);
-            when(commitRepository.providerIdOfCommit(commitId)).thenReturn(1L);
+            when(commitRepository.serverIdOfCommit(commitId)).thenReturn(1L);
             Map<String, Object> commitData = Map.of(
                     "oid",
                     sha,
@@ -227,7 +227,7 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
             List<String> shas = List.of("1".repeat(40), "2".repeat(40));
             when(commitRepository.findShasForMetadata(1L)).thenReturn(shas);
             when(commitRepository.nativeUserErased(anyLong(), eq(2001L))).thenReturn(true);
-            when(commitRepository.providerIdOfCommit(anyLong())).thenReturn(1L);
+            when(commitRepository.serverIdOfCommit(anyLong())).thenReturn(1L);
             Map<String, Map<String, Object>> answers = new HashMap<>();
             for (int i = 0; i < shas.size(); i++) {
                 Commit commit = new Commit();
@@ -273,7 +273,7 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
             String sha = "9".repeat(40);
             commitNeedingEnrichment(sha, 70L);
             if (answered) {
-                when(commitRepository.providerIdOfCommit(70L)).thenReturn(1L);
+                when(commitRepository.serverIdOfCommit(70L)).thenReturn(1L);
                 when(erasure.erasedAddress(1L, "erased@example.com")).thenReturn(true);
             }
             var response = respond(Map.of(
@@ -312,7 +312,7 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
         void shouldStoreAnsweredActorsAndLinksAndRetryIncompleteReads(String field, Commit.MetadataState expected) {
             String sha = "a".repeat(40);
             commitNeedingEnrichment(sha, 71L);
-            when(commitRepository.providerIdOfCommit(71L)).thenReturn(1L);
+            when(commitRepository.serverIdOfCommit(71L)).thenReturn(1L);
             var response = respond(Map.of(
                     "repository.commit0",
                     Map.of(
@@ -431,7 +431,7 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
             when(commitRepository.nativeUserErased(commitId, 3002L)).thenReturn(false);
             when(commitRepository.nativeUserErased(commitId, 3004L)).thenReturn(false);
             when(commitRepository.nativeUserErased(commitId, 3001L)).thenReturn(true);
-            when(commitRepository.providerIdOfCommit(commitId)).thenReturn(1L);
+            when(commitRepository.serverIdOfCommit(commitId)).thenReturn(1L);
             // An actor without a GitHub account: only the noreply address names the erased person.
             Map<String, Object> remainingAuthors = Map.of(
                     "nodes",
@@ -463,7 +463,7 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
             String sha = "c".repeat(40);
             Long commitId = 49L;
             commitNeedingEnrichment(sha, commitId);
-            when(commitRepository.providerIdOfCommit(commitId)).thenReturn(1L);
+            when(commitRepository.serverIdOfCommit(commitId)).thenReturn(1L);
             when(removals.holdForWrite(any())).thenReturn(held);
             Map<String, Object> commitData = Map.of(
                     "oid",
@@ -500,7 +500,7 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
         @Test
         void shouldWriteTheWithheldTextOnceTheLastAuthorPageNamesNoErasedPerson() {
             Long commitId = 48L;
-            when(commitRepository.providerIdOfCommit(commitId)).thenReturn(1L);
+            when(commitRepository.serverIdOfCommit(commitId)).thenReturn(1L);
             when(removals.holdForWrite(any())).thenReturn(true);
             Map<String, Object> remainingAuthors = Map.of(
                     "nodes",
@@ -548,7 +548,7 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
         @Test
         void shouldKeepTheStoredTextWhenAnActorIsErasedWhileTheRemainingPagesAreFetched() {
             Long commitId = 50L;
-            when(commitRepository.providerIdOfCommit(commitId)).thenReturn(1L);
+            when(commitRepository.serverIdOfCommit(commitId)).thenReturn(1L);
             when(removals.holdForWrite(any())).thenReturn(false);
             respond(Map.of(
                     "repository.commit0",
@@ -628,7 +628,7 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
             String sha = "8".repeat(40);
             Long commitId = 53L;
             commitNeedingEnrichment(sha, commitId);
-            when(commitRepository.providerIdOfCommit(commitId)).thenReturn(1L);
+            when(commitRepository.serverIdOfCommit(commitId)).thenReturn(1L);
             when(removals.holdForWrite(any())).thenThrow(new IllegalStateException("hold failed"));
             Map<String, Object> commitData = Map.of(
                     "oid",

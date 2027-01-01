@@ -72,8 +72,8 @@ class GitHubRepositories implements ToolRepositories {
     @Override
     @WorkspaceAgnostic(
             "Instance-wide repository exclusion finds monitor identities; withdrawal locks and rechecks each workspace")
-    public List<Long> workspacesMonitoring(long providerId, long nativeId) {
-        return monitors.findWorkspaceIdsByProviderIdAndNativeId(providerId, nativeId);
+    public List<Long> workspacesMonitoring(long serverId, long nativeId) {
+        return monitors.findWorkspaceIdsByServerIdAndNativeId(serverId, nativeId);
     }
 
     @Override
@@ -104,13 +104,13 @@ class GitHubRepositories implements ToolRepositories {
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public Optional<RepositoryMonitor> add(long workspaceId, long connectionId, String path, long nativeId) {
-        return locks.lockProviderId(workspaceId, connectionId)
+        return locks.lockServerId(workspaceId, connectionId)
                 .filter(this::isGitHub)
-                .map(providerId -> {
+                .map(serverId -> {
                     var monitor = new ConnectedRepository();
                     monitor.setWorkspaceId(workspaceId);
                     monitor.setConnectionId(connectionId);
-                    monitor.setProviderId(providerId);
+                    monitor.setServerId(serverId);
                     monitor.setNameWithOwner(path);
                     monitor.setNativeId(nativeId);
                     return monitor(monitors.saveAndFlush(monitor));
@@ -182,9 +182,9 @@ class GitHubRepositories implements ToolRepositories {
         }
     }
 
-    private boolean isGitHub(long providerId) {
+    private boolean isGitHub(long serverId) {
         return providers
-                .findById(providerId)
+                .findById(serverId)
                 .filter(provider -> provider.type() == IdentityProviderType.GITHUB)
                 .isPresent();
     }
@@ -195,7 +195,7 @@ class GitHubRepositories implements ToolRepositories {
                 row.getConnectionId(),
                 row.getId(),
                 row.getNativeId(),
-                row.getProviderId(),
+                row.getServerId(),
                 row.getNameWithOwner(),
                 row.getDefaultBranch(),
                 row.getPublicOnProvider(),

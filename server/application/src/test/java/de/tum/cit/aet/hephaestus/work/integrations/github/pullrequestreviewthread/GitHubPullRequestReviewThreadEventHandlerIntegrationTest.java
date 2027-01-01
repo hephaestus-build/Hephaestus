@@ -94,7 +94,7 @@ class GitHubPullRequestReviewThreadEventHandlerIntegrationTest extends BaseInteg
         org.setUpdatedAt(Instant.now());
         org.setName("Hephaestus Test");
         org.setAvatarUrl("https://avatars.githubusercontent.com/u/215361191?v=4");
-        org.setProviderId(Objects.requireNonNull(gitProvider.getId()));
+        org.setServerId(Objects.requireNonNull(gitProvider.getId()));
         org = organizationRepository.save(org);
 
         // Create repository matching the fixture's repository
@@ -108,7 +108,7 @@ class GitHubPullRequestReviewThreadEventHandlerIntegrationTest extends BaseInteg
         testRepository.setCreatedAt(Instant.now());
         testRepository.setUpdatedAt(Instant.now());
         testRepository.setOrganization(org);
-        testRepository.setProviderId(Objects.requireNonNull(gitProvider.getId()));
+        testRepository.setServerId(Objects.requireNonNull(gitProvider.getId()));
         testRepository = repositoryRepository.save(testRepository);
 
         // Create workspace
@@ -131,7 +131,7 @@ class GitHubPullRequestReviewThreadEventHandlerIntegrationTest extends BaseInteg
         testPullRequest.setRepository(testRepository);
         testPullRequest.setCreatedAt(Instant.now());
         testPullRequest.setUpdatedAt(Instant.now());
-        testPullRequest.setProviderId(Objects.requireNonNull(gitProvider.getId()));
+        testPullRequest.setServerId(Objects.requireNonNull(gitProvider.getId()));
         testPullRequest = pullRequestRepository.save(testPullRequest);
     }
 
@@ -159,7 +159,7 @@ class GitHubPullRequestReviewThreadEventHandlerIntegrationTest extends BaseInteg
         thread.setLine(event.thread().line());
         thread.setCreatedAt(Instant.now());
         thread.setUpdatedAt(Instant.now());
-        thread.setProviderId(Objects.requireNonNull(gitProvider.getId()));
+        thread.setServerId(Objects.requireNonNull(gitProvider.getId()));
         thread = threadRepository.save(thread);
 
         // Verify initial state
@@ -191,16 +191,16 @@ class GitHubPullRequestReviewThreadEventHandlerIntegrationTest extends BaseInteg
         thread.setNodeId(event.thread().nodeId());
         thread.setPullRequest(testPullRequest);
         thread.setState(PullRequestReviewThread.State.UNRESOLVED);
-        thread.setProviderId(Objects.requireNonNull(gitProvider.getId()));
+        thread.setServerId(Objects.requireNonNull(gitProvider.getId()));
         thread = threadRepository.save(thread);
         long sender = required(event.sender().getDatabaseId());
         jdbc.update(
-                "INSERT INTO \"user\"(native_id,provider_id,login,type) VALUES (?,?,?,'USER')",
+                "INSERT INTO \"user\"(native_id,server_id,login,type) VALUES (?,?,?,'USER')",
                 sender,
                 gitProvider.getId(),
                 "erased:" + sender);
         jdbc.update(
-                "INSERT INTO identity_restriction(id,provider_id,provider_user_key,provider_team_id,kind)"
+                "INSERT INTO identity_restriction(id,server_id,provider_user_key,provider_team_id,kind)"
                         + " VALUES (?,?,?,'','ERASED')",
                 UUID.randomUUID(),
                 gitProvider.getId(),
@@ -234,7 +234,7 @@ class GitHubPullRequestReviewThreadEventHandlerIntegrationTest extends BaseInteg
         thread.setPullRequest(testPullRequest);
         // Sync marks a resolved thread without a date and without an event.
         thread.setState(PullRequestReviewThread.State.RESOLVED);
-        thread.setProviderId(Objects.requireNonNull(gitProvider.getId()));
+        thread.setServerId(Objects.requireNonNull(gitProvider.getId()));
         threadRepository.save(thread);
 
         handleIn(workspace.getId(), handler, event);
@@ -273,7 +273,7 @@ class GitHubPullRequestReviewThreadEventHandlerIntegrationTest extends BaseInteg
         thread.setLine(event.thread().line());
         thread.setCreatedAt(Instant.now());
         thread.setUpdatedAt(Instant.now());
-        thread.setProviderId(Objects.requireNonNull(gitProvider.getId()));
+        thread.setServerId(Objects.requireNonNull(gitProvider.getId()));
         thread = threadRepository.save(thread);
 
         // Verify initial state
@@ -350,7 +350,7 @@ class GitHubPullRequestReviewThreadEventHandlerIntegrationTest extends BaseInteg
         thread.setPullRequest(testPullRequest);
         thread.setState(PullRequestReviewThread.State.UNRESOLVED);
         thread.setPath(event.thread().path());
-        thread.setProviderId(Objects.requireNonNull(gitProvider.getId()));
+        thread.setServerId(Objects.requireNonNull(gitProvider.getId()));
         return threadRepository.save(thread);
     }
 
@@ -363,13 +363,13 @@ class GitHubPullRequestReviewThreadEventHandlerIntegrationTest extends BaseInteg
         long replyId = required(event.thread().getFirstCommentId());
         var thread = new PullRequestReviewThread();
         thread.setNativeId(replyId - 1);
-        thread.setProviderId(copy.getProviderId());
+        thread.setServerId(copy.getServerId());
         thread.setPullRequest(testPullRequest);
         threadRepository.saveAndFlush(thread);
         jdbc.update("""
-                INSERT INTO github.review_comment(native_id,provider_id,pull_request_id,thread_id,line,original_line)
+                INSERT INTO github.review_comment(native_id,server_id,pull_request_id,thread_id,line,original_line)
                 VALUES (?,?,?,?,1,1)
-                """, replyId, copy.getProviderId(), testPullRequest.getId(), thread.getId());
+                """, replyId, copy.getServerId(), testPullRequest.getId(), thread.getId());
 
         handleIn(workspace.getId(), handler, event);
 
@@ -409,7 +409,7 @@ class GitHubPullRequestReviewThreadEventHandlerIntegrationTest extends BaseInteg
         thread.setPath("README.md");
         thread.setCreatedAt(Instant.now());
         thread.setUpdatedAt(Instant.now());
-        thread.setProviderId(Objects.requireNonNull(gitProvider.getId()));
+        thread.setServerId(Objects.requireNonNull(gitProvider.getId()));
         thread = threadRepository.save(thread);
 
         // Verify initial state

@@ -57,8 +57,8 @@ class ConnectedProjectSync implements ToolSyncTargets {
     }
 
     @Override
-    public List<SyncTarget> ofRepository(long providerId, long nativeId) {
-        return connected.findActiveByNativeIds(providerId, List.of(nativeId)).stream()
+    public List<SyncTarget> ofRepository(long serverId, long nativeId) {
+        return connected.findActiveByNativeIds(serverId, List.of(nativeId)).stream()
                 .map(ConnectedProjectSync::target)
                 .toList();
     }
@@ -150,8 +150,8 @@ class ConnectedProjectSync implements ToolSyncTargets {
     }
 
     @Override
-    public RepositoryReads capture(long workspaceId, long providerId, long connectionId, long syncTargetId) {
-        return observations.capture(workspaceId, providerId, connectionId, syncTargetId);
+    public RepositoryReads capture(long workspaceId, long serverId, long connectionId, long syncTargetId) {
+        return observations.capture(workspaceId, serverId, connectionId, syncTargetId);
     }
 
     @Override

@@ -76,7 +76,7 @@ public final class ScmReviewFixtures {
         return Objects.requireNonNull(transactions.execute(status -> {
             User author = issue.author();
             long developer = people.ensureHuman(
-                            new PersonIdentity(author.getProviderId(), Long.toString(author.getNativeId()), null),
+                            new PersonIdentity(author.getServerId(), Long.toString(author.getNativeId()), null),
                             author.getName() == null ? author.getLogin() : author.getName())
                     .requireAccountId();
             jdbc.update(
@@ -287,7 +287,7 @@ public final class ScmReviewFixtures {
         var other = context.getBean(WorkspaceRepository.class).save(workspaceCopy);
         var connections = context.getBean(ConnectionRepository.class);
         var provider = context.getBean(IdentityProviderRepository.class)
-                .findById(issue.author().getProviderId())
+                .findById(issue.author().getServerId())
                 .orElseThrow();
         if (provider.getType() == IdentityProviderType.GITHUB)
             WorkspaceTestFixtures.connectGitHubApp(connections, other, 7312346L);

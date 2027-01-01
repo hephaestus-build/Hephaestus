@@ -116,7 +116,7 @@ class GitHubMilestoneEventHandlerIntegrationTest extends BaseIntegrationTest {
         org.setName("Hephaestus Test");
         org.setAvatarUrl("https://avatars.githubusercontent.com/u/" + FIXTURE_ORG_ID + "?v=4");
         org.setHtmlUrl("https://github.com/" + FIXTURE_ORG_LOGIN);
-        org.setProviderId(Objects.requireNonNull(gitProvider.getId()));
+        org.setServerId(Objects.requireNonNull(gitProvider.getId()));
         org = organizationRepository.save(org);
 
         // Create repository matching fixture data
@@ -130,7 +130,7 @@ class GitHubMilestoneEventHandlerIntegrationTest extends BaseIntegrationTest {
         testRepository.setCreatedAt(Instant.now());
         testRepository.setUpdatedAt(Instant.now());
         testRepository.setOrganization(org);
-        testRepository.setProviderId(Objects.requireNonNull(gitProvider.getId()));
+        testRepository.setServerId(Objects.requireNonNull(gitProvider.getId()));
         testRepository = repositoryRepository.save(testRepository);
 
         // Create workspace
@@ -163,7 +163,7 @@ class GitHubMilestoneEventHandlerIntegrationTest extends BaseIntegrationTest {
         StoredEventHandling.dispatch(
                 inbox, new ProviderEventStore.Claimed(event, workspaceId, stored, 2, 1, 1, null), handler);
 
-        assertThat(milestoneRepository.findByNativeIdAndProviderId(FIXTURE_MILESTONE_ID, providerId()))
+        assertThat(milestoneRepository.findByNativeIdAndServerId(FIXTURE_MILESTONE_ID, serverId()))
                 .isEmpty();
 
         assertThat(inboxStore.complete(event, 1)).isTrue();
@@ -171,7 +171,7 @@ class GitHubMilestoneEventHandlerIntegrationTest extends BaseIntegrationTest {
         long firstDelivery = StoredEventHandling.leased(inboxStore, jdbc, workspaceId, subject);
         StoredEventHandling.dispatch(
                 inbox, new ProviderEventStore.Claimed(firstDelivery, workspaceId, stored, 1, 0, 1, null), handler);
-        assertThat(milestoneRepository.findByNativeIdAndProviderId(FIXTURE_MILESTONE_ID, providerId()))
+        assertThat(milestoneRepository.findByNativeIdAndServerId(FIXTURE_MILESTONE_ID, serverId()))
                 .isPresent();
     }
 
@@ -181,12 +181,12 @@ class GitHubMilestoneEventHandlerIntegrationTest extends BaseIntegrationTest {
         GitHubMilestoneEventDTO event = loadPayload("milestone.created");
 
         // Verify milestone doesn't exist initially
-        assertThat(milestoneRepository.findByNativeIdAndProviderId(FIXTURE_MILESTONE_ID, providerId()))
+        assertThat(milestoneRepository.findByNativeIdAndServerId(FIXTURE_MILESTONE_ID, serverId()))
                 .isEmpty();
 
         handleIn(workspaceId, handler, event);
 
-        assertThat(milestoneRepository.findByNativeIdAndProviderId(FIXTURE_MILESTONE_ID, providerId()))
+        assertThat(milestoneRepository.findByNativeIdAndServerId(FIXTURE_MILESTONE_ID, serverId()))
                 .isPresent()
                 .get()
                 .satisfies(milestone -> {
@@ -210,7 +210,7 @@ class GitHubMilestoneEventHandlerIntegrationTest extends BaseIntegrationTest {
 
         handleIn(workspaceId, handler, editEvent);
 
-        assertThat(milestoneRepository.findByNativeIdAndProviderId(FIXTURE_MILESTONE_ID, providerId()))
+        assertThat(milestoneRepository.findByNativeIdAndServerId(FIXTURE_MILESTONE_ID, serverId()))
                 .isPresent()
                 .get()
                 .satisfies(milestone -> {
@@ -232,7 +232,7 @@ class GitHubMilestoneEventHandlerIntegrationTest extends BaseIntegrationTest {
 
         handleIn(workspaceId, handler, closedEvent);
 
-        assertThat(milestoneRepository.findByNativeIdAndProviderId(FIXTURE_MILESTONE_ID, providerId()))
+        assertThat(milestoneRepository.findByNativeIdAndServerId(FIXTURE_MILESTONE_ID, serverId()))
                 .isPresent()
                 .get()
                 .satisfies(milestone -> {
@@ -249,7 +249,7 @@ class GitHubMilestoneEventHandlerIntegrationTest extends BaseIntegrationTest {
         closedMilestone.setState(Milestone.State.CLOSED);
         closedMilestone.setHtmlUrl("https://github.com/" + FIXTURE_REPO_FULL_NAME + "/milestone/3");
         closedMilestone.setRepository(testRepository);
-        closedMilestone.setProviderId(Objects.requireNonNull(gitProvider.getId()));
+        closedMilestone.setServerId(Objects.requireNonNull(gitProvider.getId()));
         milestoneRepository.save(closedMilestone);
 
         // Load opened event
@@ -257,7 +257,7 @@ class GitHubMilestoneEventHandlerIntegrationTest extends BaseIntegrationTest {
 
         handleIn(workspaceId, handler, openedEvent);
 
-        assertThat(milestoneRepository.findByNativeIdAndProviderId(FIXTURE_MILESTONE_ID, providerId()))
+        assertThat(milestoneRepository.findByNativeIdAndServerId(FIXTURE_MILESTONE_ID, serverId()))
                 .isPresent()
                 .get()
                 .satisfies(milestone -> {
@@ -271,7 +271,7 @@ class GitHubMilestoneEventHandlerIntegrationTest extends BaseIntegrationTest {
         handleIn(workspaceId, handler, createEvent);
 
         // Verify it exists
-        assertThat(milestoneRepository.findByNativeIdAndProviderId(FIXTURE_MILESTONE_ID, providerId()))
+        assertThat(milestoneRepository.findByNativeIdAndServerId(FIXTURE_MILESTONE_ID, serverId()))
                 .isPresent();
 
         // Load deleted event
@@ -279,7 +279,7 @@ class GitHubMilestoneEventHandlerIntegrationTest extends BaseIntegrationTest {
 
         handleIn(workspaceId, handler, deleteEvent);
 
-        assertThat(milestoneRepository.findByNativeIdAndProviderId(FIXTURE_MILESTONE_ID, providerId()))
+        assertThat(milestoneRepository.findByNativeIdAndServerId(FIXTURE_MILESTONE_ID, serverId()))
                 .isEmpty();
     }
 
@@ -354,7 +354,7 @@ class GitHubMilestoneEventHandlerIntegrationTest extends BaseIntegrationTest {
 
             handleIn(workspaceId, handler, event);
 
-            assertThat(milestoneRepository.findByNativeIdAndProviderId(milestoneId, providerId()))
+            assertThat(milestoneRepository.findByNativeIdAndServerId(milestoneId, serverId()))
                     .isPresent()
                     .get()
                     .satisfies(milestone -> {
@@ -383,7 +383,7 @@ class GitHubMilestoneEventHandlerIntegrationTest extends BaseIntegrationTest {
 
             handleIn(workspaceId, handler, event);
 
-            assertThat(milestoneRepository.findByNativeIdAndProviderId(milestoneId, providerId()))
+            assertThat(milestoneRepository.findByNativeIdAndServerId(milestoneId, serverId()))
                     .isPresent()
                     .get()
                     .satisfies(milestone -> {
@@ -402,7 +402,7 @@ class GitHubMilestoneEventHandlerIntegrationTest extends BaseIntegrationTest {
             existingMilestone.setDescription("original description");
             existingMilestone.setHtmlUrl("https://github.com/" + FIXTURE_REPO_FULL_NAME + "/milestone/10");
             existingMilestone.setRepository(testRepository);
-            existingMilestone.setProviderId(Objects.requireNonNull(gitProvider.getId()));
+            existingMilestone.setServerId(Objects.requireNonNull(gitProvider.getId()));
             milestoneRepository.save(existingMilestone);
 
             // The handler sets only a non-null description.
@@ -422,7 +422,7 @@ class GitHubMilestoneEventHandlerIntegrationTest extends BaseIntegrationTest {
                     new GitHubMilestoneEventDTO("edited", milestoneDto, createTestRepoRef(), null);
             handleIn(workspaceId, handler, event);
 
-            assertThat(milestoneRepository.findByNativeIdAndProviderId(milestoneId, providerId()))
+            assertThat(milestoneRepository.findByNativeIdAndServerId(milestoneId, serverId()))
                     .isPresent()
                     .get()
                     .extracting(Milestone::getDescription)
@@ -436,7 +436,7 @@ class GitHubMilestoneEventHandlerIntegrationTest extends BaseIntegrationTest {
             handleIn(workspaceId, handler, event);
             handleIn(workspaceId, handler, event);
 
-            assertThat(milestoneRepository.findByNativeIdAndProviderId(FIXTURE_MILESTONE_ID, providerId()))
+            assertThat(milestoneRepository.findByNativeIdAndServerId(FIXTURE_MILESTONE_ID, serverId()))
                     .isPresent();
             assertThat(milestoneRepository.count()).isEqualTo(1);
         }
@@ -444,7 +444,7 @@ class GitHubMilestoneEventHandlerIntegrationTest extends BaseIntegrationTest {
         @Test
         void shouldHandleDeletionOfNonExistentMilestone() throws Exception {
             GitHubMilestoneEventDTO event = loadPayload("milestone.deleted");
-            assertThat(milestoneRepository.findByNativeIdAndProviderId(FIXTURE_MILESTONE_ID, providerId()))
+            assertThat(milestoneRepository.findByNativeIdAndServerId(FIXTURE_MILESTONE_ID, serverId()))
                     .isEmpty();
 
             assertThatCode(() -> handleIn(workspaceId, handler, event)).doesNotThrowAnyException();
@@ -485,7 +485,7 @@ class GitHubMilestoneEventHandlerIntegrationTest extends BaseIntegrationTest {
 
             handleIn(workspaceId, handler, event);
 
-            assertThat(milestoneRepository.findByNativeIdAndProviderId(FIXTURE_MILESTONE_ID, providerId()))
+            assertThat(milestoneRepository.findByNativeIdAndServerId(FIXTURE_MILESTONE_ID, serverId()))
                     .isPresent()
                     .get()
                     .satisfies(milestone -> {
@@ -523,7 +523,7 @@ class GitHubMilestoneEventHandlerIntegrationTest extends BaseIntegrationTest {
             handleIn(workspaceId, handler, createEvent);
 
             Milestone milestone = milestoneRepository
-                    .findByNativeIdAndProviderId(FIXTURE_MILESTONE_ID, providerId())
+                    .findByNativeIdAndServerId(FIXTURE_MILESTONE_ID, serverId())
                     .orElseThrow();
 
             Issue issue = new Issue();
@@ -535,7 +535,7 @@ class GitHubMilestoneEventHandlerIntegrationTest extends BaseIntegrationTest {
             issue.setCreatedAt(Instant.now());
             issue.setUpdatedAt(Instant.now());
             issue.setMilestone(milestone);
-            issue.setProviderId(Objects.requireNonNull(gitProvider.getId()));
+            issue.setServerId(Objects.requireNonNull(gitProvider.getId()));
             issueRepository.save(issue);
 
             GitHubMilestoneDTO editedDto = new GitHubMilestoneDTO(
@@ -564,7 +564,7 @@ class GitHubMilestoneEventHandlerIntegrationTest extends BaseIntegrationTest {
         }
     }
 
-    private Long providerId() {
+    private Long serverId() {
         Long id = gitProvider.getId();
         assertNotNull(id);
         return id;

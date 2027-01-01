@@ -360,7 +360,7 @@ class ScmSourceOperationsIntegrationTest extends AbstractWorkspaceIntegrationTes
 
     private void list(long workspace, long connected, Place place, Set<Long> readers) {
         sync.recordRepositoryReaders(
-                sync.beginReadersProof(workspace, connected, place.nativeId(), place.providerId()),
+                sync.beginReadersProof(workspace, connected, place.nativeId(), place.serverId()),
                 new ReaderListing.Listed(readers));
     }
 
@@ -378,12 +378,12 @@ class ScmSourceOperationsIntegrationTest extends AbstractWorkspaceIntegrationTes
     private void inline(PullRequest pull, User author) {
         var thread = new PullRequestReviewThread();
         thread.setNativeId(872005L);
-        thread.setProviderId(pull.getProviderId());
+        thread.setServerId(pull.getServerId());
         thread.setNodeId("route-thread");
         thread.setPullRequest(pull);
         var comment = new PullRequestReviewComment();
         comment.setNativeId(872006L);
-        comment.setProviderId(pull.getProviderId());
+        comment.setServerId(pull.getServerId());
         comment.setPullRequest(pull);
         comment.setThread(threads.saveAndFlush(thread));
         comment.setAuthor(author);
@@ -395,7 +395,7 @@ class ScmSourceOperationsIntegrationTest extends AbstractWorkspaceIntegrationTes
         comment.setCreatedAt(Instant.parse("2026-06-08T11:05:00Z"));
         comment.setHtmlUrl(pull.getHtmlUrl() + "#discussion_r872006");
         var submitted = new PullRequestReview();
-        submitted.setProviderId(pull.getProviderId());
+        submitted.setServerId(pull.getServerId());
         submitted.setNativeId(872007L);
         submitted.setPullRequest(pull);
         submitted.setAuthor(author);

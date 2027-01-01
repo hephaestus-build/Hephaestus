@@ -76,7 +76,7 @@ public class GitLabMilestoneSyncService {
                                     .write(
                                             start.read(),
                                             () -> milestones.process(
-                                                    milestone, project.getProviderId(), project, start.at()))
+                                                    milestone, project.getServerId(), project, start.at()))
                                     .isPresent()) synced.incrementAndGet();
                         }
                     });
@@ -110,8 +110,8 @@ public class GitLabMilestoneSyncService {
                 .orElse(null);
         Long groupId =
                 connection == null ? null : GroupFacts.groupOf(connection).orElse(null);
-        ConnectionRead read = ScmReadTarget.providerId(repositorySources, scopeId, IntegrationKind.GITLAB)
-                .flatMap(providerId -> admission.captureConnection(scopeId, providerId))
+        ConnectionRead read = ScmReadTarget.serverId(repositorySources, scopeId, IntegrationKind.GITLAB)
+                .flatMap(serverId -> admission.captureConnection(scopeId, serverId))
                 .orElse(null);
         if (groupId == null || read == null || read.groupPath().isBlank()) {
             log.debug("Skipped group milestones: reason=noConnectedGroup, scopeId={}", scopeId);
@@ -138,7 +138,7 @@ public class GitLabMilestoneSyncService {
                                             .writeGroup(
                                                     start.read(),
                                                     () -> milestones.process(
-                                                            milestone, read.providerId(), null, start.at()))
+                                                            milestone, read.serverId(), null, start.at()))
                                             .isPresent()) synced.incrementAndGet();
                         }
                     });

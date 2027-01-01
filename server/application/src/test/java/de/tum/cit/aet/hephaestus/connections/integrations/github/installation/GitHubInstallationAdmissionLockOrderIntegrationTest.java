@@ -71,9 +71,9 @@ class GitHubInstallationAdmissionLockOrderIntegrationTest extends BaseIntegratio
     @EnumSource(GitHubAccountType.class)
     void shouldFinishAnAdoptionAndAnErasureOfItsAccountThatStartsAfterTheAdmission(GitHubAccountType kind)
             throws Exception {
-        long providerId = Objects.requireNonNull(
+        long serverId = Objects.requireNonNull(
                 IdentityProviderFixtures.gitHub(providers).getId());
-        var person = new PersonIdentity(providerId, Long.toString(ACCOUNT_ID), null);
+        var person = new PersonIdentity(serverId, Long.toString(ACCOUNT_ID), null);
         CountDownLatch admitted = new CountDownLatch(1);
         CountDownLatch erasureWaits = new CountDownLatch(1);
         AtomicInteger adoptionBackend = new AtomicInteger();

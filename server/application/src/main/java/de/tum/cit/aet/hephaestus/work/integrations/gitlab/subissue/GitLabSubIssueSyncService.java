@@ -366,7 +366,7 @@ public class GitLabSubIssueSyncService {
     @Nullable
     private GitLabIssue findCrossRepoIssue(String namespacePath, int iid, Project currentRepo) {
         Project crossRepo = repositoryRepository
-                .findByProviderIdAndPathWithNamespaceIgnoreCase(currentRepo.getProviderId(), namespacePath)
+                .findByServerIdAndPathWithNamespaceIgnoreCase(currentRepo.getServerId(), namespacePath)
                 .orElse(null);
         if (crossRepo == null || crossRepo.getId().equals(currentRepo.getId())) {
             return null;

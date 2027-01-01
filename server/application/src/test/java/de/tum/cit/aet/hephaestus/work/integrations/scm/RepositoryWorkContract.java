@@ -61,7 +61,7 @@ public abstract class RepositoryWorkContract extends ToolWorkContract {
                     """, place.id());
         long connected = StoredWorkFixtures.connect(jdbc, space, source, place);
         syncTargets.recordRepositoryReaders(
-                syncTargets.beginReadersProof(space, connected, place.nativeId(), place.providerId()),
+                syncTargets.beginReadersProof(space, connected, place.nativeId(), place.serverId()),
                 new ReaderListing.Listed(Set.of(reader.getNativeId())));
         long root = StoredWorkFixtures.selectPlace(space, source, place.id()).itemId();
         return new Work(

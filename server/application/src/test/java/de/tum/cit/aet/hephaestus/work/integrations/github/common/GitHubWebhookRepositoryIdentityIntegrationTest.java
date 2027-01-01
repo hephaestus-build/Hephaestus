@@ -83,14 +83,14 @@ class GitHubWebhookRepositoryIdentityIntegrationTest extends BaseIntegrationTest
             var repository = Objects.requireNonNull(selected.repository());
             assertThat(repository.getId()).isEqualTo(sibling.getId());
             assertThat(repository.getNativeId()).isEqualTo(sibling.getNativeId());
-            assertThat(selected.providerId()).isEqualTo(github.getId());
+            assertThat(selected.serverId()).isEqualTo(github.getId());
         });
     }
 
     @Test
     void shouldIgnoreAnotherProvidersPathWhenTheGitHubRepositoryIsNotStored() {
         var foreign = repository(gitlab, nativeId, owner + "/target");
-        assertThat(repositories.findByNameWithOwnerAndProviderId(
+        assertThat(repositories.findByNameWithOwnerAndServerId(
                         foreign.getNameWithOwner(), Objects.requireNonNull(github.getId())))
                 .isEmpty();
 
@@ -115,7 +115,7 @@ class GitHubWebhookRepositoryIdentityIntegrationTest extends BaseIntegrationTest
 
         assertThat(context).hasValueSatisfying(selected -> {
             assertThat(Objects.requireNonNull(selected.repository()).getId()).isEqualTo(correct.getId());
-            assertThat(selected.providerId()).isEqualTo(github.getId());
+            assertThat(selected.serverId()).isEqualTo(github.getId());
         });
     }
 
@@ -148,7 +148,7 @@ class GitHubWebhookRepositoryIdentityIntegrationTest extends BaseIntegrationTest
 
     private Repository repository(IdentityProvider provider, long providerNativeId, String path) {
         var repository = new Repository();
-        repository.setProviderId(Objects.requireNonNull(provider.getId()));
+        repository.setServerId(Objects.requireNonNull(provider.getId()));
         repository.setNativeId(providerNativeId);
         repository.setName(path.substring(path.lastIndexOf('/') + 1));
         repository.setNameWithOwner(path);

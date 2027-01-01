@@ -77,7 +77,7 @@ JOIN integration_server server ON server.organization_id = current_organization(
   AND server.type = 'GITLAB' AND server.server_url = 'https://gitlab.example.test'
 WHERE NOT EXISTS (SELECT 1 FROM connection existing WHERE existing.workspace_id = workspaces.workspace_id);
 
-INSERT INTO gitlab.project (id, provider_id, native_id, path_with_namespace, name, web_url, visibility, archived,
+INSERT INTO gitlab.project (id, server_id, native_id, path_with_namespace, name, web_url, visibility, archived,
   issues_access, merge_requests_access, repository_access, feature_access_read_at, created_at, updated_at)
 SELECT r.id, p.id, r.id, 'ext/' || r.name, r.name, 'https://gitlab.example.test/ext/' || r.name, 'PUBLIC', false,
   'ENABLED', 'ENABLED', 'ENABLED', statement_timestamp(), now(), now()
@@ -87,9 +87,9 @@ ON CONFLICT (id) DO UPDATE SET issues_access = EXCLUDED.issues_access,
   merge_requests_access = EXCLUDED.merge_requests_access, repository_access = EXCLUDED.repository_access,
   feature_access_read_at = EXCLUDED.feature_access_read_at;
 
-INSERT INTO gitlab.connected_project (id, path_with_namespace, workspace_id, connection_id, provider_id, native_id,
+INSERT INTO gitlab.connected_project (id, path_with_namespace, workspace_id, connection_id, server_id, native_id,
   generated_paths, repository_visibility_confirmed_at, public_observation_at, proof_connection_id, proof_access_generation)
-SELECT m.id, r.path_with_namespace, m.workspace_id, c.id, r.provider_id, r.native_id, '[]'::jsonb,
+SELECT m.id, r.path_with_namespace, m.workspace_id, c.id, r.server_id, r.native_id, '[]'::jsonb,
   statement_timestamp(), statement_timestamp(), c.id, c.repository_access_generation
 FROM (VALUES (920001, 20, 920001), (922001, 20, 922001), (922002, 21, 922001)) AS m(id, workspace_id, project_id)
 JOIN gitlab.project r ON r.id = m.project_id
@@ -97,7 +97,7 @@ JOIN connection c ON c.workspace_id = m.workspace_id AND c.kind = 'GITLAB' AND c
 ON CONFLICT (id) DO NOTHING;
 
 -- Provider users. ext-developer and the GitHub e2e-dev are the `e2e-dev` account's two identities.
-INSERT INTO "user" (id, native_id, provider_id, login, name, type, avatar_url, html_url, created_at, updated_at)
+INSERT INTO "user" (id, native_id, server_id, login, name, type, avatar_url, html_url, created_at, updated_at)
 SELECT u.id, u.id, p.id, u.login, u.name, 'USER', '', u.html_url, now(), now()
 FROM (VALUES
   (920002, 'GITLAB', 'https://gitlab.example.test', 'ext-author', 'Ext Author', 'https://gitlab.example.test/ext-author'),
@@ -108,7 +108,7 @@ JOIN integration_server p ON p.organization_id = current_organization() AND p.wo
 ON CONFLICT (id) DO NOTHING;
 
 -- Merge requests carry the commits their version is derived from; without them the work does not resolve.
-INSERT INTO gitlab.merge_request (id, provider_id, native_id, project_id, iid, title, web_url, state, draft,
+INSERT INTO gitlab.merge_request (id, server_id, native_id, project_id, iid, title, web_url, state, draft,
   source_branch, target_branch, head_sha, base_sha, author_id, additions, deletions, changed_files, commits,
   user_notes_count, created_at, updated_at)
 SELECT w.id, p.id, w.id, 920001, w.iid, w.title, 'https://gitlab.example.test/ext/demo/-/merge_requests/' || w.iid,
@@ -122,9 +122,9 @@ FROM (VALUES
 JOIN integration_server p ON p.organization_id = current_organization() AND p.workspace_id IS NULL AND p.type = 'GITLAB' AND p.server_url = 'https://gitlab.example.test'
 ON CONFLICT (id) DO NOTHING;
 
-INSERT INTO gitlab.issue (id, provider_id, native_id, project_id, iid, title, web_url, state, author_id,
+INSERT INTO gitlab.issue (id, server_id, native_id, project_id, iid, title, web_url, state, author_id,
   user_notes_count, created_at, updated_at)
-SELECT w.id, r.provider_id, w.id, r.id, w.iid, w.title, r.web_url || '/-/issues/' || w.iid, 'opened', 920002, 0, now(), now()
+SELECT w.id, r.server_id, w.id, r.id, w.iid, w.title, r.web_url || '/-/issues/' || w.iid, 'opened', 920002, 0, now(), now()
 FROM (VALUES
   (920011, 4, 'Login screen is missing', 920001),
   (922010, 1, 'Shared workspace context', 922001)
@@ -137,7 +137,7 @@ INSERT INTO account (id, display_name, status, created_at, updated_at)
 VALUES (920002, 'Ext Author', 'UNCLAIMED', now(), now())
 ON CONFLICT (id) DO NOTHING;
 
-INSERT INTO identity (id, account_id, provider_id, provider_user_key, linked_via, linked_at)
+INSERT INTO identity (id, account_id, server_id, provider_user_key, linked_via, linked_at)
 SELECT i.id, a.id, p.id, i.provider_user_key, i.linked_via, i.linked_at
 FROM (VALUES
   (920002, 'ext-author', 'GITLAB', 'https://gitlab.example.test', '920002', 'ROSTER', timestamptz '2026-09-01 08:00:00+00'),

@@ -68,9 +68,7 @@ public class SlackNoticeActions {
             SlackNotice notice,
             String source) {
         var recipient = new PersonIdentity(
-                providers.resolveProviderId("SLACK", SlackConversationIdentityResolver.SLACK_SERVER_URL),
-                userId,
-                teamId);
+                providers.resolveServerId("SLACK", SlackConversationIdentityResolver.SLACK_SERVER_URL), userId, teamId);
         return new ActionRequest(
                 SlackMessageAdapter.NOTICE,
                 workspaceId,

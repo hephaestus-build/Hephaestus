@@ -30,7 +30,7 @@ class SlackRosterIdentityResolverTest extends BaseUnitTest {
 
     @Test
     void humanRosterUsesTheExactNativeTeamAndKnownNameBeforeAttributingTheAccount() {
-        when(providers.resolveProviderId("SLACK", "https://slack.com")).thenReturn(3L);
+        when(providers.resolveServerId("SLACK", "https://slack.com")).thenReturn(3L);
         when(slack.humanDisplayName(7L, "T1", "U1")).thenReturn(Optional.of("Ada"));
         when(memberships.admitMembers(7L, Map.of(ADA, "Ada"))).thenReturn(Map.of(ADA, 55L));
         assertThat(resolver.displayName(7L, "T1", "U1")).contains("Ada");
@@ -39,7 +39,7 @@ class SlackRosterIdentityResolverTest extends BaseUnitTest {
 
     @Test
     void aBotOrUnavailableHumanProfileHasNoName() {
-        when(providers.resolveProviderId("SLACK", "https://slack.com")).thenReturn(3L);
+        when(providers.resolveServerId("SLACK", "https://slack.com")).thenReturn(3L);
         when(slack.humanDisplayName(7L, "T1", "B1")).thenReturn(Optional.empty());
         assertThat(resolver.displayName(7L, "T1", "B1")).isEmpty();
         verify(memberships, never()).admitMembers(anyLong(), any());
@@ -47,14 +47,14 @@ class SlackRosterIdentityResolverTest extends BaseUnitTest {
 
     @Test
     void aDepartedMembershipCannotRejoinThroughMessageIngestion() {
-        when(providers.resolveProviderId("SLACK", "https://slack.com")).thenReturn(3L);
+        when(providers.resolveServerId("SLACK", "https://slack.com")).thenReturn(3L);
         when(memberships.admitMembers(7L, Map.of(ADA, "Ada"))).thenReturn(Map.of());
         assertThat(resolver.humanAccountId(7L, "T1", "U1", "Ada")).isEmpty();
     }
 
     @Test
     void anErasedNativeIdentityIsNeitherLookedUpNorRecreated() {
-        when(providers.resolveProviderId("SLACK", "https://slack.com")).thenReturn(3L);
+        when(providers.resolveServerId("SLACK", "https://slack.com")).thenReturn(3L);
         when(removals.isRemoved(3L, "U1", "T1")).thenReturn(true);
         assertThat(resolver.displayName(7L, "T1", "U1")).isEmpty();
         assertThat(resolver.humanAccountId(7L, "T1", "U1", "Ada")).isEmpty();

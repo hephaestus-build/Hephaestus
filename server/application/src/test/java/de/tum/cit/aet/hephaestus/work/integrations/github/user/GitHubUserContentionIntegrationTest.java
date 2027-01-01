@@ -79,13 +79,13 @@ class GitHubUserContentionIntegrationTest extends BaseIntegrationTest {
         assertThat(revisions).doesNotHaveDuplicates();
         assertThat(TransactionSynchronizationManager.isActualTransactionActive())
                 .isFalse();
-        assertThat(users.findByNativeIdAndProviderId(nativeId, provider))
+        assertThat(users.findByNativeIdAndServerId(nativeId, provider))
                 .isPresent()
                 .get()
                 .extracting(user -> user.getLogin())
                 .isEqualTo(login);
         assertThat(jdbc.queryForObject(
-                        "select count(*) from \"user\" where native_id = ? and provider_id = ?",
+                        "select count(*) from \"user\" where native_id = ? and server_id = ?",
                         Long.class,
                         nativeId,
                         provider))
@@ -112,7 +112,7 @@ class GitHubUserContentionIntegrationTest extends BaseIntegrationTest {
                                 new GitHubUserDTO(nativeId, null, login, null, null, "A", null), provider)))
                 .isInstanceOf(CannotAcquireLockException.class);
         assertThat(attempts).hasValue(1);
-        assertThat(users.findByNativeIdAndProviderId(nativeId, provider)).isEmpty();
+        assertThat(users.findByNativeIdAndServerId(nativeId, provider)).isEmpty();
     }
 
     private GitHubUserProcessor processor(UserRepository repository) {

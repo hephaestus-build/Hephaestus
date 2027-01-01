@@ -20,11 +20,11 @@ interface GitLabWorkRowsRepository extends Repository<MergeRequest, Long> {
     /** The issues and merge requests of these ids. The two never share a row id. */
     String WORK = """
         WITH work AS (
-          SELECT id, provider_id, project_id, 'ISSUE' AS type, 'issue' AS target, author_id, closed_by_id,
+          SELECT id, server_id, project_id, 'ISSUE' AS type, 'issue' AS target, author_id, closed_by_id,
             CAST(NULL AS bigint) AS merge_user_id, state, created_at, closed_at, CAST(NULL AS timestamptz) AS merged_at, web_url
           FROM gitlab.issue WHERE id IN (:sourceIds) AND :type = 'ISSUE'
           UNION ALL
-          SELECT id, provider_id, project_id, 'PULL_REQUEST', 'pull_request', author_id, closed_by_id,
+          SELECT id, server_id, project_id, 'PULL_REQUEST', 'pull_request', author_id, closed_by_id,
             merge_user_id, state, created_at, closed_at, merged_at, web_url
           FROM gitlab.merge_request WHERE id IN (:sourceIds) AND :type = 'PULL_REQUEST'
         )
@@ -34,7 +34,7 @@ interface GitLabWorkRowsRepository extends Repository<MergeRequest, Long> {
     @Query("""
         SELECT w FROM GitLabIssue w JOIN FETCH w.project LEFT JOIN FETCH w.milestone LEFT JOIN w.author a
         WHERE w.id = :id AND w.state IS NOT NULL AND w.deletedAt IS NULL AND NOT w.authoredTextErased AND NOT w.confidential
-          AND (a.id IS NULL OR FUNCTION('person_identity_erased', a.providerId, CAST(a.nativeId AS String), '') = FALSE)
+          AND (a.id IS NULL OR FUNCTION('person_identity_erased', a.serverId, CAST(a.nativeId AS String), '') = FALSE)
         """)
     Optional<GitLabIssue> findIssue(long id);
 
@@ -42,7 +42,7 @@ interface GitLabWorkRowsRepository extends Repository<MergeRequest, Long> {
     @Query("""
         SELECT w FROM MergeRequest w JOIN FETCH w.project LEFT JOIN FETCH w.milestone LEFT JOIN w.author a
         WHERE w.id = :id AND w.state IS NOT NULL AND w.deletedAt IS NULL AND NOT w.authoredTextErased
-          AND (a.id IS NULL OR FUNCTION('person_identity_erased', a.providerId, CAST(a.nativeId AS String), '') = FALSE)
+          AND (a.id IS NULL OR FUNCTION('person_identity_erased', a.serverId, CAST(a.nativeId AS String), '') = FALSE)
         """)
     Optional<MergeRequest> findChange(long id);
 
@@ -52,7 +52,7 @@ interface GitLabWorkRowsRepository extends Repository<MergeRequest, Long> {
           AND EXISTS (SELECT 1 FROM Item admitted JOIN ItemConnection copy
             ON copy.id.workspaceId=admitted.workspaceId AND copy.id.itemId=admitted.id
             WHERE admitted.workspaceId=:workspaceId AND admitted.removedAt IS NULL
-            AND admitted.sourceTool='GITLAB' AND admitted.kind=:kind AND admitted.serverId=w.providerId
+            AND admitted.sourceTool='GITLAB' AND admitted.kind=:kind AND admitted.serverId=w.serverId
             AND admitted.nativeId=CAST(w.nativeId AS String))
         """)
     List<GitLabIssue> findListedIssues(long workspaceId, ItemKind kind, Collection<Long> ids);
@@ -63,7 +63,7 @@ interface GitLabWorkRowsRepository extends Repository<MergeRequest, Long> {
           AND EXISTS (SELECT 1 FROM Item admitted JOIN ItemConnection copy
             ON copy.id.workspaceId=admitted.workspaceId AND copy.id.itemId=admitted.id
             WHERE admitted.workspaceId=:workspaceId AND admitted.removedAt IS NULL
-            AND admitted.sourceTool='GITLAB' AND admitted.kind=:kind AND admitted.serverId=w.providerId
+            AND admitted.sourceTool='GITLAB' AND admitted.kind=:kind AND admitted.serverId=w.serverId
             AND admitted.nativeId=CAST(w.nativeId AS String))
         """)
     List<MergeRequest> findListedChanges(long workspaceId, ItemKind kind, Collection<Long> ids);
@@ -88,8 +88,8 @@ interface GitLabWorkRowsRepository extends Repository<MergeRequest, Long> {
           UNION ALL SELECT 'MERGED_BY', w.merge_user_id WHERE w.merged_at IS NOT NULL
           UNION ALL SELECT 'CLOSED_BY', w.closed_by_id WHERE w.state = 'closed' AND w.closed_at IS NOT NULL
         ) x ON x.user_id IS NOT NULL
-        JOIN "user" a ON a.id = x.user_id AND a.provider_id = w.provider_id AND a.login IS NOT NULL
-          AND NOT public.person_identity_erased(a.provider_id, CAST(a.native_id AS text), '')
+        JOIN "user" a ON a.id = x.user_id AND a.server_id = w.server_id AND a.login IS NOT NULL
+          AND NOT public.person_identity_erased(a.server_id, CAST(a.native_id AS text), '')
         ORDER BY x.role, a.login, a.id
         """)
     List<PersonRow> people(String type, Collection<Long> sourceIds);
@@ -101,7 +101,7 @@ interface GitLabWorkRowsRepository extends Repository<MergeRequest, Long> {
         SELECT w.id, l.id, l.name, l.color FROM work w
         JOIN (SELECT issue_id AS work_id, label_id FROM gitlab.issue_label
           UNION ALL SELECT merge_request_id, label_id FROM gitlab.merge_request_label) tag ON tag.work_id = w.id
-        JOIN gitlab.label l ON l.id = tag.label_id AND l.provider_id = w.provider_id
+        JOIN gitlab.label l ON l.id = tag.label_id AND l.server_id = w.server_id
           AND (l.project_id IS NULL OR l.project_id = w.project_id)
         WHERE l.color IS NOT NULL
         ORDER BY l.name, l.id
@@ -142,11 +142,11 @@ interface GitLabWorkRowsRepository extends Repository<MergeRequest, Long> {
           asked.requested_at, a.id, a.login, a.name, a.avatar_url, a.html_url, b.id, b.login, b.name, b.avatar_url, b.html_url
         FROM verdict FULL JOIN asked USING (work_id, user_id)
         JOIN gitlab.merge_request w ON w.id = work_id
-        JOIN "user" a ON a.id = user_id AND a.provider_id = w.provider_id AND a.type = 'USER' AND a.login IS NOT NULL
+        JOIN "user" a ON a.id = user_id AND a.server_id = w.server_id AND a.type = 'USER' AND a.login IS NOT NULL
           AND a.id IS DISTINCT FROM w.author_id
-          AND NOT public.person_identity_erased(a.provider_id, CAST(a.native_id AS text), '')
-        LEFT JOIN "user" b ON b.id = asked.requested_by_id AND b.provider_id = w.provider_id
-          AND NOT public.person_identity_erased(b.provider_id, CAST(b.native_id AS text), '')
+          AND NOT public.person_identity_erased(a.server_id, CAST(a.native_id AS text), '')
+        LEFT JOIN "user" b ON b.id = asked.requested_by_id AND b.server_id = w.server_id
+          AND NOT public.person_identity_erased(b.server_id, CAST(b.native_id AS text), '')
         ORDER BY w.id, a.id
         """)
     List<ReviewerRow> reviewers(Collection<Long> sourceIds);
@@ -166,9 +166,9 @@ interface GitLabWorkRowsRepository extends Repository<MergeRequest, Long> {
         SELECT c.sha, c.authored_text_erased OR c.author_erased, a.id, a.login, a.name, a.avatar_url, a.html_url
         FROM gitlab.merge_request w
         JOIN git_commit c ON c.repository_id = w.project_id AND c.sha IN (:shas)
-        LEFT JOIN "user" a ON a.id = c.author_id AND a.provider_id = w.provider_id AND a.login IS NOT NULL
+        LEFT JOIN "user" a ON a.id = c.author_id AND a.server_id = w.server_id AND a.login IS NOT NULL
           AND NOT c.author_erased
-          AND NOT public.person_identity_erased(a.provider_id, CAST(a.native_id AS text), '')
+          AND NOT public.person_identity_erased(a.server_id, CAST(a.native_id AS text), '')
         WHERE w.id = :sourceId
         """)
     List<CommitRow> commitAuthors(long sourceId, Collection<String> shas);
@@ -226,8 +226,8 @@ interface GitLabWorkRowsRepository extends Repository<MergeRequest, Long> {
         SELECT e.target || ':' || e.id, e.kind, e.at, a.id, a.login, a.name, a.avatar_url, a.html_url, e.body, e.path, e.line,
           e.thread, e.decision, e.url
         FROM event e JOIN work w ON true
-        LEFT JOIN "user" a ON a.id = e.actor_id AND a.provider_id = w.provider_id
-          AND NOT public.person_identity_erased(a.provider_id, CAST(a.native_id AS text), '')
+        LEFT JOIN "user" a ON a.id = e.actor_id AND a.server_id = w.server_id
+          AND NOT public.person_identity_erased(a.server_id, CAST(a.native_id AS text), '')
         WHERE e.at IS NOT NULL AND (a.id IS NOT NULL OR e.target IN ('issue', 'pull_request'))
         ORDER BY e.at DESC, e.target DESC, e.id DESC, e.kind DESC LIMIT :maximum OFFSET :offset
         """)
@@ -266,8 +266,8 @@ interface GitLabWorkRowsRepository extends Repository<MergeRequest, Long> {
         LEFT JOIN gitlab.discussion d ON d.id = n.discussion_id
         LEFT JOIN LATERAL (SELECT f.id, f.new_line, f.old_line FROM gitlab.note f WHERE f.discussion_id = d.id
           ORDER BY f.created_at, f.native_id LIMIT 1) first ON true
-        JOIN "user" a ON a.id = n.author_id AND a.provider_id = n.provider_id AND a.login IS NOT NULL
-          AND NOT public.person_identity_erased(a.provider_id, CAST(a.native_id AS text), '')
+        JOIN "user" a ON a.id = n.author_id AND a.server_id = n.server_id AND a.login IS NOT NULL
+          AND NOT public.person_identity_erased(a.server_id, CAST(a.native_id AS text), '')
         WHERE n.merge_request_id = :sourceId AND (n.new_path IS NOT NULL OR n.old_path IS NOT NULL)
           AND NOT n.authored_text_erased AND n.created_at IS NOT NULL AND n.body IS NOT NULL
         ORDER BY n.created_at DESC, n.id DESC LIMIT :maximum

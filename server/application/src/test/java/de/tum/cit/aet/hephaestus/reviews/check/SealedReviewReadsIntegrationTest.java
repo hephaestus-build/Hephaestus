@@ -454,7 +454,7 @@ class SealedReviewReadsIntegrationTest extends BaseIntegrationTest {
                 .getId());
         var identity = new Identity();
         identity.setAccount(accounts.findById(account).orElseThrow());
-        identity.setProviderId(provider);
+        identity.setServerId(provider);
         identity.setProviderUserKey("S" + UUID.randomUUID().toString().substring(0, 8));
         identity.setProviderTeamId("");
         identities.save(identity);

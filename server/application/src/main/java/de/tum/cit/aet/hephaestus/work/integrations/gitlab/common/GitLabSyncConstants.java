@@ -118,7 +118,7 @@ public final class GitLabSyncConstants {
      * Returns the raw GitLab numeric ID as the native entity ID.
      * <p>
      * With the multi-provider architecture, each entity stores its original
-     * provider ID as {@code nativeId} alongside a {@code provider_id} FK.
+     * provider ID as {@code nativeId} alongside a {@code server_id} FK.
      * No negation is needed — provider scoping prevents collisions.
      *
      * @param rawGitLabId the raw GitLab numeric ID (positive)

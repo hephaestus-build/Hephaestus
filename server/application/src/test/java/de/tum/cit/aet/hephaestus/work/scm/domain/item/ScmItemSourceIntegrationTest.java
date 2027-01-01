@@ -593,8 +593,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(type == IdentityProviderType.GITLAB ? "merge request" : "pull request");
         assertThat(pullSnapshot.roles()).anySatisfy(role -> {
             assertThat(role.role()).isEqualTo(AboutRole.AUTHOR);
-            assertThat(role.identity().providerId())
-                    .isEqualTo(fixture.provider().getId());
+            assertThat(role.identity().serverId()).isEqualTo(fixture.provider().getId());
             assertThat(role.identity().subject())
                     .isEqualTo(Long.toString(fixture.author().getNativeId()));
         });
@@ -1326,7 +1325,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         var author = checkData.member(workspaceId);
         var identity = new Identity();
         identity.setAccount(author);
-        identity.setProviderId(Objects.requireNonNull(fixture.provider().getId()));
+        identity.setServerId(Objects.requireNonNull(fixture.provider().getId()));
         identity.setProviderUserKey(String.valueOf(fixture.author().getNativeId()));
         identityRows.saveAndFlush(identity);
         jdbc.update("UPDATE account SET ai_choice='NO_AI',ai_choice_at=now() WHERE id=?", author.getId());
@@ -1473,10 +1472,10 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
             long reviewer = Objects.requireNonNull(reviewed.author().getId());
             if (other == IdentityProviderType.GITHUB)
                 jdbc.update(
-                        "INSERT INTO github.review(id,provider_id,native_id,pull_request_id,author_id,state,"
+                        "INSERT INTO github.review(id,server_id,native_id,pull_request_id,author_id,state,"
                                 + "is_dismissed) VALUES (?,?,?,?,?,'APPROVED',false)",
                         id,
-                        reviewed.repository().providerId(),
+                        reviewed.repository().serverId(),
                         id,
                         change,
                         reviewer);
@@ -1969,7 +1968,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
     private Account link(Fixture fixture, User user, Account account) {
         var identity = new Identity();
         identity.setAccount(account);
-        identity.setProviderId(Objects.requireNonNull(fixture.provider().getId()));
+        identity.setServerId(Objects.requireNonNull(fixture.provider().getId()));
         identity.setProviderUserKey(String.valueOf(user.getNativeId()));
         identityRows.saveAndFlush(identity);
         return account;
@@ -2153,11 +2152,11 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         var place = setup.fixture().repository();
         String tool = place.gitHub() ? "github" : "gitlab";
         long label = Objects.requireNonNull(jdbc.queryForObject(
-                "INSERT INTO " + tool + ".label (provider_id, native_id, "
+                "INSERT INTO " + tool + ".label (server_id, native_id, "
                         + (place.gitHub() ? "repository_id" : "project_id")
                         + ", name, color) VALUES (?, ?, ?, 'triaged', 'abcdef') RETURNING id",
                 Long.class,
-                place.providerId(),
+                place.serverId(),
                 ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE),
                 place.id()));
         jdbc.update(
@@ -2583,12 +2582,12 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         if (change.place().gitHub())
             return Objects.requireNonNull(jdbc.queryForObject(
                     """
-                    INSERT INTO github.review (provider_id, native_id, pull_request_id, author_id, state, is_dismissed,
+                    INSERT INTO github.review (server_id, native_id, pull_request_id, author_id, state, is_dismissed,
                         body, commit_id, html_url, submitted_at)
                     VALUES (?, ?, ?, ?, 'COMMENTED', false, ?, ?, ?, ?) RETURNING id
                     """,
                     Long.class,
-                    change.place().providerId(),
+                    change.place().serverId(),
                     nativeId,
                     change.id(),
                     reviewer.getId(),
@@ -2598,16 +2597,16 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                     time));
         long discussion = Objects.requireNonNull(jdbc.queryForObject(
                 """
-                INSERT INTO gitlab.discussion (provider_id, native_id, merge_request_id, resolved, created_at)
+                INSERT INTO gitlab.discussion (server_id, native_id, merge_request_id, resolved, created_at)
                 VALUES (?, ?, ?, false, ?) RETURNING id
-                """, Long.class, change.place().providerId(), "discussion-" + nativeId, change.id(), time));
+                """, Long.class, change.place().serverId(), "discussion-" + nativeId, change.id(), time));
         jdbc.update(
                 """
-                INSERT INTO gitlab.note (provider_id, native_id, merge_request_id, discussion_id, author_id, body, web_url,
+                INSERT INTO gitlab.note (server_id, native_id, merge_request_id, discussion_id, author_id, body, web_url,
                     commit_sha, new_path, new_line, created_at)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'src/Main.java', 3, ?)
                 """,
-                change.place().providerId(),
+                change.place().serverId(),
                 nativeId,
                 change.id(),
                 discussion,
@@ -2628,7 +2627,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                 new Place(
                         "GITHUB".equals(pull.sourceTool()),
                         place.id(),
-                        place.providerId(),
+                        place.serverId(),
                         place.nativeId(),
                         place.path(),
                         Objects.requireNonNull(place.url())),

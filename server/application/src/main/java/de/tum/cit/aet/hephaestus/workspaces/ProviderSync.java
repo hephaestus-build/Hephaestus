@@ -73,7 +73,7 @@ public final class ProviderSync {
     }
 
     boolean holds(GitProviderRegistry.ActorProfile actor) {
-        return people.contains(new PersonIdentity(actor.providerId(), actor.providerUserKey(), null));
+        return people.contains(new PersonIdentity(actor.serverId(), actor.providerUserKey(), null));
     }
 
     /**

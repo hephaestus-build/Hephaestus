@@ -145,7 +145,7 @@ public class InstalledAccounts {
 
     private Optional<Long> organizationId(InstalledAccount account) {
         return account.type() == InstalledAccount.Type.ORGANIZATION && account.id() != null
-                ? repositories.organizationId(account.providerId(), account.id())
+                ? repositories.organizationId(account.serverId(), account.id())
                 : Optional.empty();
     }
 
@@ -162,7 +162,7 @@ public class InstalledAccounts {
                     "Cannot create workspace from installation " + installation.id() + " without accountLogin.");
         }
         PersonIdentity person = account.type() == InstalledAccount.Type.USER && account.id() != null
-                ? new PersonIdentity(account.providerId(), Long.toString(account.id()), null)
+                ? new PersonIdentity(account.serverId(), Long.toString(account.id()), null)
                 : null;
         long workspaceId = accountWorkspaces.create(
                 login,

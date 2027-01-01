@@ -101,7 +101,7 @@ class ProjectMemberSyncTest extends BaseUnitTest {
         project.setId(11L);
         project.setNativeId(11L);
         project.setPathWithNamespace("course/intro/team-1/demo");
-        project.setProviderId(10L);
+        project.setServerId(10L);
         GitLabAdmissionTestFixtures.permit(projectAdmission, 2L, project, 7L);
         when(writeAccess.mayWrite(2L, project)).thenReturn(false);
 
@@ -458,7 +458,7 @@ class ProjectMemberSyncTest extends BaseUnitTest {
         project.setId(11L);
         project.setNativeId(11L);
         project.setPathWithNamespace("course/intro/team-1/demo");
-        project.setProviderId(10L);
+        project.setServerId(10L);
         GitLabAdmissionTestFixtures.permit(projectAdmission, 2L, project, 7L);
         when(writeAccess.mayWrite(2L, project)).thenReturn(true);
         return project;

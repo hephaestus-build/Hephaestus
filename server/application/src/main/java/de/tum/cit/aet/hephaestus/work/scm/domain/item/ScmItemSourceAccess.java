@@ -367,7 +367,7 @@ public class ScmItemSourceAccess implements PartlyWrittenItems {
 
         @Override
         public boolean personSuppressed(PersonIdentity identity) {
-            return removals.isRemoved(identity.providerId(), identity.subject(), identity.teamId());
+            return removals.isRemoved(identity.serverId(), identity.subject(), identity.teamId());
         }
 
         @Override
@@ -477,7 +477,7 @@ public class ScmItemSourceAccess implements PartlyWrittenItems {
 
         @Override
         public IdentityProviderLookup.Provider provider(StoredRepository repository) {
-            return providerRows.computeIfAbsent(repository.providerId(), id -> access.provider(repository));
+            return providerRows.computeIfAbsent(repository.serverId(), id -> access.provider(repository));
         }
 
         @Override
@@ -489,7 +489,7 @@ public class ScmItemSourceAccess implements PartlyWrittenItems {
         @Override
         public boolean personSuppressed(PersonIdentity identity) {
             return suppressedPeople.computeIfAbsent(
-                    identity, key -> removals.isRemoved(key.providerId(), key.subject(), key.teamId()));
+                    identity, key -> removals.isRemoved(key.serverId(), key.subject(), key.teamId()));
         }
 
         @Override

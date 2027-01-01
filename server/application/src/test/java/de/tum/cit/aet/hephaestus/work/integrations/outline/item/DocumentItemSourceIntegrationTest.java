@@ -394,7 +394,7 @@ class DocumentItemSourceIntegrationTest extends BaseIntegrationTest {
                 .isTrue();
 
         var erased = new IdentityRestriction();
-        erased.setProviderId(fixture.providerId());
+        erased.setServerId(fixture.serverId());
         erased.setProviderUserKey("collaborator");
         erased.setProviderTeamId(fixture.teamId());
         erased.setKind(IdentityRestriction.Kind.ERASED);
@@ -410,7 +410,7 @@ class DocumentItemSourceIntegrationTest extends BaseIntegrationTest {
     void shouldWithholdTheDocumentFromTheAiUntilTheErasureTakesTheCollaboratorOffIt() {
         var fixture = readableDocument("https://wiki.example.com");
         var erased = new IdentityRestriction();
-        erased.setProviderId(fixture.providerId());
+        erased.setServerId(fixture.serverId());
         erased.setProviderUserKey("collaborator");
         erased.setProviderTeamId(fixture.teamId());
         erased.setKind(IdentityRestriction.Kind.ERASED);
@@ -441,7 +441,7 @@ class DocumentItemSourceIntegrationTest extends BaseIntegrationTest {
         accounts.saveAndFlush(foreign);
         var nativeIdentity = new Identity();
         nativeIdentity.setAccount(foreign);
-        nativeIdentity.setProviderId(fixture.providerId());
+        nativeIdentity.setServerId(fixture.serverId());
         nativeIdentity.setProviderUserKey("collaborator");
         nativeIdentity.setProviderTeamId("other-" + fixture.teamId());
         nativeIdentity.setLinkedVia(Identity.LinkedVia.ROSTER);
@@ -466,9 +466,9 @@ class DocumentItemSourceIntegrationTest extends BaseIntegrationTest {
         var provider = providers
                 .findByTypeAndServerUrl(IdentityProviderType.OUTLINE, serverUrl)
                 .orElseGet(() -> providers.save(new IdentityProvider(IdentityProviderType.OUTLINE, serverUrl)));
-        long providerId = Objects.requireNonNull(provider.getId());
-        human(workspace, providerId, team, "creator");
-        long collaborator = human(workspace, providerId, team, "collaborator");
+        long serverId = Objects.requireNonNull(provider.getId());
+        human(workspace, serverId, team, "creator");
+        long collaborator = human(workspace, serverId, team, "collaborator");
         var document = new OutlineDocument();
         document.setWorkspaceId(workspace.getId());
         document.setConnectionId(connection.getId());
@@ -493,14 +493,14 @@ class DocumentItemSourceIntegrationTest extends BaseIntegrationTest {
         document.setCollaboratorSubjects(List.of("collaborator"));
         document = databaseTestUtils.saveInWorkspace(workspace.getId(), documents, document);
         var item = item(workspace.getId(), document);
-        return new ReadableDocument(item, collaborator, providerId, team);
+        return new ReadableDocument(item, collaborator, serverId, team);
     }
 
-    private long human(Workspace workspace, long providerId, String team, String subject) {
+    private long human(Workspace workspace, long serverId, String team, String subject) {
         var account = accounts.save(new Account("Human " + subject));
         var identity = new Identity();
         identity.setAccount(account);
-        identity.setProviderId(providerId);
+        identity.setServerId(serverId);
         identity.setProviderUserKey(subject);
         identity.setProviderTeamId(team);
         identity.setLinkedVia(Identity.LinkedVia.ROSTER);
@@ -510,7 +510,7 @@ class DocumentItemSourceIntegrationTest extends BaseIntegrationTest {
         return accountId;
     }
 
-    private record ReadableDocument(ItemRef item, long collaboratorId, long providerId, String teamId) {}
+    private record ReadableDocument(ItemRef item, long collaboratorId, long serverId, String teamId) {}
 
     @Test
     void equivalentProviderSpellingCannotBypassKnownCollaboratorNoAi() {

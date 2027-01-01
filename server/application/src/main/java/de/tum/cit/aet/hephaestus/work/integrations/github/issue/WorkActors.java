@@ -65,8 +65,8 @@ public interface WorkActors extends Repository<Issue, Long> {
         UPDATE github.requested_team r SET requested_at = CAST(:requestedAt AS timestamptz), requested_by_id = CAST(:requestedBy AS bigint)
         FROM github.team t
         WHERE r.pull_request_id = :workId AND r.team_id = t.id
-          AND t.provider_id = :providerId AND t.native_id = :team
+          AND t.server_id = :serverId AND t.native_id = :team
           AND (r.requested_at IS NULL OR r.requested_at <= :requestedAt)
         """, nativeQuery = true)
-    int requestedTeam(long workId, long providerId, long team, Instant requestedAt, @Nullable Long requestedBy);
+    int requestedTeam(long workId, long serverId, long team, Instant requestedAt, @Nullable Long requestedBy);
 }

@@ -170,8 +170,8 @@ public class ProjectObservationStore {
 
     /** A direct removal deletes its exact grant under this lock. Indirect access requires a fresh listing. */
     @Transactional
-    public void invalidateReaderListings(long providerId, List<Long> nativeIds, boolean clearProof) {
-        if (!nativeIds.isEmpty()) queries.invalidateReaderListings(providerId, nativeIds, clearProof);
+    public void invalidateReaderListings(long serverId, List<Long> nativeIds, boolean clearProof) {
+        if (!nativeIds.isEmpty()) queries.invalidateReaderListings(serverId, nativeIds, clearProof);
     }
 
     /**
@@ -186,10 +186,10 @@ public class ProjectObservationStore {
 
     /** Narrows a known mirror after a public check that the caller verified under the connection lifecycle lock. */
     @Transactional(propagation = Propagation.MANDATORY)
-    public void restrictPublicAccess(long providerId, long projectId, Instant checkedAt) {
+    public void restrictPublicAccess(long serverId, long projectId, Instant checkedAt) {
         queries.nativeIdOf(projectId)
                 .ifPresent(nativeId -> endingPublicTurns(
-                        providerId, nativeId, () -> queries.restrictPublicAccess(providerId, projectId, checkedAt)));
+                        serverId, nativeId, () -> queries.restrictPublicAccess(serverId, projectId, checkedAt)));
     }
 
     /**
@@ -218,8 +218,8 @@ public class ProjectObservationStore {
             if (read.scopeId() != 0 || read.credential() != null || read.syncTargetId() != null) {
                 return new Result(false, null);
             }
-            long deleted = endingPublicTurns(read.providerId(), read.repositoryNativeId(), () -> {
-                var id = queries.lockForDeletion(read.providerId(), read.repositoryNativeId(), read.requestedAt());
+            long deleted = endingPublicTurns(read.serverId(), read.repositoryNativeId(), () -> {
+                var id = queries.lockForDeletion(read.serverId(), read.repositoryNativeId(), read.requestedAt());
                 if (id.isEmpty()) return -1;
                 var entities = Objects.requireNonNull(entityManager);
                 entities.remove(entities.getReference(Project.class, id.get()));
@@ -234,7 +234,7 @@ public class ProjectObservationStore {
             if (credential == null) return new Result(false, null);
             answer = locks.lockRepositoryAnswer(
                             read.scopeId(),
-                            read.providerId(),
+                            read.serverId(),
                             credential.connectionId(),
                             credential.generation(),
                             credential.lifecycleGeneration())
@@ -258,7 +258,7 @@ public class ProjectObservationStore {
                 observation.patch() == null ? null : mapper.writeValueAsString(observation.patch()),
                 new ProjectObservationQueries.Access(current, changedAt, publicProvesAccess));
         long id = switch (observation.kind()) {
-            case PRIVATE, NOT_FOUND -> endingPublicTurns(read.providerId(), read.repositoryNativeId(), write);
+            case PRIVATE, NOT_FOUND -> endingPublicTurns(read.serverId(), read.repositoryNativeId(), write);
             case PUBLIC, METADATA -> write.getAsLong();
         };
         if (id <= 0) return new Result(id == 0, null);
@@ -269,11 +269,11 @@ public class ProjectObservationStore {
     }
 
     /** Ends the running turns of each workspace for which this write ends the proof that the project is public. */
-    private long endingPublicTurns(long providerId, long nativeId, LongSupplier write) {
-        var before = connected.findWorkspaceIdsWithPublicProof(providerId, nativeId);
+    private long endingPublicTurns(long serverId, long nativeId, LongSupplier write) {
+        var before = connected.findWorkspaceIdsWithPublicProof(serverId, nativeId);
         long result = write.getAsLong();
         if (before.isEmpty()) return result;
-        var after = Set.copyOf(connected.findWorkspaceIdsWithPublicProof(providerId, nativeId));
+        var after = Set.copyOf(connected.findWorkspaceIdsWithPublicProof(serverId, nativeId));
         before.stream()
                 .filter(workspaceId -> !after.contains(workspaceId))
                 .forEach(workspaceId -> events.publishEvent(new AgentContextChangedEvent(workspaceId)));

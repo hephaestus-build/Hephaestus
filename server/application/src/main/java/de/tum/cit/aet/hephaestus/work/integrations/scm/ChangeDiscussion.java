@@ -350,7 +350,7 @@ public class ChangeDiscussion {
     public static @Nullable Boolean same(@Nullable User one, @Nullable User other) {
         if (one == null || other == null) return null;
         return one.getNativeId().equals(other.getNativeId())
-                && one.getProviderId().equals(other.getProviderId());
+                && one.getServerId().equals(other.getServerId());
     }
 
     private @Nullable PersonIdentity admit(@Nullable User author, IdentityProviderLookup.Provider provider) {

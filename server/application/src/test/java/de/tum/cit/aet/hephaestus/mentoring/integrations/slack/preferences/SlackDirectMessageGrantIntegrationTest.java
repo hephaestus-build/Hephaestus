@@ -656,7 +656,7 @@ class SlackDirectMessageGrantIntegrationTest extends AbstractWorkspaceIntegratio
                         providers.saveAndFlush(new IdentityProvider(IdentityProviderType.SLACK, "https://slack.com")));
         var identity = new Identity();
         identity.setAccount(accountRepository.findById(owner).orElseThrow());
-        identity.setProviderId(Objects.requireNonNull(provider.getId()));
+        identity.setServerId(Objects.requireNonNull(provider.getId()));
         identity.setProviderTeamId(team);
         identity.setProviderUserKey(slackUserId);
         return Objects.requireNonNull(identities.saveAndFlush(identity).getId());

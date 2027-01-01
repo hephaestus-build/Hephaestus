@@ -36,13 +36,13 @@ class ErasedAddressHashes implements ErasedAddresses {
     private final StoredSystemSecrets secrets;
 
     @Override
-    public boolean isErased(long providerId, String address) {
+    public boolean isErased(long serverId, String address) {
         return KeyedHash.find(secrets, KEY_NAME, message(address))
                 .map(hash -> jdbc.queryForObject(
-                        "SELECT EXISTS(SELECT 1 FROM identity_restriction WHERE provider_id=? AND provider_user_key=?"
+                        "SELECT EXISTS(SELECT 1 FROM identity_restriction WHERE server_id=? AND provider_user_key=?"
                                 + " AND kind='ERASED_ADDRESS')",
                         Boolean.class,
-                        providerId,
+                        serverId,
                         hash))
                 .orElse(false);
     }
@@ -54,13 +54,13 @@ class ErasedAddressHashes implements ErasedAddresses {
         for (PersonIdentity identity : person.identities()) {
             if (identity.teamId() != null) continue;
             jdbc.query(
-                    "SELECT a.provider_id,a.provider_user_key FROM identity_restriction e"
+                    "SELECT a.server_id,a.provider_user_key FROM identity_restriction e"
                             + " JOIN identity_restriction a ON a.active_request_id=e.active_request_id"
-                            + " WHERE e.provider_id=? AND e.provider_user_key=? AND e.provider_team_id=''"
+                            + " WHERE e.server_id=? AND e.provider_user_key=? AND e.provider_team_id=''"
                             + " AND e.kind='ERASED' AND a.kind='ERASED_ADDRESS'",
                     (RowCallbackHandler) row -> kept.computeIfAbsent(row.getLong(1), any -> new HashSet<>())
                             .add(row.getString(2)),
-                    identity.providerId(),
+                    identity.serverId(),
                     identity.subject());
         }
         if (kept.isEmpty()) return Map.of();
@@ -76,21 +76,21 @@ class ErasedAddressHashes implements ErasedAddresses {
     }
 
     @Override
-    public void keep(long providerId, String address) {
-        keep(providerId, address, null);
+    public void keep(long serverId, String address) {
+        keep(serverId, address, null);
     }
 
-    void keep(long providerId, String address, @Nullable UUID request) {
+    void keep(long serverId, String address, @Nullable UUID request) {
         String hash = KeyedHash.of(secrets, KEY_NAME, message(address));
         jdbc.update(
                 "INSERT INTO identity_restriction"
-                        + "(id,provider_id,provider_user_key,provider_team_id,kind,active_request_id)"
+                        + "(id,server_id,provider_user_key,provider_team_id,kind,active_request_id)"
                         + " VALUES (?,?,?,'','ERASED_ADDRESS',CAST(? AS uuid))"
-                        + " ON CONFLICT(provider_id,provider_user_key,provider_team_id,kind) DO UPDATE"
+                        + " ON CONFLICT(server_id,provider_user_key,provider_team_id,kind) DO UPDATE"
                         + " SET active_request_id=EXCLUDED.active_request_id"
                         + " WHERE EXCLUDED.active_request_id IS NOT NULL",
                 UUID.randomUUID(),
-                providerId,
+                serverId,
                 hash,
                 request);
     }

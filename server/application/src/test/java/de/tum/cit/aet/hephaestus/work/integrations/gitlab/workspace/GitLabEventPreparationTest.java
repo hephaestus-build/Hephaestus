@@ -370,7 +370,7 @@ class GitLabEventPreparationTest {
 
         @Test
         void shouldNotMoveAnotherGroupsProjectNamedByItsIdUnderAConnectedPath() {
-            when(projects.findByProviderIdAndNativeId(PROVIDER_ID, PROJECT_B))
+            when(projects.findByServerIdAndNativeId(PROVIDER_ID, PROJECT_B))
                     .thenReturn(Optional.of(repository(PROJECT_B, "other-group/b")));
             when(projectSync.fetchProjectById(WORKSPACE_ID, PROJECT_B))
                     .thenReturn(Optional.of(reported(PROJECT_B, "other-group/b")));
@@ -384,7 +384,7 @@ class GitLabEventPreparationTest {
 
         @Test
         void shouldNotAdmitWorkThatNamesAnotherProjectByIdUnderAConnectedPath() {
-            when(projects.findByProviderIdAndPathWithNamespace(PROVIDER_ID, GROUP + "/a"))
+            when(projects.findByServerIdAndPathWithNamespace(PROVIDER_ID, GROUP + "/a"))
                     .thenReturn(Optional.of(repository(PROJECT_A, GROUP + "/a")));
             when(projectSync.fetchProject(WORKSPACE_ID, GROUP + "/a"))
                     .thenReturn(Optional.of(reported(PROJECT_A, GROUP + "/a")));
@@ -396,11 +396,11 @@ class GitLabEventPreparationTest {
         @Test
         void shouldAdmitWorkOnAProjectThisWorkspaceMonitorsWithoutAskingGitLab() {
             var monitored = repository(PROJECT_A, GROUP + "/a");
-            when(projects.findByProviderIdAndPathWithNamespace(PROVIDER_ID, GROUP + "/a"))
+            when(projects.findByServerIdAndPathWithNamespace(PROVIDER_ID, GROUP + "/a"))
                     .thenReturn(Optional.of(monitored));
             connects(GROUP + "/a");
 
-            when(projects.findByProviderIdAndNativeId(PROVIDER_ID, PROJECT_A)).thenReturn(Optional.of(monitored));
+            when(projects.findByServerIdAndNativeId(PROVIDER_ID, PROJECT_A)).thenReturn(Optional.of(monitored));
             assertProjectAdmitted(workEvent(PROJECT_A, GROUP + "/a"));
             verify(projectSync, never()).fetchProject(anyLong(), anyString());
             verify(groupReads, never()).refreshGroupPath(anyLong());
@@ -411,9 +411,8 @@ class GitLabEventPreparationTest {
             String path = RENAMED_GROUP + "/a";
             Project project = repository(PROJECT_A, path);
             permittedRepositories.add(project);
-            when(projects.findByProviderIdAndNativeId(PROVIDER_ID, PROJECT_A)).thenReturn(Optional.of(project));
-            when(projects.findByProviderIdAndPathWithNamespace(PROVIDER_ID, path))
-                    .thenReturn(Optional.of(project));
+            when(projects.findByServerIdAndNativeId(PROVIDER_ID, PROJECT_A)).thenReturn(Optional.of(project));
+            when(projects.findByServerIdAndPathWithNamespace(PROVIDER_ID, path)).thenReturn(Optional.of(project));
             connects(path);
             when(groupReads.refreshGroupPath(WORKSPACE_ID)).thenAnswer(invocation -> {
                 workspace.setAccountLogin(RENAMED_GROUP);
@@ -461,7 +460,7 @@ class GitLabEventPreparationTest {
         @Test
         void shouldNotResumeMonitoringAProjectMovedOutWhenWorkStillNamesItsOldPath() {
             // The shared row keeps the old path after the move; this workspace no longer monitors it.
-            when(projects.findByProviderIdAndPathWithNamespace(PROVIDER_ID, GROUP + "/a"))
+            when(projects.findByServerIdAndPathWithNamespace(PROVIDER_ID, GROUP + "/a"))
                     .thenReturn(Optional.of(repository(PROJECT_A, GROUP + "/a")));
             when(projectSync.fetchProject(WORKSPACE_ID, GROUP + "/a"))
                     .thenReturn(Optional.of(reported(PROJECT_A, "elsewhere/a")))
@@ -479,7 +478,7 @@ class GitLabEventPreparationTest {
             Project stored = repository(PROJECT_A, GROUP + "/sub/new");
             when(projectSync.fetchProject(WORKSPACE_ID, GROUP + "/sub/new")).thenReturn(Optional.of(nested));
             when(projectSync.persistProject(eq(nested), anyLong(), any())).thenReturn(Optional.of(stored));
-            when(projects.findByProviderIdAndNativeId(PROVIDER_ID, PROJECT_A)).thenReturn(Optional.of(stored));
+            when(projects.findByServerIdAndNativeId(PROVIDER_ID, PROJECT_A)).thenReturn(Optional.of(stored));
 
             assertProjectAdmitted(workEvent(PROJECT_A, GROUP + "/sub/new"));
             verify(repositoryMonitors).monitorAllowed(workspace, CONNECTION_ID, List.of(stored));
@@ -507,7 +506,7 @@ class GitLabEventPreparationTest {
             GitLabProjectResponse current = reported(PROJECT_A, GROUP + "/sub/current");
             when(projectSync.fetchProjectById(WORKSPACE_ID, PROJECT_A)).thenReturn(Optional.of(current));
             Project stored = repository(PROJECT_A, GROUP + "/sub/current");
-            when(projects.findByProviderIdAndNativeId(PROVIDER_ID, PROJECT_A)).thenReturn(Optional.of(stored));
+            when(projects.findByServerIdAndNativeId(PROVIDER_ID, PROJECT_A)).thenReturn(Optional.of(stored));
             when(projectSync.persistProject(eq(current), anyLong(), any())).thenReturn(Optional.of(stored));
 
             assertProjectAdmitted(projectEvent("project_rename", PROJECT_A, GROUP + "/stale"));
@@ -550,7 +549,7 @@ class GitLabEventPreparationTest {
                                     Instant.EPOCH,
                                     Map.of(PROJECT_A, after),
                                     afterCredential));
-            when(projects.findByProviderIdAndNativeId(PROVIDER_ID, PROJECT_A)).thenReturn(Optional.of(project));
+            when(projects.findByServerIdAndNativeId(PROVIDER_ID, PROJECT_A)).thenReturn(Optional.of(project));
             when(projectSync.fetchProjectById(WORKSPACE_ID, PROJECT_A))
                     .thenThrow(new RepositoryNotFoundOnGitProviderException("course/project"));
             when(observations.databaseTime()).thenReturn(Instant.EPOCH);
@@ -700,7 +699,7 @@ class GitLabEventPreparationTest {
             when(projectAdmission.beginRepositoryReads(any()))
                     .thenReturn(new RepositoryReads(
                             WORKSPACE_ID, PROVIDER_ID, Instant.EPOCH, Map.of(PROJECT_A, read), credential));
-            when(projects.findByProviderIdAndNativeId(PROVIDER_ID, PROJECT_A)).thenReturn(Optional.of(project));
+            when(projects.findByServerIdAndNativeId(PROVIDER_ID, PROJECT_A)).thenReturn(Optional.of(project));
             when(projectSync.fetchProjectById(WORKSPACE_ID, PROJECT_A)).thenReturn(Optional.empty());
             when(observations.databaseTime()).thenReturn(Instant.EPOCH);
             when(projectSync.isPublicProjectMissing(ORIGIN + "/", PROJECT_A)).thenReturn(true);
@@ -877,7 +876,7 @@ class GitLabEventPreparationTest {
             Project elsewhere = repository(PROJECT_A, GROUP + "/sub/unmonitored");
             IdentityProvider github = new IdentityProvider();
             github.setId(PROVIDER_ID + 1);
-            elsewhere.setProviderId(Objects.requireNonNull(github.getId()));
+            elsewhere.setServerId(Objects.requireNonNull(github.getId()));
             assertThat(routeWrites.admitProject(route, elsewhere)).isFalse();
             // Monitoring starts only where GitLab has just reported the project, never at the handler.
             assertThat(routeWrites.admitProject(route, repository(PROJECT_A, GROUP + "/sub/unmonitored")))
@@ -892,9 +891,9 @@ class GitLabEventPreparationTest {
                     .thenReturn(true);
 
             Project selected = repository(PROJECT_A, GROUP + "/selected");
-            when(projects.findByProviderIdAndPathWithNamespace(PROVIDER_ID, GROUP + "/selected"))
+            when(projects.findByServerIdAndPathWithNamespace(PROVIDER_ID, GROUP + "/selected"))
                     .thenReturn(Optional.of(selected));
-            when(projects.findByProviderIdAndNativeId(PROVIDER_ID, PROJECT_A)).thenReturn(Optional.of(selected));
+            when(projects.findByServerIdAndNativeId(PROVIDER_ID, PROJECT_A)).thenReturn(Optional.of(selected));
             installOriginalPermits();
             assertThat(admit(
                             WORKSPACE_ID,
@@ -1025,7 +1024,7 @@ class GitLabEventPreparationTest {
         repository.setId(nativeId);
         repository.setNativeId(nativeId);
         repository.setPathWithNamespace(nameWithOwner);
-        repository.setProviderId(Objects.requireNonNull(provider.getId()));
+        repository.setServerId(Objects.requireNonNull(provider.getId()));
         if (route.contains(nameWithOwner)) permittedRepositories.add(repository);
         return repository;
     }

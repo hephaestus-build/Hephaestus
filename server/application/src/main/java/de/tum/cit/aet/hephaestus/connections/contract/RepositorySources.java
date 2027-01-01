@@ -7,19 +7,19 @@ import org.jspecify.annotations.Nullable;
 
 public interface RepositorySources {
     /** The registered identity provider of the sole active source. */
-    Optional<Long> providerId(long workspaceId);
+    Optional<Long> serverId(long workspaceId);
 
     /** The registered identity provider of the sole active source of this tool. */
-    Optional<Long> providerId(long workspaceId, String tool);
+    Optional<Long> serverId(long workspaceId, String tool);
 
     /** Registered provider IDs by active connection ID. Server aliases stay separate. */
-    Map<Long, Long> providerIds(long workspaceId);
+    Map<Long, Long> serverIds(long workspaceId);
 
     /** The named source while it is active at this provider. */
-    Capture capture(long workspaceId, long providerId, long connectionId);
+    Capture capture(long workspaceId, long serverId, long connectionId);
 
     /** The source whose credential can start a read. Ambiguous sources cannot start one. */
-    Capture capture(long workspaceId, long providerId);
+    Capture capture(long workspaceId, long serverId);
 
     sealed interface Capture permits Access, Missing {}
 

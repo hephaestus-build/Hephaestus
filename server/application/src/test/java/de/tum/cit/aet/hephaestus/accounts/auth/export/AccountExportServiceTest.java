@@ -86,7 +86,7 @@ class AccountExportServiceTest extends BaseUnitTest {
         account.setPasskeyProtectionEnabled(participating);
 
         Identity link = new Identity();
-        link.setProviderId(55L);
+        link.setServerId(55L);
         when(gitProviderRegistry.providerTypeName(55L)).thenReturn("GITLAB");
         link.setProviderUserKey("123");
         link.setIdentifier("zz00aaa");

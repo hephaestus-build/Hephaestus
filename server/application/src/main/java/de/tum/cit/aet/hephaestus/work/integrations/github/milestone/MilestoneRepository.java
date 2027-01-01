@@ -33,7 +33,7 @@ public interface MilestoneRepository extends JpaRepository<Milestone, Long> {
     @WorkspaceAgnostic("Reads every workspace's mirror rows; only tests call it, to check what sync stored")
     List<Milestone> findAll();
 
-    Optional<Milestone> findByNativeIdAndProviderId(Long nativeId, Long providerId);
+    Optional<Milestone> findByNativeIdAndServerId(Long nativeId, Long serverId);
 
     List<Milestone> findAllByRepository_Id(Long repositoryId);
 
@@ -74,18 +74,18 @@ public interface MilestoneRepository extends JpaRepository<Milestone, Long> {
     @Transactional
     @Query(value = """
         INSERT INTO github.milestone (
-            native_id, provider_id, number, title, description, state, html_url, due_on,
+            native_id, server_id, number, title, description, state, html_url, due_on,
             repository_id, created_at, updated_at, last_sync_at
         )
         VALUES (
-            :nativeId, :providerId, :number, :title, :description, :state, :htmlUrl, :dueOn,
+            :nativeId, :serverId, :number, :title, :description, :state, :htmlUrl, :dueOn,
             :repositoryId, :createdAt, :updatedAt, :lastSyncAt
         )
         ON CONFLICT (number, repository_id) DO NOTHING
         """, nativeQuery = true)
     int insertIfAbsent(
             @Param("nativeId") @Nullable Long nativeId,
-            @Param("providerId") Long providerId,
+            @Param("serverId") Long serverId,
             @Param("number") int number,
             @Param("title") String title,
             @Param("description") @Nullable String description,

@@ -23,8 +23,8 @@ class OrganizationConnections {
                 .orElse(null);
         if (source == null
                 || providers
-                        .findProviderId(source.kind().name(), source.serverUrl())
-                        .filter(organization.getProviderId()::equals)
+                        .findServerId(source.kind().name(), source.serverUrl())
+                        .filter(organization.getServerId()::equals)
                         .isEmpty()) return false;
         Long linked =
                 links.organizationOf(sync.workspaceId(), grant.connectionId()).orElse(null);

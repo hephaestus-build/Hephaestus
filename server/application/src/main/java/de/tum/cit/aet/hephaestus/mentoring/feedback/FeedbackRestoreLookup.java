@@ -106,8 +106,8 @@ class FeedbackRestoreLookup {
         Long author = work.authorActorId();
         if (author != null)
             Optional.ofNullable(actors.actors(List.of(author)).get(author))
-                    .flatMap(actor -> identities.accountFor(
-                            new PersonIdentity(actor.providerId(), actor.providerUserKey(), null)))
+                    .flatMap(actor ->
+                            identities.accountFor(new PersonIdentity(actor.serverId(), actor.providerUserKey(), null)))
                     .ifPresent(accounts::add);
 
         var workCopies = copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspaceId, feedbackId);

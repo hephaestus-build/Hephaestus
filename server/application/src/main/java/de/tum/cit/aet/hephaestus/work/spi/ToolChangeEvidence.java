@@ -15,7 +15,7 @@ public interface ToolChangeEvidence {
     /** {@code repositoryPath} and {@code title} have at most 512 characters. {@code checks} is JSON of at most 128 KiB. */
     record Work(
             long id,
-            long providerId,
+            long serverId,
             long repositoryId,
             String repositoryPath,
             @Nullable String repoUrl,

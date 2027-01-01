@@ -54,7 +54,7 @@ class CommitIdentityErasureRaceIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private PersonRemovals removals;
 
-    private long providerId;
+    private long serverId;
     private long repositoryId;
     private long wrong;
     private long commit;
@@ -64,15 +64,15 @@ class CommitIdentityErasureRaceIntegrationTest extends BaseIntegrationTest {
     void fixture() {
         String unique = UUID.randomUUID().toString();
         String serverUrl = "https://" + unique + ".example.com";
-        providerId = Objects.requireNonNull(providers
+        serverId = Objects.requireNonNull(providers
                 .saveAndFlush(new IdentityProvider(IdentityProviderType.GITHUB, serverUrl))
                 .getId());
         wrong = user(1, "wrong");
         repositoryId =
                 Objects.requireNonNull(fixtureRows.queryForObject("""
-            INSERT INTO github.repository(native_id,provider_id,name,name_with_owner,is_private,is_archived,is_disabled,html_url,visibility)
+            INSERT INTO github.repository(native_id,server_id,name,name_with_owner,is_private,is_archived,is_disabled,html_url,visibility)
             VALUES (1,?,'repo',?,false,false,false,'https://example.com/repo','PUBLIC') RETURNING id
-            """, Long.class, providerId, "repair/" + unique));
+            """, Long.class, serverId, "repair/" + unique));
         commit = commit(EMAIL, wrong);
         resolution = Objects.requireNonNull(fixtureRows.queryForObject("""
             INSERT INTO commit_identity_resolution(repository_id,commit_id,source,state,attempts)
@@ -95,7 +95,7 @@ class CommitIdentityErasureRaceIntegrationTest extends BaseIntegrationTest {
         var erasing = HeldTransaction.holdIn(
                 new TransactionTemplate(transactions),
                 jdbc,
-                () -> removals.holdForErasure(List.of(new PersonIdentity(providerId, "1", null))),
+                () -> removals.holdForErasure(List.of(new PersonIdentity(serverId, "1", null))),
                 () -> erasure.lockForMarks(List.of(commit)));
         var applied = CompletableFuture.supplyAsync(() -> apply(new Answer.Erased()));
 
@@ -108,15 +108,15 @@ class CommitIdentityErasureRaceIntegrationTest extends BaseIntegrationTest {
     }
 
     private CommitIdentityResolutionService.Result apply(Answer answer) {
-        return service.apply(resolution, repositoryId, providerId, EMAIL, answer);
+        return service.apply(resolution, repositoryId, serverId, EMAIL, answer);
     }
 
     private long user(long nativeId, String login) {
         return Objects.requireNonNull(fixtureRows.queryForObject(
-                "INSERT INTO \"user\"(native_id,provider_id,login,type) VALUES (?,?,?,'USER') RETURNING id",
+                "INSERT INTO \"user\"(native_id,server_id,login,type) VALUES (?,?,?,'USER') RETURNING id",
                 Long.class,
                 nativeId,
-                providerId,
+                serverId,
                 login));
     }
 

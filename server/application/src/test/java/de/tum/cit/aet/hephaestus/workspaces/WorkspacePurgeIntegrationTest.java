@@ -243,7 +243,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         group.setWorkspaceId(workspace.getId());
         group.setConnectionId(WorkspaceTestFixtures.sourceId(workspace.getId()));
         group.setNativeId(workspace.getId());
-        group.setProviderId(Objects.requireNonNull(provider.getId()));
+        group.setServerId(Objects.requireNonNull(provider.getId()));
         group.setFullPath(slug + "-group");
         group = groups.save(group);
         workspace = workspaceRepository.save(workspace);
@@ -406,7 +406,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
             jdbcTemplate.update("UPDATE workspace SET status = 'ACTIVE' WHERE id = ?", removed.getId());
         });
         owner.update(
-                "INSERT INTO gitlab.stopped_project (workspace_id, connection_id, provider_id, native_id) VALUES (?, ?, ?, 7001)",
+                "INSERT INTO gitlab.stopped_project (workspace_id, connection_id, server_id, native_id) VALUES (?, ?, ?, 7001)",
                 removed.getId(),
                 WorkspaceTestFixtures.sourceId(removed.getId()),
                 ensureGitLabProvider().getId());
@@ -663,15 +663,15 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var owner = PostgreSQLTestContainer.ownerJdbc();
         owner.update("""
                 WITH t AS (
-                    INSERT INTO github.team(provider_id, native_id, name, organization_missing_since)
+                    INSERT INTO github.team(server_id, native_id, name, organization_missing_since)
                     VALUES (?, ?, 'team', now()) RETURNING id
                 )
                 INSERT INTO github.workspace_team(workspace_id, team_id, hidden) SELECT ?, t.id, true FROM t
-                """, user.getProviderId(), user.getNativeId(), workspaceId);
+                """, user.getServerId(), user.getNativeId(), workspaceId);
         owner.update(
                 """
                 WITH g AS (
-                    INSERT INTO gitlab."group"(workspace_id, connection_id, provider_id, native_id, full_path) VALUES (?, ?, ?, ?, 'settings-of-a-group')
+                    INSERT INTO gitlab."group"(workspace_id, connection_id, server_id, native_id, full_path) VALUES (?, ?, ?, ?, 'settings-of-a-group')
                     ON CONFLICT (connection_id, native_id) DO UPDATE SET full_path = excluded.full_path RETURNING id
                 )
                 INSERT INTO gitlab.workspace_group_settings(workspace_id, group_id, hidden) SELECT ?, g.id, true FROM g

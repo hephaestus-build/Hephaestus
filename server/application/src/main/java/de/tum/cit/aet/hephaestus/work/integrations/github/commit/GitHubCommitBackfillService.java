@@ -62,13 +62,13 @@ public class GitHubCommitBackfillService {
                         () -> new IllegalStateException("The workspace has no GitHub access for a commit backfill"));
         gitRepositoryManager.ensureRepository(key, cloneUrl, credential);
 
-        Long providerId = repository.getProviderId();
+        Long serverId = repository.getServerId();
         var origin = new CommitDetailsPersister.Origin(
                         scopeId,
                         DataSource.GRAPHQL_SYNC,
                         IdentityProviderType.GITHUB,
                         sha -> CommitUtils.buildCommitUrl(repository.getNameWithOwner(), sha),
-                        email -> authorResolver.resolveByEmail(email, providerId, IdentityProviderType.GITHUB))
+                        email -> authorResolver.resolveByEmail(email, serverId, IdentityProviderType.GITHUB))
                 .authorizedBy(grant);
         Map<Outcome, Integer> outcomes = new EnumMap<>(Outcome.class);
         gitRepositoryManager.forEachMissingCommit(

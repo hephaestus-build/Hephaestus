@@ -101,10 +101,10 @@ public class OutlineOperations implements SourceOperationManifest.Reader {
         accounts.add(access.accountId());
         var writers = permission.identities(workspace, mirrorId);
         if (writers.isEmpty()) return Optional.empty();
-        var provider = writers.getFirst().providerId();
+        var provider = writers.getFirst().serverId();
         var team = source.get().teamId();
         if (writers.stream()
-                .anyMatch(writer -> writer.providerId() != provider || !Objects.equals(writer.teamId(), team)))
+                .anyMatch(writer -> writer.serverId() != provider || !Objects.equals(writer.teamId(), team)))
             return Optional.empty();
         var subjects =
                 writers.stream().map(writer -> writer.subject()).distinct().toList();

@@ -1150,7 +1150,7 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
     private PersonScope mirrored(String login, String name) {
         long user = Objects.requireNonNull(
                 jdbc.queryForObject("""
-                INSERT INTO "user"(native_id,provider_id,login,name,avatar_url,html_url,type)
+                INSERT INTO "user"(native_id,server_id,login,name,avatar_url,html_url,type)
                 VALUES (?,?,?,?,'','','USER') RETURNING id
                 """, Long.class, Long.valueOf(SUBJECT), provider.getId(), login, name));
         return new PersonScope(

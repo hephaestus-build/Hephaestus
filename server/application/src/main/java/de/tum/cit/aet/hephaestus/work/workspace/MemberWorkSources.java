@@ -39,9 +39,8 @@ public class MemberWorkSources {
                 .map(RepositoryReadAccess.Source::connectionId)
                 .collect(Collectors.toSet());
         var links = identities.activeLinksForAccount(accountId);
-        var ids = links.stream()
-                .map(AccountIdentityQuery.IdentityView::providerId)
-                .collect(Collectors.toSet());
+        var ids =
+                links.stream().map(AccountIdentityQuery.IdentityView::serverId).collect(Collectors.toSet());
         var byId = providers.requireByIds(ids);
         var current = connections.activeSources(workspaceId);
         for (var source : current) {
@@ -59,7 +58,7 @@ public class MemberWorkSources {
                                                     && other.teamId().equals(source.teamId()))
                                     && links.stream()
                                             .anyMatch(link -> source.teamId().equals(link.providerTeamId())
-                                                    && matches(byId.get(link.providerId()), source)));
+                                                    && matches(byId.get(link.serverId()), source)));
             if (visible)
                 sources.computeIfAbsent(kind, _ -> new ArrayList<>())
                         .add(ProviderReference.Origin.connection(source.connectionId(), kind, source.origin())

@@ -53,14 +53,14 @@ class CasePeople {
         return suppressed.isSuppressed(deps.identities())
                 || choices.anyRefusesAi(deps.writers())
                 || refusesParts(deps.partWriters())
-                || deps.roles().stream().anyMatch(i -> removals.isRemoved(i.providerId(), i.subject(), i.teamId()));
+                || deps.roles().stream().anyMatch(i -> removals.isRemoved(i.serverId(), i.subject(), i.teamId()));
     }
 
     private boolean refusesParts(Set<PersonIdentity> writers) {
         if (writers.isEmpty()) return false;
         var accounts = new HashSet<Long>();
         for (var writer : writers) {
-            if (removals.isRemoved(writer.providerId(), writer.subject(), writer.teamId())) return true;
+            if (removals.isRemoved(writer.serverId(), writer.subject(), writer.teamId())) return true;
             try {
                 identities.accountFor(writer).ifPresent(accounts::add);
             } catch (ResponseStatusException conflict) {

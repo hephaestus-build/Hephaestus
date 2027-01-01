@@ -84,7 +84,7 @@ interface ConnectedProjectSyncQueries extends Repository<ConnectedProject, Long>
 
     @NativeQuery("""
             SELECT gitlab.store_project_readers(:workspaceId, CAST(:#{#read.credential()?.connectionId()} AS bigint),
-                :#{#read.providerId()}, :#{#read.repositoryNativeId()}, :#{#read.syncTargetId()}, :#{#read.generation()},
+                :#{#read.serverId()}, :#{#read.repositoryNativeId()}, :#{#read.syncTargetId()}, :#{#read.generation()},
                 CAST(:#{#read.requestedAt()} AS timestamptz), :outcome, CAST(:readers AS bigint[]))
             """)
     boolean storeReaders(

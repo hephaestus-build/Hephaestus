@@ -137,7 +137,7 @@ class CommitContributorNativeUserIntegrationTest extends BaseIntegrationTest {
         user.setType(User.Type.USER);
         user.setCreatedAt(Instant.now());
         user.setUpdatedAt(Instant.now());
-        user.setProviderId(Objects.requireNonNull(provider.getId()));
+        user.setServerId(Objects.requireNonNull(provider.getId()));
         return users.save(user);
     }
 

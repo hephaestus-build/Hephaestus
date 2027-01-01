@@ -81,7 +81,7 @@ class GitHubLabelProcessorIntegrationTest extends BaseIntegrationTest {
         org.setName("Hephaestus Test");
         org.setAvatarUrl("https://avatars.githubusercontent.com/u/" + TEST_ORG_ID);
         org.setHtmlUrl("https://github.com/" + TEST_ORG_LOGIN);
-        org.setProviderId(Objects.requireNonNull(gitProvider.getId()));
+        org.setServerId(Objects.requireNonNull(gitProvider.getId()));
         org = organizationRepository.save(org);
 
         // Create repository
@@ -95,7 +95,7 @@ class GitHubLabelProcessorIntegrationTest extends BaseIntegrationTest {
         testRepository.setCreatedAt(Instant.now());
         testRepository.setUpdatedAt(Instant.now());
         testRepository.setOrganization(org);
-        testRepository.setProviderId(Objects.requireNonNull(gitProvider.getId()));
+        testRepository.setServerId(Objects.requireNonNull(gitProvider.getId()));
         testRepository = repositoryRepository.save(testRepository);
 
         // Create workspace
@@ -123,13 +123,12 @@ class GitHubLabelProcessorIntegrationTest extends BaseIntegrationTest {
             Label created = processor.process(dto, outer, context);
 
             assertNotNull(created);
-            assertThat(created.getProviderId()).isEqualTo(gitProviderId());
+            assertThat(created.getServerId()).isEqualTo(gitServerId());
             status.setRollbackOnly();
         });
 
-        var stored = labelRepository
-                .findByNativeIdAndProviderId(123L, gitProviderId())
-                .orElseThrow();
+        var stored =
+                labelRepository.findByNativeIdAndServerId(123L, gitServerId()).orElseThrow();
         assertThat(stored.getRepository().getId()).isEqualTo(testRepository.getId());
         assertThat(stored.getDescription()).isEqualTo("Needs triage");
     }
@@ -155,7 +154,7 @@ class GitHubLabelProcessorIntegrationTest extends BaseIntegrationTest {
             assertThat(result.getRepository().getId()).isEqualTo(testRepository.getId());
 
             // Verify persisted
-            assertThat(labelRepository.findByNativeIdAndProviderId(labelId, gitProviderId()))
+            assertThat(labelRepository.findByNativeIdAndServerId(labelId, gitServerId()))
                     .isPresent();
         }
 
@@ -164,7 +163,7 @@ class GitHubLabelProcessorIntegrationTest extends BaseIntegrationTest {
             Long labelId = 444555666L;
             Label existing = new Label();
             existing.setNativeId(labelId);
-            existing.setProviderId(Objects.requireNonNull(gitProvider.getId()));
+            existing.setServerId(Objects.requireNonNull(gitProvider.getId()));
             existing.setName("old-name");
             existing.setColor("ffffff");
             existing.setDescription("Old description");
@@ -213,7 +212,7 @@ class GitHubLabelProcessorIntegrationTest extends BaseIntegrationTest {
             Long existingId = 999888777L;
             Label existingLabel = new Label();
             existingLabel.setNativeId(existingId);
-            existingLabel.setProviderId(Objects.requireNonNull(gitProvider.getId()));
+            existingLabel.setServerId(Objects.requireNonNull(gitProvider.getId()));
             existingLabel.setName("existing-label");
             existingLabel.setColor("111111");
             existingLabel.setDescription("old description");
@@ -256,7 +255,7 @@ class GitHubLabelProcessorIntegrationTest extends BaseIntegrationTest {
 
             assertThat(result.getDescription()).isNull();
             assertThat(labelRepository
-                            .findByNativeIdAndProviderId(labelId, gitProviderId())
+                            .findByNativeIdAndServerId(labelId, gitServerId())
                             .get()
                             .getDescription())
                     .isNull();
@@ -286,26 +285,26 @@ class GitHubLabelProcessorIntegrationTest extends BaseIntegrationTest {
             Long labelId = 555666777L;
             Label label = new Label();
             label.setNativeId(labelId);
-            label.setProviderId(Objects.requireNonNull(gitProvider.getId()));
+            label.setServerId(Objects.requireNonNull(gitProvider.getId()));
             label.setName("to-delete");
             label.setColor("ff0000");
             label.setRepository(testRepository);
             label = labelRepository.save(label);
 
-            assertThat(labelRepository.findByNativeIdAndProviderId(labelId, gitProviderId()))
+            assertThat(labelRepository.findByNativeIdAndServerId(labelId, gitServerId()))
                     .isPresent();
             Long savedLabelId = label.getId();
 
             processor.delete(savedLabelId);
 
-            assertThat(labelRepository.findByNativeIdAndProviderId(labelId, gitProviderId()))
+            assertThat(labelRepository.findByNativeIdAndServerId(labelId, gitServerId()))
                     .isEmpty();
         }
 
         @Test
         void shouldHandleDeletionOfNonExistentLabel() {
             Long nonExistentId = 999999999L;
-            assertThat(labelRepository.findByNativeIdAndProviderId(nonExistentId, gitProviderId()))
+            assertThat(labelRepository.findByNativeIdAndServerId(nonExistentId, gitServerId()))
                     .isEmpty();
 
             assertThatCode(() -> processor.delete(nonExistentId)).doesNotThrowAnyException();
@@ -317,7 +316,7 @@ class GitHubLabelProcessorIntegrationTest extends BaseIntegrationTest {
         }
     }
 
-    private Long gitProviderId() {
+    private Long gitServerId() {
         Long id = gitProvider.getId();
         assertNotNull(id);
         return id;

@@ -33,31 +33,31 @@ public class GitLabProjectWriteAccess {
      */
     @Transactional(readOnly = true)
     public boolean mayWrite(long workspaceId, Project project) {
-        long providerId = project.getProviderId();
+        long serverId = project.getServerId();
         return ScmReadTarget.active(sources, workspaceId, IntegrationKind.GITLAB)
-                .filter(source -> ScmReadTarget.providerId(repositorySources, workspaceId, IntegrationKind.GITLAB)
-                        .filter(connectedProvider -> connectedProvider == providerId)
+                .filter(source -> ScmReadTarget.serverId(repositorySources, workspaceId, IntegrationKind.GITLAB)
+                        .filter(connectedProvider -> connectedProvider == serverId)
                         .isPresent())
                 .filter(source -> connected
                         .findIdCovering(workspaceId, source.connectionId(), project.getId())
                         .isPresent())
-                .flatMap(source -> writtenGroupPath(workspaceId, source, providerId))
+                .flatMap(source -> writtenGroupPath(workspaceId, source, serverId))
                 .filter(groupPath -> GitLabConnectionReads.contains(groupPath, project.getPathWithNamespace()))
                 .isPresent();
     }
 
     /** The path of the group the workspace holds. Without one, the connected path, unless another workspace holds it. */
-    private Optional<String> writtenGroupPath(long workspaceId, ActiveConnection source, long providerId) {
+    private Optional<String> writtenGroupPath(long workspaceId, ActiveConnection source, long serverId) {
         var held = workspaceGroups.findByWorkspaceIdAndConnectionId(workspaceId, source.connectionId());
         if (held.isPresent()) {
             return groups.findById(held.get().getGroupId())
-                    .filter(group -> group.getProviderId() == providerId)
+                    .filter(group -> group.getServerId() == serverId)
                     .map(Group::getFullPath);
         }
         return Optional.ofNullable(source.accountPath())
                 .filter(path -> GroupFacts.groupOf(source)
-                        .flatMap(nativeId -> groups.findByConnectionIdAndProviderIdAndNativeId(
-                                source.connectionId(), providerId, nativeId))
+                        .flatMap(nativeId -> groups.findByConnectionIdAndServerIdAndNativeId(
+                                source.connectionId(), serverId, nativeId))
                         .flatMap(group -> workspaceGroups.findByGroupId(group.getId()))
                         .isEmpty());
     }

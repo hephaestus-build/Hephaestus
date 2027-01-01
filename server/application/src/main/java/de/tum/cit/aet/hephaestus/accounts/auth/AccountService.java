@@ -208,7 +208,7 @@ public class AccountService implements AccountDeletion {
                     "You cannot disconnect this account because you have no other account to sign in with."
                             + " Connect another one first, or delete your account.");
         }
-        Long gitProviderId = target.getProviderId();
+        Long gitServerId = target.getServerId();
         target.setDisabledAt(clock.instant());
         // A disconnected identity serves no team placement, so its identifier is not kept (J5).
         target.setIdentifier(null);
@@ -217,7 +217,7 @@ public class AccountService implements AccountDeletion {
         authEventLogger
                 .event(AuthEvent.EventType.IDENTITY_UNLINKED, AuthEvent.Result.SUCCESS)
                 .account(accountId)
-                .gitProvider(gitProviderId)
+                .gitProvider(gitServerId)
                 .identity(identityId)
                 .record();
         eventPublisher.publishEvent(new AccountSecurityChangedEvent(
@@ -230,19 +230,19 @@ public class AccountService implements AccountDeletion {
      * turn that provider on again. A workspace link, Slack or Outline can be disconnected at any time.
      */
     public Set<Long> disconnectableIdentities(List<Identity> active) {
-        var available = signInProviders.identityProviderIds();
+        var available = signInProviders.identityServerIds();
         return active.stream()
                 .filter(target -> !isSignInIdentity(target)
                         || active.stream()
                                 .anyMatch(other -> !other.getId().equals(target.getId())
-                                        && available.contains(other.getProviderId())))
+                                        && available.contains(other.getServerId())))
                 .map(Identity::getId)
                 .collect(Collectors.toUnmodifiableSet());
     }
 
     private boolean isSignInIdentity(Identity identity) {
-        if (providers.workspaceOnly(identity.getProviderId())) return false;
-        String type = providers.providerTypeName(identity.getProviderId());
+        if (providers.workspaceOnly(identity.getServerId())) return false;
+        String type = providers.providerTypeName(identity.getServerId());
         return Arrays.stream(LoginProvider.ProviderType.values())
                 .anyMatch(provider -> provider.signsIn() && provider.name().equals(type));
     }
@@ -445,6 +445,6 @@ public class AccountService implements AccountDeletion {
 
     private static GitProviderRegistry.IdentityKey key(Identity identity) {
         return new GitProviderRegistry.IdentityKey(
-                identity.getProviderId(), identity.getProviderUserKey(), identity.getProviderTeamId());
+                identity.getServerId(), identity.getProviderUserKey(), identity.getProviderTeamId());
     }
 }

@@ -39,7 +39,7 @@ class GitLabItemTextErasureParityDatabaseTest extends ItemTextErasureParity {
                 "https://tool.p6208/o/r/1");
         rows.insert(
                 "gitlab.project",
-                Map.of("id", REPOSITORY, "native_id", REPOSITORY, "provider_id", PROVIDER, "name", "r"));
+                Map.of("id", REPOSITORY, "native_id", REPOSITORY, "server_id", PROVIDER, "name", "r"));
         rows.insert(
                 "gitlab.merge_request",
                 row(
@@ -64,7 +64,7 @@ class GitLabItemTextErasureParityDatabaseTest extends ItemTextErasureParity {
                         997_721L,
                         "native_id",
                         997_721L,
-                        "provider_id",
+                        "server_id",
                         PROVIDER,
                         "issue_id",
                         997_703L,
@@ -76,7 +76,7 @@ class GitLabItemTextErasureParityDatabaseTest extends ItemTextErasureParity {
 
     private static Map<String, Object> row(long id, Map<String, ?> words, Map<String, ?> values) {
         var row = new HashMap<String, Object>(
-                Map.of("id", id, "native_id", id, "provider_id", PROVIDER, "project_id", REPOSITORY));
+                Map.of("id", id, "native_id", id, "server_id", PROVIDER, "project_id", REPOSITORY));
         row.putAll(words);
         row.putAll(values);
         return row;

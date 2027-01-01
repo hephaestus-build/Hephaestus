@@ -127,7 +127,7 @@ The email stays in the queue.
    SELECT q.repository_id, p.type, coalesce(r.name_with_owner, l.path_with_namespace) AS path, count(*)
      FROM commit_identity_resolution q
      JOIN git_repository g ON g.id = q.repository_id
-     JOIN integration_server p ON p.id = g.provider_id
+     JOIN integration_server p ON p.id = g.server_id
      LEFT JOIN github.repository r ON r.id = g.id
      LEFT JOIN gitlab.project l ON l.id = g.id
     WHERE q.state = 'UNANSWERED' AND q.finished_at BETWEEN '<from>' AND '<to>'

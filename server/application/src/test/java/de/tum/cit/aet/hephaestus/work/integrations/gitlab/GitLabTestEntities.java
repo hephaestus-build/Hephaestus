@@ -13,7 +13,7 @@ public final class GitLabTestEntities {
         var project = new Project();
         project.setId(id);
         project.setNativeId(id);
-        project.setProviderId(1L);
+        project.setServerId(1L);
         project.setPathWithNamespace(path);
         project.setName(path.substring(path.lastIndexOf('/') + 1));
         project.setDefaultBranch(defaultBranch);

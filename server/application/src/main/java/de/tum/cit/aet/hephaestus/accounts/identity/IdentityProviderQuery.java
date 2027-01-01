@@ -19,16 +19,16 @@ public class IdentityProviderQuery implements IdentityProviderLookup {
     private final IdentityProviderRepository providers;
 
     @Override
-    public Optional<Provider> findById(long providerId) {
-        return providers.findViewById(providerId);
+    public Optional<Provider> findById(long serverId) {
+        return providers.findViewById(serverId);
     }
 
     @Override
-    public Map<Long, Provider> requireByIds(Set<Long> providerIds) {
-        if (providerIds.isEmpty()) return Map.of();
-        var found = providers.findViewsByIdIn(providerIds).stream()
+    public Map<Long, Provider> requireByIds(Set<Long> serverIds) {
+        if (serverIds.isEmpty()) return Map.of();
+        var found = providers.findViewsByIdIn(serverIds).stream()
                 .collect(Collectors.toUnmodifiableMap(Provider::id, Function.identity()));
-        if (!found.keySet().equals(providerIds)) throw new IllegalStateException("A referenced provider is missing");
+        if (!found.keySet().equals(serverIds)) throw new IllegalStateException("A referenced provider is missing");
         return found;
     }
 

@@ -23,9 +23,9 @@ public class OutlineAuthors {
     private final Removals removals;
 
     /** The Outline instance of a connection: its identity provider and its team. */
-    private record Instance(long providerId, @Nullable String team) {
+    private record Instance(long serverId, @Nullable String team) {
         PersonIdentity identity(String subject) {
-            return new PersonIdentity(providerId, subject, team);
+            return new PersonIdentity(serverId, subject, team);
         }
     }
 

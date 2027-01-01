@@ -39,7 +39,7 @@ import org.jspecify.annotations.Nullable;
         uniqueConstraints = {
             @UniqueConstraint(
                     name = "uq_pr_review_thread_provider_native_id",
-                    columnNames = {"provider_id", "native_id"}),
+                    columnNames = {"server_id", "native_id"}),
         })
 @Getter
 @Setter

@@ -186,7 +186,7 @@ class CommitErasureIntegrationTest extends BaseIntegrationTest {
                 .isFalse();
         assertThat(fixtureRows.queryForList(
                         "SELECT provider_user_key || coalesce(active_request_id::text, '') FROM identity_restriction"
-                                + " WHERE provider_id = ? AND kind = 'ERASED_ADDRESS'",
+                                + " WHERE server_id = ? AND kind = 'ERASED_ADDRESS'",
                         String.class,
                         provider))
                 .singleElement()
@@ -374,7 +374,7 @@ class CommitErasureIntegrationTest extends BaseIntegrationTest {
     void shouldNotTakeTheProfileOfTheErasedPersonForAnotherPersons() {
         long commit = commit(repository, "a", Place.AUTHOR);
         long person = user(provider, ERASED_NATIVE_ID, "erased");
-        fixtureRows.update("DELETE FROM identity_restriction WHERE provider_id = ?", provider);
+        fixtureRows.update("DELETE FROM identity_restriction WHERE server_id = ?", provider);
         fixtureRows.update("UPDATE \"user\" SET email = ? WHERE id = ?", ERASED, person);
         link(commit, Place.AUTHOR, person);
         restrict();
@@ -478,7 +478,7 @@ class CommitErasureIntegrationTest extends BaseIntegrationTest {
         long person = user(provider, ERASED_NATIVE_ID, "erased");
         long linked = commit(repository, "a", place);
         // The database refuses a link to an erased person, so this one is from before the erasure.
-        fixtureRows.update("DELETE FROM identity_restriction WHERE provider_id = ? AND kind = 'ERASED'", provider);
+        fixtureRows.update("DELETE FROM identity_restriction WHERE server_id = ? AND kind = 'ERASED'", provider);
         fixtureRows.update(
                 "UPDATE commit_contributor SET user_id = ? WHERE commit_id = ? AND role = ?",
                 person,
@@ -509,14 +509,14 @@ class CommitErasureIntegrationTest extends BaseIntegrationTest {
         keepForARunningErasure();
         UUID another = request();
         fixtureRows.update(
-                "UPDATE identity_restriction SET active_request_id = ? WHERE provider_id = ? AND kind = 'ERASED_ADDRESS'",
+                "UPDATE identity_restriction SET active_request_id = ? WHERE server_id = ? AND kind = 'ERASED_ADDRESS'",
                 running ? another : null,
                 provider);
         long unlinked = commit(repository, "a", Place.AUTHOR);
 
         // The other erasure owns this identity, which the scope of an erasure can hold for the same person of a team.
         fixtureRows.update(
-                "INSERT INTO identity_restriction(id,provider_id,provider_user_key,provider_team_id,kind,active_request_id)"
+                "INSERT INTO identity_restriction(id,server_id,provider_user_key,provider_team_id,kind,active_request_id)"
                         + " VALUES (?,?,'member','team','ERASED',?)",
                 UUID.randomUUID(),
                 provider,
@@ -584,12 +584,12 @@ class CommitErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     /** The profile of a person who is not erased yet: the database keeps no email for an erased one. */
-    private long profile(long providerId, long nativeId) {
+    private long profile(long serverId, long nativeId) {
         fixtureRows.update(
-                "DELETE FROM identity_restriction WHERE provider_id = ? AND provider_user_key = ? AND kind = 'ERASED'",
-                providerId,
+                "DELETE FROM identity_restriction WHERE server_id = ? AND provider_user_key = ? AND kind = 'ERASED'",
+                serverId,
                 Long.toString(nativeId));
-        long person = user(providerId, nativeId, "erased-" + nativeId);
+        long person = user(serverId, nativeId, "erased-" + nativeId);
         fixtureRows.update("UPDATE \"user\" SET email = ? WHERE id = ?", ERASED, person);
         return person;
     }
@@ -610,7 +610,7 @@ class CommitErasureIntegrationTest extends BaseIntegrationTest {
     private void keepForARunningErasure() {
         erasedAddresses.keep(provider, ERASED);
         fixtureRows.update(
-                "UPDATE identity_restriction SET active_request_id = ? WHERE provider_id = ?", request(), provider);
+                "UPDATE identity_restriction SET active_request_id = ? WHERE server_id = ?", request(), provider);
     }
 
     @Test
@@ -649,7 +649,7 @@ class CommitErasureIntegrationTest extends BaseIntegrationTest {
 
     private void restrict() {
         fixtureRows.update(
-                "INSERT INTO identity_restriction(id,provider_id,provider_user_key,provider_team_id,kind)"
+                "INSERT INTO identity_restriction(id,server_id,provider_user_key,provider_team_id,kind)"
                         + " VALUES (?,?,?,'','ERASED')",
                 UUID.randomUUID(),
                 provider,
@@ -735,18 +735,18 @@ class CommitErasureIntegrationTest extends BaseIntegrationTest {
                 .getId());
     }
 
-    private long repository(long providerId, int number) {
-        var origin = providers.findById(providerId).orElseThrow();
+    private long repository(long serverId, int number) {
+        var origin = providers.findById(serverId).orElseThrow();
         return StoredWorkFixtures.place(jdbc, origin, "commit-erasure/" + number, 961_930_100L + number, "PUBLIC")
                 .id();
     }
 
-    private long user(long providerId, long nativeId, String login) {
+    private long user(long serverId, long nativeId, String login) {
         return Objects.requireNonNull(fixtureRows.queryForObject(
-                "INSERT INTO \"user\"(native_id,provider_id,login,type) VALUES (?,?,?,'USER') RETURNING id",
+                "INSERT INTO \"user\"(native_id,server_id,login,type) VALUES (?,?,?,'USER') RETURNING id",
                 Long.class,
                 nativeId,
-                providerId,
+                serverId,
                 login));
     }
 }

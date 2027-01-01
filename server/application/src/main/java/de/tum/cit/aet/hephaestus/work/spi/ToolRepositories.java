@@ -27,7 +27,7 @@ public interface ToolRepositories extends ToolRepositoryRemovals, ToolRepository
     Optional<RepositoryMonitor> findAt(long workspaceId, long connectionId, String path);
 
     /** The workspaces that monitor this repository of this server, also through a connection that ended. */
-    List<Long> workspacesMonitoring(long providerId, long nativeId);
+    List<Long> workspacesMonitoring(long serverId, long nativeId);
 
     /** The workspaces whose current source monitors a repository at exactly this path. */
     List<Long> workspacesMonitoringPath(String path);

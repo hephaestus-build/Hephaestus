@@ -180,7 +180,7 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
         organization.setCreatedAt(CREATED);
         organization.setUpdatedAt(CREATED);
         organization.setHtmlUrl("https://github.com/erasure-org");
-        organization.setProviderId(Objects.requireNonNull(gitHub.getId()));
+        organization.setServerId(Objects.requireNonNull(gitHub.getId()));
         organization = organizations.save(organization);
 
         repository = new Repository();
@@ -193,7 +193,7 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
         repository.setCreatedAt(CREATED);
         repository.setUpdatedAt(CREATED);
         repository.setOrganization(organization);
-        repository.setProviderId(Objects.requireNonNull(gitHub.getId()));
+        repository.setServerId(Objects.requireNonNull(gitHub.getId()));
         repository = repositories.save(repository);
 
         workspace = new Workspace();
@@ -293,7 +293,7 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
                         Map.of(
                                 "id", threadId,
                                 "native_id", threadId,
-                                "provider_id", Objects.requireNonNull(gitHub.getId()),
+                                "server_id", Objects.requireNonNull(gitHub.getId()),
                                 "pull_request_id", pullRequestId,
                                 "node_id", "PRRT_6188",
                                 "state", "RESOLVED",
@@ -395,7 +395,7 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
                                 threadId,
                                 "native_id",
                                 threadId,
-                                "provider_id",
+                                "server_id",
                                 Objects.requireNonNull(gitHub.getId()),
                                 "pull_request_id",
                                 pullRequestId,
@@ -464,7 +464,7 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
         long pullRequestId = itemId(12);
         long erasedUser = userId(ERASED_ID);
         long otherUser = userId(OTHER_ID);
-        long providerId = Objects.requireNonNull(gitHub.getId());
+        long serverId = Objects.requireNonNull(gitHub.getId());
         long teamId = 960_100L;
         fixtureRows.update(
                 "UPDATE github.issue SET state = 'CLOSED', closed_at = ? WHERE id = ?",
@@ -475,7 +475,7 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
                         "github.team",
                         Map.of(
                                 "id", teamId,
-                                "provider_id", providerId,
+                                "server_id", serverId,
                                 "native_id", teamId,
                                 "organization_id",
                                         Objects.requireNonNull(repository.getOrganization())
@@ -486,7 +486,7 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
         Runnable sync = () -> transactions.executeWithoutResult(status -> {
             workActors.closedIssue(issueId, CREATED, erasedUser);
             workActors.requestedPerson(pullRequestId, otherUser, AFTER_ERASURE, erasedUser);
-            workActors.requestedTeam(pullRequestId, providerId, teamId, AFTER_ERASURE, erasedUser);
+            workActors.requestedTeam(pullRequestId, serverId, teamId, AFTER_ERASURE, erasedUser);
         });
         sync.run();
         assertThat(count("github.issue", "closed_by_id", erasedUser))
@@ -683,7 +683,7 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
         PersonScope scope = new PersonScope(null, List.of(identity), List.of(userId));
         transactions.executeWithoutResult(status -> {
             fixtureRows.update(
-                    "INSERT INTO identity_restriction(id,provider_id,provider_user_key,provider_team_id,kind)"
+                    "INSERT INTO identity_restriction(id,server_id,provider_user_key,provider_team_id,kind)"
                             + " VALUES (?,?,?,'','ERASED')",
                     UUID.randomUUID(),
                     gitHub.getId(),
@@ -940,7 +940,7 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
                             Map.entry("number", 5),
                             Map.entry("title", "Another person's pull request"),
                             Map.entry("native_id", pullRequest),
-                            Map.entry("provider_id", provider),
+                            Map.entry("server_id", provider),
                             Map.entry("repository_id", source),
                             Map.entry("author_id", author)));
             rows.insert(
@@ -950,7 +950,7 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
                             pullRequest,
                             "native_id",
                             pullRequest,
-                            "provider_id",
+                            "server_id",
                             provider,
                             "pull_request_id",
                             pullRequest,
@@ -979,7 +979,7 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
                                 Map.entry("state", "CLOSED"),
                                 Map.entry("number", (int) (person % 100_000) + 100_000),
                                 Map.entry("native_id", person + ISSUE_OFFSET),
-                                Map.entry("provider_id", Objects.requireNonNull(gitHub.getId())),
+                                Map.entry("server_id", Objects.requireNonNull(gitHub.getId())),
                                 Map.entry("repository_id", Objects.requireNonNull(repository.getId())),
                                 Map.entry("closed_by_id", person)));
                 rows.insert(
@@ -995,7 +995,7 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
                                 Map.entry("state", "MERGED"),
                                 Map.entry("number", (int) (person % 100_000)),
                                 Map.entry("native_id", person),
-                                Map.entry("provider_id", Objects.requireNonNull(gitHub.getId())),
+                                Map.entry("server_id", Objects.requireNonNull(gitHub.getId())),
                                 Map.entry("repository_id", Objects.requireNonNull(repository.getId())),
                                 Map.entry("merged_by_id", person),
                                 Map.entry("closed_by_id", person),
@@ -1009,7 +1009,7 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
                                 "RESOLVED",
                                 "native_id",
                                 person,
-                                "provider_id",
+                                "server_id",
                                 Objects.requireNonNull(gitHub.getId()),
                                 "resolved_by_id",
                                 person));
@@ -1032,7 +1032,7 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
 
     private long user(long nativeId) {
         return Objects.requireNonNull(fixtureRows.queryForObject(
-                "INSERT INTO \"user\"(native_id,provider_id,login,type) VALUES (?,?,?,'USER') RETURNING id",
+                "INSERT INTO \"user\"(native_id,server_id,login,type) VALUES (?,?,?,'USER') RETURNING id",
                 Long.class,
                 nativeId,
                 gitHub.getId(),
@@ -1041,7 +1041,7 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
 
     private void restrict(long nativeId) {
         fixtureRows.update(
-                "INSERT INTO identity_restriction(id,provider_id,provider_user_key,provider_team_id,kind)"
+                "INSERT INTO identity_restriction(id,server_id,provider_user_key,provider_team_id,kind)"
                         + " VALUES (?,?,?,'','ERASED')",
                 UUID.randomUUID(),
                 gitHub.getId(),
@@ -1065,7 +1065,7 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
     }
 
     private long userId(long nativeId) {
-        return users.findByNativeIdAndProviderId(nativeId, Objects.requireNonNull(gitHub.getId()))
+        return users.findByNativeIdAndServerId(nativeId, Objects.requireNonNull(gitHub.getId()))
                 .map(User::getId)
                 .orElseThrow();
     }

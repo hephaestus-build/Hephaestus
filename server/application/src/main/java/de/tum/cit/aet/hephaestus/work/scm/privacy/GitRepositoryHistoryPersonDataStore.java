@@ -22,7 +22,7 @@ final class GitRepositoryHistoryPersonDataStore extends JdbcPersonDataStore {
                 t.id IN (SELECT repository_id FROM git_commit
                     WHERE author_id=ANY(:users) OR committer_id=ANY(:users)
                     OR id IN (SELECT commit_id FROM commit_contributor WHERE user_id=ANY(:users)))
-                """, "id,provider_id,native_id", "id", "");
+                """, "id,server_id,native_id", "id", "");
         this.stored = stored;
     }
 

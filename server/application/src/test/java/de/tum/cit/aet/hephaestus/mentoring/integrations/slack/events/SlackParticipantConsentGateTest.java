@@ -51,7 +51,7 @@ class SlackParticipantConsentGateTest extends BaseUnitTest {
 
     @Test
     void erasedPerson_isDeniedEvenWithoutWorkspaceOptOut() {
-        when(providers.findProviderId("SLACK", "https://slack.com")).thenReturn(Optional.of(3L));
+        when(providers.findServerId("SLACK", "https://slack.com")).thenReturn(Optional.of(3L));
         when(removals.isRemoved(3L, "U1", "T1")).thenReturn(true);
 
         assertThat(gate.ingestionAllowed(7L, "T1", "U1")).isFalse();

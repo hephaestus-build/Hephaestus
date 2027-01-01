@@ -56,8 +56,8 @@ public abstract class BaseGitLabProcessor {
      * Delegates to {@link GitLabUserService#findOrCreateUser(GitLabWebhookUser, Long)}.
      */
     @Nullable
-    protected User findOrCreateUser(@Nullable GitLabWebhookUser dto, Long providerId) {
-        return gitLabUserService.findOrCreateUser(dto, providerId);
+    protected User findOrCreateUser(@Nullable GitLabWebhookUser dto, Long serverId) {
+        return gitLabUserService.findOrCreateUser(dto, serverId);
     }
 
     /**
@@ -68,15 +68,15 @@ public abstract class BaseGitLabProcessor {
      * match the user by email.
      */
     @Nullable
-    public User findOrCreateUser(GitLabUserLookup lookup, Long providerId) {
-        return gitLabUserService.findOrCreateUser(lookup, providerId);
+    public User findOrCreateUser(GitLabUserLookup lookup, Long serverId) {
+        return gitLabUserService.findOrCreateUser(lookup, serverId);
     }
 
     /** As {@link #findOrCreateUser(GitLabUserLookup, Long)}, for the author of an item (#6208). */
     @Nullable
-    public User findOrCreateAuthor(GitLabUserLookup lookup, Long providerId) {
-        User user = findOrCreateUser(lookup, providerId);
-        return user != null ? user : gitLabUserService.erasedAuthor(GitLabUserService.userId(lookup), providerId);
+    public User findOrCreateAuthor(GitLabUserLookup lookup, Long serverId) {
+        User user = findOrCreateUser(lookup, serverId);
+        return user != null ? user : gitLabUserService.erasedAuthor(GitLabUserService.userId(lookup), serverId);
     }
 
     /**
@@ -87,23 +87,21 @@ public abstract class BaseGitLabProcessor {
      * when GitLab no longer reports them (#6208).
      */
     @Nullable
-    protected User findAuthor(@Nullable Long authorId, @Nullable GitLabWebhookUser actor, Long providerId) {
+    protected User findAuthor(@Nullable Long authorId, @Nullable GitLabWebhookUser actor, Long serverId) {
         if (authorId == null) {
             return null;
         }
         User author = actor != null && authorId.equals(actor.id())
-                ? findOrCreateUser(actor, providerId)
-                : reportedOrStored(authorId, providerId);
-        return author != null ? author : gitLabUserService.erasedAuthor(authorId, providerId);
+                ? findOrCreateUser(actor, serverId)
+                : reportedOrStored(authorId, serverId);
+        return author != null ? author : gitLabUserService.erasedAuthor(authorId, serverId);
     }
 
-    private @Nullable User reportedOrStored(Long authorId, Long providerId) {
-        User reported = gitLabUserService.findOrCreateReportedUser(authorId, providerId);
+    private @Nullable User reportedOrStored(Long authorId, Long serverId) {
+        User reported = gitLabUserService.findOrCreateReportedUser(authorId, serverId);
         return reported != null
                 ? reported
-                : userRepository
-                        .findByNativeIdAndProviderId(authorId, providerId)
-                        .orElse(null);
+                : userRepository.findByNativeIdAndServerId(authorId, serverId).orElse(null);
     }
 
     /**
@@ -111,13 +109,13 @@ public abstract class BaseGitLabProcessor {
      * an erased person to nothing again (#6188). Their stored note keeps no author and no words, as their erasure leaves
      * it. The caller counts the note as handled.
      */
-    public boolean skipsNoteOfErasedAuthor(@Nullable Long authorId, Long providerId) {
-        return skipped(gitLabUserService.erased(providerId, authorId));
+    public boolean skipsNoteOfErasedAuthor(@Nullable Long authorId, Long serverId) {
+        return skipped(gitLabUserService.erased(serverId, authorId));
     }
 
     /** {@link #skipsNoteOfErasedAuthor(Long, Long)} for a note that a sync reads. */
-    public boolean skipsNoteOfErasedAuthor(@Nullable GitLabUserLookup author, Long providerId) {
-        return skipped(author != null && gitLabUserService.isErased(author, providerId));
+    public boolean skipsNoteOfErasedAuthor(@Nullable GitLabUserLookup author, Long serverId) {
+        return skipped(author != null && gitLabUserService.isErased(author, serverId));
     }
 
     /**
@@ -143,13 +141,13 @@ public abstract class BaseGitLabProcessor {
      * Whether GitLab's user ID names an erased person, without the skip log. A writer that withheld a note on its last
      * check returns null, and its caller tells the withheld note from a missing one by this: an erasure never ends.
      */
-    public boolean erased(Long providerId, @Nullable Long nativeId) {
-        return gitLabUserService.erased(providerId, nativeId);
+    public boolean erased(Long serverId, @Nullable Long nativeId) {
+        return gitLabUserService.erased(serverId, nativeId);
     }
 
     /** Whether a listed user is an erased person, whom an item refresh links to nothing again (#6188). */
-    public boolean isErased(GitLabUserLookup lookup, Long providerId) {
-        return gitLabUserService.isErased(lookup, providerId);
+    public boolean isErased(GitLabUserLookup lookup, Long serverId) {
+        return gitLabUserService.isErased(lookup, serverId);
     }
 
     // Relationship Updates
@@ -157,13 +155,12 @@ public abstract class BaseGitLabProcessor {
     /**
      * Updates assignees collection from webhook user list.
      */
-    protected boolean updateAssignees(
-            List<GitLabWebhookUser> assigneeDtos, Set<User> currentAssignees, Long providerId) {
+    protected boolean updateAssignees(List<GitLabWebhookUser> assigneeDtos, Set<User> currentAssignees, Long serverId) {
         Set<User> newAssignees = new HashSet<>();
         for (GitLabWebhookUser dto : assigneeDtos) {
             // A null entry names nobody; an erased person is assigned to nothing again (#6188).
-            if (dto == null || gitLabUserService.erased(providerId, dto.id())) continue;
-            User assignee = findOrCreateUser(dto, providerId);
+            if (dto == null || gitLabUserService.erased(serverId, dto.id())) continue;
+            User assignee = findOrCreateUser(dto, serverId);
             if (assignee != null) {
                 newAssignees.add(assignee);
             }
@@ -179,13 +176,13 @@ public abstract class BaseGitLabProcessor {
 
     /** Replaces the assignees of an item with those a sync read. Null means that the list is unknown, so it stays. */
     protected boolean updateSyncAssignees(
-            @Nullable List<GitLabUserLookup> assignees, Set<User> currentAssignees, Long providerId) {
+            @Nullable List<GitLabUserLookup> assignees, Set<User> currentAssignees, Long serverId) {
         if (assignees == null) return false;
         Set<User> newAssignees = new HashSet<>();
         for (GitLabUserLookup assignee : assignees) {
             // An erased person is assigned to nothing again (#6188).
-            if (isErased(assignee, providerId)) continue;
-            User user = findOrCreateUser(assignee, providerId);
+            if (isErased(assignee, serverId)) continue;
+            User user = findOrCreateUser(assignee, serverId);
             if (user != null) newAssignees.add(user);
         }
         if (currentAssignees.equals(newAssignees)) return false;

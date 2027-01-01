@@ -354,7 +354,7 @@ class OidcSignInIntegrationTest extends RealAuthIntegrationTest {
 
         IdentityRow a = onlyIdentity(first, subject);
         IdentityRow b = onlyIdentity(second, subject);
-        assertThat(a.providerId()).isNotEqualTo(b.providerId());
+        assertThat(a.serverId()).isNotEqualTo(b.serverId());
         assertThat(a.accountId()).isNotEqualTo(b.accountId());
     }
 
@@ -487,10 +487,7 @@ class OidcSignInIntegrationTest extends RealAuthIntegrationTest {
         assertThat(old.accountId()).isEqualTo(firstId);
         assertThat(old.identifier()).isEqualTo("zz00aaa");
         long oldId = Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT id FROM identity WHERE account_id = ? AND provider_id = ?",
-                Long.class,
-                firstId,
-                old.providerId()));
+                "SELECT id FROM identity WHERE account_id = ? AND server_id = ?", Long.class, firstId, old.serverId()));
         accountService.unlinkIdentity(firstId, oldId);
 
         Account second = accounts.saveAndFlush(new Account("Second account"));
@@ -624,16 +621,16 @@ class OidcSignInIntegrationTest extends RealAuthIntegrationTest {
                 null));
         Account owner = accounts.saveAndFlush(new Account("Disconnecting account"));
         long ownerId = Objects.requireNonNull(owner.getId());
-        long githubId = providerRegistry.resolveProviderId("GITHUB", "https://github.com");
+        long githubId = providerRegistry.resolveServerId("GITHUB", "https://github.com");
         jdbc.update(
-                "INSERT INTO identity (account_id, provider_id, provider_user_key, linked_via) VALUES (?, ?, ?, ?)",
+                "INSERT INTO identity (account_id, server_id, provider_user_key, linked_via) VALUES (?, ?, ?, ?)",
                 ownerId,
                 githubId,
                 "5678",
                 "SIGN_IN");
         SignIn linked = signIn(registration, owner, claims -> claims.claim("uid", "zz00aaa"));
         long oidcIdentityId = Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT id FROM identity WHERE account_id = ? AND provider_id <> ?", Long.class, ownerId, githubId));
+                "SELECT id FROM identity WHERE account_id = ? AND server_id <> ?", Long.class, ownerId, githubId));
         assertThat(onlyIdentity(registration, linked.subject()).identifier()).isEqualTo("zz00aaa");
 
         accountService.unlinkIdentity(ownerId, oidcIdentityId);
@@ -647,9 +644,9 @@ class OidcSignInIntegrationTest extends RealAuthIntegrationTest {
         String registration = providerWithClaim("linked-claim", "uid");
         Account owner = accounts.saveAndFlush(new Account("Linked account"));
         long ownerId = Objects.requireNonNull(owner.getId());
-        long githubId = providerRegistry.resolveProviderId("GITHUB", "https://github.com");
+        long githubId = providerRegistry.resolveServerId("GITHUB", "https://github.com");
         jdbc.update(
-                "INSERT INTO identity (account_id, provider_id, provider_user_key, linked_via) VALUES (?, ?, ?, ?)",
+                "INSERT INTO identity (account_id, server_id, provider_user_key, linked_via) VALUES (?, ?, ?, ?)",
                 ownerId,
                 githubId,
                 "1234",
@@ -662,7 +659,7 @@ class OidcSignInIntegrationTest extends RealAuthIntegrationTest {
         assertThat(oidc.accountId()).isEqualTo(ownerId);
         assertThat(oidc.identifier()).isEqualTo("zz00aaa");
         assertThat(jdbc.queryForObject(
-                        "SELECT identifier FROM identity WHERE account_id = ? AND provider_id = ?",
+                        "SELECT identifier FROM identity WHERE account_id = ? AND server_id = ?",
                         String.class,
                         ownerId,
                         githubId))
@@ -683,9 +680,9 @@ class OidcSignInIntegrationTest extends RealAuthIntegrationTest {
         assertThat(identityAttributes.identifierOf(identity.accountId(), "unknown-provider"))
                 .isEmpty();
         jdbc.update(
-                "UPDATE identity SET disabled_at = now() WHERE account_id = ? AND provider_id = ?",
+                "UPDATE identity SET disabled_at = now() WHERE account_id = ? AND server_id = ?",
                 identity.accountId(),
-                identity.providerId());
+                identity.serverId());
         assertThat(identityAttributes.identifierOf(identity.accountId(), registration))
                 .isEmpty();
         assertThat(identityAttributes.holdersOf(registration, "zz00aaa", 2)).isEmpty();
@@ -820,9 +817,9 @@ class OidcSignInIntegrationTest extends RealAuthIntegrationTest {
         var outsideCaller = new TransactionTemplate(transactionManager);
         outsideCaller.setPropagationBehavior(TransactionDefinition.PROPAGATION_NOT_SUPPORTED);
         var providers = mock(GitProviderRegistry.class);
-        when(providers.providerTypeName(identity.providerId())).thenReturn("OIDC");
+        when(providers.providerTypeName(identity.serverId())).thenReturn("OIDC");
         // The issuer lookup is between discovery of the account's provider IDs and the lookup of its current pairs.
-        when(providers.providerServerUrl(identity.providerId())).thenAnswer(invocation -> {
+        when(providers.providerServerUrl(identity.serverId())).thenAnswer(invocation -> {
             outsideCaller.executeWithoutResult(status -> {
                 loginProviders.delete(oldRegistration);
                 loginProviders.create(draft(replacement, realm));
@@ -878,8 +875,8 @@ class OidcSignInIntegrationTest extends RealAuthIntegrationTest {
                     })
                     .join();
             return new Raced(
-                    identities.findIdentifier(identity.accountId(), identity.providerId(), oldRow),
-                    identities.findIdentifierHolders(identity.providerId(), oldRow, "zz99new", 2));
+                    identities.findIdentifier(identity.accountId(), identity.serverId(), oldRow),
+                    identities.findIdentifierHolders(identity.serverId(), oldRow, "zz99new", 2));
         }));
 
         assertThat(identityAttributes.identifierOf(identity.accountId(), replacement))
@@ -1103,7 +1100,7 @@ class OidcSignInIntegrationTest extends RealAuthIntegrationTest {
 
     private record IdentityRow(
             long accountId,
-            long providerId,
+            long serverId,
             String providerTeamId,
             String linkedVia,
             @Nullable String identifier) {}
@@ -1117,8 +1114,8 @@ class OidcSignInIntegrationTest extends RealAuthIntegrationTest {
     private List<IdentityRow> identitiesOf(String registration, String subject) {
         return jdbc.query(
                 """
-                SELECT i.account_id,i.provider_id,i.provider_team_id,i.linked_via,i.identifier FROM identity i
-                JOIN integration_server p ON p.id=i.provider_id
+                SELECT i.account_id,i.server_id,i.provider_team_id,i.linked_via,i.identifier FROM identity i
+                JOIN integration_server p ON p.id=i.server_id
                 WHERE p.type='OIDC' AND p.server_url=? AND i.provider_user_key=?
                 """,
                 (rs, row) -> new IdentityRow(

@@ -105,7 +105,7 @@ public class GitLabCommitSyncService {
             return SyncResult.completed(0);
         }
 
-        Long providerId = Objects.requireNonNull(project.getProviderId());
+        Long serverId = Objects.requireNonNull(project.getServerId());
         var access = GitLabReadTarget.access(gitlab, scopeId);
         long nativeId = project.getNativeId();
 
@@ -125,7 +125,7 @@ public class GitLabCommitSyncService {
                 }
 
                 for (Map<String, Object> commitData : commits) {
-                    if (!admission.runWrite(pageRead, () -> processCommit(commitData, project, providerId, scopeId))) {
+                    if (!admission.runWrite(pageRead, () -> processCommit(commitData, project, serverId, scopeId))) {
                         return SyncResult.abortedError(totalSynced);
                     }
                     totalSynced++;
@@ -176,7 +176,7 @@ public class GitLabCommitSyncService {
                 .getBody();
     }
 
-    private void processCommit(Map<String, Object> commitData, Project project, Long providerId, Long scopeId) {
+    private void processCommit(Map<String, Object> commitData, Project project, Long serverId, Long scopeId) {
         String sha = (String) commitData.get("id");
         String message = (String) commitData.get("message");
         String webUrl = (String) commitData.get("web_url");
@@ -197,8 +197,8 @@ public class GitLabCommitSyncService {
         Instant committedAt = parseInstant(committedDateStr);
 
         // Resolve author and committer
-        Long authorId = authorResolver.resolveByEmail(authorEmail, providerId, IdentityProviderType.GITLAB);
-        Long committerId = authorResolver.resolveByEmail(committerEmail, providerId, IdentityProviderType.GITLAB);
+        Long authorId = authorResolver.resolveByEmail(authorEmail, serverId, IdentityProviderType.GITLAB);
+        Long committerId = authorResolver.resolveByEmail(committerEmail, serverId, IdentityProviderType.GITLAB);
 
         // The REST list supplies email addresses but no account IDs or statistics.
         var observation = new CommitObservation(

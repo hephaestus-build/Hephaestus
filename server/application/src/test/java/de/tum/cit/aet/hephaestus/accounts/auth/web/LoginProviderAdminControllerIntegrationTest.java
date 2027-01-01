@@ -284,10 +284,10 @@ class LoginProviderAdminControllerIntegrationTest extends AbstractWorkspaceInteg
                 .isEqualTo("SIGN_IN")
                 .jsonPath("$[?(@.registrationId == 'slack-team')].use")
                 .isEqualTo("LINK_ONLY");
-        long only = providers.resolveProviderId("GITLAB", "https://gitlab.only.test");
-        long other = providers.resolveProviderId("GITLAB", "https://gitlab.other.test");
-        long off = providers.resolveProviderId("GITLAB", "https://gitlab.off.test");
-        long slack = providers.resolveProviderId("SLACK", "https://slack.com");
+        long only = providers.resolveServerId("GITLAB", "https://gitlab.only.test");
+        long other = providers.resolveServerId("GITLAB", "https://gitlab.other.test");
+        long off = providers.resolveServerId("GITLAB", "https://gitlab.off.test");
+        long slack = providers.resolveServerId("SLACK", "https://slack.com");
 
         link(persistAccount("Only this provider"), only);
         Account withSlack = persistAccount("Slack cannot sign in");
@@ -327,12 +327,12 @@ class LoginProviderAdminControllerIntegrationTest extends AbstractWorkspaceInteg
         createProvider("gitlab-only", "GITLAB", "https://gitlab.only.test");
         createProvider("gitlab-moved", "GITLAB", "https://gitlab.moved.test");
         Account account = persistAccount("Has both providers");
-        link(account, providers.resolveProviderId("GITLAB", "https://gitlab.only.test"));
-        link(account, providers.resolveProviderId("GITLAB", "https://gitlab.moved.test"));
+        link(account, providers.resolveServerId("GITLAB", "https://gitlab.only.test"));
+        link(account, providers.resolveServerId("GITLAB", "https://gitlab.moved.test"));
         assertThat(counted("gitlab-only")).isZero();
 
         refuseHost("gitlab-moved");
-        link(account, providers.resolveProviderId("GITLAB", REFUSED_GITLAB));
+        link(account, providers.resolveServerId("GITLAB", REFUSED_GITLAB));
 
         assertThat(counted("gitlab-only")).isEqualTo(1);
     }
@@ -415,10 +415,10 @@ class LoginProviderAdminControllerIntegrationTest extends AbstractWorkspaceInteg
         return Objects.requireNonNull(answer).count();
     }
 
-    private Identity link(Account account, long providerId) {
+    private Identity link(Account account, long serverId) {
         Identity identity = new Identity();
         identity.setAccount(account);
-        identity.setProviderId(providerId);
+        identity.setServerId(serverId);
         identity.setProviderUserKey("subject-" + account.getId());
         return identities.saveAndFlush(identity);
     }

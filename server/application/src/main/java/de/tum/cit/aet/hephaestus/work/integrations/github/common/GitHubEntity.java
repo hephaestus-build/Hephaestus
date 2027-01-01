@@ -29,8 +29,8 @@ public abstract class GitHubEntity {
 
     protected @Nullable Instant updatedAt;
 
-    @Column(name = "provider_id", nullable = false)
-    protected Long providerId;
+    @Column(name = "server_id", nullable = false)
+    protected Long serverId;
 
     // Rows of two tables are never equal, also when one is a Hibernate proxy.
     @Override

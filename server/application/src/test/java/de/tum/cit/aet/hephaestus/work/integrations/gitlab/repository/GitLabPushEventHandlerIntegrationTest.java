@@ -126,17 +126,17 @@ class GitLabPushEventHandlerIntegrationTest extends BaseIntegrationTest {
                 .findByTypeAndServerUrl(IdentityProviderType.GITLAB, "https://gitlab.lrz.de")
                 .orElseGet(() ->
                         providers.save(new IdentityProvider(IdentityProviderType.GITLAB, "https://gitlab.lrz.de")));
-        long providerId = Objects.requireNonNull(provider.getId());
+        long serverId = Objects.requireNonNull(provider.getId());
         var group = new Group();
         group.setNativeId(1L);
-        group.setProviderId(providerId);
+        group.setServerId(serverId);
         group.setFullPath("hephaestustest");
         group.setName("HephaestusTest");
         group.setWebUrl("https://gitlab.lrz.de/hephaestustest");
 
         var project = new Project();
         project.setNativeId(246765L);
-        project.setProviderId(providerId);
+        project.setServerId(serverId);
         project.setName("demo-repository");
         project.setPathWithNamespace("hephaestustest/demo-repository");
         project.setWebUrl("https://gitlab.lrz.de/hephaestustest/demo-repository");

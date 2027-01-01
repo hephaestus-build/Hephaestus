@@ -153,7 +153,7 @@ class GitHubPushWorkspaceAccessIntegrationTest extends BaseIntegrationTest {
     void setUp() {
         databaseTestUtils.cleanDatabase();
         var row = new Repository();
-        row.setProviderId(Objects.requireNonNull(
+        row.setServerId(Objects.requireNonNull(
                 IdentityProviderFixtures.gitHub(providers).getId()));
         row.setNativeId(REPOSITORY_NATIVE_ID);
         row.setName("TestRepository");

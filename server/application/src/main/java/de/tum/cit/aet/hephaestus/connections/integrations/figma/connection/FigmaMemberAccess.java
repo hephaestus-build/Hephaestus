@@ -54,7 +54,7 @@ record FigmaMemberAccess(
                 .orElseThrow(SecurityException::new);
         long server = connection.server();
         var link = links.activeLinksForAccount(account).stream()
-                .filter(identity -> identity.providerId() == server
+                .filter(identity -> identity.serverId() == server
                         && identity.providerTeamId().isEmpty())
                 .findFirst()
                 .orElseThrow(() -> new InvalidInputException("Link your Figma account first."));

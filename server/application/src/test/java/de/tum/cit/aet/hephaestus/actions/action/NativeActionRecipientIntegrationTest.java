@@ -70,11 +70,11 @@ class NativeActionRecipientIntegrationTest extends AbstractWorkspaceIntegrationT
         ownerAccountId = accountId(owner);
         workspace = createWorkspace("native-action", "Native actions", "native-action", AccountType.ORG, owner);
         transactions.executeWithoutResult(status -> providers.registerSourceInstance("SLACK", "https://slack.com"));
-        long providerId = Objects.requireNonNull(providers
+        long serverId = Objects.requireNonNull(providers
                 .findByTypeAndServerUrl(IdentityProviderType.SLACK, "https://slack.com")
                 .orElseThrow()
                 .getId());
-        recipient = new PersonIdentity(providerId, "U" + UUID.randomUUID(), "T_NATIVE");
+        recipient = new PersonIdentity(serverId, "U" + UUID.randomUUID(), "T_NATIVE");
     }
 
     private UUID enqueue(long workspaceId, PersonIdentity target) {
@@ -160,7 +160,7 @@ class NativeActionRecipientIntegrationTest extends AbstractWorkspaceIntegrationT
     @Test
     void shouldExportAndEraseTheExactNativeIdentityAfterItsPayloadWasCleared() {
         UUID id = enqueue(workspace.getId(), recipient);
-        var otherTeam = new PersonIdentity(recipient.providerId(), recipient.subject(), "T_OTHER");
+        var otherTeam = new PersonIdentity(recipient.serverId(), recipient.subject(), "T_OTHER");
         UUID other = enqueue(workspace.getId(), otherTeam);
         assertThat(executor(new AtomicInteger()).runNow(id)).containsInstanceOf(ActionResult.Done.class);
         assertThat(fixtureRows.queryForObject(
@@ -169,12 +169,12 @@ class NativeActionRecipientIntegrationTest extends AbstractWorkspaceIntegrationT
                         workspace.getId(),
                         id))
                 .isTrue();
-        long providerId = Objects.requireNonNull(providers
+        long serverId = Objects.requireNonNull(providers
                 .findByTypeAndServerUrl(IdentityProviderType.SLACK, "https://slack.com")
                 .orElseThrow()
                 .getId());
         var scope = new PersonScope(
-                null, List.of(new PersonIdentity(providerId, recipient.subject(), recipient.teamId())), List.of());
+                null, List.of(new PersonIdentity(serverId, recipient.subject(), recipient.teamId())), List.of());
         var contributor = catalog.contributors().getFirst();
         var selected = contributor.select(scope);
 
@@ -193,7 +193,7 @@ class NativeActionRecipientIntegrationTest extends AbstractWorkspaceIntegrationT
     @ValueSource(booleans = {false, true})
     void shouldEraseNativeOnlyActionsWhenTheirRecipientLaterLinksAnAccount(boolean removed) {
         UUID id = enqueue(workspace.getId(), recipient);
-        var colleague = new PersonIdentity(slackProviderId(), "U" + UUID.randomUUID(), recipient.teamId());
+        var colleague = new PersonIdentity(slackServerId(), "U" + UUID.randomUUID(), recipient.teamId());
         UUID colleagues = enqueue(workspace.getId(), colleague);
         link(ownerAccountId, recipient);
         link(newAccount("Colleague"), colleague);
@@ -221,7 +221,7 @@ class NativeActionRecipientIntegrationTest extends AbstractWorkspaceIntegrationT
         return Objects.requireNonNull(accounts.save(new Account(name)).getId());
     }
 
-    private long slackProviderId() {
+    private long slackServerId() {
         return Objects.requireNonNull(providers
                 .findByTypeAndServerUrl(IdentityProviderType.SLACK, "https://slack.com")
                 .orElseThrow()
@@ -230,9 +230,9 @@ class NativeActionRecipientIntegrationTest extends AbstractWorkspaceIntegrationT
 
     private void link(long accountId, PersonIdentity identity) {
         fixtureRows.update("""
-                INSERT INTO identity(account_id,provider_id,provider_user_key,provider_team_id,linked_at,linked_via)
+                INSERT INTO identity(account_id,server_id,provider_user_key,provider_team_id,linked_at,linked_via)
                 VALUES (?,?,?,?,now(),'MANUAL')
-                """, accountId, identity.providerId(), identity.subject(), identity.teamId());
+                """, accountId, identity.serverId(), identity.subject(), identity.teamId());
     }
 
     /** An email to the account, as an instance-level notice. */
@@ -275,8 +275,8 @@ class NativeActionRecipientIntegrationTest extends AbstractWorkspaceIntegrationT
     void shouldExportAndEraseOnlyThePersonsOwnRowsAndAnonymizeTheirRoleReferences() {
         long accountA = ownerAccountId;
         long accountB = newAccount("Role recipient B");
-        long providerId = slackProviderId();
-        var identity = new PersonIdentity(providerId, recipient.subject(), recipient.teamId());
+        long serverId = slackServerId();
+        var identity = new PersonIdentity(serverId, recipient.subject(), recipient.teamId());
         link(accountA, identity);
         String otherUrl = "https://enterprise-" + UUID.randomUUID() + ".slack.test";
         transactions.executeWithoutResult(status -> providers.registerSourceInstance("SLACK", otherUrl));
@@ -287,7 +287,7 @@ class NativeActionRecipientIntegrationTest extends AbstractWorkspaceIntegrationT
         UUID own = emailTo(accountA, JsonNodeFactory.instance.objectNode().put("kind", "TEST_MESSAGE"));
         UUID natives = enqueue(workspace.getId(), identity);
         UUID reference = roleNotice(accountB, "actorAccountId", accountA);
-        UUID otherTeam = enqueue(workspace.getId(), new PersonIdentity(providerId, recipient.subject(), "T_OTHER"));
+        UUID otherTeam = enqueue(workspace.getId(), new PersonIdentity(serverId, recipient.subject(), "T_OTHER"));
         UUID otherInstance =
                 enqueue(workspace.getId(), new PersonIdentity(otherProvider, recipient.subject(), recipient.teamId()));
         var scope = new PersonScope(accountA, List.of(identity), List.of());

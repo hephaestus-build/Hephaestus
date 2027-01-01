@@ -224,7 +224,7 @@ class GitHubSourceReaderTest extends BaseUnitTest {
         assertThat(sections)
                 .flatExtracting(SourceOperations.Section::entries)
                 .extracting(SourceOperations.Entry::text)
-                .noneMatch(text -> text.contains("writer") || text.contains("providerId"));
+                .noneMatch(text -> text.contains("writer") || text.contains("serverId"));
     }
 
     @Test

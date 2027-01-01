@@ -49,7 +49,7 @@ public interface MergeRequestCommitRepository extends Repository<MergeRequest, L
     @Query(value = """
             INSERT INTO gitlab.merge_request_commit (merge_request_id, commit_id)
             SELECT m.id, gc.id FROM gitlab.merge_request m
-            JOIN gitlab.project p ON p.id = m.project_id AND m.provider_id = p.provider_id
+            JOIN gitlab.project p ON p.id = m.project_id AND m.server_id = p.server_id
             JOIN public.git_commit gc ON gc.repository_id = p.id
             WHERE p.id = :projectId AND m.native_id = :nativeId AND m.deleted_at IS NULL AND gc.sha IN (:shas)
             ON CONFLICT DO NOTHING

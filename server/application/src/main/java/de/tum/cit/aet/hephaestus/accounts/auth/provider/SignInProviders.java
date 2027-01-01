@@ -29,20 +29,20 @@ public class SignInProviders {
 
     /** Whether the account has a current link to a provider that still accepts sign-in. */
     public boolean hasSignInIdentity(long accountId) {
-        var providers = identityProviderIds();
+        var providers = identityServerIds();
         return identities.findActiveLinksByAccountIds(List.of(accountId)).stream()
-                .anyMatch(link -> providers.contains(link.providerId()));
+                .anyMatch(link -> providers.contains(link.serverId()));
     }
 
     /** The identity namespaces of the providers that still accept sign-in. */
-    public Set<Long> identityProviderIds() {
+    public Set<Long> identityServerIds() {
         return list().stream().map(LoginProvider::getServerId).collect(Collectors.toUnmodifiableSet());
     }
 
     /** The accounts with a link to the provider that no provider of {@link #list()} signs in. */
     List<Long> accountsSignedInOnlyThrough(LoginProvider closed) {
         if (!closed.getType().signsIn()) return List.of();
-        Long[] signingIn = identityProviderIds().toArray(Long[]::new);
+        Long[] signingIn = identityServerIds().toArray(Long[]::new);
         return identities.findAccountsSigningInOnlyThrough(closed.getServerId(), signingIn);
     }
 

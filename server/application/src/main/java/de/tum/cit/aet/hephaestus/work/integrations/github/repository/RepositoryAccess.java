@@ -38,8 +38,8 @@ import org.jspecify.annotations.Nullable;
                 @UniqueConstraint(
                         name = "uk_repository_access_reader",
                         // The monitor's key leads, so the index also serves the foreign key to the monitor.
-                        columnNames = {"connected_repository_id", "workspace_id", "provider_id", "reader_native_id"}),
-        indexes = @Index(name = "idx_repository_access_provider_reader", columnList = "provider_id, reader_native_id"))
+                        columnNames = {"connected_repository_id", "workspace_id", "server_id", "reader_native_id"}),
+        indexes = @Index(name = "idx_repository_access_provider_reader", columnList = "server_id, reader_native_id"))
 @Getter
 public class RepositoryAccess {
 
@@ -72,8 +72,8 @@ public class RepositoryAccess {
     private @Nullable ConnectedRepository connectedRepository;
 
     /** The provider that the listing read; with the native user id it names one identity. */
-    @Column(name = "provider_id", nullable = false, updatable = false)
-    private long providerId;
+    @Column(name = "server_id", nullable = false, updatable = false)
+    private long serverId;
 
     /** The provider's native user id, such as GitHub's {@code databaseId}. */
     @Column(name = "reader_native_id", nullable = false, updatable = false)

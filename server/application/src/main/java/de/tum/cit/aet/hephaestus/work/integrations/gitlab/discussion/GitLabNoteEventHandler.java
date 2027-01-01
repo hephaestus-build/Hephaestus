@@ -180,7 +180,7 @@ public class GitLabNoteEventHandler extends GitLabEventHandling<GitLabNoteEventD
         if (body == null) return;
         Instant at = BaseGitLabProcessor.parseGitLabTimestamp(note.createdAt());
         if (at == null) return;
-        User author = userService.findOrCreateUser(event.user(), context.providerId());
+        User author = userService.findOrCreateUser(event.user(), context.serverId());
         if (author == null) return;
         if (decisions.record(mergeRequest, author, body, at, true))
             mergeRequestReadiness.forgetReviewReadiness(mergeRequest);
@@ -208,12 +208,12 @@ public class GitLabNoteEventHandler extends GitLabEventHandling<GitLabNoteEventD
                     note.id());
             return;
         }
-        if (user.username() == null || userService.erased(context.providerId(), user.id())) return;
+        if (user.username() == null || userService.erased(context.serverId(), user.id())) return;
         events.publishEvent(new ReviewCommandStored(
                 IntegrationKind.GITLAB,
                 context.workspaceId(),
                 connectionId,
-                context.providerId(),
+                context.serverId(),
                 mergeRequest.getId(),
                 user.id(),
                 note.id(),

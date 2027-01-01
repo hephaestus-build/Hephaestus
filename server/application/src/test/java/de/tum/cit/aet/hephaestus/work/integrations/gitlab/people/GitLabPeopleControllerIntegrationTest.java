@@ -289,7 +289,7 @@ class GitLabPeopleControllerIntegrationTest extends AbstractWorkspaceIntegration
 
     private User onGitLab(String login) {
         var user = persistUser(login);
-        user.setProviderId(Objects.requireNonNull(ensureGitLabProvider().getId()));
+        user.setServerId(Objects.requireNonNull(ensureGitLabProvider().getId()));
         return userRepository.save(user);
     }
 

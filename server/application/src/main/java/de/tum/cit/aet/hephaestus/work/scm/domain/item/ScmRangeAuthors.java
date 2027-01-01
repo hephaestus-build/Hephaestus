@@ -92,10 +92,10 @@ class ScmRangeAuthors {
 
     /** Adds the one owner of each address to {@code people}; false when an address has none, or more than one. */
     private boolean resolve(long repositoryId, Map<String, Boolean> addresses, Map<Long, Boolean> people) {
-        long providerId = queries.providerOf(repositoryId);
-        var type = providers.findById(providerId).orElseThrow().type();
+        long serverId = queries.providerOf(repositoryId);
+        var type = providers.findById(serverId).orElseThrow().type();
         Map<String, Set<Long>> owners = new HashMap<>();
-        for (var owner : queries.addressOwners(providerId, addresses.keySet().toArray(String[]::new)))
+        for (var owner : queries.addressOwners(serverId, addresses.keySet().toArray(String[]::new)))
             owners.computeIfAbsent(owner.getAddress(), address -> new HashSet<>())
                     .add(owner.getUserId());
         boolean complete = true;
@@ -108,7 +108,7 @@ class ScmRangeAuthors {
             var users = owners.getOrDefault(address, Set.of());
             // GitHub writes the account id into its private addresses, so such an address needs no earlier commit.
             Long user = users.isEmpty()
-                    ? resolver.resolveByEmail(address, providerId, type)
+                    ? resolver.resolveByEmail(address, serverId, type)
                     : users.size() == 1 ? users.iterator().next() : null;
             if (user == null) complete = false;
             else people.merge(user, named.getValue(), Boolean::logicalOr);

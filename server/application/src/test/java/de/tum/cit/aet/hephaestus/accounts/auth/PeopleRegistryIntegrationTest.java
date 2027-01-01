@@ -106,7 +106,7 @@ class PeopleRegistryIntegrationTest extends BaseIntegrationTest {
             assertThat(claim.get(30, TimeUnit.SECONDS)).isEqualTo(accountId);
             assertThat(roster.get(30, TimeUnit.SECONDS)).isEqualTo(accountId);
             assertThat(accounts.findById(accountId).orElseThrow().getStatus()).isEqualTo(Account.Status.ACTIVE);
-            assertThat(identities.findByExactKey(identity.providerId(), identity.subject(), ""))
+            assertThat(identities.findByExactKey(identity.serverId(), identity.subject(), ""))
                     .hasSize(1);
         }
     }
@@ -120,7 +120,7 @@ class PeopleRegistryIntegrationTest extends BaseIntegrationTest {
         identities.saveAndFlush(row);
         assertThat(people.ensureHuman(identity, "Developer"))
                 .isEqualTo(new HumanAccount.Refused(HumanAccount.Refusal.DISABLED, accountId));
-        assertThat(identities.findByExactKey(identity.providerId(), identity.subject(), "team-1"))
+        assertThat(identities.findByExactKey(identity.serverId(), identity.subject(), "team-1"))
                 .hasSize(1);
         assertThat(accounts.findById(accountId).orElseThrow().getStatus()).isEqualTo(Account.Status.UNCLAIMED);
         assertThat(people.claim(identity)).isEqualTo(accountId);
@@ -361,7 +361,7 @@ class PeopleRegistryIntegrationTest extends BaseIntegrationTest {
             assertThat(conflicts).isEqualTo(1);
         }
         assertThat(accounts.findById(sourceId)).isEmpty();
-        var owners = identities.findByExactKey(sourceIdentity.providerId(), sourceIdentity.subject(), "");
+        var owners = identities.findByExactKey(sourceIdentity.serverId(), sourceIdentity.subject(), "");
         assertThat(owners).hasSize(1);
         assertThat(owners.getFirst().getAccount().getId()).isEqualTo(successful.getFirst());
         assertThat(accounts.findById(firstId)).isPresent();
@@ -423,10 +423,10 @@ class PeopleRegistryIntegrationTest extends BaseIntegrationTest {
         var erased = identity(null);
         long erasedAccountId = people.ensureHuman(erased, "Erased developer").requireAccountId();
         jdbc.update(
-                "INSERT INTO identity_restriction(id,provider_id,provider_user_key,provider_team_id,kind)"
+                "INSERT INTO identity_restriction(id,server_id,provider_user_key,provider_team_id,kind)"
                         + " VALUES (?,?,?,'','ERASED')",
                 UUID.randomUUID(),
-                erased.providerId(),
+                erased.serverId(),
                 erased.subject());
         var other = identity(null);
 
@@ -453,7 +453,7 @@ class PeopleRegistryIntegrationTest extends BaseIntegrationTest {
 
         assertThat(people.ensureHuman(identity, "Developer"))
                 .isEqualTo(new HumanAccount.Refused(HumanAccount.Refusal.OWNER_ERASED, accountId));
-        assertThat(identities.findByExactKey(identity.providerId(), identity.subject(), ""))
+        assertThat(identities.findByExactKey(identity.serverId(), identity.subject(), ""))
                 .hasSize(1);
     }
 
@@ -462,7 +462,7 @@ class PeopleRegistryIntegrationTest extends BaseIntegrationTest {
         var identity = identity(null);
 
         assertThat(people.findHuman(identity)).isEmpty();
-        assertThat(identities.findByExactKey(identity.providerId(), identity.subject(), ""))
+        assertThat(identities.findByExactKey(identity.serverId(), identity.subject(), ""))
                 .isEmpty();
 
         long accountId = people.ensureHuman(identity, "Developer").requireAccountId();

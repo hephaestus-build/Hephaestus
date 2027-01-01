@@ -31,7 +31,7 @@ class OrganizationErasureDatabaseTest {
             INSERT INTO public_usage_policy (organization_id) VALUES (1),(2);
             INSERT INTO config_audit_event(organization_id,workspace_id,actor_kind,entity_type,entity_id,action,changed_keys)
                 VALUES (2,22,'SYSTEM','WORKSPACE_ROLE','member','CREATED','{role}');
-            INSERT INTO auth_event(organization_id,provider_id,event_type,result)
+            INSERT INTO auth_event(organization_id,server_id,event_type,result)
                 VALUES (2,32,'ORGANIZATION_CHANGED','SUCCESS');
             INSERT INTO passkey_challenge(organization_id,id,expires_at,options_json,purpose,token_id,account_id)
                 VALUES (2,gen_random_uuid(),now(),'{}','REGISTER',gen_random_uuid(),12);

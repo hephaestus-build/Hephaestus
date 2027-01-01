@@ -48,7 +48,7 @@ public class IssueWriter {
     public Result write(Snapshot issue) {
         int written = issues.upsertCore(
                 issue.nativeId(),
-                issue.repository().getProviderId(),
+                issue.repository().getServerId(),
                 issue.number(),
                 issue.title(),
                 issue.body(),

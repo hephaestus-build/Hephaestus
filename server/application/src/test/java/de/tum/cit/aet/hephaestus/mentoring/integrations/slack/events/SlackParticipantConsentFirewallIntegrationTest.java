@@ -464,13 +464,13 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
     }
 
     private SlackParticipantConsentService consentService() {
-        long slackProviderId = Objects.requireNonNull(identityProviderRepository
+        long slackServerId = Objects.requireNonNull(identityProviderRepository
                 .saveAndFlush(new IdentityProvider(IdentityProviderType.SLACK, "https://slack.com"))
                 .getId());
         var subjects = mock(SlackConversationIdentityResolver.class);
         when(subjects.resolveLinkHolderAccountId(TEAM, ALLOWED_USER)).thenReturn(Optional.of(humanAccountId));
         when(subjects.nativeSubject(eq(TEAM), any()))
-                .thenAnswer(call -> new PersonIdentity(slackProviderId, call.getArgument(1), TEAM));
+                .thenAnswer(call -> new PersonIdentity(slackServerId, call.getArgument(1), TEAM));
         return new SlackParticipantConsentService(
                 participantConsentRepository,
                 consentGate(),

@@ -198,9 +198,11 @@ record RunJudgment(
         return new QuoteWriters(
                 writers.stream().map(SourceDependencies::writer).toList(),
                 writers.stream()
-                        .flatMap(writer -> accounts
-                                .resolveHolderAccountId(writer.providerId(), writer.subject(), writer.providerTeamId())
-                                .stream())
+                        .flatMap(
+                                writer -> accounts
+                                        .resolveHolderAccountId(
+                                                writer.serverId(), writer.subject(), writer.providerTeamId())
+                                        .stream())
                         .distinct()
                         .toList());
     }

@@ -88,8 +88,8 @@ public class ScmPersonSourceIdentityContributor implements SourcePeople.Indexed 
                     SELECT p.id FROM item child
                     JOIN item_connection c ON c.workspace_id=child.workspace_id AND c.item_id=child.id
                     JOIN item parent ON parent.workspace_id=c.workspace_id AND parent.id=c.parent_item_id
-                    JOIN github.review v ON v.provider_id=child.server_id AND CAST(v.native_id AS text)=child.native_id
-                    JOIN github.pull_request p ON p.provider_id=parent.server_id AND CAST(p.native_id AS text)=parent.native_id
+                    JOIN github.review v ON v.server_id=child.server_id AND CAST(v.native_id AS text)=child.native_id
+                    JOIN github.pull_request p ON p.server_id=parent.server_id AND CAST(p.native_id AS text)=parent.native_id
                         AND p.id=v.pull_request_id
                     WHERE child.workspace_id=? AND child.kind='github.pull_request_review' AND v.id=?
                         AND parent.kind='github.pull_request' AND p.id=?

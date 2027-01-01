@@ -575,7 +575,9 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
             removed.seedFigmaReader(file, identity, "figma-42");
             preserved.seedFigmaReader(file, kept, "figma-43");
         }
-        assertThat(removed.snapshot()).hasSize(4).allSatisfy(rows -> assertThat(rows).hasSize(1));
+        assertThat(removed.snapshot())
+                .hasSize(4)
+                .allSatisfy(rows -> assertThat(rows).hasSize(1));
         var before = preserved.snapshot();
         assertThat(before).hasSize(6).allSatisfy(rows -> assertThat(rows).hasSize(1));
         transactions.executeWithoutResult(status -> {
@@ -649,7 +651,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         var account = accounts.saveAndFlush(new Account(name));
         var identity = new Identity();
         identity.setAccount(account);
-        identity.setProviderId(Objects.requireNonNull(issuer.getId()));
+        identity.setServerId(Objects.requireNonNull(issuer.getId()));
         identity.setProviderUserKey(subject);
         links.saveAndFlush(identity);
         return Objects.requireNonNull(account.getId());
@@ -688,7 +690,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                 .findFirst()
                 .orElseThrow();
         var scope = mapper.readValue(Objects.requireNonNull(request.getScopeJson()), PersonScope.class);
-        var other = new PersonScope(null, List.of(new PersonIdentity(identity.providerId(), "U1", "TB")), List.of());
+        var other = new PersonScope(null, List.of(new PersonIdentity(identity.serverId(), "U1", "TB")), List.of());
         var otherKeys = consent.select(other);
         assertThat(otherKeys.rows()).hasSize(1);
         assertThat(PersonDataBundles.records(consent, otherKeys, scope)).isEmpty();
@@ -1996,7 +1998,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         var fixture = externalInspectionFixture("https://privacy-gitlab.example.com/team/repo/-/merge_requests/19");
         fixtureRows.update("UPDATE feedback SET state='UNCONFIRMED' WHERE id=?", fixture.feedbackId());
         var preview = personData.preview(
-                fixture.administratorId(), null, List.of(new PersonIdentity(fixture.providerId(), "42", null)));
+                fixture.administratorId(), null, List.of(new PersonIdentity(fixture.serverId(), "42", null)));
         assertThat(preview.externalDeliveries())
                 .contains(new ExternalDelivery(
                         fixture.workspaceId(), "https://privacy-gitlab.example.com/team/repo/-/merge_requests/19"));
@@ -2018,7 +2020,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
     void shouldListACopyFoundOnResumeAndRefuseUntilTheAdministratorConfirmsIt() {
         var fixture = externalInspectionFixture("https://privacy-gitlab.example.com/team/repo/-/merge_requests/19");
         var preview = personData.preview(
-                fixture.administratorId(), null, List.of(new PersonIdentity(fixture.providerId(), "42", null)));
+                fixture.administratorId(), null, List.of(new PersonIdentity(fixture.serverId(), "42", null)));
         UUID request = preview.request().getId();
         personData.requestErasure(request, fixture.administratorId(), true, false);
         fixtureRows.update(
@@ -2051,7 +2053,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                                 + " WHERE owner_id=?",
                         fixture.feedbackId());
         var preview = personData.preview(
-                fixture.administratorId(), null, List.of(new PersonIdentity(fixture.providerId(), "42", null)));
+                fixture.administratorId(), null, List.of(new PersonIdentity(fixture.serverId(), "42", null)));
         UUID request = preview.request().getId();
         personData.requestErasure(request, fixture.administratorId(), true, false);
         lateCopy(fixture);
@@ -2117,7 +2119,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         var fixture = plannedCopyFixture();
         post(fixture);
         var preview = personData.preview(
-                fixture.administratorId(), null, List.of(new PersonIdentity(fixture.providerId(), "42", null)));
+                fixture.administratorId(), null, List.of(new PersonIdentity(fixture.serverId(), "42", null)));
         UUID request = preview.request().getId();
         personData.requestErasure(request, fixture.administratorId(), true, false);
         fixtureRows.update("UPDATE person_data_request SET listed_copies_json=NULL WHERE id=?", request);
@@ -2141,13 +2143,13 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                         "UPDATE comment_placement SET state='WRITE_STARTED',write_started_at=CURRENT_TIMESTAMP WHERE owner_id=?",
                         fixture.feedbackId());
         long repository = Objects.requireNonNull(fixtureRows.queryForObject("""
-                INSERT INTO github.repository(native_id,provider_id,name,name_with_owner,is_private,is_archived,is_disabled,
+                INSERT INTO github.repository(native_id,server_id,name,name_with_owner,is_private,is_archived,is_disabled,
                   html_url,visibility)
                 VALUES (6793,?,'repo','team/admitted-as-stopped',false,false,false,'https://example.com/repo',
                   'PUBLIC') RETURNING id
-                """, Long.class, fixture.providerId()));
+                """, Long.class, fixture.serverId()));
         UUID request = personData
-                .preview(fixture.administratorId(), null, List.of(new PersonIdentity(fixture.providerId(), "42", null)))
+                .preview(fixture.administratorId(), null, List.of(new PersonIdentity(fixture.serverId(), "42", null)))
                 .request()
                 .getId();
         var sync = HeldTransaction.holdIn(
@@ -2155,9 +2157,9 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                 jdbc,
                 () -> fixtureRows.update(
                         "INSERT INTO github.repository_collaborator(repository_id,user_id,permission)"
-                                + " SELECT ?,id,'WRITE' FROM \"user\" WHERE provider_id=? AND native_id=42",
+                                + " SELECT ?,id,'WRITE' FROM \"user\" WHERE server_id=? AND native_id=42",
                         repository,
-                        fixture.providerId()));
+                        fixture.serverId()));
         personData.requestErasure(request, fixture.administratorId(), false, false);
         assertThat(personData.get(request).request().getFailureCode())
                 .isEqualTo(PersonDataService.WAITING_FOR_ADMINISTRATOR);
@@ -2194,7 +2196,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         var fixture = plannedCopyFixture();
         post(fixture);
         var preview = personData.preview(
-                fixture.administratorId(), null, List.of(new PersonIdentity(fixture.providerId(), "42", null)));
+                fixture.administratorId(), null, List.of(new PersonIdentity(fixture.serverId(), "42", null)));
         UUID request = preview.request().getId();
         personData.requestErasure(request, fixture.administratorId(), true, false);
         fixtureRows.update("UPDATE person_data_request SET listed_copies_json=NULL WHERE id=?", request);
@@ -2215,7 +2217,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
 
     private UUID admitWithAPlannedCopy(ExternalInspectionFixture fixture) {
         var preview = personData.preview(
-                fixture.administratorId(), null, List.of(new PersonIdentity(fixture.providerId(), "42", null)));
+                fixture.administratorId(), null, List.of(new PersonIdentity(fixture.serverId(), "42", null)));
         assertThat(preview.copies()).isEmpty();
         UUID request = preview.request().getId();
         personData.requestErasure(request, fixture.administratorId(), false, false);
@@ -2277,7 +2279,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
     void shouldRejectAnOldPreviewWhenAProviderCopyReceiptChanges() {
         var fixture = externalInspectionFixture("https://privacy-gitlab.example.com/team/repo/-/merge_requests/19");
         var preview = personData.preview(
-                fixture.administratorId(), null, List.of(new PersonIdentity(fixture.providerId(), "42", null)));
+                fixture.administratorId(), null, List.of(new PersonIdentity(fixture.serverId(), "42", null)));
         PostgreSQLTestContainer.ownerJdbc()
                 .update(
                         "UPDATE comment_placement SET"
@@ -2301,7 +2303,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                                 + " owner_id=?",
                         fixture.feedbackId());
         var preview = personData.preview(
-                fixture.administratorId(), null, List.of(new PersonIdentity(fixture.providerId(), "42", null)));
+                fixture.administratorId(), null, List.of(new PersonIdentity(fixture.serverId(), "42", null)));
         personData.requestErasure(preview.request().getId(), fixture.administratorId(), true, false);
         assertThat(removals.held(Removals.Held.FEEDBACK, Set.of(fixture.feedbackId())))
                 .containsExactly(fixture.feedbackId());
@@ -2373,8 +2375,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                 feedback.getId());
     }
 
-    private record ExternalInspectionFixture(
-            long administratorId, long providerId, long workspaceId, UUID feedbackId) {}
+    private record ExternalInspectionFixture(long administratorId, long serverId, long workspaceId, UUID feedbackId) {}
 
     /** An erasure admitted by the release before repository readers existed froze no selection for their store. */
     @Test
@@ -2573,9 +2574,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         long otherId = Objects.requireNonNull(otherAccount.getId());
         allStores.seedRuntime(subject, otherId);
         var author = new PersonIdentity(
-                Objects.requireNonNull(other.getProviderId()),
-                other.getNativeId().toString(),
-                null);
+                Objects.requireNonNull(other.getServerId()), other.getNativeId().toString(), null);
         var otherCases = targetDerived.stream()
                 .map(derived -> allStores.seedCaseOf(otherId, derived.workspaceId(), author, mapper))
                 .toList();
@@ -3018,10 +3017,9 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         assertThat(issuedTokens.findActive(targetTokenId, Instant.now())).isEmpty();
         assertThat(issuedTokens.findById(targetTokenId).orElseThrow().getRevokedReason())
                 .isEqualTo(IssuedJwt.RevokedReason.ACCOUNT_DELETED);
-        assertThat(removals.isRemoved(
-                        target.getProviderId(), target.getNativeId().toString(), null))
+        assertThat(removals.isRemoved(target.getServerId(), target.getNativeId().toString(), null))
                 .isTrue();
-        assertThat(removals.isRemoved(other.getProviderId(), other.getNativeId().toString(), null))
+        assertThat(removals.isRemoved(other.getServerId(), other.getNativeId().toString(), null))
                 .isFalse();
         for (var derived : targetDerived) {
             assertThat(conversation.refusal(derived.workspaceId(), targetAccount.getId()))
@@ -3190,7 +3188,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                         "SELECT count(*) FROM identity_restriction WHERE active_request_id=?", Long.class, requestId))
                 .isZero();
         for (var identity : frozen.identities()) {
-            assertThat(removals.isRemoved(identity.providerId(), identity.subject(), identity.teamId()))
+            assertThat(removals.isRemoved(identity.serverId(), identity.subject(), identity.teamId()))
                     .as("suppression remains for each native identity")
                     .isTrue();
         }
@@ -3283,8 +3281,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                 .hasMessageContaining("403");
         assertThat(personData.get(preview.request().getId()).request().getState())
                 .isEqualTo(PersonDataRequest.State.PREVIEW);
-        assertThat(removals.isRemoved(
-                        target.getProviderId(), target.getNativeId().toString(), null))
+        assertThat(removals.isRemoved(target.getServerId(), target.getNativeId().toString(), null))
                 .isFalse();
         assertThat(users.findById(target.getId()).orElseThrow().getLogin()).isEqualTo("target");
     }
@@ -3397,8 +3394,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         assertThat(practiceCheckRepository.findById(unrelated.practiceCheckIds().getFirst()))
                 .isPresent();
         assertThat(users.findById(other.getId()).orElseThrow().getLogin()).isEqualTo("OTHER-PROFILE-CANARY");
-        assertThat(removals.isRemoved(
-                        target.getProviderId(), target.getNativeId().toString(), null))
+        assertThat(removals.isRemoved(target.getServerId(), target.getNativeId().toString(), null))
                 .isTrue();
         personData.run(requestId);
         assertThat(personData.get(requestId).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
@@ -3407,7 +3403,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
     private long link(Account account, IdentityProvider provider, String subject, @Nullable String team) {
         Identity link = new Identity();
         link.setAccount(account);
-        link.setProviderId(Objects.requireNonNull(provider.getId()));
+        link.setServerId(Objects.requireNonNull(provider.getId()));
         link.setProviderUserKey(subject);
         link.setProviderTeamId(Objects.requireNonNullElse(team, ""));
         return Objects.requireNonNull(links.saveAndFlush(link).getId());
@@ -3415,12 +3411,12 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
 
     private Account accountFor(User user) {
         var existing = links.findActiveByProviderSubject(
-                user.getProviderId(), user.getNativeId().toString(), null);
+                user.getServerId(), user.getNativeId().toString(), null);
         if (existing.isPresent()) return existing.get().getAccount();
         var account = accounts.saveAndFlush(new Account(user.getLogin()));
         link(
                 account,
-                providers.findById(user.getProviderId()).orElseThrow(),
+                providers.findById(user.getServerId()).orElseThrow(),
                 user.getNativeId().toString(),
                 null);
         return account;

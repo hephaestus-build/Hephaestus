@@ -87,11 +87,11 @@ class AccountUnlinkIdentityIntegrationTest extends RealAuthIntegrationTest {
         users.saveAndFlush(TestUserFactory.createUser(
                 42,
                 "hub-profile",
-                gitProviderRepository.findById(github.getProviderId()).orElseThrow()));
+                gitProviderRepository.findById(github.getServerId()).orElseThrow()));
         users.saveAndFlush(TestUserFactory.createUser(
                 42,
                 "lab-profile",
-                gitProviderRepository.findById(gitlab.getProviderId()).orElseThrow()));
+                gitProviderRepository.findById(gitlab.getServerId()).orElseThrow()));
         String token = tokenFor(account);
         webTestClient
                 .get()
@@ -186,7 +186,7 @@ class AccountUnlinkIdentityIntegrationTest extends RealAuthIntegrationTest {
         assertThat(before).containsOnlyKeys(ownerId);
         assertThat(before.get(ownerId)).containsExactlyInAnyOrder(viewOf(remaining), viewOf(removed));
         assertThat(links.linkedServers(ownerId, IdentityProviderType.GITLAB)).containsExactly("https://gitlab.com");
-        assertThat(links.resolveActiveAccountId(removed.getProviderId(), "42", null))
+        assertThat(links.resolveActiveAccountId(removed.getServerId(), "42", null))
                 .contains(ownerId);
 
         webTestClient
@@ -205,21 +205,21 @@ class AccountUnlinkIdentityIntegrationTest extends RealAuthIntegrationTest {
         assertThat(links.linksForAccounts(accounts))
                 .isEqualTo(Map.of(
                         ownerId, List.of(viewOf(remaining), viewOf(removed)), otherId, List.of(viewOf(sameSubject))));
-        assertThat(links.resolveActiveAccountId(removed.getProviderId(), "42", null))
+        assertThat(links.resolveActiveAccountId(removed.getServerId(), "42", null))
                 .isEmpty();
-        assertThat(links.resolveActiveAccountIds(removed.getProviderId(), List.of("42", "71"), null))
+        assertThat(links.resolveActiveAccountIds(removed.getServerId(), List.of("42", "71"), null))
                 .isEmpty();
-        assertThat(links.resolveActiveAccountIds(sameSubject.getProviderId(), List.of("42", "71"), null))
+        assertThat(links.resolveActiveAccountIds(sameSubject.getServerId(), List.of("42", "71"), null))
                 .isEqualTo(Map.of("42", otherId, "71", ownerId));
-        assertThat(links.resolveHolderAccountId(removed.getProviderId(), "42", removed.getProviderTeamId()))
+        assertThat(links.resolveHolderAccountId(removed.getServerId(), "42", removed.getProviderTeamId()))
                 .contains(ownerId);
-        assertThat(links.resolveActiveAccountId(sameSubject.getProviderId(), "42", null))
+        assertThat(links.resolveActiveAccountId(sameSubject.getServerId(), "42", null))
                 .contains(otherId);
     }
 
     private static AccountIdentityQuery.IdentityView viewOf(Identity link) {
         return new AccountIdentityQuery.IdentityView(
-                link.getId(), link.getProviderId(), link.getProviderUserKey(), link.getProviderTeamId());
+                link.getId(), link.getServerId(), link.getProviderUserKey(), link.getProviderTeamId());
     }
 
     @Test
@@ -267,7 +267,7 @@ class AccountUnlinkIdentityIntegrationTest extends RealAuthIntegrationTest {
 
         var disabled = identityRepository.findById(persistedId(github.getId())).orElseThrow();
         assertThat(disabled.getDisabledAt()).isNotNull();
-        long claimed = people.claim(new PersonIdentity(disabled.getProviderId(), disabled.getProviderUserKey(), null));
+        long claimed = people.claim(new PersonIdentity(disabled.getServerId(), disabled.getProviderUserKey(), null));
         assertThat(claimed).isEqualTo(persistedId(account.getId()));
         var relinked = identityRepository.findById(persistedId(github.getId())).orElseThrow();
         assertThat(relinked.getDisabledAt()).isNull();
@@ -443,7 +443,7 @@ class AccountUnlinkIdentityIntegrationTest extends RealAuthIntegrationTest {
         provider.setType(LoginProvider.ProviderType.OIDC);
         provider.setDisplayName("School Login");
         provider.setBaseUrl(issuer);
-        provider.setServerId(servers.resolveProviderId(provider.getType().name(), provider.getBaseUrl()));
+        provider.setServerId(servers.resolveServerId(provider.getType().name(), provider.getBaseUrl()));
         provider.setClientId("client-id");
         provider.replaceClientSecret("client-secret", systemSecrets);
         provider.setScopes("openid profile email");
@@ -578,7 +578,7 @@ class AccountUnlinkIdentityIntegrationTest extends RealAuthIntegrationTest {
             login.setType(loginType);
             login.setDisplayName(type.name());
             login.setBaseUrl(serverUrl);
-            login.setServerId(servers.resolveProviderId(login.getType().name(), login.getBaseUrl()));
+            login.setServerId(servers.resolveServerId(login.getType().name(), login.getBaseUrl()));
             login.setClientId("client-id");
             login.replaceClientSecret("client-secret", systemSecrets);
             login.setScopes(
@@ -592,7 +592,7 @@ class AccountUnlinkIdentityIntegrationTest extends RealAuthIntegrationTest {
                 .orElseGet(() -> gitProviderRepository.save(new IdentityProvider(type, serverUrl)));
         Identity link = new Identity();
         link.setAccount(account);
-        link.setProviderId(persistedId(provider.getId()));
+        link.setServerId(persistedId(provider.getId()));
         link.setProviderUserKey(subject);
         return identityRepository.save(link);
     }

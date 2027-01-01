@@ -57,12 +57,12 @@ interface ProjectReaderQueries extends Repository<ConnectedProject, Long> {
               AND proof.visibility_class = 'RESTRICTED' AND proof.proof_state = 'PROVEN'
               AND m.readers_synced_at > statement_timestamp() - make_interval(secs => :maxAgeSeconds)
               AND m.readers_synced_at <= statement_timestamp()
-              AND r.provider_id = :providerId AND r.reader_native_id IN (:readers)
+              AND r.server_id = :serverId AND r.reader_native_id IN (:readers)
             GROUP BY m.id HAVING count(*) = :readerCount
             """)
     List<Long> findListingEveryReader(
             @Param("workspaceId") long workspaceId,
-            @Param("providerId") long providerId,
+            @Param("serverId") long serverId,
             @Param("monitors") Collection<Long> monitors,
             @Param("readers") Collection<Long> readers,
             @Param("readerCount") int readerCount,
@@ -75,13 +75,13 @@ interface ProjectReaderQueries extends Repository<ConnectedProject, Long> {
     @WorkspaceAgnostic("RepositoryReadAccess passes project ids that it took from the workspace's connected projects")
     @NativeQuery("""
             SELECT m.project_id FROM gitlab.project_member m JOIN public."user" u ON u.id = m.user_id
-            WHERE m.project_id IN (:projectIds) AND u.provider_id = :providerId AND u.native_id IN (:readers)
+            WHERE m.project_id IN (:projectIds) AND u.server_id = :serverId AND u.native_id IN (:readers)
               AND m.origin <> 'UNKNOWN' AND m.access_level IN ('REPORTER', 'DEVELOPER', 'MAINTAINER', 'OWNER')
             GROUP BY m.project_id HAVING count(DISTINCT u.native_id) = :readerCount
             """)
     List<Long> findReadByEveryMember(
             @Param("projectIds") Collection<Long> projectIds,
-            @Param("providerId") long providerId,
+            @Param("serverId") long serverId,
             @Param("readers") Collection<Long> readers,
             @Param("readerCount") int readerCount);
 

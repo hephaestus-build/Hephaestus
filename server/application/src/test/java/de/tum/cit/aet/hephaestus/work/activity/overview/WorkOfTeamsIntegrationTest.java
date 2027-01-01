@@ -256,7 +256,7 @@ class WorkOfTeamsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(titles(github.account, ASKS_MY_TEAMS)).containsExactly("Outsider");
 
         fixtureRows.update("""
-                INSERT INTO github.review (native_id, provider_id, pull_request_id, author_id, state, is_dismissed,
+                INSERT INTO github.review (native_id, server_id, pull_request_id, author_id, state, is_dismissed,
                     submitted_at)
                 VALUES (?, ?, ?, ?, 'APPROVED', false, now())
                 """, nativeIds.incrementAndGet(), github.provider, github.ofOutsider, github.reader.getId());

@@ -41,8 +41,7 @@ public class SlackConversationIdentityResolver {
     }
 
     public PersonIdentity nativeSubject(String teamId, String slackUserId) {
-        return new PersonIdentity(
-                gitProviderRegistry.resolveProviderId("SLACK", SLACK_SERVER_URL), slackUserId, teamId);
+        return new PersonIdentity(gitProviderRegistry.resolveServerId("SLACK", SLACK_SERVER_URL), slackUserId, teamId);
     }
 
     /** The account's display name, unless an erasure suppresses the account. */
@@ -71,7 +70,7 @@ public class SlackConversationIdentityResolver {
             return Optional.empty();
         }
         return accountIdentityQuery.resolveHolderAccountId(
-                gitProviderRegistry.resolveProviderId("SLACK", SLACK_SERVER_URL), slackUserId, teamId);
+                gitProviderRegistry.resolveServerId("SLACK", SLACK_SERVER_URL), slackUserId, teamId);
     }
 
     private Optional<Long> resolveAccountIdInternal(
@@ -79,10 +78,10 @@ public class SlackConversationIdentityResolver {
         if (slackUserId.isBlank() || teamId == null || teamId.isBlank()) {
             return Optional.empty();
         }
-        long slackProviderId = gitProviderRegistry.resolveProviderId("SLACK", SLACK_SERVER_URL);
+        long slackServerId = gitProviderRegistry.resolveServerId("SLACK", SLACK_SERVER_URL);
         Optional<Long> accountId = activeAccountOnly
-                ? accountIdentityQuery.resolveActiveAccountId(slackProviderId, slackUserId, teamId)
-                : accountIdentityQuery.resolveAccountId(slackProviderId, slackUserId, teamId);
+                ? accountIdentityQuery.resolveActiveAccountId(slackServerId, slackUserId, teamId)
+                : accountIdentityQuery.resolveAccountId(slackServerId, slackUserId, teamId);
         return accountId.filter(id -> workspaceMembershipQuery.membershipsForAccount(id).stream()
                 .anyMatch(view -> view.workspaceId() == workspaceId));
     }
@@ -93,14 +92,14 @@ public class SlackConversationIdentityResolver {
         if (teamId == null || teamId.isBlank()) {
             return Optional.empty();
         }
-        long slackProviderId = gitProviderRegistry.resolveProviderId("SLACK", SLACK_SERVER_URL);
+        long slackServerId = gitProviderRegistry.resolveServerId("SLACK", SLACK_SERVER_URL);
         return accountIdentityQuery.activeLinksForAccount(accountId).stream()
-                .filter(link -> link.providerId() == slackProviderId)
+                .filter(link -> link.serverId() == slackServerId)
                 .filter(link -> teamId.equals(link.providerTeamId()))
                 .map(AccountIdentityQuery.IdentityView::providerUserKey)
                 .filter(subject -> !subject.isBlank())
                 .filter(subject -> accountIdentityQuery
-                        .resolveActiveAccountId(slackProviderId, subject, teamId)
+                        .resolveActiveAccountId(slackServerId, subject, teamId)
                         .filter(id -> id == accountId)
                         .isPresent())
                 .findFirst();

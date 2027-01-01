@@ -985,7 +985,7 @@ class GitLabMergeRequestSyncServiceTest extends BaseUnitTest {
         Project repository = new Project();
         repository.setId(7L);
         repository.setNativeId(7L);
-        repository.setProviderId(2L);
+        repository.setServerId(2L);
         repository.setPathWithNamespace(FULL_PATH);
         var read = GitLabAdmissionTestFixtures.permit(projectAdmission, SCOPE_ID, repository, 7L);
         Instant databaseTime = Instant.now().minusSeconds(120);
@@ -1011,7 +1011,7 @@ class GitLabMergeRequestSyncServiceTest extends BaseUnitTest {
         Project repository = new Project();
         repository.setId(7L);
         repository.setNativeId(7L);
-        repository.setProviderId(2L);
+        repository.setServerId(2L);
         repository.setPathWithNamespace(FULL_PATH);
         var read = GitLabAdmissionTestFixtures.permit(projectAdmission, SCOPE_ID, repository, 7L);
         scriptCappedListing();
@@ -1052,7 +1052,7 @@ class GitLabMergeRequestSyncServiceTest extends BaseUnitTest {
         Project repository = new Project();
         repository.setId(7L);
         repository.setNativeId(7L);
-        repository.setProviderId(2L);
+        repository.setServerId(2L);
         repository.setPathWithNamespace(FULL_PATH);
         GitLabAdmissionTestFixtures.permit(projectAdmission, SCOPE_ID, repository, 7L);
         return repository;

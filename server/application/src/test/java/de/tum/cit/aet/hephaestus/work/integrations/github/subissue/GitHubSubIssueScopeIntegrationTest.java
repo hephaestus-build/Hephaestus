@@ -156,7 +156,7 @@ class GitHubSubIssueScopeIntegrationTest extends BaseIntegrationTest {
         var foreignIssue = issue(foreign, nativeId + 2, 7);
         var sibling = repository(github, nativeId + 3, siblingPath);
         var siblingIssue = issue(sibling, nativeId + 4, 7);
-        assertThat(repositories.findByNameWithOwnerAndProviderId(targetPath, Objects.requireNonNull(github.getId())))
+        assertThat(repositories.findByNameWithOwnerAndServerId(targetPath, Objects.requireNonNull(github.getId())))
                 .isEmpty();
 
         var client = client(Map.of(
@@ -182,7 +182,7 @@ class GitHubSubIssueScopeIntegrationTest extends BaseIntegrationTest {
 
         var correct = repository(github, nativeId + 1, targetPath);
         var organization = new Organization();
-        organization.setProviderId(Objects.requireNonNull(github.getId()));
+        organization.setServerId(Objects.requireNonNull(github.getId()));
         organization.setNativeId(nativeId + 6);
         organization.setLogin(owner);
         organization.setName(owner);
@@ -194,15 +194,15 @@ class GitHubSubIssueScopeIntegrationTest extends BaseIntegrationTest {
         Optional<Issue> recovered = Objects.requireNonNull(
                 transactions.execute(status -> issues.findByRepositoryIdAndNumber(correct.getId(), 7)));
         var detachedCorrect = Objects.requireNonNull(transactions.execute(status -> repositories
-                .findByNameWithOwnerAndProviderId(targetPath, Objects.requireNonNull(github.getId()))
+                .findByNameWithOwnerAndServerId(targetPath, Objects.requireNonNull(github.getId()))
                 .orElseThrow()));
-        assertThat(detachedCorrect.getProviderId()).isEqualTo(github.getId());
+        assertThat(detachedCorrect.getServerId()).isEqualTo(github.getId());
         assertThat(Objects.requireNonNull(detachedCorrect.getOrganization()).getLogin())
                 .isEqualTo(owner);
         var detachedSibling = Objects.requireNonNull(transactions.execute(status -> repositories
-                .findByNameWithOwnerAndProviderId(siblingPath, Objects.requireNonNull(github.getId()))
+                .findByNameWithOwnerAndServerId(siblingPath, Objects.requireNonNull(github.getId()))
                 .orElseThrow()));
-        assertThat(detachedSibling.getProviderId()).isEqualTo(github.getId());
+        assertThat(detachedSibling.getServerId()).isEqualTo(github.getId());
         assertThat(detachedSibling.getOrganization()).isNull();
 
         assertSoftly(softly -> {
@@ -218,7 +218,7 @@ class GitHubSubIssueScopeIntegrationTest extends BaseIntegrationTest {
             softly.assertThat(recovered)
                     .as("GitHub stub created from the scope page")
                     .hasValueSatisfying(stored -> {
-                        assertThat(stored.getProviderId()).isEqualTo(github.getId());
+                        assertThat(stored.getServerId()).isEqualTo(github.getId());
                         assertThat(stored.getNativeId()).isEqualTo(nativeId + 5);
                         assertThat(stored.getSubIssuesTotal()).isEqualTo(42);
                     });
@@ -357,7 +357,7 @@ class GitHubSubIssueScopeIntegrationTest extends BaseIntegrationTest {
 
     private Repository repository(IdentityProvider provider, long nativeId, String path) {
         var repository = new Repository();
-        repository.setProviderId(Objects.requireNonNull(provider.getId()));
+        repository.setServerId(Objects.requireNonNull(provider.getId()));
         repository.setNativeId(nativeId);
         repository.setName(path.substring(path.lastIndexOf('/') + 1));
         repository.setNameWithOwner(path);
@@ -367,7 +367,7 @@ class GitHubSubIssueScopeIntegrationTest extends BaseIntegrationTest {
 
     private Issue issue(Repository repository, long nativeId, int number) {
         var issue = new Issue();
-        issue.setProviderId(repository.getProviderId());
+        issue.setServerId(repository.getServerId());
         issue.setNativeId(nativeId);
         issue.setRepository(repository);
         issue.setNumber(number);

@@ -35,7 +35,7 @@ public interface LabelRepository extends JpaRepository<Label, Long> {
         """)
     Optional<Label> findByRepositoryIdAndName(@Param("repositoryId") Long repositoryId, @Param("name") String name);
 
-    Optional<Label> findByNativeIdAndProviderId(Long nativeId, Long providerId);
+    Optional<Label> findByNativeIdAndServerId(Long nativeId, Long serverId);
 
     List<Label> findAllByRepository_Id(Long repositoryId);
 
@@ -51,13 +51,13 @@ public interface LabelRepository extends JpaRepository<Label, Long> {
     @Modifying
     @Transactional
     @Query(value = """
-        INSERT INTO github.label (native_id, provider_id, name, color, repository_id)
-        VALUES (:nativeId, :providerId, :name, :color, :repositoryId)
+        INSERT INTO github.label (native_id, server_id, name, color, repository_id)
+        VALUES (:nativeId, :serverId, :name, :color, :repositoryId)
         ON CONFLICT (repository_id, name) DO NOTHING
         """, nativeQuery = true)
     int insertIfAbsent(
             @Param("nativeId") @Nullable Long nativeId,
-            @Param("providerId") Long providerId,
+            @Param("serverId") Long serverId,
             @Param("name") String name,
             @Param("color") @Nullable String color,
             @Param("repositoryId") Long repositoryId);

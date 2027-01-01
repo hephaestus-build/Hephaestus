@@ -69,8 +69,8 @@ class PullRequestRepositoryIntegrationTest extends BaseIntegrationTest {
         Repository repository = repository();
         pullRequest(repository);
         var repositorySources = mock(RepositorySources.class);
-        when(repositorySources.providerId(SCOPE_ID, IntegrationKind.GITHUB.path()))
-                .thenReturn(Optional.ofNullable(repository.getProviderId()));
+        when(repositorySources.serverId(SCOPE_ID, IntegrationKind.GITHUB.path()))
+                .thenReturn(Optional.ofNullable(repository.getServerId()));
         var repair = new GitHubBackfillRepair(
                 repositories,
                 pullRequests,
@@ -120,7 +120,7 @@ class PullRequestRepositoryIntegrationTest extends BaseIntegrationTest {
         created.setNameWithOwner("backfill/" + name);
         created.setHtmlUrl("https://github.com/backfill/" + name);
         created.setVisibility(Repository.Visibility.PRIVATE);
-        created.setProviderId(Objects.requireNonNull(provider.getId()));
+        created.setServerId(Objects.requireNonNull(provider.getId()));
         return repositories.save(created);
     }
 
@@ -128,9 +128,9 @@ class PullRequestRepositoryIntegrationTest extends BaseIntegrationTest {
         // Rows from earlier tests stay: a fixed native id on the shared provider could collide with one of them.
         long nativeId = ThreadLocalRandom.current().nextLong(1_000_000_000L, Long.MAX_VALUE);
         jdbc.update("""
-                INSERT INTO github.pull_request(native_id,provider_id,repository_id,number,
+                INSERT INTO github.pull_request(native_id,server_id,repository_id,number,
                     created_at,state,comments_count,is_locked,merged,title,draft,additions,deletions,changed_files,commits)
                 VALUES (?,?,?,?,now(),'OPEN',0,false,false,'Work',false,0,0,0,0)
-                """, nativeId, repository.getProviderId(), repository.getId(), nativeId % 1_000_000_000L);
+                """, nativeId, repository.getServerId(), repository.getId(), nativeId % 1_000_000_000L);
     }
 }

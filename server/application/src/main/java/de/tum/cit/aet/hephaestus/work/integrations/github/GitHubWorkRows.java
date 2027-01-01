@@ -56,7 +56,7 @@ class GitHubWorkRows implements ToolWorkRows {
                 work.getMilestone() == null || work.getMilestone().isAuthoredTextErased() ? null : work.getMilestone();
         return new Work(
                 Objects.requireNonNull(repository.getId()),
-                Objects.requireNonNull(repository.getProviderId()),
+                Objects.requireNonNull(repository.getServerId()),
                 repository.getNameWithOwner(),
                 repository.getHtmlUrl(),
                 work.getState().name(),

@@ -124,7 +124,7 @@ class GitHubPullRequestReviewEventHandlerIntegrationTest extends BaseIntegration
         // Create organization
         Organization org = new Organization();
         org.setNativeId(215361191L);
-        org.setProviderId(Objects.requireNonNull(gitProvider.getId()));
+        org.setServerId(Objects.requireNonNull(gitProvider.getId()));
         org.setLogin("HephaestusTest");
         org.setCreatedAt(Instant.now());
         org.setUpdatedAt(Instant.now());
@@ -135,7 +135,7 @@ class GitHubPullRequestReviewEventHandlerIntegrationTest extends BaseIntegration
         // Create repository
         testRepository = new Repository();
         testRepository.setNativeId(998279771L);
-        testRepository.setProviderId(Objects.requireNonNull(gitProvider.getId()));
+        testRepository.setServerId(Objects.requireNonNull(gitProvider.getId()));
         testRepository.setName("TestRepository");
         testRepository.setNameWithOwner("HephaestusTest/TestRepository");
         testRepository.setHtmlUrl("https://github.com/HephaestusTest/TestRepository");
@@ -167,7 +167,7 @@ class GitHubPullRequestReviewEventHandlerIntegrationTest extends BaseIntegration
     private void createTestPullRequest(Long prId, int number) {
         testPullRequest = new PullRequest();
         testPullRequest.setNativeId(prId);
-        testPullRequest.setProviderId(Objects.requireNonNull(gitProvider.getId()));
+        testPullRequest.setServerId(Objects.requireNonNull(gitProvider.getId()));
         testPullRequest.setNumber(number);
         testPullRequest.setTitle("Test Pull Request");
         testPullRequest.setState(GitHubWork.State.OPEN);
@@ -192,15 +192,15 @@ class GitHubPullRequestReviewEventHandlerIntegrationTest extends BaseIntegration
                 event.pullRequest().number());
 
         // Verify review doesn't exist initially (lookup by native ID + provider)
-        assertThat(reviewRepository.findByNativeIdAndProviderId(
-                        required(event.review().id()), gitProviderId()))
+        assertThat(reviewRepository.findByNativeIdAndServerId(
+                        required(event.review().id()), gitServerId()))
                 .isEmpty();
 
         handleIn(workspaceId, handler, event);
 
         // Then (lookup by native ID + provider, since JPA PK is auto-generated)
-        assertThat(reviewRepository.findByNativeIdAndProviderId(
-                        required(event.review().id()), gitProviderId()))
+        assertThat(reviewRepository.findByNativeIdAndServerId(
+                        required(event.review().id()), gitServerId()))
                 .isPresent()
                 .get()
                 .satisfies(review -> {
@@ -219,7 +219,7 @@ class GitHubPullRequestReviewEventHandlerIntegrationTest extends BaseIntegration
                 event.pullRequest().number());
         var pending = new PullRequestReview();
         pending.setNativeId(required(event.review().id()));
-        pending.setProviderId(Objects.requireNonNull(gitProvider.getId()));
+        pending.setServerId(Objects.requireNonNull(gitProvider.getId()));
         pending.setPullRequest(testPullRequest);
         pending.setState(PullRequestReview.State.PENDING);
         pending.setDismissed(false);
@@ -228,7 +228,7 @@ class GitHubPullRequestReviewEventHandlerIntegrationTest extends BaseIntegration
         handleIn(workspaceId, handler, event);
 
         var stored = reviewRepository
-                .findByNativeIdAndProviderId(required(event.review().id()), gitProviderId())
+                .findByNativeIdAndServerId(required(event.review().id()), gitServerId())
                 .orElseThrow();
         assertThat(stored.getSubmittedAt()).isEqualTo(event.review().submittedAt());
         assertThat(stored.getState()).isEqualTo(PullRequestReview.State.APPROVED);
@@ -248,8 +248,8 @@ class GitHubPullRequestReviewEventHandlerIntegrationTest extends BaseIntegration
 
         handleIn(workspaceId, handler, editEvent);
 
-        assertThat(reviewRepository.findByNativeIdAndProviderId(
-                        required(editEvent.review().id()), gitProviderId()))
+        assertThat(reviewRepository.findByNativeIdAndServerId(
+                        required(editEvent.review().id()), gitServerId()))
                 .isPresent()
                 .get()
                 .satisfies(review -> {
@@ -268,7 +268,7 @@ class GitHubPullRequestReviewEventHandlerIntegrationTest extends BaseIntegration
         PullRequest pr = testPullRequest;
         PullRequestReview existingReview = new PullRequestReview();
         existingReview.setNativeId(required(dismissEvent.review().id()));
-        existingReview.setProviderId(Objects.requireNonNull(gitProvider.getId()));
+        existingReview.setServerId(Objects.requireNonNull(gitProvider.getId()));
         existingReview.setState(PullRequestReview.State.APPROVED);
         existingReview.setPullRequest(pr);
         existingReview.setDismissed(false);
@@ -277,8 +277,8 @@ class GitHubPullRequestReviewEventHandlerIntegrationTest extends BaseIntegration
         handleIn(workspaceId, handler, dismissEvent);
 
         // Then - review should be marked as dismissed
-        assertThat(reviewRepository.findByNativeIdAndProviderId(
-                        required(dismissEvent.review().id()), gitProviderId()))
+        assertThat(reviewRepository.findByNativeIdAndServerId(
+                        required(dismissEvent.review().id()), gitServerId()))
                 .isPresent()
                 .get()
                 .satisfies(review -> {
@@ -294,7 +294,7 @@ class GitHubPullRequestReviewEventHandlerIntegrationTest extends BaseIntegration
                 dismissEvent.pullRequest().number());
         PullRequestReview existingReview = new PullRequestReview();
         existingReview.setNativeId(required(dismissEvent.review().id()));
-        existingReview.setProviderId(Objects.requireNonNull(gitProvider.getId()));
+        existingReview.setServerId(Objects.requireNonNull(gitProvider.getId()));
         existingReview.setState(PullRequestReview.State.APPROVED);
         existingReview.setPullRequest(testPullRequest);
         reviewRepository.save(existingReview);
@@ -309,8 +309,8 @@ class GitHubPullRequestReviewEventHandlerIntegrationTest extends BaseIntegration
         review.put("updated_at", review.get("submitted_at").asString());
         handleIn(workspaceId, handler, objectMapper.treeToValue(submitted, GitHubPullRequestReviewEventDTO.class));
 
-        assertThat(reviewRepository.findByNativeIdAndProviderId(
-                        required(dismissEvent.review().id()), gitProviderId()))
+        assertThat(reviewRepository.findByNativeIdAndServerId(
+                        required(dismissEvent.review().id()), gitServerId()))
                 .get()
                 .satisfies(stored -> {
                     assertThat(stored.isDismissed()).isTrue();
@@ -498,8 +498,8 @@ class GitHubPullRequestReviewEventHandlerIntegrationTest extends BaseIntegration
 
         handleIn(workspaceId, handler, submitted);
 
-        assertThat(reviewRepository.findByNativeIdAndProviderId(
-                        required(submitted.review().id()), gitProviderId()))
+        assertThat(reviewRepository.findByNativeIdAndServerId(
+                        required(submitted.review().id()), gitServerId()))
                 .isPresent();
         assertThat(storedPullRequest().getHeadRefOid()).isNull();
         assertThat(submittedOccasions(submitted))
@@ -564,7 +564,7 @@ class GitHubPullRequestReviewEventHandlerIntegrationTest extends BaseIntegration
 
     private List<Map<String, @Nullable Object>> submittedOccasions(GitHubPullRequestReviewEventDTO event) {
         long reviewId = reviewRepository
-                .findByNativeIdAndProviderId(required(event.review().id()), gitProviderId())
+                .findByNativeIdAndServerId(required(event.review().id()), gitServerId())
                 .orElseThrow()
                 .getId();
         return occasions("github.pull_request_review.submitted", reviewId);
@@ -575,9 +575,9 @@ class GitHubPullRequestReviewEventHandlerIntegrationTest extends BaseIntegration
                 SELECT e.id, e.item_version, jsonb_exists(e.evidence -> 'state', 'baseBranch') AS base_branch_recorded
                 FROM item_event e
                 JOIN item i ON i.id = e.item_id AND i.workspace_id = e.workspace_id
-                JOIN (SELECT id,provider_id,native_id,'github.pull_request' AS kind FROM github.pull_request
-                      UNION ALL SELECT id,provider_id,native_id,'github.pull_request_review' FROM github.review) w
-                  ON w.kind=i.kind AND w.provider_id=i.server_id AND CAST(w.native_id AS text)=i.native_id
+                JOIN (SELECT id,server_id,native_id,'github.pull_request' AS kind FROM github.pull_request
+                      UNION ALL SELECT id,server_id,native_id,'github.pull_request_review' FROM github.review) w
+                  ON w.kind=i.kind AND w.server_id=i.server_id AND CAST(w.native_id AS text)=i.native_id
                 WHERE e.name = ? AND w.id = ?
                 """, name, sourceId);
     }
@@ -593,7 +593,7 @@ class GitHubPullRequestReviewEventHandlerIntegrationTest extends BaseIntegration
         return objectMapper.readValue(json, GitHubPullRequestReviewEventDTO.class);
     }
 
-    private Long gitProviderId() {
+    private Long gitServerId() {
         Long id = gitProvider.getId();
         assertNotNull(id);
         return id;

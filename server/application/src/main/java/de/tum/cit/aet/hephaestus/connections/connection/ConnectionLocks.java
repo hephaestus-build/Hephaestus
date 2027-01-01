@@ -64,12 +64,12 @@ public interface ConnectionLocks {
     @NamedInterface(name = "connection", propagate = false)
     interface RepositorySourceLocks {
         /** Locks the active source while its monitor records the provider that issued the native ID. */
-        Optional<Long> lockProviderId(long workspaceId, long connectionId);
+        Optional<Long> lockServerId(long workspaceId, long connectionId);
 
         /** Waits for the connection and checks the credential and its generation on the locked row. */
         Optional<RepositorySources.Answer> lockRepositoryAnswer(
                 long workspaceId,
-                long providerId,
+                long serverId,
                 long connectionId,
                 long credentialGeneration,
                 long lifecycleGeneration);

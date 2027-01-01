@@ -9,17 +9,17 @@ import org.jspecify.annotations.Nullable;
 
 /** Accounts resolves provider identities. Work supplies display data from the current mirror. */
 public interface GitProviderRegistry {
-    long resolveProviderId(String providerTypeName, String baseUrl);
+    long resolveServerId(String providerTypeName, String baseUrl);
 
     /** Returns an existing exact provider namespace without creating one. */
-    Optional<Long> findProviderId(String providerTypeName, String baseUrl);
+    Optional<Long> findServerId(String providerTypeName, String baseUrl);
 
-    String providerTypeName(@Nullable Long gitProviderId);
+    String providerTypeName(@Nullable Long gitServerId);
 
-    boolean workspaceOnly(long providerId);
+    boolean workspaceOnly(long serverId);
 
     @Nullable
-    String providerServerUrl(@Nullable Long gitProviderId);
+    String providerServerUrl(@Nullable Long gitServerId);
 
     /** Profiles keyed by mirror user ID. Missing users have no entry. */
     Map<Long, ActorProfile> actors(Collection<Long> actorIds);
@@ -29,7 +29,7 @@ public interface GitProviderRegistry {
 
     record ActorProfile(
             long actorId,
-            long providerId,
+            long serverId,
             String providerType,
             String serverUrl,
             String providerUserKey,
@@ -41,7 +41,7 @@ public interface GitProviderRegistry {
 
     Map<IdentityKey, IdentityProfile> profiles(Collection<IdentityKey> identities);
 
-    record IdentityKey(long providerId, String providerUserKey, String providerTeamId) {}
+    record IdentityKey(long serverId, String providerUserKey, String providerTeamId) {}
 
     record IdentityProfile(
             long actorId,

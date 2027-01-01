@@ -230,13 +230,13 @@ public class ScmRestrictedIdentitySweep implements RestrictedRowRepair, ScmPerso
         }
     }
 
-    private record Candidate(long userId, long providerId, long nativeId, boolean profile) {
+    private record Candidate(long userId, long serverId, long nativeId, boolean profile) {
         PersonScope scope() {
             return new PersonScope(null, List.of(identity()), List.of(userId));
         }
 
         PersonIdentity identity() {
-            return new PersonIdentity(providerId, Long.toString(nativeId), null);
+            return new PersonIdentity(serverId, Long.toString(nativeId), null);
         }
     }
 
@@ -253,7 +253,7 @@ public class ScmRestrictedIdentitySweep implements RestrictedRowRepair, ScmPerso
             if (!NATIVE_ID.matcher(identity.subject()).matches()) continue;
             try {
                 nativeIds.add(Long.parseLong(identity.subject()));
-                providers.add(identity.providerId());
+                providers.add(identity.serverId());
             } catch (NumberFormatException beyondBigint) {
                 // A subject longer than any bigint names no mirror row.
             }
@@ -261,12 +261,12 @@ public class ScmRestrictedIdentitySweep implements RestrictedRowRepair, ScmPerso
         if (providers.isEmpty()) return List.of();
         List<Candidate> erased = jdbc.query(
                 """
-                SELECT DISTINCT u.id, u.provider_id, u.native_id,
+                SELECT DISTINCT u.id, u.server_id, u.native_id,
                   (u.login IS DISTINCT FROM 'erased:' || u.id OR u.name IS NOT NULL OR u.email IS NOT NULL
                     OR COALESCE(u.avatar_url, '') <> '' OR COALESCE(u.html_url, '') <> '') AS profile
-                FROM unnest(CAST(? AS bigint[]), CAST(? AS bigint[])) AS e(provider_id, native_id)
-                JOIN "user" u ON u.provider_id = e.provider_id AND u.native_id = e.native_id
-                WHERE public.person_identity_erased(u.provider_id, u.native_id::text, '')
+                FROM unnest(CAST(? AS bigint[]), CAST(? AS bigint[])) AS e(server_id, native_id)
+                JOIN "user" u ON u.server_id = e.server_id AND u.native_id = e.native_id
+                WHERE public.person_identity_erased(u.server_id, u.native_id::text, '')
                 ORDER BY u.id
                 """,
                 (rs, row) -> new Candidate(rs.getLong(1), rs.getLong(2), rs.getLong(3), rs.getBoolean(4)),

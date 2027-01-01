@@ -130,10 +130,10 @@ public class GitLabRepositoryMonitors {
         var stored =
                 projects.findCandidates(reported.stream().map(Project::getId).toList());
         var instances = providers.requireByIds(
-                stored.stream().map(ProjectRepository.Candidate::providerId).collect(Collectors.toSet()));
+                stored.stream().map(ProjectRepository.Candidate::serverId).collect(Collectors.toSet()));
         for (var project : stored) {
             String path = project.path();
-            var provider = Objects.requireNonNull(instances.get(project.providerId()));
+            var provider = Objects.requireNonNull(instances.get(project.serverId()));
             if (!isOfConnection(path, provider, origin.get(), group)) {
                 log.debug(
                         "Skipped project: reason=notOfCurrentConnection, workspaceId={}, projectId={}",

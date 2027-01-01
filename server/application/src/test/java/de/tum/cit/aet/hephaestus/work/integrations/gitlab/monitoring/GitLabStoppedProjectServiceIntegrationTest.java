@@ -674,7 +674,7 @@ class GitLabStoppedProjectServiceIntegrationTest extends BaseIntegrationTest {
                             project.getPathWithNamespace()))
                     .isEmpty();
             assertThat(fixtureRows.queryForObject(
-                            "SELECT count(*) FROM item i JOIN gitlab.project p ON p.provider_id=i.server_id AND CAST(p.native_id AS text)=i.native_id WHERE i.workspace_id=? AND i.kind='gitlab.project' AND p.id=?",
+                            "SELECT count(*) FROM item i JOIN gitlab.project p ON p.server_id=i.server_id AND CAST(p.native_id AS text)=i.native_id WHERE i.workspace_id=? AND i.kind='gitlab.project' AND p.id=?",
                             Long.class,
                             claiming.getId(),
                             repositoryId))
@@ -742,7 +742,7 @@ class GitLabStoppedProjectServiceIntegrationTest extends BaseIntegrationTest {
 
     private long activeRoot(Workspace workspace, long repositoryId) {
         var rows = fixtureRows.queryForList(
-                "SELECT i.id FROM item i JOIN gitlab.project p ON p.provider_id=i.server_id AND CAST(p.native_id AS text)=i.native_id WHERE i.workspace_id=? AND i.kind='gitlab.project' AND p.id=? AND i.removed_at IS NULL",
+                "SELECT i.id FROM item i JOIN gitlab.project p ON p.server_id=i.server_id AND CAST(p.native_id AS text)=i.native_id WHERE i.workspace_id=? AND i.kind='gitlab.project' AND p.id=? AND i.removed_at IS NULL",
                 Long.class,
                 workspace.getId(),
                 repositoryId);
@@ -840,7 +840,7 @@ class GitLabStoppedProjectServiceIntegrationTest extends BaseIntegrationTest {
                 .orElseGet(() -> providers.saveAndFlush(new IdentityProvider(IdentityProviderType.GITLAB, GITLAB_URL)));
         var project = new Project();
         project.setNativeId(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
-        project.setProviderId(Objects.requireNonNull(provider.getId()));
+        project.setServerId(Objects.requireNonNull(provider.getId()));
         project.setName(path.substring(path.lastIndexOf('/') + 1));
         project.setPathWithNamespace(path);
         project.setWebUrl(GITLAB_URL + "/" + path);
@@ -852,7 +852,7 @@ class GitLabStoppedProjectServiceIntegrationTest extends BaseIntegrationTest {
     private long mergeRequest(Project project) {
         var mergeRequest = new MergeRequest();
         mergeRequest.setNativeId(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
-        mergeRequest.setProviderId(project.getProviderId());
+        mergeRequest.setServerId(project.getServerId());
         mergeRequest.setProject(project);
         mergeRequest.setIid(1);
         mergeRequest.setTitle("Kept merge request");
@@ -868,7 +868,7 @@ class GitLabStoppedProjectServiceIntegrationTest extends BaseIntegrationTest {
         var stored = connected.saveAndFlush(ConnectedProjectFixtures.connected(workspace.getId(), project));
         syncTargets.reconcileSyncTargetIdentity(stored.getId(), project.getNativeId(), project.getPathWithNamespace());
         return Objects.requireNonNull(fixtureRows.queryForObject(
-                "SELECT i.id FROM item i JOIN gitlab.project p ON p.provider_id=i.server_id AND CAST(p.native_id AS text)=i.native_id WHERE i.workspace_id=? AND i.kind='gitlab.project' AND p.id=?",
+                "SELECT i.id FROM item i JOIN gitlab.project p ON p.server_id=i.server_id AND CAST(p.native_id AS text)=i.native_id WHERE i.workspace_id=? AND i.kind='gitlab.project' AND p.id=?",
                 Long.class,
                 workspace.getId(),
                 project.getId()));
@@ -876,7 +876,7 @@ class GitLabStoppedProjectServiceIntegrationTest extends BaseIntegrationTest {
 
     private long member(Workspace workspace, long mergeRequestId, long root) {
         var rows = fixtureRows.queryForList(
-                "SELECT DISTINCT i.id FROM item i JOIN item_connection c ON c.workspace_id=i.workspace_id AND c.item_id=i.id JOIN gitlab.merge_request m ON m.provider_id=i.server_id AND CAST(m.native_id AS text)=i.native_id WHERE i.workspace_id=? AND i.kind='gitlab.merge_request' AND m.id=? AND c.parent_item_id=?"
+                "SELECT DISTINCT i.id FROM item i JOIN item_connection c ON c.workspace_id=i.workspace_id AND c.item_id=i.id JOIN gitlab.merge_request m ON m.server_id=i.server_id AND CAST(m.native_id AS text)=i.native_id WHERE i.workspace_id=? AND i.kind='gitlab.merge_request' AND m.id=? AND c.parent_item_id=?"
                         + " AND removed_at IS NULL",
                 Long.class,
                 workspace.getId(),

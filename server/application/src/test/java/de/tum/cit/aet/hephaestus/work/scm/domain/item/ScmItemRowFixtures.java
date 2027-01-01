@@ -16,7 +16,7 @@ public final class ScmItemRowFixtures {
             String getTool,
             boolean getRemoved,
             Long getConnectionId,
-            @Nullable Long getConnectedProviderId,
+            @Nullable Long getConnectedServerId,
             @Nullable String getHolderKind,
             @Nullable Long getHolderRowId,
             boolean getHolderRemoved,

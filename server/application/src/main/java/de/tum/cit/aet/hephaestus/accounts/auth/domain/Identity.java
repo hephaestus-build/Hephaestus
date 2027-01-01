@@ -26,7 +26,7 @@ import org.jspecify.annotations.Nullable;
 @Entity
 @Table(
         name = "identity",
-        indexes = @Index(name = "ix_identity_person", columnList = "provider_id, provider_user_key, provider_team_id"))
+        indexes = @Index(name = "ix_identity_person", columnList = "server_id, provider_user_key, provider_team_id"))
 @Getter
 @Setter
 @NoArgsConstructor
@@ -39,8 +39,8 @@ public class Identity extends OrganizationOwned {
     @JoinColumn(name = "account_id", nullable = false, foreignKey = @ForeignKey(name = "sfk_identity_account"))
     private Account account;
 
-    @Column(name = "provider_id", nullable = false)
-    private Long providerId;
+    @Column(name = "server_id", nullable = false)
+    private Long serverId;
 
     @Column(name = "provider_user_key", nullable = false, length = 255)
     private String providerUserKey;

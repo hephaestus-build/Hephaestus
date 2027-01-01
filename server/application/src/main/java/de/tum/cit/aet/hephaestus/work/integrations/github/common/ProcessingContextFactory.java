@@ -101,9 +101,8 @@ public class ProcessingContextFactory {
             return Optional.empty();
         }
 
-        var providerId =
-                identityProviders.findId(IdentityProviderType.GITHUB, PersonSourceNamespace.GITHUB_DEFAULT_URL);
-        if (providerId.isEmpty()) {
+        var serverId = identityProviders.findId(IdentityProviderType.GITHUB, PersonSourceNamespace.GITHUB_DEFAULT_URL);
+        if (serverId.isEmpty()) {
             log.warn(
                     "Skipped webhook event: reason=githubProviderNotFound, repoName={}, action={}",
                     sanitizeForLog(repoFullName),
@@ -113,8 +112,8 @@ public class ProcessingContextFactory {
 
         // After a rename another repository can take the old name; only the id stays with the repository.
         Repository repository = (ref.id() != null
-                        ? repositoryRepository.findByNativeIdAndProviderId(ref.id(), providerId.get())
-                        : repositoryRepository.findByNameWithOwnerAndProviderId(repoFullName, providerId.get()))
+                        ? repositoryRepository.findByNativeIdAndServerId(ref.id(), serverId.get())
+                        : repositoryRepository.findByNameWithOwnerAndServerId(repoFullName, serverId.get()))
                 .orElse(null);
 
         if (repository == null) {

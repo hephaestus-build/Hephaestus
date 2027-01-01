@@ -27,11 +27,10 @@ public class GitHubReaderRemovals {
     private final RepositoryObservationStore observations;
 
     /** GitHub removed the person as a collaborator of one repository. */
-    public void removedFromRepository(
-            long providerId, @Nullable Long readerNativeId, @Nullable Long repositoryNativeId) {
+    public void removedFromRepository(long serverId, @Nullable Long readerNativeId, @Nullable Long repositoryNativeId) {
         if (readerNativeId != null && repositoryNativeId != null) {
-            observations.invalidateReaderListings(providerId, List.of(repositoryNativeId), false);
-            readers.forgetReader(providerId, new Long[] {repositoryNativeId}, readerNativeId);
+            observations.invalidateReaderListings(serverId, List.of(repositoryNativeId), false);
+            readers.forgetReader(serverId, new Long[] {repositoryNativeId}, readerNativeId);
         }
     }
 
@@ -41,13 +40,13 @@ public class GitHubReaderRemovals {
      * organization. That only narrows: the next listing names them again where they still read.
      */
     public void removedFromOrganization(
-            long providerId, @Nullable Long readerNativeId, @Nullable String organizationLogin) {
+            long serverId, @Nullable Long readerNativeId, @Nullable String organizationLogin) {
         if (readerNativeId != null && organizationLogin != null) {
             List<Long> repositoriesInOrganization =
-                    repositories.findNativeIdsByOrganizationLogin(organizationLogin, providerId);
-            observations.invalidateReaderListings(providerId, repositoriesInOrganization, true);
+                    repositories.findNativeIdsByOrganizationLogin(organizationLogin, serverId);
+            observations.invalidateReaderListings(serverId, repositoriesInOrganization, true);
             if (!repositoriesInOrganization.isEmpty())
-                readers.forgetReader(providerId, repositoriesInOrganization.toArray(Long[]::new), readerNativeId);
+                readers.forgetReader(serverId, repositoriesInOrganization.toArray(Long[]::new), readerNativeId);
         }
     }
 
@@ -57,9 +56,9 @@ public class GitHubReaderRemovals {
      */
     public void teamAccessRemoved(@Nullable Long repositoryNativeId) {
         if (repositoryNativeId != null) {
-            providers.findId(IdentityProviderType.GITHUB, "https://github.com").ifPresent(providerId -> {
-                observations.invalidateReaderListings(providerId, List.of(repositoryNativeId), true);
-                readers.endListings(providerId, repositoryNativeId);
+            providers.findId(IdentityProviderType.GITHUB, "https://github.com").ifPresent(serverId -> {
+                observations.invalidateReaderListings(serverId, List.of(repositoryNativeId), true);
+                readers.endListings(serverId, repositoryNativeId);
             });
         }
     }

@@ -296,7 +296,7 @@ public final class ItemReadRule {
 
     /** A workspace repository with an available monitor for its native id. */
     public record Monitor(
-            long providerId,
+            long serverId,
             boolean publicOnProvider,
             boolean confirmedPublic,
             boolean privateOnProvider,
@@ -333,7 +333,7 @@ public final class ItemReadRule {
 
     public record PublicRead(Monitor monitor) implements Facts {}
 
-    public record Readers(long providerId, Set<Long> accounts, Set<Long> linked, boolean hasReadingRoles) {
+    public record Readers(long serverId, Set<Long> accounts, Set<Long> linked, boolean hasReadingRoles) {
         public Readers {
             accounts = Set.copyOf(accounts);
             linked = Set.copyOf(linked);
@@ -363,7 +363,7 @@ public final class ItemReadRule {
     private static Optional<Refusal> namedRefusal(NamedRead read) {
         return readerRefusal(read.readers())
                 .or(() -> unless(
-                        read.monitor().providerId() == read.readers().providerId()
+                        read.monitor().serverId() == read.readers().serverId()
                                 && (read.listing() == Proof.LISTED_READERS
                                         || read.listing() == Proof.STORED_COLLABORATORS)
                                 && proof(read.monitor()) == read.listing()

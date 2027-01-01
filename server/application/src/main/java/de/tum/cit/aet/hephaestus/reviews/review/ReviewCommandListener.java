@@ -43,7 +43,7 @@ public class ReviewCommandListener {
     }
 
     private void answer(BotCommandReceivedEvent command) {
-        var key = UUID.nameUUIDFromBytes((command.kind() + ":" + command.providerId() + ":" + command.commentId())
+        var key = UUID.nameUUIDFromBytes((command.kind() + ":" + command.serverId() + ":" + command.commentId())
                 .getBytes(StandardCharsets.UTF_8));
         var answer = new ReviewRequest.CommentAnswer(command.kind(), command.commentId(), command.replyAddress());
         var refusal = request(command, key, answer);
@@ -64,7 +64,7 @@ public class ReviewCommandListener {
             var outcome = requests.requestByComment(
                     command.workspaceId(),
                     command.itemId(),
-                    new PersonIdentity(command.providerId(), Long.toString(command.authorNativeId()), null),
+                    new PersonIdentity(command.serverId(), Long.toString(command.authorNativeId()), null),
                     key,
                     answer);
             log.info(

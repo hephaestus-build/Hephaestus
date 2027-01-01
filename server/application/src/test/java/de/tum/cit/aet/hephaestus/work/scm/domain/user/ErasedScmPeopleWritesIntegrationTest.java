@@ -97,7 +97,7 @@ class ErasedScmPeopleWritesIntegrationTest extends BaseIntegrationTest {
                 .as("an update before the erasure's profile step writes no new value")
                 .isEqualTo(existingLogin + "|<null>|<null>|<null>");
         assertThat(tombstoned(tombstonedId)).as("an update keeps the tombstone").isTrue();
-        long newId = users.findByNativeIdAndProviderId(newNativeId, provider)
+        long newId = users.findByNativeIdAndServerId(newNativeId, provider)
                 .map(User::getId)
                 .orElseThrow();
         assertThat(tombstoned(newId))
@@ -164,7 +164,7 @@ class ErasedScmPeopleWritesIntegrationTest extends BaseIntegrationTest {
             var writer = executor.submit(() -> new TransactionTemplate(transactions).executeWithoutResult(status -> {
                 writerPid.set(Objects.requireNonNull(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class)));
                 jdbc.update("""
-                        INSERT INTO "user"(native_id,provider_id,login,type)
+                        INSERT INTO "user"(native_id,server_id,login,type)
                         SELECT v.native_id, ?, CAST(? AS text) || v.native_id, 'USER'
                         FROM (VALUES (1, CAST(? AS bigint)), (2, CAST(? AS bigint))) AS v(ord, native_id)
                         CROSS JOIN LATERAL pg_sleep(CASE WHEN v.ord = 2 THEN 3 ELSE 0 END)
@@ -175,10 +175,10 @@ class ErasedScmPeopleWritesIntegrationTest extends BaseIntegrationTest {
             writer.get(20, TimeUnit.SECONDS);
         }
 
-        long firstId = users.findByNativeIdAndProviderId(firstNativeId, provider)
+        long firstId = users.findByNativeIdAndServerId(firstNativeId, provider)
                 .map(User::getId)
                 .orElseThrow();
-        long secondId = users.findByNativeIdAndProviderId(secondNativeId, provider)
+        long secondId = users.findByNativeIdAndServerId(secondNativeId, provider)
                 .map(User::getId)
                 .orElseThrow();
         assertThat(jdbc.queryForObject("SELECT login FROM \"user\" WHERE id=?", String.class, firstId))
@@ -202,7 +202,7 @@ class ErasedScmPeopleWritesIntegrationTest extends BaseIntegrationTest {
         assertThat(stored).isNull();
         assertThat(jdbc.queryForObject("SELECT login FROM \"user\" WHERE id=?", String.class, holderId))
                 .isEqualTo(login);
-        assertThat(users.findByNativeIdAndProviderId(erasedNativeId, provider)).isEmpty();
+        assertThat(users.findByNativeIdAndServerId(erasedNativeId, provider)).isEmpty();
     }
 
     private void upsert(long nativeId, String login) {
@@ -327,7 +327,7 @@ class ErasedScmPeopleWritesIntegrationTest extends BaseIntegrationTest {
 
     private long insertUser(long nativeId, String login) {
         return Objects.requireNonNull(jdbc.queryForObject(
-                "INSERT INTO \"user\"(native_id,provider_id,login,type) VALUES (?,?,?,'USER') RETURNING id",
+                "INSERT INTO \"user\"(native_id,server_id,login,type) VALUES (?,?,?,'USER') RETURNING id",
                 Long.class,
                 nativeId,
                 provider,
@@ -337,7 +337,7 @@ class ErasedScmPeopleWritesIntegrationTest extends BaseIntegrationTest {
     private long insertRepository() {
         String name = "erased-writes-" + UUID.randomUUID();
         return Objects.requireNonNull(jdbc.queryForObject("""
-                INSERT INTO github.repository(native_id,provider_id,name,name_with_owner,is_private,is_archived,is_disabled,
+                INSERT INTO github.repository(native_id,server_id,name,name_with_owner,is_private,is_archived,is_disabled,
                   html_url,visibility)
                 VALUES (?,?,'repo',?,false,false,false,'https://example.com/repo','PUBLIC') RETURNING id
                 """, Long.class, nativeId(), provider, "erased/" + name));
@@ -346,7 +346,7 @@ class ErasedScmPeopleWritesIntegrationTest extends BaseIntegrationTest {
     /** The permanent control an admitted erasure installs, without the erasure's own steps. */
     private void erase(long nativeId) {
         jdbc.update(
-                "INSERT INTO identity_restriction(id,provider_id,provider_user_key,provider_team_id,kind)"
+                "INSERT INTO identity_restriction(id,server_id,provider_user_key,provider_team_id,kind)"
                         + " VALUES (?,?,?,'','ERASED')",
                 UUID.randomUUID(),
                 provider,

@@ -306,8 +306,8 @@ class ConnectionRepositoryControllerIntegrationTest extends AbstractWorkspaceInt
 
     private void importRepository() {
         jdbc.update("""
-                INSERT INTO github.repository(provider_id,native_id,name,name_with_owner,html_url,is_private,is_archived,is_disabled,visibility)
-                SELECT provider_id,native_id,'work',name_with_owner,'https://example.test/work',false,false,false,'PUBLIC'
+                INSERT INTO github.repository(server_id,native_id,name,name_with_owner,html_url,is_private,is_archived,is_disabled,visibility)
+                SELECT server_id,native_id,'work',name_with_owner,'https://example.test/work',false,false,false,'PUBLIC'
                 FROM github.connected_repository WHERE workspace_id=?
                 """, workspace.getId());
         jdbc.update(
@@ -404,9 +404,9 @@ class ConnectionRepositoryControllerIntegrationTest extends AbstractWorkspaceInt
 
     private void importIssue(int number, String createdAt, @Nullable String deletedAt) {
         jdbc.update("""
-                INSERT INTO github.issue(native_id,provider_id,repository_id,number,title,state,created_at,deleted_at,html_url,is_locked,comments_count)
-                SELECT ?,r.provider_id,r.id,?,'Handbook','OPEN',?::timestamptz,?::timestamptz,'https://example.test/work/issues',false,0
-                FROM github.repository r JOIN github.connected_repository m ON m.native_id=r.native_id AND m.provider_id=r.provider_id
+                INSERT INTO github.issue(native_id,server_id,repository_id,number,title,state,created_at,deleted_at,html_url,is_locked,comments_count)
+                SELECT ?,r.server_id,r.id,?,'Handbook','OPEN',?::timestamptz,?::timestamptz,'https://example.test/work/issues',false,0
+                FROM github.repository r JOIN github.connected_repository m ON m.native_id=r.native_id AND m.server_id=r.server_id
                 WHERE m.workspace_id=?
                 """, 810_300L + number, number, createdAt, deletedAt, workspace.getId());
     }

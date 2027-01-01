@@ -45,7 +45,7 @@ class GitLabLabelProcessorIntegrationTest extends AbstractWorkspaceIntegrationTe
     @BeforeEach
     void prepare() {
         project = new Project();
-        project.setProviderId(Objects.requireNonNull(ensureGitLabProvider().getId()));
+        project.setServerId(Objects.requireNonNull(ensureGitLabProvider().getId()));
         project.setNativeId(123L);
         project.setPathWithNamespace("course/project");
         project = projects.saveAndFlush(project);
@@ -69,7 +69,7 @@ class GitLabLabelProcessorIntegrationTest extends AbstractWorkspaceIntegrationTe
             assertThat(processor.process(listed, project, read)).isTrue();
             labels.flush();
             assertThat(storedIds()).containsExactly(123L);
-            assertThat(labels.findByProviderIdAndNativeId(project.getProviderId(), 123L))
+            assertThat(labels.findByServerIdAndNativeId(project.getServerId(), 123L))
                     .hasValueSatisfying(row -> {
                         assertThat(row.getId()).isEqualTo(first.getId());
                         assertThat(row.getName()).isEqualTo("defect");
@@ -89,7 +89,7 @@ class GitLabLabelProcessorIntegrationTest extends AbstractWorkspaceIntegrationTe
             processor.process(new GitLabLabelDTO(2L, true, "shared", null, null, null, null), project, read);
             labels.flush();
             assertThat(storedIds()).containsExactly(2L);
-            assertThat(labels.findByProviderIdAndNativeId(project.getProviderId(), 2L))
+            assertThat(labels.findByServerIdAndNativeId(project.getServerId(), 2L))
                     .hasValueSatisfying(label -> assertThat(label.getProject()).isNull());
         });
     }
@@ -102,11 +102,11 @@ class GitLabLabelProcessorIntegrationTest extends AbstractWorkspaceIntegrationTe
             assertThat(processor.removeUnlisted(project, Set.of(7L), read)).isZero();
             when(admission.hold(read)).thenReturn(false);
             assertThat(processor.removeUnlisted(project, Set.of(), read)).isZero();
-            assertThat(labels.findByProviderIdAndNativeId(project.getProviderId(), 7L))
+            assertThat(labels.findByServerIdAndNativeId(project.getServerId(), 7L))
                     .isPresent();
             when(admission.hold(read)).thenReturn(true);
             assertThat(processor.removeUnlisted(project, Set.of(), read)).isOne();
-            assertThat(labels.findByProviderIdAndNativeId(project.getProviderId(), 7L))
+            assertThat(labels.findByServerIdAndNativeId(project.getServerId(), 7L))
                     .isEmpty();
             assertThat(processor.removeUnlisted(project, Set.of(), read)).isZero();
         });
@@ -127,8 +127,8 @@ class GitLabLabelProcessorIntegrationTest extends AbstractWorkspaceIntegrationTe
     /** GitLab's ids of the labels of this server. */
     private List<Long> storedIds() {
         return jdbc.query(
-                "SELECT native_id FROM gitlab.label WHERE provider_id = ?",
+                "SELECT native_id FROM gitlab.label WHERE server_id = ?",
                 (row, number) -> row.getLong(1),
-                project.getProviderId());
+                project.getServerId());
     }
 }

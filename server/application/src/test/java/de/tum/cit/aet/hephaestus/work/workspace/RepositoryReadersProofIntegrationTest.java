@@ -105,7 +105,7 @@ class RepositoryReadersProofIntegrationTest extends AbstractWorkspaceIntegration
         Workspace workspace = WorkspaceTestFixtures.persistInstallationWorkspace(
                 workspaces, connections, WorkspaceTestFixtures.installationWorkspace(installation, slug), installation);
         jdbc.update("""
-                INSERT INTO github.repository(provider_id, native_id, name, name_with_owner, html_url,
+                INSERT INTO github.repository(server_id, native_id, name, name_with_owner, html_url,
                     visibility, is_archived, is_disabled, is_private)
                 VALUES (?, ?, 'project', 'course/project', 'https://github.com/course/project',
                     'UNKNOWN', false, false, false) ON CONFLICT DO NOTHING
@@ -386,12 +386,12 @@ class RepositoryReadersProofIntegrationTest extends AbstractWorkspaceIntegration
         ConnectionFixtures.storeToken(tokenReplacement, connections, scope, IntegrationKind.GITLAB, "replacement");
         assertThat(provider.getSyncSession(scope, IntegrationKind.GITLAB)).isPresent();
         assertThat(proof(monitor)).isEqualTo("UNPROVEN PENDING AWAITING_READERS");
-        var fresh = provider.beginReadersProof(scope, monitor.getId(), REPOSITORY, before.providerId());
+        var fresh = provider.beginReadersProof(scope, monitor.getId(), REPOSITORY, before.serverId());
         provider.recordRepositoryReaders(fresh, new ReaderListing.NotListable());
         assertThat(proof(monitor)).isEqualTo("UNPROVEN FAILED READERS_NOT_LISTABLE");
 
         provider.recordRepositoryReaders(
-                provider.beginReadersProof(scope, monitor.getId(), REPOSITORY, before.providerId()),
+                provider.beginReadersProof(scope, monitor.getId(), REPOSITORY, before.serverId()),
                 new ReaderListing.Listed(Set.of(11L)));
         assertThat(readers(monitor)).containsExactly(11L);
         ConnectionFixtures.storeToken(tokenReplacement, connections, scope, IntegrationKind.GITLAB, "next");

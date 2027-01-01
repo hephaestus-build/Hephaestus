@@ -40,7 +40,7 @@ class AuthenticatedGitProviderUserServiceSecurityIntegrationTest extends BaseInt
         long accountId = Objects.requireNonNull(account.getId());
         var identity = new Identity();
         identity.setAccount(account);
-        identity.setProviderId(Objects.requireNonNull(provider.getId()));
+        identity.setServerId(Objects.requireNonNull(provider.getId()));
         identity.setProviderUserKey("90001");
         identity.setDisabledAt(Instant.now());
         identities.saveAndFlush(identity);
@@ -57,11 +57,11 @@ class AuthenticatedGitProviderUserServiceSecurityIntegrationTest extends BaseInt
         long accountId = Objects.requireNonNull(account.getId());
         var identity = new Identity();
         identity.setAccount(account);
-        identity.setProviderId(Objects.requireNonNull(provider.getId()));
+        identity.setServerId(Objects.requireNonNull(provider.getId()));
         identity.setProviderUserKey("18025");
         identities.saveAndFlush(identity);
         assertThat(query.activeLinksForAccount(accountId)).anySatisfy(link -> {
-            assertThat(link.providerId()).isEqualTo(provider.getId());
+            assertThat(link.serverId()).isEqualTo(provider.getId());
             assertThat(link.providerUserKey()).isEqualTo("18025");
         });
     }

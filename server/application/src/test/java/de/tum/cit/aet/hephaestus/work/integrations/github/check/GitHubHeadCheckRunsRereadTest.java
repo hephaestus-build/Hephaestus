@@ -68,7 +68,7 @@ class GitHubHeadCheckRunsRereadTest extends BaseUnitTest {
         var repository = new Repository();
         repository.setId(7L);
         repository.setNameWithOwner(REPOSITORY);
-        when(repositories.findByNameWithOwnerAndProviderId(REPOSITORY, GITHUB)).thenReturn(Optional.of(repository));
+        when(repositories.findByNameWithOwnerAndServerId(REPOSITORY, GITHUB)).thenReturn(Optional.of(repository));
         String lagging = "a".repeat(40);
         var stillRunning = pullRequest(lagging, lagging, RUNNING, NOW.minus(Duration.ofHours(1)));
         var finished = pullRequest("b".repeat(40), "b".repeat(40), PASSED, NOW.minus(Duration.ofHours(1)));
@@ -99,7 +99,7 @@ class GitHubHeadCheckRunsRereadTest extends BaseUnitTest {
         enterprise.setId(8L);
         enterprise.setNameWithOwner(REPOSITORY);
         lenient().when(repositories.findByNameWithOwner(REPOSITORY)).thenReturn(Optional.of(enterprise));
-        when(repositories.findByNameWithOwnerAndProviderId(REPOSITORY, GITHUB)).thenReturn(Optional.empty());
+        when(repositories.findByNameWithOwnerAndServerId(REPOSITORY, GITHUB)).thenReturn(Optional.empty());
 
         reread.reread(3L, REPOSITORY);
 
@@ -112,7 +112,7 @@ class GitHubHeadCheckRunsRereadTest extends BaseUnitTest {
         var repository = new Repository();
         repository.setId(7L);
         repository.setNameWithOwner(REPOSITORY);
-        when(repositories.findByNameWithOwnerAndProviderId(REPOSITORY, GITHUB)).thenReturn(Optional.of(repository));
+        when(repositories.findByNameWithOwnerAndServerId(REPOSITORY, GITHUB)).thenReturn(Optional.of(repository));
         String sha = "a".repeat(40);
         var pending = pullRequest(sha, sha, RUNNING, NOW.minus(Duration.ofHours(1)));
         when(pullRequests.findAllByRepository_IdAndStateAndHeadCheckRunsIsNotNull(7L, GitHubWork.State.OPEN))

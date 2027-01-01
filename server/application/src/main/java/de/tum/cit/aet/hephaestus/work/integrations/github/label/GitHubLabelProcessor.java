@@ -73,7 +73,7 @@ public class GitHubLabelProcessor {
         // Fall back to nativeId lookup if name lookup didn't find it (handles label renames)
         if (existingOpt.isEmpty() && dto.id() != null) {
             existingOpt =
-                    labelRepository.findByNativeIdAndProviderId(dto.id(), Objects.requireNonNull(context.providerId()));
+                    labelRepository.findByNativeIdAndServerId(dto.id(), Objects.requireNonNull(context.serverId()));
         }
         // The insert names the provider and the repository by ID. The caller's repository belongs to the suspended
         // session.
@@ -81,7 +81,7 @@ public class GitHubLabelProcessor {
         if (existingOpt.isEmpty()) {
             isNew = labelRepository.insertIfAbsent(
                             dto.id(),
-                            Objects.requireNonNull(context.providerId()),
+                            Objects.requireNonNull(context.serverId()),
                             dto.name(),
                             dto.color(),
                             repository.getId())
@@ -142,8 +142,7 @@ public class GitHubLabelProcessor {
                 ? Optional.<Label>empty()
                 : labelRepository.findByRepositoryIdAndName(repository.getId(), dto.name());
         if (byName.isEmpty() && dto.id() != null) {
-            byName =
-                    labelRepository.findByNativeIdAndProviderId(dto.id(), Objects.requireNonNull(context.providerId()));
+            byName = labelRepository.findByNativeIdAndServerId(dto.id(), Objects.requireNonNull(context.serverId()));
         }
         byName.ifPresent(label -> deleteLabel(label));
     }

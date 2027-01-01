@@ -88,7 +88,7 @@ public class GitLabMemberEventHandler extends GitLabEventHandling<GitLabMemberEv
         Optional<GitLabEventPreparation.ReportedMembership> reported = GitLabEventPreparation.reportedMembership();
         // The workspace's members change in this transaction. Keep the order of ProviderSyncLocks:
         // the person's keys, the workspace row, then the connection (#6803).
-        var person = new PersonIdentity(route.get().providerId(), Long.toString(event.userId()), null);
+        var person = new PersonIdentity(route.get().serverId(), Long.toString(event.userId()), null);
         var read = GitLabEventPreparation.currentRead();
         if (read != null
                 && reported.isPresent()
@@ -107,13 +107,13 @@ public class GitLabMemberEventHandler extends GitLabEventHandling<GitLabMemberEv
             long userId,
             GitLabEventPreparation.AdmittedRoute route,
             GitLabEventPreparation.ReportedMembership membership) {
-        long providerId = route.providerId();
+        long serverId = route.serverId();
         boolean connectedGroup = membership.groupId() == route.groupId();
         Group root =
-                groups.find(grant.connectionId(), providerId, route.groupId()).orElse(null);
+                groups.find(grant.connectionId(), serverId, route.groupId()).orElse(null);
         Group group = connectedGroup
                 ? root
-                : groups.find(grant.connectionId(), providerId, membership.groupId())
+                : groups.find(grant.connectionId(), serverId, membership.groupId())
                         .orElse(null);
         if (root == null || group == null) {
             log.debug("Skipped member event: reason=groupNotStored, groupId={}", membership.groupId());
@@ -121,8 +121,8 @@ public class GitLabMemberEventHandler extends GitLabEventHandling<GitLabMemberEv
         }
         // An erased person is handled as one GitLab reports no access for: no membership is stored, and a stored one
         // is removed with what it gave (#6185).
-        if (membership.grants().isEmpty() || erased.erased(providerId, userId)) {
-            users.findByNativeIdAndProviderId(userId, providerId).ifPresent(user -> {
+        if (membership.grants().isEmpty() || erased.erased(serverId, userId)) {
+            users.findByNativeIdAndServerId(userId, serverId).ifPresent(user -> {
                 groups.removeMember(group.getId(), user.getId());
                 if (connectedGroup) workspaceMembers.left(grant, root, user.getId());
                 else workspaceMembers.changed(grant, root, user.getId());
@@ -130,7 +130,7 @@ public class GitLabMemberEventHandler extends GitLabEventHandling<GitLabMemberEv
             });
             return;
         }
-        User user = gitLabUserService.findOrCreateReportedUser(userId, providerId);
+        User user = gitLabUserService.findOrCreateReportedUser(userId, serverId);
         if (user == null) return;
         groups.replaceMember(
                 group.getId(),

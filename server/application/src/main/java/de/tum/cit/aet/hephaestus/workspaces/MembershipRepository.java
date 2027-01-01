@@ -269,7 +269,7 @@ public interface MembershipRepository extends JpaRepository<Membership, Membersh
           AND a.status IN ('ACTIVE', 'UNCLAIMED')
           AND (:withoutSources OR EXISTS (
               SELECT FROM person_view p
-              WHERE p.account_id = m.account_id AND p.provider_id IN (:providerIds) AND p.link_stands))
+              WHERE p.account_id = m.account_id AND p.server_id IN (:serverIds) AND p.link_stands))
         """, nativeQuery = true)
     Set<Long> findEligibleAccountIds(
             @Param("workspaceId") long workspaceId,
@@ -277,7 +277,7 @@ public interface MembershipRepository extends JpaRepository<Membership, Membersh
             @Param("allAccounts") boolean allAccounts,
             @Param("anyAiChoice") boolean anyAiChoice,
             @Param("withoutSources") boolean withoutSources,
-            @Param("providerIds") Collection<Long> providerIds);
+            @Param("serverIds") Collection<Long> serverIds);
 
     @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
@@ -415,17 +415,17 @@ public interface MembershipRepository extends JpaRepository<Membership, Membersh
         FROM (
             SELECT bool_and(m.account_id IS NULL OR m.never_joined
                     OR (m.left_at IS NOT NULL AND m.role_source <> 'PERSON')) AS joins
-            FROM unnest(CAST(:providerIds AS bigint[]), CAST(:subjects AS text[])) listed(provider_id, subject)
-            LEFT JOIN person_view p ON p.provider_id = listed.provider_id AND p.provider_team_id = ''
+            FROM unnest(CAST(:serverIds AS bigint[]), CAST(:subjects AS text[])) listed(server_id, subject)
+            LEFT JOIN person_view p ON p.server_id = listed.server_id AND p.provider_team_id = ''
                 AND p.provider_user_key = listed.subject
             LEFT JOIN membership m ON m.workspace_id = :workspaceId AND m.account_id = p.account_id
             WHERE p.provider_user_key IS NULL OR p.link_stands
-            GROUP BY COALESCE(CAST(p.account_id AS text), listed.provider_id || ':' || listed.subject)
+            GROUP BY COALESCE(CAST(p.account_id AS text), listed.server_id || ':' || listed.subject)
         ) person
         """, nativeQuery = true)
     JoiningCount countJoining(
             @Param("workspaceId") long workspaceId,
-            @Param("providerIds") Long[] providerIds,
+            @Param("serverIds") Long[] serverIds,
             @Param("subjects") String[] subjects);
 
     record MemberCount(Long workspaceId, Long members) {}

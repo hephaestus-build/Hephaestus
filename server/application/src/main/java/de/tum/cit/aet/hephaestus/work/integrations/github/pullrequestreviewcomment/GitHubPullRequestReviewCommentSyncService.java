@@ -246,15 +246,15 @@ public class GitHubPullRequestReviewCommentSyncService {
             GitHubReviewThreadDTO threadDto,
             PullRequest pullRequest,
             GHPullRequestReviewComment firstComment) {
-        Long providerId = pullRequest.getRepository().getProviderId();
+        Long serverId = pullRequest.getRepository().getServerId();
         return threadRepository
-                .findNativeIdByNodeOrComments(providerId, pullRequest.getId(), threadDto.nodeId(), commentIds, firstId)
-                .flatMap(id -> threadRepository.findByNativeIdAndProviderId(id, providerId))
+                .findNativeIdByNodeOrComments(serverId, pullRequest.getId(), threadDto.nodeId(), commentIds, firstId)
+                .flatMap(id -> threadRepository.findByNativeIdAndServerId(id, serverId))
                 .map(thread -> completeNodeId(thread, threadDto.nodeId()))
                 .orElseGet(() -> {
                     PullRequestReviewThread thread = new PullRequestReviewThread();
                     thread.setNativeId(firstId);
-                    thread.setProviderId(pullRequest.getRepository().getProviderId());
+                    thread.setServerId(pullRequest.getRepository().getServerId());
                     thread.setNodeId(threadDto.nodeId());
                     thread.setPullRequest(pullRequest);
                     thread.setPath(threadDto.path());
@@ -279,7 +279,7 @@ public class GitHubPullRequestReviewCommentSyncService {
                     // Map resolved state and resolvedBy user
                     if (threadDto.isResolved()) {
                         thread.setState(PullRequestReviewThread.State.RESOLVED);
-                        User resolvedBy = resolver(threadDto.resolvedBy(), providerId);
+                        User resolvedBy = resolver(threadDto.resolvedBy(), serverId);
                         if (resolvedBy != null) thread.setResolvedBy(resolvedBy);
                     } else {
                         thread.setState(PullRequestReviewThread.State.UNRESOLVED);
@@ -317,9 +317,9 @@ public class GitHubPullRequestReviewCommentSyncService {
     }
 
     /** The resolver of a new thread. An erased person resolves it as nobody (#6188). */
-    private @Nullable User resolver(@Nullable GitHubUserDTO dto, Long providerId) {
-        if (dto == null || userProcessor.erased(providerId, dto.getDatabaseId())) return null;
-        return userProcessor.ensureExists(dto, providerId);
+    private @Nullable User resolver(@Nullable GitHubUserDTO dto, Long serverId) {
+        if (dto == null || userProcessor.erased(serverId, dto.getDatabaseId())) return null;
+        return userProcessor.ensureExists(dto, serverId);
     }
 
     /** The documents select only {@code fullDatabaseId}; GitHub deprecated the 32-bit {@code databaseId}. */

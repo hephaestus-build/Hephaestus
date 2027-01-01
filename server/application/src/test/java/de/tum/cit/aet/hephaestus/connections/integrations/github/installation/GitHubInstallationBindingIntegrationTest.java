@@ -121,13 +121,13 @@ class GitHubInstallationBindingIntegrationTest extends BaseIntegrationTest {
     private final long installationId = newId();
     private final long accountId = newId();
     private final String login = "binding-" + accountId;
-    private long providerId;
+    private long serverId;
 
     @BeforeEach
     void setUp() {
         // An attempt that an earlier test left open would hold a new installation back.
         jdbc.update("DELETE FROM oauth_state_nonce WHERE kind = 'GITHUB'");
-        providerId = Objects.requireNonNull(
+        serverId = Objects.requireNonNull(
                 IdentityProviderFixtures.gitHub(identityProviders).getId());
     }
 
@@ -158,7 +158,7 @@ class GitHubInstallationBindingIntegrationTest extends BaseIntegrationTest {
                 "fixture-token");
         WorkspaceTestFixtures.linkOrganization(
                 workspace,
-                organizations.upsertIdentity(accountId, login, providerId).getId());
+                organizations.upsertIdentity(accountId, login, serverId).getId());
 
         var reported = binding.report(installation(repository("first")));
 

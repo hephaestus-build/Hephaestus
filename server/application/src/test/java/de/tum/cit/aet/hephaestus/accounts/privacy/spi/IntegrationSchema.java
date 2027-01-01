@@ -164,7 +164,7 @@ public record IntegrationSchema(JdbcTemplate jdbc) {
             if (!(part instanceof IntegrationRows.Role role)) continue;
             String column = role.columns().getFirst();
             String source = " FROM tool_person_subjects('" + tool
-                    + "'::text) s(workspace_id, connection_id, subject, identity_id, provider_id, team_id)";
+                    + "'::text) s(workspace_id, connection_id, subject, identity_id, server_id, team_id)";
             String value = Boolean.TRUE.equals(jdbc.queryForObject("""
                 SELECT atttypid='varchar'::regtype FROM pg_attribute WHERE attrelid=to_regclass(?) AND attname=?
                 """, Boolean.class, table.table(), column))

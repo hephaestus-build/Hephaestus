@@ -44,7 +44,7 @@ public class AccountIdentityQueryService implements AccountIdentityQuery, Identi
     public Optional<String> identifierOf(long accountId, String providerRegistrationId) {
         return oidcRegistration(providerRegistrationId)
                 .flatMap(registration -> identityRepository.findIdentifier(
-                        accountId, registration.providerId(), registration.loginProviderId()));
+                        accountId, registration.serverId(), registration.loginProviderId()));
     }
 
     @Override
@@ -55,7 +55,7 @@ public class AccountIdentityQueryService implements AccountIdentityQuery, Identi
         }
         return oidcRegistration(providerRegistrationId)
                 .map(registration -> identityRepository.findIdentifierHolders(
-                        registration.providerId(), registration.loginProviderId(), normalizedValue, limit))
+                        registration.serverId(), registration.loginProviderId(), normalizedValue, limit))
                 .orElseGet(List::of);
     }
 
@@ -65,7 +65,7 @@ public class AccountIdentityQueryService implements AccountIdentityQuery, Identi
         return List.copyOf(identityRepository.findStoredIdentifiers(accountId));
     }
 
-    private record OidcRegistration(long loginProviderId, long providerId) {}
+    private record OidcRegistration(long loginProviderId, long serverId) {}
 
     private Optional<OidcRegistration> oidcRegistration(String registrationId) {
         return loginProviders
@@ -80,8 +80,8 @@ public class AccountIdentityQueryService implements AccountIdentityQuery, Identi
     public List<String> linkedServers(long accountId, IdentityProviderType type) {
         return activeLinks(accountId)
                 .filter(link -> link.providerTeamId().isEmpty()
-                        && type.name().equals(providerRegistry.providerTypeName(link.providerId())))
-                .map(link -> providerRegistry.providerServerUrl(link.providerId()))
+                        && type.name().equals(providerRegistry.providerTypeName(link.serverId())))
+                .map(link -> providerRegistry.providerServerUrl(link.serverId()))
                 .filter(Objects::nonNull)
                 .toList();
     }
@@ -109,7 +109,7 @@ public class AccountIdentityQueryService implements AccountIdentityQuery, Identi
                         Collectors.mapping(
                                 link -> new IdentityView(
                                         link.identityId(),
-                                        link.providerId(),
+                                        link.serverId(),
                                         link.providerUserKey(),
                                         link.providerTeamId()),
                                 Collectors.toList())));
@@ -127,69 +127,66 @@ public class AccountIdentityQueryService implements AccountIdentityQuery, Identi
 
     @Override
     @Transactional(readOnly = true)
-    public Optional<Long> resolveAccountId(Long providerId, String subject, @Nullable String teamId) {
-        if (providerId == null || subject == null || subject.isBlank()) {
+    public Optional<Long> resolveAccountId(Long serverId, String subject, @Nullable String teamId) {
+        if (serverId == null || subject == null || subject.isBlank()) {
             return Optional.empty();
         }
         return identityRepository
-                .findActiveByProviderSubject(providerId, subject, teamId)
+                .findActiveByProviderSubject(serverId, subject, teamId)
                 .map(link -> link.getAccount().getId());
     }
 
     @Override
     @Transactional(readOnly = true)
-    public Optional<Long> resolveHolderAccountId(Long providerId, String subject, String teamId) {
-        return identityRepository.findByExactKey(providerId, subject, teamId).stream()
+    public Optional<Long> resolveHolderAccountId(Long serverId, String subject, String teamId) {
+        return identityRepository.findByExactKey(serverId, subject, teamId).stream()
                 .findFirst()
                 .map(link -> link.getAccount().getId());
     }
 
     @Override
     @Transactional(readOnly = true)
-    public Optional<Long> resolveActiveAccountId(Long providerId, String subject, @Nullable String teamId) {
+    public Optional<Long> resolveActiveAccountId(Long serverId, String subject, @Nullable String teamId) {
         return Optional.ofNullable(
-                activeOwners(providerId, List.of(subject), teamId).get(subject));
+                activeOwners(serverId, List.of(subject), teamId).get(subject));
     }
 
     @Override
     @Transactional(readOnly = true)
     public Map<String, Long> resolveActiveAccountIds(
-            Long providerId, Collection<String> subjects, @Nullable String teamId) {
-        return activeOwners(providerId, subjects, teamId);
+            Long serverId, Collection<String> subjects, @Nullable String teamId) {
+        return activeOwners(serverId, subjects, teamId);
     }
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
-    public Map<String, Long> holdActiveLinks(long providerId, Collection<String> subjects, String teamId) {
+    public Map<String, Long> holdActiveLinks(long serverId, Collection<String> subjects, String teamId) {
         if (subjects.isEmpty()) return Map.of();
-        return identityRepository.holdActiveLinks(providerId, subjects, teamId).stream()
+        return identityRepository.holdActiveLinks(serverId, subjects, teamId).stream()
                 .collect(Collectors.toUnmodifiableMap(
                         IdentityRepository.ActiveOwner::subject, IdentityRepository.ActiveOwner::identityId));
     }
 
     @Override
     @Transactional(readOnly = true)
-    public Map<String, LinkedAccount> activeLinks(long providerId, Collection<String> subjects, String teamId) {
+    public Map<String, LinkedAccount> activeLinks(long serverId, Collection<String> subjects, String teamId) {
         if (subjects.isEmpty()) return Map.of();
-        return identityRepository.findEnabledOwners(providerId, subjects, teamId, Account.Status.ACTIVE).stream()
+        return identityRepository.findEnabledOwners(serverId, subjects, teamId, Account.Status.ACTIVE).stream()
                 .collect(Collectors.toUnmodifiableMap(
                         IdentityRepository.ActiveOwner::subject,
                         owner -> new LinkedAccount(owner.identityId(), owner.accountId())));
     }
 
-    private Map<String, Long> activeOwners(Long providerId, Collection<String> subjects, @Nullable String teamId) {
+    private Map<String, Long> activeOwners(Long serverId, Collection<String> subjects, @Nullable String teamId) {
         var keys = subjects.stream().filter(key -> !key.isBlank()).distinct().toList();
         if (keys.isEmpty()) return Map.of();
-        return identityRepository.findEnabledOwners(providerId, keys, teamId, Account.Status.ACTIVE).stream()
+        return identityRepository.findEnabledOwners(serverId, keys, teamId, Account.Status.ACTIVE).stream()
                 .collect(Collectors.toUnmodifiableMap(
                         IdentityRepository.ActiveOwner::subject, IdentityRepository.ActiveOwner::accountId));
     }
 
     private IdentityView toView(Identity identity) {
         return new IdentityView(
-                identity.getId(),
-                identity.getProviderId(),
-                identity.getProviderUserKey(),
-                identity.getProviderTeamId());
+                identity.getId(), identity.getServerId(), identity.getProviderUserKey(), identity.getProviderTeamId());
     }
 }

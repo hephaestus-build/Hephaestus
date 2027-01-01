@@ -296,7 +296,7 @@ class GitHubIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
             assertThat(context.actorUserId())
                     .isNotNull()
                     .isNotEqualTo(Objects.requireNonNull(issue.getAuthor()).getId());
-            assertThat(userRepository.findByNativeIdAndProviderId(987654321L, testRepository.getProviderId()))
+            assertThat(userRepository.findByNativeIdAndServerId(987654321L, testRepository.getServerId()))
                     .map(user -> user.getId())
                     .contains(context.actorUserId());
         }
@@ -320,7 +320,7 @@ class GitHubIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
                             assigned.issueType(),
                             assigned.changes()));
             Long actorId = userRepository
-                    .findByNativeIdAndProviderId(987654321L, testRepository.getProviderId())
+                    .findByNativeIdAndServerId(987654321L, testRepository.getServerId())
                     .orElseThrow()
                     .getId();
             assertThat(Objects.requireNonNull(eventListener
@@ -386,7 +386,7 @@ class GitHubIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
             parent.setTitle("Epic");
             parent.setState(GitHubWork.State.OPEN);
             parent.setRepository(testRepository);
-            parent.setProviderId(child.getProviderId());
+            parent.setServerId(child.getServerId());
             parent.setSubIssuesTotal(3);
             parent.setSubIssuesCompleted(2);
             parent = issueRepository.save(parent);
@@ -442,7 +442,7 @@ class GitHubIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
             issueToDelete.setState(GitHubWork.State.OPEN);
             issueToDelete.setHtmlUrl("https://github.com/" + FIXTURE_REPO_FULL_NAME + "/issues/23");
             issueToDelete.setRepository(testRepository);
-            issueToDelete.setProviderId(Objects.requireNonNull(gitProvider.getId()));
+            issueToDelete.setServerId(Objects.requireNonNull(gitProvider.getId()));
             issueRepository.save(issueToDelete);
 
             assertThat(issueRepository.findByRepositoryIdAndNumber(testRepository.getId(), 23))
@@ -481,7 +481,7 @@ class GitHubIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
             });
 
             // Verify label was created in repository
-            assertThat(labelRepository.findByNativeIdAndProviderId(9567656085L, gitProviderId()))
+            assertThat(labelRepository.findByNativeIdAndServerId(9567656085L, gitServerId()))
                     .isPresent();
         }
 
@@ -585,7 +585,7 @@ class GitHubIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
             });
 
             // Verify milestone was created in repository
-            assertThat(milestoneRepository.findByNativeIdAndProviderId(14028563L, gitProviderId()))
+            assertThat(milestoneRepository.findByNativeIdAndServerId(14028563L, gitServerId()))
                     .isPresent();
         }
 
@@ -797,14 +797,14 @@ class GitHubIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
             handleIn(workspaceId, handler, loadPayload("issues.opened"));
 
             var author = userRepository
-                    .findByNativeIdAndProviderId(FIXTURE_AUTHOR_ID, gitProviderId())
+                    .findByNativeIdAndServerId(FIXTURE_AUTHOR_ID, gitServerId())
                     .orElseThrow();
             assertThat(author.getLogin()).isEqualTo(FIXTURE_AUTHOR_LOGIN);
             assertThat(author.getAvatarUrl()).isEqualTo(FIXTURE_AUTHOR_AVATAR_URL);
             assertThat(author.getHtmlUrl()).isEqualTo(FIXTURE_AUTHOR_HTML_URL);
 
             var label = labelRepository
-                    .findByNativeIdAndProviderId(FIXTURE_LABEL_ID, gitProviderId())
+                    .findByNativeIdAndServerId(FIXTURE_LABEL_ID, gitServerId())
                     .orElseThrow();
             assertThat(label.getName()).isEqualTo(FIXTURE_LABEL_NAME);
             assertThat(label.getColor()).isEqualTo(FIXTURE_LABEL_COLOR);
@@ -845,7 +845,7 @@ class GitHubIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
         org.setName("Hephaestus Test");
         org.setAvatarUrl("https://avatars.githubusercontent.com/u/" + FIXTURE_ORG_ID);
         org.setHtmlUrl("https://github.com/" + FIXTURE_ORG_LOGIN);
-        org.setProviderId(Objects.requireNonNull(gitProvider.getId()));
+        org.setServerId(Objects.requireNonNull(gitProvider.getId()));
         org = organizationRepository.save(org);
 
         // Create repository matching fixture data
@@ -859,7 +859,7 @@ class GitHubIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
         repo.setCreatedAt(Instant.now());
         repo.setUpdatedAt(Instant.now());
         repo.setOrganization(org);
-        repo.setProviderId(Objects.requireNonNull(gitProvider.getId()));
+        repo.setServerId(Objects.requireNonNull(gitProvider.getId()));
         testRepository = repositoryRepository.save(repo);
 
         // Create workspace
@@ -877,7 +877,7 @@ class GitHubIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
         return issue.getLabels().stream().map(l -> l.getName()).collect(Collectors.toSet());
     }
 
-    private Long gitProviderId() {
+    private Long gitServerId() {
         Long id = gitProvider.getId();
         assertNotNull(id);
         return id;

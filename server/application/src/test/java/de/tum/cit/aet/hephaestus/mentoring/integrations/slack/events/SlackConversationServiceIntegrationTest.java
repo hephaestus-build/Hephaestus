@@ -1340,7 +1340,7 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
         when(readiness.isReady(workspace.getId())).thenReturn(false);
         var claimed = claimedDm();
         dispatchDm(claimed);
-        var recipient = new PersonIdentity(registry.resolveProviderId("SLACK", "https://slack.com"), SLACK_USER, TEAM);
+        var recipient = new PersonIdentity(registry.resolveServerId("SLACK", "https://slack.com"), SLACK_USER, TEAM);
         transactionTemplate.executeWithoutResult(status ->
                 assertThat(actions.eraseRecipient(workspace.getId(), recipient)).isEqualTo(1));
 

@@ -142,7 +142,7 @@ class SlackRestoreDrillIntegrationTest extends AbstractWorkspaceIntegrationTest 
                         new IdentityProvider(IdentityProviderType.SLACK, "https://slack.com")));
         var identity = new Identity();
         identity.setAccount(accountRepository.getReferenceById(account));
-        identity.setProviderId(Objects.requireNonNull(provider.getId()));
+        identity.setServerId(Objects.requireNonNull(provider.getId()));
         identity.setProviderUserKey("URESTORE");
         identity.setProviderTeamId(TEAM);
         identity.setLinkedVia(Identity.LinkedVia.ROSTER);

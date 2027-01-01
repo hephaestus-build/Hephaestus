@@ -207,7 +207,7 @@ public class ScmWorkDetail {
         var rows = rows(item);
         var row = rows.work(item.kind(), source).orElseThrow(ScmWorkDetail::unavailable);
         var page = references.page(item.workspaceId()).onConnection(connection);
-        var place = page.repository(row.providerId(), row.repositoryId(), row.path(), row.url());
+        var place = page.repository(row.serverId(), row.repositoryId(), row.path(), row.url());
         if (!(place instanceof Visible repo) || !repo.asPlace().equals(reference.place())) throw unavailable();
         return Optional.of(new Selected(
                 source,
@@ -238,7 +238,7 @@ public class ScmWorkDetail {
         var history = events.stream()
                 .limit(position.limit())
                 .map(event -> {
-                    var actor = user(page, row.providerId(), event.actor());
+                    var actor = user(page, row.serverId(), event.actor());
                     return new SourceOccurrenceDTO(
                             event.kind(),
                             event.at(),
@@ -272,7 +272,7 @@ public class ScmWorkDetail {
                 .collect(Collectors.groupingBy(
                         ToolWorkRows.Involved::role,
                         Collectors.mapping(
-                                person -> Objects.requireNonNull(user(page, row.providerId(), person.account())),
+                                person -> Objects.requireNonNull(user(page, row.serverId(), person.account())),
                                 Collectors.toList())));
         // Where files require a separate grant, preview supplies a revision only to a reader of the files.
         boolean files = selection.files();
@@ -291,10 +291,10 @@ public class ScmWorkDetail {
                 pull
                         ? reviewers(
                                 page,
-                                row.providerId(),
+                                row.serverId(),
                                 rows.reviewers(List.of(source)).getOrDefault(source, List.of()))
                         : null,
-                pull ? requestedTeams(rows, item, accountId, connection, row.providerId(), page) : null,
+                pull ? requestedTeams(rows, item, accountId, connection, row.serverId(), page) : null,
                 reference);
         var labels = rows.labels(item.kind(), List.of(source)).getOrDefault(source, List.of()).stream()
                 .map(tag -> LabelInfoDTO.of(tag.id(), tag.name(), tag.color(), repository))
@@ -328,7 +328,7 @@ public class ScmWorkDetail {
                         ? ReviewDiscussions.read(
                                 rows.happened().replies(source, FIRST.limit() + 1),
                                 page,
-                                row.providerId(),
+                                row.serverId(),
                                 links,
                                 reference,
                                 FIRST.limit())
@@ -393,7 +393,7 @@ public class ScmWorkDetail {
                             commit.sha(),
                             commit.title(),
                             commit.authoredAt(),
-                            author == null ? null : user(page, row.providerId(), author.account()),
+                            author == null ? null : user(page, row.serverId(), author.account()),
                             links.commit(reference, commit.sha()));
                 })
                 .toList();

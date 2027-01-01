@@ -290,7 +290,7 @@ class OutlineMembershipIntegrationTest extends AbstractWorkspaceIntegrationTest 
         jdbc.update("UPDATE connection SET state = 'DISCONNECTED' WHERE id = ?", connection.getId());
         var scope = new PersonScope(
                 accountId(peer),
-                List.of(new PersonIdentity(peerLink.getProviderId(), "peer-subject", team())),
+                List.of(new PersonIdentity(peerLink.getServerId(), "peer-subject", team())),
                 List.of());
         var store = beans.getBean(OutlineData.class).contributors().stream()
                 .filter(contributor -> contributor.store().equals("outline.group_membership"))
@@ -376,10 +376,10 @@ class OutlineMembershipIntegrationTest extends AbstractWorkspaceIntegrationTest 
 
     private void restrict(Identity identity, String subject, String team) {
         jdbc.update(
-                "INSERT INTO identity_restriction(id,provider_id,provider_user_key,provider_team_id,kind)"
+                "INSERT INTO identity_restriction(id,server_id,provider_user_key,provider_team_id,kind)"
                         + " VALUES(?,?,?,?,'ERASED')",
                 UUID.randomUUID(),
-                identity.getProviderId(),
+                identity.getServerId(),
                 subject,
                 team);
     }
@@ -499,7 +499,7 @@ class OutlineMembershipIntegrationTest extends AbstractWorkspaceIntegrationTest 
                         gitProviderRepository.saveAndFlush(new IdentityProvider(IdentityProviderType.OUTLINE, server)));
         var link = new Identity();
         link.setAccount(account);
-        link.setProviderId(Objects.requireNonNull(provider.getId()));
+        link.setServerId(Objects.requireNonNull(provider.getId()));
         link.setProviderUserKey(subject);
         link.setProviderTeamId(team());
         link.setLinkedVia(Identity.LinkedVia.ROSTER);

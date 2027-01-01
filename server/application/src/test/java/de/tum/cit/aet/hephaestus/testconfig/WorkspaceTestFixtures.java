@@ -202,7 +202,7 @@ public final class WorkspaceTestFixtures {
         }
 
         String covered() {
-            return " FROM %s m JOIN %s r ON r.%s = m.%s AND r.native_id = m.native_id AND r.provider_id = m.provider_id "
+            return " FROM %s m JOIN %s r ON r.%s = m.%s AND r.native_id = m.native_id AND r.server_id = m.server_id "
                     .formatted(connected, place, path, path);
         }
 
@@ -258,8 +258,8 @@ public final class WorkspaceTestFixtures {
                         SELECT DISTINCT u.id FROM %s r
                         JOIN membership reader ON reader.workspace_id = ? AND reader.left_at IS NULL
                         JOIN identity i ON i.account_id = reader.account_id AND i.provider_team_id = ''
-                            AND i.disabled_at IS NULL AND i.provider_id = r.provider_id
-                        JOIN "user" u ON u.provider_id = i.provider_id
+                            AND i.disabled_at IS NULL AND i.server_id = r.server_id
+                        JOIN "user" u ON u.server_id = i.server_id
                             AND CAST(u.native_id AS text) = i.provider_user_key
                         WHERE r.id = ? AND NOT EXISTS (
                             SELECT 1 FROM %s)
@@ -335,7 +335,7 @@ public final class WorkspaceTestFixtures {
         jdbc.update("""
                 UPDATE %s SET visibility_class = 'RESTRICTED', proof_state = 'PENDING',
                     proof_reason = 'LISTING_INCOMPLETE', %s
-                WHERE (provider_id, native_id) = (SELECT provider_id, native_id FROM %s WHERE id = ?)
+                WHERE (server_id, native_id) = (SELECT server_id, native_id FROM %s WHERE id = ?)
                 """.formatted(tool.connected, withCurrentAccess(tool.connected), tool.place), placeId);
     }
 
@@ -365,8 +365,8 @@ public final class WorkspaceTestFixtures {
                             "DELETE FROM " + tool.access + " WHERE " + tool.connectedId + " = ?", connected.get("id"));
                     bound.update(
                             "INSERT INTO " + tool.access + " (workspace_id, " + tool.connectedId
-                                    + ", provider_id, reader_native_id)"
-                                    + " SELECT DISTINCT CAST(? AS bigint), CAST(? AS bigint), u.provider_id, u.native_id"
+                                    + ", server_id, reader_native_id)"
+                                    + " SELECT DISTINCT CAST(? AS bigint), CAST(? AS bigint), u.server_id, u.native_id"
                                     + tool.readers(),
                             connected.get("workspace_id"),
                             connected.get("id"),

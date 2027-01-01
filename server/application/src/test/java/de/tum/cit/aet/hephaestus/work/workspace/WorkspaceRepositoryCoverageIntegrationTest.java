@@ -826,7 +826,7 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
         Repository mirror = persistGitHubRepository(78L, "HephaestusTest/current");
         ConnectedRepository monitor = monitorWithScope(workspace, mirror.getNameWithOwner(), mirror.getNativeId());
         var captured = observations
-                .capture(workspace.getId(), mirror.getProviderId(), monitor.getConnectionId(), null)
+                .capture(workspace.getId(), mirror.getServerId(), monitor.getConnectionId(), null)
                 .forRepository(mirror.getNativeId());
         var queued = snapshot(mirror.getNativeId(), "HephaestusTest/old-path", "old-path", true);
 
@@ -1312,7 +1312,7 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
         repository.setDefaultBranch("main");
         repository.setCreatedAt(Instant.now());
         repository.setUpdatedAt(Instant.now());
-        repository.setProviderId(Objects.requireNonNull(provider.getId()));
+        repository.setServerId(Objects.requireNonNull(provider.getId()));
         repositoryRepository.save(repository);
     }
 
@@ -1366,7 +1366,7 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
         repository.setDefaultBranch("develop");
         repository.setCreatedAt(Instant.now());
         repository.setUpdatedAt(Instant.now());
-        repository.setProviderId(Objects.requireNonNull(provider.getId()));
+        repository.setServerId(Objects.requireNonNull(provider.getId()));
         return repositoryRepository.saveAndFlush(repository);
     }
 

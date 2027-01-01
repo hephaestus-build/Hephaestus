@@ -16,21 +16,21 @@ import org.springframework.transaction.annotation.Transactional;
 @WorkspaceAgnostic("SCM mirror rows are shared across workspaces; callers validate the provider or monitored scope")
 @Transactional(readOnly = true)
 public interface PullRequestReviewCommentRepository extends JpaRepository<PullRequestReviewComment, Long> {
-    Optional<PullRequestReviewComment> findByNativeIdAndProviderId(Long nativeId, Long providerId);
+    Optional<PullRequestReviewComment> findByNativeIdAndServerId(Long nativeId, Long serverId);
 
     /** Deletes one shared mirror row. The foreign keys clear its optional links from the thread and surviving replies. */
     @Transactional(propagation = Propagation.MANDATORY)
     @WorkspaceAgnostic("A provider's delete removes the shared mirror row that it names by provider and native id")
     @Modifying
-    @Query("DELETE FROM PullRequestReviewComment c WHERE c.nativeId = :nativeId AND c.providerId = :providerId"
+    @Query("DELETE FROM PullRequestReviewComment c WHERE c.nativeId = :nativeId AND c.serverId = :serverId"
             + " AND c.pullRequest.id = :pullRequestId")
-    void deleteOnPullRequest(long nativeId, long providerId, long pullRequestId);
+    void deleteOnPullRequest(long nativeId, long serverId, long pullRequestId);
 
     /** Locks the comment, so a compare with its stored {@code updated_at} and the write after it are atomic. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("SELECT c FROM PullRequestReviewComment c WHERE c.nativeId = :nativeId AND c.providerId = :providerId")
-    Optional<PullRequestReviewComment> findForUpdateByNativeIdAndProviderId(
-            @Param("nativeId") Long nativeId, @Param("providerId") Long providerId);
+    @Query("SELECT c FROM PullRequestReviewComment c WHERE c.nativeId = :nativeId AND c.serverId = :serverId")
+    Optional<PullRequestReviewComment> findForUpdateByNativeIdAndServerId(
+            @Param("nativeId") Long nativeId, @Param("serverId") Long serverId);
 
     /**
      * Leaves a note as its author's erasure does: no author, no words, no review, and the erased-text mark, so a later
@@ -59,7 +59,7 @@ public interface PullRequestReviewCommentRepository extends JpaRepository<PullRe
         LEFT JOIN FETCH parent.author
         WHERE c.pullRequest.id = :pullRequestId AND EXISTS (
             SELECT 1 FROM PullRequestReview r
-            WHERE r.id = c.review.id AND r.providerId = c.providerId AND r.pullRequest.id = c.pullRequest.id
+            WHERE r.id = c.review.id AND r.serverId = c.serverId AND r.pullRequest.id = c.pullRequest.id
                 AND r.state NOT IN ('PENDING', 'UNKNOWN'))
         ORDER BY c.createdAt DESC NULLS FIRST, c.id DESC
         """)

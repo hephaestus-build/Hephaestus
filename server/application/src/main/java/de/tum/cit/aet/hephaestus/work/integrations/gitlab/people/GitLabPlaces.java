@@ -44,7 +44,7 @@ class GitLabPlaces implements ToolPlaces {
                         group.getPath(),
                         group.getAvatarUrl(),
                         group.getParentId() == null ? null : PREFIX + group.getParentId(),
-                        group.getProviderId(),
+                        group.getServerId(),
                         group.getConnectionId(),
                         GROUP,
                         group.getMine()))

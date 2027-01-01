@@ -99,8 +99,8 @@ public class GitLabDiscussionWriter {
     private void recordDecision(ReadNote note, MergeRequest mergeRequest) {
         if (note.body() == null || note.createdAt() == null || !GitLabReviewDecisions.isDecision(note.body())) return;
         var from = note.author();
-        if (from == null || notes.isErased(from, mergeRequest.getProviderId())) return;
-        User author = notes.findOrCreateAuthor(from, mergeRequest.getProviderId());
+        if (from == null || notes.isErased(from, mergeRequest.getServerId())) return;
+        User author = notes.findOrCreateAuthor(from, mergeRequest.getServerId());
         if (author != null) decisions.record(mergeRequest, author, note.body(), note.createdAt(), false);
     }
 
@@ -137,9 +137,9 @@ public class GitLabDiscussionWriter {
         if (resolved) {
             var from = read.resolvedBy();
             // An erased person is linked to nothing again (#6188).
-            User resolver = from == null || notes.isErased(from, mergeRequest.getProviderId())
+            User resolver = from == null || notes.isErased(from, mergeRequest.getServerId())
                     ? null
-                    : notes.findOrCreateUser(from, mergeRequest.getProviderId());
+                    : notes.findOrCreateUser(from, mergeRequest.getServerId());
             boolean again = read.resolvedAt() != null && !read.resolvedAt().equals(discussion.getResolvedAt());
             // The stored person did not resolve it this time, also where the read names nobody.
             if (again) discussion.setResolvedAt(read.resolvedAt());
@@ -157,7 +157,7 @@ public class GitLabDiscussionWriter {
     /** A discussion from before GitLab had its own tables can miss GitLab's id. Its notes name it. */
     private Discussion findOrCreate(ReadDiscussion read, MergeRequest mergeRequest) {
         return discussions
-                .find(mergeRequest.getProviderId(), mergeRequest.getId(), read.nativeId())
+                .find(mergeRequest.getServerId(), mergeRequest.getId(), read.nativeId())
                 .or(() -> unnamed(read, mergeRequest))
                 .orElseGet(() -> {
                     var discussion = Discussion.on(mergeRequest);
@@ -174,7 +174,7 @@ public class GitLabDiscussionWriter {
                 .map(ReadNote::nativeId)
                 .filter(Objects::nonNull)
                 .findFirst()
-                .flatMap(id -> storedNotes.findByProviderIdAndNativeId(mergeRequest.getProviderId(), id))
+                .flatMap(id -> storedNotes.findByServerIdAndNativeId(mergeRequest.getServerId(), id))
                 .map(Note::getDiscussion)
                 .filter(held -> held.getNativeId() == null)
                 .map(held -> {
@@ -188,7 +188,7 @@ public class GitLabDiscussionWriter {
         var comments = read.notes().stream().filter(ReadNote::isComment).toList();
         return !comments.isEmpty()
                 && comments.stream()
-                        .allMatch(note -> notes.erased(mergeRequest.getProviderId(), note.authorId())
+                        .allMatch(note -> notes.erased(mergeRequest.getServerId(), note.authorId())
                                 || (note.nativeId() != null
                                         && notes.isDeleted(mergeRequest.getProject(), note.nativeId())));
     }

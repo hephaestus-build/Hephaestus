@@ -165,7 +165,7 @@ class GitLabDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
         service = serviceWithDeadline(Duration.ofSeconds(60));
         // Default: the scope is connected to the repository's instance and may still write it.
         lenient()
-                .when(repositorySources.providerId(SCOPE_ID, IntegrationKind.GITLAB.path()))
+                .when(repositorySources.serverId(SCOPE_ID, IntegrationKind.GITLAB.path()))
                 .thenReturn(Optional.of(PROVIDER_ID));
         lenient().when(writeAccess.mayWrite(eq(SCOPE_ID), any())).thenReturn(true);
 
@@ -211,7 +211,7 @@ class GitLabDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
     private Project repository() {
         Project repository = new Project();
         repository.setId(REPO_ID);
-        repository.setProviderId(PROVIDER_ID);
+        repository.setServerId(PROVIDER_ID);
         repository.setNativeId(PROJECT_ID);
         repository.setPathWithNamespace(FULL_PATH);
         GitLabAdmissionTestFixtures.permit(projectAdmission, SCOPE_ID, repository, 7L);
@@ -228,7 +228,7 @@ class GitLabDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
                 .toList();
         when(syncTargets.getSyncTargetsForScope(SCOPE_ID, IntegrationKind.GITLAB))
                 .thenReturn(targets);
-        when(projects.findAllByProviderIdAndNativeIdIn(
+        when(projects.findAllByServerIdAndNativeIdIn(
                         PROVIDER_ID,
                         Stream.of(monitored).map(Project::getNativeId).toList()))
                 .thenReturn(List.of(monitored));
@@ -1167,7 +1167,7 @@ class GitLabDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
 
         @Test
         void shouldSweepNothingWithoutAnActiveConnection() {
-            when(repositorySources.providerId(SCOPE_ID, IntegrationKind.GITLAB.path()))
+            when(repositorySources.serverId(SCOPE_ID, IntegrationKind.GITLAB.path()))
                     .thenReturn(Optional.empty());
 
             var outcome = service.sweepScope(SCOPE_ID, handle);

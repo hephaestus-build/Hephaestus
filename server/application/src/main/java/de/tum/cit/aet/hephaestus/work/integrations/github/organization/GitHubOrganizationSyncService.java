@@ -115,11 +115,11 @@ public class GitHubOrganizationSyncService {
             return null;
         }
 
-        Long providerId = identityProviders
+        Long serverId = identityProviders
                 .findId(IdentityProviderType.GITHUB, GITHUB_SERVER_URL)
                 .orElseThrow(() -> new IllegalStateException("IdentityProvider not found for GitHub"));
         var dto = convertToDTO(answered);
-        Organization organization = sourceWrites.write(grant, () -> organizationProcessor.process(dto, providerId));
+        Organization organization = sourceWrites.write(grant, () -> organizationProcessor.process(dto, serverId));
         if (organization == null) return null;
 
         SyncedOrganization synced = storeMembers(organization, grant, members(source, organization, answered, read));
@@ -179,7 +179,7 @@ public class GitHubOrganizationSyncService {
             Long keptUserId = sourceWrites.writeWithRetry(
                     grant,
                     () -> storeMembership(
-                            organization.getId(), userDTO, organization.getProviderId(), databaseId, edge.getRole()));
+                            organization.getId(), userDTO, organization.getServerId(), databaseId, edge.getRole()));
             if (keptUserId != null) syncedUserIds.add(keptUserId);
         }
 
@@ -206,11 +206,11 @@ public class GitHubOrganizationSyncService {
     private @Nullable Long storeMembership(
             Long organizationId,
             GitHubUserDTO member,
-            long providerId,
+            long serverId,
             long databaseId,
             @Nullable GHOrganizationMemberRole role) {
-        User user = userProcessor.ensureExists(member, providerId);
-        if (user == null || erased.erased(providerId, databaseId)) {
+        User user = userProcessor.ensureExists(member, serverId);
+        if (user == null || erased.erased(serverId, databaseId)) {
             return null;
         }
         Long userId = user.getId();

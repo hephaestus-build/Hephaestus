@@ -25,5 +25,5 @@ public interface ToolSyncTargets extends ToolSyncProgress, ToolReaderProofs, Too
     List<SyncTarget> ofConnection(long workspaceId, long connectionId);
 
     /** The sync targets of this repository in every workspace whose current source monitors it. */
-    List<SyncTarget> ofRepository(long providerId, long nativeId);
+    List<SyncTarget> ofRepository(long serverId, long nativeId);
 }

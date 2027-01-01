@@ -101,7 +101,7 @@ public class ConnectionRepositoryService {
     private RepositoryEndingDTO ending(ConnectedRepository monitor) {
         boolean readElsewhere = connected.findByWorkspaceId(monitor.getWorkspaceId()).stream()
                 .anyMatch(other -> other.getConnectionId() != monitor.getConnectionId()
-                        && other.getProviderId() == monitor.getProviderId()
+                        && other.getServerId() == monitor.getServerId()
                         && other.getNativeId().equals(monitor.getNativeId()));
         return readElsewhere
                 ? new RepositoryEndingDTO(

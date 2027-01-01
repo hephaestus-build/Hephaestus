@@ -43,12 +43,12 @@ class AccountProviderRegistryTest {
     void shouldReadOnlyExistingEquivalentProviderOriginsWithoutRegisteringOne() {
         when(providers.findByOrigin(IdentityProviderType.OUTLINE, "https://outline.example.test"))
                 .thenReturn(Optional.of(stamped(IdentityProviderType.OUTLINE, "HTTPS://Outline.Example.test:443/", 4)));
-        assertThat(resolver.findProviderId("OUTLINE", "https://outline.example.test/path"))
+        assertThat(resolver.findServerId("OUTLINE", "https://outline.example.test/path"))
                 .contains(4L);
-        assertThat(resolver.findProviderId("OUTLINE", "https://another.example.test"))
+        assertThat(resolver.findServerId("OUTLINE", "https://another.example.test"))
                 .isEmpty();
-        assertThat(resolver.findProviderId("OUTLINE", "not a URL")).isEmpty();
-        assertThat(resolver.findProviderId("GITLAB", "https://outline.example.test"))
+        assertThat(resolver.findServerId("OUTLINE", "not a URL")).isEmpty();
+        assertThat(resolver.findServerId("GITLAB", "https://outline.example.test"))
                 .isEmpty();
         verify(namespaces, never()).registerIdentityProvider(any(), any());
     }
@@ -58,7 +58,7 @@ class AccountProviderRegistryTest {
         String issuer = "https://id.example.test/realms/course";
         stubRegistration(IdentityProviderType.OIDC, issuer, 9L);
 
-        assertThat(resolver.resolveProviderId("OIDC", issuer)).isEqualTo(9L);
+        assertThat(resolver.resolveServerId("OIDC", issuer)).isEqualTo(9L);
         verify(providers).findId(IdentityProviderType.OIDC, issuer);
     }
 
@@ -89,14 +89,14 @@ class AccountProviderRegistryTest {
     void upsertsGithubComOrigin() {
         stubRegistration(IdentityProviderType.GITHUB, "https://github.com", 7L);
 
-        assertThat(resolver.resolveProviderId("GITHUB", "https://github.com")).isEqualTo(7L);
+        assertThat(resolver.resolveServerId("GITHUB", "https://github.com")).isEqualTo(7L);
     }
 
     @Test
     void shouldRefuseAGitLabPathBeforeLookingUpOrRegisteringItsOrigin() {
         String url = "https://gitlab.example.test/sub/path";
-        assertThatThrownBy(() -> resolver.resolveProviderId("GITLAB", url)).isInstanceOf(IllegalStateException.class);
-        assertThat(resolver.findProviderId("GITLAB", url)).isEmpty();
+        assertThatThrownBy(() -> resolver.resolveServerId("GITLAB", url)).isInstanceOf(IllegalStateException.class);
+        assertThat(resolver.findServerId("GITLAB", url)).isEmpty();
         verify(providers, never()).findByOrigin(any(), any());
         verify(namespaces, never()).registerIdentityProvider(any(), any());
     }
@@ -105,7 +105,7 @@ class AccountProviderRegistryTest {
     void preservesExplicitPort() {
         stubRegistration(IdentityProviderType.GITLAB, "https://gitlab.example.test:8443", 9L);
 
-        assertThat(resolver.resolveProviderId("GITLAB", "https://gitlab.example.test:8443"))
+        assertThat(resolver.resolveServerId("GITLAB", "https://gitlab.example.test:8443"))
                 .isEqualTo(9L);
     }
 
@@ -114,8 +114,7 @@ class AccountProviderRegistryTest {
         when(providers.findByOrigin(IdentityProviderType.GITLAB, "https://gitlab.lrz.de"))
                 .thenReturn(Optional.of(stamped(IdentityProviderType.GITLAB, "https://gitlab.lrz.de", 3L)));
 
-        assertThat(resolver.resolveProviderId("GITLAB", "https://gitlab.lrz.de"))
-                .isEqualTo(3L);
+        assertThat(resolver.resolveServerId("GITLAB", "https://gitlab.lrz.de")).isEqualTo(3L);
     }
 
     @Test
@@ -123,7 +122,7 @@ class AccountProviderRegistryTest {
         when(providers.findByOrigin(IdentityProviderType.GITLAB, "https://gitlab.example.test"))
                 .thenReturn(Optional.of(stamped(IdentityProviderType.GITLAB, "https://gitlab.example.test", 10L)));
 
-        assertThat(resolver.resolveProviderId("GITLAB", "HTTPS://GitLab.Example.test:443"))
+        assertThat(resolver.resolveServerId("GITLAB", "HTTPS://GitLab.Example.test:443"))
                 .isEqualTo(10L);
     }
 
@@ -132,8 +131,7 @@ class AccountProviderRegistryTest {
         when(providers.findByOrigin(IdentityProviderType.GITLAB, "https://gitlab.lrz.de"))
                 .thenReturn(Optional.of(stamped(IdentityProviderType.GITLAB, "HTTPS://GitLab.lrz.de:443", 4L)));
 
-        assertThat(resolver.resolveProviderId("GITLAB", "https://gitlab.lrz.de"))
-                .isEqualTo(4L);
+        assertThat(resolver.resolveServerId("GITLAB", "https://gitlab.lrz.de")).isEqualTo(4L);
     }
 
     @Test
