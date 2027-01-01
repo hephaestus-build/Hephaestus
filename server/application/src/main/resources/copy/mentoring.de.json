@@ -42,7 +42,7 @@
   "host.review.status.running": "Prüfung läuft",
   "feedback.copy-kind.chat-turn": "Antwort im Gespräch",
   "feedback.copy-kind.file-note": "Dateikommentar",
-  "feedback.copy-kind.line-note": "Zeilenkommentar",
+  "feedback.copy-kind.line-note": "Kommentar an einer Stelle",
   "feedback.copy-kind.summary": "Zusammenfassung",
   "practice.currentness.cannot-verify-now": "Derzeit nicht überprüfbar",
   "practice.currentness.current": "Aktuell",
