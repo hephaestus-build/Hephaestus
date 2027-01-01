@@ -43,7 +43,10 @@ public class GitHubInstallationClaimController {
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(
             responseCode = "403",
-            description = "The caller must administer the workspace and own the GitHub account that installed the app",
+            description = "The caller must administer the workspace and own the GitHub account that installed the app."
+                    + " With the problem type installation-workspace-refused, the code is still unused and the caller"
+                    + " can name another workspace. After any other refusal by this check, the caller starts again on"
+                    + " GitHub",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(
             responseCode = "409",
