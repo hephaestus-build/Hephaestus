@@ -60,6 +60,8 @@ export interface Turn {
 	// For each item, the number of its news that this turn decided on. The revision is
 	// there while the turn knows it.
 	numbers: Record<string, { n: number; revision?: string }>;
+	// Compare the revision we read with the work as it is when the model becomes available.
+	waited?: true;
 	// Ids of problems, plan entries and threads that the turn read. A text for a person names none.
 	known: string[];
 	calls: Call[];
@@ -242,6 +244,7 @@ export class Conversations {
 			this.finish(turn, { state: "failed", reason: limits.steps });
 			return false;
 		}
+		delete turn.waited;
 		this.save({ ...turn, used: { ...used, steps: used.steps + 1 } });
 		return true;
 	}
@@ -255,7 +258,11 @@ export class Conversations {
 	resume(since: number) {
 		for (const turn of this.pending()) {
 			if (turn.used) {
-				this.save({ ...turn, used: { ...turn.used, since: turn.used.since + Date.now() - since } });
+				this.save({
+					...turn,
+					waited: true,
+					used: { ...turn.used, since: turn.used.since + Date.now() - since },
+				});
 			}
 		}
 	}

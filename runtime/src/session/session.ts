@@ -47,7 +47,7 @@ import { conversation, cx, openSession, sessionModels } from "./index.ts";
 import { Java, offers, parts, profile, recorded, refusals } from "./java.ts";
 import { activeQuestion, questions } from "./question.ts";
 import { RefusedError } from "./refused.ts";
-import { retries, type Posted } from "./timeline.ts";
+import { outdated, retries, type Posted } from "./timeline.ts";
 import { character, final, placed, refusable, repeat, returned, shared } from "./tools.ts";
 import { activeTurn, submitted, turnsOf, withdraw } from "./turn.ts";
 import { absorption, control, envelope, inspect, stream, type Inspection } from "./wire.ts";
@@ -167,6 +167,16 @@ async function rowsOf(turn: Turn, java: Java) {
 		session: java.address,
 		matter: { kind: "item", id: subject },
 	});
+	const revision = turn.numbers[subject]?.revision;
+	if (
+		turn.waited &&
+		!turn.asked &&
+		revision !== undefined &&
+		picture.item &&
+		picture.item.revision !== revision
+	) {
+		return;
+	}
 	const { offers: offered } =
 		kind === "shared" ? await java.call("offers", {}, offers) : { offers: [] };
 	const text = [pictureText(picture), ...(kind === "shared" ? [offersText(offered)] : [])].join(
@@ -1095,6 +1105,13 @@ export class Session extends Erasable<Env> {
 			java.opens(room.readers, of),
 		);
 		const rows = await rowsOf(turn, java);
+		if (!rows) {
+			// Acknowledge only what this turn saw. A newer revision has its own wake.
+			this.ctx.storage.transactionSync(() =>
+				conversations.finish(turn, { state: "quiet", reason: outdated }),
+			);
+			return "";
+		}
 		const late = turn.calls.filter((call) => call.late === true);
 		this.ctx.storage.transactionSync(() => {
 			if (late.length > 0) {
