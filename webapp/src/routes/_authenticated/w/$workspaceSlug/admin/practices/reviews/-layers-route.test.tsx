@@ -353,7 +353,7 @@ describe("a row's own record and its menu", () => {
 		expect(sheet.querySelector<HTMLElement>('[data-here="true"]')?.dataset.stepKey).toBe("review");
 
 		await userEvent.click(
-			within(within(over).getByRole("list", { name: "Path" })).getByText("Practice reviews"),
+			within(within(over).getByRole("list", { name: "Path" })).getByText("Reviews"),
 		);
 		await waitFor(
 			() => expect(router.state.location.search).not.toHaveProperty("detail"),

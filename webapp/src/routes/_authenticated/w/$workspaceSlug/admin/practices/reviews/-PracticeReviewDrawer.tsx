@@ -102,7 +102,7 @@ export function PracticeReviewDrawer({
 	onClose,
 	onOpenOverTrace,
 }: PracticeReviewDrawerProps) {
-	const pathAt = levelPathAt(stack, { pageLabel: "Practice reviews", labelOf });
+	const pathAt = levelPathAt(stack, { pageLabel: "Reviews", labelOf });
 	return (
 		<DetailDrawerStack stack={stack} onClose={onClose}>
 			{(entry, level) => {

@@ -34,7 +34,7 @@ const [untouchedEvent] = untouchedItemTrace.events;
 if (untouchedEvent === undefined) {
 	throw new Error("The untouched item carries its event");
 }
-const PATH = { behind: [{ label: "Practice reviews", depth: 0 }], onClose: fn() };
+const PATH = { behind: [{ label: "Reviews", depth: 0 }], onClose: fn() };
 
 /**
  * The trace and what opens over it, as the route stacks them: the wide trace, and one record's

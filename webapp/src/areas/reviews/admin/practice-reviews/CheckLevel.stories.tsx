@@ -103,7 +103,7 @@ const meta = preview.meta({
 	tags: ["drawer-level"],
 	args: {
 		workspaceSlug: "demo",
-		path: { behind: [{ label: "Practice reviews", depth: 0 }], onClose: fn() },
+		path: { behind: [{ label: "Reviews", depth: 0 }], onClose: fn() },
 		check: ready(reviewCheckDetail),
 		marks: markActions,
 	},
@@ -599,7 +599,7 @@ export const Loading = meta.story({
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
 		await expect(panel.getByRole("heading", { level: 2 })).toHaveAccessibleName("Loading Check…");
-		panel.getByRole("button", { name: "Practice reviews" });
+		panel.getByRole("button", { name: "Reviews" });
 		await expect(panel.queryByText("We could not load this check")).not.toBeInTheDocument();
 		await expect(panel.queryByRole("button", { name: "Mark incorrect" })).not.toBeInTheDocument();
 	},

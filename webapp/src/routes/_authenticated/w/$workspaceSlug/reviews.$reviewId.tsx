@@ -38,7 +38,7 @@ function ReviewPage() {
 	const workspacePath = `/w/${encodeURIComponent(workspaceSlug)}`;
 	const parent =
 		view === "workspace"
-			? { path: `${workspacePath}/admin/practices/reviews`, name: "Practice reviews" }
+			? { path: `${workspacePath}/admin/practices/reviews`, name: "Reviews" }
 			: { path: `${workspacePath}/my-reviews`, name: "My reviews" };
 	return (
 		<PageLayout>

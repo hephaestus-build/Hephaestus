@@ -17,7 +17,7 @@ const meta = preview.meta({
 	parameters: { docs: isolatedDocs, layout: "fullscreen" },
 	decorators: [withPageBehind],
 	args: {
-		path: { behind: [{ label: "Practice reviews", depth: 0 }], onClose: fn() },
+		path: { behind: [{ label: "Reviews", depth: 0 }], onClose: fn() },
 		kind: "check",
 		title: "Controllers stay thin",
 	},
@@ -35,9 +35,7 @@ export const Default = meta.story({
 		await expect(panel.getByRole("heading", { level: 2 })).toHaveTextContent(
 			"Controllers stay thin",
 		);
-		await expect(panel.getByRole("list", { name: "Path" })).toHaveTextContent(
-			"Practice reviewsCheck",
-		);
+		await expect(panel.getByRole("list", { name: "Path" })).toHaveTextContent("ReviewsCheck");
 	},
 });
 

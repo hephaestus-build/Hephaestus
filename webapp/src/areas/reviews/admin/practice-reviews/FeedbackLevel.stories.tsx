@@ -62,7 +62,7 @@ const meta = preview.meta({
 	],
 	tags: ["drawer-level"],
 	args: {
-		path: { behind: [{ label: "Practice reviews", depth: 0 }], onClose: fn() },
+		path: { behind: [{ label: "Reviews", depth: 0 }], onClose: fn() },
 		feedback: ready(reviewFeedbackDetail),
 	},
 	argTypes: { path: { control: false } },
@@ -521,7 +521,7 @@ export const Loading = meta.story({
 		await expect(panel.getByRole("heading", { level: 2 })).toHaveAccessibleName(
 			"Loading Feedback…",
 		);
-		panel.getByRole("button", { name: "Practice reviews" });
+		panel.getByRole("button", { name: "Reviews" });
 		await expect(panel.queryByText("We could not load this feedback")).not.toBeInTheDocument();
 	},
 });

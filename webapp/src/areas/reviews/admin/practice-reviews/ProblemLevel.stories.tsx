@@ -24,7 +24,7 @@ const meta = preview.meta({
 	decorators: [withPageBehind],
 	tags: ["drawer-level"],
 	args: {
-		path: { behind: [{ label: "Practice reviews", depth: 0 }], onClose: fn() },
+		path: { behind: [{ label: "Reviews", depth: 0 }], onClose: fn() },
 		problem: { status: "ready", problem: reviewProblemDetail },
 	},
 	argTypes: { path: { control: false } },

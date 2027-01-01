@@ -61,7 +61,7 @@ const withheldEvents = reviewItemEvents.slice(0, 1).map((event) => ({
 	reviewId: null,
 }));
 
-const path = { behind: [{ label: "Practice reviews", depth: 0 }], onClose: fn() };
+const path = { behind: [{ label: "Reviews", depth: 0 }], onClose: fn() };
 const meta = preview.meta({
 	component: WorkLevel,
 	parameters: { docs: isolatedDocs, layout: "fullscreen" },

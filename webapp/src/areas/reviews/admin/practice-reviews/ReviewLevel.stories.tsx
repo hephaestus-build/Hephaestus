@@ -83,7 +83,7 @@ const practiceGroup = (panel: Pick<typeof screen, "getByRole">, name: string) =>
 const factValue = (panel: HTMLElement, label: string) =>
 	within(panel).getByText(label, { selector: "dt" }).nextElementSibling;
 
-const drawerPath = { behind: [{ label: "Practice reviews", depth: 0 }], onClose: fn() };
+const drawerPath = { behind: [{ label: "Reviews", depth: 0 }], onClose: fn() };
 const withReviewPage: typeof withPageBehind = (Story, context) =>
 	context.name === "Standalone" ? <Story /> : withPageBehind(Story, context);
 const meta = preview.meta({

@@ -323,7 +323,7 @@ test("an admin requests a review, opens it and cancels it, keyboard only", async
 		await expect(
 			page.getByRole("heading", { name: "Review", level: 1, exact: true }),
 		).toBeVisible();
-		await expect(page.getByRole("link", { name: "Back to Practice reviews" })).toBeVisible();
+		await expect(page.getByRole("link", { name: "Back to Reviews" })).toBeVisible();
 		await expect(page.getByRole("button", { name: "Run again", exact: true })).toBeVisible();
 		await expect(page.getByRole("dialog")).toHaveCount(0);
 		// Check the list itself at the same width.

@@ -32,7 +32,7 @@ const meta = preview.meta({
 	tags: ["drawer-level"],
 	args: {
 		workspaceSlug: "demo",
-		path: { behind: [{ label: "Practice reviews", depth: 0 }], onClose: fn() },
+		path: { behind: [{ label: "Reviews", depth: 0 }], onClose: fn() },
 		practice: {
 			status: "ready",
 			practice,
