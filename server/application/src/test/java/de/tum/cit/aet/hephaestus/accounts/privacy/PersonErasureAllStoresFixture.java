@@ -1645,7 +1645,8 @@ final class PersonErasureAllStoresFixture {
                         jsonb_build_object('mode','FIGMA','oauthAppId',?::uuid,'providerAccountId','writer','folders',false),
                         'https://www.figma.com',?,?) RETURNING id
                 """, Long.class, workspace, app, provider, app));
-        long item = WorkFixtures.supply(workspace, connection, new ItemKind("figma.file"), "checkout", null).itemId();
+        long item = WorkFixtures.supply(workspace, connection, new ItemKind("figma.file"), "checkout", null)
+                .itemId();
         UUID selection = UUID.randomUUID();
         owner.update("""
                 INSERT INTO figma.selection(id,workspace_id,connection_id,scope,workspace_visible)

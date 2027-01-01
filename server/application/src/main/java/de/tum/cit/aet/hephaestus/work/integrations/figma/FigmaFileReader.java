@@ -36,7 +36,8 @@ public class FigmaFileReader implements SourceOperationManifest.Reader {
     // The catalog that binds readers also discovers this manifest.
     private final ObjectProvider<ItemReaders> readers;
 
-    private record Admission(Authorized reader, Address address, PersonIdentity writer, Standing standing, Proof proof) {}
+    private record Admission(
+            Authorized reader, Address address, PersonIdentity writer, Standing standing, Proof proof) {}
 
     @Override
     public Optional<Proof> authorize(Access access, ItemRef item, String revision) {
@@ -59,7 +60,8 @@ public class FigmaFileReader implements SourceOperationManifest.Reader {
         String author = row.author();
         if (author == null || (revision != null && !revision.equals(file.version()))) return Optional.empty();
         var writer = new PersonIdentity(row.server(), author, null);
-        var owner = accounts.resolveActiveAccountIds(row.server(), List.of(author), null).get(author);
+        var owner = accounts.resolveActiveAccountIds(row.server(), List.of(author), null)
+                .get(author);
         if (owner == null) return Optional.empty();
         var address = new Address(FigmaSync.KIND, file.item(), "pages", Optional.empty(), Optional.of(file.version()));
         var purpose = access.ownerKind().equals("personal") ? ItemReaders.Purpose.PERSONAL : ItemReaders.Purpose.CASE;
@@ -70,11 +72,21 @@ public class FigmaFileReader implements SourceOperationManifest.Reader {
         } catch (SecurityException refused) {
             return Optional.empty();
         }
-        var selection = new CanonicalDigest().add(file.projection()).add(Long.toString(connection))
-                .add(Long.toString(row.lifecycle())).add(Long.toString(access.accountId())).hex();
-        var version = new CanonicalDigest().add(selection).add(file.item()).add(file.version())
-                .add(Long.toString(row.credential())).hex();
-        var proof = new Proof(Instant.MAX, List.of(selection,version,SourceDependencies.writer(writer)),
+        var selection = new CanonicalDigest()
+                .add(file.projection())
+                .add(Long.toString(connection))
+                .add(Long.toString(row.lifecycle()))
+                .add(Long.toString(access.accountId()))
+                .hex();
+        var version = new CanonicalDigest()
+                .add(selection)
+                .add(file.item())
+                .add(file.version())
+                .add(Long.toString(row.credential()))
+                .hex();
+        var proof = new Proof(
+                Instant.MAX,
+                List.of(selection, version, SourceDependencies.writer(writer)),
                 List.of(access.accountId(), owner).stream().distinct().toList());
         return Optional.of(new Admission(reader, address, writer, new Standing(Instant.MAX, selection), proof));
     }
@@ -82,18 +94,28 @@ public class FigmaFileReader implements SourceOperationManifest.Reader {
     @Override
     public List<Section> read(Access access, ItemSnapshot pinned) {
         String revision = pinned.version().value();
-        var accepted = admitted(access,pinned.item(),revision);
+        var accepted = admitted(access, pinned.item(), revision);
         if (accepted.isEmpty()) return List.of();
         var admission = accepted.orElseThrow();
         if (!(admission.reader().open(admission.address()) instanceof Content content)
-                || content.gap().isPresent() || !revision.equals(content.value().version())
-                || !admission.address().item().equals(content.value().item()) || content.value().parts().isEmpty())
-            return List.of();
+                || content.gap().isPresent()
+                || !revision.equals(content.value().version())
+                || !admission.address().item().equals(content.value().item())
+                || content.value().parts().isEmpty()) return List.of();
         var text = content.value().parts().stream()
                 .map(part -> part.place() + " " + part.content())
                 .collect(Collectors.joining("\n", "", "\n"));
-        var entry = new Entry(FigmaFileDescriptor.PAGES.value() + "/" + admission.address().item(),
-                revision, "item/pages.txt", text, null, null, null, List.of(), FigmaFileDescriptor.PAGES, null,
+        var entry = new Entry(
+                FigmaFileDescriptor.PAGES.value() + "/" + admission.address().item(),
+                revision,
+                "item/pages.txt",
+                text,
+                null,
+                null,
+                null,
+                List.of(),
+                FigmaFileDescriptor.PAGES,
+                null,
                 List.of(admission.writer()));
         return List.of(new Section("record", "complete", List.of(entry), List.of()));
     }

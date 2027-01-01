@@ -82,13 +82,19 @@ class FigmaFileSource implements ItemSource, ItemSourceAccess {
                 .toArray(Long[]::new);
         if (ids.length == 0) return Map.of();
         var result = new HashMap<Long, Version>();
-        jdbc.sql(FigmaFiles.COLUMNS + ", f.connection_id,c.server_id,c.provider_team_id,f.version_author_subject,c.lifecycle_generation,c.credentials_generation "
+        jdbc.sql(FigmaFiles.COLUMNS
+                        + ", f.connection_id,c.server_id,c.provider_team_id,f.version_author_subject,c.lifecycle_generation,c.credentials_generation "
                         + FigmaFiles.SHARED_FROM + " AND s.workspace_visible AND f.item_id=ANY(CAST(? AS bigint[]))")
                 .params(workspace, ids)
                 .query((row, index) -> Map.entry(
                         new ItemRef(workspace, row.getLong(1), FigmaFileDescriptor.FILE, row.getLong(9)),
                         new Version(
-                                FigmaFiles.read(row, index), row.getLong(10), row.getString(11), row.getString(12),row.getLong(13),row.getLong(14))))
+                                FigmaFiles.read(row, index),
+                                row.getLong(10),
+                                row.getString(11),
+                                row.getString(12),
+                                row.getLong(13),
+                                row.getLong(14))))
                 .list()
                 .forEach(entry -> {
                     if (items.contains(entry.getKey()))

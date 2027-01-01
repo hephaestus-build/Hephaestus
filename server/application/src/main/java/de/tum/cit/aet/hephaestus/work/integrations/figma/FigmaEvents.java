@@ -191,8 +191,14 @@ final class FigmaEvents extends IntegrationEvents<FigmaEvent> {
                 Optional.of(subject),
                 Optional.of(notice.at()),
                 address,
-                Optional.of(new ItemParts.Address(FigmaSync.KIND, item, "comments", notice.comment(),
-                    Optional.of(comments.discussion(item, required(message, "id")).value().version()))));
+                Optional.of(new ItemParts.Address(
+                        FigmaSync.KIND,
+                        item,
+                        "comments",
+                        notice.comment(),
+                        Optional.of(comments.discussion(item, required(message, "id"))
+                                .value()
+                                .version()))));
         return Optional.of(new FigmaEvent(notice, List.of(added)));
     }
 }
