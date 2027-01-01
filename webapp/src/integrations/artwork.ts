@@ -75,7 +75,7 @@ const icons = new Map<string, Glyph>([
 	["github.pull_request_review", MessageSquareTextIcon],
 	["scm.file", FileCodeIcon],
 	["github.repository", FolderGit2Icon],
-	["chat.thread", MessagesSquareIcon],
+	["slack.thread", MessagesSquareIcon],
 	["docs.document", FileTextIcon],
 	["design.board", LayoutDashboardIcon],
 ]);

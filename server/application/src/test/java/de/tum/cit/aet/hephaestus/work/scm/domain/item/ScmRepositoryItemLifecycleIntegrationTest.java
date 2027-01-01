@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 
+import static de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures.change;
 import static de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures.connect;
 import static de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures.place;
 import static de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures.work;
@@ -27,9 +28,11 @@ import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.github.installation.InstallationRepositoryListing.InstallationRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.monitoring.GitLabStoppedProjectService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.ActiveGitLabStops;
+import de.tum.cit.aet.hephaestus.work.scm.domain.common.DataSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWorkReader;
 import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
+import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventIdentity;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.ScmWorkspaceContentEraser;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService.RepositoryRemoval;
@@ -76,7 +79,7 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
     private SharedEventRecorder events;
 
     @Autowired
-    private ScmItemEventRecorder recorder;
+    private ScmWorkItemIndex index;
 
     @Autowired
     private ScmRepositoryItemLifecycle lifecycle;
@@ -156,6 +159,46 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
                         fixture.workspace().getId(),
                         change))
                 .containsExactly(monitor.connectionId());
+    }
+
+    @ParameterizedTest
+    @EnumSource(
+            value = IdentityProviderType.class,
+            names = {"GITHUB", "GITLAB"})
+    void twoWebhookDeliveriesAndSyncRecordOnePushAndNoEdit(IdentityProviderType type) {
+        var fixture = fixture(type);
+        var workspace = fixture.workspace().getId();
+        var monitor = monitor(fixture.workspace(), fixture.repository());
+        reconcile(monitor, fixture.repository());
+        var pull = work(jdbc, fixture.repository(), true, 1, "Change", null);
+        var sync = EventContext.forSync(workspace, null, type, Instant.now());
+        transactions.executeWithoutResult(status -> publisher.publishEvent(
+                new ScmDomainEvent.PullRequestCreated(new StoredPayloads(stored).change(pull.id()), sync)));
+
+        var head = "c".repeat(40);
+        change(fixtureRows, pull, Map.of("head_sha", head));
+        var key = ScmEventIdentity.push(pull.id(), "b".repeat(40), head);
+        for (var delivery : List.of("first", "second", "sync")) {
+            var context = delivery.equals("sync")
+                    ? sync
+                    : new EventContext(UUID.randomUUID(), Instant.now(), workspace, null, DataSource.WEBHOOK,
+                            "synchronize", delivery, type);
+            transactions.executeWithoutResult(status -> {
+                var data = new StoredPayloads(stored).change(pull.id());
+                publisher.publishEvent(new ScmDomainEvent.PullRequestUpdated(data, Set.of("headRefOid"), context));
+                publisher.publishEvent(new ScmDomainEvent.PullRequestSynchronized(data, context.withSourceKey(key)));
+            });
+        }
+        // A delayed opening can see the pushed head. It cannot open the same item again.
+        transactions.executeWithoutResult(status -> publisher.publishEvent(
+                new ScmDomainEvent.PullRequestCreated(new StoredPayloads(stored).change(pull.id()), sync)));
+        long item = selectedWork(workspace, pull.id()).getFirst();
+        assertThat(fixtureRows.queryForList(
+                        "SELECT name FROM item_event WHERE workspace_id=? AND item_id=?",
+                        String.class,
+                        workspace,
+                        item))
+                .containsExactlyInAnyOrder(pull.table() + ".opened", pull.table() + ".synchronized");
     }
 
     @ParameterizedTest
@@ -666,7 +709,7 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
         var recording = HeldTransaction.holdIn(
                 transactions,
                 jdbc,
-                () -> recorder.onPullRequest(new ScmDomainEvent.PullRequestCreated(
+                () -> index.onPullRequest(new ScmDomainEvent.PullRequestCreated(
                         new StoredPayloads(stored).change(pullId),
                         EventContext.forSync(fixture.workspace().getId(), null, type, Instant.now()))));
         var erasure = CompletableFuture.runAsync(() -> eraser.eraseWorkspaceScmMirror(leaving.getId()));

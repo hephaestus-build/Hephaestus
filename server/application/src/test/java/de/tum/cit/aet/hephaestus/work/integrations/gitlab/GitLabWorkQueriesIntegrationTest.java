@@ -114,20 +114,19 @@ class GitLabWorkQueriesIntegrationTest extends AbstractWorkspaceIntegrationTest 
     }
 
     @Test
-    void theFirstLineNoteNamesTheReviewer() {
+    void theFirstLineNoteNamesACommentAuthor() {
         var changes = List.of(request.getId());
         var reviewers = List.of(reviewer.getId());
-        assertThat(people.roles(changes, EnumSet.of(Part.REVIEW)))
+        assertThat(people.roles(changes, EnumSet.of(Part.REVIEW))).isEmpty();
+        assertThat(people.roles(changes, EnumSet.of(Part.DIFF_COMMENT)))
                 .singleElement()
                 .satisfies(role -> assertThat(role.userId()).isEqualTo(reviewer.getId()));
         assertThat(people.itemsNaming(reviewers)).contains(request.getId());
         assertThat(people.stored(changes))
                 .singleElement()
                 .satisfies(row -> assertThat(row.change()).isTrue());
-        assertThat(people.reviewsOf(changes)).containsExactly(discussion.getId());
-        assertThat(people.reviews(List.of(discussion.getId())))
-                .singleElement()
-                .satisfies(row -> assertThat(row.changeId()).isEqualTo(request.getId()));
+        assertThat(people.reviewsOf(changes)).isEmpty();
+        assertThat(people.reviews(List.of(discussion.getId()))).isEmpty();
         assertThat(people.changesWrittenBy(reviewers)).isEmpty();
         assertThat(people.changesWithErasedCommitAuthor(changes)).isEmpty();
         assertThat(people.changesWithUnlinkedCommitAuthor(changes)).isEmpty();

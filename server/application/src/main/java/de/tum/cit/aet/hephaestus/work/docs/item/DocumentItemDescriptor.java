@@ -17,12 +17,16 @@ import java.util.List;
 import java.util.Set;
 import org.springframework.stereotype.Component;
 
-/** Documents support local and conversational feedback without provider writes. */
 @Component
 public class DocumentItemDescriptor implements ItemDescriptor {
     @Override
     public ItemKind kind() {
         return DocumentEvents.DOCUMENT;
+    }
+
+    @Override
+    public String readRevision(String reviewVersion) {
+        return DocumentEvents.readRevision(reviewVersion);
     }
 
     @Override
@@ -45,7 +49,8 @@ public class DocumentItemDescriptor implements ItemDescriptor {
                         ItemVersionScheme.CONTENT_DIGEST,
                         true,
                         true,
-                        OccasionKind.MILESTONE),
+                        OccasionKind.MILESTONE,
+                        ItemEventDefinition.Signal.OPENED),
                 new ItemEventDefinition(
                         DocumentEvents.UPDATED,
                         "Content changed",
@@ -53,7 +58,8 @@ public class DocumentItemDescriptor implements ItemDescriptor {
                         ItemVersionScheme.CONTENT_DIGEST,
                         true,
                         true,
-                        OccasionKind.CONTINUING),
+                        OccasionKind.CONTINUING,
+                        ItemEventDefinition.Signal.VERSION),
                 new ItemEventDefinition(
                         DocumentEvents.ARCHIVED,
                         "Archived",
@@ -61,7 +67,8 @@ public class DocumentItemDescriptor implements ItemDescriptor {
                         ItemVersionScheme.TERMINAL_STATE,
                         false,
                         true,
-                        OccasionKind.IMMEDIATE));
+                        OccasionKind.IMMEDIATE,
+                        ItemEventDefinition.Signal.ARCHIVED));
     }
 
     @Override

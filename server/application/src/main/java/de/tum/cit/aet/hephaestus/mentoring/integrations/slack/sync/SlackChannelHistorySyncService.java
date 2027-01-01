@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.actions.action.SlackRefusal;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageGrant;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
+import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackLiveMessage;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMonitoredChannel;
@@ -27,6 +28,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BooleanSupplier;
@@ -428,6 +430,7 @@ public class SlackChannelHistorySyncService {
         String channelId = channel.getSlackChannelId();
         if (message.getEdited() != null) {
             ingestService.editMessage(
+                    new Receiver(channel.getWorkspaceId(), Objects.requireNonNull(channel.getConnectionId())),
                     teamId,
                     channelId,
                     new SlackIngestService.Edit(
@@ -440,6 +443,7 @@ public class SlackChannelHistorySyncService {
                     ws -> writes.check(channel, ws));
         } else {
             ingestService.ingestChannelMessage(
+                    new Receiver(channel.getWorkspaceId(), Objects.requireNonNull(channel.getConnectionId())),
                     teamId,
                     channelId,
                     new SlackIngestService.ChannelMessage(

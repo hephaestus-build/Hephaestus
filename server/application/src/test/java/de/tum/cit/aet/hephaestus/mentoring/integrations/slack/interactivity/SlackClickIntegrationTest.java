@@ -5,17 +5,17 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.inbox.InboxMetricNames;
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.channel.SlackConsentBlocks;
+import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
 import de.tum.cit.aet.hephaestus.testconfig.ApiWebTestClient;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -38,7 +38,6 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationContext;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
@@ -56,8 +55,11 @@ class SlackClickIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private static final String PERSON = "UCLICKING";
     private static final String CHOSEN_AT = "1793000010.000100";
 
-    @Value("${hephaestus.integration.slack.signing-secret}")
-    private String signingSecret;
+    @Autowired
+    private SystemSecrets signingKeys;
+
+    private static final String signingSecret = "test-signing-key";
+    private WorkFixtures.SlackApp app;
 
     @Autowired
     private WebTestClient http;
@@ -94,8 +96,10 @@ class SlackClickIntegrationTest extends AbstractWorkspaceIntegrationTest {
         workspaceId = Objects.requireNonNull(workspaces
                 .saveAndFlush(WorkspaceTestFixtures.activeWorkspace("slack-click"))
                 .getId());
-        var connection = new Connection(
-                workspaceId, IntegrationKind.SLACK, new SlackConfig(TEAM, "UHEPHAESTUS", null, "Slack", null));
+        var connection =
+                ConnectionFixtures.slack(workspaceId, new SlackConfig(TEAM, "UHEPHAESTUS", null, "Slack", null));
+        app = WorkFixtures.slackApp(workspaceId);
+        app.signWith(signingKeys, signingSecret);
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connections.saveAndFlush(connection);
         if (providers
@@ -242,10 +246,14 @@ class SlackClickIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     private HttpStatusCode send(String click, Instant signedAt, String secret) {
-        String form = "payload=" + URLEncoder.encode(click, StandardCharsets.UTF_8);
+        String form = "payload="
+                + URLEncoder.encode(
+                        "{\"api_app_id\":\"" + app.nativeId() + "\","
+                                + click.stripLeading().substring(1),
+                        StandardCharsets.UTF_8);
         String timestamp = Long.toString(signedAt.getEpochSecond());
         return http.post()
-                .uri(ApiWebTestClient.root(context, "/webhooks/slack/interactivity"))
+                .uri(ApiWebTestClient.root(context, app.path() + "/interactivity"))
                 .contentType(MediaType.APPLICATION_FORM_URLENCODED)
                 .header("X-Slack-Request-Timestamp", timestamp)
                 .header("X-Slack-Signature", signature(secret, timestamp, form))

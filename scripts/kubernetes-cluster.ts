@@ -74,6 +74,7 @@ import { history as ownerHistory, ownerPage } from "./lib/mentor-observation.ts"
 import { exitStatus, output, run, succeeds } from "./lib/process.ts";
 import {
 	directMessageEvent,
+	registerSlackApp,
 	installCookie,
 	installState,
 	type ReceivedCall,
@@ -87,7 +88,7 @@ import {
 	type SlackTurnState,
 } from "./lib/slack-turn.ts";
 import { parseResolvedImages } from "./resolve-release-images.ts";
-import { FAKE_INSTALL_CODE, FAKE_MEMBER, FAKE_TEAM } from "./slack-fake.ts";
+import { FAKE_APP, FAKE_INSTALL_CODE, FAKE_MEMBER, FAKE_TEAM } from "./slack-fake.ts";
 
 const ROOT = path.join(import.meta.dirname, "..");
 const CHART = path.join(ROOT, "deploy", "chart", "hephaestus");
@@ -1888,16 +1889,21 @@ async function installSlack(base: string, token: string): Promise<void> {
 		},
 	]);
 	await psql(
-		`INSERT INTO identity (account_id, provider_id, provider_user_key, provider_team_id, linked_via, linked_at, last_login_at) SELECT a.id, p.id, '${FAKE_MEMBER}', '${FAKE_TEAM.id}', 'MANUAL', now(), now() FROM account a JOIN identity_provider p ON p.type = 'SLACK' AND p.server_url = 'https://slack.com' WHERE a.display_name = '${ROLL_ADMIN}' ON CONFLICT DO NOTHING`,
+		`INSERT INTO identity (organization_id, account_id, provider_id, provider_user_key, provider_team_id, linked_via, linked_at, last_login_at) SELECT a.organization_id, a.id, c.server_id, '${FAKE_MEMBER}', '${FAKE_TEAM.id}', 'MANUAL', now(), now() FROM account a JOIN workspace w ON w.organization_id=a.organization_id AND w.id=${ROLL_WORKSPACE_REF.id} JOIN connection c ON c.workspace_id=w.id AND c.kind='SLACK' AND c.state='ACTIVE' WHERE a.display_name = '${ROLL_ADMIN}' ON CONFLICT DO NOTHING`,
 	);
 }
 
 /** Sends the member's direct message as a signed Events API request, which the server stores for its workspace. */
-async function sendSlackMessage(base: string, signingSecret: string): Promise<string> {
+async function sendSlackMessage(
+	base: string,
+	registration: string,
+	signingSecret: string,
+): Promise<string> {
 	const now = Date.now();
 	const sent = Math.floor(now / 1000);
 	const ts = slackTs(now);
 	const event = directMessageEvent({
+		app: FAKE_APP,
 		team: FAKE_TEAM.id,
 		user: FAKE_MEMBER,
 		channel: SLACK_DM,
@@ -1906,7 +1912,7 @@ async function sendSlackMessage(base: string, signingSecret: string): Promise<st
 		eventId: `Ev${randomUUID().replaceAll("-", "").slice(0, 16)}`,
 	});
 	// Provider webhooks stay at the server root, outside `/api`.
-	const delivery = await fetch(new URL("/webhooks/slack", base), {
+	const delivery = await fetch(new URL(`/webhooks/slack/${registration}`, base), {
 		method: "POST",
 		headers: {
 			"content-type": "application/json",
@@ -2086,7 +2092,7 @@ export function serversUseSlackFake(pods: readonly Record<string, unknown>[]): b
  * install runs through the server's own OAuth callback against the fake, and the message is a signed Events API
  * request, so the server verifies what it verifies for Slack. The turn runs for the member.
  */
-async function slackTurn(base: string, token: string, signingSecret: string): Promise<void> {
+async function slackTurn(base: string, token: string): Promise<void> {
 	// A terminating Pod can still claim an outbox post after rollout status reports success.
 	const servers = await until(
 		"not all server Pods use the Slack fake",
@@ -2117,8 +2123,13 @@ async function slackTurn(base: string, token: string, signingSecret: string): Pr
 			failure: engaged ? "the instance settings still show it engaged" : undefined,
 		},
 	]);
+	const { registration, signingSecret } = await registerSlackApp(
+		syntheticApi(base, token),
+		`/workspaces/${ROLL_WORKSPACE}`,
+		FAKE_APP,
+	);
 	await installSlack(base, token);
-	const ts = await sendSlackMessage(base, signingSecret);
+	const ts = await sendSlackMessage(base, registration, signingSecret);
 	const { reply, turn } = await awaitSlackReply(Date.now() + SLACK_REPLY_MINUTES * 60_000, {
 		now: Date.now,
 		receive: slackReceived,
@@ -2168,7 +2179,6 @@ async function rollRestart(
 interface TurnDrill {
 	base: string;
 	token: string;
-	slackSigningSecret: string;
 }
 
 /** Starts the sign-in Pod `name` from the release's server Deployment and waits until it is ready. */
@@ -2314,7 +2324,6 @@ async function withTurnDrill(
 		// New for this run and kept in the release's Secret, which the Pods of the install read. Each run writes
 		// them under one field manager, so a later run on a release replaces the secrets of an earlier one.
 		const slackSecrets = {
-			SLACK_SIGNING_SECRET: randomBytes(32).toString("hex"),
 			SLACK_CLIENT_SECRET: randomBytes(32).toString("hex"),
 		};
 		await kubectl(
@@ -2388,7 +2397,6 @@ async function withTurnDrill(
 			await body({
 				base,
 				token,
-				slackSigningSecret: slackSecrets.SLACK_SIGNING_SECRET,
 			});
 		} catch (error) {
 			// The end of the drill replaces the runtime Pod, and its log goes with it.
@@ -2474,7 +2482,7 @@ async function switchRollProvider(to: "release" | "hold"): Promise<void> {
 }
 
 /** The same public turn must stay in progress across the server rollout. */
-async function turnRoll({ base, token, slackSigningSecret }: TurnDrill): Promise<void> {
+async function turnRoll({ base, token }: TurnDrill): Promise<void> {
 	const workspace = `${base}/workspaces/${ROLL_WORKSPACE}`;
 	const marker = `turn-roll-${randomUUID()}`;
 	const turn = await ask(`${workspace}/conversation`, token, marker);
@@ -2506,7 +2514,7 @@ async function turnRoll({ base, token, slackSigningSecret }: TurnDrill): Promise
 	if (answers !== 1 || !/^History searches: [1-9]\d*\.$/u.test(asString(answer?.text, "answer"))) {
 		throw new Error("Expected one answer based on successful history searches");
 	}
-	await slackTurn(base, token, slackSigningSecret);
+	await slackTurn(base, token);
 }
 
 /** How many completion requests the fake kept, and how many of them contained a text. */

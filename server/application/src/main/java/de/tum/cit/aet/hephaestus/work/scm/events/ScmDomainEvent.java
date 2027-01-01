@@ -14,7 +14,6 @@ public final class ScmDomainEvent {
                     PullRequestDeleted,
                     CommentEvent,
                     ReviewEvent,
-                    ReviewDeleted,
                     ReviewCommentCreated,
                     ReviewCommentDeleted,
                     ReviewThreadEvent,
@@ -145,25 +144,12 @@ public final class ScmDomainEvent {
         ScmEventPayload.ReviewData review();
     }
 
-    /**
-     * @param repeated whether an earlier report of this submission stored the review. This one can come long after the
-     *     submission, so an item event that it records has no version.
-     */
-    public record ReviewSubmitted(ScmEventPayload.ReviewData review, EventContext context, boolean repeated)
-            implements ReviewEvent {
-        public ReviewSubmitted(ScmEventPayload.ReviewData review, EventContext context) {
-            this(review, context, false);
-        }
-    }
+    public record ReviewSubmitted(ScmEventPayload.ReviewData review, EventContext context) implements ReviewEvent {}
 
     public record ReviewEdited(ScmEventPayload.ReviewData review, Set<String> changedFields, EventContext context)
             implements ReviewEvent {}
 
     public record ReviewDismissed(ScmEventPayload.ReviewData review, EventContext context) implements ReviewEvent {}
-
-    /** A review that the mirror removed, such as an editor's synthetic review that no note names any more. */
-    public record ReviewDeleted(Long reviewId, Long pullRequestId, EventContext context)
-            implements Event, ContextualEvent {}
 
     public record ReviewCommentCreated(
             ScmEventPayload.ReviewCommentData comment, Long pullRequestId, EventContext context)

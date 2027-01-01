@@ -9,7 +9,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.capture.IssueContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmCapturedWork;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmDiscussionSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmCaptureConsent;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredDiscussion;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredIssue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWorkReader;
@@ -70,7 +69,7 @@ public class IssueDetails {
                 .orElse(new StoredDiscussion(ScmCapturedWork.DISCUSSION_NOT_READ_WHOLE, true))
                 .limitation();
         if (limitation != null) gaps.add(unread(provider, limitation));
-        var posted = deliveries.findForIssue(id, ScmItemEvents.ISSUE);
+        var posted = deliveries.findForIssue(id);
         List<ChangeDiscussion.Comment> read = new ArrayList<>();
         int leftOut = 0;
         for (var comment : stored.messages(id).reversed()) {

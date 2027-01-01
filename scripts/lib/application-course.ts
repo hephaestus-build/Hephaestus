@@ -26,16 +26,11 @@ export function courseModelProbe(raw: string) {
 }
 
 const practice = "explain-the-fallback";
-export async function configureCourse(
+export async function configureCourseModel(
 	owner: Person,
 	place: string,
 	port: number,
-	example: {
-		kind: "document" | "change" | "design";
-		event: string;
-		sources: string[];
-		criteria: string;
-	},
+	purposes: ("CONVERSATION" | "PRACTICE_REVIEW")[],
 ) {
 	const model = await provisionLlmModel(
 		async (method, path, body) => owner.json(method, path, body),
@@ -58,13 +53,26 @@ export async function configureCourse(
 		contextWindow: 128_000,
 		maxOutputTokens: 8192,
 	});
-	for (const purpose of ["CONVERSATION", "PRACTICE_REVIEW"]) {
+	for (const purpose of purposes) {
 		await owner.json("PUT", `${place}/model-assignments/${purpose}?dataHandlingTier=CLOUD`, {
 			instanceModelId: model,
 			enabled: true,
 		});
 	}
 	await owner.json("PUT", "/user/ai-choice", { choice: "CLOUD" });
+}
+export async function configureCourse(
+	owner: Person,
+	place: string,
+	port: number,
+	example: {
+		kind: "document" | "change" | "design";
+		event: string;
+		sources: string[];
+		criteria: string;
+	},
+) {
+	await configureCourseModel(owner, place, port, ["CONVERSATION", "PRACTICE_REVIEW"]);
 	// An active practice still runs with feedback off. Only the recorded practice has a model answer.
 	for (const row of asArray(await owner.json("GET", `${place}/practices`), "practices")) {
 		const current = asRecord(row, "practice");

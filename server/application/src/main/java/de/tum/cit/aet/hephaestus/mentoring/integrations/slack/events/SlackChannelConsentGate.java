@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.events;
 
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
+import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMonitoredChannel.ConsentState;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import java.util.Optional;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -40,10 +40,17 @@ public class SlackChannelConsentGate {
         return isActive(workspaceId, teamId, channelId);
     }
 
-    /** The workspace that owns the team now, if it lets the content of this channel in. */
+    /** A delivery of an earlier installation cannot write to its successor. */
     @Transactional(readOnly = true)
-    public Optional<Long> ingestWorkspaceId(String teamId, String channelId) {
-        return teams.findWorkspaceId(teamId).filter(workspaceId -> isActive(workspaceId, teamId, channelId));
+    public boolean ingestAllowed(Receiver receiver, String teamId, String channelId) {
+        return teams.findActive(receiver.workspaceId())
+                        .filter(team -> team.teamId().equals(teamId)
+                                && team.connection().connectionId() == receiver.connectionId())
+                        .isPresent()
+                && monitoredChannelRepository
+                                .findConsentState(receiver.workspaceId(), receiver.connectionId(), teamId, channelId)
+                                .orElse(ConsentState.PENDING)
+                        == ConsentState.ACTIVE;
     }
 
     private boolean isActive(long workspaceId, String teamId, String channelId) {

@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataStores;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ProviderTable;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
@@ -19,9 +20,23 @@ import tools.jackson.databind.ObjectMapper;
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-@PersonDataStores("slack_channel_member")
-@ErasesColumns("slack.channel_member.slack_user_id")
-public class SlackChannelMemberPersonDataCatalog implements PersonDataCatalog.ConversationStores {
+@PersonDataStores({"slack_channel_member", "slack_team_member"})
+@ErasesColumns({"slack.channel_member.slack_user_id", "slack.team_member.slack_user_id"})
+public class SlackChannelMemberPersonDataCatalog
+        implements PersonDataCatalog.ConversationStores, PersonDataCatalog.ProviderStores {
+    @Override
+    public List<ProviderTable> providerTables() {
+        return List.of(
+                new ProviderTable(
+                        "slack.channel_member",
+                        List.of("workspace_id", "connection_id", "slack_team_id", "slack_channel_id", "slack_user_id"),
+                        List.of("workspace_id", "connection_id", "slack_team_id", "slack_channel_id")),
+                new ProviderTable(
+                        "slack.team_member",
+                        List.of("workspace_id", "connection_id", "slack_team_id", "slack_user_id"),
+                        List.of("workspace_id", "connection_id", "slack_team_id")));
+    }
+
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper mapper;
     private final IdentityProviderLookup providers;
@@ -33,36 +48,35 @@ public class SlackChannelMemberPersonDataCatalog implements PersonDataCatalog.Co
     @Override
     public List<PersonDataContributor> contributors() {
         var users = new SlackTeamUsers(providers, mapper);
-        String key = "workspace_id,connection_id,slack_team_id,slack_channel_id,slack_user_id";
+        String teamKey = "workspace_id,connection_id,slack_team_id,slack_user_id";
+        String channelKey = "workspace_id,connection_id,slack_team_id,slack_channel_id,slack_user_id";
         return List.of(
-                new JdbcPersonDataStore(
-                        jdbc,
-                        mapper,
-                        "slack_channel_member",
-                        "slack.channel_member",
-                        SlackTeamUsers.ROW,
-                        key,
-                        key,
-                        "") {
-                    @Override
-                    public PersonDataSelection select(PersonScope person) {
-                        return selectUsing(users.binding(person));
-                    }
+                members(users, "slack_channel_member", "slack.channel_member", channelKey, channelKey),
+                members(users, "slack_team_member", "slack.team_member", teamKey, teamKey + ",guest"));
+    }
 
-                    @Override
-                    public List<JsonNode> export(PersonDataSelection selection, PersonScope frozenScope) {
-                        return exportMatchingScope(selection, users.binding(frozenScope));
-                    }
+    private PersonDataContributor members(
+            SlackTeamUsers users, String store, String table, String key, String columns) {
+        return new JdbcPersonDataStore(jdbc, mapper, store, table, SlackTeamUsers.ROW, columns, key, "") {
+            @Override
+            public PersonDataSelection select(PersonScope person) {
+                return selectUsing(users.binding(person));
+            }
 
-                    @Override
-                    public long erase(PersonDataSelection selection, PersonScope frozenScope) {
-                        return eraseIncludingCurrentMatches(selection, users.binding(frozenScope));
-                    }
+            @Override
+            public List<JsonNode> export(PersonDataSelection selection, PersonScope frozenScope) {
+                return exportMatchingScope(selection, users.binding(frozenScope));
+            }
 
-                    @Override
-                    public boolean selectionMustStayUnchanged() {
-                        return false;
-                    }
-                });
+            @Override
+            public long erase(PersonDataSelection selection, PersonScope frozenScope) {
+                return eraseIncludingCurrentMatches(selection, users.binding(frozenScope));
+            }
+
+            @Override
+            public boolean selectionMustStayUnchanged() {
+                return false;
+            }
+        };
     }
 }

@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.webhook;
 
-import static de.tum.cit.aet.hephaestus.testconfig.TestEventAttempt.handle;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -8,12 +7,16 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
+import de.tum.cit.aet.hephaestus.connections.contract.EventHandler;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEvents;
+import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.events.SlackChannelJoinNoticeHandler;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.events.SlackConversationService;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.onboarding.SlackAppHomeService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
+import de.tum.cit.aet.hephaestus.testconfig.TestEventAttempt;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -23,6 +26,14 @@ import tools.jackson.databind.json.JsonMapper;
 
 @Tag("unit")
 class SlackEventMessageHandlerTest extends BaseUnitTest {
+    private static void handle(EventHandler handler, ProviderEvent event) {
+        TestEventAttempt.handleIn(
+                42L,
+                1L,
+                handler,
+                JsonMapper.shared().readTree(event.payload()),
+                TestEventAttempt.receivedAt(event.receivedAt()));
+    }
 
     @Mock
     private SlackConversationService conversationService;
@@ -57,6 +68,7 @@ class SlackEventMessageHandlerTest extends BaseUnitTest {
 
         verify(conversationService)
                 .handleDm(
+                        eq(new Receiver(42L, 1L)),
                         eq("T1"),
                         eq("D1"),
                         eq("U1"),
@@ -72,6 +84,7 @@ class SlackEventMessageHandlerTest extends BaseUnitTest {
             """));
         verify(conversationService)
                 .handleDm(
+                        eq(new Receiver(42L, 1L)),
                         eq("T1"),
                         eq("D1"),
                         eq("U1"),
@@ -89,6 +102,7 @@ class SlackEventMessageHandlerTest extends BaseUnitTest {
 
         verify(conversationService)
                 .handleDm(
+                        eq(new Receiver(42L, 1L)),
                         eq("T1"),
                         eq("D1"),
                         eq("U1"),
@@ -106,6 +120,7 @@ class SlackEventMessageHandlerTest extends BaseUnitTest {
 
         verify(conversationService)
                 .handleDm(
+                        eq(new Receiver(42L, 1L)),
                         eq("T1"),
                         eq("D1"),
                         eq("U1"),
@@ -121,7 +136,7 @@ class SlackEventMessageHandlerTest extends BaseUnitTest {
                         "slack.T1.C1.event",
                         "{\"team_id\":\"T1\",\"event\":{\"type\":\"message\",\"channel_type\":\"im\",\"channel\":\"D1\",\"user\":\"U1\",\"bot_id\":\"B1\",\"text\":\"help\",\"ts\":\"100.1\"}}"));
 
-        verify(conversationService, never()).handleDm(any(), any(), any(), any(), any());
+        verify(conversationService, never()).handleDm(any(), any(), any(), any(), any(), any());
     }
 
     @Test
@@ -132,7 +147,7 @@ class SlackEventMessageHandlerTest extends BaseUnitTest {
                         "slack.T1.C1.event",
                         "{\"team_id\":\"T1\",\"event\":{\"type\":\"message\",\"channel_type\":\"channel\",\"channel\":\"C1\",\"user\":\"U1\",\"text\":\"hello\",\"ts\":\"100.1\"}}"));
 
-        verify(conversationService, never()).handleDm(any(), any(), any(), any(), any());
+        verify(conversationService, never()).handleDm(any(), any(), any(), any(), any(), any());
     }
 
     @Test
@@ -143,7 +158,7 @@ class SlackEventMessageHandlerTest extends BaseUnitTest {
                         "slack.T1.C1.event",
                         "{\"team_id\":\"T1\",\"event\":{\"type\":\"app_home_opened\",\"tab\":\"home\",\"user\":\"U1\"}}"));
 
-        verify(appHomeService).onHomeOpened("T1", "U1");
+        verify(appHomeService).onHomeOpened(42L, "T1", "U1");
     }
 
     @Test
@@ -154,7 +169,7 @@ class SlackEventMessageHandlerTest extends BaseUnitTest {
                         "slack.T1.C1.event",
                         "{\"team_id\":\"T1\",\"event\":{\"type\":\"app_home_opened\",\"tab\":\"messages\",\"user\":\"U1\",\"channel\":\"D1\"}}"));
 
-        verify(appHomeService, never()).onHomeOpened(anyString(), anyString());
+        verify(appHomeService, never()).onHomeOpened(eq(42L), anyString(), anyString());
     }
 
     @Test
@@ -168,6 +183,7 @@ class SlackEventMessageHandlerTest extends BaseUnitTest {
 
         verify(conversationService)
                 .replyAfterEdit(
+                        eq(new Receiver(42L, 1L)),
                         eq("T1"),
                         eq("D1"),
                         eq("U1"),
@@ -183,7 +199,7 @@ class SlackEventMessageHandlerTest extends BaseUnitTest {
                         "slack.T1.C1.event",
                         "{\"team_id\":\"T1\",\"event\":{\"type\":\"message\",\"subtype\":\"message_changed\",\"channel_type\":\"im\",\"channel\":\"D1\",\"message\":{\"user\":\"U1\",\"text\":\"same\",\"ts\":\"100.2\",\"reply_count\":1}}}"));
 
-        verify(conversationService, never()).replyAfterEdit(any(), any(), any(), any(), any());
+        verify(conversationService, never()).replyAfterEdit(any(), any(), any(), any(), any(), any());
     }
 
     @Test
@@ -194,7 +210,7 @@ class SlackEventMessageHandlerTest extends BaseUnitTest {
                         "slack.T1.C1.event",
                         "{\"team_id\":\"T1\",\"event\":{\"type\":\"message\",\"subtype\":\"message_changed\",\"channel_type\":\"im\",\"channel\":\"D1\",\"message\":{\"bot_id\":\"B1\",\"text\":\"streamed\",\"ts\":\"100.3\",\"edited\":{\"user\":\"B1\",\"ts\":\"100.9\"}}}}"));
 
-        verify(conversationService, never()).replyAfterEdit(any(), any(), any(), any(), any());
+        verify(conversationService, never()).replyAfterEdit(any(), any(), any(), any(), any(), any());
     }
 
     @Test
@@ -205,7 +221,8 @@ class SlackEventMessageHandlerTest extends BaseUnitTest {
                         "slack.T1.C1.event",
                         "{\"team_id\":\"T1\",\"event\":{\"type\":\"message\",\"subtype\":\"message_deleted\",\"channel_type\":\"im\",\"channel\":\"D1\",\"deleted_ts\":\"100.2\",\"previous_message\":{\"user\":\"U1\",\"text\":\"old\",\"ts\":\"100.2\"}}}"));
 
-        verify(conversationService).handleDelete(eq("T1"), eq("D1"), eq("U1"), eq("100.2"), any());
+        verify(conversationService)
+                .handleDelete(eq(new Receiver(42L, 1L)), eq("T1"), eq("D1"), eq("U1"), eq("100.2"), any());
     }
 
     @Test
@@ -216,7 +233,7 @@ class SlackEventMessageHandlerTest extends BaseUnitTest {
                         "slack.T1.C1.event",
                         "{\"team_id\":\"T1\",\"event\":{\"type\":\"message\",\"subtype\":\"bot_message\",\"channel_type\":\"im\",\"channel\":\"D1\",\"bot_id\":\"B1\",\"text\":\"hi\",\"ts\":\"100.4\"}}"));
 
-        verify(conversationService, never()).handleDm(any(), any(), any(), any(), any());
+        verify(conversationService, never()).handleDm(any(), any(), any(), any(), any(), any());
     }
 
     @Test
@@ -227,7 +244,8 @@ class SlackEventMessageHandlerTest extends BaseUnitTest {
                         "slack.T1.C1.event",
                         "{\"team_id\":\"T1\",\"event\":{\"type\":\"member_joined_channel\",\"channel\":\"C1\",\"user\":\"U1\"}}"));
 
-        verify(joinNoticeHandler).onMemberJoined(eq("T1"), any(JsonNode.class), eq(true), any());
+        verify(joinNoticeHandler)
+                .onMemberJoined(eq(new Receiver(42L, 1L)), eq("T1"), any(JsonNode.class), eq(true), any());
     }
 
     @Test
@@ -240,6 +258,7 @@ class SlackEventMessageHandlerTest extends BaseUnitTest {
 
         // The durable bot-self-join registration must survive a stale redelivery; only the
         // time-sensitive ephemeral notice is suppressed (noticeAllowed = false).
-        verify(joinNoticeHandler).onMemberJoined(eq("T1"), any(JsonNode.class), eq(false), any());
+        verify(joinNoticeHandler)
+                .onMemberJoined(eq(new Receiver(42L, 1L)), eq("T1"), any(JsonNode.class), eq(false), any());
     }
 }

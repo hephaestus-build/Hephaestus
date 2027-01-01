@@ -82,6 +82,15 @@ public class ItemEventService {
                         event.getOccurredAt()));
     }
 
+    /** Empty until the first opening. A withheld opening without a fence can still acquire a version. */
+    Optional<Boolean> opening(ItemRef item, ItemEventName name) {
+        return Optional.ofNullable(repository.hasOpeningRecord(item.workspaceId(), item.itemId(), name.value()));
+    }
+
+    void unavailable(ItemCaptureCode code) {
+        ReviewRefusalRecorder.record(meters, "submission", code.name());
+    }
+
     public UUID record(ItemEventInput input) {
         requireEventItem(input.workspaceId(), input.itemId(), input.name());
         UUID id = UUID.randomUUID();

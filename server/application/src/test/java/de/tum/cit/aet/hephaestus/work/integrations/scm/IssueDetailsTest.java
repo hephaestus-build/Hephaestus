@@ -15,7 +15,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.capture.IssueContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmCapturedWork;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmDiscussionSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmCaptureConsent;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredDiscussion;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredIssue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredMessage;
@@ -59,7 +58,7 @@ class IssueDetailsTest extends BaseUnitTest {
 
     @Test
     void leavesOutWhatMayNotBeReadAndSaysHowMuch() {
-        when(deliveries.findForIssue(3, ScmItemEvents.ISSUE)).thenReturn(Set.of(14L));
+        when(deliveries.findForIssue(3)).thenReturn(Set.of(14L));
         when(stored.messages(3))
                 .thenReturn(List.of(
                         comment(14, ada, "Feedback that Hephaestus sent"),

@@ -6,8 +6,6 @@ import de.tum.cit.aet.hephaestus.connections.integrations.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabSyncProperties;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.ProcessingContext;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.discussion.DiscussionRepository;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.ApprovalRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.MergeRequestRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.GitLabDeletedItem;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.GitLabDeletedItems;
@@ -56,8 +54,6 @@ public class GitLabDeletedIssues {
     private final GitLabSyncProperties properties;
     private final GitLabIssueRepository issues;
     private final MergeRequestRepository mergeRequests;
-    private final ApprovalRepository approvals;
-    private final DiscussionRepository discussions;
     private final GitLabDeletedItems deletedItems;
     private final ApplicationEventPublisher events;
     private final GitLabProjectAdmission admission;
@@ -146,9 +142,6 @@ public class GitLabDeletedIssues {
     private void eraseMergeRequest(long id, EventContext context) {
         if (!mergeRequests.existsById(id)) return;
         events.publishEvent(new ScmDomainEvent.PullRequestDeleted(id, context));
-        Stream.concat(approvals.findIds(id).stream(), discussions.findIds(id).stream())
-                .sorted()
-                .forEach(review -> events.publishEvent(new ScmDomainEvent.ReviewDeleted(review, id, context)));
         mergeRequests.deleteById(id);
     }
 

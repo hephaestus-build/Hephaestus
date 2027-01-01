@@ -1,10 +1,12 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventDefinition;
+import de.tum.cit.aet.hephaestus.work.spi.ItemEventDefinition.Signal;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventName;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersionScheme;
 import de.tum.cit.aet.hephaestus.work.spi.OccasionKind;
+import java.util.Map;
 import java.util.Set;
 
 public final class ScmItemEvents {
@@ -66,7 +68,7 @@ public final class ScmItemEvents {
     public static final Set<String> LINKED_ISSUE_MATERIAL_FIELDS =
             Set.of("title", "body", "state", "createdAt", "closedAt");
     public static final Set<String> LINKED_PULL_REQUEST_MATERIAL_FIELDS =
-            Set.of("headRefOid", "title", "body", CLOSING_ISSUES_FIELD);
+            Set.of("title", "body", CLOSING_ISSUES_FIELD);
 
     private static final Set<ItemEventName> MILESTONES = Set.of(
             PULL_REQUEST_OPENED,
@@ -87,11 +89,28 @@ public final class ScmItemEvents {
             WORK_ITEM_CLOSED,
             WORK_ITEM_DELETED);
 
+    private static final Map<ItemEventName, Signal> SIGNALS = Map.ofEntries(
+            Map.entry(PULL_REQUEST_OPENED, Signal.OPENED), Map.entry(MERGE_REQUEST_OPENED, Signal.OPENED),
+            Map.entry(ISSUE_OPENED, Signal.OPENED), Map.entry(WORK_ITEM_OPENED, Signal.OPENED),
+            Map.entry(PULL_REQUEST_READY, Signal.READY), Map.entry(MERGE_REQUEST_READY, Signal.READY),
+            Map.entry(PULL_REQUEST_SYNCHRONIZED, Signal.VERSION), Map.entry(MERGE_REQUEST_SYNCHRONIZED, Signal.VERSION),
+            Map.entry(ISSUE_UPDATED, Signal.VERSION), Map.entry(WORK_ITEM_UPDATED, Signal.VERSION),
+            Map.entry(PULL_REQUEST_CLOSED, Signal.CLOSED), Map.entry(MERGE_REQUEST_CLOSED, Signal.CLOSED),
+            Map.entry(ISSUE_CLOSED, Signal.CLOSED), Map.entry(WORK_ITEM_CLOSED, Signal.CLOSED),
+            Map.entry(PULL_REQUEST_MERGED, Signal.MERGED), Map.entry(MERGE_REQUEST_MERGED, Signal.MERGED));
+
     public static ItemEventDefinition declare(ItemEventName name, String label, boolean recommended, boolean bindable) {
         ItemVersionScheme scheme =
                 name.kind().isChange() ? ItemVersionScheme.HEAD_COMMIT : ItemVersionScheme.CONTENT_DIGEST;
         return new ItemEventDefinition(
-                name, label, ItemEventDefinition.Trigger.PROVIDER, scheme, recommended, bindable, occasion(name));
+                name,
+                label,
+                ItemEventDefinition.Trigger.PROVIDER,
+                scheme,
+                recommended,
+                bindable,
+                occasion(name),
+                SIGNALS.getOrDefault(name, Signal.OTHER));
     }
 
     private static OccasionKind occasion(ItemEventName name) {

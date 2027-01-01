@@ -25,7 +25,7 @@ const gitlab = {
 const slack = {
 	key: "SLACK",
 	name: "Slack",
-	types: [type("slack.thread", "chat.thread", "threads")],
+	types: [type("slack.thread", "slack.thread", "threads")],
 };
 const tools = [github, gitlab, slack];
 

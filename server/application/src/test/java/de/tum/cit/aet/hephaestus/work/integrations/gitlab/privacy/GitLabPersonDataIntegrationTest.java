@@ -23,6 +23,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /** Each store finds, exports and erases the rows of one person, and leaves the rows of another person. */
 class GitLabPersonDataIntegrationTest extends BaseIntegrationTest {
@@ -46,6 +47,7 @@ class GitLabPersonDataIntegrationTest extends BaseIntegrationTest {
     private long providerId;
     private long person;
     private long other;
+    private long authoredChange;
 
     @BeforeEach
     void storeTheWorkOfTwoPeople(
@@ -58,30 +60,35 @@ class GitLabPersonDataIntegrationTest extends BaseIntegrationTest {
         providerId = Objects.requireNonNull(provider.getId());
         person = user();
         other = user();
-        store(person);
+        authoredChange = store(person);
         store(other);
     }
 
     @Test
-    void shouldFindExportAndEraseEachRowOfThePersonOnly() {
+    void shouldFindExportAndEraseEachRowOfThePersonOnly(@Autowired TransactionTemplate transactions) {
         var scope = new PersonScope(null, List.of(), List.of(person));
         var others = new PersonScope(null, List.of(), List.of(other));
-        assertThat(personData.named(List.of(person, other))).containsExactlyInAnyOrder(person, other);
+        transactions.executeWithoutResult(status -> {
+            assertThat(personData.named(List.of(person, other))).containsExactlyInAnyOrder(person, other);
 
-        for (var store : personData.stores()) {
-            var selection = store.select(scope);
-            assertThat(selection.rows()).as(store.store()).hasSize(1);
-            assertThat(((PersonDataCatalog.Store) store).export(selection, scope))
-                    .as(store.store())
-                    .hasSize(1);
-            assertThat(store.erase(selection, scope)).as(store.store()).isEqualTo(1);
-        }
-
-        assertThat(personData.named(List.of(person, other))).containsExactly(other);
-        for (var store : personData.stores()) {
-            assertThat(store.left(scope).rows()).as(store.store()).isEmpty();
-            assertThat(store.select(others).rows()).as(store.store()).hasSize(1);
-        }
+            for (var store : personData.stores()) {
+                var selection = store.select(scope);
+                assertThat(selection.rows()).as(store.store()).hasSize(1);
+                var exported = ((PersonDataCatalog.Store) store).export(selection, scope);
+                assertThat(exported).as(store.store()).hasSize(1);
+                if (store.store().equals("gitlab.merge_request")) {
+                    assertThat(exported.getFirst().toString()).contains("work-" + person);
+                }
+                assertThat(store.erase(selection, scope)).as(store.store()).isEqualTo(1);
+            }
+        });
+        transactions.executeWithoutResult(status -> {
+            assertThat(personData.named(List.of(person, other))).containsExactly(other);
+            for (var store : personData.stores()) {
+                assertThat(store.left(scope).rows()).as(store.store()).isEmpty();
+                assertThat(store.select(others).rows()).as(store.store()).hasSize(1);
+            }
+        });
         for (String table : List.of("note", "milestone", "issue", "merge_request")) {
             assertThat(jdbc.queryForObject(
                             "SELECT count(*) FROM gitlab." + table + " t WHERE to_jsonb(t)::text LIKE ?",
@@ -96,6 +103,28 @@ class GitLabPersonDataIntegrationTest extends BaseIntegrationTest {
                     .as("the text of the other person in %s", table)
                     .isEqualTo(1);
         }
+        assertRedacted();
+        syncChange(authoredChange, person);
+        assertRedacted();
+        assertThat(jdbc.queryForObject(
+                        "SELECT source_branch FROM gitlab.merge_request WHERE author_id = ?", String.class, other))
+                .isEqualTo("work-" + other);
+    }
+
+    private void assertRedacted() {
+        assertThat(jdbc.queryForObject(
+                        "SELECT source_branch IS NULL FROM gitlab.merge_request WHERE id = ?",
+                        Boolean.class,
+                        authoredChange))
+                .isTrue();
+    }
+
+    private void syncChange(long id, long user) {
+        jdbc.update("""
+                UPDATE gitlab.merge_request
+                SET source_branch = ?
+                WHERE id = ?
+                """, "work-" + user, id);
     }
 
     private long user() {
@@ -105,7 +134,7 @@ class GitLabPersonDataIntegrationTest extends BaseIntegrationTest {
     }
 
     /** One row for each store of {@link GitLabPersonData}. */
-    private void store(long user) {
+    private long store(long user) {
         String words = "words of " + user + ".";
         long group = id();
         long project = id();
@@ -168,6 +197,8 @@ class GitLabPersonDataIntegrationTest extends BaseIntegrationTest {
                 INSERT INTO gitlab.note (id, native_id, provider_id, merge_request_id, discussion_id, author_id, body)
                 VALUES (?, ?, ?, ?, ?, ?, ?)
                 """, id(), nativeId(), providerId, change, discussion, user, words);
+        syncChange(change, user);
+        return change;
     }
 
     private long id() {

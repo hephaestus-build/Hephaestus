@@ -262,7 +262,7 @@ class GitHubIssueCommentEventHandlerIntegrationTest extends BaseIntegrationTest 
                         author,
                         testIssue.getTitle(),
                         testIssue.getBody()),
-                Objects.requireNonNull(deleteEvent.comment().nodeId()));
+                "issue:" + deleteEvent.comment().id());
         handleIn(workspaceId, handler, deleteEvent);
         shared.assertSeen("GONE");
         assertThat(events.inRepository(ScmDomainEvent.CommentDeleted.class, testRepository.getId()))

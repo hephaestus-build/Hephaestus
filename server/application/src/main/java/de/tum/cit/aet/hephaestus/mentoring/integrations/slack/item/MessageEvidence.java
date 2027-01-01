@@ -5,6 +5,7 @@ import static de.tum.cit.aet.hephaestus.work.spi.EvidenceReader.plain;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeam;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackThreadRepository;
@@ -17,16 +18,20 @@ import de.tum.cit.aet.hephaestus.work.chat.item.ThreadProjection;
 import de.tum.cit.aet.hephaestus.work.spi.EvidencePiece;
 import de.tum.cit.aet.hephaestus.work.spi.EvidenceReader;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.work.spi.ThreadDiscussion;
 import java.time.Clock;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionOperations;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 @Component
@@ -45,6 +50,7 @@ public class MessageEvidence implements EvidenceReader.Checked {
     private final Optional<ChannelReaders> readers;
     private final Clock clock;
     private final ShownAuthors authors;
+    private final TransactionOperations transactions;
 
     @Override
     public boolean supports(ItemKind kind) {
@@ -60,15 +66,54 @@ public class MessageEvidence implements EvidenceReader.Checked {
         var match = PATH.matcher(citation.path());
         if (!match.matches()) return Optional.empty();
         int at = Integer.parseInt(match.group(1));
-        return readers.flatMap(check -> check.check(request.item().workspaceId(), request.reader(), id))
-                .map(proof -> () -> read(request, id, citation, at, proof));
+        var check = readers.orElse(null);
+        if (check == null) return Optional.empty();
+        long workspace = request.item().workspaceId();
+        var proof = check.check(workspace, request.reader(), id).orElse(null);
+        if (proof == null) return Optional.empty();
+        var thread = threads.findConsentedCandidateRow(workspace, id).orElse(null);
+        if (thread == null) return Optional.empty();
+        if (recent(thread.getSlackThreadTs())) return Optional.of(() -> read(request, id, citation, at, proof, null));
+        var window = transactions.execute(status -> window(request, id, proof));
+        if (window == null) return Optional.empty();
+        var turns = new ArrayList<ThreadDiscussion.Message>();
+        for (int i = Math.max(0, at - 2); i < Math.min(window.messages().size(), at + 3); i++) {
+            var row = window.messages().path(i);
+            String stamp = row.path("ts").asString("");
+            var time = projection.sourceEffectiveAt(stamp);
+            if (time == null || time.isAfter(clock.instant())) continue;
+            turns.add(new ThreadDiscussion.Message(
+                    stamp,
+                    time,
+                    !stamp.equals(window.root()),
+                    row.path("edited").asBoolean(false),
+                    row.path("author").asString(""),
+                    row.path("text").asString(""),
+                    null,
+                    null,
+                    null));
+        }
+        var confirmed = check.confirm(
+                window.team(), window.channel(), new ThreadDiscussion.Discussion(window.root(), turns, true));
+        var live = new Confirmation(window.team(), window.channel(), window.root(), Set.copyOf(confirmed.keySet()));
+        return Optional.of(() -> read(request, id, citation, at, proof, live));
     }
 
-    private EvidencePiece read(Request request, long id, Citation citation, int at, ChannelReaders.Proof proof) {
+    private boolean recent(String root) {
+        var sent = projection.sourceEffectiveAt(root);
+        return sent != null && sent.isAfter(clock.instant().minus(SlackHistory.VISIBLE_HISTORY));
+    }
+
+    private record Confirmation(MessageTeam team, String channel, String root, Set<String> stamps) {}
+
+    private record Window(
+            MessageTeam team, String channel, String root, ProviderReference.Visible source, JsonNode messages) {}
+
+    private @Nullable Window window(Request request, long id, ChannelReaders.Proof proof) {
         long ws = request.item().workspaceId();
         Long connection = request.item().connectionId();
         if (connection == null
-                || !IntegrationKind.SLACK.name().equals(request.item().sourceTool())) return UNAVAILABLE;
+                || !IntegrationKind.SLACK.name().equals(request.item().sourceTool())) return null;
         var team = connections.findUse(ws, connection).allowed().orElse(null);
         var thread = threads.findConsentedCandidateRow(ws, id).orElse(null);
         if (team == null
@@ -79,7 +124,7 @@ public class MessageEvidence implements EvidenceReader.Checked {
                 || !connection.equals(thread.getConnectionId())
                 || team.connection().connectionId() != connection
                 || !team.teamId().equals(thread.getSlackTeamId())
-                || !projection.permitsReader(ws, request.reader(), team.teamId())) return UNAVAILABLE;
+                || !projection.permitsReader(ws, request.reader(), team.teamId())) return null;
         String channel = thread.getSlackChannelId();
         String ts = thread.getSlackThreadTs();
         if (!proof.permits(request.reader(), team, channel)
@@ -89,14 +134,37 @@ public class MessageEvidence implements EvidenceReader.Checked {
                                 .get(request.item().itemId())
                         instanceof ProviderReference.Visible source)
                 || projection.threadReadability(ws, team.teamId(), channel, ts)
-                        != ThreadProjection.ThreadReadability.READABLE) return UNAVAILABLE;
+                        != ThreadProjection.ThreadReadability.READABLE) return null;
         var payload = projection.threadPayload(ws, team.teamId(), channel, ts);
         if (!ThreadEvents.version(json.writeValueAsBytes(payload), thread.getLastTs())
                 .value()
-                .equals(request.version())) return UNAVAILABLE;
+                .equals(request.version())) return null;
+        return new Window(team, channel, ts, source, payload.path("messages"));
+    }
+
+    private EvidencePiece read(
+            Request request,
+            long id,
+            Citation citation,
+            int at,
+            ChannelReaders.Proof proof,
+            @Nullable Confirmation live) {
+        // The authorized snapshot must still name the same connection, channel, thread and exact projection version.
+        var window = window(request, id, proof);
+        if (window == null) return UNAVAILABLE;
+        if (live == null
+                ? !recent(window.root())
+                : !live.team().equals(window.team())
+                        || !live.channel().equals(window.channel())
+                        || !live.root().equals(window.root())) return UNAVAILABLE;
+        var source = window.source();
+        var team = window.team();
+        String channel = window.channel();
+        String ts = window.root();
+        long ws = request.item().workspaceId();
         var now = clock.instant();
         var oldest = now.minus(SlackHistory.VISIBLE_HISTORY);
-        var all = payload.path("messages");
+        var all = window.messages();
         var origin = source.origin();
         var names = authors.names(ws, team.teamId(), all);
         var turns = new ArrayList<EvidencePiece.Turn>();
@@ -108,14 +176,14 @@ public class MessageEvidence implements EvidenceReader.Checked {
             String text = row.path("text").asString("");
             var sent = projection.sourceEffectiveAt(stamp);
             if (sent == null || sent.isAfter(now)) continue;
-            if (!sent.isAfter(oldest)) {
+            if (live == null ? !sent.isAfter(oldest) : !live.stamps().contains(stamp)) {
                 if (i == at && citation.matches(text))
                     return new EvidencePiece.Message(
                             "MESSAGE",
                             source,
                             request.version(),
                             request.observedAt(),
-                            List.of("This message is too old to show here."),
+                            List.of("Slack couldn’t confirm this message."),
                             List.of(),
                             -1);
                 continue;
@@ -125,7 +193,7 @@ public class MessageEvidence implements EvidenceReader.Checked {
                     || text.length() > 4096
                     || plain(text).length() > 4096) continue;
             if (i == at) {
-                if (!citation.matches(text)) return citation.quoteOnly();
+                if (!citation.matches(text)) return live == null ? citation.quoteOnly() : UNAVAILABLE;
                 selected = turns.size();
             }
             String label = names.getOrDefault(author, "");

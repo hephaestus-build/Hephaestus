@@ -97,12 +97,14 @@ class PinnedReadTest {
         claim.set("search", continued.required("receipt"));
         var replay = new EvidenceCoverage(
                 work,
-                q -> new WorkTools.Answer(PartReceipt.answer(work, q, q.has("cursor") ? absent : first), List.of()));
+                (q, _) ->
+                        new WorkTools.Answer(PartReceipt.answer(work, q, q.has("cursor") ? absent : first), List.of()));
         assertThat(replay.verifies(closure)).isFalse();
     }
 
     private static boolean verify(PinnedRead work, JsonNode closure, JsonNode result) {
-        return new EvidenceCoverage(work, q -> new WorkTools.Answer(PartReceipt.answer(work, q, result), List.of()))
+        return new EvidenceCoverage(
+                        work, (q, _) -> new WorkTools.Answer(PartReceipt.answer(work, q, result), List.of()))
                 .verifies(closure);
     }
 
@@ -135,7 +137,7 @@ class PinnedReadTest {
             step.putArray("receipts").add(start).add(receipt);
             assertThat(new EvidenceCoverage(
                                     work,
-                                    q -> new WorkTools.Answer(
+                                    (q, _) -> new WorkTools.Answer(
                                             PartReceipt.answer(work, q, q.has("cursor") ? last : first), List.of()))
                             .verifies(closure))
                     .isEqualTo(args.equals(next));
@@ -211,7 +213,7 @@ class PinnedReadTest {
             claim.set("search", receipt);
             var check = new EvidenceCoverage(
                     work,
-                    q -> new WorkTools.Answer(
+                    (q, _) -> new WorkTools.Answer(
                             PartReceipt.answer(work, q, q.equals(open) ? opened : absent),
                             q.equals(open) ? List.of(WRITER) : List.of()));
             assertThat(check.verifies(closure)).isEqualTo(args.equals(input));
@@ -229,7 +231,7 @@ class PinnedReadTest {
                 .add(claim);
         var saved = new EvidenceCoverage(
                 work,
-                q -> new WorkTools.Answer(
+                (q, _) -> new WorkTools.Answer(
                         PartReceipt.answer(work, q, q.equals(open) ? opened : absent),
                         List.of(),
                         new SourceKind("work.part"),

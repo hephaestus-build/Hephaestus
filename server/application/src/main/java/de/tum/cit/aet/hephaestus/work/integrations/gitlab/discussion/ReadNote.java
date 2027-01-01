@@ -66,8 +66,7 @@ record ReadNote(
                 createdAt,
                 updatedAt,
                 discussionId,
-                position != null ? position : root,
-                null);
+                position != null ? position : root);
     }
 
     CommentRead read(@Nullable String head, long connectionId) {

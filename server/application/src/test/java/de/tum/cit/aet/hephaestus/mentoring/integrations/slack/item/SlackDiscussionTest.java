@@ -8,6 +8,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeam;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
@@ -121,10 +122,15 @@ class SlackDiscussionTest extends BaseUnitTest {
         when(messages.activity(7, 21, "T1", Set.of(19L))).thenReturn(List.of(activity));
         when(activity.getThreadId()).thenReturn(19L);
         when(activity.getLatestTs()).thenReturn(REPLY);
+        when(activity.getOpening()).thenReturn("Decision in the thread");
         var preview = Objects.requireNonNull(references.preview(7, 55, page).get(41L));
         assertThat(preview.lastActivityAt()).isEqualTo(Instant.ofEpochSecond(1790000000, 2000));
         assertThat(preview.lastActivityKind()).isEqualTo("REPLY");
         assertThat(preview.revision()).isNull();
+        assertThat(((ProviderReference.Visible) preview.reference()).title()).isEqualTo("Decision in the thread");
+        when(thread.getSlackThreadTs()).thenReturn("1700000000.000001");
+        var older = Objects.requireNonNull(references.preview(7, 55, page).get(41L));
+        assertThat(((ProviderReference.Visible) older.reference()).title()).isNull();
         when(activity.getLatestEdit()).thenReturn(Instant.ofEpochSecond(1790000001));
         assertThat(Objects.requireNonNull(references.preview(7, 55, page).get(41L))
                         .lastActivityKind())

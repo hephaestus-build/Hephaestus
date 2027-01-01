@@ -62,7 +62,7 @@ class SlackConsentBlocksTest extends BaseUnitTest {
                         "including recent ones from before this notice",
                         "record checks about software practices, such as code reviews, tests, issues, questions,"
                                 + " and collaboration, on each person's private Practice profile",
-                        "It does not reply here",
+                        "start a message with @Hephaestus",
                         "deletes the messages it collected from you across all monitored channels in this workspace",
                         "People with access to the thread can still read other people",
                         "review results about other people, and answers can still quote your messages",
@@ -104,7 +104,7 @@ class SlackConsentBlocksTest extends BaseUnitTest {
                         .containsOnlyOnce("can now read this channel’s threads even if they never posted in them")
                         .containsOnlyOnce("in reviews for people who wrote in the thread")
                         .containsOnlyOnce("To opt out, ")
-                        .containsOnlyOnce("stores which channel members use Hephaestus and linked their Slack account")
+                        .containsOnlyOnce("stores Slack member IDs and guest status to check access")
                         .containsOnlyOnce("answers can still quote your messages")
                         .containsOnlyOnce("While you are opted out, you cannot read Slack threads in Hephaestus"));
     }

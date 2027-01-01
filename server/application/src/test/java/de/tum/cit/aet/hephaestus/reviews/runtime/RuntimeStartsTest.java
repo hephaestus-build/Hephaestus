@@ -14,6 +14,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.ai.runtime.RuntimeClient;
 import de.tum.cit.aet.hephaestus.platform.egress.EmergencyStop;
 import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
@@ -63,8 +64,10 @@ class RuntimeStartsTest {
         var version = json.createObjectNode().put("blocked", "NO_EQUIVALENT");
         var run = new ReviewRun(7, review.getId(), version, json.createArrayNode(), null, Instant.EPOCH);
         var held = new RunAuthority.Locked(review, run, List.of(), Map.of(), Set.of(), Set.of());
-        when(tx.writeOfWorkspace(eq(7L), any()))
-                .thenAnswer(i -> i.<Supplier<?>>getArgument(1).get());
+        when(tx.writeOfWorkspace(eq(7L), any())).thenAnswer(i -> {
+            assertThat(OrganizationJobs.currentWorkspace()).contains(7L);
+            return i.<Supplier<?>>getArgument(1).get();
+        });
         when(runs.rotate(eq(7L), eq(run.getRunId()), any())).thenReturn(1);
         when(authority.held(eq(7L), eq(run.getRunId()), any()))
                 .thenAnswer(

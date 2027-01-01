@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.Messag
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.MessageHistory;
+import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.StoredTeam;
 import de.tum.cit.aet.hephaestus.connections.inbox.InboxArrivals;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEvents;
@@ -178,8 +179,9 @@ class SlackIngestOutsideTransactionsIntegrationTest extends BaseIntegrationTest 
         MessageTeams teams = mock(MessageTeams.class);
         MessageHistory history = mock(MessageHistory.class);
         when(teams.findActive(workspaceId)).thenReturn(Optional.of(source));
-        when(teams.findWorkspaceId(team)).thenReturn(Optional.of(workspaceId));
-        when(history.findStoredWorkspaceId(team)).thenReturn(Optional.of(workspaceId));
+        when(history.findStored(workspaceId))
+                .thenReturn(
+                        List.of(new StoredTeam(workspaceId, source.connection().connectionId(), team, null, false)));
         var ingest = new SlackIngestService(
                 history,
                 workspaceLocks,
@@ -208,7 +210,7 @@ class SlackIngestOutsideTransactionsIntegrationTest extends BaseIntegrationTest 
         transactions.setTransactionAttributeSource(new AnnotationTransactionAttributeSource());
         var proxy = new ProxyFactory(ingest);
         proxy.addAdvice(transactions);
-        return new SlackChannelMessageHandler((SlackIngestService) proxy.getProxy());
+        return new SlackChannelMessageHandler((SlackIngestService) proxy.getProxy(), mock(SlackQuestions.class));
     }
 
     @ParameterizedTest
@@ -328,8 +330,8 @@ class SlackIngestOutsideTransactionsIntegrationTest extends BaseIntegrationTest 
 
     private long stored(String event) {
         byte[] payload = envelope(event);
-        var verified =
-                new SlackSubjectKeyDeriver().read(JsonMapper.builder().build().readTree(payload));
+        var verified = new SlackSubjectKeyDeriver()
+                .read(UUID.randomUUID(), JsonMapper.builder().build().readTree(payload));
         String delivery = "slack-" + UUID.randomUUID();
         eventStore.store(List.of(new InboxArrivals.Arrival(
                 workspaceId,

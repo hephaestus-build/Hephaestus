@@ -40,7 +40,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent.ReviewCommentCreated;
-import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent.ReviewDeleted;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent.ReviewSubmitted;
 import de.tum.cit.aet.hephaestus.work.spi.SyncedReviewCommand;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -192,8 +191,6 @@ class GitLabNoteTest extends BaseUnitTest {
 
         assertThat(stored(deliver(on, EDITOR, AUTHOR)).getAuthor()).isSameAs(author);
 
-        // The review was reported for the editor, so it goes. The next sync reports it for the author.
-        assertThat(removedReviews()).hasSize(on == On.CHANGES ? 1 : 0);
         assertThat(reviews()).isEmpty();
     }
 
@@ -205,7 +202,7 @@ class GitLabNoteTest extends BaseUnitTest {
         User author = person(200L, AUTHOR);
         when(users.findOrCreateUser(any(GitLabUserLookup.class), anyLong())).thenReturn(author);
 
-        assertThat(stored(read(on, parent, true)).getAuthor()).isSameAs(author);
+        assertThat(stored(read(on, parent)).getAuthor()).isSameAs(author);
     }
 
     // The words
@@ -258,10 +255,9 @@ class GitLabNoteTest extends BaseUnitTest {
         note.setUpdatedAt(before);
 
         processor.storeRead(
-                new NoteData(NOTE_ID, "Original words", null, null, null, updatedAt, null, null, null),
+                new NoteData(NOTE_ID, "Original words", null, null, null, updatedAt, null, null),
                 parent,
                 null,
-                false,
                 ProcessingContext.forSync(SCOPE_ID, project).event(),
                 CommentRead.UNCONFIRMED);
 
@@ -278,7 +274,7 @@ class GitLabNoteTest extends BaseUnitTest {
     /** A note that was edited before the first sync is new, not updated. */
     @Test
     void shouldReportOnlyANewNoteWhenItWasEditedBeforeTheFirstRead() {
-        Note note = stored(read(On.ISSUE, storedParent(On.ISSUE), false));
+        Note note = stored(read(On.ISSUE, storedParent(On.ISSUE)));
 
         assertThat(note.getUpdatedAt()).isAfter(note.getCreatedAt());
         assertThat(events).singleElement().isInstanceOf(ScmDomainEvent.CommentCreated.class);
@@ -340,7 +336,7 @@ class GitLabNoteTest extends BaseUnitTest {
         when(users.erased(PROVIDER_ID, AUTHOR)).thenReturn(true);
         storedNote(on, another(on));
 
-        assertThat(read(on, parent(on), true).outcome()).isEqualTo(Outcome.REFUSED);
+        assertThat(read(on, parent(on)).outcome()).isEqualTo(Outcome.REFUSED);
 
         assertUntouched();
     }
@@ -376,7 +372,7 @@ class GitLabNoteTest extends BaseUnitTest {
         assertThat(Objects.requireNonNull(deliver(on, EDITOR, AUTHOR)).outcome())
                 .isEqualTo(Outcome.WITHHELD);
 
-        assertWithheld(on, stored);
+        assertWithheld(stored);
     }
 
     @ParameterizedTest
@@ -388,9 +384,9 @@ class GitLabNoteTest extends BaseUnitTest {
         when(notes.withhold(NOTE_ROW)).thenReturn(1);
 
         // The row stays the start of its discussion, so the caller gets it.
-        assertThat(read(on, parent, true)).isEqualTo(new GitLabNoteProcessor.Result(Outcome.WITHHELD, stored));
+        assertThat(read(on, parent)).isEqualTo(new GitLabNoteProcessor.Result(Outcome.WITHHELD, stored));
 
-        assertWithheld(on, stored);
+        assertWithheld(stored);
     }
 
     /** A note that is withheld already changes nothing and publishes nothing again. */
@@ -498,26 +494,9 @@ class GitLabNoteTest extends BaseUnitTest {
         assertThat(note.getCommitSha()).isEqualTo("head");
     }
 
-    // A reviewer who only comments
-
     @Test
-    void shouldReportAReviewWhenAnotherPersonStartsADiscussionOnALine() {
+    void shouldPublishOnlyTheLineCommentWhenAnotherPersonStartsADiscussion() {
         storedMergeRequestOf(person(300L, PARENT_AUTHOR));
-        reported(200L, AUTHOR);
-
-        deliver(On.CHANGES, EDITOR, AUTHOR);
-
-        assertThat(reviews()).singleElement().satisfies(event -> {
-            assertThat(event.review().id()).isEqualTo(DISCUSSION_ROW);
-            assertThat(event.review().authorId()).isEqualTo(200L);
-            assertThat(event.review().pullRequestId()).isEqualTo(101L);
-            assertThat(event.repeated()).isFalse();
-        });
-    }
-
-    @Test
-    void shouldReportNoReviewWhenTheAuthorOfTheMergeRequestCommentsOnALine() {
-        storedMergeRequestOf(person(200L, AUTHOR));
         reported(200L, AUTHOR);
 
         deliver(On.CHANGES, EDITOR, AUTHOR);
@@ -526,38 +505,12 @@ class GitLabNoteTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldReportNoReviewWhenAnotherPersonCommentsOnNoLine() {
-        storedMergeRequestOf(person(300L, PARENT_AUTHOR));
-        reported(200L, AUTHOR);
-
-        deliver(On.MERGE_REQUEST, EDITOR, AUTHOR);
-
-        assertThat(reviews()).isEmpty();
-    }
-
-    @Test
-    void shouldReportNoReviewWhenTheNoteAnswersAnEarlierOne() {
-        storedParent(On.CHANGES);
-        reported(200L, AUTHOR);
-        when(notes.findFirstByDiscussion_IdOrderByCreatedAtAscNativeIdAsc(DISCUSSION_ROW))
-                .thenReturn(Optional.of(note(NOTE_ID - 1)));
-
-        deliver(On.CHANGES, EDITOR, AUTHOR);
-
-        assertThat(reviews()).isEmpty();
-    }
-
-    /** Only the webhook of a new note proves which head was reviewed, so a later report starts no practice review. */
-    @Test
-    void shouldReportTheReviewAsRepeatedWhenASyncReadsIt() {
+    void shouldPublishOnlyTheLineCommentWhenASyncReadsTheDiscussion() {
         when(users.findOrCreateUser(any(GitLabUserLookup.class), anyLong())).thenReturn(person(200L, AUTHOR));
 
-        read(On.CHANGES, parent(On.CHANGES), true);
+        read(On.CHANGES, parent(On.CHANGES));
 
-        assertThat(reviews())
-                .singleElement()
-                .extracting(ReviewSubmitted::repeated)
-                .isEqualTo(true);
+        assertThat(events).hasExactlyElementsOfTypes(ReviewCommentCreated.class);
     }
 
     /** The answer goes into the discussion of the command. Without one there is no place for it. */
@@ -578,11 +531,9 @@ class GitLabNoteTest extends BaseUnitTest {
                         at,
                         at,
                         inDiscussion ? DISCUSSION : null,
-                        null,
                         null),
                 mergeRequest,
                 new GitLabUserLookup("gid://gitlab/User/" + AUTHOR, "author", "Author", null, null, null, false),
-                true,
                 ProcessingContext.forSync(SCOPE_ID, project).event(),
                 new CommentRead("head", true, 8L));
 
@@ -622,25 +573,16 @@ class GitLabNoteTest extends BaseUnitTest {
         return processor.storeDelivered(data(body, author, position), parent, by, context);
     }
 
-    private GitLabNoteProcessor.Result read(On on, GitLabWork parent, boolean starts) {
+    private GitLabNoteProcessor.Result read(On on, GitLabWork parent) {
         return processor.storeRead(
-                data("Read words", AUTHOR, on == On.CHANGES ? LINE : null, null),
+                data("Read words", AUTHOR, on == On.CHANGES ? LINE : null),
                 parent,
                 new GitLabUserLookup("gid://gitlab/User/" + AUTHOR, "author", "Author", null, null, null, false),
-                starts,
                 ProcessingContext.forSync(SCOPE_ID, project).event(),
                 CommentRead.UNCONFIRMED);
     }
 
     private static NoteData data(@Nullable String body, @Nullable Long author, @Nullable NotePosition position) {
-        return data(body, author, position, position == null ? null : position.headSha());
-    }
-
-    private static NoteData data(
-            @Nullable String body,
-            @Nullable Long author,
-            @Nullable NotePosition position,
-            @Nullable String reviewedCommit) {
         return new NoteData(
                 NOTE_ID,
                 body,
@@ -649,8 +591,7 @@ class GitLabNoteTest extends BaseUnitTest {
                 Instant.parse("2026-01-31T18:03:37Z"),
                 Instant.parse("2026-02-01T09:00:00Z"),
                 position == null ? null : DISCUSSION,
-                position,
-                reviewedCommit);
+                position);
     }
 
     private static Note stored(GitLabNoteProcessor.@Nullable Result result) {
@@ -714,7 +655,6 @@ class GitLabNoteTest extends BaseUnitTest {
         }
         when(notes.findByProviderIdAndNativeId(PROVIDER_ID, NOTE_ID)).thenReturn(Optional.of(note));
         when(notes.lock(PROVIDER_ID, NOTE_ID)).thenReturn(Optional.of(note));
-        startsItsDiscussion(note);
         return note;
     }
 
@@ -726,16 +666,9 @@ class GitLabNoteTest extends BaseUnitTest {
         return note;
     }
 
-    private void startsItsDiscussion(Note note) {
-        when(notes.findFirstByDiscussion_IdOrderByCreatedAtAscNativeIdAsc(DISCUSSION_ROW))
-                .thenReturn(Optional.of(note));
-    }
-
-    /** The person whom GitLab reports for the id. Their new note is the first of its discussion. */
     private User reported(long id, long nativeId) {
         User user = person(id, nativeId);
         when(users.findOrCreateReportedUser(nativeId, PROVIDER_ID)).thenReturn(user);
-        startsItsDiscussion(note(NOTE_ID));
         return user;
     }
 
@@ -759,28 +692,20 @@ class GitLabNoteTest extends BaseUnitTest {
         assertThat(events).isEmpty();
     }
 
-    private void assertWithheld(On on, Note stored) {
+    private void assertWithheld(Note stored) {
         var order = inOrder(notes, users, entityManager);
         order.verify(notes).lock(PROVIDER_ID, NOTE_ID);
         order.verify(users).erased(PROVIDER_ID, AUTHOR);
         order.verify(notes).withhold(NOTE_ROW);
         order.verify(entityManager).refresh(stored);
         verify(notes, never()).save(any());
-        assertThat(removedReviews()).hasSize(on == On.CHANGES ? 1 : 0);
-        assertThat(events).hasSize(on == On.CHANGES ? 1 : 0);
+        assertThat(events).isEmpty();
     }
 
     private List<ReviewSubmitted> reviews() {
         return events.stream()
                 .filter(ReviewSubmitted.class::isInstance)
                 .map(ReviewSubmitted.class::cast)
-                .toList();
-    }
-
-    private List<ReviewDeleted> removedReviews() {
-        return events.stream()
-                .filter(ReviewDeleted.class::isInstance)
-                .map(ReviewDeleted.class::cast)
                 .toList();
     }
 

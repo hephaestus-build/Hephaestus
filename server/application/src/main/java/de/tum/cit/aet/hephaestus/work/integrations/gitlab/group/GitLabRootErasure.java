@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.work.integrations.gitlab.group;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.work.spi.ToolRootErasure;
 import java.util.Collection;
 import java.util.List;
@@ -15,13 +14,11 @@ import org.springframework.transaction.annotation.Transactional;
  * depends on no setting, unlike {@link Groups}.
  */
 @Component
-@OwnerScope.StoredOwnerOperation
 @RequiredArgsConstructor
 class GitLabRootErasure implements ToolRootErasure {
     private final GroupRepository groups;
     private final GroupMemberRepository members;
     private final WorkspaceGroupRepository links;
-    private final OwnerScope owners;
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
@@ -31,7 +28,6 @@ class GitLabRootErasure implements ToolRootErasure {
             Collection<Long> releasedRoots,
             Collection<Long> repositoryIds) {
         return remaining -> {
-            owners.ofWorkspaceJob(workspaceId);
             int deleted = delete(groups.forErasure(workspaceId, connectionId));
             links.deleteUnreachedSettings(workspaceId);
             return deleted;

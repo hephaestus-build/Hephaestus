@@ -85,7 +85,7 @@ class WorkspaceSetupControllerIntegrationTest extends AbstractWorkspaceIntegrati
     @Test
     void shouldAcceptAnActiveChannelBeforeTheFirstHistoryRead() {
         var workspace = workspaceWithReaderRole("setup-chat", Membership.WorkspaceRole.ADMIN);
-        activate(new Connection(workspace.getId(), IntegrationKind.SLACK, new SlackConfig("TSETUP", "Setup", null)));
+        activate(ConnectionFixtures.slack(workspace.getId(), new SlackConfig("TSETUP", "Setup", null)));
         var channel = new SlackMonitoredChannel();
         channel.setWorkspaceId(workspace.getId());
         channel.setSlackTeamId("TSETUP");
@@ -242,8 +242,7 @@ class WorkspaceSetupControllerIntegrationTest extends AbstractWorkspaceIntegrati
         var workspace = workspaceWithReaderRole("setup-member", Membership.WorkspaceRole.MEMBER);
         connectActivitySource(workspace, ensureGitHubProvider());
         monitors.saveAndFlush(connectedRepository(workspace, "private/hidden", 29L));
-        activate(new Connection(
-                workspace.getId(), IntegrationKind.SLACK, new SlackConfig("THIDDEN", "Hidden team", null)));
+        activate(ConnectionFixtures.slack(workspace.getId(), new SlackConfig("THIDDEN", "Hidden team", null)));
         activate(new Connection(
                 workspace.getId(),
                 IntegrationKind.OUTLINE,

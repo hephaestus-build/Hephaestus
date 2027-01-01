@@ -12,8 +12,7 @@ import tools.jackson.databind.JsonNode;
  * serves exactly the providers whose adapter has this bean. The {@link ConnectableTool} of the provider names the
  * addresses, because the ingress chain opens no other.
  *
- * <p>The check decides from the request and the settings of the server alone. It reads no database, because everybody
- * can send a request here.
+ * <p>Only the address may select the signing key. Never look up a team or workspace from an unsigned body.
  */
 public interface WebhookSignatureVerifier {
     IntegrationKind kind();

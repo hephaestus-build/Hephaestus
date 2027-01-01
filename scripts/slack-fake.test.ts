@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { once } from "node:events";
 import { test } from "node:test";
 
-import { asRecord, parseJson } from "./lib/json.ts";
+import { asRecord, asString, parseJson } from "./lib/json.ts";
 import {
 	directMessageEvent,
 	installCookie,
@@ -13,8 +13,11 @@ import {
 } from "./lib/slack-turn.ts";
 import {
 	conforms,
+	FAKE_APP,
+	FAKE_CHANNEL,
 	FAKE_BOT_USER,
 	FAKE_INSTALL_CODE,
+	RecordedSlackLogin,
 	FAKE_TEAM,
 	postRefusal,
 	SCHEMAS,
@@ -81,6 +84,7 @@ await test("the fake installs the app for its code only, and hands out one token
 		assert.deepEqual(await post("wrong"), { ok: false, error: "invalid_code" });
 		assert.deepEqual(await post(FAKE_INSTALL_CODE), {
 			ok: true,
+			app_id: FAKE_APP,
 			access_token: token,
 			token_type: "bot",
 			team: FAKE_TEAM,
@@ -108,6 +112,7 @@ await test("the fake names the bot of the install for its own token only", async
 		assert.deepEqual(await authTest("Bearer xoxb-other"), { ok: false, error: "invalid_auth" });
 		assert.deepEqual(await authTest(`Bearer ${token}`), {
 			ok: true,
+			url: "https://turnroll.slack.com/",
 			team_id: FAKE_TEAM.id,
 			team: FAKE_TEAM.name,
 			user_id: FAKE_BOT_USER,
@@ -202,14 +207,14 @@ await test("the fake lists a posted message with its channel, its text and wheth
 
 await test("the fake refuses another method, and lists it", async () => {
 	await withFake(async (base, token) => {
-		const answer = await fetch(`${base}/api/users.list`, {
+		const answer = await fetch(`${base}/api/users.unknown`, {
 			method: "POST",
 			headers: { authorization: `Bearer ${token}` },
 			body: "user=U1",
 		});
 		assert.deepEqual(await json(answer), { ok: false, error: "unknown_method" });
 		const calls = await received(base);
-		assert.equal(calls[0]?.method, "users.list");
+		assert.equal(calls[0]?.method, "users.unknown");
 		const health = await fetch(`${base}/health`);
 		assert.equal(health.status, 200);
 		const nothing = await fetch(`${base}/nothing`);
@@ -241,6 +246,7 @@ await test("a direct message event names its team, member, channel and delivery"
 	const event = asRecord(
 		parseJson(
 			directMessageEvent({
+				app: FAKE_APP,
 				team: "T1",
 				user: "U1",
 				channel: "D1",
@@ -251,6 +257,7 @@ await test("a direct message event names its team, member, channel and delivery"
 		),
 		"event",
 	);
+	assert.equal(event.api_app_id, FAKE_APP);
 	assert.equal(event.team_id, "T1");
 	assert.equal(event.event_id, "Ev1");
 	assert.deepEqual(event.event, {
@@ -807,5 +814,67 @@ await test("a request for the received calls returns as soon as one arrives, or 
 		const heldBack = await received(base, "?after=0&timeoutMs=20000");
 		assert.equal(heldBack.length, 1);
 		assert.deepEqual(await received(base, "?after=1"), []);
+	});
+});
+
+await test("a thread keeps the same answer across a correction, then drops it on removal", async () => {
+	await withFake(async (base, token) => {
+		const request = async (method: string, fields: Record<string, string>) =>
+			asRecord(
+				await json(
+					await fetch(`${base}/api/${method}`, {
+						method: "POST",
+						headers: { authorization: `Bearer ${token}` },
+						body: new URLSearchParams({ channel: FAKE_CHANNEL, ...fields }),
+					}),
+				),
+				method,
+			);
+		const root = "1760000000.000100";
+		const posted = await request("chat.postMessage", { text: "first", thread_ts: root });
+		const ts = String(posted.ts);
+		const updated = await request("chat.update", { ts, text: "corrected" });
+		assert.equal(updated.ts, ts);
+		const read = async () => {
+			const replies = await request("conversations.replies", { ts: root });
+			return replies.messages;
+		};
+		assert.deepEqual(await read(), [
+			{ ts, thread_ts: root, user: FAKE_BOT_USER, channel: FAKE_CHANNEL, text: "corrected" },
+		]);
+		const deleted = await request("chat.delete", { ts });
+		assert.equal(deleted.ok, true);
+		assert.deepEqual(await read(), []);
+		const late = await request("chat.update", { ts, text: "late" });
+		assert.equal(late.error, "message_not_found");
+	});
+});
+
+await test("linking a member binds the sign-in to the team and consumes the nonce once", () => {
+	const login = new RecordedSlackLogin();
+	const exchange = () =>
+		asRecord(login.answer("/api/openid.connect.token", undefined, "link"), "token response");
+	assert.equal(exchange().error, "invalid_grant");
+	login.authorize("browser-nonce");
+	const token = exchange();
+	const payload = asString(token.id_token, "id token").split(".")[1];
+	const claims = asRecord(
+		parseJson(Buffer.from(asString(payload, "claims"), "base64url").toString("utf8")),
+		"Slack claims",
+	);
+	assert.equal(claims.nonce, "browser-nonce");
+	assert.equal(claims["https://slack.com/team_id"], FAKE_TEAM.id);
+	assert.equal(exchange().error, "invalid_grant");
+	const user = asRecord(
+		login.answer(
+			"/api/openid.connect.userInfo",
+			`Bearer ${asString(token.access_token, "access token")}`,
+			null,
+		),
+		"user info",
+	);
+	assert.equal(user.sub, claims.sub);
+	assert.deepEqual(login.answer("/api/openid.connect.userInfo", undefined, null), {
+		error: "invalid_token",
 	});
 });

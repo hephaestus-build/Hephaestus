@@ -8,7 +8,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageRequests;
-import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
@@ -90,7 +89,7 @@ class SlackWorkApiIntegrationTest extends ToolWorkContract {
         long ws = workspace.getId();
         long reader = accountId(user);
         long stranger = accountId(other);
-        var connection = new Connection(ws, IntegrationKind.SLACK, new SlackConfig(TEAM, "UBOT", null, "Slack", null));
+        var connection = ConnectionFixtures.slack(ws, new SlackConfig(TEAM, "UBOT", null, "Slack", null));
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         long source =
                 Objects.requireNonNull(connections.saveAndFlush(connection).getId());

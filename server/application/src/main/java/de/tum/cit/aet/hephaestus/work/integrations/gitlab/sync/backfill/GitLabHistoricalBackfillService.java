@@ -186,81 +186,87 @@ public class GitLabHistoricalBackfillService {
         int processed = 0;
 
         for (SyncSession session : sessions) {
-            Long providerId = getGitLabProviderId(session.scopeId());
-            if (providerId == null) {
-                log.warn("Historical scan has no connected provider: workspaceId={}", session.scopeId());
-                if (handle != null) handle.reportWarnings();
+            processed += session.call(() -> backfillSession(session, handle, batchSize));
+        }
+        return processed;
+    }
+
+    private int backfillSession(SyncSession session, @Nullable SyncExecutionHandle handle, int batchSize) {
+        int processed = 0;
+        Long providerId = getGitLabProviderId(session.scopeId());
+        if (providerId == null) {
+            log.warn("Historical scan has no connected provider: workspaceId={}", session.scopeId());
+            if (handle != null) handle.reportWarnings();
+            return 0;
+        }
+
+        // Determinate progress from the already-persisted high-water-mark / checkpoint columns.
+        // Built over every target of the scope rather than only the pending ones, so the
+        // denominator holds still as repositories complete instead of shrinking under the bar.
+        //
+        // Scoped per session because that is the grain the refresh below can re-read cheaply. Only
+        // the handle-driven path reports at all, and it always filters to exactly one session.
+        BackfillTally tally = new BackfillTally(session.syncTargets());
+        int reposTotal = (int) session.syncTargets().stream()
+                .filter(t -> !t.isBackfillComplete())
+                .count();
+        int reposDone = 0;
+
+        for (SyncTarget target : session.syncTargets()) {
+            if (syncTargetProvider.isRepositoryUnavailable(session.scopeId(), target.id())) {
+                continue;
+            }
+            if (handle != null && handle.isCancellationRequested()) {
+                return processed;
+            }
+            if (target.isBackfillComplete()) continue;
+            if (isOnCooldown(target.id(), handle != null)) continue;
+
+            // Only backfill repos that have completed initial sync
+            if (target.lastIssuesSyncedAt() == null && target.lastPullRequestsSyncedAt() == null) {
                 continue;
             }
 
-            // Determinate progress from the already-persisted high-water-mark / checkpoint columns.
-            // Built over every target of the scope rather than only the pending ones, so the
-            // denominator holds still as repositories complete instead of shrinking under the bar.
-            //
-            // Scoped per session because that is the grain the refresh below can re-read cheaply. Only
-            // the handle-driven path reports at all, and it always filters to exactly one session.
-            BackfillTally tally = new BackfillTally(session.syncTargets());
-            int reposTotal = (int) session.syncTargets().stream()
-                    .filter(t -> !t.isBackfillComplete())
-                    .count();
-            int reposDone = 0;
+            Optional<Project> found = projects.findByProviderIdAndNativeId(providerId, target.nativeId());
 
-            for (SyncTarget target : session.syncTargets()) {
-                if (syncTargetProvider.isRepositoryUnavailable(session.scopeId(), target.id())) {
-                    continue;
-                }
-                if (handle != null && handle.isCancellationRequested()) {
-                    return processed;
-                }
-                if (target.isBackfillComplete()) continue;
-                if (isOnCooldown(target.id(), handle != null)) continue;
+            if (found.isEmpty()) continue;
+            Project project = found.get();
 
-                // Only backfill repos that have completed initial sync
-                if (target.lastIssuesSyncedAt() == null && target.lastPullRequestsSyncedAt() == null) {
-                    continue;
-                }
+            var read = admission
+                    .capture(session.scopeId(), project)
+                    .filter(captured -> captured.connection().connectionId() == session.connectionId()
+                            && captured.monitorId() == target.id())
+                    .orElse(null);
+            if (read == null) continue;
+            boolean worked;
+            try {
+                worked = backfillRepository(session.scopeId(), project, target, issueSync, mrSync, batchSize, read);
+            } catch (ConnectionEndedException ended) {
+                continue;
+            }
+            if (!admission.current(read)) continue;
 
-                Optional<Project> found = projects.findByProviderIdAndNativeId(providerId, target.nativeId());
-
-                if (found.isEmpty()) continue;
-                Project project = found.get();
-
-                var read = admission
-                        .capture(session.scopeId(), project)
-                        .filter(captured -> captured.connection().connectionId() == session.connectionId()
-                                && captured.monitorId() == target.id())
-                        .orElse(null);
-                if (read == null) continue;
-                boolean worked;
-                try {
-                    worked = backfillRepository(session.scopeId(), project, target, issueSync, mrSync, batchSize, read);
-                } catch (ConnectionEndedException ended) {
-                    continue;
-                }
-                if (!admission.current(read)) continue;
-
-                if (worked) {
-                    processed++;
-                }
-                reposDone++;
-                if (handle != null) {
-                    // Re-read the checkpoint columns the batch just wrote, then report. A per-repository
-                    // tick is already the right grain here, unlike GitHub's per-page reporting: a GitLab
-                    // batch is bounded by ITEM count (batch-size = 25 items), not page count, so one
-                    // repository's batch is a page or two of vendor I/O — seconds, not the minutes a
-                    // 25-page GitHub batch takes.
-                    tally.refresh(syncTargetProvider.getSyncTargetsForScope(session.scopeId(), IntegrationKind.GITLAB));
-                    handle.progress(
-                            tally.itemsProcessed(),
-                            tally.itemsTotal(),
-                            SyncProgress.ofResource(
-                                    SyncPhase.REPOSITORIES,
-                                    "Checked history for " + target.repositoryNameWithOwner() + ": " + reposDone
-                                            + " of " + reposTotal,
-                                    target.repositoryNameWithOwner(),
-                                    reposDone,
-                                    reposTotal));
-                }
+            if (worked) {
+                processed++;
+            }
+            reposDone++;
+            if (handle != null) {
+                // Re-read the checkpoint columns the batch just wrote, then report. A per-repository
+                // tick is already the right grain here, unlike GitHub's per-page reporting: a GitLab
+                // batch is bounded by ITEM count (batch-size = 25 items), not page count, so one
+                // repository's batch is a page or two of vendor I/O — seconds, not the minutes a
+                // 25-page GitHub batch takes.
+                tally.refresh(syncTargetProvider.getSyncTargetsForScope(session.scopeId(), IntegrationKind.GITLAB));
+                handle.progress(
+                        tally.itemsProcessed(),
+                        tally.itemsTotal(),
+                        SyncProgress.ofResource(
+                                SyncPhase.REPOSITORIES,
+                                "Checked history for " + target.repositoryNameWithOwner() + ": " + reposDone
+                                        + " of " + reposTotal,
+                                target.repositoryNameWithOwner(),
+                                reposDone,
+                                reposTotal));
             }
         }
 

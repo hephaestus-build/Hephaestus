@@ -18,7 +18,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
-import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
@@ -32,7 +31,6 @@ import de.tum.cit.aet.hephaestus.connections.integrations.quillroom.QuillroomCon
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.connection.SlackBotTokenRevocationService;
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.webhook.SlackEventsApiSignatureVerifier;
-import de.tum.cit.aet.hephaestus.connections.integrations.slack.webhook.SlackSignatureVerifier;
 import de.tum.cit.aet.hephaestus.connections.webhook.WebhookPayloadSizeFilter;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.channel.SlackConsentBlocks;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackParticipantConsent;
@@ -41,12 +39,14 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.interactivity.Slac
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.retention.SlackDataEraser;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.retention.SlackPurgeContributor;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.retention.SlackRetentionPurger;
+import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
 import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceDeliveryAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.check.CheckMarkService;
 import de.tum.cit.aet.hephaestus.reviews.context.CitedSourceAccess;
 import de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewCoverageService;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStart;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
 import de.tum.cit.aet.hephaestus.work.integrations.github.lifecycle.GitHubInstallationLifecycle;
@@ -92,12 +92,12 @@ import org.springframework.test.context.BootstrapUtils;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import java.sql.Connection;
 
 /** Refreshes the complete application graph without running image pulls or opening worker sessions. */
 @Tag("integration")
 @ContextConfiguration(classes = Application.class)
 class RuntimeRoleContextIntegrationTest {
-    private static final String SLACK_INTERACTIVITY = "/webhooks/slack/interactivity";
 
     @Test
     void shouldResolveEveryApplicationBean() {
@@ -228,7 +228,7 @@ class RuntimeRoleContextIntegrationTest {
     private static void assertDatabaseConnections(
             AssertableWebApplicationContext application, PostgreSQLTestContainer.TestDatabase database, int maximum)
             throws SQLException {
-        var borrowed = new ArrayList<java.sql.Connection>();
+        var borrowed = new ArrayList<Connection>();
         try {
             var pool = application.getBean(HikariDataSource.class);
             assertThat(pool.getMaximumPoolSize()).isEqualTo(maximum);
@@ -261,7 +261,7 @@ class RuntimeRoleContextIntegrationTest {
         }
     }
 
-    private static int backendPid(java.sql.Connection connection) throws SQLException {
+    private static int backendPid(Connection connection) throws SQLException {
         try (var statement = connection.createStatement();
                 var check = statement.executeQuery("SELECT pg_backend_pid()")) {
             assertThat(check.next()).isTrue();
@@ -279,7 +279,7 @@ class RuntimeRoleContextIntegrationTest {
                 .as("one admission for the messages, one for the clicks")
                 .hasSize(2);
         assertThat(application).hasSingleBean(SlackBotTokenRevocationService.class);
-        assertThat(application).hasSingleBean(SlackSignatureVerifier.class);
+
         assertThat(application).hasSingleBean(SlackEventsApiSignatureVerifier.class);
         assertThat(application).hasSingleBean(SlackInteractivityHandler.class);
         assertSignedInteractivityIsAnswered(application);
@@ -292,42 +292,49 @@ class RuntimeRoleContextIntegrationTest {
      */
     private static void assertSignedInteractivityIsAnswered(AssertableWebApplicationContext application)
             throws Exception {
+        String secret = "test-key";
+        var workspace = application
+                .getBean(WorkspaceRepository.class)
+                .saveAndFlush(WorkspaceTestFixtures.activeWorkspace("role-slack-ingress"));
+        var app = WorkFixtures.slackApp(workspace.getId());
+        app.signWith(application.getBean(SystemSecrets.class), secret);
+        String interactivity = app.path() + "/interactivity";
         List<Filter> guards = Arrays.stream(application.getBeanNamesForType(FilterRegistrationBean.class))
                 .<FilterRegistrationBean<?>>map(name -> (FilterRegistrationBean<?>) application.getBean(name))
-                .filter(registration -> registration.getUrlPatterns().contains(SLACK_INTERACTIVITY)
+                .filter(registration -> registration.getUrlPatterns().contains(interactivity)
                         || registration.getUrlPatterns().contains("/webhooks/*"))
                 .sorted(Comparator.comparingInt(registration -> registration.getOrder()))
                 .map(registration -> Objects.requireNonNull(registration.getFilter()))
                 .toList();
         assertThat(guards).<Class<?>>extracting(Object::getClass).containsExactly(WebhookPayloadSizeFilter.class);
         var builder = MockMvcBuilders.webAppContextSetup(application);
-        guards.forEach(filter -> builder.addFilter(filter, SLACK_INTERACTIVITY));
+        guards.forEach(filter -> builder.addFilter(filter, "/webhooks/*"));
         MockMvc mvc = builder.addFilter(application.getBean("springSecurityFilterChain", Filter.class))
                 .build();
 
-        String secret = application.getEnvironment().getRequiredProperty("hephaestus.integration.slack.signing-secret");
         byte[] body = ("payload="
                         + URLEncoder.encode(
-                                "{\"type\":\"block_actions\",\"team\":{\"id\":\"T0ROLECONTEXT\"},"
+                                "{\"api_app_id\":\"" + app.nativeId()
+                                        + "\",\"type\":\"block_actions\",\"team\":{\"id\":\"T0ROLECONTEXT\"},"
                                         + "\"user\":{\"id\":\"U0ROLECONTEXT\"},\"actions\":[]}",
                                 StandardCharsets.UTF_8))
                 .getBytes(StandardCharsets.UTF_8);
         String timestamp = Long.toString(Instant.now().getEpochSecond());
 
-        mvc.perform(post(SLACK_INTERACTIVITY)
+        mvc.perform(post(interactivity)
                         .contentType(MediaType.APPLICATION_FORM_URLENCODED)
                         .header("X-Slack-Request-Timestamp", timestamp)
                         .header("X-Slack-Signature", slackSignature(secret, timestamp, body))
                         .content(body))
                 .andExpect(status().isOk());
-        mvc.perform(post(SLACK_INTERACTIVITY)
+        mvc.perform(post(interactivity)
                         .contentType(MediaType.APPLICATION_FORM_URLENCODED)
                         .header("X-Slack-Request-Timestamp", timestamp)
                         .header("X-Slack-Signature", slackSignature("not-the-signing-secret", timestamp, body))
                         .content(body))
                 .andExpect(status().isUnauthorized());
         // Without a Content-Length the payload bound refuses the body before anything buffers it.
-        mvc.perform(post(SLACK_INTERACTIVITY)
+        mvc.perform(post(interactivity)
                         .contentType(MediaType.APPLICATION_FORM_URLENCODED)
                         .header(HttpHeaders.TRANSFER_ENCODING, "chunked"))
                 .andExpect(status().isLengthRequired());
@@ -343,7 +350,10 @@ class RuntimeRoleContextIntegrationTest {
         String team = "TROLECONSENT";
         String actor = "UROLEACTOR";
         String otherMember = "UROLEOTHER";
-        var connection = new Connection(workspace.getId(), IntegrationKind.SLACK, new SlackConfig(team, null, null));
+        var connection = ConnectionFixtures.slack(workspace.getId(), new SlackConfig(team, null, null));
+        var app = WorkFixtures.slackApp(workspace.getId());
+        app.signWith(application.getBean(SystemSecrets.class), secret);
+        String interactivity = app.path() + "/interactivity";
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         application.getBean(ConnectionRepository.class).saveAndFlush(connection);
         linkSlackMember(application, workspace, team, actor);
@@ -359,13 +369,14 @@ class RuntimeRoleContextIntegrationTest {
 
         // A button value cannot redirect a person's consent decision to another member. A blank channel
         // keeps the real handler's optional outbound confirmation off this HTTP/commit proof.
-        String payload = "{\"type\":\"block_actions\",\"team\":{\"id\":\"" + team
-                + "\"},\"user\":{\"id\":\"" + actor + "\"},\"actions\":[{\"action_id\":\""
-                + SlackConsentBlocks.ACTION_PARTICIPANT_OPT_OUT + "\",\"value\":\"" + otherMember + "\"}]}";
+        String payload =
+                "{\"api_app_id\":\"" + app.nativeId() + "\",\"type\":\"block_actions\",\"team\":{\"id\":\"" + team
+                        + "\"},\"user\":{\"id\":\"" + actor + "\"},\"actions\":[{\"action_id\":\""
+                        + SlackConsentBlocks.ACTION_PARTICIPANT_OPT_OUT + "\",\"value\":\"" + otherMember + "\"}]}";
         byte[] body =
                 ("payload=" + URLEncoder.encode(payload, StandardCharsets.UTF_8)).getBytes(StandardCharsets.UTF_8);
         String timestamp = Long.toString(Instant.now().getEpochSecond());
-        mvc.perform(post(SLACK_INTERACTIVITY)
+        mvc.perform(post(interactivity)
                         .contentType(MediaType.APPLICATION_FORM_URLENCODED)
                         .header("X-Slack-Request-Timestamp", timestamp)
                         .header("X-Slack-Signature", slackSignature("not-the-signing-secret", timestamp, body))
@@ -374,7 +385,7 @@ class RuntimeRoleContextIntegrationTest {
         assertThat(consents.findById(actorKey)).isEmpty();
         assertThat(consents.findById(otherKey)).isEmpty();
 
-        mvc.perform(post(SLACK_INTERACTIVITY)
+        mvc.perform(post(interactivity)
                         .contentType(MediaType.APPLICATION_FORM_URLENCODED)
                         .header("X-Slack-Request-Timestamp", timestamp)
                         .header("X-Slack-Signature", slackSignature(secret, timestamp, body))

@@ -1034,8 +1034,8 @@ class PeopleControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private void connectSlack() {
         ConnectionFixtures.connect(
                 lifecycle,
-                connections.saveAndFlush(new Connection(
-                        workspace.getId(), IntegrationKind.SLACK, new SlackConfig("T-ONE", "Team one", null))));
+                connections.saveAndFlush(
+                        ConnectionFixtures.slack(workspace.getId(), new SlackConfig("T-ONE", "Team one", null))));
     }
 
     private IdentityProvider secondGitLab() {

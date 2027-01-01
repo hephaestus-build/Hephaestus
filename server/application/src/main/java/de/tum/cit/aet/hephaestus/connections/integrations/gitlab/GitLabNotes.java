@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Change;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Read;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabWorkRequests.Subject;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -39,7 +40,8 @@ public final class GitLabNotes {
             @Nullable String body,
             boolean internal,
             boolean system,
-            @JsonProperty("noteable_id") long noteableId) {
+            @JsonProperty("noteable_id") long noteableId,
+            @JsonProperty("created_at") @Nullable Instant createdAt) {
         public boolean by(String account) {
             return author != null && account.equals(Long.toString(author.id()));
         }

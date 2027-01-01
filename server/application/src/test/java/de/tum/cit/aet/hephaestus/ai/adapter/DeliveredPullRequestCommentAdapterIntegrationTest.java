@@ -17,7 +17,6 @@ import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures.Place;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures.Work;
 import de.tum.cit.aet.hephaestus.work.contract.ItemOrigins;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.spi.DeliveredIssueCommentLookup;
 import de.tum.cit.aet.hephaestus.work.spi.DeliveredPullRequestCommentLookup;
@@ -104,10 +103,10 @@ class DeliveredPullRequestCommentAdapterIntegrationTest extends AbstractWorkspac
                     "gid://gitlab/Note/987654321",
                     null);
         }
-        var result = reads.measure(() -> issues.findForIssue(issueId, ScmItemEvents.ISSUE));
+        var result = reads.measure(() -> issues.findForIssue(issueId));
         assertThat(result.value()).containsExactlyInAnyOrder(workspace.getId(), elsewhere.getId());
         assertThat(result.cost().statements()).isEqualTo(2);
-        assertThat(issues.findForIssue(issueId + 1, ScmItemEvents.ISSUE)).isEmpty();
+        assertThat(issues.findForIssue(issueId + 1)).isEmpty();
     }
 
     @Test
@@ -155,14 +154,14 @@ class DeliveredPullRequestCommentAdapterIntegrationTest extends AbstractWorkspac
         copy(save(elsewhere, work, FeedbackState.DELIVERED), FeedbackCopyKind.LINE_NOTE, "gid://gitlab/Note/209", null);
 
         var recorded = reads.measure(
-                () -> lookup.findForPullRequest(workspace.getId(), work.id(), ScmItemEvents.PULL_REQUEST));
+                () -> lookup.findForPullRequest(workspace.getId(), work.id()));
         // The item, the receipts, and the comments and line comments of each source-control tool.
         assertThat(recorded.cost().statements()).isEqualTo(6);
         assertThat(recorded.value())
                 .isEqualTo(new CommentIds(Set.of(101L, 102L, 103L, 104L), Set.of(201L, 202L), Set.of()));
-        assertThat(lookup.findForPullRequest(elsewhere.getId(), work.id(), ScmItemEvents.PULL_REQUEST))
+        assertThat(lookup.findForPullRequest(elsewhere.getId(), work.id()))
                 .isEqualTo(new CommentIds(Set.of(), Set.of(209L), Set.of()));
-        assertThat(lookup.findForPullRequest(workspace.getId(), otherWork.id(), ScmItemEvents.PULL_REQUEST))
+        assertThat(lookup.findForPullRequest(workspace.getId(), otherWork.id()))
                 .isEqualTo(new CommentIds(Set.of(), Set.of(), Set.of()));
     }
 
@@ -190,7 +189,7 @@ class DeliveredPullRequestCommentAdapterIntegrationTest extends AbstractWorkspac
         copy(save(workspace, work, FeedbackState.DELIVERED), FeedbackCopyKind.SUMMARY, "gid://gitlab/Note/7001", null);
         copy(save(workspace, work, FeedbackState.DELIVERED), FeedbackCopyKind.SUMMARY, "IC_kwDOunmapped", null);
 
-        assertThat(lookup.findForPullRequest(workspace.getId(), work.id(), ScmItemEvents.PULL_REQUEST))
+        assertThat(lookup.findForPullRequest(workspace.getId(), work.id()))
                 .isEqualTo(new CommentIds(Set.of(5_001L), Set.of(6_001L), Set.of()));
     }
 
@@ -215,9 +214,9 @@ class DeliveredPullRequestCommentAdapterIntegrationTest extends AbstractWorkspac
                                 "html_url",
                                 reviewUrl));
         copy(save(workspace, work, FeedbackState.REPLACED), FeedbackCopyKind.SUMMARY, "PRR_recorded", reviewUrl);
-        assertThat(lookup.findForPullRequest(workspace.getId(), work.id(), ScmItemEvents.PULL_REQUEST))
+        assertThat(lookup.findForPullRequest(workspace.getId(), work.id()))
                 .isEqualTo(new CommentIds(Set.of(), Set.of(), Set.of(8_001L)));
-        assertThat(lookup.findForPullRequest(elsewhere.getId(), work.id(), ScmItemEvents.PULL_REQUEST))
+        assertThat(lookup.findForPullRequest(elsewhere.getId(), work.id()))
                 .isEqualTo(new CommentIds(Set.of(), Set.of(), Set.of()));
     }
 
@@ -240,10 +239,10 @@ class DeliveredPullRequestCommentAdapterIntegrationTest extends AbstractWorkspac
             inline(work, 203, "A reply below the answer");
             general(work, 105, marker(provider, 301));
             var found = reads.measure(
-                    () -> lookup.findForPullRequest(workspace.getId(), work.id(), ScmItemEvents.PULL_REQUEST));
+                    () -> lookup.findForPullRequest(workspace.getId(), work.id()));
             assertThat(found.value()).isEqualTo(new CommentIds(Set.of(102L), Set.of(202L), Set.of(), Set.of()));
             assertThat(found.cost().statements()).isEqualTo(6);
-            assertThat(lookup.findForPullRequest(elsewhere.getId(), work.id(), ScmItemEvents.PULL_REQUEST))
+            assertThat(lookup.findForPullRequest(elsewhere.getId(), work.id()))
                     .isEqualTo(new CommentIds(Set.of(), Set.of(), Set.of()));
         }
     }

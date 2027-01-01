@@ -274,7 +274,7 @@ class PeopleRegistryIntegrationTest extends BaseIntegrationTest {
         workspace.setAccountLogin("claim-merge-" + UUID.randomUUID());
         workspace = workspaces.saveAndFlush(workspace);
         var work =
-                fixtures.work(workspace, "merge-" + UUID.randomUUID().toString().substring(0, 8), "chat.thread", 1L);
+                fixtures.work(workspace, "merge-" + UUID.randomUUID().toString().substring(0, 8), "slack.thread", 1L);
         var older = fixtures.check(work, targetId, "Older check");
         var newer = fixtures.check(fixtures.forkReview(work), sourceId, "Newer check");
         // The review of the newer check also judged the other account of the same person, in the same moment.

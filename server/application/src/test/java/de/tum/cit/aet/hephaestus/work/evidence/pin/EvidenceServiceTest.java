@@ -13,6 +13,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent;
 import de.tum.cit.aet.hephaestus.work.evidence.PinnedSources;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations;
@@ -29,6 +30,8 @@ import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -47,6 +50,7 @@ class EvidenceServiceTest {
     private final SourceOperations sources = mock(SourceOperations.class);
     private final PersonDataCopyFence fence = mock(PersonDataCopyFence.class);
     private final AtomicReference<Optional<ArtifactIndex.Stored>> stored = new AtomicReference<>(Optional.empty());
+    private final HashMap<String, ArtifactIndex.Stored> copies = new HashMap<>();
     private final AtomicReference<byte[]> bytes = new AtomicReference<>(new byte[0]);
     private final Instant now = Instant.parse("2026-01-01T00:00:00Z");
     private final WorkTools tools = mock(WorkTools.class);
@@ -90,10 +94,30 @@ class EvidenceServiceTest {
         when(sources.capture(access.authority(), "4", "a")).thenReturn(Optional.of(snapshot));
         when(sources.captureCase(access.authority(), "4", "a")).thenReturn(Optional.of(snapshot));
         when(sources.permits(any(), eq("4"), eq("a"), eq(List.of("origin")))).thenReturn(true);
-        when(index.find(eq(7L), anyString())).thenAnswer(_ -> stored.get());
+        when(index.find(eq(7L), anyString())).thenAnswer(call -> {
+            String key = call.getArgument(1);
+            return EvidenceKeys.request(review, 4).equals(key) ? stored.get() : Optional.ofNullable(copies.get(key));
+        });
+        when(index.requestFor(eq(7L), any()))
+                .thenAnswer(call -> copies.keySet().stream()
+                        .filter(key ->
+                                Objects.requireNonNull(copies.get(key)).id().equals(call.getArgument(1)))
+                        .findFirst());
+        when(index.version(eq(7L), anyString()))
+                .thenAnswer(call -> copies.values().stream()
+                        .filter(row -> Objects.requireNonNull(row.metadata())
+                                .pin()
+                                .path("identity")
+                                .asString("")
+                                .equals(call.getArgument(1)))
+                        .map(ArtifactIndex.Stored::id)
+                        .findFirst());
+        when(index.hold(eq(7L), any())).thenReturn(true);
         when(index.begin(eq(7L), anyString(), any(), any(), any())).thenAnswer(call -> {
-            stored.set(Optional.of(new ArtifactIndex.Stored(
-                    call.getArgument(2), call.getArgument(3), "ready", "ver", call.getArgument(4), true)));
+            var row = new ArtifactIndex.Stored(
+                    call.getArgument(2), call.getArgument(3), "ready", "ver", call.getArgument(4), true);
+            if (EvidenceKeys.request(review, 4).equals(call.getArgument(1))) stored.set(Optional.of(row));
+            else copies.put(call.getArgument(1), row);
             return true;
         });
         when(index.publish(eq(7L), any(), eq("ver"))).thenReturn(true);
@@ -247,14 +271,72 @@ class EvidenceServiceTest {
         }
     }
 
+    private UUID part(List<ItemContent.Part> content) {
+        var body = new ItemEvidence.Body(
+                new ItemContent("4", "a", content), Optional.empty(), List.of(), Optional.empty());
+        return new SharedParts(index, objects, Clock.fixed(now, ZoneOffset.UTC))
+                .keep(
+                        7,
+                        UUID.randomUUID().toString(),
+                        EvidenceService.JSON.writeValueAsString(body),
+                        true,
+                        List.of("origin"),
+                        List.of(),
+                        () -> true)
+                .id();
+    }
+
     private void openedRecord() {
         var result = JSON.readTree("""
                 {"state":"opened","item":"4","part":"record","version":"a",
-                 "content":[{"kind":"text","place":"item/description.md","content":"old"}]}
+                 "content":[{"place":"item/description.md","kind":"text","content":"old"}]}
                 """);
+        var id = part(List.of(new ItemContent.Part("item/description.md", ItemContent.Kind.TEXT, "old", List.of())));
         when(tools.pinned(any(), eq(review), eq(4L), eq("a"), eq("open"), eq(RECORD)))
-                .thenReturn(new WorkTools.Answer(
-                        result, List.of(), new SourceKind("scm.record"), Optional.of(UUID.randomUUID())));
+                .thenReturn(new WorkTools.Answer(result, List.of(), new SourceKind("scm.record"), Optional.of(id)));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"find", "open", "search", "follow"})
+    void verifiesStoredReceiptsWithoutAskingTheProviderAgain(String operation) {
+        var pin = capture();
+        if (operation.equals("open")) openedRecord();
+        else {
+            var result = JSON.createObjectNode().put("state", "candidates").put("completeAt", "a");
+            result.putArray("items");
+            when(tools.pinned(reader, review, 4, "a", operation, RECORD))
+                    .thenReturn(new WorkTools.Answer(result, List.of()));
+        }
+        var response = evidence.read(reader, review, run, operation, pin, RECORD);
+        assertThat(response.at("/receipt/status").asString()).isEqualTo("complete");
+        when(tools.pinned(reader, review, 4, "a", operation, RECORD))
+                .thenThrow(new AssertionError("The provider is offline"));
+        var closure = JSON.createObjectNode()
+                .put("review", review.toString())
+                .put("run", run.toString())
+                .put("kind", "unchecked");
+        closure.set("pin", pin);
+        var step = closure.putArray("coverage").addObject().put("step", "inspect");
+        for (String section : List.of("read", "presented", "omitted")) step.putArray(section);
+        step.putArray("receipts").add(response.required("receipt"));
+        assertThat(evidence.verified(reader, review, run, closure)).isPresent();
+        var query = (ObjectNode) step.at("/receipts/0/query");
+        query.put("cursor", "99");
+        assertThat(evidence.verified(reader, review, run, closure)).isEmpty();
+        query.remove("cursor");
+        copies.clear();
+        assertThat(evidence.verified(reader, review, run, closure)).isEmpty();
+    }
+
+    @Test
+    void refusesToReturnPassagesWithoutStoredBytes() {
+        var pin = capture();
+        openedRecord();
+        copies.clear();
+        var result = evidence.read(reader, review, run, "open", pin, RECORD);
+        assertThat(result.at("/result/state").asString()).isEqualTo("gap");
+        assertThat(result.at("/receipt/status").asString()).isEqualTo("unavailable");
+        assertThat(result.path("pages")).isEmpty();
     }
 
     private String storedText(JsonNode pin) {
@@ -369,7 +451,9 @@ class EvidenceServiceTest {
         assertThat(evidence.verified(reader, review, run, closure)).isEmpty();
         var file = ((ObjectNode) member).deepCopy().put("state", "opened");
         file.putArray("content");
-        when(tools.pinned(reader, review, 4, "a", "open", member)).thenReturn(new WorkTools.Answer(file, List.of()));
+        var memberId = part(List.of());
+        when(tools.pinned(reader, review, 4, "a", "open", member))
+                .thenReturn(new WorkTools.Answer(file, List.of(), new SourceKind("work.part"), Optional.of(memberId)));
         receipts.add(evidence.read(reader, review, run, "open", pin, member).path("receipt"));
         assertThat(evidence.verified(reader, review, run, closure)).isPresent();
 

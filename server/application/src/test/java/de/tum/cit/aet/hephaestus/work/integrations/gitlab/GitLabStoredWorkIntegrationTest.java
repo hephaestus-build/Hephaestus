@@ -165,7 +165,7 @@ class GitLabStoredWorkIntegrationTest extends GitLabTablesIntegrationTest {
     }
 
     @Test
-    void shouldReadAnApprovalAndADiscussionOfAnotherPersonAsReviews() {
+    void shouldShowOnlyTheApprovalAsADecisionOnTheMergeRequest() {
         var change = mergeRequest(7, true);
         var approval = new Approval();
         approval.setMergeRequest(change);
@@ -179,13 +179,9 @@ class GitLabStoredWorkIntegrationTest extends GitLabTablesIntegrationTest {
 
         assertThat(stored.reviewsOf(change.getId()))
                 .extracting(StoredReview::id, StoredReview::state)
-                .containsExactlyInAnyOrder(
-                        tuple(approval.getId(), StoredReview.State.APPROVED),
-                        tuple(theirs.getId(), StoredReview.State.COMMENTED));
-        assertThat(stored.review(approval.getId()))
-                .hasValueSatisfying(review -> assertThat(review.state()).isEqualTo(StoredReview.State.APPROVED));
-        assertThat(stored.review(theirs.getId()))
-                .hasValueSatisfying(review -> assertThat(review.state()).isEqualTo(StoredReview.State.COMMENTED));
+                .containsExactly(tuple(approval.getId(), StoredReview.State.APPROVED));
+        assertThat(stored.review(approval.getId())).isEmpty();
+        assertThat(stored.review(theirs.getId())).isEmpty();
     }
 
     /** GitLab keeps the request on the reviewer. The review of the change must still see that somebody asked for changes. */

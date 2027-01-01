@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection.GroupFacts;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
@@ -19,7 +18,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 /** Which workspace may remove what a project no longer lists. */
 @Component
-@OwnerScope.StoredOwnerOperation
 @RequiredArgsConstructor
 public class GitLabProjectWriteAccess {
     private final ActiveConnections sources;
@@ -27,7 +25,6 @@ public class GitLabProjectWriteAccess {
     private final GroupRepository groups;
     private final WorkspaceGroupRepository workspaceGroups;
     private final ConnectedProjectRepository connected;
-    private final OwnerScope owners;
 
     /**
      * Whether the workspace may apply a destructive diff to the project: it connects the project, which lies inside the
@@ -36,7 +33,6 @@ public class GitLabProjectWriteAccess {
      */
     @Transactional(readOnly = true)
     public boolean mayWrite(long workspaceId, Project project) {
-        owners.keepWorkspaceJob(workspaceId);
         long providerId = project.getProviderId();
         return ScmReadTarget.active(sources, workspaceId, IntegrationKind.GITLAB)
                 .filter(source -> ScmReadTarget.providerId(repositorySources, workspaceId, IntegrationKind.GITLAB)
