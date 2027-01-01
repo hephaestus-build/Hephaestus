@@ -34,7 +34,6 @@ import de.tum.cit.aet.hephaestus.connections.inbox.StoredEvents;
 import de.tum.cit.aet.hephaestus.connections.integrations.ProviderReply.ThrottleException;
 import de.tum.cit.aet.hephaestus.connections.integrations.SyncExecutionHandle;
 import de.tum.cit.aet.hephaestus.connections.integrations.SyncProgress;
-import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.OutlineApiException;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.client.LimitWaits;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.client.OutlineApiClient;
@@ -384,23 +383,13 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
     }
 
     @Test
-    void shouldRejectAnotherRowForTheSameTeamThroughTheManualRunner() {
-        var runner = new OutlineIntegrationSyncRunner(
-                OutlineClientFixture.sources(new OutlineConnectionResolver(
-                        workspaces.query(),
-                        workspaces,
-                        new OutlineOriginPolicy(Set.of(SERVER_URL)),
-                        mock(ConnectionProblemRecorder.class))),
-                service(10),
-                collectionRepository,
-                "0 0 3 * * *");
-        var handle = mock(SyncExecutionHandle.class);
-        var selected = new WorkspaceConnectionRef(IntegrationKind.OUTLINE, WORKSPACE, "team-1", 99L);
-        runner.reconcile(selected, handle);
-        verify(handle).reportWarnings(any(SyncProgress.class));
+    void shouldRejectAnotherRowForTheSameTeamBeforeReadingCredentials() {
+        var sources = OutlineClientFixture.sources(access());
+        assertThat(sources.access(WORKSPACE, 99L)).isEmpty();
         verifyNoInteractions(outlineApiClient, documentRepository, collectionRepository);
         assertThat(workspaces.tokenReads()).isZero();
-        runner.reconcile(new WorkspaceConnectionRef(IntegrationKind.OUTLINE, WORKSPACE, "team-1", CONNECTION), handle);
+        var grant = sources.access(WORKSPACE, CONNECTION).orElseThrow();
+        service(10).syncWorkspace(grant, EventSteps.untracked());
         verify(outlineApiClient).listCollections(SERVER_URL, "token", LimitWaits.JOB);
     }
 
