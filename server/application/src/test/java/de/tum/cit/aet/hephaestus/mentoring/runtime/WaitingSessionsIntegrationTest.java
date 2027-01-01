@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
@@ -58,8 +59,8 @@ class WaitingSessionsIntegrationTest {
     }
 
     private List<Long> resumed(long first, long second) {
-        verify(sessions).resumed(first, "shared:" + first, ids.get(first));
-        verify(sessions).resumed(second, "shared:" + second, ids.get(second));
+        verify(sessions).resumed(first, "shared:" + first, Objects.requireNonNull(ids.get(first)));
+        verify(sessions).resumed(second, "shared:" + second, Objects.requireNonNull(ids.get(second)));
         var counts = List.of(requests.takenBy("shared:" + first), requests.takenBy("shared:" + second));
         assertThat(counts).containsExactly(1L, 1L);
         return counts;
