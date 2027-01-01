@@ -54,22 +54,10 @@ erDiagram
         TIMESTAMPTZ delivered_at
         JSONB composition "NOT NULL"
         TEXT provenance
-        BOOLEAN copied_identities_recorded "NOT NULL"
         VARCHAR(64) item_kind
         VARCHAR(32) item_tool
         VARCHAR(16) audience "NOT NULL"
         BIGINT reviewed_item_id "NOT NULL"
-    }
-
-    FeedbackCopiedIdentity {
-        BIGINT id PK
-        UUID feedback_id FK "NOT NULL"
-        VARCHAR(1024) provider_origin "NOT NULL"
-        VARCHAR(16) provider_type "NOT NULL"
-        VARCHAR(255) subject "NOT NULL"
-        VARCHAR(255) team_id
-        BIGINT workspace_id FK "NOT NULL"
-        BOOLEAN only_named "NOT NULL"
     }
 
     FeedbackCopy {
@@ -123,6 +111,7 @@ erDiagram
     }
 
     FeedbackPlan {
+        TIMESTAMPTZ delivered_at
         BIGINT item_id PK,FK
         BIGINT workspace_id FK "NOT NULL"
         UUID problem_id PK,FK
@@ -508,7 +497,6 @@ erDiagram
     Feedback ||--o{ Feedback : references
     Review ||--o{ Feedback : has
     Workspace ||--o{ Feedback : has
-    Feedback ||--o{ FeedbackCopiedIdentity : has
     Feedback ||--o{ FeedbackCopy : has
     Workspace ||--o{ FeedbackCopy : has
     Account ||--o{ FeedbackCopyLocation : has
@@ -523,7 +511,7 @@ erDiagram
     ItemNewsHead ||--o{ FeedbackPlanEndedSession : has
     ItemNewsHead ||--o{ FeedbackPlanProblem : has
     Account ||--o{ FeedbackPreference : has
-    Feedback ||--o{ FeedbackResponse : has
+    Finding ||--o{ FeedbackResponse : references
     Workspace ||--o{ FeedbackResponse : has
     FeedbackCopy ||--o{ FeedbackThreadResolution : has
     ItemNewsHead ||--o{ ItemNew : has

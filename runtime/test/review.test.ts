@@ -45,13 +45,16 @@ void test("reject ambiguous identity, mixed trials and traversal before reads", 
 		assert.equal(start.safeParse({ ...assignment, ...bad }).success, false);
 	}
 	assert.ok(query.safeParse({ op: "open", item: "work", part: "plan.fields" }).success);
+	const members = { op: "search", item: "work", part: "change" };
+	assert.ok(query.safeParse({ ...members, text: "" }).success);
 	for (const bad of [
 		{ op: "open", item: "work", part: " " },
 		{ op: "open", item: "work", part: "x".repeat(1025) },
 		{ op: "find", filter: "" },
 		{ op: "follow", item: "work", part: "record", relation: "" },
 		{ op: "open", item: "work", part: "record", pin },
-		{ op: "search", item: "work", part: "tests", text: "" },
+		members,
+		{ ...members, text: "x".repeat(1025) },
 	]) {
 		assert.equal(query.safeParse(bad).success, false);
 	}
