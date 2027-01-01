@@ -239,6 +239,7 @@ export const zAuthEventEventType = z.enum([
 	"EMERGENCY_STOP_CHANGED",
 	"RESTORE_CHECKS_STOPPED",
 	"RESTORE_HOLD_RAISED",
+	"RESTORE_HOLD_CONFIRMED",
 	"PUBLIC_ADDRESS_CONFIRMED",
 	"PROVIDER_CHANGES_HELD",
 	"OPERATOR_STATEMENT_CHANGED",
@@ -699,6 +700,10 @@ export const zConfirmFigmaFile = z.object({
 
 export const zConfirmPublicAddressRequest = z.object({
 	address: z.string().min(0).max(512),
+});
+
+export const zConfirmRestoreHoldRequest = z.object({
+	heldSince: z.string(),
 });
 
 /**
@@ -4965,21 +4970,6 @@ export const zReleaseResearchDataset = z.object({
 		.regex(/[1-9][0-9]{0,18}/),
 });
 
-/**
- * A rollout of the server Deployment, as its Deployment revision numbers it, or one server start where the server
- * could not read its rollout.
- */
-export const zReleaseStart = z.object({
-	channel: zReleaseChannel,
-	commit: z.string().optional(),
-	environment: z.string(),
-	id: z.int(),
-	image: z.string().optional(),
-	revision: z.int().optional(),
-	startedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	version: z.string(),
-});
-
 export const zRemoveCheckMarkRequest = z.object({
 	reason: z.string(),
 });
@@ -6261,14 +6251,12 @@ export const zRunningRelease = z.object({
  */
 export const zReleaseStatus = z.object({
 	failure: zReleaseCheckFailure.optional(),
-	history: z.array(zReleaseStart),
 	lastAttempt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	lastSuccess: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	latest: zLatestRelease.optional(),
 	nextCheck: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	retryUntil: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	running: zRunningRelease,
-	runningSince: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	status: zReleaseCheckStatus,
 });
 

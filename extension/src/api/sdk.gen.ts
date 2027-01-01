@@ -46,6 +46,9 @@ import type {
 	AdminConfirmPublicAddressData,
 	AdminConfirmPublicAddressErrors,
 	AdminConfirmPublicAddressResponses,
+	AdminConfirmRestoreHoldData,
+	AdminConfirmRestoreHoldErrors,
+	AdminConfirmRestoreHoldResponses,
 	AdminCountAuthEventsData,
 	AdminCountAuthEventsErrors,
 	AdminCountAuthEventsResponses,
@@ -4442,6 +4445,32 @@ export const adminGetRestoreBarrier = <ThrowOnError extends boolean = false>(
 		],
 		url: "/admin/restore-barrier",
 		...options,
+	});
+
+/**
+ * Release the restore hold after all checks finish
+ */
+export const adminConfirmRestoreHold = <ThrowOnError extends boolean = false>(
+	options: Options<AdminConfirmRestoreHoldData, ThrowOnError>,
+): RequestResult<AdminConfirmRestoreHoldResponses, AdminConfirmRestoreHoldErrors, ThrowOnError> =>
+	(options.client ?? client).post<
+		AdminConfirmRestoreHoldResponses,
+		AdminConfirmRestoreHoldErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/admin/restore-barrier/confirm",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
 	});
 
 /**

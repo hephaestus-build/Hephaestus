@@ -32,6 +32,7 @@ export { adminClearInstallationLlmBudget } from "./sdk/adminClearInstallationLlm
 export { adminClearNewWorkspaceLlmBudget } from "./sdk/adminClearNewWorkspaceLlmBudget.gen";
 export { adminCompleteLlmModelPrice } from "./sdk/adminCompleteLlmModelPrice.gen";
 export { adminConfirmPublicAddress } from "./sdk/adminConfirmPublicAddress.gen";
+export { adminConfirmRestoreHold } from "./sdk/adminConfirmRestoreHold.gen";
 export { adminCountAuthEvents } from "./sdk/adminCountAuthEvents.gen";
 export { adminCountConfigAuditEvents } from "./sdk/adminCountConfigAuditEvents.gen";
 export { adminCountLoginProviderDependentAccounts } from "./sdk/adminCountLoginProviderDependentAccounts.gen";

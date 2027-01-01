@@ -88,6 +88,7 @@ export { adminClearInstallationLlmBudgetMutation } from "./react-query/adminClea
 export { adminClearNewWorkspaceLlmBudgetMutation } from "./react-query/adminClearNewWorkspaceLlmBudget.gen";
 export { adminCompleteLlmModelPriceMutation } from "./react-query/adminCompleteLlmModelPrice.gen";
 export { adminConfirmPublicAddressMutation } from "./react-query/adminConfirmPublicAddress.gen";
+export { adminConfirmRestoreHoldMutation } from "./react-query/adminConfirmRestoreHold.gen";
 export {
 	adminCountAuthEventsOptions,
 	adminCountAuthEventsQueryKey,

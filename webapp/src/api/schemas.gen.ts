@@ -1063,6 +1063,7 @@ export const AuthEventEventTypeSchema = {
 		"EMERGENCY_STOP_CHANGED",
 		"RESTORE_CHECKS_STOPPED",
 		"RESTORE_HOLD_RAISED",
+		"RESTORE_HOLD_CONFIRMED",
 		"PUBLIC_ADDRESS_CONFIRMED",
 		"PROVIDER_CHANGES_HELD",
 		"OPERATOR_STATEMENT_CHANGED",
@@ -3244,6 +3245,17 @@ export const ConfirmPublicAddressRequestSchema = {
 		},
 	},
 	required: ["address"],
+} as const;
+
+export const ConfirmRestoreHoldRequestSchema = {
+	type: "object",
+	properties: {
+		heldSince: {
+			type: "string",
+			description: "The heldSince string as read",
+		},
+	},
+	required: ["heldSince"],
 } as const;
 
 export const ConnectFigmaRequestSchema = {
@@ -19872,46 +19884,6 @@ export const ReleaseResearchDatasetSchema = {
 	required: ["firstDay", "lastDay", "useUntil", "workspaceId"],
 } as const;
 
-export const ReleaseStartSchema = {
-	type: "object",
-	description:
-		"A rollout of the server Deployment, as its Deployment revision numbers it, or one server start where the server\n could not read its rollout.",
-	properties: {
-		channel: {
-			$ref: "#/components/schemas/ReleaseChannel",
-		},
-		commit: {
-			type: "string",
-		},
-		environment: {
-			type: "string",
-		},
-		id: {
-			type: "integer",
-			format: "int64",
-			description: "the entry's row, which identifies it among entries with the same time",
-		},
-		image: {
-			type: "string",
-		},
-		revision: {
-			type: "integer",
-			format: "int64",
-			description: "the Deployment revision of the rollout; absent for a server start",
-		},
-		startedAt: {
-			type: "string",
-			format: "date-time",
-			description:
-				"when the first server of the rollout recorded it, by the database clock; a restart does not\n                  change it",
-		},
-		version: {
-			type: "string",
-		},
-	},
-	required: ["channel", "environment", "id", "startedAt", "version"],
-} as const;
-
 export const ReleaseStatusSchema = {
 	type: "object",
 	description:
@@ -19921,13 +19893,6 @@ export const ReleaseStatusSchema = {
 			$ref: "#/components/schemas/ReleaseCheckFailure",
 			description:
 				"why the last attempt did not complete, when <code>status</code> is <code>FAILED</code>",
-		},
-		history: {
-			type: "array",
-			description: "the rollouts of this deployment environment, newest first",
-			items: {
-				$ref: "#/components/schemas/ReleaseStart",
-			},
 		},
 		lastAttempt: {
 			type: "string",
@@ -19957,17 +19922,12 @@ export const ReleaseStatusSchema = {
 			$ref: "#/components/schemas/RunningRelease",
 			description: "the identity this process reports",
 		},
-		runningSince: {
-			type: "string",
-			format: "date-time",
-			description: "when the newest rollout became active, absent unless this server runs it",
-		},
 		status: {
 			$ref: "#/components/schemas/ReleaseCheckStatus",
 			description: "the verdict an administrator reads first",
 		},
 	},
-	required: ["history", "running", "status"],
+	required: ["running", "status"],
 } as const;
 
 export const RemovalCardSchema = {
