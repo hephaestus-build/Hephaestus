@@ -1,9 +1,9 @@
 import { Archive, CircleCheck, CircleDashed } from "lucide-react";
 
 import type { StatusDefs } from "@/components/patterns/status/status-def";
-import { capitalise } from "@/lib/text";
+import { andList, capitalise, countOf } from "@/lib/text";
 
-import type { LearningKind, LearningState } from "./learning-api";
+import type { LearningKind, LearningRef, LearningState, ManagedEntry } from "./learning-api";
 
 /** The Manage pages show the badge of a state that hides an entry from members, and none for `ACTIVE`. */
 export const LEARNING_STATE_DEFS: StatusDefs<LearningState> = {
@@ -34,4 +34,22 @@ export function learningKindName(kind: LearningKind): string {
 		return "Competency";
 	}
 	return kind === "PRACTICE" ? "Practice" : capitalise(kind.toLowerCase().replaceAll("_", " "));
+}
+
+const isInUse = ({ state }: LearningRef) => state === "ACTIVE";
+
+/** What the entry is and where it stands. Members find only an entry in use. */
+export function learningPlace(entry: ManagedEntry): string {
+	if (entry.kind === "COMPETENCY") {
+		return `Competency with ${countOf(entry.material.length, "practice", "practices")}.`;
+	}
+	const kind = learningKindName(entry.kind);
+	const place =
+		entry.competencies.length === 0
+			? `${kind} under no competency.`
+			: `${kind} under ${andList.format(entry.competencies.map(({ name }) => name))}.`;
+	// Members see material under Other while none of its competencies is in use.
+	return isInUse(entry) && !entry.competencies.some(isInUse)
+		? `${place} Members find it under Other.`
+		: place;
 }

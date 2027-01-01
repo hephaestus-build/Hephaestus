@@ -35,7 +35,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { accountName } from "@/domain/people/account-name";
 import { useFocusOnLeave } from "@/lib/hooks/use-focus-on-leave";
 import type { PanelState } from "@/lib/panel-state";
-import { andList, countOf, hasText } from "@/lib/text";
+import { andList, hasText } from "@/lib/text";
 
 import {
 	type EntryPageView,
@@ -51,7 +51,7 @@ import type {
 	LearningRef,
 	ManagedEntry,
 } from "./learning-api";
-import { LEARNING_STATE_DEFS, learningKindName } from "./learning-words";
+import { LEARNING_STATE_DEFS, learningKindName, learningPlace } from "./learning-words";
 import { type ListChange, MaterialCompetenciesDialog } from "./MaterialCompetenciesDialog";
 
 /** The write of this entry that is on its way. */
@@ -276,7 +276,7 @@ function EntryText({
 						</>
 					)
 				}
-				description={placeOf(entry)}
+				description={learningPlace(entry)}
 				actions={
 					<div className="flex flex-wrap items-center gap-2">
 						{!isCompetency && competencies.length > 0 && (
@@ -510,24 +510,6 @@ function publishProblems(
 		}),
 	];
 	return problems.filter((problem) => problem !== false);
-}
-
-const isInUse = ({ state }: LearningRef) => state === "ACTIVE";
-
-/** What the entry is and where it stands. Members find only an entry in use. */
-function placeOf(entry: ManagedEntry) {
-	if (entry.kind === "COMPETENCY") {
-		return `Competency with ${countOf(entry.material.length, "practice", "practices")}.`;
-	}
-	const kind = learningKindName(entry.kind);
-	const place =
-		entry.competencies.length === 0
-			? `${kind} under no competency.`
-			: `${kind} under ${andList.format(entry.competencies.map(({ name }) => name))}.`;
-	// Members see material under Other while none of its competencies is in use.
-	return isInUse(entry) && !entry.competencies.some(isInUse)
-		? `${place} Members find it under Other.`
-		: place;
 }
 
 function conflictTitle({ reason, updatedBy, updatedAt }: DraftConflict) {
