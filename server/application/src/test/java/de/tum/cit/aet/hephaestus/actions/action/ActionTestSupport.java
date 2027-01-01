@@ -31,6 +31,10 @@ import tools.jackson.databind.ObjectMapper;
 public final class ActionTestSupport {
     private ActionTestSupport() {}
 
+    public static ActionKind integrationKind(ApplicationContext context) {
+        return context.getBean(IntegrationOutbox.class).kind();
+    }
+
     /** The kind of each adapter of the server, for a test that goes through every kind. */
     public static final List<ActionKind> KINDS = List.of(
             EmailAdapter.KIND,
