@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.submission.adapter;
 
+import de.tum.cit.aet.hephaestus.work.evidence.ReviewPart;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventDefinition;
@@ -9,6 +11,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ReviewCapabilities;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewLimitation;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import org.springframework.stereotype.Component;
 
@@ -66,5 +69,17 @@ public class CapturedBoardDescriptor implements ItemDescriptor {
                 List.of(),
                 Set.of(),
                 Set.of());
+    }
+
+    @Override
+    public List<ReviewPart> reviewParts() {
+        return List.of(new ReviewPart(
+                CapturedWorkSource.ELEMENTS,
+                "record",
+                "Captured work",
+                false,
+                ReviewPart.TEXT,
+                Set.of(SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY),
+                Optional.empty()));
     }
 }

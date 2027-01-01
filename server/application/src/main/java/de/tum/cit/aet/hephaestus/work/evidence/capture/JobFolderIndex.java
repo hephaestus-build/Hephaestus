@@ -12,7 +12,6 @@ import java.util.Objects;
 
 public record JobFolderIndex(
         SourceContractVersion contractVersion,
-        String catalogDigest,
         String itemKind,
         Instant capturedAt,
         List<SourceCapture> sources,
@@ -30,22 +29,19 @@ public record JobFolderIndex(
         sources = List.copyOf(Objects.requireNonNull(sources, "sources"));
         requireCapture(
                 contractVersion,
-                catalogDigest,
                 itemKind,
                 capturedAt,
                 sources.stream().map(SourceCapture::kind).toList());
     }
 
     public JobFolderIndex withTexts(List<CitableText> selected) {
-        return new JobFolderIndex(
-                contractVersion, catalogDigest, itemKind, capturedAt, sources, refusals, files, selected);
+        return new JobFolderIndex(contractVersion, itemKind, capturedAt, sources, refusals, files, selected);
     }
 
     /** What the capture established about each source, without its staged files. */
     public Retained retained() {
         return new Retained(
                 contractVersion,
-                catalogDigest,
                 itemKind,
                 capturedAt,
                 sources.stream()
@@ -56,16 +52,11 @@ public record JobFolderIndex(
     /** The source states and time that history can still verify after the copy expires. */
     @JsonIgnoreProperties({"refusals", "files", "citableTexts"})
     public record Retained(
-            SourceContractVersion contractVersion,
-            String catalogDigest,
-            String itemKind,
-            Instant capturedAt,
-            List<RetainedSource> sources) {
+            SourceContractVersion contractVersion, String itemKind, Instant capturedAt, List<RetainedSource> sources) {
         public Retained {
             sources = List.copyOf(Objects.requireNonNull(sources, "sources"));
             requireCapture(
                     contractVersion,
-                    catalogDigest,
                     itemKind,
                     capturedAt,
                     sources.stream().map(RetainedSource::kind).toList());
@@ -82,16 +73,8 @@ public record JobFolderIndex(
     }
 
     private static void requireCapture(
-            SourceContractVersion contractVersion,
-            String catalogDigest,
-            String itemKind,
-            Instant capturedAt,
-            List<SourceKind> sourceKinds) {
+            SourceContractVersion contractVersion, String itemKind, Instant capturedAt, List<SourceKind> sourceKinds) {
         Objects.requireNonNull(contractVersion, "contractVersion");
-        Objects.requireNonNull(catalogDigest, "catalogDigest");
-        if (!catalogDigest.matches("[0-9a-f]{64}")) {
-            throw new IllegalArgumentException("Invalid catalog digest: " + catalogDigest);
-        }
         Objects.requireNonNull(itemKind, "itemKind");
         Objects.requireNonNull(capturedAt, "capturedAt");
         if (sourceKinds.isEmpty()) {

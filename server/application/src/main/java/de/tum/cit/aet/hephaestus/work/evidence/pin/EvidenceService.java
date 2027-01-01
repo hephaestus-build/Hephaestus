@@ -242,7 +242,8 @@ class EvidenceService implements PinnedEvidence, CaseEvidence, UnreadEvidence {
                 work.snapshot().revision(),
                 operation,
                 input);
-        return new WorkTools.Answer(PartReceipt.answer(work, query, result.result()), result.writers());
+        return new WorkTools.Answer(
+                PartReceipt.answer(work, query, result.result()), result.writers(), result.source());
     }
 
     @Override

@@ -12,7 +12,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import tools.jackson.databind.json.JsonMapper;
 
 /** The server's own check of a copy against the shipped source contract, for the tests of the adapters. */
 public final class SourceAdmissions {
@@ -25,8 +24,7 @@ public final class SourceAdmissions {
         when(manifest.reviewContribution())
                 .thenReturn(new ReviewContribution(Set.of(descriptor.kind()), Set.of(), Map.of()));
         when(manifest.reader(descriptor.kind())).thenReturn(Optional.of(mock(SourceOperationManifest.Reader.class)));
-        var catalog = new ClasspathSourceCatalogRegistry(JsonMapper.builder().build()).current();
-        return SourceOperation.declare(manifest, descriptor, false, SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW, catalog)
+        return SourceOperation.declare(manifest, descriptor, false, SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW)
                 .orElseThrow()
                 .admit(1, sections);
     }

@@ -5,7 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.practices.catalog.BundledPracticeCatalog;
 import de.tum.cit.aet.hephaestus.practices.catalog.BundledPracticeCatalogLoader;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeState;
-import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
+import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import java.util.Objects;
@@ -23,7 +23,7 @@ class BundledPracticeVersionsIntegrationTest extends AbstractWorkspaceIntegratio
     private BundledPracticeCatalogLoader bundled;
 
     @Autowired
-    private ClasspathSourceCatalogRegistry sources;
+    private ItemDescriptorRegistry sources;
 
     @Autowired
     private PracticeReviewDigest digest;

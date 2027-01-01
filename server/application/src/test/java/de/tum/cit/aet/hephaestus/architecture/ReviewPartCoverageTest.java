@@ -5,25 +5,24 @@ import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.I
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.tngtech.archunit.core.domain.JavaClass;
-import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
-import de.tum.cit.aet.hephaestus.work.evidence.SourceContract;
+import de.tum.cit.aet.hephaestus.work.evidence.ReviewDescriptors;
+import de.tum.cit.aet.hephaestus.work.evidence.ReviewPart;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.util.Arrays;
 import java.util.Set;
 import java.util.stream.Collectors;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import tools.jackson.databind.json.JsonMapper;
 
 @Tag("architecture")
-class SourceCatalogCoverageTest {
+class ReviewPartCoverageTest {
 
-    private static final Set<SourceKind> CATALOG_KINDS = new ClasspathSourceCatalogRegistry(
-                    JsonMapper.builder().build())
-            .current().sources().stream().map(SourceContract::kind).collect(Collectors.toUnmodifiableSet());
+    private static final Set<SourceKind> DECLARED_KINDS = ReviewDescriptors.all().all().stream()
+            .flatMap(d -> d.reviewParts().stream())
+            .map(ReviewPart::kind)
+            .collect(Collectors.toUnmodifiableSet());
 
     private static final Set<SourceKind> COLLECTED_KINDS = collectedKinds();
 
@@ -44,7 +43,7 @@ class SourceCatalogCoverageTest {
         return Arrays.stream(type.getDeclaredFields())
                 .filter(field -> Modifier.isStatic(field.getModifiers()))
                 .filter(field -> SourceKind.class.equals(field.getType()))
-                .map(SourceCatalogCoverageTest::read)
+                .map(ReviewPartCoverageTest::read)
                 .collect(Collectors.toUnmodifiableSet());
     }
 
@@ -58,20 +57,7 @@ class SourceCatalogCoverageTest {
     }
 
     @Test
-    @DisplayName("every collected source kind is governed by the catalog")
-    void everyCollectedKindIsGoverned() {
-        assertThat(COLLECTED_KINDS)
-                .as("a kind the catalog omits carries no privacy class, no retention and no use decision — "
-                        + "authorization is looked up by source kind, so it is evidence no governance covers")
-                .isSubsetOf(CATALOG_KINDS);
-    }
-
-    @Test
-    @DisplayName("every catalog source kind has a collector")
-    void everyCatalogKindIsCollectable() {
-        assertThat(CATALOG_KINDS)
-                .as("a catalog kind nothing collects can only ever be reported absent: a practice requiring "
-                        + "it abstains on every run, which reads as a broken product rather than a missing collector")
-                .isSubsetOf(COLLECTED_KINDS);
+    void collectedAndDeclaredSourcesAgree() {
+        assertThat(COLLECTED_KINDS).containsExactlyInAnyOrderElementsOf(DECLARED_KINDS);
     }
 }
