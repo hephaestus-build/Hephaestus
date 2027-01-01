@@ -314,7 +314,7 @@ public class BoardStorageData {
                         audience,
                         versionKind,
                         recordedAt,
-                        scenario.account().getId())
+                        Objects.requireNonNull(scenario.account().getId()))
                 .getId();
     }
 
