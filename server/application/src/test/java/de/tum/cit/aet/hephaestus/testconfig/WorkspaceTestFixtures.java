@@ -15,7 +15,9 @@ import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceStatusFixture;
+import java.sql.Timestamp;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -279,9 +281,9 @@ public final class WorkspaceTestFixtures {
     /** A project whose latest sync observed all three GitLab features enabled. */
     public static void enabledGitLabFeatures(JdbcTemplate jdbc, long projectId) {
         jdbc.update("""
-                UPDATE gitlab.project SET issues_access = 'ENABLED', merge_requests_access = 'ENABLED',
-                    repository_access = 'ENABLED', feature_access_read_at = statement_timestamp() WHERE id = ?
-                """, projectId);
+                UPDATE gitlab.project SET issues_access = ?, merge_requests_access = ?,
+                    repository_access = ?, feature_access_read_at = ? WHERE id = ?
+                """, "ENABLED", "ENABLED", "ENABLED", Timestamp.from(Instant.now()), projectId);
     }
 
     /**
