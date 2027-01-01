@@ -299,7 +299,7 @@ function SlackConnected({
 
 	return (
 		<>
-			{!appUnavailable && (
+			{appUnavailable !== true && (
 				<CardContent className="space-y-2">
 					<Badge variant={TOKEN_BADGE[status].variant}>{TOKEN_BADGE[status].label}</Badge>
 					<p className="text-sm text-muted-foreground">
@@ -313,7 +313,7 @@ function SlackConnected({
 			)}
 
 			<CardFooter className="flex-wrap justify-end gap-2">
-				{!appUnavailable && scopeCheck.status !== "loading" && status !== "unreadable" && (
+				{appUnavailable !== true && scopeCheck.status !== "loading" && status !== "unreadable" && (
 					<Button
 						pending={scopeCheck.pending}
 						variant="outline"
@@ -323,7 +323,7 @@ function SlackConnected({
 						{scopeCheck.pending ? "Checking…" : "Check connection"}
 					</Button>
 				)}
-				{!appUnavailable && (
+				{appUnavailable !== true && (
 					<Button
 						pending={reconnectPending}
 						variant={needsReconnect ? "default" : "outline"}

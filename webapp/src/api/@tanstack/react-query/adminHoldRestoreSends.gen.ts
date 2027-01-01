@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { adminHoldRestoreSends } from "../../sdk/adminHoldRestoreSends.gen.js";
+import type { Options } from "../../sdk.gen";
+import { adminHoldRestoreSends } from "../../sdk/adminHoldRestoreSends.gen";
 import type {
 	AdminHoldRestoreSendsData,
 	AdminHoldRestoreSendsError,
 	AdminHoldRestoreSendsResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Hold sends again from now

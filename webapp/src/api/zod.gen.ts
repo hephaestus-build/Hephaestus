@@ -139,6 +139,19 @@ export const zAllowPublic = z.object({
 	allowPublic: z.boolean(),
 });
 
+export const zAppConnection = z.object({
+	connectionId: z.int(),
+	workspaceId: z.int(),
+});
+
+export const zAppProvider = z.object({
+	kind: z.string(),
+	optionalScopes: z.array(z.string()),
+	scopes: z.array(z.string()),
+	serverUrls: z.array(z.string()),
+	signingSecret: z.boolean(),
+});
+
 export const zApplicabilityClauseKind = z.enum([
 	"CHANGED_PATH",
 	"DIFF_CONTAINS",
@@ -195,6 +208,8 @@ export const zAuthEventEventType = z.enum([
 	"APP_ROLE_CHANGED",
 	"ORGANIZATION_ROLE_CHANGED",
 	"ORGANIZATION_CREATED",
+	"ORGANIZATION_CHANGED",
+	"EMERGENCY_ACCESS_CHANGED",
 	"FIRST_ADMIN_ASSIGNED",
 	"ACCOUNT_STATUS_CHANGED",
 	"RESEARCH_CONSENT_REVOKED",
@@ -219,6 +234,7 @@ export const zAuthEventEventType = z.enum([
 	"LLM_MODEL_PRICE_CHANGED",
 	"LLM_MODEL_SHARING_CHANGED",
 	"LLM_SETTINGS_CHANGED",
+	"INTEGRATION_APP_CHANGED",
 	"LOGIN_PROVIDER_CREATED",
 	"LOGIN_PROVIDER_UPDATED",
 	"LOGIN_PROVIDER_DELETED",
@@ -254,6 +270,7 @@ export const zAuthEventView = z.object({
 	actor: zAuthAuditAccount.optional(),
 	details: z.string().optional(),
 	elevatedViaInstanceAdmin: z.boolean(),
+	emergencyAccessId: z.int().optional(),
 	eventType: z.string(),
 	failureReason: z.string().optional(),
 	id: z.int(),
@@ -448,6 +465,7 @@ export const zChangeReviewReason = z.enum([
 	"ALREADY_CURRENT",
 	"WAITING",
 	"UNAVAILABLE",
+	"ITEM_CLOSED",
 	"START_UNCONFIRMED",
 	"WITHHELD",
 ]);
@@ -655,6 +673,7 @@ export const zConfigAuditEntryView = z.object({
 	actorKind: zConfigAuditActorKind.optional(),
 	changedKeys: z.array(z.string()).optional(),
 	elevatedViaInstanceAdmin: z.boolean(),
+	emergencyAccessId: z.int().optional(),
 	entityId: z.string().optional(),
 	entityType: zConfigAuditEntityType.optional(),
 	id: z.int().optional(),
@@ -1190,10 +1209,27 @@ export const zEmailTestResponse = z.object({
 	to: z.string().optional(),
 });
 
+export const zEmergencyGrant = z.object({
+	actorId: z.int(),
+	endedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	expiresAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	id: z.int(),
+	reason: z.string(),
+	startedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	workspaceId: z.int(),
+});
+
 export const zEmergencyStop = z.object({
 	engaged: z.boolean(),
 	etag: z.string(),
 	stoppedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+});
+
+export const zEmergencyVisit = z.object({
+	expiresAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	grantId: z.int(),
+	organizationId: z.int(),
+	organizationName: z.string(),
 });
 
 export const zErasedNamespace = z.object({
@@ -1564,7 +1600,6 @@ export const zFeedbackStopReason = z.enum([
 	"REPEATS_DELIVERED_NOTE",
 	"REACTED_DISAGREE",
 	"REACTED_NOT_APPLICABLE",
-	"CONVERSATION_EXPIRED",
 	"DELIVERY_UNCONFIRMED",
 	"ITEM_GONE",
 	"ITEM_NOT_VISIBLE",
@@ -2494,6 +2529,15 @@ export const zIncludedRepositories = z.object({
 	results: z.array(zIncludedRepository),
 });
 
+export const zInstallationApp = z.object({
+	allowed: z.boolean(),
+	clientId: z.string(),
+	enabled: z.boolean(),
+	id: z.uuid(),
+	kind: z.string(),
+	serverUrl: z.string(),
+});
+
 export const zInstalledClientKind = z.enum(["BROWSER_EXTENSION", "MCP_CLIENT", "FIGMA_PLUGIN"]);
 
 /**
@@ -2524,6 +2568,26 @@ export const zHostPairingRequest = z.object({
 export const zInstanceLlmSettings = z.object({
 	allowWorkspaceConnections: z.boolean(),
 	allowedEgressHosts: z.string().optional(),
+});
+
+export const zIntegrationApp = z.object({
+	clientId: z.string(),
+	clientSecretSetAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	connectionCount: z.int(),
+	connections: z.array(zAppConnection),
+	enabled: z.boolean(),
+	id: z.uuid(),
+	kind: z.string(),
+	nativeAppId: z.string().optional(),
+	scopes: z.array(z.string()),
+	serverUrl: z.string(),
+	signingSecretSetAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	version: z.int(),
+});
+
+export const zAppRegistrations = z.object({
+	apps: z.array(zIntegrationApp),
+	providers: z.array(zAppProvider),
 });
 
 /**
@@ -2833,6 +2897,7 @@ export const zCurrentUserView = z.object({
 	id: z.int().optional(),
 	identityProvider: z.string().optional(),
 	linkedProviders: z.array(zLinkedProvider).optional(),
+	organizationSuspended: z.boolean().optional(),
 	primaryEmail: z.string().optional(),
 	profileUrl: z.string().optional(),
 	roles: z.array(z.string()).optional(),
@@ -3058,7 +3123,7 @@ export const zAdminWorkspaceLlmUsage = z.object({
 });
 
 /**
- * The current choice and the selected month's spend on instance model tests and report drafts.
+ * The current choice and the selected month's spend on all installation-funded calls.
  */
 export const zInstallationUsage = z.object({
 	choice: zAdminLlmUsageReportInstallationBudgetChoice,
@@ -3067,16 +3132,6 @@ export const zInstallationUsage = z.object({
 	resetsAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	unknown: z.boolean(),
 	unmeasured: zLlmUnmeasuredUsage,
-});
-
-/**
- * Monthly installation and workspace spending for instance administrators
- */
-export const zAdminLlmUsageReport = z.object({
-	fx: zFxRateInfo.optional(),
-	installation: zInstallationUsage,
-	month: z.string(),
-	workspaces: z.array(zAdminWorkspaceLlmUsage),
 });
 
 /**
@@ -3405,18 +3460,52 @@ export const zOperatorStatementSettings = z.object({
 	supportResources: z.string().optional(),
 });
 
+export const zOrganizationAdminOrganizationAction = z.enum([
+	"RENAME",
+	"SUSPEND",
+	"RESUME",
+	"REQUEST_ERASURE",
+	"CANCEL_ERASURE",
+]);
+
+export const zChangeOrganizationRequest = z.object({
+	action: zOrganizationAdminOrganizationAction,
+	name: z.string().min(0).max(255).optional(),
+	version: z.int(),
+});
+
 export const zOrganizationAdminRequest = z.object({
 	granted: z.boolean(),
 });
 
 export const zOrganizationState = z.enum(["ACTIVE", "SUSPENDED", "ERASING"]);
 
+export const zOrganizationUsage = z.object({
+	confirmedCostUsd: z.number(),
+	organizationId: z.int(),
+	unknown: z.boolean().optional(),
+	unmeasured: zLlmUnmeasuredUsage,
+});
+
+/**
+ * Monthly installation and workspace spending for instance administrators
+ */
+export const zAdminLlmUsageReport = z.object({
+	fx: zFxRateInfo.optional(),
+	installation: zInstallationUsage,
+	month: z.string(),
+	organizations: z.array(zOrganizationUsage),
+	workspaces: z.array(zAdminWorkspaceLlmUsage),
+});
+
 export const zOrganizationView = z.object({
+	eraseAfter: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	first: z.boolean(),
 	host: z.string(),
 	id: z.int(),
 	name: z.string(),
 	state: zOrganizationState,
+	version: z.int(),
 });
 
 /**
@@ -3753,11 +3842,14 @@ export const zPersonalAiState = z.enum([
 	"AI_OFF",
 	"CONFIRM_SCOPE",
 	"NOT_SET_UP",
+	"PERSONAL_LIMIT",
+	"ORGANIZATION_LIMIT",
+	"INSTALLATION_LIMIT",
 	"READY",
 ]);
 
 /**
- * The signed-in person's readiness for personal AI conversations, and nothing about the instance's budget.
+ * The signed-in person's readiness for personal AI conversations, without any amounts.
  */
 export const zPersonalAiReadiness = z.object({
 	readiness: zPersonalAiState,
@@ -3776,7 +3868,7 @@ export const zPersonalAiModel = z.object({
 });
 
 /**
- * What the instance provides for questions that people ask outside a workspace
+ * What this organization provides for questions that people ask outside a workspace
  */
 export const zPersonalAiSettings = z.object({
 	cloudModelId: z.int().optional(),
@@ -4882,6 +4974,14 @@ export const zRefusedAnswer = z.object({
 	reason: z.string(),
 });
 
+export const zRegisterApp = z.object({
+	clientId: z.string().min(0).max(512),
+	kind: z.string().min(0).max(10),
+	nativeAppId: z.string().min(0).max(128).optional(),
+	optionalScopes: z.array(z.string().min(0).max(128)).min(0).max(12).optional(),
+	serverUrl: z.string().min(0).max(512),
+});
+
 export const zRegisterPasskeyRequest = z.object({
 	challengeId: z.uuid(),
 	credentialJson: z.string().min(0).max(65536),
@@ -5820,7 +5920,6 @@ export const zReviewTimingStage = z.object({
 
 export const zReviewTiming = z.object({
 	asked: zReviewTimingStage,
-	feedbackWithheldAsMerged: z.int().nullable(),
 	finished: zReviewTimingStage,
 	finishedAfterMerge: z.int().nullable(),
 	finishedAfterMergeStartedByMerge: z.int().nullable(),
@@ -5831,7 +5930,6 @@ export const zReviewTiming = z.object({
 	posted: zReviewTimingStage,
 	preparation: zReviewTimingStage,
 	queue: zReviewTimingStage,
-	read: zReviewTimingStage,
 	to: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	total: zReviewTimingStage,
 	totalShares: zReviewTimeShares.nullable(),
@@ -6598,6 +6696,10 @@ export const zStandingBasis = z.enum([
 	"EARLIER_REVIEWS_CRITERIA_UNKNOWN",
 ]);
 
+export const zStartEmergencyAccess = z.object({
+	reason: z.string().min(0).max(500),
+});
+
 /**
  * A request to try one practice on one item: name the item by its id or by its address, not both.
  */
@@ -6808,6 +6910,12 @@ export const zSyncResourceCount = z.object({
 });
 
 export const zSyncResourceStateType = z.enum(["REPOSITORY", "CHANNEL", "COLLECTION"]);
+
+export const zTarget = z.object({
+	id: z.int(),
+	name: z.string(),
+	slug: z.string(),
+});
 
 export const zTestReading = z.enum([
 	"NOW_RIGHT",
@@ -7281,6 +7389,12 @@ export const zUpdateAccountStatusRequestTargetStatus = z.enum(["ACTIVE", "BLOCKE
  */
 export const zUpdateAccountStatusRequest = z.object({
 	status: zUpdateAccountStatusRequestTargetStatus,
+});
+
+export const zUpdateApp = z.object({
+	enabled: z.boolean().optional(),
+	optionalScopes: z.array(z.string().min(0).max(128)).min(0).max(12).optional(),
+	version: z.int(),
 });
 
 /**
@@ -9509,6 +9623,14 @@ export const zSourceOccurrence = z.object({
 	url: z.string().optional(),
 });
 
+/**
+ * One page of a list that a client reads forward with a cursor
+ */
+export const zCursorPageDtoSourceOccurrence = z.object({
+	content: z.array(zSourceOccurrence),
+	nextCursor: z.string().optional(),
+});
+
 export const zOutlineDocument = z.object({
 	author: zVisibleReference.optional(),
 	collectionColor: z.string().optional(),
@@ -11506,6 +11628,7 @@ export const zWorkspace = z.object({
 	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	deletionRequestedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	displayName: z.string(),
+	emergencyAccess: zEmergencyVisit.optional(),
 	eraseAfter: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	hasRoster: z.boolean(),
 	hasScmIdentity: z.boolean(),
@@ -11845,6 +11968,16 @@ export const zCheckDetailWritable = z.object({
 	unverifiableReason: zUnverifiableReason.nullable(),
 });
 
+export const zRegisterAppWritable = z.object({
+	clientId: z.string().min(0).max(512),
+	clientSecret: z.string().min(0).max(4096),
+	kind: z.string().min(0).max(10),
+	nativeAppId: z.string().min(0).max(128).optional(),
+	optionalScopes: z.array(z.string().min(0).max(128)).min(0).max(12).optional(),
+	serverUrl: z.string().min(0).max(512),
+	signingSecret: z.string().min(0).max(4096).optional(),
+});
+
 export const zReviewCheckDetailWritable = z.object({
 	acceptedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
 	capturedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
@@ -11914,4 +12047,12 @@ export const zReviewProblemDetailWritable = z.object({
 		.nullable(),
 	summary: z.string(),
 	unverifiableReason: zUnverifiableReason.nullable(),
+});
+
+export const zUpdateAppWritable = z.object({
+	clientSecret: z.string().min(0).max(4096).optional(),
+	enabled: z.boolean().optional(),
+	optionalScopes: z.array(z.string().min(0).max(128)).min(0).max(12).optional(),
+	signingSecret: z.string().min(0).max(4096).optional(),
+	version: z.int(),
 });

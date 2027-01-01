@@ -37,7 +37,11 @@ class RestoredIntegrationLinksTest extends BaseUnitTest {
         IntegrationTables tables =
                 () -> List.of(link, IntegrationTable.item("fixture.work", IntegrationTable.internal("id")));
         return new RestoredIntegrationLinks(
-                List.of(tables), requests, new TransactionTemplate(mock(PlatformTransactionManager.class)), owners);
+                new PersonDataRows(),
+                List.of(tables),
+                requests,
+                new TransactionTemplate(mock(PlatformTransactionManager.class)),
+                owners);
     }
 
     @ParameterizedTest

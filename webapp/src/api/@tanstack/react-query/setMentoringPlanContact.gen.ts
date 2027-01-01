@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { setMentoringPlanContact } from "../../sdk/setMentoringPlanContact.gen.js";
+import type { Options } from "../../sdk.gen";
+import { setMentoringPlanContact } from "../../sdk/setMentoringPlanContact.gen";
 import type {
 	SetMentoringPlanContactData,
 	SetMentoringPlanContactError,
 	SetMentoringPlanContactResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Choose whom people can ask about a Mentoring Plan

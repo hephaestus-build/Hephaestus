@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { setPracticeState } from "../../sdk/setPracticeState.gen.js";
+import type { Options } from "../../sdk.gen";
+import { setPracticeState } from "../../sdk/setPracticeState.gen";
 import type {
 	SetPracticeStateData,
 	SetPracticeStateError,
 	SetPracticeStateResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Stop or resume a practice

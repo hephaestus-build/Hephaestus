@@ -68,17 +68,35 @@ class FeedbackListVisibleReadIntegrationTest extends BaseIntegrationTest {
         assertThat(row.checkCount()).isOne();
         assertThat(row.copyCounts().posted()).isOne();
         assertThat(row.deliveredAt()).isEqualTo(AT);
-        assertThat(details.detail(ws, row.id(), QuoteAccess.CLOSED).basis()).singleElement()
+        assertThat(details.detail(ws, row.id(), QuoteAccess.CLOSED).basis())
+                .singleElement()
                 .satisfies(b -> assertThat(b.checkId()).isEqualTo(shared.getId()));
-        assertThat(query.count(data.inAnotherWorkspace(scenario).workspace().getId(), ALL)).isZero();
-        assertThat(query.count(ws, filter(scenario.practice().getSlug(), FeedbackDestination.ON_WORK))).isOne();
-        assertThat(query.count(ws, filter("unknown-practice", FeedbackDestination.ON_WORK))).isZero();
-        assertThat(query.count(ws, filter(scenario.practice().getSlug(), FeedbackDestination.CONVERSATION))).isZero();
+        assertThat(query.count(data.inAnotherWorkspace(scenario).workspace().getId(), ALL))
+                .isZero();
+        assertThat(query.count(ws, filter(scenario.practice().getSlug(), FeedbackDestination.ON_WORK)))
+                .isOne();
+        assertThat(query.count(ws, filter("unknown-practice", FeedbackDestination.ON_WORK)))
+                .isZero();
+        assertThat(query.count(ws, filter(scenario.practice().getSlug(), FeedbackDestination.CONVERSATION)))
+                .isZero();
     }
 
     private static FeedbackQueryFilter filter(String slug, FeedbackDestination place) {
-        return new FeedbackQueryFilter(null, null, null, slug, null, List.of(place), null,
-                null, null, null, null, null, AT, AT.plusSeconds(60));
+        return new FeedbackQueryFilter(
+                null,
+                null,
+                null,
+                slug,
+                null,
+                List.of(place),
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                AT,
+                AT.plusSeconds(60));
     }
 
     @Test
@@ -94,14 +112,16 @@ class FeedbackListVisibleReadIntegrationTest extends BaseIntegrationTest {
         var small = reads.measure(() -> query.list(ws, ALL, request));
         for (int i = 2; i < 8; i++) {
             var work = data.onOtherWork(scenario);
-            var member = new ReviewIntegrationData.Scenario(work.workspace(), data.member(ws), work.practice(), work.item());
+            var member =
+                    new ReviewIntegrationData.Scenario(work.workspace(), data.member(ws), work.practice(), work.item());
             var check = data.operationalCheck(member, CheckOutcome.NOT_MET, AT);
             data.commentAt(check, AT.plusSeconds(i));
         }
         var larger = reads.measure(() -> query.list(ws, ALL, request));
         assertThat(small.value().getContent()).hasSize(2);
         assertThat(larger.value().getContent()).hasSize(8);
-        assertThat(larger.cost().statements()).as("small=%s, larger=%s", small.cost(), larger.cost())
+        assertThat(larger.cost().statements())
+                .as("small=%s, larger=%s", small.cost(), larger.cost())
                 .isEqualTo(small.cost().statements());
         assertThat(plans.fullScans(larger.sql())).isEmpty();
     }
@@ -110,5 +130,4 @@ class FeedbackListVisibleReadIntegrationTest extends BaseIntegrationTest {
         SecurityContextHolder.setContext(MockSecurityContextUtils.createSecurityContext(
                 Objects.requireNonNull(scenario.account().getId()).toString(), new String[0], "feedback-reader-token"));
     }
-
 }

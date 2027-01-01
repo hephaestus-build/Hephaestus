@@ -2,13 +2,9 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { joinWorkspace } from "../../sdk/joinWorkspace.gen.js";
-import type {
-	JoinWorkspaceData,
-	JoinWorkspaceError,
-	JoinWorkspaceResponse,
-} from "../../types.gen.js";
+import type { Options } from "../../sdk.gen";
+import { joinWorkspace } from "../../sdk/joinWorkspace.gen";
+import type { JoinWorkspaceData, JoinWorkspaceError, JoinWorkspaceResponse } from "../../types.gen";
 
 export const joinWorkspaceMutation = (
 	options?: Partial<Options<JoinWorkspaceData>>,

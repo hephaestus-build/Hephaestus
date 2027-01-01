@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { updateGitHubTeam } from "../../sdk/updateGitHubTeam.gen.js";
+import type { Options } from "../../sdk.gen";
+import { updateGitHubTeam } from "../../sdk/updateGitHubTeam.gen";
 import type {
 	UpdateGitHubTeamData,
 	UpdateGitHubTeamError,
 	UpdateGitHubTeamResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Hide a team from the members, or show it again

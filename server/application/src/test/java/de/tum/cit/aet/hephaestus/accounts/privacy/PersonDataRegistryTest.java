@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Owner;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnedStores;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataRows;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataStores;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
@@ -93,19 +94,20 @@ class PersonDataRegistryTest extends BaseUnitTest {
 
     @Test
     void shouldKeepTheCheckedStoresWhenACatalogProducesDifferentOnes() {
-        assertThat(OwnedStores.of(new ChangingCatalog()).stores()).containsOnlyKeys("profile");
+        assertThat(OwnedStores.of(new PersonDataRows(), new ChangingCatalog()).stores())
+                .containsOnlyKeys("profile");
     }
 
     @Test
     void shouldRefuseACatalogThatDoesNotHoldItsDeclaration() {
-        assertThatThrownBy(() -> OwnedStores.of(new WrongCatalog()))
+        assertThatThrownBy(() -> OwnedStores.of(new PersonDataRows(), new WrongCatalog()))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageStartingWith("Person data catalog does not implement its store declaration");
     }
 
     @Test
     void shouldRefuseAStoreThatTwoCatalogsOfAModuleHold() {
-        assertThatThrownBy(() -> OwnedStores.of(new ChangingCatalog(), new ChangingCatalog()))
+        assertThatThrownBy(() -> OwnedStores.of(new PersonDataRows(), new ChangingCatalog(), new ChangingCatalog()))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("Duplicate person data store profile");
     }

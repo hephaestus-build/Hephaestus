@@ -2,14 +2,14 @@
 
 import { type InfiniteData, infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
 
-import { createInfiniteParams, createQueryKey, type QueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { searchMessages } from "../../sdk/searchMessages.gen.js";
+import { createInfiniteParams, createQueryKey, type QueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { searchMessages } from "../../sdk/searchMessages.gen";
 import type {
 	SearchMessagesData,
 	SearchMessagesError,
 	SearchMessagesResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const searchMessagesQueryKey = (options: Options<SearchMessagesData>) =>
 	createQueryKey("searchMessages", options, false, ["Conversation"]);

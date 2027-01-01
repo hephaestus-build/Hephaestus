@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnedStores;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataRows;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.HashMap;
@@ -18,8 +19,11 @@ import org.mockito.Mockito;
 public record TestDataOwner(Owner owner, OwnedStores local) implements DataOwner {
     public static TestDataOwner of(Owner owner, Collection<? extends PersonDataContributor> stores) {
         return new TestDataOwner(
-                owner, new OwnedStores(stores.stream().collect(Collectors.toMap(PersonDataContributor::store, store ->
-                        (PersonDataCatalog.Store) store))));
+                owner,
+                new OwnedStores(
+                        new PersonDataRows(),
+                        stores.stream().collect(Collectors.toMap(PersonDataContributor::store, store ->
+                                (PersonDataCatalog.Store) store))));
     }
 
     /** A module that does not start in the test still has to declare its part of the erasure order. */

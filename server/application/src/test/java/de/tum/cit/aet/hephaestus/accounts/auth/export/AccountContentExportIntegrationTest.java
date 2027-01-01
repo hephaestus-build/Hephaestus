@@ -244,8 +244,9 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest implements
                     assertThat(check.recordedAt()).isEqualTo(at);
                 });
         assertThat(jdbcTemplate.queryForList(
-                        "SELECT id FROM review_check WHERE id IN (?, ?)",
+                        "SELECT id FROM review_check WHERE workspace_id = ? AND id IN (?, ?)",
                         UUID.class,
+                        scenario.workspace().getId(),
                         expired.checkId(),
                         deleted.checkId()))
                 .as("the hourly job has not deleted the checks yet")

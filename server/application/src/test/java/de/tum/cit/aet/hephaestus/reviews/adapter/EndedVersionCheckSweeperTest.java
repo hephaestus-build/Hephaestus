@@ -185,7 +185,8 @@ class EndedVersionCheckSweeperTest extends BaseUnitTest {
 
     private void states(Ended... ended) {
         Map<Long, Long> rows = Arrays.stream(ended)
-                .collect(Collectors.toMap(one -> one.row().getItemId(), one -> one.ref().boardId()));
+                .collect(Collectors.toMap(
+                        one -> one.row().getItemId(), one -> one.ref().boardId()));
         when(items.submissionIds(anyLong(), anyCollection())).thenReturn(rows);
         when(reviews.page(any(), anyInt()))
                 .thenReturn(Arrays.stream(ended).map(Ended::row).toList());

@@ -48,7 +48,7 @@ public class OutlineReferences implements ItemReferenceSource.Local {
     private final ItemOrigins.References words;
     private final OutlineActivityRepository activities;
 
-    boolean supports(ItemKind kind) {
+    public boolean supports(ItemKind kind) {
         return DocumentEvents.DOCUMENT.equals(kind);
     }
 
@@ -208,7 +208,7 @@ public class OutlineReferences implements ItemReferenceSource.Local {
         return List.copyOf(levels.values());
     }
 
-    EvidencePiece readPassage(EvidenceReader.Request request) {
+    public EvidencePiece readPassage(EvidenceReader.Request request) {
         var item = request.item();
         var citation = request.citation();
         Long mirrorId = documents.mirrorId(item);

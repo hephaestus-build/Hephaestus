@@ -2,14 +2,14 @@
 
 import { queryOptions } from "@tanstack/react-query";
 
-import { createQueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { adminListWorkspaces } from "../../sdk/adminListWorkspaces.gen.js";
+import { createQueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { adminListWorkspaces } from "../../sdk/adminListWorkspaces.gen";
 import type {
 	AdminListWorkspacesData,
 	AdminListWorkspacesError,
 	AdminListWorkspacesResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const adminListWorkspacesQueryKey = (options?: Options<AdminListWorkspacesData>) =>
 	createQueryKey("adminListWorkspaces", options, false, ["Admin"]);

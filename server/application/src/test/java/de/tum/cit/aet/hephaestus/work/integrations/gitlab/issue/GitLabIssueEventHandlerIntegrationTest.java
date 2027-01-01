@@ -658,8 +658,9 @@ class GitLabIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
 
         /** The revision the capture fence compares a review against. */
         private String reviewRevision() {
-            return Objects.requireNonNull(transactionTemplate.execute(
-                    status -> issueVersions.of(savedWorkspace.getId(), currentIssue().getId()).value()));
+            return Objects.requireNonNull(transactionTemplate.execute(status -> issueVersions
+                    .of(savedWorkspace.getId(), currentIssue().getId())
+                    .value()));
         }
 
         private @Nullable NoLongerHolds lapsed(UUID checkId) {
@@ -681,7 +682,9 @@ class GitLabIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
                                         Objects.requireNonNull(current.getAuthor()),
                                         Objects.requireNonNull(current.getTitle()),
                                         current.getDescription()),
-                                issueVersions.of(savedWorkspace.getId(), current.getId()).value(),
+                                issueVersions
+                                        .of(savedWorkspace.getId(), current.getId())
+                                        .value(),
                                 at);
                 fixtureRows.update(
                         "UPDATE account SET ai_choice='IN_HOUSE_ONLY',ai_choice_at=? WHERE id=?",

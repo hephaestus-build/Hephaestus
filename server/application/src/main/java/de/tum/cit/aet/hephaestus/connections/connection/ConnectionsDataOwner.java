@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnedStores;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataRows;
 import de.tum.cit.aet.hephaestus.connections.connection.audit.ConnectionAuditAccountErasureAdapter;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.List;
@@ -15,8 +16,11 @@ final class ConnectionsDataOwner implements DataOwner {
     private final OwnedStores local;
     private final ConnectionAuditAccountErasureAdapter audit;
 
-    ConnectionsDataOwner(PersonDataCatalog.ConnectionStores[] catalogs, ConnectionAuditAccountErasureAdapter audit) {
-        local = OwnedStores.of(catalogs);
+    ConnectionsDataOwner(
+            PersonDataRows operations,
+            PersonDataCatalog.ConnectionStores[] catalogs,
+            ConnectionAuditAccountErasureAdapter audit) {
+        local = OwnedStores.of(operations, catalogs);
         this.audit = audit;
     }
 

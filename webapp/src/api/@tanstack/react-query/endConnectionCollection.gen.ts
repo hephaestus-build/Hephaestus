@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { endConnectionCollection } from "../../sdk/endConnectionCollection.gen.js";
+import type { Options } from "../../sdk.gen";
+import { endConnectionCollection } from "../../sdk/endConnectionCollection.gen";
 import type {
 	EndConnectionCollectionData,
 	EndConnectionCollectionError,
 	EndConnectionCollectionResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * End a collection and erase its documents in Hephaestus

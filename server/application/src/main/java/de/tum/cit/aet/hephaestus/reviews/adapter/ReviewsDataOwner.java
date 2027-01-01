@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.reviews.adapter;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnedStores;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataRows;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.List;
 import java.util.Map;
@@ -20,12 +21,13 @@ final class ReviewsDataOwner implements DataOwner {
     private final BoardReviewExportAdapter reviews;
 
     ReviewsDataOwner(
+            PersonDataRows operations,
             ObjectMapper mapper,
             CasePersonDataCatalog cases,
             ReviewPeoplePersonDataCatalog people,
             ReviewOccasionPersonDataCatalog occasions,
             BoardReviewExportAdapter reviews) {
-        local = OwnedStores.of(cases, people, occasions);
+        local = OwnedStores.of(operations, cases, people, occasions);
         this.mapper = mapper;
         this.cases = cases;
         this.reviews = reviews;

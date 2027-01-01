@@ -14,6 +14,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @OwnerScope.StoredOwnerOperation
 @RequiredArgsConstructor
 class RestoredIntegrationLinks implements RestrictedRowRepair {
+    private final PersonDataRows operations;
     private final List<IntegrationTables> integrations;
     private final ErasureRequestRows requests;
     private final TransactionTemplate transactions;
@@ -44,11 +45,11 @@ class RestoredIntegrationLinks implements RestrictedRowRepair {
         boolean changed = false;
         for (var store : links) {
             var frozen = held.frozen().getOrDefault(store.store(), Set.of());
-            var extra = store.select(scope).rows().stream()
+            var extra = operations.select(store, scope).rows().stream()
                     .filter(row -> !frozen.contains(row))
                     .toList();
             if (extra.isEmpty()) continue;
-            if (store.erase(new PersonDataSelection(extra), scope) != extra.size())
+            if (operations.erase(store, new PersonDataSelection(extra), scope) != extra.size())
                 throw new IllegalStateException("Could not remove restored links");
             changed = true;
         }

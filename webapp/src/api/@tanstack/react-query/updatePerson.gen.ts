@@ -2,9 +2,9 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { updatePerson } from "../../sdk/updatePerson.gen.js";
-import type { UpdatePersonData, UpdatePersonError, UpdatePersonResponse } from "../../types.gen.js";
+import type { Options } from "../../sdk.gen";
+import { updatePerson } from "../../sdk/updatePerson.gen";
+import type { UpdatePersonData, UpdatePersonError, UpdatePersonResponse } from "../../types.gen";
 
 /**
  * Hide a person from the members, or show them again

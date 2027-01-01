@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { acceptPracticeRelease } from "../../sdk/acceptPracticeRelease.gen.js";
+import type { Options } from "../../sdk.gen";
+import { acceptPracticeRelease } from "../../sdk/acceptPracticeRelease.gen";
 import type {
 	AcceptPracticeReleaseData,
 	AcceptPracticeReleaseError,
 	AcceptPracticeReleaseResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Accept selected fields from a practice release

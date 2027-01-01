@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { revokeFigmaAccess } from "../../sdk/revokeFigmaAccess.gen.js";
+import type { Options } from "../../sdk.gen";
+import { revokeFigmaAccess } from "../../sdk/revokeFigmaAccess.gen";
 import type {
 	RevokeFigmaAccessData,
 	RevokeFigmaAccessError,
 	RevokeFigmaAccessResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Remove your file confirmations and the Figma permission from this workspace

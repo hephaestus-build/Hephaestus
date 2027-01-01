@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { adminEraseNamespace } from "../../sdk/adminEraseNamespace.gen.js";
+import type { Options } from "../../sdk.gen";
+import { adminEraseNamespace } from "../../sdk/adminEraseNamespace.gen";
 import type {
 	AdminEraseNamespaceData,
 	AdminEraseNamespaceError,
 	AdminEraseNamespaceResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Erase a purged personal workspace's provider login that an earlier erasure left

@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { removeFeedbackPreference } from "../../sdk/removeFeedbackPreference.gen.js";
+import type { Options } from "../../sdk.gen";
+import { removeFeedbackPreference } from "../../sdk/removeFeedbackPreference.gen";
 import type {
 	RemoveFeedbackPreferenceData,
 	RemoveFeedbackPreferenceError,
 	RemoveFeedbackPreferenceResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Remove a feedback preference

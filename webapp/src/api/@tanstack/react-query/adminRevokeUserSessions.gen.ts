@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { adminRevokeUserSessions } from "../../sdk/adminRevokeUserSessions.gen.js";
+import type { Options } from "../../sdk.gen";
+import { adminRevokeUserSessions } from "../../sdk/adminRevokeUserSessions.gen";
 import type {
 	AdminRevokeUserSessionsData,
 	AdminRevokeUserSessionsError,
 	AdminRevokeUserSessionsResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Force sign-out: revoke all of an account's active sessions

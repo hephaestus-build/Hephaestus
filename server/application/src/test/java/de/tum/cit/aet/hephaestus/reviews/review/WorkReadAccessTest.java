@@ -1,9 +1,5 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
-import de.tum.cit.aet.hephaestus.reviews.check.CheckVisibilityPolicy;
-import de.tum.cit.aet.hephaestus.reviews.check.CheckFactsQuery;
-import de.tum.cit.aet.hephaestus.reviews.check.CheckCommunicationRepository;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -12,7 +8,11 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.practices.contract.Practices;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckCommunicationRepository;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckFactsQuery;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckVisibilityPolicy;
 import de.tum.cit.aet.hephaestus.reviews.review.WorkReadAccess.Reviewed;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
@@ -258,8 +258,13 @@ class WorkReadAccessTest extends BaseUnitTest {
     void shouldReturnTheSamePageWhenOnlyAnUnreadableReviewMatches() {
         var reviews = mock(ReviewRepository.class);
         var signals = new ReviewSignals(
-                reviews, mock(WorkReadAccess.class), mock(CheckCommunicationRepository.class),
-                mock(CheckFactsQuery.class), mock(CheckVisibilityPolicy.class), mock(OwnerScope.class), mock(Practices.class));
+                reviews,
+                mock(WorkReadAccess.class),
+                mock(CheckCommunicationRepository.class),
+                mock(CheckFactsQuery.class),
+                mock(CheckVisibilityPolicy.class),
+                mock(OwnerScope.class),
+                mock(Practices.class));
         var filters = new ReviewFilterParams(null, null, null, null, null, null, null, null, null, null);
         var hidden = new ReviewSignals.Attempt(
                 UUID.randomUUID(),

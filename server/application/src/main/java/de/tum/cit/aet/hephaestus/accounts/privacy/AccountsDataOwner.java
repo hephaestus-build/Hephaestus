@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.export.ExportBundleAssembler;
 import de.tum.cit.aet.hephaestus.accounts.auth.webauthn.PasskeyErasureAdapter;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnedStores;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataRows;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.List;
@@ -24,13 +25,14 @@ final class AccountsDataOwner implements DataOwner {
     private final ExportBundleAssembler accounts;
 
     AccountsDataOwner(
+            PersonDataRows operations,
             ObjectMapper mapper,
             CoreAccountPersonDataCatalog coreAccount,
             CorePrivacyPersonDataCatalog corePrivacy,
             ExportBundleAssembler accounts,
             PasskeyErasureAdapter passkeys,
             JdbcTemplate jdbc) {
-        local = OwnedStores.of(coreAccount, corePrivacy);
+        local = OwnedStores.of(operations, coreAccount, corePrivacy);
         this.mapper = mapper;
         this.accounts = accounts;
         this.passkeys = passkeys;

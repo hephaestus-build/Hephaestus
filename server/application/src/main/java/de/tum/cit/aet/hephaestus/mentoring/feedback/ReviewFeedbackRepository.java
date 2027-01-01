@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentoring.feedback;
 
-import de.tum.cit.aet.hephaestus.reviews.review.BoardAudience;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.reviews.review.BoardAudience;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
@@ -42,11 +42,13 @@ interface ReviewFeedbackRepository extends Repository<ReviewFeedback, UUID> {
         """;
 
     /** The receipt belongs to the review whose Finding the session used, even after a later review of the problem. */
-    @Query(value = "SELECT DISTINCT r.review_id " + RECEIPTS + """
+    @Query(
+            value = "SELECT DISTINCT r.review_id " + RECEIPTS + """
         AND r.item_id=:itemId
         AND ((CAST(:accountId AS bigint) IS NULL AND p.place='WORK')
             OR (p.place='PRIVATE' AND p.account_id=:accountId AND r.about_account_id=:accountId))
-        AND\s""" + BoardAudience.CHECK + " ORDER BY r.review_id", nativeQuery = true)
+        AND\s""" + BoardAudience.CHECK + " ORDER BY r.review_id",
+            nativeQuery = true)
     List<UUID> deliveredReviews(long workspaceId, long itemId, @Nullable Long accountId);
 
     /** A session can close the review before or after a receipt arrives. Only a current receipt proves delivery. */
@@ -61,7 +63,8 @@ interface ReviewFeedbackRepository extends Repository<ReviewFeedback, UUID> {
         String getReason();
     }
 
-    @Query(value = """
+    @Query(
+            value = """
         SELECT d.review_id AS reviewId, d.audience = 'PERSON' AS personal,
                d.state AS recordState, d.reason AS reason
         FROM review_feedback d
@@ -74,7 +77,8 @@ interface ReviewFeedbackRepository extends Repository<ReviewFeedback, UUID> {
           AND r.review_id IN (:reviews)
           AND ((p.place='WORK' AND\s""" + BoardAudience.STAFF_CHECK + """
             ) OR (p.place='PRIVATE' AND p.account_id=:accountId AND r.about_account_id=:accountId
-                AND\s""" + BoardAudience.CHECK + "))", nativeQuery = true)
+                AND\s""" + BoardAudience.CHECK + "))",
+            nativeQuery = true)
     List<Fact> facts(long workspaceId, Collection<UUID> reviews, @Nullable Long accountId);
 
     /** What a record says. */

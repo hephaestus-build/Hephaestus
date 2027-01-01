@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { removeCheckMark } from "../../sdk/removeCheckMark.gen.js";
+import type { Options } from "../../sdk.gen";
+import { removeCheckMark } from "../../sdk/removeCheckMark.gen";
 import type {
 	RemoveCheckMarkData,
 	RemoveCheckMarkError,
 	RemoveCheckMarkResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Remove a check mark

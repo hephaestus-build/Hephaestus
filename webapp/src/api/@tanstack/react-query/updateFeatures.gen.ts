@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { updateFeatures } from "../../sdk/updateFeatures.gen.js";
+import type { Options } from "../../sdk.gen";
+import { updateFeatures } from "../../sdk/updateFeatures.gen";
 import type {
 	UpdateFeaturesData,
 	UpdateFeaturesError,
 	UpdateFeaturesResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Update workspace feature flags

@@ -73,6 +73,6 @@ class SlackCourseIntegrationTest {
                 .when(registrations)
                 .findByRegistrationId("slack");
 
-        COURSE.run(server, directory, Map.of());
+        COURSE.assertCourseCompletes(server, directory, Map.of());
     }
 }

@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { markConversationRead } from "../../sdk/markConversationRead.gen.js";
+import type { Options } from "../../sdk.gen";
+import { markConversationRead } from "../../sdk/markConversationRead.gen";
 import type {
 	MarkConversationReadData,
 	MarkConversationReadError,
 	MarkConversationReadResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const markConversationReadMutation = (
 	options?: Partial<Options<MarkConversationReadData>>,

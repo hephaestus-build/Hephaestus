@@ -97,7 +97,8 @@ class BoundClientsTest {
                 available,
                 new TransactionTemplate(manager),
                 transports,
-                providers, mock());
+                providers,
+                mock());
     }
 
     @Test
@@ -116,7 +117,6 @@ class BoundClientsTest {
         when(apps.available(1, app)).thenReturn(true);
         when(transport.read(NotebookProvider.FIND, "third")).thenReturn(Optional.empty());
         assertThat(client.send(NotebookProvider.FIND, "third")).isEmpty();
-
     }
 
     @Test

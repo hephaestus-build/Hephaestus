@@ -2,13 +2,9 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { removeOwnNote } from "../../sdk/removeOwnNote.gen.js";
-import type {
-	RemoveOwnNoteData,
-	RemoveOwnNoteError,
-	RemoveOwnNoteResponse,
-} from "../../types.gen.js";
+import type { Options } from "../../sdk.gen";
+import { removeOwnNote } from "../../sdk/removeOwnNote.gen";
+import type { RemoveOwnNoteData, RemoveOwnNoteError, RemoveOwnNoteResponse } from "../../types.gen";
 
 /**
  * Remove what you wrote about yourself

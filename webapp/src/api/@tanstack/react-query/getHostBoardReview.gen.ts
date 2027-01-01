@@ -2,14 +2,14 @@
 
 import { queryOptions } from "@tanstack/react-query";
 
-import { createQueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { getHostBoardReview } from "../../sdk/getHostBoardReview.gen.js";
+import { createQueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { getHostBoardReview } from "../../sdk/getHostBoardReview.gen";
 import type {
 	GetHostBoardReviewData,
 	GetHostBoardReviewError,
 	GetHostBoardReviewResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const getHostBoardReviewQueryKey = (options: Options<GetHostBoardReviewData>) =>
 	createQueryKey("getHostBoardReview", options, false, ["Host"]);

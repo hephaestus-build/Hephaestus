@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { calibrationAdopt } from "../../sdk/calibrationAdopt.gen.js";
+import type { Options } from "../../sdk.gen";
+import { calibrationAdopt } from "../../sdk/calibrationAdopt.gen";
 import type {
 	CalibrationAdoptData,
 	CalibrationAdoptError,
 	CalibrationAdoptResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Put a workflow version in use

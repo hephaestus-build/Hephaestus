@@ -2,14 +2,14 @@
 
 import { queryOptions } from "@tanstack/react-query";
 
-import { createQueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { getPublicUsage } from "../../sdk/getPublicUsage.gen.js";
+import { createQueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { getPublicUsage } from "../../sdk/getPublicUsage.gen";
 import type {
 	GetPublicUsageData,
 	GetPublicUsageError,
 	GetPublicUsageResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const getPublicUsageQueryKey = (options?: Options<GetPublicUsageData>) =>
 	createQueryKey("getPublicUsage", options, false, ["public-usage"]);

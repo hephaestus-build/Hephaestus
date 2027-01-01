@@ -2,10 +2,10 @@
 
 import { queryOptions } from "@tanstack/react-query";
 
-import { createQueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { listSessions } from "../../sdk/listSessions.gen.js";
-import type { ListSessionsData, ListSessionsError, ListSessionsResponse } from "../../types.gen.js";
+import { createQueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { listSessions } from "../../sdk/listSessions.gen";
+import type { ListSessionsData, ListSessionsError, ListSessionsResponse } from "../../types.gen";
 
 export const listSessionsQueryKey = (options?: Options<ListSessionsData>) =>
 	createQueryKey("listSessions", options, false, ["Account"]);

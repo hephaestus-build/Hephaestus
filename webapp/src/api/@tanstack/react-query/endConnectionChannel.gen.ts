@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { endConnectionChannel } from "../../sdk/endConnectionChannel.gen.js";
+import type { Options } from "../../sdk.gen";
+import { endConnectionChannel } from "../../sdk/endConnectionChannel.gen";
 import type {
 	EndConnectionChannelData,
 	EndConnectionChannelError,
 	EndConnectionChannelResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * End a channel: withdraw its consent and erase its messages in Hephaestus

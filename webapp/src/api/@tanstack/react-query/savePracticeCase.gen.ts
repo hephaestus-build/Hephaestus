@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { savePracticeCase } from "../../sdk/savePracticeCase.gen.js";
+import type { Options } from "../../sdk.gen";
+import { savePracticeCase } from "../../sdk/savePracticeCase.gen";
 import type {
 	SavePracticeCaseData,
 	SavePracticeCaseError,
 	SavePracticeCaseResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Save work for a test without running the check

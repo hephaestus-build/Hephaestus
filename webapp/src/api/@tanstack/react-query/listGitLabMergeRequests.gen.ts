@@ -2,14 +2,14 @@
 
 import { type InfiniteData, infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
 
-import { createInfiniteParams, createQueryKey, type QueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { listGitLabMergeRequests } from "../../sdk/listGitLabMergeRequests.gen.js";
+import { createInfiniteParams, createQueryKey, type QueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { listGitLabMergeRequests } from "../../sdk/listGitLabMergeRequests.gen";
 import type {
 	ListGitLabMergeRequestsData,
 	ListGitLabMergeRequestsError,
 	ListGitLabMergeRequestsResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const listGitLabMergeRequestsQueryKey = (options: Options<ListGitLabMergeRequestsData>) =>
 	createQueryKey("listGitLabMergeRequests", options, false, ["git-lab-work"]);

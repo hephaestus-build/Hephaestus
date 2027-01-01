@@ -2,14 +2,14 @@
 
 import { queryOptions } from "@tanstack/react-query";
 
-import { createQueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { getSlackInsights } from "../../sdk/getSlackInsights.gen.js";
+import { createQueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { getSlackInsights } from "../../sdk/getSlackInsights.gen";
 import type {
 	GetSlackInsightsData,
 	GetSlackInsightsError,
 	GetSlackInsightsResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const getSlackInsightsQueryKey = (options: Options<GetSlackInsightsData>) =>
 	createQueryKey("getSlackInsights", options, false, ["slack-thread"]);

@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { dismissMemberOnboarding } from "../../sdk/dismissMemberOnboarding.gen.js";
+import type { Options } from "../../sdk.gen";
+import { dismissMemberOnboarding } from "../../sdk/dismissMemberOnboarding.gen";
 import type {
 	DismissMemberOnboardingData,
 	DismissMemberOnboardingError,
 	DismissMemberOnboardingResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Skip first-visit setup for now without treating that as an AI choice

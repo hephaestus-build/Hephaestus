@@ -2,14 +2,14 @@
 
 import { queryOptions } from "@tanstack/react-query";
 
-import { createQueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { listHostBoardReviews } from "../../sdk/listHostBoardReviews.gen.js";
+import { createQueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { listHostBoardReviews } from "../../sdk/listHostBoardReviews.gen";
 import type {
 	ListHostBoardReviewsData,
 	ListHostBoardReviewsError,
 	ListHostBoardReviewsResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const listHostBoardReviewsQueryKey = (options: Options<ListHostBoardReviewsData>) =>
 	createQueryKey("listHostBoardReviews", options, false, ["Host"]);

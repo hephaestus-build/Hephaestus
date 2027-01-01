@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { adminDeliverPersonData } from "../../sdk/adminDeliverPersonData.gen.js";
+import type { Options } from "../../sdk.gen";
+import { adminDeliverPersonData } from "../../sdk/adminDeliverPersonData.gen";
 import type {
 	AdminDeliverPersonDataData,
 	AdminDeliverPersonDataError,
 	AdminDeliverPersonDataResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Deliver the preview's records to the person's own data exports

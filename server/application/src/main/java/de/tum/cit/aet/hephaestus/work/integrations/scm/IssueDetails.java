@@ -53,12 +53,15 @@ public class IssueDetails {
     }
 
     /** The caller has admitted {@code issue} and its connection for this purpose, and holds a transaction. */
-    public Read read(long workspaceId, StoredIssue issue, IdentityProviderLookup.Provider provider, SourceUsePurpose purpose) {
+    public Read read(
+            long workspaceId, StoredIssue issue, IdentityProviderLookup.Provider provider, SourceUsePurpose purpose) {
         return new Read(
                 issue.stateReason(),
                 issue.type(),
                 issue.children(),
-                descriptors.isSourceUsePermitted(IssueContentSource.COMMENTS, purpose) ? said(workspaceId, issue, provider) : null);
+                descriptors.isSourceUsePermitted(IssueContentSource.COMMENTS, purpose)
+                        ? said(workspaceId, issue, provider)
+                        : null);
     }
 
     private ChangeDiscussion.Said said(long workspaceId, StoredIssue issue, IdentityProviderLookup.Provider provider) {

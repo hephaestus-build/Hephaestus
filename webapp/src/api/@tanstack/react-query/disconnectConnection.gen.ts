@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { disconnectConnection } from "../../sdk/disconnectConnection.gen.js";
+import type { Options } from "../../sdk.gen";
+import { disconnectConnection } from "../../sdk/disconnectConnection.gen";
 import type {
 	DisconnectConnectionData,
 	DisconnectConnectionError,
 	DisconnectConnectionResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Disconnect an integration

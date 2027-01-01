@@ -134,7 +134,8 @@ final class ApplicationCourse {
         }
     }
 
-    void run(int server, Path directory, Map<String, String> extra) throws IOException, InterruptedException {
+    void assertCourseCompletes(int server, Path directory, Map<String, String> extra)
+            throws IOException, InterruptedException {
         var root = Path.of(System.getProperty("basedir", "."), "../..").normalize();
         var command = new ProcessBuilder("node", "scripts/" + name + "-course.ts")
                 .directory(root.toFile())

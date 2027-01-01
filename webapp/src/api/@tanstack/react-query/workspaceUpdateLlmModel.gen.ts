@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { workspaceUpdateLlmModel } from "../../sdk/workspaceUpdateLlmModel.gen.js";
+import type { Options } from "../../sdk.gen";
+import { workspaceUpdateLlmModel } from "../../sdk/workspaceUpdateLlmModel.gen";
 import type {
 	WorkspaceUpdateLlmModelData,
 	WorkspaceUpdateLlmModelError,
 	WorkspaceUpdateLlmModelResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Update a model on your AI provider

@@ -2,14 +2,14 @@
 
 import { queryOptions } from "@tanstack/react-query";
 
-import { createQueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { getReviewProblem } from "../../sdk/getReviewProblem.gen.js";
+import { createQueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { getReviewProblem } from "../../sdk/getReviewProblem.gen";
 import type {
 	GetReviewProblemData,
 	GetReviewProblemError,
 	GetReviewProblemResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const getReviewProblemQueryKey = (options: Options<GetReviewProblemData>) =>
 	createQueryKey("getReviewProblem", options, false, ["practice-review-output"]);

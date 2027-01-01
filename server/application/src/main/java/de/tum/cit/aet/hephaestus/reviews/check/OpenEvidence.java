@@ -108,10 +108,10 @@ public class OpenEvidence {
             if (position.piece() != Piece.COMMENT) return () -> opened;
             return () -> {
                 var answer = comment(id, selected, opened);
-                return snapshot.read(() -> access.isMember(workspaceId, selected.request().reader())
-                                && selected.equals(select.get())
-                        ? answer
-                        : UNAVAILABLE);
+                return snapshot.read(
+                        () -> access.isMember(workspaceId, selected.request().reader()) && selected.equals(select.get())
+                                ? answer
+                                : UNAVAILABLE);
             };
         });
         return finish.get();
@@ -177,13 +177,7 @@ public class OpenEvidence {
                 .orElse(null);
         if (copy == null) return UNAVAILABLE;
         return new EvidencePiece.Comment(
-                "COMMENT",
-                header.source(),
-                request.version(),
-                copy.createdAt(),
-                List.of(),
-                copy.text(),
-                copy.sentAt());
+                "COMMENT", header.source(), request.version(), copy.createdAt(), List.of(), copy.text(), copy.sentAt());
     }
 
     private EvidenceReader.@Nullable Citation citation(ReviewCheck check, Position position) {

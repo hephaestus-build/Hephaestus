@@ -78,7 +78,6 @@ class PracticeProfileOneReaderArchitectureTest extends HephaestusArchitectureTes
                         "FeedbackResponseService",
                         "CheckFeedbackQuery",
                         "FeedbackCardController");
-
     }
 
     @Test

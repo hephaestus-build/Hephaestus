@@ -4,6 +4,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.actions.action.DeliveryKeys;
+import de.tum.cit.aet.hephaestus.actions.spi.IntegrationActions;
+import de.tum.cit.aet.hephaestus.connections.integrations.ActionHandler.Location;
+import de.tum.cit.aet.hephaestus.connections.integrations.Integration;
+import de.tum.cit.aet.hephaestus.connections.integrations.Observation.Cause;
+import de.tum.cit.aet.hephaestus.connections.integrations.ProviderVersion;
+import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Principal;
+import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
 import de.tum.cit.aet.hephaestus.testconfig.SqlReadMeasurement;
@@ -20,26 +27,19 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
-import java.util.HashMap;
-import de.tum.cit.aet.hephaestus.actions.spi.IntegrationActions;
-import de.tum.cit.aet.hephaestus.connections.integrations.ActionHandler.Location;
-import de.tum.cit.aet.hephaestus.connections.integrations.Integration;
-import de.tum.cit.aet.hephaestus.connections.integrations.Observation.Cause;
-import de.tum.cit.aet.hephaestus.connections.integrations.ProviderVersion;
-import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Principal;
-import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
 import java.time.Instant;
-import java.util.Optional;
-import java.util.UUID;
-import tools.jackson.databind.ObjectMapper;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
+import tools.jackson.databind.ObjectMapper;
 
 /** The comments on one pull request that a workspace's own delivery records name, matched against the mirror. */
 class DeliveredPullRequestCommentAdapterIntegrationTest extends AbstractWorkspaceIntegrationTest {
@@ -100,7 +100,8 @@ class DeliveredPullRequestCommentAdapterIntegrationTest extends AbstractWorkspac
     void shouldReadTheToolOfRemovedWorkOnlyInItsOwnWorkspace() {
         var work = pullRequest(ensureGitLabProvider(), 90_001L, 7);
         var item = imported(workspace, work);
-        assertThat(WorkFixtures.withdraw(workspace.getId(), source(workspace, work.place()), item.itemId())).isTrue();
+        assertThat(WorkFixtures.withdraw(workspace.getId(), source(workspace, work.place()), item.itemId()))
+                .isTrue();
         assertThat(origins.origin(workspace.getId(), item.itemId()))
                 .isEqualTo(new ItemOrigins.Origin("gitlab.merge_request", "GITLAB"));
         assertThat(origins.origin(elsewhere.getId(), item.itemId())).isNull();
@@ -125,8 +126,7 @@ class DeliveredPullRequestCommentAdapterIntegrationTest extends AbstractWorkspac
         var recorded = reads.measure(() -> lookup.findForPullRequest(workspace.getId(), work.id()));
         // The item, the receipts, and the comments and line comments of each source-control tool.
         assertThat(recorded.cost().statements()).isEqualTo(6);
-        assertThat(recorded.value())
-                .isEqualTo(new CommentIds(Set.of(101L, 102L, 104L), Set.of(201L, 202L), Set.of()));
+        assertThat(recorded.value()).isEqualTo(new CommentIds(Set.of(101L, 102L, 104L), Set.of(201L, 202L), Set.of()));
         assertThat(lookup.findForPullRequest(elsewhere.getId(), work.id()))
                 .isEqualTo(new CommentIds(Set.of(), Set.of(209L), Set.of()));
         assertThat(lookup.findForPullRequest(workspace.getId(), otherWork.id()))
@@ -325,22 +325,44 @@ class DeliveredPullRequestCommentAdapterIntegrationTest extends AbstractWorkspac
         long workspaceId = scope.getId();
         long item = imported(scope, work).itemId();
         long connection = source(scope, work.place());
-        var owner = new Principal(workspaceId, connection, work.place().providerId(),
-                work.place().gitHub() ? "github" : "gitlab", "team", "bot");
+        var owner = new Principal(
+                workspaceId,
+                connection,
+                work.place().providerId(),
+                work.place().gitHub() ? "github" : "gitlab",
+                "team",
+                "bot");
         var cause = new Cause(new Receiver(workspaceId, connection), Optional.empty(), "opened", Instant.now());
         var id = UUID.randomUUID();
         var key = id.toString();
         var state = new Integration.State(new ProviderVersion("v1"), "team", "latest", "open");
-        var source = new IntegrationActions.Source(owner, cause, "session", key, Long.toString(item),
-                Optional.empty(), state, "comment", key, undo, List.of(Set.of()));
+        var source = new IntegrationActions.Source(
+                owner,
+                cause,
+                "session",
+                key,
+                Long.toString(item),
+                Optional.empty(),
+                state,
+                "comment",
+                key,
+                undo,
+                List.of(Set.of()));
         var part = Map.of("location", new Location(reference, "body"), "findings", Set.of());
-        fixtureRows.update("""
+        fixtureRows.update(
+                """
             INSERT INTO agent_action (workspace_id, id, kind, idempotency_key, delivery_key, lane_key,
                   state, wanted, seen, attempts, max_attempts, stop_reason, created_at, updated_at, next_attempt_at,
                   write_started_at, ended_at, action_source, readback_ref)
             VALUES (?, ?, 'INTEGRATION', ?, ?, ?, 'DONE', 'PRESENT', 'PRESENT', 1, 1, 'COMPLETED',
                   now(), now(), now(), now(), now(), ?::jsonb, ?)
-            """, workspaceId, id, key, key, key, mapper.writeValueAsString(Map.of("source", source)),
+            """,
+                workspaceId,
+                id,
+                key,
+                key,
+                key,
+                mapper.writeValueAsString(Map.of("source", source)),
                 mapper.writeValueAsString(Map.of("source", source, "parts", List.of(part))));
     }
 }

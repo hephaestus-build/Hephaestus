@@ -48,6 +48,7 @@ import type {
 	CalibrationWorkflowResponse,
 	CancelErasureResponse,
 	CancelReviewResponse,
+	ChangeOrganizationResponse,
 	CheckResearchRemovalsResponse,
 	ClearConversationVoteResponse,
 	ClearOwnFeedbackResponseResponse,
@@ -56,6 +57,7 @@ import type {
 	CreateConnectionResponse,
 	CreateHostPairingResponse,
 	CreateMentoringPlanResponse,
+	CreateOrganizationResponse,
 	CreatePracticeGroupResponse,
 	CreatePracticeResponse,
 	CreateReviewBatchResponse,
@@ -66,6 +68,7 @@ import type {
 	DismissRestoreNoticeResponse,
 	EditMyProductFeedbackDraftResponse,
 	EditPracticeCaseNoteResponse,
+	EndEmergencyAccessResponse,
 	EvidenceComment,
 	EvidenceDiff,
 	EvidenceHeader,
@@ -150,6 +153,7 @@ import type {
 	GetWorkCountsResponse,
 	GetWorkDurationsResponse,
 	GetWorkflowTestReportResponse,
+	GetWorkHistoryResponse,
 	GetWorkItemResponse,
 	GetWorkOverviewResponse,
 	GetWorkspaceJoinLinkResponse,
@@ -172,8 +176,8 @@ import type {
 	ListConnectionSyncJobsResponse,
 	ListConnectionSyncResourcesResponse,
 	ListConversationEntriesResponse,
+	ListEmergencyAccessResponse,
 	ListFailedEventsResponse,
-	ListFeedbackDecisionsResponse,
 	ListFigJamBoardsResponse,
 	ListFigmaFilesResponse,
 	ListGitHubInstallationsResponse,
@@ -189,6 +193,7 @@ import type {
 	ListGitLabMergeRequestsResponse,
 	ListGitLabProjectMembersResponse,
 	ListHostBoardReviewsResponse,
+	ListInstanceAppsResponse,
 	ListInstanceFailedEventsResponse,
 	ListInstanceProviderResourceCleanupsResponse,
 	ListLinkedIdentitiesResponse,
@@ -199,6 +204,8 @@ import type {
 	ListMyProductFeedbackResponse,
 	ListMyReviewsResponse,
 	ListMyRunEventsResponse,
+	ListOrganizationAppsResponse,
+	ListOrganizationsResponse,
 	ListOutlineCollectionMembersResponse,
 	ListOutlineDocumentsResponse,
 	ListOutlineGroupMembersResponse,
@@ -220,7 +227,6 @@ import type {
 	ListReviewBatchesResponse,
 	ListReviewCallsResponse,
 	ListReviewChecksResponse,
-	ListReviewFeedbackChecksResponse,
 	ListReviewFeedbackResponse,
 	ListReviewItemsResponse,
 	ListReviewProblemsResponse,
@@ -236,6 +242,7 @@ import type {
 	ListTestCasesResponse,
 	ListToolsResponse,
 	ListWorkItemsResponse,
+	ListWorkspaceAppsResponse,
 	ListWorkspaceConfigAuditEventsResponse,
 	ListWorkspaceGitLabProjectsResponse,
 	ListWorkspaceNoticesResponse,
@@ -251,9 +258,11 @@ import type {
 	PreviewMentoringPlanResponse,
 	PutPracticeVersionsInUseResponse,
 	ReadResponse,
-	RecheckFeedbackDeliveryResponse,
 	RefreshClientSessionResponse,
 	RefreshHostSessionResponse,
+	RegisterInstanceAppResponse,
+	RegisterOrganizationAppResponse,
+	RegisterWorkspaceAppResponse,
 	RemovalCard,
 	RemoveCheckMarkResponse,
 	RemoveFeedbackCommentResponse,
@@ -269,7 +278,6 @@ import type {
 	ResetPracticeToCatalogResponse,
 	ResolveReviewContextResponse,
 	ResolveWorkAcrossWorkspacesResponse,
-	RetryFeedbackResponse,
 	RunWorkflowTestsResponse,
 	SaveMentoringPlanDraftResponse,
 	SavePracticeCaseResponse,
@@ -287,6 +295,7 @@ import type {
 	SetTestCaseExpectationResponse,
 	SettleFeedbackSendResponse,
 	StagedCard,
+	StartEmergencyAccessResponse,
 	StartPracticeTrialResponse,
 	SubmitConversationTurnResponse,
 	SubmitHostCaptureResponse,
@@ -303,6 +312,8 @@ import type {
 	UpdateConversationTurnStatusResponse,
 	UpdatedLaterCard,
 	UpdateFeaturesResponse,
+	UpdateInstanceAppResponse,
+	UpdateOrganizationAppResponse,
 	UpdatePracticeGroupResponse,
 	UpdatePracticeResponse,
 	UpdateProductFeedbackDestinationsResponse,
@@ -311,6 +322,7 @@ import type {
 	UpdateReviewScheduleResponse,
 	UpdateSlackUserPreferencesResponse,
 	UpdateStatusResponse,
+	UpdateWorkspaceAppResponse,
 	WithdrawnCard,
 	WithheldCard,
 	WorkspaceCreateLlmConnectionResponse,
@@ -320,7 +332,7 @@ import type {
 	WorkspaceUpdateLlmConnectionResponse,
 	WorkspaceUpdateLlmModelResponse,
 	WriteStartedCard,
-} from "./types.gen.js";
+} from "./types.gen";
 
 const authEventViewSchemaResponseTransformer = (data: any) => {
 	data.occurredAt = new Date(data.occurredAt);
@@ -436,6 +448,61 @@ export const declineGitHubInstallationResponseTransformer = async (
 	data: any,
 ): Promise<DeclineGitHubInstallationResponse> => {
 	data = gitHubInstallationSchemaResponseTransformer(data);
+	return data;
+};
+
+const integrationAppSchemaResponseTransformer = (data: any) => {
+	data.clientSecretSetAt = new Date(data.clientSecretSetAt);
+	if (data.signingSecretSetAt) {
+		data.signingSecretSetAt = new Date(data.signingSecretSetAt);
+	}
+	return data;
+};
+
+const appRegistrationsSchemaResponseTransformer = (data: any) => {
+	data.apps = data.apps.map((item: any) => integrationAppSchemaResponseTransformer(item));
+	return data;
+};
+
+export const listInstanceAppsResponseTransformer = async (
+	data: any,
+): Promise<ListInstanceAppsResponse> => {
+	data = appRegistrationsSchemaResponseTransformer(data);
+	return data;
+};
+
+export const registerInstanceAppResponseTransformer = async (
+	data: any,
+): Promise<RegisterInstanceAppResponse> => {
+	data = integrationAppSchemaResponseTransformer(data);
+	return data;
+};
+
+export const updateInstanceAppResponseTransformer = async (
+	data: any,
+): Promise<UpdateInstanceAppResponse> => {
+	data = integrationAppSchemaResponseTransformer(data);
+	return data;
+};
+
+export const listOrganizationAppsResponseTransformer = async (
+	data: any,
+): Promise<ListOrganizationAppsResponse> => {
+	data = appRegistrationsSchemaResponseTransformer(data);
+	return data;
+};
+
+export const registerOrganizationAppResponseTransformer = async (
+	data: any,
+): Promise<RegisterOrganizationAppResponse> => {
+	data = integrationAppSchemaResponseTransformer(data);
+	return data;
+};
+
+export const updateOrganizationAppResponseTransformer = async (
+	data: any,
+): Promise<UpdateOrganizationAppResponse> => {
+	data = integrationAppSchemaResponseTransformer(data);
 	return data;
 };
 
@@ -612,6 +679,62 @@ export const adminUpdateLoginProviderResponseTransformer = async (
 	data: any,
 ): Promise<AdminUpdateLoginProviderResponse> => {
 	data = loginProviderViewSchemaResponseTransformer(data);
+	return data;
+};
+
+const organizationViewSchemaResponseTransformer = (data: any) => {
+	if (data.eraseAfter) {
+		data.eraseAfter = new Date(data.eraseAfter);
+	}
+	return data;
+};
+
+const offsetPageDtoOrganizationViewSchemaResponseTransformer = (data: any) => {
+	data.content = data.content.map((item: any) => organizationViewSchemaResponseTransformer(item));
+	return data;
+};
+
+export const listOrganizationsResponseTransformer = async (
+	data: any,
+): Promise<ListOrganizationsResponse> => {
+	data = offsetPageDtoOrganizationViewSchemaResponseTransformer(data);
+	return data;
+};
+
+export const createOrganizationResponseTransformer = async (
+	data: any,
+): Promise<CreateOrganizationResponse> => {
+	data = organizationViewSchemaResponseTransformer(data);
+	return data;
+};
+
+export const changeOrganizationResponseTransformer = async (
+	data: any,
+): Promise<ChangeOrganizationResponse> => {
+	data = organizationViewSchemaResponseTransformer(data);
+	return data;
+};
+
+const emergencyGrantSchemaResponseTransformer = (data: any) => {
+	if (data.endedAt) {
+		data.endedAt = new Date(data.endedAt);
+	}
+	data.expiresAt = new Date(data.expiresAt);
+	data.startedAt = new Date(data.startedAt);
+	return data;
+};
+
+export const startEmergencyAccessResponseTransformer = async (
+	data: any,
+): Promise<StartEmergencyAccessResponse> => {
+	data = emergencyGrantSchemaResponseTransformer(data);
+	return data;
+};
+
+export const endEmergencyAccessResponseTransformer = async (
+	data: any,
+): Promise<EndEmergencyAccessResponse> => {
+	data = emergencyGrantSchemaResponseTransformer(data);
 	return data;
 };
 
@@ -961,6 +1084,13 @@ export const adminListWorkspacesResponseTransformer = async (
 	data: any,
 ): Promise<AdminListWorkspacesResponse> => {
 	data = data.map((item: any) => adminWorkspaceViewSchemaResponseTransformer(item));
+	return data;
+};
+
+export const listEmergencyAccessResponseTransformer = async (
+	data: any,
+): Promise<ListEmergencyAccessResponse> => {
+	data = data.map((item: any) => emergencyGrantSchemaResponseTransformer(item));
 	return data;
 };
 
@@ -1406,6 +1536,11 @@ export const listWorkspacesResponseTransformer = async (
 	return data;
 };
 
+const emergencyVisitSchemaResponseTransformer = (data: any) => {
+	data.expiresAt = new Date(data.expiresAt);
+	return data;
+};
+
 const workspaceSchemaResponseTransformer = (data: any) => {
 	if (data.closingAt) {
 		data.closingAt = new Date(data.closingAt);
@@ -1413,6 +1548,9 @@ const workspaceSchemaResponseTransformer = (data: any) => {
 	data.createdAt = new Date(data.createdAt);
 	if (data.deletionRequestedAt) {
 		data.deletionRequestedAt = new Date(data.deletionRequestedAt);
+	}
+	if (data.emergencyAccess) {
+		data.emergencyAccess = emergencyVisitSchemaResponseTransformer(data.emergencyAccess);
 	}
 	if (data.eraseAfter) {
 		data.eraseAfter = new Date(data.eraseAfter);
@@ -3386,6 +3524,27 @@ export const submitHostCaptureResponseTransformer = async (
 	data: any,
 ): Promise<SubmitHostCaptureResponse> => {
 	data = hostCapturedVersionSchemaResponseTransformer(data);
+	return data;
+};
+
+export const listWorkspaceAppsResponseTransformer = async (
+	data: any,
+): Promise<ListWorkspaceAppsResponse> => {
+	data = appRegistrationsSchemaResponseTransformer(data);
+	return data;
+};
+
+export const registerWorkspaceAppResponseTransformer = async (
+	data: any,
+): Promise<RegisterWorkspaceAppResponse> => {
+	data = integrationAppSchemaResponseTransformer(data);
+	return data;
+};
+
+export const updateWorkspaceAppResponseTransformer = async (
+	data: any,
+): Promise<UpdateWorkspaceAppResponse> => {
+	data = integrationAppSchemaResponseTransformer(data);
 	return data;
 };
 
@@ -5704,27 +5863,6 @@ export const getReviewFeedbackResponseTransformer = async (
 	return data;
 };
 
-export const listFeedbackDecisionsResponseTransformer = async (
-	data: any,
-): Promise<ListFeedbackDecisionsResponse> => {
-	data = data.map((item: any) => feedbackDecisionSchemaResponseTransformer(item));
-	return data;
-};
-
-export const recheckFeedbackDeliveryResponseTransformer = async (
-	data: any,
-): Promise<RecheckFeedbackDeliveryResponse> => {
-	data = reviewFeedbackDetailSchemaResponseTransformer(data);
-	return data;
-};
-
-export const retryFeedbackResponseTransformer = async (
-	data: any,
-): Promise<RetryFeedbackResponse> => {
-	data = reviewFeedbackDetailSchemaResponseTransformer(data);
-	return data;
-};
-
 const reviewLineageNodeSchemaResponseTransformer = (data: any) => {
 	if (data.check) {
 		data.check = reviewBoundCheckSchemaResponseTransformer(data.check);
@@ -5944,13 +6082,6 @@ export const cancelReviewResponseTransformer = async (data: any): Promise<Cancel
 	if (data) {
 		data = reviewSchemaResponseTransformer(data);
 	}
-	return data;
-};
-
-export const listReviewFeedbackChecksResponseTransformer = async (
-	data: any,
-): Promise<ListReviewFeedbackChecksResponse> => {
-	data = data.map((item: any) => feedbackCheckSchemaResponseTransformer(item));
 	return data;
 };
 
@@ -6894,6 +7025,18 @@ const admittedWorkDetailSchemaResponseTransformer = (data: any) => {
 
 export const getWorkItemResponseTransformer = async (data: any): Promise<GetWorkItemResponse> => {
 	data = admittedWorkDetailSchemaResponseTransformer(data);
+	return data;
+};
+
+const cursorPageDtoSourceOccurrenceSchemaResponseTransformer = (data: any) => {
+	data.content = data.content.map((item: any) => sourceOccurrenceSchemaResponseTransformer(item));
+	return data;
+};
+
+export const getWorkHistoryResponseTransformer = async (
+	data: any,
+): Promise<GetWorkHistoryResponse> => {
+	data = cursorPageDtoSourceOccurrenceSchemaResponseTransformer(data);
 	return data;
 };
 

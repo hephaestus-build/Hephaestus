@@ -117,7 +117,7 @@ describe("instance AI usage route", () => {
 		mockUsageRoutes({ budgetUsd: 50 });
 		const report = adminUsageReport(MONTH, [row(50)]);
 		let amount: number | undefined = 25;
-		let chosen = true;
+		let choice = "ADMIN";
 		const writes: unknown[] = [];
 		server.use(
 			http.get("*/admin/llm/usage", () =>
@@ -126,7 +126,7 @@ describe("instance AI usage route", () => {
 					installation: {
 						...report.installation,
 						monthlyBudgetUsd: amount,
-						choice: chosen ? "ADMIN" : "NOT_CHOSEN",
+						choice,
 					},
 					organizations: [
 						{
@@ -148,7 +148,7 @@ describe("instance AI usage route", () => {
 				},
 			),
 			http.delete("*/admin/llm/installation-budget", () => {
-				chosen = false;
+				choice = "NOT_CHOSEN";
 				return new HttpResponse(null, { status: 204 });
 			}),
 		);

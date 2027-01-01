@@ -2,14 +2,14 @@
 
 import { queryOptions } from "@tanstack/react-query";
 
-import { createQueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { downloadPracticeFiles } from "../../sdk/downloadPracticeFiles.gen.js";
+import { createQueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { downloadPracticeFiles } from "../../sdk/downloadPracticeFiles.gen";
 import type {
 	DownloadPracticeFilesData,
 	DownloadPracticeFilesError,
 	DownloadPracticeFilesResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const downloadPracticeFilesQueryKey = (options: Options<DownloadPracticeFilesData>) =>
 	createQueryKey("downloadPracticeFiles", options, false, ["practice-file"]);

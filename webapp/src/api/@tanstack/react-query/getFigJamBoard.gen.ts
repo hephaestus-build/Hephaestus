@@ -2,14 +2,14 @@
 
 import { queryOptions } from "@tanstack/react-query";
 
-import { createQueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { getFigJamBoard } from "../../sdk/getFigJamBoard.gen.js";
+import { createQueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { getFigJamBoard } from "../../sdk/getFigJamBoard.gen";
 import type {
 	GetFigJamBoardData,
 	GetFigJamBoardError,
 	GetFigJamBoardResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const getFigJamBoardQueryKey = (options: Options<GetFigJamBoardData>) =>
 	createQueryKey("getFigJamBoard", options, false, ["fig-jam-board"]);

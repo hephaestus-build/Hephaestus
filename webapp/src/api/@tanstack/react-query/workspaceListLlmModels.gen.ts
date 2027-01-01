@@ -2,14 +2,14 @@
 
 import { queryOptions } from "@tanstack/react-query";
 
-import { createQueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { workspaceListLlmModels } from "../../sdk/workspaceListLlmModels.gen.js";
+import { createQueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { workspaceListLlmModels } from "../../sdk/workspaceListLlmModels.gen";
 import type {
 	WorkspaceListLlmModelsData,
 	WorkspaceListLlmModelsError,
 	WorkspaceListLlmModelsResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const workspaceListLlmModelsQueryKey = (options: Options<WorkspaceListLlmModelsData>) =>
 	createQueryKey("workspaceListLlmModels", options, false, ["Workspace LLM"]);

@@ -39,8 +39,10 @@ import de.tum.cit.aet.hephaestus.operations.productfeedback.FeedbackDTOs.Feedbac
 import de.tum.cit.aet.hephaestus.operations.productfeedback.FilingDTOs.ProductFeedbackCleanupActionDTO;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.FilingDTOs.UpdateProductFeedbackDestinationsDTO;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.adapter.ReportDeletion;
+import de.tum.cit.aet.hephaestus.operations.productfeedback.adapter.ReportDeletionRepository;
 import de.tum.cit.aet.hephaestus.platform.errors.MaintenanceInProgressException;
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.RunningMigration;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
@@ -85,7 +87,6 @@ import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.mock.env.MockEnvironment;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -152,6 +153,7 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
     private WebTestClient webTestClient;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     @Autowired
@@ -190,7 +192,12 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
         mail.failWith(null);
         mail.sent().clear();
         rows = new IssueRows(jdbc, actions, reportIssues, transactions);
-        admin = account(Account.AppRole.APP_ADMIN);
+        var organization = fixtureSql.first().bind();
+        admin = organization.call(() -> account(Account.AppRole.APP_ADMIN));
+        organization.run(this::prepareReports);
+    }
+
+    private void prepareReports() {
         var before = destinationRows.findById(ProductFeedbackDestination.SINGLETON);
         previousPublic =
                 before.map(ProductFeedbackDestination::getPublicRepository).orElse(null);
@@ -214,6 +221,10 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
 
     @AfterEach
     void tearDown() {
+        fixtureSql.first().bind().run(this::clearReports);
+    }
+
+    private void clearReports() {
         rows.delete(created);
         destinations(previousPublic, previousPrivate);
         subscribed(admin, false);
@@ -923,34 +934,43 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
     @UnboundEntryPoint
     @Test
     void shouldKeepWhereTheIssueIsAndNoPersonWhenTheReporterIsErased() {
-        Account reporter = account(Account.AppRole.USER);
-        long reporterId = Objects.requireNonNull(reporter.getId());
-        UUID report = filedPublicReport(reporter);
+        var organization = fixtureSql.first().bind();
+        IssueAction kept = organization.call(() -> {
+            Account reporter = account(Account.AppRole.USER);
+            long reporterId = Objects.requireNonNull(reporter.getId());
+            UUID id = filedPublicReport(reporter);
 
-        purger.purge(reporterId);
+            purger.purge(reporterId);
 
-        assertThat(accounts.findById(reporterId).orElseThrow().getStatus()).isEqualTo(Account.Status.DELETED);
+            assertThat(accounts.findById(reporterId).orElseThrow().getStatus()).isEqualTo(Account.Status.DELETED);
 
-        assertThat(filings.findById(report)).isEmpty();
-        IssueAction kept = rows.of(report).getFirst();
-        assertThat(kept.wanted()).isEqualTo(Wanted.GONE);
-        assertThat(rows.running(report)).containsExactly(kept);
-        assertThat(rows.place(kept)).satisfies(place -> {
-            assertThat(place.repository()).isEqualTo("acme/feedback");
-            assertThat(place.number()).isEqualTo(77L);
-            assertThat(place.publicIssue()).isTrue();
+            assertThat(filings.findById(id)).isEmpty();
+            IssueAction action = rows.of(id).getFirst();
+            assertThat(action.wanted()).isEqualTo(Wanted.GONE);
+            assertThat(rows.running(id)).containsExactly(action);
+            assertThat(rows.place(action)).satisfies(place -> {
+                assertThat(place.repository()).isEqualTo("acme/feedback");
+                assertThat(place.number()).isEqualTo(77L);
+                assertThat(place.publicIssue()).isTrue();
+            });
+            assertThat(jdbc.queryForMap(
+                            "SELECT subject_account_id, payload::text LIKE '%content%' AS text FROM agent_action WHERE"
+                                    + " workspace_id IS NULL AND id = ?",
+                            action.id()))
+                    .containsEntry("subject_account_id", null)
+                    .containsEntry("text", false);
+
+            return action;
         });
-        assertThat(jdbc.queryForMap(
-                        "SELECT subject_account_id, payload::text LIKE '%content%' AS text FROM agent_action WHERE id = ?",
-                        kept.id()))
-                .containsEntry("subject_account_id", null)
-                .containsEntry("text", false);
 
         sweep();
 
-        assertThat(onlyStep(report, ManualStep.EDIT_HISTORY).id()).isEqualTo(kept.id());
-        confirm(kept.id(), admin).expectStatus().isNoContent().expectBody(Void.class);
-        assertThat(rows.of(report)).isEmpty();
+        organization.run(() -> {
+            UUID report = kept.report();
+            assertThat(onlyStep(report, ManualStep.EDIT_HISTORY).id()).isEqualTo(kept.id());
+            confirm(kept.id(), admin).expectStatus().isNoContent().expectBody(Void.class);
+            assertThat(rows.of(report)).isEmpty();
+        });
     }
 
     @UnboundEntryPoint
@@ -1104,7 +1124,7 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
                 replay,
                 context.getBean(ReportDraftCleanup.class),
                 Optional.empty(),
-                JdbcClient.create(jdbc),
+                context.getBean(ReportDeletionRepository.class),
                 context.getBean(ProductFeedbackConsentRepository.class));
         transactions.executeWithoutResult(status -> deletion.eraseAccount(account));
 

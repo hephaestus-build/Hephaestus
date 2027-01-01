@@ -1,18 +1,16 @@
 package de.tum.cit.aet.hephaestus.mentoring.review;
 
-import java.util.ArrayList;
-import de.tum.cit.aet.hephaestus.actions.spi.FeedbackCopyKind;
-import de.tum.cit.aet.hephaestus.mentoring.feedback.dto.DeliveredWorkFeedbackCopyDTO;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
-import de.tum.cit.aet.hephaestus.work.api.ItemRefDTO;
-import de.tum.cit.aet.hephaestus.mentoring.feedback.DeliveredFeedback;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
+import de.tum.cit.aet.hephaestus.actions.spi.FeedbackCopyKind;
+import de.tum.cit.aet.hephaestus.mentoring.feedback.DeliveredFeedback;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.dto.DeliveredFeedbackPracticeDTO;
+import de.tum.cit.aet.hephaestus.mentoring.feedback.dto.DeliveredWorkFeedbackCopyDTO;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.dto.DeliveredWorkFeedbackItemDTO;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackPractices;
 import de.tum.cit.aet.hephaestus.practices.contract.Practices;
@@ -29,8 +27,10 @@ import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.CurrentDeveloperLookup;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.SqlReadMeasurement;
+import de.tum.cit.aet.hephaestus.work.api.ItemRefDTO;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -60,11 +60,8 @@ class DeliveredWorkFeedbackReadIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private PracticeVersionService versions;
 
-
-
     @Autowired
     private SqlReadMeasurement reads;
-
 
     private Scenario scenario;
 
@@ -93,10 +90,10 @@ class DeliveredWorkFeedbackReadIntegrationTest extends BaseIntegrationTest {
         var checked = new DeliveredFeedbackPracticeDTO(scenario.practice().getSlug(), "Describe the change");
         assertThat(read).extracting(DeliveredWorkFeedbackItemDTO::id).containsExactly(newer, piece);
         assertThat(read.getFirst().practices()).containsExactly(checked);
-        assertThat(read.getLast().practices()).containsExactly(new DeliveredFeedbackPracticeDTO("a-first-slug", "Checked title"));
+        assertThat(read.getLast().practices())
+                .containsExactly(new DeliveredFeedbackPracticeDTO("a-first-slug", "Checked title"));
         assertThat(read).allSatisfy(row -> assertThat(row.copies()).hasSize(1));
     }
-
 
     void shouldReadFiftyPiecesWithTheStatementsOfOne() {
         piece(0, data.check(scenario, CheckOutcome.NOT_MET, AT));
@@ -158,7 +155,10 @@ class DeliveredWorkFeedbackReadIntegrationTest extends BaseIntegrationTest {
         when(developer.currentDeveloperId())
                 .thenReturn(Optional.ofNullable(scenario.account().getId()));
         var ledger = mock(DeliveredFeedback.class);
-        when(ledger.onWork(scenario.workspace().getId(), Objects.requireNonNull(scenario.account().getId()), id))
+        when(ledger.onWork(
+                        scenario.workspace().getId(),
+                        Objects.requireNonNull(scenario.account().getId()),
+                        id))
                 .thenAnswer(invocation -> List.copyOf(comments));
         return new DeliveredWorkFeedbackService(items, references, ledger, practices, developer);
     }
@@ -166,8 +166,17 @@ class DeliveredWorkFeedbackReadIntegrationTest extends BaseIntegrationTest {
     private UUID piece(int index, ReviewCheck check) {
         var finding = UUID.randomUUID();
         var copy = new DeliveredWorkFeedbackCopyDTO(
-                UUID.randomUUID(), FeedbackCopyKind.SUMMARY, "comment-" + index, null, null, null, null, null, AT.plusSeconds(index));
-        comments.addFirst(new DeliveredFeedback.OnWork(finding, Objects.requireNonNull(check.getPracticeVersionId()), copy));
+                UUID.randomUUID(),
+                FeedbackCopyKind.SUMMARY,
+                "comment-" + index,
+                null,
+                null,
+                null,
+                null,
+                null,
+                AT.plusSeconds(index));
+        comments.addFirst(
+                new DeliveredFeedback.OnWork(finding, Objects.requireNonNull(check.getPracticeVersionId()), copy));
         return finding;
     }
 }
