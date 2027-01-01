@@ -17,7 +17,7 @@ import { Switch } from "@/components/ui/switch";
 import type { PanelState } from "@/lib/panel-state";
 
 interface ConnectionReviewsProps {
-	source: "GitHub" | "GitLab" | "Outline";
+	source: "GitHub" | "GitLab" | "Outline" | "Figma";
 	/**
 	 * Whether Hephaestus reads the work that it reviews. `stopped` means that a problem of the
 	 * connection stops the sync. `unavailable` means that the list could not confirm a reader.
@@ -51,11 +51,16 @@ export function ConnectionReviews({
 		GitHub: { entries: "repositories", changeName: "pull request" },
 		GitLab: { entries: "projects", changeName: "merge request" },
 		Outline: { entries: "collections", changeName: "document" },
+		Figma: { entries: "files", changeName: "design" },
 	}[source];
-	const actions =
-		source === "Outline"
-			? "Hephaestus can post comments, reply, react, and edit its own comments. It can also resolve and reopen threads it started."
-			: "Hephaestus can post comments, reply, react, and edit its own comments.";
+	const actions = {
+		GitHub: "Hephaestus can post comments, reply, react, and edit its own comments.",
+		GitLab: "Hephaestus can post comments, reply, react, and edit its own comments.",
+		Outline:
+			"Hephaestus can post comments, reply, react, and edit its own comments. It can also resolve and reopen threads it started.",
+		Figma:
+			"Hephaestus can post comments, reply, and react in the files that everyone in this workspace can see. It posts a correction as a reply.",
+	}[source];
 	const readingStatus = {
 		loading: "Checking what Hephaestus can read…",
 		empty: `Choose ${entries} to review.`,

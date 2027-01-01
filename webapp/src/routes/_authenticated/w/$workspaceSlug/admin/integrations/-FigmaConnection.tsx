@@ -1,133 +1,52 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useId, useState } from "react";
+import { useState } from "react";
 import {
 	createConnectionMutation,
-	getConnectionReviewsOptions,
-	getWorkspaceQueryKey,
-	getWorkspaceSetupQueryKey,
-	listWorkspacesQueryKey,
-	setConnectionReviewsMutation,
 	disconnectConnectionMutation,
 	getIntegrationCatalogOptions,
+	getWorkspaceOptions,
 	listFigmaSelectionsOptions,
 	removeFigmaSelectionMutation,
 	selectFigmaFilesMutation,
 } from "@/api/@tanstack/react-query.gen";
 import { checkFigmaSelection } from "@/api/sdk.gen";
-import { DisconnectDialog } from "@/areas/connections/admin/integrations/DisconnectDialog";
-import { WorkspaceConnectionEntries } from "@/areas/connections/admin/integrations/WorkspaceConnectionEntries";
-import { WorkspaceConnectionStateNotice } from "@/areas/connections/admin/integrations/WorkspaceConnectionStateNotice";
+import type { IntegrationCatalogEntry } from "@/api/types.gen";
+import { connectionName } from "@/areas/connections/admin/integrations/connection-name";
 import {
-	disconnectTargetOf,
-	type DisconnectTarget,
-} from "@/areas/connections/lib/disconnect-target";
-import { liveConnectionId, selectedConnection } from "@/areas/connections/lib/live-connection";
-import { LevelHeader } from "@/components/patterns/details/drawer/LevelHeader";
-import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
-import { Button } from "@/components/ui/button";
-import { DrawerBody } from "@/components/ui/drawer";
-import { LoadingRegion } from "@/components/ui/loading-region";
-import { Skeleton } from "@/components/ui/skeleton";
-import { FileSelection, type SelectionCheck } from "@/integrations/figma/components/FileSelection";
-import { readRetry } from "@/lib/panel-state";
+	FIGMA_HEADING_ID,
+	type WorkspaceFigmaAccessProps,
+} from "@/areas/connections/admin/integrations/WorkspaceFigmaAccess";
+import {
+	FIGMA_INCLUDE_ID,
+	WorkspaceFigmaConnection,
+} from "@/areas/connections/admin/integrations/WorkspaceFigmaConnection";
+import { disconnectTargetOf } from "@/areas/connections/lib/disconnect-target";
+import { selectedConnection } from "@/areas/connections/lib/live-connection";
+import type { SelectionCheck } from "@/integrations/figma/components/FileSelection";
+import { toolSource } from "@/integrations/tools";
 import { problemDetailOf, stepUpChallengeOf } from "@/lib/problem-detail";
 import { toast } from "@/lib/toast";
 import { credentialConfirmation } from "@/routes/_authenticated/-credential-confirmation";
 import { WorkspaceProviderResourceCleanups } from "@/routes/_authenticated/-provider-resource-cleanup";
-import { retainedRead } from "@/runtime/tanstack-query/retained-read";
+import {
+	retainedRead,
+	retainedReadFailure,
+	type RetainedReadState,
+} from "@/runtime/tanstack-query/retained-read";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 import { MissingConnection } from "./-MissingConnection";
 import type { ConnectionLevelProps } from "./-RepositoryConnection";
+import { ReviewSetup } from "./-ReviewSetup";
 
-function ReviewPermission({
-	workspaceSlug,
-	connectionId,
-}: {
-	workspaceSlug: string;
-	connectionId: number;
-}) {
-	const id = useId();
-	const client = useQueryClient();
-	const path = { workspaceSlug, id: connectionId };
-	const options = getConnectionReviewsOptions({ path });
-	const permission = useQuery({ ...options, refetchOnMount: "always" });
-	useQueryReadRefusal(options.queryKey, permission.isError, permission.error);
-	const change = useMutation({
-		...setConnectionReviewsMutation(),
-		onError: (error) => {
-			if (!stepUpChallengeOf(error)) {
-				toast.error("Couldn’t save the permission to comment", {
-					description: problemDetailOf(error),
-				});
-			}
-		},
-		onSettled: async () => {
-			await Promise.all(
-				[
-					options.queryKey,
-					getWorkspaceQueryKey({ path: { workspaceSlug } }),
-					getWorkspaceSetupQueryKey({ path: { workspaceSlug } }),
-					listWorkspacesQueryKey(),
-				].map(async (queryKey) => client.invalidateQueries({ queryKey })),
-			);
-		},
-	});
-	if (permission.isError) {
-		return (
-			<QueryErrorAlert
-				title="Couldn’t check the permission to comment"
-				error={permission.error}
-				{...readRetry(permission)}
-			/>
-		);
-	}
-	if (!permission.data || !permission.isFetchedAfterMount) {
-		return (
-			<LoadingRegion label="Checking permission to comment…">
-				<Skeleton className="h-14 w-full" />
-			</LoadingRegion>
-		);
-	}
-	const { enabled } = permission.data;
-	return (
-		<div className="grid justify-items-start gap-2" tabIndex={-1} id={id}>
-			<h3 className="text-sm font-medium">Reviews in Figma</h3>
-			<p className="text-sm">
-				{enabled
-					? "Hephaestus can comment, reply and react on files shared with the workspace. It posts corrections as replies."
-					: "Hephaestus cannot post comments, replies or reactions in Figma."}
-			</p>
-			<p className="text-sm text-muted-foreground">
-				Changing this permission turns on Reviews for the workspace.
-			</p>
-			<Button
-				size="sm"
-				variant="outline"
-				pending={change.isPending}
-				onClick={() => change.mutate({ path, body: { enabled: !enabled } })}
-			>
-				{enabled ? "Stop comments in Figma" : "Allow comments in Figma"}
-			</Button>
-			{credentialConfirmation(change, id)}
-		</div>
-	);
-}
-
-function Selections({
-	workspaceSlug,
-	connectionId,
-}: {
-	workspaceSlug: string;
-	connectionId: number;
-}) {
-	const path = { workspaceSlug, connectionId };
-	const id = useId();
+/** The files and folders of one connection, with the step that includes one more. */
+function useFigmaFiles(workspaceSlug: string, connectionId: number | undefined) {
+	const path = { workspaceSlug, connectionId: connectionId ?? 0 };
 	const options = listFigmaSelectionsOptions({ path });
-	const selections = useQuery({ ...options, gcTime: 0 });
+	const selections = useQuery({ ...options, gcTime: 0, enabled: connectionId !== undefined });
 	useQueryReadRefusal(options.queryKey, selections.isError, selections.error);
 	const { state, data } = retainedRead(selections);
-	const [ending, setEnding] = useState<string>();
-	const [adding, setAdding] = useState(false);
+	const [endingId, setEndingId] = useState<string>();
+	const [includeOpen, setIncludeOpen] = useState(false);
 	const check = useMutation({
 		mutationFn: async (scope: string) => {
 			const { data: result } = await checkFigmaSelection({
@@ -141,15 +60,21 @@ function Selections({
 	const include = useMutation({
 		...selectFigmaFilesMutation(),
 		onSuccess: async () => {
-			setAdding(false);
+			setIncludeOpen(false);
 			check.reset();
 			await selections.refetch();
+		},
+		// The confirmation of the sign-in takes the place of the choice.
+		onError: (error) => {
+			if (stepUpChallengeOf(error)) {
+				setIncludeOpen(false);
+			}
 		},
 	});
 	const remove = useMutation({
 		...removeFigmaSelectionMutation(),
 		onSuccess: async () => {
-			setEnding(undefined);
+			setEndingId(undefined);
 			await selections.refetch();
 		},
 		onError: (error) =>
@@ -160,10 +85,7 @@ function Selections({
 			return { status: "checking" };
 		}
 		if (check.isError) {
-			return {
-				status: "error",
-				message: problemDetailOf(check.error),
-			};
+			return { status: "error", message: problemDetailOf(check.error) };
 		}
 		if (!check.data) {
 			return { status: "idle" };
@@ -173,91 +95,78 @@ function Selections({
 			...check.data,
 			files: check.data.files ?? 0,
 			saving: include.isPending,
-			error: include.isError ? problemDetailOf(include.error) : undefined,
+			error:
+				include.isError && !stepUpChallengeOf(include.error)
+					? problemDetailOf(include.error)
+					: undefined,
 		};
 	}
 	function reset() {
 		check.reset();
 		include.reset();
 	}
-	return (
-		<>
-			<ReviewPermission workspaceSlug={workspaceSlug} connectionId={connectionId} />
-			<WorkspaceConnectionEntries
-				noun={{ one: "selection", many: "selections" }}
-				tool="Figma"
-				state={state}
-				entries={(data ?? []).map((selection) => ({
-					nativeId: selection.id,
-					name: selection.scope.replace("file:", "File ").replace("folder:", "Folder "),
-					note: {
-						text:
-							selection.workspaceVisible === true
-								? "Everyone in this workspace"
-								: "Only members with confirmed Figma access",
-					},
-					can: ["end"],
-				}))}
-				add={
-					<Button
-						id={id}
-						size="sm"
-						disabled={include.isPending}
-						onClick={() => {
-							reset();
-							setAdding(!adding);
-						}}
-					>
-						{adding ? "Cancel" : "Include files"}
-					</Button>
-				}
-				pendingId={remove.isPending ? remove.variables.path.selection : undefined}
-				ending={
-					ending === undefined
-						? undefined
-						: {
-								nativeId: ending,
-								state: {
-									status: "ready",
-									removes: ["the selected files from Work"],
-									keeps: ["The originals and comments stay in Figma."],
-									undo: "You can include the files again.",
-								},
-							}
-				}
-				onEndingChange={(entry) => setEnding(entry?.nativeId)}
-				onEnd={(entry) => remove.mutate({ path: { ...path, selection: entry.nativeId } })}
-			/>
-			{adding && (
-				<FileSelection
-					check={checked()}
-					onCheck={(scope) => check.mutate(scope)}
-					onChange={reset}
-					onInclude={(scope, workspaceVisible) =>
-						include.mutate({ path, body: { scope, workspaceVisible } })
-					}
-				/>
-			)}
-			{credentialConfirmation(include, id)}
-		</>
-	);
+	return {
+		include,
+		props: {
+			state,
+			selections: data ?? [],
+			removingId: remove.isPending ? remove.variables.path.selection : undefined,
+			endingId,
+			onEndingChange: (selection: { id: string } | undefined) => setEndingId(selection?.id),
+			onEnd: (selection: { id: string }) =>
+				remove.mutate({ path: { ...path, selection: selection.id } }),
+			includeOpen,
+			onIncludeOpenChange: (open: boolean) => {
+				reset();
+				setIncludeOpen(open);
+			},
+			check: checked(),
+			onCheck: (scope: string) => check.mutate(scope),
+			onChange: reset,
+			onInclude: (scope: string, workspaceVisible: boolean) =>
+				include.mutate({ path, body: { scope, workspaceVisible } }),
+		},
+	};
+}
+
+/** A stored selection was readable when the admin included it. Only a failed list cannot say so. */
+function reviewReading(state: RetainedReadState, count: number, syncStopped: boolean) {
+	if (syncStopped) {
+		return "stopped";
+	}
+	if (state.status === "loading") {
+		return "loading";
+	}
+	if (retainedReadFailure(state)) {
+		return "unavailable";
+	}
+	return count === 0 ? "empty" : "ready";
 }
 
 export function FigmaConnection({
 	workspaceSlug,
 	connectionId: requested,
+	kind,
 	header,
-	name,
 }: ConnectionLevelProps) {
 	const client = useQueryClient();
-	const id = useId();
 	const options = getIntegrationCatalogOptions({ path: { workspaceSlug } });
 	const query = useQuery(options);
 	useQueryReadRefusal(options.queryKey, query.isError, query.error);
-	const entry = selectedConnection(query.data, requested, (row) => row.kind === "FIGMA");
-	const connectionId = liveConnectionId(entry);
-	const target = entry && disconnectTargetOf(entry);
-	const [confirming, setConfirming] = useState<DisconnectTarget | null>(null);
+	const catalog = retainedRead(query);
+	const entry = selectedConnection(catalog.data, requested, (row) => row.kind === "FIGMA");
+	const active = entry?.connectionState === "ACTIVE";
+	const notEnabled = entry?.noActionReason === "NOT_ENABLED";
+	// The server refuses each action on a connection whose app or integration is turned off.
+	const usable = active && !notEnabled && entry.noActionReason !== "APP_UNAVAILABLE";
+	const connectionId = usable ? entry.connectionId : undefined;
+	// The server stops the sync of a connection with such a problem, and offers no action on it.
+	const syncStopped = entry?.noActionReason === "PROBLEM";
+	const files = useFigmaFiles(workspaceSlug, connectionId);
+	const workspaceOptions = getWorkspaceOptions({ path: { workspaceSlug } });
+	const workspace = useQuery({ ...workspaceOptions, enabled: connectionId !== undefined });
+	useQueryReadRefusal(workspaceOptions.queryKey, workspace.isError, workspace.error);
+	const settings = retainedRead(workspace).data;
 	const connect = useMutation({
 		...createConnectionMutation(),
 		onSuccess: (result) => {
@@ -267,8 +176,11 @@ export function FigmaConnection({
 				toast.error("Figma didn’t return a sign-in page.");
 			}
 		},
-		onError: (error) =>
-			toast.error("Couldn’t connect Figma", { description: problemDetailOf(error) }),
+		onError: (error) => {
+			if (!stepUpChallengeOf(error)) {
+				toast.error("Couldn’t connect Figma", { description: problemDetailOf(error) });
+			}
+		},
 	});
 	const disconnect = useMutation({
 		...disconnectConnectionMutation(),
@@ -276,95 +188,97 @@ export function FigmaConnection({
 			await client.invalidateQueries({ queryKey: options.queryKey });
 			toast.success("Figma disconnected");
 		},
-		onError: (error) =>
-			toast.error("Couldn’t disconnect Figma", { description: problemDetailOf(error) }),
+		onError: (error) => {
+			if (!stepUpChallengeOf(error)) {
+				toast.error("Couldn’t disconnect Figma", { description: problemDetailOf(error) });
+			}
+		},
 	});
+	const startSignIn = () => connect.mutate({ path: { workspaceSlug }, body: { kind: "FIGMA" } });
+
+	function access(row: IntegrationCatalogEntry): WorkspaceFigmaAccessProps | undefined {
+		if (row.noActionReason === "NOT_ENABLED") {
+			return { state: "not-enabled" };
+		}
+		if (row.connectionState === "ACTIVE") {
+			// The notice of the level says that the app is unavailable, and nothing here can repair it.
+			return row.noActionReason === "APP_UNAVAILABLE"
+				? undefined
+				: {
+						state: "connected",
+						onReconnect: startSignIn,
+						reconnectPending: connect.isPending,
+						disconnectPending: disconnect.isPending,
+					};
+		}
+		if (row.noActionReason === "ERASING") {
+			return { state: "erasing" };
+		}
+		if (row.nextAction === "CONNECT" || row.nextAction === "RECONNECT") {
+			return { state: "disconnected", onConnect: startSignIn, pending: connect.isPending };
+		}
+		return { state: "no-action" };
+	}
+
 	if (query.isSuccess && !entry) {
 		return (
 			<MissingConnection workspaceSlug={workspaceSlug} connectionId={requested} header={header} />
 		);
 	}
-	const active = entry?.connectionState === "ACTIVE";
+	const target = entry && active && !notEnabled ? disconnectTargetOf(entry) : undefined;
 	return (
 		<>
-			<LevelHeader {...header} current={name} />
-			<DrawerBody className="space-y-6">
-				{query.isPending && <Skeleton className="h-48 w-full" />}
-				{query.isError && (
-					<QueryErrorAlert
-						title="Couldn’t load the Figma connection"
-						error={query.error}
-						{...readRetry(query)}
-					/>
-				)}
-				{query.isSuccess && entry && (
-					<>
-						<WorkspaceConnectionStateNotice
-							entry={entry}
-							problem={entry.problem}
-							notEnabled={entry.noActionReason === "NOT_ENABLED"}
+			<WorkspaceFigmaConnection
+				level={header}
+				tool={toolSource(kind)}
+				account={entry?.connectionId !== undefined && connectionName(entry.reference)}
+				state={catalog.state}
+				// While the instance has Figma turned off, the account section says so, and no repair can start.
+				notice={
+					entry?.connectionId === undefined || notEnabled
+						? undefined
+						: { problem: entry.problem, entry }
+				}
+				access={entry && access(entry)}
+				files={connectionId === undefined ? undefined : files.props}
+				reviews={
+					connectionId !== undefined &&
+					settings && (
+						<ReviewSetup
+							workspaceSlug={workspaceSlug}
+							connectionId={connectionId}
+							source="Figma"
+							reviewsEnabled={settings.practicesEnabled}
+							reading={reviewReading(files.props.state, files.props.selections.length, syncStopped)}
 						/>
-						{active && entry.noActionReason !== "APP_UNAVAILABLE" && connectionId !== undefined && (
-							<Selections
-								key={connectionId}
-								workspaceSlug={workspaceSlug}
-								connectionId={connectionId}
-							/>
-						)}
-						{!active && (
-							<p>
-								Connect an account that can open the designs. You choose the files and who can see
-								them after you sign in.
-							</p>
-						)}
-						<div className="flex flex-wrap gap-2">
-							<Button
-								id={id}
-								variant={active ? "outline" : "default"}
-								pending={connect.isPending}
-								disabled={
-									entry.noActionReason === "NOT_ENABLED" ||
-									entry.noActionReason === "APP_UNAVAILABLE" ||
-									disconnect.isPending
-								}
-								onClick={() => connect.mutate({ path: { workspaceSlug }, body: { kind: "FIGMA" } })}
-							>
-								{active ? "Reconnect Figma" : "Connect Figma"}
-							</Button>
-							{active && target && (
-								<Button
-									variant="destructive-outline"
-									disabled={connect.isPending}
-									pending={disconnect.isPending}
-									onClick={() => setConfirming(target)}
-								>
-									Disconnect Figma…
-								</Button>
-							)}
-						</div>
-						<DisconnectDialog
-							tool="FIGMA"
-							target={confirming}
-							effects={entry.disconnectEffects}
-							onClose={() => setConfirming(null)}
-							onConfirm={(selected) =>
-								disconnect.mutate({
-									path: { workspaceSlug, id: selected.connectionId },
-									headers: { "If-Match": selected.etag },
-								})
-							}
+					)
+				}
+				disconnect={
+					target && {
+						target,
+						disconnectEffects: entry?.disconnectEffects,
+						onDisconnect: (selected) =>
+							disconnect.mutate({
+								path: { workspaceSlug, id: selected.connectionId },
+								headers: { "If-Match": selected.etag },
+							}),
+						pending: disconnect.isPending,
+						disabled: connect.isPending,
+					}
+				}
+				cleanup={
+					entry?.connectionId !== undefined && (
+						<WorkspaceProviderResourceCleanups
+							key={`${workspaceSlug}/${entry.connectionId}`}
+							workspaceSlug={workspaceSlug}
+							connectionId={entry.connectionId}
 						/>
-						{credentialConfirmation(connect, id)}
-						{credentialConfirmation(disconnect, id)}
-						{entry.connectionId !== undefined && (
-							<WorkspaceProviderResourceCleanups
-								workspaceSlug={workspaceSlug}
-								connectionId={entry.connectionId}
-							/>
-						)}
-					</>
-				)}
-			</DrawerBody>
+					)
+				}
+			/>
+			{credentialConfirmation(connect, FIGMA_HEADING_ID) ??
+				credentialConfirmation(disconnect, FIGMA_HEADING_ID) ??
+				credentialConfirmation(files.include, FIGMA_INCLUDE_ID)}
 		</>
 	);
 }

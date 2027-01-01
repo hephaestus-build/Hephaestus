@@ -84,7 +84,7 @@ export function FileSelection({ check, onCheck, onChange, onInclude }: Props) {
 						variant="outline"
 						pending={check.status === "checking"}
 					>
-						Check connection
+						Check files
 					</Button>
 				)}
 				{result && (

@@ -135,8 +135,8 @@ Use an account that can [create webhooks](https://developers.figma.com/docs/rest
    If you enabled folder access in Figma, select `folders:read` under **Optional permissions**. Select **Register app**.
    Skip this step if an app is already available for the workspace.
 3. In the Figma row, select **Connect**. Select **Connect Figma** and authorize the app in Figma.
-4. Open the connection and select **Include files**. In **Figma link or folder ID**, enter a file link or a numeric folder ID.
-   Select **Check connection** to see the name and file count. This check adds no files.
+4. Open the connection. Under **Files**, select **Include files**. In **Figma link or folder ID**, enter a file link or a numeric folder ID.
+   Select **Check files** to see the name and file count. This check adds no files.
 5. Check the audience. A frame link includes the entire file. A folder includes its direct files and excludes subfolders.
    - **Everyone in this workspace** is the default. Members can read the files in Work even without access in Figma.
      For shared replies and reviews elsewhere, Hephaestus checks who can read the original work.
@@ -146,15 +146,20 @@ Use an account that can [create webhooks](https://developers.figma.com/docs/rest
      Confirmation lasts 15 minutes. Shared reviews cannot read these files.
 6. Select **Include file** or **Include folder**. Open **Work** and select **Figma** to verify the selection.
 
-To permit comments, replies and reactions on shared files, select **Allow comments in Figma**.
-To revoke this permission, select **Stop comments in Figma**. Changing this permission enables Reviews for the workspace.
+Under **Reviews**, select **Yes, allow comments** to permit comments, replies and reactions on the files that everyone in the workspace can see.
+Select **No, keep feedback private** to show feedback only on the private page of each author. Each answer enables Reviews for the workspace.
+To change the answer later, use the switch **May Hephaestus comment in these files?**
+
+The list shows each selection as **File** with its file key, or **Folder** with its folder ID. Select a file to open it in Figma.
 
 To change the audience, select **Remove…** beside the selection, confirm with **Remove**, then include it again.
+If Figma refuses the stored token, the connection page shows **Figma account** first. Select **Reconnect Figma** and sign in with the same account. The files stay included.
+
 To end the connection, select **Disconnect Figma…**. Read the effects and select **Disconnect Figma**.
 Hephaestus stops reading the files and posting comments. The files and comments stay in Figma.
-If you reconnect, select the files and folders again.
+If you connect Figma again after a disconnect, select the files and folders again.
 
-If a file does not appear, use **Check connection** with its link.
+If a file does not appear, select **Include files** and use **Check files** with its link.
 If the check fails, verify the account's access in Figma and the app scopes.
 If the check succeeds, verify the selection and [who can read the file](../user/integrations#connect-figma).
 

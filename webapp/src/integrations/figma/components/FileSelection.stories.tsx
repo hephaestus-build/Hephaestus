@@ -24,7 +24,7 @@ export const InvalidLink = meta.story({
 			canvas.getByRole("textbox"),
 			"https://www.figma.com.example/design/abc123/Payment",
 		);
-		await userEvent.click(canvas.getByRole("button", { name: "Check connection" }));
+		await userEvent.click(canvas.getByRole("button", { name: "Check files" }));
 		await expect(canvas.getByText(/Paste a Figma/u)).toBeVisible();
 		await expect(args.onCheck).not.toHaveBeenCalled();
 	},
@@ -32,7 +32,7 @@ export const InvalidLink = meta.story({
 export const CheckOnly = meta.story({
 	play: async ({ canvas, userEvent, args }) => {
 		await userEvent.type(canvas.getByRole("textbox"), url);
-		await userEvent.click(canvas.getByRole("button", { name: "Check connection" }));
+		await userEvent.click(canvas.getByRole("button", { name: "Check files" }));
 		await expect(args.onCheck).toHaveBeenCalledWith("file:abc123");
 		await expect(args.onInclude).not.toHaveBeenCalled();
 	},

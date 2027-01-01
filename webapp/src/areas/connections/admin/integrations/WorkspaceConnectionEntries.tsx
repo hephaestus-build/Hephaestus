@@ -92,7 +92,7 @@ function stateDef(state: string, tool: string, kind: string) {
 	return { ...def, description: def.description.replace("{tool}", tool).replace("{kind}", kind) };
 }
 
-/** One repository, project, channel or collection that a connection includes. */
+/** One repository, project, channel, collection or file that a connection includes. */
 export interface ConnectionEntry {
 	/** The tool's own id. It stays when the entry is renamed. */
 	nativeId: string;
@@ -127,7 +127,7 @@ type EndingState =
 	| ({ status: "ready" } & EntryEnding);
 
 export interface WorkspaceConnectionEntriesProps {
-	/** The tool's own noun: repository, project, channel, collection. */
+	/** The tool's own noun: repository, project, channel, collection, file. */
 	noun: { one: string; many: string };
 	/** The tool's name. */
 	tool: string;
@@ -163,6 +163,12 @@ export interface WorkspaceConnectionEntriesProps {
 	onEnd: (entry: ConnectionEntry) => void;
 }
 
+/** An entry without a state has its name and the tool's own id, and the id tells it from the others. */
+function labelOf({ name, path, state, nativeId }: ConnectionEntry) {
+	const label = path ?? name;
+	return state === undefined ? `${label} ${nativeId}` : label;
+}
+
 function EntryRow({
 	entry,
 	tool,
@@ -188,8 +194,8 @@ function EntryRow({
 	onAct: () => void;
 	onRemove: () => void;
 }) {
-	const { name, path, url, state, reason, note, updatedAt, progress, historySince, can } = entry;
-	const label = path ?? name;
+	const { url, state, reason, note, updatedAt, progress, historySince, can } = entry;
+	const label = labelOf(entry);
 	const of = <span className="sr-only">{label}</span>;
 	const synced = state === "importing" ? undefined : updatedAt;
 	// "Active" promises a sync. The notice of the connection says why none runs.
@@ -199,9 +205,7 @@ function EntryRow({
 			<ItemContent>
 				<ItemTitle>
 					{url === undefined ? label : <InlineLink href={url}>{label}</InlineLink>}
-					{state === undefined
-						? entry.nativeId
-						: !claimsSync && <StatusBadge def={stateDef(state, tool, kind)} />}
+					{state !== undefined && !claimsSync && <StatusBadge def={stateDef(state, tool, kind)} />}
 				</ItemTitle>
 				{reason !== undefined && <ItemDescription>{reason}</ItemDescription>}
 				{note !== undefined && (
@@ -470,7 +474,7 @@ export function WorkspaceConnectionEntries({
 			>
 				<AlertDialogContent>
 					<AlertDialogHeader>
-						<AlertDialogTitle>Remove {ended?.path ?? ended?.name}?</AlertDialogTitle>
+						<AlertDialogTitle>Remove {ended && labelOf(ended)}?</AlertDialogTitle>
 						<AlertDialogDescription render={<div />}>
 							{endingState && <EndingBody state={endingState} />}
 						</AlertDialogDescription>

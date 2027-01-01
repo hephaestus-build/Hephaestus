@@ -238,3 +238,37 @@ export const OutlineReviews = meta.story({
 		);
 	},
 });
+
+/** Figma: Hephaestus comments only in the files that everyone in the workspace can see. */
+export const FigmaPermission = meta.story({
+	args: {
+		source: "Figma",
+		permission: { status: "ready", reviewsEnabled: false, enabled: false },
+	},
+	play: async ({ canvas, args }) => {
+		await expect(
+			canvas.getByRole("group", { name: "May Hephaestus comment in these files?" }),
+		).toBeVisible();
+		await expect(
+			canvas.getByText(/in the files that everyone in this workspace can see/u),
+		).toBeVisible();
+		await userEvent.click(canvas.getByRole("button", { name: "No, keep feedback private" }));
+		await expect(args.onChange).toHaveBeenCalledWith(false);
+	},
+});
+export const FigmaReviews = meta.story({
+	args: {
+		source: "Figma",
+		permission: { status: "ready", reviewsEnabled: true, enabled: true },
+		latest: {
+			status: "ready",
+			change: { title: "Payment", seenAt: change.seenAt, status: "COMPLETE" },
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText(/Last design seen/u)).toBeVisible();
+		await expect(canvas.getByRole("switch")).toHaveAccessibleDescription(
+			/It posts a correction as a reply/u,
+		);
+	},
+});

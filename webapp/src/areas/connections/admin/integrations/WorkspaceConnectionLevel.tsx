@@ -81,24 +81,27 @@ export function WorkspaceConnectionLevel({
 				loading={loading}
 			/>
 			<DrawerBody>
-				<SectionStack>
-					{[notice, status, next].some(rendersContent) && (
-						<div className="flex flex-col gap-4">
-							{notice}
-							{status}
-							{next}
-						</div>
-					)}
-					{order.map(
-						(place) =>
-							rendersContent(places[place]) && (
-								<div key={place} data-place={place} className="flex flex-col gap-8">
-									{places[place]}
-								</div>
-							),
-					)}
-					{cleanup}
-				</SectionStack>
+				{/* A notice can be a region that waits empty, which takes no room here and would in the stack. */}
+				<div className="flex flex-col gap-4">
+					{notice}
+					<SectionStack>
+						{[status, next].some(rendersContent) && (
+							<div className="flex flex-col gap-4">
+								{status}
+								{next}
+							</div>
+						)}
+						{order.map(
+							(place) =>
+								rendersContent(places[place]) && (
+									<div key={place} data-place={place} className="flex flex-col gap-8">
+										{places[place]}
+									</div>
+								),
+						)}
+						{cleanup}
+					</SectionStack>
+				</div>
 			</DrawerBody>
 		</>
 	);

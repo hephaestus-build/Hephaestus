@@ -37,6 +37,10 @@ export const DOC_TARGETS = {
 	// Setup steps that the reader finishes outside Hephaestus.
 	newPublicAddress: { path: "admin/new-public-address" },
 	installationGuide: { path: "admin/kubernetes" },
+	figmaIntegration: {
+		path: "admin/configuration-readiness",
+		anchor: "connect-figma-to-a-workspace",
+	},
 	githubAppSetup: { path: "admin/github-integration", anchor: "github-app-mode" },
 	outlineIntegration: { path: "admin/connect-outline" },
 	slackPermissions: { path: "admin/connect-slack", anchor: "create-the-slack-app" },

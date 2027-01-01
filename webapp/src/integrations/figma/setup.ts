@@ -7,7 +7,7 @@ export const setup = {
 	add: { label: "Connect", rest: tool.name },
 	select: () => "Include a Figma file, a FigJam board or a folder.",
 	credentials: {
-		credential: "Figma access",
+		credential: "token",
 		replace: "Reconnect Figma with the same account.",
 		webhookAccess: "Give the Figma app permission to read and manage webhooks.",
 	},
