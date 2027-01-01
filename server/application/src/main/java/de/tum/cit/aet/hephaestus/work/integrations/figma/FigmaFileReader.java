@@ -64,7 +64,7 @@ public class FigmaFileReader implements SourceOperationManifest.Reader {
                 .get(author);
         if (owner == null) return Optional.empty();
         var address = new Address(FigmaSync.KIND, file.item(), "pages", Optional.empty(), Optional.of(file.version()));
-        var purpose = access.ownerKind().equals("personal") ? ItemReaders.Purpose.PERSONAL : ItemReaders.Purpose.CASE;
+        var purpose = access.audience().equals("PERSONAL") ? ItemReaders.Purpose.PERSONAL : ItemReaders.Purpose.CASE;
         Authorized reader;
         try {
             reader = readers.getObject().bind(access.workspaceId(), connection, access.accountId(), purpose);

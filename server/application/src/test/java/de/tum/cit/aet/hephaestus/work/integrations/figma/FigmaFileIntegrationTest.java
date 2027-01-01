@@ -511,7 +511,7 @@ class FigmaFileIntegrationTest extends AbstractWorkspaceIntegrationTest {
                             .isEmpty();
                     for (var access : List.of(
                             new SourceOperations.Access(workspace, admin, "case", "case1", 1, "OPERATIONAL"),
-                            new SourceOperations.Access(workspace, member, "personal", "chat1", 1, "PERSONAL"))) {
+                            new SourceOperations.Access(workspace, member, "run", "chat1", 1, "PERSONAL"))) {
                         assertThat(cases.authorize(access, ref, "40")).isEmpty();
                         assertThat(cases.authorize(access, ref, "41")).isPresent();
                         assertThat(cases.read(access, snapshot))
@@ -697,10 +697,11 @@ class FigmaFileIntegrationTest extends AbstractWorkspaceIntegrationTest {
         fixtureSql
                 .first()
                 .bind()
-                .run(() -> OrganizationJobs.workspace(workspace)
-                        .run(() -> assertThat(reads.bind(workspace, connection, 0, Purpose.WORK)
-                                        .match(link))
-                                .isEmpty()));
+                .run(() -> OrganizationJobs.workspace(workspace).run(() -> {
+                    var shared = reads.bind(workspace, connection, 0, Purpose.WORK);
+                    assertThat(shared.match(link)).isEmpty();
+                    assertThat(shared.find(new Find(FigmaSync.KIND, "checkout", new Page(0, 10))).items()).isEmpty();
+                }));
     }
 
     private void noLink(URI link, long member) {
