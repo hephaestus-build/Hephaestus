@@ -2,7 +2,13 @@ import { mockAdmin } from "@/mocks/fixtures/practice";
 import { bundledGuidance } from "@/stories/practice-guidance-story-mock-data";
 import { daysBefore, hoursBefore } from "@/stories/story-clock";
 
-import type { DraftContent, EntryVersion, LearningRef, ManagedEntry } from "./learning-api";
+import type {
+	DraftContent,
+	EntryVersion,
+	LearningRef,
+	ManagedEntry,
+	Release,
+} from "./learning-api";
 
 const ref = ({ key, kind, name, state }: LearningRef): LearningRef => ({ key, kind, name, state });
 
@@ -134,11 +140,16 @@ export const entryByKey = (key: string): ManagedEntry => {
 /** A second admin, for a draft that somebody else saved. */
 export const otherAdmin: typeof mockAdmin = { ...mockAdmin, id: "8", displayName: "Grace Hopper" };
 
+const practicePage = bundledGuidance.guide.markdown.replaceAll(
+	"figures/split-order.svg",
+	"split-order.svg",
+);
+
 /** The text of a practice with one picture, as a draft or a version carries it. */
 export const practiceText: DraftContent = {
 	name: "Keep each commit to one logical change",
 	summary: "Each commit does one thing, so a reviewer can follow the change step by step.",
-	page: bundledGuidance.guide.markdown.replaceAll("figures/split-order.svg", "split-order.svg"),
+	page: practicePage,
 	pictures: [{ fileName: "split-order.svg", svg: bundledGuidance.guide.figures["split-order"] }],
 };
 
@@ -186,5 +197,92 @@ export const entryVersions: EntryVersion[] = [
 		current: false,
 		fromCatalog: true,
 		sourceCommit: "a81c03e",
+	},
+];
+
+const practiceLines = practicePage.trimEnd().split("\n");
+const firstSentence = practiceLines.findIndex((line) => /^[A-Z]/u.test(line));
+
+/** The catalog rewrote the first sentence of the page and added a section with a second picture. */
+const offeredPracticeText: DraftContent = {
+	...practiceText,
+	summary: "Each commit does one thing. A reviewer follows the change one step at a time.",
+	page: [
+		...practiceLines.map((line, index) =>
+			index === firstSentence
+				? "Each commit tells one step of the change, and a reviewer reads the steps in order."
+				: line,
+		),
+		"",
+		"## When a commit grows",
+		"",
+		"Split it before you push. Stage the lines of one step, commit them, and repeat.",
+		"",
+		"![Two commits side by side, each with one purpose](two-commits.svg)",
+	].join("\n"),
+	pictures: [
+		...practiceText.pictures,
+		{ fileName: "two-commits.svg", svg: bundledGuidance.guide.figures["split-order"] },
+	],
+};
+
+const reviewableText: DraftContent = {
+	name: "Keep the change reviewable",
+	summary: "A reviewer can read the whole change in one sitting.",
+	page: "## Why it matters\n\nA small change gets a real review. A large one gets a glance.",
+	pictures: [],
+};
+
+const limitingWorkText: DraftContent = {
+	name: "Limiting work to one thing",
+	summary: "One issue, one change, one commit: each does one thing.",
+	page: null,
+	pictures: [],
+};
+
+/**
+ * Three new texts of the catalog. The workspace changed the first and has a draft of it. It took the
+ * other two as they were: a practice with a new summary, and a competency that gets a name and a page.
+ */
+export const releases: Release[] = [
+	{
+		key: logicalCommits.key,
+		kind: "PRACTICE",
+		current: practiceText,
+		base: catalogText,
+		offered: offeredPracticeText,
+		changedHere: true,
+		currentVersion: 3,
+		offeredTag: "v2.4.0",
+		hasDraft: true,
+	},
+	{
+		key: reviewable.key,
+		kind: "PRACTICE",
+		current: reviewableText,
+		base: reviewableText,
+		offered: {
+			...reviewableText,
+			summary: "A reviewer can read the whole change in one sitting and say what it does.",
+		},
+		changedHere: false,
+		currentVersion: 1,
+		offeredTag: "v2.4.0",
+		hasDraft: false,
+	},
+	{
+		key: limitingWork.key,
+		kind: "COMPETENCY",
+		current: limitingWorkText,
+		base: limitingWorkText,
+		offered: {
+			...limitingWorkText,
+			name: "Keeping work to one thing",
+			page: "Work that does one thing is easy to review, to test and to take back.\n\nStart with the issue: if it asks for two things, split it.",
+		},
+		changedHere: false,
+		currentVersion: 2,
+		offeredTag: "v2.4.0",
+		hasDraft: false,
 	},
 ];

@@ -78,3 +78,24 @@ export interface DraftConflict {
 	updatedBy: AccountRef | null;
 	updatedAt: Date | null;
 }
+
+/**
+ * A new text of the catalog for an entry that the workspace took. The admin takes it as a whole or
+ * keeps the text of the workspace. Only an entry that is not archived has one.
+ */
+export interface Release {
+	key: string;
+	kind: LearningKind;
+	/** The text that members see now. */
+	current: DraftContent;
+	/** The text of the catalog that `current` started from. */
+	base: DraftContent;
+	offered: DraftContent;
+	/** `current` is no longer `base`. */
+	changedHere: boolean;
+	/** Both decisions send these two back. The server refuses if one of them changed since. */
+	currentVersion: number;
+	offeredTag: string;
+	/** Taking the new text leaves the draft as it is. */
+	hasDraft: boolean;
+}
