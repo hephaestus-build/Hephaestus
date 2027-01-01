@@ -156,17 +156,6 @@ interface ClaimException {
 
 const INTENTIONALLY_MISSING_PATHS = [
 	{
-		document: "docs/contributor/practice-review-runtime.mdx",
-		value: "work/notes/review.md",
-		reason: "the review's notes file, created inside the agent workspace",
-	},
-	{
-		document: "docs/contributor/practice-catalog.mdx",
-		value: "work/practice-scripts-out/<slug>.md",
-		reason:
-			"the practice script section of a practice, written inside the agent workspace for its turn",
-	},
-	{
 		document: "AGENTS.md",
 		value: "server/.env",
 		reason: "a developer-local secrets file that must stay untracked",
