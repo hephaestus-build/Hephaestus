@@ -24,8 +24,8 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentContentSource;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceAbsenceReason;
@@ -45,7 +45,6 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemLabel;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
-import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.work.spi.SourceReadAudience;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
@@ -120,9 +119,6 @@ class DocumentItemSourceIntegrationTest extends BaseIntegrationTest {
     private IdentityProviderRepository providers;
 
     @Autowired
-    private ItemIndexService items;
-
-    @Autowired
     private MembershipService memberships;
 
     @Autowired
@@ -135,7 +131,7 @@ class DocumentItemSourceIntegrationTest extends BaseIntegrationTest {
         long workspace = item.workspaceId();
         long account = fixture.collaboratorId();
         var doc = documents
-                .findByWorkspaceIdAndId(item.workspaceId(), Objects.requireNonNull(item.sourceId()))
+                .findByWorkspaceIdAndId(item.workspaceId(), Objects.requireNonNull(documents.mirrorId(item)))
                 .orElseThrow();
         var connection = connections.findById(doc.getConnectionId()).orElseThrow();
         var selection = new OutlineCollection();
@@ -214,8 +210,7 @@ class DocumentItemSourceIntegrationTest extends BaseIntegrationTest {
         var pinned = resolver.pin(fixture.item(), null);
         var document = documents
                 .findByWorkspaceIdAndId(
-                        fixture.item().workspaceId(),
-                        Objects.requireNonNull(fixture.item().sourceId()))
+                        fixture.item().workspaceId(), Objects.requireNonNull(documents.mirrorId(fixture.item())))
                 .orElseThrow();
         document.setContentHash("changed-after-pin");
         databaseTestUtils.saveInWorkspace(fixture.item().workspaceId(), documents, document);
@@ -230,7 +225,7 @@ class DocumentItemSourceIntegrationTest extends BaseIntegrationTest {
         assertThat(documents
                         .findByWorkspaceIdAndId(
                                 fixture.item().workspaceId(),
-                                Objects.requireNonNull(fixture.item().sourceId()))
+                                Objects.requireNonNull(documents.mirrorId(fixture.item())))
                         .orElseThrow()
                         .getContentHash())
                 .isEqualTo("changed-after-pin");
@@ -241,8 +236,7 @@ class DocumentItemSourceIntegrationTest extends BaseIntegrationTest {
         var fixture = readableDocument("https://wiki.example.com");
         var document = documents
                 .findByWorkspaceIdAndId(
-                        fixture.item().workspaceId(),
-                        Objects.requireNonNull(fixture.item().sourceId()))
+                        fixture.item().workspaceId(), Objects.requireNonNull(documents.mirrorId(fixture.item())))
                 .orElseThrow();
         // A tombstone also drops the body and the people it names (ck_outline_document_tombstone).
         document.setDeletedAt(Instant.now());
@@ -280,8 +274,7 @@ class DocumentItemSourceIntegrationTest extends BaseIntegrationTest {
                 .isTrue();
         var document = documents
                 .findByWorkspaceIdAndId(
-                        fixture.item().workspaceId(),
-                        Objects.requireNonNull(fixture.item().sourceId()))
+                        fixture.item().workspaceId(), Objects.requireNonNull(documents.mirrorId(fixture.item())))
                 .orElseThrow();
         var connection = connections.findById(document.getConnectionId()).orElseThrow();
 
@@ -499,7 +492,7 @@ class DocumentItemSourceIntegrationTest extends BaseIntegrationTest {
         jdbc.update(
                 "UPDATE outline.document SET archived_at=now() WHERE workspace_id=? AND id=?",
                 fixture.item().workspaceId(),
-                fixture.item().sourceId());
+                documents.mirrorId(fixture.item()));
         Objects.requireNonNull(entities).clear();
         assertThat(resolver.currentState(fixture.item())).isEqualTo(Map.of("state", "ARCHIVED"));
     }
@@ -532,7 +525,7 @@ class DocumentItemSourceIntegrationTest extends BaseIntegrationTest {
         jdbc.update(
                 "UPDATE outline.document SET body_markdown=NULL,content_hash=NULL WHERE workspace_id=? AND id=?",
                 fixture.item().workspaceId(),
-                fixture.item().sourceId());
+                documents.mirrorId(fixture.item()));
     }
 
     @Test
@@ -611,8 +604,7 @@ class DocumentItemSourceIntegrationTest extends BaseIntegrationTest {
         // The erasure takes the person off the document. The team's words stay readable to the AI.
         var document = documents
                 .findByWorkspaceIdAndId(
-                        fixture.item().workspaceId(),
-                        Objects.requireNonNull(fixture.item().sourceId()))
+                        fixture.item().workspaceId(), Objects.requireNonNull(documents.mirrorId(fixture.item())))
                 .orElseThrow();
         document.getCollaboratorSubjects().clear();
         databaseTestUtils.saveInWorkspace(fixture.item().workspaceId(), documents, document);
@@ -668,6 +660,13 @@ class DocumentItemSourceIntegrationTest extends BaseIntegrationTest {
         document.setWorkspaceId(workspace.getId());
         document.setConnectionId(connection.getId());
         document.setDocumentId("document");
+        document.setItemId(WorkFixtures.supply(
+                        document.getWorkspaceId(),
+                        document.getConnectionId(),
+                        DocumentEvents.DOCUMENT,
+                        document.getDocumentId(),
+                        null)
+                .itemId());
         document.setSlug("document");
         document.setTitle("Complete document");
         document.setCollectionId("collection");
@@ -677,9 +676,7 @@ class DocumentItemSourceIntegrationTest extends BaseIntegrationTest {
         document.setCreatedByName("Creator");
         document.setCollaboratorSubjects(List.of("collaborator"));
         document = databaseTestUtils.saveInWorkspace(workspace.getId(), documents, document);
-        var item = items.importRoot(
-                new ItemRegistration(workspace.getId(), DocumentEvents.DOCUMENT, document.getId(), null),
-                connection.getId());
+        var item = item(workspace.getId(), document);
         return new ReadableDocument(item, collaborator, providerId, team);
     }
 
@@ -710,8 +707,7 @@ class DocumentItemSourceIntegrationTest extends BaseIntegrationTest {
         var pinned = resolver.pin(fixture.item(), null);
         var document = documents
                 .findByWorkspaceIdAndId(
-                        fixture.item().workspaceId(),
-                        Objects.requireNonNull(fixture.item().sourceId()))
+                        fixture.item().workspaceId(), Objects.requireNonNull(documents.mirrorId(fixture.item())))
                 .orElseThrow();
         var connection = connections.findById(document.getConnectionId()).orElseThrow();
         String alternateUrl = "https://WIKI.example.com:443/";
@@ -742,8 +738,7 @@ class DocumentItemSourceIntegrationTest extends BaseIntegrationTest {
         var fixture = readableDocument("https://unapproved.example.com");
         var document = documents
                 .findByWorkspaceIdAndId(
-                        fixture.item().workspaceId(),
-                        Objects.requireNonNull(fixture.item().sourceId()))
+                        fixture.item().workspaceId(), Objects.requireNonNull(documents.mirrorId(fixture.item())))
                 .orElseThrow();
         var connection = connections.findById(document.getConnectionId()).orElseThrow();
         ConnectionFixtures.reachState(connection, ConnectionState.DISCONNECTED);
@@ -783,23 +778,23 @@ class DocumentItemSourceIntegrationTest extends BaseIntegrationTest {
                 workspaceId,
                 List.of(item(workspaceId, named), item(workspaceId, unnamed), item(workspaceId, orphaned)));
 
-        ItemLabel inNamedCollection = Objects.requireNonNull(resolved.get(named.getId()));
+        ItemLabel inNamedCollection = Objects.requireNonNull(resolved.get(named.getItemId()));
         assertThat(inNamedCollection.title()).isEqualTo("Deployment runbook");
         assertThat(inNamedCollection.container()).isEqualTo("Engineering");
 
-        ItemLabel inUnnamedCollection = Objects.requireNonNull(resolved.get(unnamed.getId()));
+        ItemLabel inUnnamedCollection = Objects.requireNonNull(resolved.get(unnamed.getItemId()));
         assertThat(inUnnamedCollection.title()).isEqualTo("Document");
         assertThat(inUnnamedCollection.container())
                 .as("a collection with no captured name")
                 .isNull();
 
-        assertThat(Objects.requireNonNull(resolved.get(orphaned.getId())).container())
+        assertThat(Objects.requireNonNull(resolved.get(orphaned.getItemId())).container())
                 .as("a collection the mirror no longer holds")
                 .isNull();
     }
 
     private static ItemRef item(long workspaceId, OutlineDocument document) {
-        return new ItemRef(workspaceId, document.getId(), DocumentEvents.DOCUMENT, document.getConnectionId());
+        return new ItemRef(workspaceId, document.getItemId(), DocumentEvents.DOCUMENT, document.getConnectionId());
     }
 
     private void collection(
@@ -824,6 +819,9 @@ class DocumentItemSourceIntegrationTest extends BaseIntegrationTest {
         doc.setWorkspaceId(workspaceId);
         doc.setConnectionId(connectionId);
         doc.setDocumentId(documentId);
+        doc.setItemId(WorkFixtures.supply(
+                        doc.getWorkspaceId(), doc.getConnectionId(), DocumentEvents.DOCUMENT, doc.getDocumentId(), null)
+                .itemId());
         doc.setCollectionId(collectionId);
         doc.setCollectionSlug(collectionSlug);
         doc.setSlug(documentId);

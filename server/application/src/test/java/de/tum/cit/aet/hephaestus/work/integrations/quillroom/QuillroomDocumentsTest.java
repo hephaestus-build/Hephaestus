@@ -35,8 +35,8 @@ class QuillroomDocumentsTest extends BaseUnitTest {
     private static final PersonIdentity AUTHOR = new PersonIdentity(9L, "ari", null);
     private static final PersonIdentity OTHER = new PersonIdentity(9L, "rowan", null);
     private static final ItemRef WIKI = new ItemRef(7L, 41L, DocumentEvents.DOCUMENT, 21L);
-    private static final ItemRef DRAFT = new ItemRef(7L, 42L, DocumentEvents.DOCUMENT, 22L);
-    private static final ItemRef PEER = new ItemRef(7L, 43L, DocumentEvents.DOCUMENT, 23L);
+    private static final ItemRef DRAFT = new ItemRef(7L, 42L, QuillroomWork.DOCUMENT, 22L);
+    private static final ItemRef PEER = new ItemRef(7L, 43L, QuillroomWork.DOCUMENT, 23L);
     private final QuillroomStore store = new QuillroomStore();
     private final QuillroomDocuments source = new QuillroomDocuments(store);
 

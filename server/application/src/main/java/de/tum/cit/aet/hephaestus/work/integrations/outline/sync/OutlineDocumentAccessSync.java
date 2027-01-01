@@ -11,15 +11,12 @@ import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.Com
 import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.DocumentUser;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.Revision;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
-import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineActivityService;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineCollection.Selection;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineCollectionRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumentSnapshot;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineMembershipRepository;
-import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRunFence;
 import java.time.Instant;
 import java.util.HashSet;
@@ -77,7 +74,9 @@ class OutlineDocumentAccessSync {
             Selection selection,
             OutlineDocumentSnapshot document,
             Optional<List<Comment>> comments,
-            Optional<List<Revision>> revisions, long expectedVersion, EventSteps steps) {
+            Optional<List<Revision>> revisions,
+            long expectedVersion,
+            EventSteps steps) {
         if (comments.isEmpty() && revisions.isEmpty()) return;
         var provider = providers.findProviderId("OUTLINE", grant.serverUrl());
         if (provider.isEmpty()) return;

@@ -78,15 +78,15 @@ public class DocumentItemSource implements ItemWriterSource, ItemSourceAccess {
 
     private boolean permitted(ItemRef item, SourceUsePurpose purpose, SourceReadAudience audience) {
         if (!supports(item)) return false;
-        Long sourceId = documents.mirrorId(item);
-        if (sourceId == null || !owns(item, sourceId)) return false;
+        Long mirrorId = documents.mirrorId(item);
+        if (mirrorId == null || !owns(item, mirrorId)) return false;
         // Processing keeps the check capture and context use; only the human read asks the typed one.
         boolean allowed = audience == SourceReadAudience.PROCESSING
-                ? permission.permits(item.workspaceId(), sourceId)
-                : permission.permits(item.workspaceId(), sourceId, audience);
+                ? permission.permits(item.workspaceId(), mirrorId)
+                : permission.permits(item.workspaceId(), mirrorId, audience);
         return allowed
                 && (purpose != SourceUsePurpose.CONVERSATIONAL_MENTORING
-                        || documents.existsByWorkspaceIdAndIdAndDeletedAtIsNull(item.workspaceId(), sourceId));
+                        || documents.existsByWorkspaceIdAndIdAndDeletedAtIsNull(item.workspaceId(), mirrorId));
     }
 
     @Override
@@ -98,11 +98,11 @@ public class DocumentItemSource implements ItemWriterSource, ItemSourceAccess {
                         .isEmpty();
     }
 
-    private boolean owns(ItemRef item, long sourceId) {
+    private boolean owns(ItemRef item, long mirrorId) {
         return documents
-                .findAccess(item.workspaceId(), sourceId)
+                .findAccess(item.workspaceId(), mirrorId)
                 .filter(row -> row.workspaceId() == item.workspaceId()
-                        && row.id() == sourceId
+                        && row.id() == mirrorId
                         && Objects.equals(row.connectionId(), item.connectionId()))
                 .isPresent();
     }
@@ -110,19 +110,21 @@ public class DocumentItemSource implements ItemWriterSource, ItemSourceAccess {
     @Override
     @Transactional(readOnly = true)
     public Map<Long, ItemLabel> labels(long workspaceId, Collection<ItemRef> items) {
-        record Document(long connectionId, long sourceId) {}
+        record Document(long connectionId, long mirrorId) {}
         var ids = new HashMap<Document, Long>();
-        var selected = items.stream().filter(item -> item.workspaceId()==workspaceId && supports(item))
+        var selected = items.stream()
+                .filter(item -> item.workspaceId() == workspaceId && supports(item))
                 .collect(java.util.stream.Collectors.toSet());
-        if(selected.isEmpty()) return Map.of();
-        for (var row:documents.bindings(workspaceId,selected.stream().map(ItemRef::itemId).toArray(Long[]::new))) {
-            if(selected.contains(new ItemRef(workspaceId,row.itemId(),DocumentEvents.DOCUMENT,row.connectionId())))
-                ids.put(new Document(row.connectionId(),row.id()),row.itemId());
+        if (selected.isEmpty()) return Map.of();
+        for (var row : documents.bindings(
+                workspaceId, selected.stream().map(ItemRef::itemId).toArray(Long[]::new))) {
+            if (selected.contains(new ItemRef(workspaceId, row.itemId(), DocumentEvents.DOCUMENT, row.connectionId())))
+                ids.put(new Document(row.connectionId(), row.id()), row.itemId());
         }
         if (ids.isEmpty()) return Map.of();
         Map<Long, ItemLabel> labels = new HashMap<>();
         for (var label : documents.findLabels(
-                workspaceId, ids.keySet().stream().map(Document::sourceId).toList())) {
+                workspaceId, ids.keySet().stream().map(Document::mirrorId).toList())) {
             Long id = ids.get(new Document(label.getConnectionId(), label.getId()));
             if (id == null) continue;
             var title = label.getTitle();
@@ -147,33 +149,33 @@ public class DocumentItemSource implements ItemWriterSource, ItemSourceAccess {
      * or connection, and one this server may not read for its people or connection is not visible.
      */
     private long requireStored(ItemRef item) {
-        Long sourceId = documents.mirrorId(item);
-        if (!supports(item) || sourceId == null || !owns(item, sourceId)) throw notAvailable();
-        if (!documents.existsByWorkspaceIdAndIdAndDeletedAtIsNull(item.workspaceId(), sourceId)) {
-            if (documents.existsByWorkspaceIdAndIdAndDeletedAtIsNotNull(item.workspaceId(), sourceId))
+        Long mirrorId = documents.mirrorId(item);
+        if (!supports(item) || mirrorId == null || !owns(item, mirrorId)) throw notAvailable();
+        if (!documents.existsByWorkspaceIdAndIdAndDeletedAtIsNull(item.workspaceId(), mirrorId)) {
+            if (documents.existsByWorkspaceIdAndIdAndDeletedAtIsNotNull(item.workspaceId(), mirrorId))
                 throw new ItemCaptureException(ItemCaptureCode.ITEM_REMOVED, "Document was removed");
             throw new ItemCaptureException(ItemCaptureCode.ITEM_NOT_VISIBLE, "Document is no longer stored");
         }
-        return sourceId;
+        return mirrorId;
     }
 
     /** The permission comes before the content: a refused document answers the same with and without its content. */
     private ItemSnapshot currentSnapshot(ItemRef item) {
-        long sourceId = requireStored(item);
-        if (!permission.permits(item.workspaceId(), sourceId)) throw notAvailable();
-        return readable(item, sourceId).map(doc -> snapshot(item, doc)).orElseThrow(DocumentItemSource::notAvailable);
+        long mirrorId = requireStored(item);
+        if (!permission.permits(item.workspaceId(), mirrorId)) throw notAvailable();
+        return readable(item, mirrorId).map(doc -> snapshot(item, doc)).orElseThrow(DocumentItemSource::notAvailable);
     }
 
     @Override
     @Transactional(readOnly = true, noRollbackFor = ItemCaptureException.class)
     public Map<String, String> currentState(ItemRef item) {
-        long sourceId = requireStored(item);
+        long mirrorId = requireStored(item);
         if (documents
-                .findAccess(item.workspaceId(), sourceId)
+                .findAccess(item.workspaceId(), mirrorId)
                 .flatMap(access -> activeServers.recorded(item.workspaceId(), access.connectionId()))
                 .filter(Outline.Server::active)
                 .isEmpty()) throw notAvailable();
-        return state(documents.existsByWorkspaceIdAndIdAndArchivedAtIsNotNull(item.workspaceId(), sourceId));
+        return state(documents.existsByWorkspaceIdAndIdAndArchivedAtIsNotNull(item.workspaceId(), mirrorId));
     }
 
     private static Map<String, String> state(boolean archived) {
@@ -271,9 +273,9 @@ public class DocumentItemSource implements ItemWriterSource, ItemSourceAccess {
                 throw new ItemCaptureException(
                         ItemCaptureCode.SOURCE_NOT_READY, "Captured document record must be an object");
             if (!Long.toString(pinned.item().itemId()).equals(record.path("id").asString())
-                    || !Objects.requireNonNull(documents.mirrorId(pinned.item()))
+                    || !Objects.requireNonNull(pinned.item().connectionId())
                             .toString()
-                            .equals(record.path("sourceId").asString()))
+                            .equals(record.path("connectionId").asString()))
                 throw new ItemCaptureException(ItemCaptureCode.STORED_RECORD_INVALID, "Wrong document record");
             return record;
         } catch (JacksonException failure) {
@@ -295,14 +297,14 @@ public class DocumentItemSource implements ItemWriterSource, ItemSourceAccess {
                     ItemCaptureCode.ITEM_NOT_VISIBLE, "Document source does not match the pinned item");
         if (!request.sources().contains(DocumentContentSource.SOURCE))
             return content.capture(request, pinned.version(), null, new byte[0], null, SourceAbsenceReason.NOT_FOUND);
-        Long sourceId = documents.mirrorId(pinned.item());
-        if (sourceId == null)
+        Long mirrorId = documents.mirrorId(pinned.item());
+        if (mirrorId == null)
             throw new ItemCaptureException(ItemCaptureCode.SOURCE_NOT_READY, "Document source id is required");
-        if (!owns(pinned.item(), sourceId) || !permission.permits(pinned.item().workspaceId(), sourceId))
+        if (!owns(pinned.item(), mirrorId) || !permission.permits(pinned.item().workspaceId(), mirrorId))
             return withheld(SourceAbsenceReason.ACCESS_NOT_PERMITTED);
-        var readable = readable(pinned.item(), sourceId);
+        var readable = readable(pinned.item(), mirrorId);
         if (readable.isEmpty()) {
-            return documents.existsByWorkspaceIdAndId(pinned.item().workspaceId(), sourceId)
+            return documents.existsByWorkspaceIdAndId(pinned.item().workspaceId(), mirrorId)
                     ? withheld(SourceAbsenceReason.ACCESS_NOT_PERMITTED)
                     : CaptureContribution.unavailable(
                             Set.of(DocumentContentSource.SOURCE), SourceAbsenceReason.NOT_FOUND);
@@ -314,14 +316,14 @@ public class DocumentItemSource implements ItemWriterSource, ItemSourceAccess {
                 || !snapshot(pinned.item(), doc).roles().equals(pinned.roles()))
             throw new ItemCaptureException(ItemCaptureCode.VERSION_UNAVAILABLE, "Document version changed");
         var projected = projection
-                .documentById(pinned.item().workspaceId(), sourceId)
+                .documentById(pinned.item().workspaceId(), mirrorId)
                 .orElseThrow(() ->
                         new ItemCaptureException(ItemCaptureCode.CONSENT_WITHHELD, "Document evidence is withheld"));
-        if (projected.mirrorId() != sourceId || !doc.getDocumentId().equals(projected.sourceId()))
+        if (projected.mirrorId() != mirrorId || !doc.getDocumentId().equals(projected.documentId()))
             return withheld(SourceAbsenceReason.ACCESS_NOT_PERMITTED);
         var metadata = mapper.createObjectNode();
         metadata.put("id", Long.toString(pinned.item().itemId()));
-        metadata.put("sourceId", doc.getId().toString());
+        metadata.put("connectionId", Long.toString(doc.getConnectionId()));
         metadata.put("title", doc.getTitle());
         metadata.put("documentId", doc.getDocumentId());
         metadata.put("collectionId", doc.getCollectionId());

@@ -33,6 +33,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumen
 import de.tum.cit.aet.hephaestus.work.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
@@ -74,6 +75,7 @@ class DocumentItemSourceTest extends BaseUnitTest {
     }
 
     private void owningDocument() {
+        when(documents.mirrorId(item)).thenReturn(19L);
         when(documents.findAccess(7L, 19L))
                 .thenReturn(Optional.of(new OutlineDocumentAccess(7L, 19L, 21L, null, null, new String[0], null)));
     }
@@ -81,9 +83,10 @@ class DocumentItemSourceTest extends BaseUnitTest {
     @Test
     void shouldRejectTheSameLocalDocumentNumberFromAnotherConnection() {
         owningDocument();
-        var peer = new ItemRef(7L, 42L, DocumentEvents.DOCUMENT, 22L);
+        var peer = new ItemRef(7L, 42L, new ItemKind("quillroom.document"), 22L);
         assertThat(source.supports(peer)).isFalse();
         var replaced = new ItemRef(7L, 43L, DocumentEvents.DOCUMENT, 22L);
+        when(documents.mirrorId(replaced)).thenReturn(19L);
         assertThat(source.permits(replaced, SourceUsePurpose.CONVERSATIONAL_MENTORING))
                 .isFalse();
         assertThat(source.permits(peer, SourceUsePurpose.CONVERSATIONAL_MENTORING))
