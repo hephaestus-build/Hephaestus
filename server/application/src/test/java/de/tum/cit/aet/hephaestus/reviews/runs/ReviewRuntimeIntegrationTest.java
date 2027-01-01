@@ -239,7 +239,7 @@ class ReviewRuntimeIntegrationTest extends AbstractCheckAdmissionIntegrationTest
                         "review",
                         ModelKind.CHAT,
                         new FrozenModel("instance:1", "OPENAI_COMPLETIONS", "test", null, Map.of()))));
-        var review = service.request(ReviewRequest.builder()
+        var request = ReviewRequest.builder()
                 .workspaceId(workspace)
                 .itemId(item)
                 .origin(ReviewOrigin.REQUEST)
@@ -247,7 +247,9 @@ class ReviewRuntimeIntegrationTest extends AbstractCheckAdmissionIntegrationTest
                 .audience(audience)
                 .requestedById(author)
                 .practiceIds(List.of(first.getId(), second.getId()))
-                .build());
+                .build();
+        // A request comes in its workspace.
+        var review = OrganizationJobs.workspace(workspace).call(() -> service.request(request));
         var assignments =
                 transactions.writeOfWorkspace(workspace, () -> runs.findByWorkspaceIdAndReviewId(workspace, review));
         assertThat(assignments).hasSize(1);

@@ -517,7 +517,7 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
                 .isEmpty();
         var neighbour = monitor("provider-neighbour");
         assertThat(OrganizationJobs.workspace(neighbour.getWorkspaceId())
-                        .call(() -> jdbc.queryForList(
+                        .call(() -> fixtureRows.queryForList(
                                 "SELECT id FROM github.repository_access WHERE reader_native_id = ?",
                                 Long.class,
                                 reader)))

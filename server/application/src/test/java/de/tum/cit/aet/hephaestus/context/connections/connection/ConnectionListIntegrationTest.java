@@ -65,7 +65,9 @@ class ConnectionListIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .doesNotContainPattern("credentials_encrypted(?! is null)");
         assertThat(plans.fullScans(reads)).isEmpty();
         // Two unique indexes hold the workspace. On a table this small, the planner can take either one.
+        // The row policy reads the workspaces of the organization in a second scan.
         assertThat(plans.indexScans(reads))
+                .filteredOn(scan -> !scan.condition().contains("hephaestus.organization_id"))
                 .singleElement()
                 .satisfies(scan -> assertThat(scan.condition()).contains("workspace_id"));
     }

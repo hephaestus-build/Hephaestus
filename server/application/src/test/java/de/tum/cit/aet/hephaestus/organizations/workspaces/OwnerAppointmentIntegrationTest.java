@@ -320,6 +320,8 @@ class OwnerAppointmentIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @UnboundEntryPoint
     @Test
     void shouldCountTheWorkspaceUntilAnActiveAccountOwnsIt() {
+        // A page counts in its organization. Only the gauges start without one.
+        workspaceQueryService = fixtureSql.asCaller(workspaceQueryService);
         long before = workspaceQueryService.countWithoutActiveOwner();
 
         jdbc.update("UPDATE account SET status = 'BLOCKED' WHERE id = ?", ownerId);

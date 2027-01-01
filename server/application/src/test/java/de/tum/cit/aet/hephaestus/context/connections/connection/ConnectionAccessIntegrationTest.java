@@ -100,6 +100,7 @@ class ConnectionAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
             write(HttpMethod.POST, CONNECTION + "/sync/jobs", "{\"type\": \"RECONCILIATION\"}"),
             write(HttpMethod.PATCH, CONNECTION + "/sync/jobs/{jobId}", "{\"cancelRequested\": true}"),
             read(CONNECTION + "/provider-resource-cleanup"),
+            read(WORKSPACE + "/notices"),
             read(WORKSPACE + "/integration-apps"),
             write(
                     HttpMethod.POST,

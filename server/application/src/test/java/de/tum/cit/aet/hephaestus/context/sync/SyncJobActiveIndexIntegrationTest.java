@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.web.errors.MaintenanceInProgressException;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.RunningMigration;
 import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import java.sql.SQLException;
@@ -283,7 +284,9 @@ class SyncJobActiveIndexIntegrationTest extends AbstractWorkspaceIntegrationTest
     void shouldRecordASuccessThatATableLockKeptFromBeingWrittenAsASuccess() throws Exception {
         var started = request(reconciliation());
 
-        try (java.sql.Connection ddl = dataSource.getConnection();
+        // A migration takes this lock as the owner of the table. The application role never names all workspaces.
+        var owner = Objects.requireNonNull(PostgreSQLTestContainer.ownerJdbc().getDataSource());
+        try (java.sql.Connection ddl = owner.getConnection();
                 var statement = ddl.createStatement()) {
             ddl.setAutoCommit(false);
             try {

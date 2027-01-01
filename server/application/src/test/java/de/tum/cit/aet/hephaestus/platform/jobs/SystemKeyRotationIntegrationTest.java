@@ -125,7 +125,8 @@ class SystemKeyRotationIntegrationTest extends BaseIntegrationTest {
 
     private void rotate() {
         var rotation = new SystemKeyRotation(owners, rotating);
-        transactions.executeWithoutResult(status -> rotation.rotate());
+        // The job enters each organization before its transaction. This call has no proxy that does it.
+        fixtureSql.first().bind().run(() -> transactions.executeWithoutResult(status -> rotation.rotate()));
     }
 
     private String apiKey(long connectionId) {

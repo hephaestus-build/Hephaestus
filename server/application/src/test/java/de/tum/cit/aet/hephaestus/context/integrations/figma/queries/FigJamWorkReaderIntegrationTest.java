@@ -19,8 +19,8 @@ import de.tum.cit.aet.hephaestus.testconfig.BoardRows;
 import de.tum.cit.aet.hephaestus.testconfig.QueryPlans;
 import de.tum.cit.aet.hephaestus.testconfig.SqlReadMeasurement;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
-import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
@@ -81,10 +81,9 @@ class FigJamWorkReaderIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Test
     void shouldKnowTheHistoryOnlyAsLongAsSubmissionsAreKept() {
-        var now = Instant.now();
-        assertThat(reader.historySince(ws, mine, now.minus(Duration.ofDays(89))))
-                .isEqualTo(History.COMPLETE);
-        assertThat(reader.historySince(ws, mine, now.minus(Duration.ofDays(91))))
+        var limit = Instant.now().atZone(ZoneOffset.UTC).minusMonths(24);
+        assertThat(reader.historySince(ws, mine, limit.plusDays(1).toInstant())).isEqualTo(History.COMPLETE);
+        assertThat(reader.historySince(ws, mine, limit.minusDays(1).toInstant()))
                 .isEqualTo(History.PARTIAL);
     }
 

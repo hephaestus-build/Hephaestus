@@ -35,6 +35,7 @@ import de.tum.cit.aet.hephaestus.learning.practice.settings.PracticeSettingsFixt
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.AboutRole;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.RoleHolder;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.platform.web.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.reviews.events.BotCommandReceivedEvent;
 import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
@@ -144,8 +145,8 @@ class ReviewCommandSettlementIntegrationTest extends AbstractCheckAdmissionInteg
         var event = target.event();
         var item = productItems.require(event.workspaceId(), event.itemId());
         var author = new PersonIdentity(event.serverId(), Long.toString(event.authorNativeId()), null);
-        var version = (ProductItemQuery.CurrentWorkVersion.Known)
-                productItems.currentWorkVersion(event.workspaceId(), event.itemId());
+        var version = (ProductItemQuery.CurrentWorkVersion.Known) OrganizationJobs.workspace(event.workspaceId())
+                .call(() -> productItems.currentWorkVersion(event.workspaceId(), event.itemId()));
         var pinned = ItemFixtures.snapshot(item, Map.of("state", "OPEN", "draft", "false"))
                 .version(new ItemVersion(version.value(), null))
                 .integration(new WorkspaceConnectionRef(

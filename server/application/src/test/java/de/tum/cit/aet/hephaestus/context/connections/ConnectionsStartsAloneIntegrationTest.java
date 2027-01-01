@@ -36,6 +36,7 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.instance.PublicUsageLi
 import de.tum.cit.aet.hephaestus.organizations.workspaces.instance.WebAppRelease;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.MemberAiReadiness;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.MemberReviewScope;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceActivity;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceAiAvailability;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceRoots;
 import de.tum.cit.aet.hephaestus.platform.egress.RestoreBarrierHistory;
@@ -126,6 +127,7 @@ class ConnectionsStartsAloneIntegrationTest {
             MemberAiReadiness.class,
             MembershipSearch.class,
             MemberReviewScope.class,
+            WorkspaceActivity.class,
             WorkspaceAiAvailability.class,
             WorkspaceRoots.ToolOrganizations.class);
 

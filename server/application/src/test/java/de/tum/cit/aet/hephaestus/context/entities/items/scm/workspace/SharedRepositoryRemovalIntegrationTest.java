@@ -187,6 +187,7 @@ class SharedRepositoryRemovalIntegrationTest extends BaseIntegrationTest {
                 INSERT INTO github.connected_repository(workspace_id,connection_id,server_id,native_id,name_with_owner,generated_paths)
                 VALUES (?,?,?,?,'before/rename','[]')
                 """, workspaceId, ended, provider.getId(), current.repository().getNativeId());
+        storedIssue(repositories.findById(retired).orElseThrow());
         long keptItem = importWithEvidence(workspaceId, active, stopped.id());
         long oldItem = importWithEvidence(workspaceId, ended, retired);
         fixtureRows.update(
@@ -558,17 +559,7 @@ class SharedRepositoryRemovalIntegrationTest extends BaseIntegrationTest {
         repository.setUpdatedAt(Instant.now());
         repository = repositories.saveAndFlush(repository);
 
-        var issue = new Issue();
-        issue.setNativeId(randomId());
-        issue.setServerId(Objects.requireNonNull(gitHub.getId()));
-        issue.setRepository(repository);
-        issue.setNumber(1);
-        issue.setTitle("Shared issue");
-        issue.setState(Issue.State.OPEN);
-        issue.setHtmlUrl(repository.getHtmlUrl() + "/issues/1");
-        issue.setCreatedAt(Instant.now());
-        issue.setUpdatedAt(Instant.now());
-        issue = issues.saveAndFlush(issue);
+        long issue = storedIssue(repository);
 
         long commit =
                 Objects.requireNonNull(fixtureRows.queryForObject("""
@@ -581,7 +572,21 @@ class SharedRepositoryRemovalIntegrationTest extends BaseIntegrationTest {
             INSERT INTO commit_identity_resolution(repository_id, commit_id, source, state, attempts)
             VALUES (?, ?, 'AUTHOR', 'PENDING', 0)
             """, repository.getId(), commit);
-        return new Mirror(repository, Objects.requireNonNull(issue.getId()), commit);
+        return new Mirror(repository, issue, commit);
+    }
+
+    private long storedIssue(Repository repository) {
+        var issue = new Issue();
+        issue.setNativeId(randomId());
+        issue.setServerId(Objects.requireNonNull(repository.getServerId()));
+        issue.setRepository(repository);
+        issue.setNumber(1);
+        issue.setTitle("Shared issue");
+        issue.setState(Issue.State.OPEN);
+        issue.setHtmlUrl(repository.getHtmlUrl() + "/issues/1");
+        issue.setCreatedAt(Instant.now());
+        issue.setUpdatedAt(Instant.now());
+        return Objects.requireNonNull(issues.saveAndFlush(issue).getId());
     }
 
     private static long randomId() {

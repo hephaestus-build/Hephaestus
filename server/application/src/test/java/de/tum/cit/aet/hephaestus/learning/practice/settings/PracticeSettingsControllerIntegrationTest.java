@@ -232,9 +232,9 @@ class PracticeSettingsControllerIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldShowOldAndNewChangesOfTheDefaultInOneHistory() {
         PostgreSQLTestContainer.ownerJdbc().update("""
-                INSERT INTO config_audit_event (workspace_id, actor_kind, entity_type, entity_id, action, changed_keys,
+                INSERT INTO config_audit_event (organization_id, workspace_id, actor_kind, entity_type, entity_id, action, changed_keys,
                                                 old_value, new_value, occurred_at)
-                SELECT id, 'SYSTEM', 'PRACTICE_REVIEW_SETTINGS', id::text, 'UPDATED',
+                SELECT organization_id, id, 'SYSTEM', 'PRACTICE_REVIEW_SETTINGS', id::text, 'UPDATED',
                        ARRAY['defaultFeedbackMode', 'workCopyEnabled'],
                        '{"revision":1,"cooldownMinutes":null,"defaultFeedbackMode":null,"workCopyEnabled":false}',
                        '{"revision":1,"cooldownMinutes":null,"defaultFeedbackMode":"AUTOMATIC","workCopyEnabled":true}',

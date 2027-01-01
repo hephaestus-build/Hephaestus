@@ -573,6 +573,8 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
                 ProviderEvents.details(),
                 new byte[0]);
         store.store(List.of(version, arrival("github.?.?.installation", "installation")));
+        // The later release knew the type when it stored the event. This release cannot read the subject.
+        fixtureRows.update("UPDATE provider_event SET handler_key = 'figma.later' WHERE delivery_key = 'version'");
 
         assertThat(claim()).map(ProviderEventStoreIntegrationTest::delivery).contains("installation");
         assertThat(claim()).isEmpty();

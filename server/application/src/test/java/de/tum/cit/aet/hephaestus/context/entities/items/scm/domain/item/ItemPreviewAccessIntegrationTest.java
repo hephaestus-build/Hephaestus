@@ -138,16 +138,21 @@ class ItemPreviewAccessIntegrationTest extends AbstractWorkspaceIntegrationTest 
         connections.saveAndFlush(connection);
     }
 
+    /** A reader asks in a request, which runs in the workspace. */
+    private ScmItemReferences asRequest() {
+        return fixtureSql.asWorkspaceCaller(references);
+    }
+
     private void assertNothingShown(Work work) {
-        assertThat(references.preview(work.space(), work.account(), List.of(work.item())))
+        assertThat(asRequest().preview(work.space(), work.account(), List.of(work.item())))
                 .isEmpty();
-        assertThat(references.references(work.space(), work.account(), List.of(work.item())))
+        assertThat(asRequest().references(work.space(), work.account(), List.of(work.item())))
                 .isEmpty();
     }
 
     /** The connection that the preview names. */
     private long previewed(Work work) {
-        var preview = references
+        var preview = asRequest()
                 .preview(work.space(), work.account(), List.of(work.item()))
                 .get(work.item().itemId());
         var shown = (ProviderReference.Visible) Objects.requireNonNull(preview).reference();

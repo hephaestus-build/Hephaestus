@@ -136,7 +136,12 @@ class CommitDetailsCheckpointIntegrationTest extends BaseIntegrationTest {
         assertThat(deletes).hasSize(1);
         String plan = String.join(
                 "\n", fixtureRows.queryForList("EXPLAIN " + deletes.getFirst(), String.class, first.id(), sha));
-        assertThat(plan).contains("InitPlan").doesNotContain("SubPlan");
+        // PostgreSQL finds the commit once and reads its files by index. Row security adds the sub-plans.
+        assertThat(plan)
+                .containsOnlyOnce("InitPlan expr_1\n")
+                .contains(
+                        "Index Scan using idx_commit_file_change_commit_id",
+                        "Index Cond: (commit_id = (InitPlan expr_1).col1)");
     }
 
     private long commitId(Place repository, String sha) {

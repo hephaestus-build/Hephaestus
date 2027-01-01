@@ -2,21 +2,24 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.accounts.account.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.account.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.context.queries.workspace.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
+import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import java.util.List;
+import java.util.Objects;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
 class ReviewContextControllerIntegrationTest extends BaseIntegrationTest {
@@ -34,6 +37,10 @@ class ReviewContextControllerIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     AccountRepository accounts;
+
+    @Autowired
+    @FixtureSql.Rows
+    JdbcTemplate fixtureRows;
 
     Scenario scenario;
 
@@ -148,7 +155,7 @@ class ReviewContextControllerIntegrationTest extends BaseIntegrationTest {
         var item = lookup.work(scenario.workspace(), IdentityProviderType.GITHUB, true);
         var member = data.member(scenario.workspace().getId());
 
-        context(lookup.url(item), "mock-jwt-member-" + member.getId())
+        context(scenario.workspace().getWorkspaceSlug(), lookup.url(item), "mock-jwt-member-" + member.getId())
                 .expectStatus()
                 .isOk()
                 .expectBody()
@@ -191,16 +198,21 @@ class ReviewContextControllerIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldOfferTheReviewDetailsOnlyToAWorkspaceAdminByMembership() {
         var address = lookup.url(lookup.work(scenario.workspace(), IdentityProviderType.GITHUB, true));
-        var elevated = "mock-jwt-admin-"
-                + accounts.save(new Account("Elevated instance admin")).getId();
+        long instanceAdmin =
+                Objects.requireNonNull(accounts.save(AccountFixtures.instanceAdmin("Elevated instance admin"))
+                        .getId());
+        fixtureRows.update("""
+                INSERT INTO emergency_access(workspace_id,instance_admin_id,reason,started_at,expires_at)
+                VALUES (?,?,'Check access',now(),now()+interval '1 hour')
+                """, scenario.workspace().getId(), instanceAdmin);
 
-        context(address, ReviewIntegrationData.memberToken(scenario))
+        context(address)
                 .expectStatus()
                 .isOk()
                 .expectBody()
                 .jsonPath("$.canInspectReviewDetails")
                 .isEqualTo(true);
-        context(address, elevated)
+        context("~" + scenario.workspace().getId(), address, "mock-jwt-verified-admin-" + instanceAdmin)
                 .expectStatus()
                 .isOk()
                 .expectBody()
@@ -209,12 +221,12 @@ class ReviewContextControllerIntegrationTest extends BaseIntegrationTest {
     }
 
     private WebTestClient.ResponseSpec context(String url) {
-        return context(url, ReviewIntegrationData.memberToken(scenario));
+        return context(scenario.workspace().getWorkspaceSlug(), url, ReviewIntegrationData.memberToken(scenario));
     }
 
-    private WebTestClient.ResponseSpec context(String url, String token) {
+    private WebTestClient.ResponseSpec context(String workspace, String url, String token) {
         return http.get()
-                .uri(b -> b.path(root() + "/practices/review-context")
+                .uri(b -> b.path("/workspaces/" + workspace + "/practices/review-context")
                         .queryParam("url", url)
                         .build())
                 .headers(h -> h.setBearerAuth(token))

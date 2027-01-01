@@ -702,12 +702,15 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
         var repository = repository("fixture/" + unique);
         long repositoryId = Objects.requireNonNull(repository.getId());
         long connection = WorkspaceTestFixtures.sourceId(target.getId());
-        long itemId = WorkFixtures.supply(
+        long itemId = fixtureSql
+                .first()
+                .bind()
+                .call(() -> WorkFixtures.supply(
                         target.getId(),
                         connection,
                         new ItemKind(ItemKind.GITHUB_REPOSITORY),
                         Long.toString(repository.getNativeId()),
-                        null)
+                        null))
                 .itemId();
         String subject = "github.fixture." + unique + ".issues";
         var claimed = claimedFirst(target, subject);

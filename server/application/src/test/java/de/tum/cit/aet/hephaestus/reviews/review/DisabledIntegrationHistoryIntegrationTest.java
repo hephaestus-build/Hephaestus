@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.context.entities.items.docs.item.DocumentEvents
 import de.tum.cit.aet.hephaestus.context.entities.items.item.ItemRepository;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.learning.practice.PracticeRepository;
 import de.tum.cit.aet.hephaestus.learning.spi.PracticeKind;
 import de.tum.cit.aet.hephaestus.learning.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.learning.version.PracticeVersionService;
@@ -52,6 +53,9 @@ class DisabledIntegrationHistoryIntegrationTest extends AbstractSlackAndOutlineO
 
     @Autowired
     ItemRepository storedItems;
+
+    @Autowired
+    PracticeRepository practices;
 
     @Autowired
     PracticeVersionService versions;
@@ -189,14 +193,19 @@ class DisabledIntegrationHistoryIntegrationTest extends AbstractSlackAndOutlineO
     }
 
     private Scenario history(ItemRef ref) {
+        var connected = scenario.item().getKind();
         var practice = versions.create(new PracticeVersionService.NewPractice(
                 scenario.workspace().getId(),
                 "history-" + ref.itemId(),
-                PracticeKind.of(ref.kind()),
-                DefinitionTestFixtures.definition(ref.kind(), "Describe the work", "Explain the purpose.", null),
+                PracticeKind.of(connected),
+                DefinitionTestFixtures.definition(connected, "Describe the work", "Explain the purpose.", null),
                 null,
                 0,
                 scenario.account().getId()));
+        // No new practice can read a disabled integration. This one is older than the switch.
+        fixtureRows.update(
+                "UPDATE practice SET kind = ? WHERE id = ?", ref.kind().value(), practice.getId());
+        practice = practices.findById(practice.getId()).orElseThrow();
         var item = storedItems
                 .findByIdAndWorkspaceId(ref.itemId(), ref.workspaceId())
                 .orElseThrow();

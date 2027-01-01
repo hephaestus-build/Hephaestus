@@ -43,6 +43,7 @@ import de.tum.cit.aet.hephaestus.testconfig.WorkspacePortFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import jakarta.persistence.EntityManager;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -472,20 +473,20 @@ class AccountMembershipQueryIntegrationTest extends BaseIntegrationTest {
         assertThat(holds(workspaceId, former)).isFalse();
         assertThat(holds(workspaceId, blocked)).isFalse();
         assertThat(holds(workspaceId, instanceAdmin)).isFalse();
+        var grants = new ArrayList<Long>();
         WorkspaceTestFixtures.inWorkspace(
-                jdbc, workspaceId, bound -> bound.update("""
+                jdbc,
+                workspaceId,
+                bound -> grants.add(bound.queryForObject("""
                 INSERT INTO emergency_access(workspace_id,instance_admin_id,reason,started_at,expires_at)
-                VALUES (?, ?, 'Restore access', now(), now() + interval '1 hour')
-                """, workspaceId, instanceAdmin.getId()));
+                VALUES (?, ?, 'Restore access', now(), now() + interval '1 hour') RETURNING id
+                """, Long.class, workspaceId, instanceAdmin.getId())));
         assertThat(holds(workspaceId, instanceAdmin))
                 .as("a grant counts only in a request that entered with it")
                 .isFalse();
-        long grant = OrganizationJobs.workspace(workspaceId)
-                .call(() -> Objects.requireNonNull(jdbc.queryForObject(
-                        "SELECT id FROM emergency_access WHERE workspace_id = ?", Long.class, workspaceId)));
         assertThat(EmergencyVisits.<Boolean>during(
                         workspaceId,
-                        grant,
+                        grants.getFirst(),
                         () -> OrganizationJobs.workspace(workspaceId).call(() -> holds(workspaceId, instanceAdmin))))
                 .isTrue();
         assertThat(holds(membership(ordinary, "held-elsewhere").getWorkspace().getId(), admin))

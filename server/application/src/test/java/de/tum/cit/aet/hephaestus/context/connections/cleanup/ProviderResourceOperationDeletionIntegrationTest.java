@@ -66,7 +66,11 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.authority.FactorGrantedAuthority;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -355,11 +359,16 @@ class ProviderResourceOperationDeletionIntegrationTest extends AbstractWorkspace
     }
 
     @Test
-    @WithMockUser(authorities = "app_admin")
-    void shouldLeaveTheRemovalOfAnotherOrganizationToItAndTakeOnlyAnOrphan() {
-        var actor = persistAccount("organization admin " + UUID.randomUUID());
-        SecurityContextHolder.setContext(MockSecurityContextUtils.createSecurityContext(
-                Objects.requireNonNull(actor.getId()).toString(), new String[] {"app_admin"}, "operation-admin"));
+    void shouldLeaveTheRemovalOfAnotherOrganizationToItAndTakeOnlyAnOrphan(@Autowired JwtDecoder decoder) {
+        var actor = persistInstanceAdmin("instance admin " + UUID.randomUUID());
+        SecurityContextHolder.getContext()
+                .setAuthentication(new JwtAuthenticationToken(
+                        decoder.decode("mock-jwt-verified-admin-" + actor.getId()),
+                        List.of(
+                                new SimpleGrantedAuthority("app_admin"),
+                                FactorGrantedAuthority.withAuthority(FactorGrantedAuthority.WEBAUTHN_AUTHORITY)
+                                        .issuedAt(Instant.now())
+                                        .build())));
         UUID id = pending();
         var before = rows.findById(id).orElseThrow();
         var another = new OrganizationContext(Long.MAX_VALUE, "another.example.test", false);
