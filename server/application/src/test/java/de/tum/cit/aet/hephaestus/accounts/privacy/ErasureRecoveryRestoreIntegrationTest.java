@@ -3006,7 +3006,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
 
     private boolean admits(ScmCaptureConsent consent, User developer) {
         return Boolean.TRUE.equals(new TransactionTemplate(transactions)
-                .execute(status -> consent.admits(
+                .execute(status -> consent.mayRead(
                         consent.contributorsFor(List.of(developer)).apply(developer))));
     }
 
