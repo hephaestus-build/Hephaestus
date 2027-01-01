@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.connections.inbox.InboxArrivals;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventConsumer;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.platform.evaluation.EvaluationObservations;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.platform.time.ControlledClock;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewStarts;
 import de.tum.cit.aet.hephaestus.testconfig.ApiWebTestClient;
@@ -56,7 +57,6 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
@@ -78,6 +78,8 @@ import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
+import org.springframework.core.task.AsyncTaskExecutor;
+import org.springframework.core.task.SimpleAsyncTaskExecutor;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.scheduling.annotation.Async;
@@ -560,9 +562,13 @@ class EvaluationIntegrationTest {
             };
         }
 
-        @Bean(destroyMethod = "close")
-        ExecutorService evaluationRunExecutor() {
-            return Executors.newVirtualThreadPerTaskExecutor();
+        /** Like the executors of the server, it takes the organization of the publisher along. */
+        @Bean
+        AsyncTaskExecutor evaluationRunExecutor() {
+            var executor = new SimpleAsyncTaskExecutor("evaluation-run-");
+            executor.setVirtualThreads(true);
+            executor.setTaskDecorator(OrganizationJobs.taskDecorator());
+            return executor;
         }
 
         @Bean
