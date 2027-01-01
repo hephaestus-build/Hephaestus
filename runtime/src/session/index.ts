@@ -26,7 +26,7 @@ export async function openSession(
 			settings: {
 				...options.settings,
 				stream: { ...options.settings?.stream, maxRetries: 0 },
-				retry: { enabled: false },
+				retry: options.settings?.retry ?? { enabled: false },
 			},
 		},
 		cx,

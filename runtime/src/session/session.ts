@@ -2,6 +2,8 @@ import {
 	createRegistry,
 	defineExtension,
 	GenerationTask,
+	LiveDoc,
+	UserEntry,
 	hook,
 	type ConversationId,
 	type Harness,
@@ -42,11 +44,12 @@ import { sha, type Env } from "#src/transport.ts";
 
 import { conversation, cx, openSession, sessionModels } from "./index.ts";
 import { Java, offers, parts, profile, recorded, refusals } from "./java.ts";
-import { Journal, rejected, self, toolOf, transcriptOf, undecided, type Turn } from "./journal.ts";
+import { Journal, rejected, self, toolOf, transcriptOf, type Turn } from "./journal.ts";
 import { activeQuestion, questions } from "./question.ts";
 import { RefusedError } from "./refused.ts";
 import type { Posted } from "./timeline.ts";
-import { character, final, placed, refusable, repeat, shared, unsaidNow } from "./tools.ts";
+import { character, final, placed, refusable, repeat, shared } from "./tools.ts";
+import { activeTurn, submitted, turnsOf, withdraw } from "./turn.ts";
 import { absorption, control, envelope, inspect, stream, type Inspection } from "./wire.ts";
 
 // Raised when the stored shape or the texts below change. A session then opens its
@@ -297,19 +300,11 @@ export class Session extends Erasable<Env> {
 	protected session?: Promise<{
 		harness: Harness;
 		question: ReturnType<typeof questions>;
+		turns: ReturnType<typeof turnsOf>;
 		configure: (sizes: Model) => void;
 	}>;
-	// The calls that go out again before a turn goes on. Pi does not know them.
-	private readonly repeats = new Set<Promise<void>>();
-	// The turns that run now, each with its transcript as soon as the model can work on it.
-	private readonly active = new Map<
-		number,
-		{ turn: Turn; transcript?: Awaited<ReturnType<typeof conversation>> }
-	>();
 	// The turn behind a model request, found by the message that carries the rows of now.
 	private readonly behind = new WeakMap<object, Turn>();
-	// The turns whose model request the server refused, because an admin stopped the instance.
-	private readonly paused = new Set<number>();
 	// The same message, where the request must not go out.
 	private readonly barred = new WeakSet<object>();
 	private closing?: Promise<void>;
@@ -368,7 +363,7 @@ export class Session extends Erasable<Env> {
 		// Transfer only receipt hashes and positions before dropping the transcript.
 		const removal = onItem && current ? await current.question.removal(current.harness) : undefined;
 		await current?.harness.close(cx);
-		await Promise.allSettled(this.repeats);
+
 		this.session = undefined;
 		await removal?.confirm();
 		storage.transactionSync(() => {
@@ -785,10 +780,12 @@ export class Session extends Erasable<Env> {
 		const desk = this.desk(java);
 		const registry = createRegistry();
 		const question = questions(java, desk.journal);
+		const turns = turnsOf(desk);
 		registry.install(question.extension);
 		const session = (config?: Model) =>
 			defineExtension({
 				name: "session",
+				tasks: [turns.finish],
 				tools: this.tools(java, config ?? { actions: [] }),
 				hooks: [
 					hook(GenerationTask, {
@@ -796,11 +793,23 @@ export class Session extends Erasable<Env> {
 						// everything else. The transcript never keeps a copy: an old copy would be paid
 						// for again with every call, and a later change could make it wrong. What comes
 						// before it stays the same from call to call, so the provider can cache it.
-						beforeRequest: async ({ messages }, api) => {
-							const turn = this.asking(api.conversationId);
-							if (!turn) {
+						beforeRequest: async ({ messages }, api, ctx) => {
+							const live = await api.snapshot(LiveDoc, api.conversationId, ctx);
+							const first = live?.run?.first;
+							const position =
+								first === undefined ? undefined : activeTurn(await api.entry(first, ctx));
+							const turn = position === undefined ? undefined : desk.journal.turn(position);
+							if (!turn || !desk.journal.current(turn)) {
+								const last = messages.at(-1);
+								if (last) {
+									this.barred.add(last);
+								}
 								return;
 							}
+							storage.kv.put(`pi:turn:${api.conversationId}`, turn.position);
+							storage.transactionSync(() =>
+								desk.journal.timeline.progress(turn, desk.journal.next(), "THINKING"),
+							);
 							const now = { role: "user" as const, content: "", timestamp: api.now() };
 							this.behind.set(now, turn);
 							try {
@@ -815,6 +824,37 @@ export class Session extends Erasable<Env> {
 								this.barred.add(now);
 							}
 							return { messages: [...messages, now] };
+						},
+						onYield: async (message, api, ctx) => {
+							const live = await api.snapshot(LiveDoc, api.conversationId, ctx);
+							const first = live?.run?.first;
+							const turn = this.asking(api.conversationId);
+							if (
+								first === undefined ||
+								!turn ||
+								!desk.journal.current(turn) ||
+								message.stopReason !== "stop"
+							) {
+								return;
+							}
+							const text = message.content
+								.filter((p) => p.type === "text")
+								.map((p) => p.text)
+								.join("")
+								.trim();
+							if ((turn.asked && text) || (!turn.asked && desk.journal.acted(turn) === true)) {
+								return;
+							}
+							const page = await api.entries({ minEntryId: first }, 128, undefined, ctx);
+							if (page.next || page.items.some((entry) => entry.kind === UserEntry.kind)) {
+								return;
+							}
+							return {
+								kind: "continue",
+								continue: turn.asked
+									? "Answer the person or call end and give the reason."
+									: "Use an allowed action or call end and give the reason.",
+							};
 						},
 					}),
 				],
@@ -853,7 +893,7 @@ export class Session extends Erasable<Env> {
 					const allowed =
 						turn !== undefined ||
 						storage.transactionSync(() =>
-							[...this.active.keys()].every((position) => desk.journal.step(position)),
+							desk.journal.pending().every(({ position }) => desk.journal.step(position)),
 						);
 					if (!allowed) {
 						throw new Error("The turn has ended");
@@ -870,8 +910,8 @@ export class Session extends Erasable<Env> {
 					} catch (error) {
 						if (error instanceof PausedError) {
 							// A request that sums up a conversation names no turn. All of them are stopped.
-							for (const position of turn ? [turn.position] : this.active.keys()) {
-								this.paused.add(position);
+							for (const paused of turn ? [turn] : desk.journal.pending()) {
+								storage.transactionSync(() => desk.journal.pause(paused));
 							}
 						}
 						throw error;
@@ -884,7 +924,12 @@ export class Session extends Erasable<Env> {
 			{
 				models,
 				registry,
-				settings: { ...question.settings, toolExecution: "sequential", extensions: [initial] },
+				settings: {
+					...question.settings,
+					retry: { enabled: true, maxRetries: 4, baseDelayMs: 250 },
+					toolExecution: "sequential",
+					extensions: [initial],
+				},
 				onWake: (wake) => {
 					if (!this.inactive() && (wake.active || wake.at !== undefined)) {
 						void storage
@@ -895,7 +940,7 @@ export class Session extends Erasable<Env> {
 			},
 			storage.kv.get<boolean>("reset") !== true,
 		);
-		return { harness, question, configure };
+		return { harness, question, turns, configure };
 	}
 	// The turn that a transcript works on.
 	private asking(transcript: ConversationId) {
@@ -983,7 +1028,12 @@ export class Session extends Erasable<Env> {
 				: opens && toolOf(message.surface) === place;
 		let size = 0;
 		for (const message of journal.messages(turn.room).toReversed()) {
-			if (message.turnId === turn.id || message.deleted === true || !lacks(message)) {
+			if (
+				message.position > turn.position ||
+				message.turnId === turn.id ||
+				message.deleted === true ||
+				!lacks(message)
+			) {
 				continue;
 			}
 			size += new TextEncoder().encode(message.text).length;
@@ -1080,97 +1130,16 @@ export class Session extends Erasable<Env> {
 			return content;
 		});
 	}
-	private async run(turn: Turn, harness: Harness, java: Java, sizes: Model) {
-		const { storage } = this.ctx;
-		const { journal } = this;
-		if (this.active.has(turn.position)) {
-			return;
-		}
-		this.active.set(turn.position, { turn });
-		let stopped = false;
-		const again = (reason: string) =>
-			storage.transactionSync(() => {
-				if (this.paused.has(turn.position)) {
-					journal.pause(turn);
-				} else {
-					journal.again(turn, reason, stopped);
-				}
-			});
-		try {
-			if (this.closing) {
-				return;
-			}
-			if (!journal.current(turn)) {
-				storage.transactionSync(() =>
-					journal.finish(turn, { state: "superseded", reason: "Superseded" }),
-				);
-				return;
-			}
-			storage.transactionSync(() => journal.timeline.progress(turn, journal.next(), "THINKING"));
-			const repeated = repeat(this.desk(java), turn);
-			this.repeats.add(repeated);
-			await repeated.finally(() => {
-				this.repeats.delete(repeated);
-			});
-			const content = await this.input(turn, java, sizes);
-			if (content === undefined || !journal.current(turn)) {
-				return;
-			}
-			const room = await this.transcript(harness, turn, java, sizes);
-			if (!journal.current(turn)) {
-				return;
-			}
-			this.active.set(turn.position, { turn, transcript: room });
-			storage.kv.put(`pi:turn:${room.id}`, turn.position);
-			stopped = storage.transactionSync(() => journal.asks(turn));
-			const submission = await room.submit(
-				{
-					type: "input",
-					entry: { kind: "session.input", data: turn.position },
-					requestId: `${turn.position}:${turn.epoch}`,
-					content,
-				},
-				cx,
-			);
-			const known = `pi:known:${transcriptOf(turn)}`;
-			storage.kv.put(known, Math.max(storage.kv.get<number>(known) ?? 0, journal.newest(turn)));
-			// A stop can come while the input is on its way.
-			this.halt();
-			const settled = await submission.wait(cx);
-			if (settled.status === "done" && java.person === undefined && journal.acted(turn) === true) {
-				// The model did its work and forgot to end the turn. Another try would only cost more.
-				const open = await unsaidNow(this.desk(java), `${turn.position}:${turn.epoch}`, false);
-				if (open.length === 0) {
-					storage.transactionSync(() =>
-						journal.finish(turn, { state: "quiet", reason: "The model ended without a reason" }),
-					);
-					return;
-				}
-			}
-			// The model decided nothing by itself, also when an earlier process had asked it.
-			stopped &&= settled.status !== "done";
-			again(settled.status === "done" ? undecided : "The turn could not finish.");
-		} catch {
-			if (!this.closing) {
-				again("The turn could not finish.");
-			}
-		} finally {
-			this.active.delete(turn.position);
-			this.paused.delete(turn.position);
-		}
-	}
-	// The next question of a conversation does not wait for the model request of a stopped turn.
 	private halt() {
-		for (const { turn, transcript } of this.active.values()) {
-			const status = this.journal.timeline.state(turn.id)?.status;
-			if (transcript && (status === "STOPPED" || status === "FAILED")) {
-				this.ctx.waitUntil(transcript.abort(cx));
-			}
+		if (this.session) {
+			this.ctx.waitUntil(this.withdraw());
 		}
 	}
-	private async wakeAfter(run: Promise<unknown>) {
-		await run;
-		await this.ctx.storage.setAlarm(Date.now() + 1);
+	private async withdraw() {
+		const current = await this.session;
+		if (current) {
+			await withdraw(current.harness, { journal: this.journal });
+		}
 	}
 	// What the session owes Java: the end of a plan entry that a personal session held, what a turn has
 	// read, and a message that is gone. Each call has its key from the step that made it owed.
@@ -1230,22 +1199,6 @@ export class Session extends Erasable<Env> {
 		});
 	}
 	// Starts the first waiting turn of each conversation. Returns whether one is open.
-	private start(harness: Harness, java: Java, sizes: Model) {
-		const { journal } = this;
-		const first = new Map<string, Turn>();
-		for (const turn of journal.pending()) {
-			if (!first.has(turn.room)) {
-				first.set(turn.room, turn);
-			}
-		}
-		for (const turn of first.values()) {
-			// An end of the earlier turn's request must not reach the next turn of the conversation.
-			if (![...this.active.values()].some((one) => one.turn.room === turn.room)) {
-				this.ctx.waitUntil(this.wakeAfter(this.run(turn, harness, java, sizes)));
-			}
-		}
-		return first.size > 0;
-	}
 	// A shared session that could not write on its item starts nothing. What arrives stays unread
 	// until it can.
 	private parked(java: Java, { operations }: Model) {
@@ -1302,7 +1255,8 @@ export class Session extends Erasable<Env> {
 				await this.rest();
 				return;
 			}
-			if (!sizes || this.active.size === 0) {
+			const current = await this.session;
+			if (!sizes || current?.harness.wake().active !== true) {
 				sizes = await this.bound(java);
 			}
 		} catch (error) {
@@ -1318,14 +1272,45 @@ export class Session extends Erasable<Env> {
 			return;
 		}
 		storage.transactionSync(() => journal.wake());
-		const { harness } = await (this.session ??= this.open(java, sizes));
+		await this.admitTurns(java, sizes);
+		if (!this.working) {
+			await this.rest();
+		}
+	}
+	private async admitTurns(java: Java, sizes: Model) {
+		const { storage } = this.ctx;
+		const { kv } = storage;
+		const { journal } = this;
+		const { harness, turns } = await (this.session ??= this.open(java, sizes));
 		if (this.inactive()) {
 			return;
 		}
 		harness.resume();
-		const starts = this.start(harness, java, sizes);
-		if (!starts && !harness.wake().active && journal.owed().length === 0) {
-			await this.rest();
+		const running = await submitted(harness);
+		for (const turn of journal.pending()) {
+			if (running[String(turn.position)] || this.closing) {
+				continue;
+			}
+			if (!journal.current(turn)) {
+				storage.transactionSync(() =>
+					journal.finish(turn, { state: "superseded", reason: "Superseded" }),
+				);
+				continue;
+			}
+			try {
+				await repeat(this.desk(java), turn);
+				const content = await this.input(turn, java, sizes);
+				if (content === undefined || !journal.current(turn)) {
+					continue;
+				}
+				const room = await this.transcript(harness, turn, java, sizes);
+				await turns.admit(room, turn, content);
+				const known = `pi:known:${transcriptOf(turn)}`;
+				kv.put(known, Math.max(kv.get<number>(known) ?? 0, journal.newest(turn)));
+			} catch (error) {
+				await this.later(error);
+				return;
+			}
 		}
 	}
 	// A transient failure leaves the recovery alarm armed. An explicit refusal ends these turns.

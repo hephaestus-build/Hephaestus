@@ -17,8 +17,7 @@ await using world = new World({
 	history: {},
 });
 world.script = ({ asked }) => ({
-	name: "reply",
-	arguments: { text: `You said: ${String(asked)}` },
+	words: `You said: ${String(asked)}`,
 });
 await world.open();
 const at = "2026-01-01T00:00:00Z";

@@ -3,7 +3,7 @@ import { arr, obj, opt, str } from "@earendil-works/pi-schema";
 import { z } from "zod";
 import type { Delivery } from "#src/contract/session.ts";
 import { profile } from "#src/session/java.ts";
-import { replyId } from "#src/session/journal.ts";
+import { replyId, type Turn } from "#src/session/journal.ts";
 import type { Link } from "#src/session/timeline.ts";
 import {
 	answered,
@@ -22,7 +22,7 @@ export const place = `This conversation is private: only this person reads it.
 Their profile holds their learning goals and how they want feedback. A preference changes how you say a thing, never whether a serious problem is told.
 Before you talk about a problem of an item, take its plan entry with take. If it is refused, do not talk about that problem now.
 checks show what Hephaestus observed in their work. When your answer is about a check, name it in links of reply with one sentence about it, and never write its id in the text.
-Call reply once for a useful answer. Otherwise call end.`;
+When the person asks a question, answer it with your final text. Use reply to include check links or to send feedback when nobody asked. To remain silent, call end.`;
 
 export const keep =
 	"You cannot pass anything from here on to the work yet. Never promise it. If the person asks for it, say so.";
@@ -32,9 +32,9 @@ export const keep =
 export const directMessage = `You talk with one person in a direct message of another tool. That tool keeps this conversation, and its admins can read it.
 You can answer questions about the practices of their team, which practices shows, and about what they wrote to you here.
 You do not see their work, their feedback, their goals or what they wrote to you in Hephaestus. Never guess about these. When they ask about them, say that they can ask you in Hephaestus.
-Call reply once for a useful answer. Otherwise call end.`;
+Answer the person with your final text. To remain silent, call end.`;
 // The tools of a direct message.
-export const allowed = new Set(["reply", "end", "history", "practices"]);
+export const allowed = new Set(["end", "history", "practices"]);
 
 const checks = z.discriminatedUnion("op", [
 	z.strictObject({
@@ -80,8 +80,73 @@ export function holds(
 	].join("\n");
 }
 
-export function tools(desk: Desk) {
+export async function respond(
+	desk: Desk,
+	turn: Turn,
+	text: string,
+	references: readonly { id: string; text: string }[] = [],
+) {
 	const { storage, journal, java } = desk;
+	const to = turn.asked?.surface ?? { kind: "app" };
+	// A direct message of a tool shows nothing of the app. One check has one link.
+	const links = new Map<string, Link>();
+	for (const link of to.kind === "app" ? references : []) {
+		const id = link.id.trim();
+		const sentence = link.text.trim();
+		if (id === "" || sentence === "") {
+			return report("Not sent. A link needs the id of its check and one sentence about it.");
+		}
+		if (!links.has(id)) {
+			const { found } = await java.checks({ op: "one", id });
+			if (!found) {
+				return report(
+					`Not sent. No check has the id ${id}. Use an id from checks, or leave the link out.`,
+				);
+			}
+		}
+		links.set(id, { kind: "CHECK", id, text: sentence });
+	}
+	// The conversation can change while Java answers.
+	if (!journal.current(turn)) {
+		return report("Superseded", true);
+	}
+	storage.transactionSync(() =>
+		journal.timeline.progress(
+			turn,
+			journal.next(),
+			"WRITING",
+			undefined,
+			to.kind === "app" ? text : undefined,
+		),
+	);
+	let status: Delivery = { state: "confirmed", nativeId: replyId(turn) };
+	if (to.kind === "tool") {
+		// A direct message leaves through Java. The app message is a row of this store.
+		const key = await keyed(desk, turn, "reply", { to, text });
+		status = await java
+			.call(
+				"reply",
+				sending(desk, turn, key, {
+					key,
+					to: { kind: "tool", place: to.place },
+					message: replyId(turn),
+					text,
+				}),
+				delivery,
+				key,
+			)
+			.catch(() => ({ state: "uncertain", reason: "No delivery receipt" }));
+	}
+	// The message has left, also when the transcript was dropped meanwhile.
+	const now = journal.turn(turn.position);
+	if (now && journal.current(now)) {
+		storage.transactionSync(() => journal.finish(now, status, text, [...links.values()]));
+	}
+	return report(status.state === "confirmed" ? "Sent." : `Not confirmed: ${status.reason}`, true);
+}
+
+export function tools(desk: Desk) {
+	const { java } = desk;
 	return [
 		defineTool({
 			name: "quiet",
@@ -121,63 +186,7 @@ export function tools(desk: Desk) {
 				if (back) {
 					return back;
 				}
-				const to = turn.asked?.surface ?? { kind: "app" };
-				// A direct message of a tool shows nothing of the app. One check has one link.
-				const links = new Map<string, Link>();
-				for (const link of to.kind === "app" ? (a.links ?? []) : []) {
-					const id = link.id.trim();
-					const sentence = link.text.trim();
-					if (id === "" || sentence === "") {
-						return report("Not sent. A link needs the id of its check and one sentence about it.");
-					}
-					if (!links.has(id)) {
-						const { found } = await java.checks({ op: "one", id });
-						if (!found) {
-							return report(
-								`Not sent. No check has the id ${id}. Use an id from checks, or leave the link out.`,
-							);
-						}
-					}
-					links.set(id, { kind: "CHECK", id, text: sentence });
-				}
-				// The conversation can change while Java answers.
-				placed(desk, api);
-				storage.transactionSync(() =>
-					journal.timeline.progress(
-						turn,
-						journal.next(),
-						"WRITING",
-						undefined,
-						to.kind === "app" ? text : undefined,
-					),
-				);
-				let status: Delivery = { state: "confirmed", nativeId: replyId(turn) };
-				if (to.kind === "tool") {
-					// A direct message leaves through Java. The app message is a row of this store.
-					const key = await keyed(desk, turn, "reply", { to, text });
-					status = await java
-						.call(
-							"reply",
-							sending(desk, turn, key, {
-								key,
-								to: { kind: "tool", place: to.place },
-								message: replyId(turn),
-								text,
-							}),
-							delivery,
-							key,
-						)
-						.catch(() => ({ state: "uncertain", reason: "No delivery receipt" }));
-				}
-				// The message has left, also when the transcript was dropped meanwhile.
-				const now = journal.turn(turn.position);
-				if (now && journal.current(now)) {
-					storage.transactionSync(() => journal.finish(now, status, text, [...links.values()]));
-				}
-				return report(
-					status.state === "confirmed" ? "Sent." : `Not confirmed: ${status.reason}`,
-					true,
-				);
+				return respond(desk, turn, text, a.links);
 			},
 		}),
 		defineTool({

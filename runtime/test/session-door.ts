@@ -16,8 +16,7 @@ await using world = new World({
 	history: {},
 });
 world.script = ({ asked }) => ({
-	name: "reply",
-	arguments: { text: `You said: ${String(asked)}` },
+	words: `You said: ${String(asked)}`,
 });
 await world.open();
 const maya = world.personal("7");
@@ -597,10 +596,6 @@ console.log("ok a direct message, a closed history and erasure");
 			{ name: "look", arguments: { about: "item:pr1" } },
 			{ name: "note", arguments: { text: "A copy", about: [], sources: [] } },
 			{ name: "profile", arguments: { change: "{}" } },
-			{
-				name: "reply",
-				arguments: { text: "You said: In the tool", links: [{ id: "r1", text: "The retry" }] },
-			},
 		],
 	};
 	const told: string[][] = [];
@@ -628,7 +623,7 @@ console.log("ok a direct message, a closed history and erasure");
 		assert.match(raw, /"name":"practices","description"/u);
 		assert.doesNotMatch(
 			raw,
-			/"name":"(?:look|note|profile|take|find|open|search|follow|checks)","description"/u,
+			/"name":"(?:reply|look|note|profile|take|find|open|search|follow|checks)","description"/u,
 		);
 		assert.doesNotMatch(raw, /In the app|the audit|Goal of|payments work|Ask one question/u);
 	}
