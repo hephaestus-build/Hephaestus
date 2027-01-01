@@ -226,10 +226,9 @@ for (const file of logicFiles) {
 	if (!isHook(file) || !file.endsWith(".tsx")) {
 		continue;
 	}
-	const rendered = [...source.matchAll(ELEMENT)]
+	const first = [...source.matchAll(ELEMENT)]
 		.map(({ groups }) => groups?.name ?? "")
-		.filter((name) => !name.endsWith("Provider"));
-	const [first] = rendered;
+		.find((name) => !name.endsWith("Provider"));
 	if (first !== undefined) {
 		readerFailures.push(`${file} — a hook renders <${first}>. Put the element in a component.`);
 	}
