@@ -5,7 +5,7 @@ import { Item, ItemActions, ItemContent, ItemGroup, ItemTitle } from "@/componen
 import type { CompetencyEvidence } from "./CompetencyList";
 import type { EntryRef } from "./learning-entry";
 import type { LearningEntryView } from "./LearningEntryLevel";
-import type { CountedQuestion, OwnQuestion } from "./question-status";
+import { type CountedQuestion, countedQuestion, type OwnQuestion } from "./question-status";
 
 /** The links of a story lead nowhere: a route gives the real ones. */
 export const storyLink = (key: string): ReactElement => <a href={`#${key}`} />;
@@ -111,7 +111,9 @@ const CHECKS_OF_EVERYONE: Record<string, number> = {
 
 /** What the page shows for everyone: the same questions with counts of Checks and no status. */
 export const forEveryone = (questions: readonly OwnQuestion[]): CountedQuestion[] =>
-	questions.map(({ key, question }) => ({ key, question, checks: CHECKS_OF_EVERYONE[key] ?? 0 }));
+	questions.map(({ key, question }) =>
+		countedQuestion({ key, question, checks: CHECKS_OF_EVERYONE[key] ?? 0 }),
+	);
 
 export const competenciesOfEveryone: CompetencyEvidence<CountedQuestion>[] = competencies.map(
 	(competency) => ({ ...competency, questions: forEveryone(competency.questions) }),

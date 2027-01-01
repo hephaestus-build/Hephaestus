@@ -18,7 +18,14 @@ import {
 	scopeTheChange,
 	storyLink,
 } from "./competency-examples";
-import { LearningEntryLevel } from "./LearningEntryLevel";
+import { LearningEntryLevel, type LearningEntryView } from "./LearningEntryLevel";
+
+const ownLink = {
+	entry: scopeTheChange,
+	feedback: { open: 1, link: storyLink("from-hephaestus") },
+};
+// A type that names one field hides the link to the cards that the object still carries.
+const hidesTheLink: { entry: LearningEntryView } = ownLink;
 
 /** The level has no page of its own, so each story mounts a real drawer over a page. */
 const meta = preview.meta({
@@ -175,6 +182,30 @@ export const Everyone = meta.story({
 	},
 });
 
+/**
+ * Data of everyone that carries a link to feedback cards against its type. The scope decides, so
+ * the level of everyone shows no such link.
+ */
+export const EveryoneIgnoresFeedbackInTheData = meta.story({
+	args: { ...hidesTheLink, scope: "everyone", questions: forEveryone([oneConcern]) },
+	play: async ({ args }) => {
+		await expect(args).toHaveProperty("feedback.open", 1);
+		const panel = within(await settledDrawerPanel());
+		await expect(panel.getByText("72 Checks")).toBeVisible();
+		await expect(panel.queryByRole("link", { name: /feedback card/u })).toBeNull();
+	},
+});
+
+/** A question that comes twice counts once in the heading of the counts, as in the counts. */
+export const AQuestionGivenTwice = meta.story({
+	args: { questions: [...packagingQuestions, oneConcern] },
+	play: async () => {
+		const panel = within(await settledDrawerPanel());
+		await expect(panel.getByText("5 questions")).toBeVisible();
+		await expect(panel.getAllByRole("button", { name: /keep to one concern/u })).toHaveLength(1);
+	},
+});
+
 /** A competency that no review has asked about yet, such as one that people assess themselves. */
 export const NoEvidenceYet = meta.story({
 	args: {
@@ -231,6 +262,21 @@ export const LoadFailed = meta.story({
 	},
 });
 
+/**
+ * A read that fails while the page still holds the questions of an earlier read, such as after the
+ * reader lost access. The counts are the reader's own, so they do not stay above a failure.
+ */
+export const AFailedReadShowsNoCounts = meta.story({
+	args: { state: { status: "error", pending: false, error: null, onRetry: fn() } },
+	play: async ({ args }) => {
+		await expect(args.questions).toHaveLength(5);
+		const panel = within(await settledDrawerPanel());
+		await expect(panel.getByText(`We could not load ${packaging.name}`)).toBeVisible();
+		await expect(panel.queryByText("5 questions")).toBeNull();
+		await expect(panel.queryByRole("list", { name: "Questions by status" })).toBeNull();
+	},
+});
+
 /** The first read failed, so the level knows no name. It says that it could not load, not that nothing is there. */
 export const FirstReadFailed = meta.story({
 	args: {
@@ -280,12 +326,36 @@ export const FocusAfterRetry = meta.story({
 	},
 });
 
-/** An address that names nothing in this workspace. */
+/** An address that names nothing in this workspace. It shows no counts, also when the page holds questions. */
 export const Missing = meta.story({
-	args: { entry: undefined, questions: [], findings: noFindings },
+	args: { entry: undefined, findings: noFindings },
 	play: async () => {
-		await settledDrawerPanel();
+		const panel = within(await settledDrawerPanel());
 		await expect(screen.getByText("We could not find this")).toBeVisible();
+		await expect(panel.queryByRole("list", { name: "Questions by status" })).toBeNull();
+	},
+});
+
+/** A summary of many lines scrolls with the questions, so the last question stays in reach. */
+export const LongSummaryOnAPhone = meta.story({
+	args: {
+		entry: {
+			...packaging,
+			summary: Array.from(
+				{ length: 14 },
+				() => "Hand over a change that a reviewer can read, place and decide on.",
+			).join(" "),
+		},
+	},
+	globals: { viewport: { value: "reflow" } },
+	play: async () => {
+		const drawer = await settledDrawerPanel();
+		const last = within(drawer).getByRole("button", { name: /each commit subject/u });
+		last.scrollIntoView({ block: "center" });
+		const { top, bottom } = last.getBoundingClientRect();
+		await expect(top).toBeGreaterThanOrEqual(0);
+		await expect(bottom).toBeLessThanOrEqual(window.innerHeight);
+		await expect(last).toBeVisible();
 	},
 });
 

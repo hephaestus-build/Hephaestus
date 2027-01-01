@@ -2,7 +2,6 @@ import { expect, fn, userEvent, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { clearComments, competencies, storyLink } from "@/domain/learning/competency-examples";
-import { OTHER_QUESTIONS } from "@/domain/learning/CompetencyList";
 import { Stateful } from "@/stories/stateful";
 
 import { DevelopmentAreas } from "./DevelopmentAreas";
@@ -38,7 +37,7 @@ export const Default = meta.story({
 });
 
 export const WithOtherQuestions = meta.story({
-	args: { other: { questions: [clearComments], link: storyLink(OTHER_QUESTIONS) } },
+	args: { other: { questions: [clearComments], link: storyLink("other-questions") } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("9 questions")).toBeVisible();
 	},

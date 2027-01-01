@@ -7,7 +7,6 @@ import { settledDrawerPanel } from "@/stories/overlay";
 import { Stateful } from "@/stories/stateful";
 
 import { clearComments, ExampleChecks, noFindings, storyLink } from "./competency-examples";
-import { OTHER_QUESTIONS } from "./CompetencyList";
 import { OtherQuestionsLevel } from "./OtherQuestionsLevel";
 
 /** The level has no page of its own, so each story mounts a real drawer over a page. */
@@ -32,7 +31,7 @@ const meta = preview.meta({
 		renderChecks: { control: false },
 	},
 	render: (args) => (
-		<InLevelStack entry={{ kind: "learning", id: OTHER_QUESTIONS }} path={args.path}>
+		<InLevelStack entry={{ kind: "learning", id: "other-questions" }} path={args.path}>
 			{(level) => <OtherQuestionsLevel {...args} {...level} />}
 		</InLevelStack>
 	),
@@ -94,7 +93,7 @@ export const FocusAfterRetry = meta.story({
 	render: (args) => (
 		<Stateful initial={false}>
 			{(loaded, setLoaded) => (
-				<InLevelStack entry={{ kind: "learning", id: OTHER_QUESTIONS }} path={args.path}>
+				<InLevelStack entry={{ kind: "learning", id: "other-questions" }} path={args.path}>
 					{(level) => (
 						<OtherQuestionsLevel
 							{...args}

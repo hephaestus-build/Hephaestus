@@ -3,13 +3,15 @@ import preview from "#.storybook/preview";
 
 import { expectNoPageOverflow } from "@/stories/reflow";
 
-import { ExampleChecks, forEveryone, packagingQuestions } from "./competency-examples";
+import { ExampleChecks, forEveryone, oneConcern, packagingQuestions } from "./competency-examples";
+import { countedQuestion, type OwnQuestion } from "./question-status";
 import { QuestionList } from "./QuestionList";
 
 const meta = preview.meta({
 	component: QuestionList,
 	parameters: { layout: "padded" },
 	args: {
+		scope: "me",
 		questions: packagingQuestions,
 		renderChecks: (key) => <ExampleChecks questionKey={key} />,
 	},
@@ -62,7 +64,7 @@ export const TwoUnfoldedByKeyboard = meta.story({
  * field for a status, so neither the line nor the unfolded part can show one.
  */
 export const Everyone = meta.story({
-	args: { questions: forEveryone(packagingQuestions) },
+	args: { scope: "everyone", questions: forEveryone(packagingQuestions) },
 	play: async ({ canvas }) => {
 		const first = canvas.getByRole("button", {
 			name: /Does the pull request keep to one concern/u,
@@ -77,6 +79,37 @@ export const Everyone = meta.story({
 		await expect(within(panel).queryByRole("paragraph")).toBeNull();
 		await expect(canvas.queryByText(/Needs attention|Mixed|Going well|Not enough yet/u)).toBeNull();
 		await expect(canvas.queryByText(/Met (?:more|less) often/u)).toBeNull();
+	},
+});
+
+// A type that names two fields hides the status and the change that the object still carries.
+const hidesAStatus: Pick<OwnQuestion, "key" | "question"> = oneConcern;
+
+/**
+ * A counted question that carries a status against its type. The list of everyone reads the count
+ * and nothing else, so the status stays out of the line and out of the unfolded part.
+ */
+export const EveryoneIgnoresAStatusInTheData = meta.story({
+	args: {
+		scope: "everyone",
+		questions: [{ ...countedQuestion({ ...oneConcern, checks: 72 }), ...hidesAStatus }],
+	},
+	play: async ({ canvas, args }) => {
+		await expect(args.questions[0]).toHaveProperty("status", "NEEDS_ATTENTION");
+		const question = canvas.getByRole("button", { name: /keep to one concern/u });
+		await expect(within(question).getByText("72 Checks")).toBeVisible();
+		await userEvent.click(question);
+		const panel = await canvas.findByRole("region", { name: /keep to one concern/u });
+		await expect(within(panel).queryByRole("paragraph")).toBeNull();
+		await expect(canvas.queryByText(/Needs attention|Met (?:more|less) often/u)).toBeNull();
+	},
+});
+
+/** A question that comes twice shows once, so no two rows answer to one name. */
+export const AQuestionGivenTwice = meta.story({
+	args: { questions: [oneConcern, oneConcern] },
+	play: async ({ canvas }) => {
+		await expect(canvas.getAllByRole("button", { name: /keep to one concern/u })).toHaveLength(1);
 	},
 });
 

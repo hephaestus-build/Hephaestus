@@ -29,7 +29,7 @@ import { countOf } from "@/lib/text";
 
 import { EntryEvidence, type EntryEvidenceProps } from "./EntryEvidence";
 import { type EntryRef, kindLabel } from "./learning-entry";
-import { countQuestionStatuses } from "./question-status";
+import { countQuestionStatuses, distinctQuestions } from "./question-status";
 import { QuestionStatusSummary } from "./QuestionStatusSummary";
 
 /** A competency or a piece of learning material, as its level shows it. */
@@ -115,6 +115,13 @@ export function LearningEntryLevel({
 	const retryRef = useFocusOnLeave(questions);
 	const loading = state.status === "loading";
 	const mark = entry === undefined ? undefined : markOf(entry);
+	// The counts are the reader's own. They show only beside the questions of a read that succeeded,
+	// and never over a failure, a refusal or an address that names nothing. One question is its own
+	// summary, in its row.
+	const counted =
+		evidence.scope === "me" && state.status === "ready" && entry !== undefined
+			? distinctQuestions(evidence.questions)
+			: [];
 
 	let body: ReactNode;
 	if (loading) {
@@ -188,7 +195,6 @@ export function LearningEntryLevel({
 						<mark.Icon aria-hidden className={cn("size-6 shrink-0", mark.ink)} />
 					)
 				}
-				description={entry?.summary}
 				chips={
 					entry?.archived === true && (
 						<span className="inline-flex items-center gap-1.5 text-sm text-muted-foreground">
@@ -198,11 +204,10 @@ export function LearningEntryLevel({
 					)
 				}
 				aside={
-					// One question is its own summary, in its row.
-					evidence.scope === "me" && (loading || evidence.questions.length > 1) ? (
+					(evidence.scope === "me" && loading) || counted.length > 1 ? (
 						<QuestionStatusSummary
-							label={countOf(evidence.questions.length, "question", "questions")}
-							counts={countQuestionStatuses(evidence.questions)}
+							label={countOf(counted.length, "question", "questions")}
+							counts={countQuestionStatuses(counted)}
 							loading={loading}
 							className="w-full sm:w-auto"
 						/>
@@ -210,6 +215,10 @@ export function LearningEntryLevel({
 				}
 			/>
 			<DrawerBody className="flex flex-col gap-6 pt-2">
+				{/* A summary has no limit of length. Here it scrolls, and the header stays short on a phone. */}
+				{entry !== undefined && entry.summary !== "" && (
+					<p className="text-sm text-muted-foreground">{entry.summary}</p>
+				)}
 				<Separator />
 				{body}
 			</DrawerBody>

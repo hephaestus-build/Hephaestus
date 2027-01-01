@@ -58,15 +58,26 @@ export type CompetencyListProps = (
 ) & {
 	/** The link that opens a competency, without its text. */
 	competencyLink: (key: string) => ReactElement;
-	/** The competency that is open over the page. Its row stays marked. */
-	openKey?: string;
+	/** What is open over the page. Its row stays marked. */
+	open?: OpenRow;
 	state: LoadState;
 	/** A `useFocusOnLeave` ref for Retry, so that focus has a place after the list loads. */
 	retryRef?: Ref<HTMLButtonElement>;
 };
 
-/** The value of `openKey` for the row of the questions that name no competency. */
-export const OTHER_QUESTIONS = "other-questions";
+/** What is open over the page: a competency by its key, or the questions that name no competency. */
+export type OpenRow = { competency: string } | "other";
+
+// A prefix keeps the row of the other questions apart from a competency with any key.
+const OTHER_ROW = "other";
+const rowOf = (competencyKey: string) => `competency:${competencyKey}`;
+
+function currentRow(open?: OpenRow) {
+	if (open === undefined) {
+		return;
+	}
+	return open === "other" ? OTHER_ROW : rowOf(open.competency);
+}
 
 const EMPTY = {
 	me: "A workspace admin adds competencies on Learning. After reviews of your work, each one shows the questions that it was asked.",
@@ -156,7 +167,7 @@ function rowsOf<Question>(
 				return (
 					<Row
 						key={key}
-						itemId={key}
+						itemId={rowOf(key)}
 						name={name}
 						summary={summary}
 						mark={<Icon aria-hidden className={groupInk(pill)} />}
@@ -167,7 +178,7 @@ function rowsOf<Question>(
 			})}
 			{other !== undefined && (
 				<Row
-					itemId={OTHER_QUESTIONS}
+					itemId={OTHER_ROW}
 					name="Other questions"
 					summary="Questions that name no competency."
 					mark={<CircleDashedIcon aria-hidden />}
@@ -187,10 +198,15 @@ const LOADING_ROWS = ["first", "second", "third", "fourth"];
  * its questions, Findings and learning material. A competency has no status of its own.
  */
 export function CompetencyList(props: CompetencyListProps) {
-	const { scope, competencies, competencyLink, other, openKey, state, retryRef } = props;
+	const { scope, competencies, competencyLink, other, open, state, retryRef } = props;
 	if (state.status === "error") {
 		return (
-			<QueryErrorAlert {...state} title="We could not load the competencies" retryRef={retryRef} />
+			<QueryErrorAlert
+				{...state}
+				title="We could not load the competencies"
+				retrySubject="competencies"
+				retryRef={retryRef}
+			/>
 		);
 	}
 	if (state.status === "loading") {
@@ -222,7 +238,7 @@ export function CompetencyList(props: CompetencyListProps) {
 	}
 	return (
 		<CurrentList
-			currentId={openKey}
+			currentId={currentRow(open)}
 			render={<ItemGroup variant="outline" render={<ul aria-label="Competencies" />} />}
 		>
 			{props.scope === "me"

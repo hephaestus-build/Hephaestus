@@ -893,9 +893,14 @@ Use `QuestionStatusRing` and `QuestionStatusCountList` for that. Never add the s
 
 A screen that shows the work of everyone shows counts of Checks and never a status.
 The data has two shapes for that: `OwnQuestion` with a status, and `CountedQuestion` with a count of Checks and no field for a status.
-`CompetencyList` and `LearningEntryLevel` take `scope` with the shape that belongs to it.
-Thus the data of everyone cannot carry a status, a change or the feedback cards of the reader.
-Do not add an optional personal field to the shape of everyone, and do not hide such a field at render time.
+Make a `CountedQuestion` with `countedQuestion`, at the boundary where the data arrives. It copies the key, the question and the count, and nothing else.
+
+`CompetencyList`, `QuestionList` and `LearningEntryLevel` take `scope` with the shape that belongs to it.
+The scope decides what a part shows. Do not decide from the presence of a field.
+A part for everyone reads only the fields of its shape, because an object can carry a field that its type hides.
+Do not add an optional personal field to the shape of everyone.
+
+Show the reader's counts only beside a read that succeeded. Do not show them above a failure, a refusal, or an address that names nothing.
 
 Draw a ring of shares with `ShareRing`. It is a picture only, so the same numbers stand beside it as text.
 

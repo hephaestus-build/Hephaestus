@@ -26,17 +26,15 @@ const NO_QUESTIONS = {
  * questions, each with its Checks, and then the Findings. For the reader's own work, one line
  * leads to their open feedback cards about it.
  */
-export function EntryEvidence({
-	scope,
-	questions,
-	feedback,
-	renderChecks,
-	findings,
-	questionsRef,
-}: EntryEvidenceProps & {
-	/** The heading of the questions, as a place for focus after a failed read loads. */
-	questionsRef?: Ref<HTMLHeadingElement>;
-}) {
+export function EntryEvidence(
+	props: EntryEvidenceProps & {
+		/** The heading of the questions, as a place for focus after a failed read loads. */
+		questionsRef?: Ref<HTMLHeadingElement>;
+	},
+) {
+	const { renderChecks, findings, questionsRef } = props;
+	// The scope decides, and not the presence of a field: a page of everyone never leads to cards.
+	const feedback = props.scope === "me" ? props.feedback : undefined;
 	return (
 		<>
 			{feedback !== undefined && feedback.open > 0 && (
@@ -48,10 +46,14 @@ export function EntryEvidence({
 				</p>
 			)}
 			<Section title="Questions" headingRef={questionsRef}>
-				{questions.length === 0 ? (
-					<p className="text-sm text-muted-foreground">{NO_QUESTIONS[scope]}</p>
-				) : (
-					<QuestionList questions={questions} renderChecks={renderChecks} />
+				{props.questions.length === 0 && (
+					<p className="text-sm text-muted-foreground">{NO_QUESTIONS[props.scope]}</p>
+				)}
+				{props.questions.length > 0 && props.scope === "me" && (
+					<QuestionList scope="me" questions={props.questions} renderChecks={renderChecks} />
+				)}
+				{props.questions.length > 0 && props.scope === "everyone" && (
+					<QuestionList scope="everyone" questions={props.questions} renderChecks={renderChecks} />
 				)}
 			</Section>
 			<Section

@@ -86,15 +86,31 @@ export interface OwnQuestion extends Question {
 	change?: QuestionChange;
 }
 
+const COUNTED = Symbol("counted");
+
 /**
  * A question about the work of everyone. It has a count of Checks and can carry no status and no
- * change: a count says nothing about one person.
+ * change: a count says nothing about one person. Only `countedQuestion` makes one.
  */
 export interface CountedQuestion extends Question {
 	/** How many Checks answered it. */
 	checks: number;
 	status?: never;
 	change?: never;
+	readonly [COUNTED]: true;
+}
+
+/**
+ * A question of everyone from its three fields. It copies nothing else, so a status on the source
+ * stays behind. A type cannot see a field that a narrower type hides, so an object that is spread
+ * into this shape does not compile.
+ */
+export function countedQuestion({
+	key,
+	question,
+	checks,
+}: Question & { checks: number }): CountedQuestion {
+	return { key, question, checks, [COUNTED]: true };
 }
 
 /**

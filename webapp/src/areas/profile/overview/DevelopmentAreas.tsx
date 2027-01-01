@@ -5,7 +5,11 @@ import { useFocusOnLeave } from "@/lib/hooks/use-focus-on-leave";
 import type { LoadState } from "@/lib/panel-state";
 import { countOf } from "@/lib/text";
 
-import { type CompetencyEvidence, CompetencyList } from "@/domain/learning/CompetencyList";
+import {
+	type CompetencyEvidence,
+	CompetencyList,
+	type OpenRow,
+} from "@/domain/learning/CompetencyList";
 import {
 	countQuestionStatuses,
 	distinctQuestions,
@@ -20,8 +24,8 @@ export interface DevelopmentAreasProps {
 	other?: { questions: readonly OwnQuestion[]; link: ReactElement };
 	/** The link that opens a competency, without its text. */
 	competencyLink: (key: string) => ReactElement;
-	/** The competency that is open over the page. */
-	openKey?: string;
+	/** What is open over the page. */
+	open?: OpenRow;
 	state: LoadState;
 }
 
@@ -34,7 +38,7 @@ export function DevelopmentAreas({
 	competencies,
 	other,
 	competencyLink,
-	openKey,
+	open,
 	state,
 }: DevelopmentAreasProps) {
 	const heading = useRef<HTMLHeadingElement>(null);
@@ -72,7 +76,7 @@ export function DevelopmentAreas({
 					competencies={competencies}
 					other={other}
 					competencyLink={competencyLink}
-					openKey={openKey}
+					open={open}
 					state={state}
 					retryRef={retryRef}
 				/>

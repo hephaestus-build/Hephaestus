@@ -9,7 +9,7 @@ import {
 	competenciesOfEveryone,
 	storyLink,
 } from "./competency-examples";
-import { CompetencyList, OTHER_QUESTIONS } from "./CompetencyList";
+import { CompetencyList } from "./CompetencyList";
 
 const meta = preview.meta({
 	component: CompetencyList,
@@ -75,7 +75,7 @@ export const AQuestionGivenTwice = meta.story({
 
 /** Questions that name no competency keep a row at the end, so that no Check is missing. */
 export const WithOtherQuestions = meta.story({
-	args: { other: { questions: [clearComments], link: storyLink(OTHER_QUESTIONS) } },
+	args: { other: { questions: [clearComments], link: storyLink("other-questions") } },
 	play: async ({ canvas }) => {
 		const rows = canvas.getAllByRole("link");
 		await expect(rows.at(-1)).toHaveAccessibleName(/^Other questions/u);
@@ -84,7 +84,7 @@ export const WithOtherQuestions = meta.story({
 
 /** The row whose level is open over the page keeps a bar. */
 export const OpenRow = meta.story({
-	args: { openKey: "testing-your-changes" },
+	args: { open: { competency: "testing-your-changes" } },
 	play: async ({ canvas }) => {
 		const current = canvas
 			.getAllByRole("listitem")
@@ -92,6 +92,28 @@ export const OpenRow = meta.story({
 		await expect(current).toHaveLength(1);
 		await expect(
 			within(current[0] ?? document.body).getByRole("link", { name: /^Testing your changes/u }),
+		).toBeVisible();
+	},
+});
+
+/** A competency can have any key. Its row and the row of the other questions are never both marked. */
+export const ACompetencyWithTheKeyOfTheOtherRow = meta.story({
+	args: {
+		competencies: competencies.map((competency, index) =>
+			index === 0 ? { ...competency, key: "other" } : competency,
+		),
+		other: { questions: [clearComments], link: storyLink("other-questions") },
+		open: { competency: "other" },
+	},
+	play: async ({ canvas }) => {
+		const current = canvas
+			.getAllByRole("listitem")
+			.filter((item) => item.getAttribute("aria-current") === "true");
+		await expect(current).toHaveLength(1);
+		await expect(
+			within(current[0] ?? document.body).getByRole("link", {
+				name: /^Packaging work for review/u,
+			}),
 		).toBeVisible();
 	},
 });
@@ -158,7 +180,7 @@ export const LongText = meta.story({
 });
 
 export const OnAPhone = meta.story({
-	args: { other: { questions: [clearComments], link: storyLink(OTHER_QUESTIONS) } },
+	args: { other: { questions: [clearComments], link: storyLink("other-questions") } },
 	globals: { viewport: { value: "phone390" } },
 	play: async ({ canvas }) => {
 		await expectNoPageOverflow();
