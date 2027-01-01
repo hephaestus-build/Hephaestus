@@ -145,6 +145,8 @@ function renamedTables(before: ChangelogSnapshot, after: ChangelogSnapshot): Map
 		renamed.set("slack_monitored_channel", "slack.channel");
 		renamed.set("repository_to_monitor", "github.connected_repository");
 		renamed.set("workspace_team_settings", "github.workspace_team");
+		renamed.set("result", "review_check");
+		renamed.set("result_mark", "check_mark");
 	}
 	for (const file of after.blobs.keys()) {
 		if (!file.startsWith(directory) || before.blobs.has(file)) {
