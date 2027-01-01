@@ -12,6 +12,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.WorkspaceApps;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionVersion;
 import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration;
@@ -38,6 +39,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 class BoundClientsTest {
     private final WorkspaceApps apps = mock();
     private final Connection row = mock();
+    private final ConnectionConfig config = mock();
     private final ConnectionRepository rows = mock();
     private final Transport transport = mock();
     private final Receiver receiver = new Receiver(1, 2);
@@ -58,7 +60,7 @@ class BoundClientsTest {
                 .commit(any());
         var locks = mock(WorkspaceLocks.class);
         when(locks.holdActive(1)).thenReturn(true);
-        when(row.getConfig()).thenReturn(mock());
+        when(row.getConfig()).thenReturn(config);
         when(row.getKind()).thenReturn(new IntegrationKind("NOTEBOOK", IntegrationFamily.DOCUMENTATION, "Notebook"));
         when(row.getState()).thenReturn(ConnectionState.ACTIVE);
         when(row.getServerId()).thenReturn(3L);
@@ -94,7 +96,7 @@ class BoundClientsTest {
     @Test
     void withdrawalOfThePinnedAppStopsExistingAndNewClientsUntilItReturns() {
         var app = UUID.randomUUID();
-        when(row.getConfig().oauthAppId()).thenReturn(app);
+        when(config.oauthAppId()).thenReturn(app);
         when(apps.available(1, app)).thenReturn(true);
         var client = clients.open(receiver);
         var sync = clients.sync(receiver, SyncRun.Pass.FULL, mock(), ignored -> mock());
