@@ -57,11 +57,13 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.messaging.SlackMes
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.messaging.SlackMessageService.MemberPage;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.messaging.SlackMessageService.SlackConversationInfo;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.messaging.SlackSendException;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.retention.SlackHistory;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.sync.status.SlackIntegrationSyncRunner;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.thread.SlackThreadRemoval;
 import de.tum.cit.aet.hephaestus.mentoring.runtime.ToolDisconnects;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.work.evidence.Retention;
 import de.tum.cit.aet.hephaestus.work.spi.ItemErasure;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJob;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobRepository;
@@ -274,7 +276,7 @@ class SlackHistoryReconcilerIntegrationTest extends BaseIntegrationTest {
                 Clock.fixed(NOW, ZoneOffset.UTC),
                 new ObjectMapper());
         var sync = new SlackChannelHistorySyncService(
-                writes, channels, threads, slack, store, storedMessages, reconciler, properties, Clock.systemUTC());
+                writes, channels, threads, slack, store, new SlackHistory(storedMessages, new Retention(24, 90)), reconciler, properties, Clock.systemUTC());
         runner = new SlackIntegrationSyncRunner(
                 sync,
                 mock(SlackChannelMetadataRefresher.class),

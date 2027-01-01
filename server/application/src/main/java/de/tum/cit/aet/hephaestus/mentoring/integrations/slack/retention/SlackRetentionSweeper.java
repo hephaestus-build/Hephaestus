@@ -1,59 +1,30 @@
 package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.retention;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.CopyingSourceRetention;
-import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.MessageHistory;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
-import java.util.Map;
-import java.util.Set;
-import java.util.TreeMap;
-import java.util.TreeSet;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
-/**
- * Bounded-retention sweep for ingested Slack messages.
- *
- * <p>Enumerates every workspace that currently holds at least one {@code slack.message} row, resolves
- * that workspace's retention window (its {@link MessageHistory#retentionDays(long)},
- * hard-capped at {@value #MAX_RETENTION_DAYS} days no matter how it is configured), and delegates the
- * actual delete to {@link SlackRetentionPurger} — a separate bean whose {@code REQUIRES_NEW}
- * boundary keeps each workspace's prune isolated. A failure in one workspace is logged and the sweep
- * continues.
- *
- * <p>This bean owns only scheduling, cross-pod locking, and window arithmetic. It is
- * {@link WorkspaceAgnostic} because {@link SlackMessageRepository#findDistinctWorkspaceIds()} is an
- * unscoped native query — the tenancy inspector would otherwise reject it — and because the sweep is
- * inherently cross-workspace. Scheduling is gated to the server role, and {@link SchedulerLock}
- * stops concurrent pods from both running it.
- *
- * <p>It also tells the conversation retention, as a {@link CopyingSourceRetention}, how long each workspace keeps its
- * channel messages: a conversation tool result that could have copied one goes with that window.
- */
 @ConditionalOnServerRole
 @Component
 @WorkspaceAgnostic("Pruning Slack content across all workspaces on a bounded-retention schedule")
-public class SlackRetentionSweeper implements CopyingSourceRetention {
+public class SlackRetentionSweeper {
 
     private static final Logger log = LoggerFactory.getLogger(SlackRetentionSweeper.class);
 
-    /** Hard privacy ceiling: Slack content is never retained beyond this many days, whatever the config says. */
-    public static final int MAX_RETENTION_DAYS = 180;
-
     private final SlackMessageRepository slackMessageRepository;
-    private final MessageHistory history;
+    private final SlackHistory history;
     private final SlackRetentionPurger retentionPurger;
 
     public SlackRetentionSweeper(
             SlackMessageRepository slackMessageRepository,
-            MessageHistory history,
+            SlackHistory history,
             SlackRetentionPurger retentionPurger) {
         this.slackMessageRepository = slackMessageRepository;
         this.history = history;
@@ -77,9 +48,8 @@ public class SlackRetentionSweeper implements CopyingSourceRetention {
         long totalDeleted = 0;
         Instant now = Instant.now();
         for (Long workspaceId : workspaceIds) {
-            Instant cutoff = now.minus(retentionWindow(history, workspaceId));
             try {
-                totalDeleted += retentionPurger.purgeWorkspaceBefore(workspaceId, cutoff);
+                totalDeleted += retentionPurger.purgeWorkspaceBefore(workspaceId, history.cutoff(workspaceId, now));
             } catch (RuntimeException e) {
                 // Isolate a poisoned workspace — log and keep pruning the rest.
                 log.warn("slack.retention: sweep failed for workspaceId={}: {}", workspaceId, e.toString());
@@ -89,28 +59,5 @@ public class SlackRetentionSweeper implements CopyingSourceRetention {
             log.info("slack.retention: pruned {} message(s) across {} workspace(s)", totalDeleted, workspaceIds.size());
         }
         return totalDeleted;
-    }
-
-    /**
-     * Each workspace whose conversation tool results could have copied a channel message keeps that copy at most one
-     * Slack retention: a workspace with ingested messages, one whose connection lasts, or one that Slack removed and
-     * whose data is not erased yet.
-     */
-    @Override
-    public Map<Long, Duration> retentionByWorkspace() {
-        Set<Long> workspaceIds = new TreeSet<>(slackMessageRepository.findDistinctWorkspaceIds());
-        workspaceIds.addAll(history.findStoredWorkspaceIds());
-        Map<Long, Duration> retention = new TreeMap<>();
-        workspaceIds.forEach(workspaceId -> retention.put(workspaceId, retentionWindow(history, workspaceId)));
-        return retention;
-    }
-
-    /**
-     * How long this workspace keeps its channel messages. Static, because a reader of the window must not depend on the
-     * erasure behind the sweep.
-     */
-    public static Duration retentionWindow(MessageHistory history, long workspaceId) {
-        int configured = history.retentionDays(workspaceId);
-        return Duration.ofDays(Math.min(configured, MAX_RETENTION_DAYS));
     }
 }

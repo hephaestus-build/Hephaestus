@@ -32,7 +32,9 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.messaging.SlackMes
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.messaging.SlackMessageService.HistoryPage;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.messaging.SlackMessageService.MemberPage;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.messaging.SlackSendException;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.retention.SlackHistory;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.evidence.Retention;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -123,7 +125,7 @@ class SlackChannelHistorySyncServiceTest extends BaseUnitTest {
                 threadRepository,
                 slackMessageService,
                 ingestService,
-                retention,
+                new SlackHistory(retention, new Retention(24, 90)),
                 new SlackHistoryReconciler(
                         messageRepository,
                         writes,

@@ -183,7 +183,7 @@ class SlackRetentionErasureIntegrationTest extends BaseIntegrationTest {
         Instant now = Instant.now();
         // No Slack Connection → falls back to the default retention window. The aged thread is well past
         // it; the fresh thread is current.
-        long agedThreadId = insertThread("C1", "aged-root", tsOf(now.minus(Duration.ofDays(60))));
+        long agedThreadId = insertThread("C1", "aged-root", tsOf(now.minus(Duration.ofDays(800))));
         long freshThreadId = insertThread("C1", "fresh-root", tsOf(now));
 
         UUID agedObs = seedBoundConversation(agedThreadId);
@@ -195,7 +195,7 @@ class SlackRetentionErasureIntegrationTest extends BaseIntegrationTest {
         UUID prObs = seedCheck(ScmItemEvents.PULL_REQUEST, 7777L);
 
         // At least one message so the workspace is enumerated by the sweep; also proves message-grain pruning.
-        insertMessage("agedmsg.1", "aged-root", now.minus(Duration.ofDays(60)));
+        insertMessage("agedmsg.1", "aged-root", now.minus(Duration.ofDays(800)));
         insertMessage("freshmsg.1", "fresh-root", now);
 
         slackRetentionSweeper.sweepNow();
@@ -254,7 +254,7 @@ class SlackRetentionErasureIntegrationTest extends BaseIntegrationTest {
         long ws = workspace.getId();
         new SlackThreadTestSupport(jdbcTemplate).seedChannel(ws, "T1", "C1", "PAUSED");
         jdbcTemplate.update("UPDATE slack.channel SET pause_reason='NOT_FOUND' WHERE workspace_id=?", ws);
-        Instant written = Instant.now().minus(Duration.ofDays(60));
+        Instant written = Instant.now().minus(Duration.ofDays(800));
         String root = tsOf(written);
         long thread = insertThread("C1", root, root);
         insertMessage(root, root, written);
@@ -272,8 +272,6 @@ class SlackRetentionErasureIntegrationTest extends BaseIntegrationTest {
         var removed = new Connection(workspace.getId(), IntegrationKind.SLACK, new SlackConfig("T1", null, 10));
         ConnectionFixtures.removeAndKeepData(removed, Instant.now().plus(Duration.ofDays(7)));
         connections.saveAndFlush(removed);
-        assertThat(slackRetentionSweeper.retentionByWorkspace()).containsEntry(workspace.getId(), Duration.ofDays(10));
-        // Older than the workspace's limit, and younger than the default of 30 days.
         Instant aged = Instant.now().minus(Duration.ofDays(20));
         insertThread("C1", "aged-root", tsOf(aged));
         insertMessage("agedmsg.1", "aged-root", aged);

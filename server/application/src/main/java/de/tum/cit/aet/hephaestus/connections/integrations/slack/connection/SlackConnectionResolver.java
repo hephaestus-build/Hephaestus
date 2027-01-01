@@ -137,8 +137,8 @@ class SlackConnectionResolver implements MessageTeams, MessageHistory {
     public int retentionDays(long workspaceId) {
         return stored.findStored(workspaceId, IntegrationKind.SLACK)
                 .flatMap(SlackConnectionResolver::settings)
-                .map(SlackConfig::retentionDaysOrDefault)
-                .orElse(SlackConfig.DEFAULT_RETENTION_DAYS);
+                .map(SlackConfig::retentionDays)
+                .orElse(0);
     }
 
     private static Optional<SlackConfig> settings(StoredConnection connection) {

@@ -32,9 +32,11 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.events.SlackIngest
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.messaging.SlackMessageService.HistoryPage;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.messaging.SlackSendException;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.retention.SlackHistory;
 import de.tum.cit.aet.hephaestus.platform.time.ControlledClock;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.conformance.ListingContract;
+import de.tum.cit.aet.hephaestus.work.evidence.Retention;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -146,7 +148,7 @@ class SlackHistoryReconcilerTest extends BaseUnitTest implements ListingContract
                 threads,
                 slack,
                 ingest,
-                connections,
+                new SlackHistory(connections, new Retention(24, 90)),
                 new SlackHistoryReconciler(
                         messages, writes, channels, slack, ingest, properties, clock, new ObjectMapper()),
                 properties,
