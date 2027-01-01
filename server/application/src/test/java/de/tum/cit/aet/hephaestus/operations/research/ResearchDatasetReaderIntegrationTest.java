@@ -152,10 +152,10 @@ class ResearchDatasetReaderIntegrationTest extends BaseIntegrationTest {
         var scm = course;
         var boardRows = new BoardReviewRows(jdbc);
         var at = Instant.now().minusSeconds(3600);
-        var shown = data.check(scm, CheckOutcome.NOT_MET, at);
+        var shown = data.operationalCheck(scm, CheckOutcome.NOT_MET, at);
         var ofBoard = data.check(data.onOtherWork(scm), CheckOutcome.NOT_MET, at);
         boardRows.asBoardReview(ofBoard.getReviewId());
-        var shownFeedback = boardRows.feedback(shown.getReviewId(), shown, "ON_WORK", "DELIVERED", null, true);
+        var shownFeedback = data.commentAt(shown, at);
 
         participates(scm.account());
         var rows = recentRows();
@@ -169,10 +169,9 @@ class ResearchDatasetReaderIntegrationTest extends BaseIntegrationTest {
     void shouldReadTheRowsOfThePeopleWhoTakePartOnly() {
         long developer = Objects.requireNonNull(course.account().getId());
         var recently = Instant.now().minusSeconds(3600);
-        var own = data.check(course, CheckOutcome.NOT_MET, recently);
-        var rows = new BoardReviewRows(jdbc);
-        var ownFeedback = rows.feedback(own.getReviewId(), own, "ON_WORK", "DELIVERED", null, true);
-        var ofAnother = data.check(
+        var own = data.operationalCheck(course, CheckOutcome.NOT_MET, recently);
+        var ownFeedback = data.commentAt(own, recently);
+        var ofAnother = data.operationalCheck(
                 new Scenario(
                         course.workspace(),
                         data.member(workspace),
@@ -180,7 +179,7 @@ class ResearchDatasetReaderIntegrationTest extends BaseIntegrationTest {
                         data.onOtherWork(course).item()),
                 CheckOutcome.NOT_MET,
                 recently);
-        rows.feedback(ofAnother.getReviewId(), ofAnother, "ON_WORK", "DELIVERED", null, true);
+        data.commentAt(ofAnother, recently);
 
         var nobody = recentRows();
         assertThat(nobody.checks()).isEmpty();
@@ -200,15 +199,15 @@ class ResearchDatasetReaderIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldReadOneStateOfTheDatabaseFromAllOwners() {
         participates(course.account());
-        var check = data.check(course, CheckOutcome.NOT_MET, Instant.now().minusSeconds(3600));
-        var before = new BoardReviewRows(jdbc).feedback(check.getReviewId(), check, "ON_WORK", "DELIVERED", null, true);
+        var check = data.operationalCheck(course, CheckOutcome.NOT_MET, Instant.now().minusSeconds(3600));
+        var before = data.commentAt(check, check.getRecordedAt());
         var another = new TransactionTemplate(transactions);
         another.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
-        // Between the answer of Reviews and the answer of the Mentor, somebody else commits a change.
+        // Change the receipt after the export reads the checks and before it reads the comments.
         ResearchChecks changing = (workspaceId, accounts, from, to, limit) -> {
             var found = checks.read(workspaceId, accounts, from, to, limit);
             another.executeWithoutResult(status -> fixtureRows
-                    .sql("UPDATE feedback SET created_at = '2001-01-01' WHERE workspace_id = ? AND id = ?")
+                    .sql("UPDATE feedback_plan SET delivered_at = '2001-01-01' WHERE workspace_id = ? AND finding_id = ?")
                     .params(workspace, before)
                     .update());
             return found;

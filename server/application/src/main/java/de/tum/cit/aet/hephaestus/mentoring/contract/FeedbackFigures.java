@@ -10,11 +10,10 @@ import org.jspecify.annotations.Nullable;
 /** What Hephaestus tells about its feedback without its text, for research. */
 public interface FeedbackFigures {
     /**
-     * The feedback for these accounts in one workspace, created in {@code [from, to)}, with its basis, decisions and
-     * responses. The caller names only people whose research consent it has checked. No feedback of a board review or a
-     * board review is in it. The caller still leaves out feedback whose basis it does not export. Empty
-     * when more than {@code limit} feedback matches. It runs in the caller's transaction, so it reads the same state as
-     * the caller.
+     * The shared comments delivered to consenting accounts in one workspace in {@code [from, to)}.
+     * Each row names one Finding. A board review or a personal session contributes no row.
+     * The caller checks consent and excludes comments whose Checks it does not export.
+     * The read shares the caller's transaction and returns empty if the window exceeds {@code limit}.
      */
     Optional<ForResearch> forResearch(long workspaceId, Set<Long> accounts, Instant from, Instant to, int limit);
 

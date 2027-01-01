@@ -121,7 +121,7 @@ public class ReviewIntegrationData {
 
     private final FindingRepository findings;
 
-    public void commentAt(ReviewCheck check, Instant at) {
+    public UUID commentAt(ReviewCheck check, Instant at) {
         long ws = check.getWorkspaceId();
         var finding = findings.findSeen(ws, List.of(check.getId())).getFirst();
         comment(check, finding);
@@ -130,6 +130,7 @@ public class ReviewIntegrationData {
             WHERE workspace_id=? AND finding_id=? AND place='WORK' AND state='SAID'
             """, Timestamp.from(at), ws, finding.getId());
         if (delivered != 1) throw new IllegalStateException("Expected one shared receipt.");
+        return finding.getId();
     }
 
     /** A shared session claims the Finding, then the provider confirms the comment. */

@@ -105,9 +105,6 @@ ProblemRepository#findOfSubject ONE_REVIEW the review being written reads the pr
 ProblemRepository#findSightedIds ALL_ROWS NEVER_SERVED retention finds the problems of the checks that it deletes; ids only
 ProfileOverviewRepository#activeReview CHECKED_IN_JAVA its own SQL applies BoardAudience.REVIEW_Q, which the guard cannot match once literals are blanked
 ProfileOverviewRepository#finishedWithoutObservations CHECKED_IN_JAVA its own SQL applies BoardAudience.REVIEW_Q, which the guard cannot match once literals are blanked
-ResearchFeedbackRepository#basis ALL_ROWS NEVER_BOARD the research export of the participants' own feedback; a board review has no feedback row
-ResearchFeedbackRepository#feedback ALL_ROWS NEVER_BOARD the research export of the participants' own feedback; a board review has no feedback row
-ResearchFeedbackRepository#idsInWindow ALL_ROWS NEVER_BOARD the research export of the participants' own feedback; a board review has no feedback row
 CheckFeedbackRepository#ownCopies CHECKED_IN_JAVA CheckFeedbackQuery reads the posted copies of the developer's own pieces that ownFeedback bound to admitted checks
 CheckFeedbackRepository#ownFeedback CHECKED_IN_JAVA CheckFeedbackQuery reads the developer's own feedback bound to checks its caller already admitted; the text_source trigger keeps it on the check's side
 CheckFeedbackRepository#summary CHECKED_IN_JAVA OpenEvidence checks the developer and the admitted check. CheckCommentQuery checks withdrawal and basis before it returns the summary.
