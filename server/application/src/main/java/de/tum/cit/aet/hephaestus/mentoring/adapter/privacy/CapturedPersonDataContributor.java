@@ -56,15 +56,19 @@ final class CapturedPersonDataContributor implements PersonDataCatalog.Store {
         String ownerTable = switch (store.store()) {
             case "review_check", "check_mark" -> "review_check";
             case "problem" -> "problem";
+            case "feedback_response" -> "finding";
             case "feedback",
                     "feedback_basis",
-                    "feedback_response",
                     "feedback_copy",
                     "feedback_decision" -> "feedback";
             default -> "";
         };
         if (ownerTable.isEmpty() || rows.isEmpty()) return rows;
-        String ownerColumn = store.store().equals(ownerTable) ? "id" : ownerTable + "_id";
+        String ownerColumn = switch (store.store()) {
+            case "check_mark" -> "check_id";
+            case "feedback_response" -> "feedback_id";
+            default -> store.store().equals(ownerTable) ? "id" : ownerTable + "_id";
+        };
         Long accountId = frozenScope.accountId();
         Set<UUID> owned = accountId == null
                 ? Set.of()
@@ -133,6 +137,9 @@ final class CapturedPersonDataContributor implements PersonDataCatalog.Store {
         String ofThePerson = "(t.about_account_id=:account OR t.review_id=ANY(:boardReviews))";
         String owned = switch (table) {
             case "review_check" -> "SELECT t.id FROM review_check t WHERE " + ofThePerson + " AND t.id=ANY(:ids)";
+            case "finding" ->
+                "SELECT f.id FROM finding f JOIN review_check t ON t.id=f.check_id AND t.workspace_id=f.workspace_id"
+                        + " WHERE t.about_account_id=:account AND f.id=ANY(:ids)";
             case "problem" ->
                 "SELECT DISTINCT s.problem_id AS id FROM " + ProblemHistory.ROWS
                         + " s JOIN review_check t ON t.id=s.check_id" + " AND t.workspace_id=s.workspace_id WHERE "
