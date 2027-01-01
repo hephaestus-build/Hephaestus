@@ -1,6 +1,6 @@
-import { type ReactElement, useId } from "react";
+import type { ReactElement } from "react";
 
-import { SectionLabel } from "@/components/patterns/page/SectionLabel";
+import { Section } from "@/components/patterns/page/Section";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Button } from "@/components/ui/button";
 import type { LoadState } from "@/lib/panel-state";
@@ -31,15 +31,11 @@ interface Props {
  * accounts, who it concerns, and the next step.
  */
 export function PeopleExceptions({ groups, failure, listLink }: Props) {
-	const headingId = useId();
 	if (!failure && groups.length === 0) {
 		return null;
 	}
 	return (
-		<section aria-labelledby={headingId} className="space-y-2">
-			<SectionLabel as="h2" id={headingId}>
-				Accounts to connect
-			</SectionLabel>
+		<Section title="Accounts to connect" size="label">
 			{failure && <QueryErrorAlert title="Couldn’t load the accounts to connect" {...failure} />}
 			{groups.length > 0 && (
 				<ul className="flex flex-wrap gap-px overflow-hidden rounded-lg border bg-border">
@@ -61,6 +57,6 @@ export function PeopleExceptions({ groups, failure, listLink }: Props) {
 					})}
 				</ul>
 			)}
-		</section>
+		</Section>
 	);
 }
