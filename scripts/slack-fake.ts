@@ -24,6 +24,7 @@ export const FAKE_CHANNEL = "C0TURNROLL";
 
 const member = {
 	id: FAKE_MEMBER,
+	profile: { display_name: "Lee" },
 	team_id: FAKE_TEAM.id,
 	deleted: false,
 	is_restricted: false,
@@ -34,6 +35,10 @@ const member = {
 const channel = {
 	id: FAKE_CHANNEL,
 	name: "decisions",
+	context_team_id: FAKE_TEAM.id,
+	is_group: false,
+	is_im: false,
+	is_mpim: false,
 	is_member: true,
 	is_private: false,
 	is_channel: true,
