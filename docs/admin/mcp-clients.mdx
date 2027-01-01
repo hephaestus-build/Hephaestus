@@ -9,7 +9,8 @@ It uses the workspace MCP endpoint, which speaks the [Model Context Protocol](ht
 The client signs in with OAuth through Hephaestus, and the admin approves it once for one workspace.
 
 The client reads practice settings, feedback settings, review settings, the members' provider logins, and review status and timing.
-With permission to change practices, it can save drafts, stop, resume or remove practices, set feedback modes and pause or resume feedback.
+With permission to change practices, it can save drafts and stop, resume or remove practices.
+It can also pause or resume feedback.
 It can also choose which repositories and people Hephaestus reviews.
 It can also export a practice as [practice files](/user/practice-files) and check a practice folder.
 A new practice starts as a draft.
@@ -45,9 +46,9 @@ The client must name the version and the affected practices for [publication and
 These are separate decisions. The permission also applies to each tool that makes a version current.
 This includes an update, adoption or reset that changes the version in use.
 The grant applies only to the workspace. It gives no access to instance administration.
-On first use, a practice starts with feedback mode **Off**, so nobody receives feedback until you choose a mode.
-Reviews still run it, and each run uses your AI budget.
-To stop it, use `set_practice_state` with `STOPPED`. The practice keeps its version, results, feedback mode and group.
+Model calls during a review use your AI budget.
+To stop a practice, use `set_practice_state` with `STOPPED`.
+The practice keeps its version and results.
 The same tool with `ACTIVE` resumes it. A review that was queued before the stop leaves the practice out, and feedback that waited stays unsent.
 A practice in use cannot become a draft again.
 To delete a practice, pass its `slug` and the `etag` from `get_practice` to `remove_practice`.
@@ -55,7 +56,6 @@ For a draft, pass its `slug` and the `etag` from `list_practice_proposals` to `r
 If the practice changed, read it again and confirm that you still want to delete it.
 A running or finished trial counts as review history. To stop a practice with review history, use `set_practice_state`.
 To create a practice again from a saved definition, use `create_practice`, then `try_practice`, `publish_practice` and `use_practice_version`.
-Set the feedback mode and group after the practice is in use.
 The review tools return fields of the review pages, such as the title of the work, the counts of outcomes and, in `get_review`, the person who requested the review.
 The permission `practices:read` covers the reviews of the workspace: their results and the contents of review calls, which can quote code. Trial calls also need `practices:write`.
 It also covers the feedback shared with people, and the answers that workspace admins can read.
@@ -144,7 +144,7 @@ The policy refuses each of its calls, and the client must be approved again.
 | Scope | The client may |
 |---|---|
 | `practices:read` | Read the practice configuration, review status, review health, the review queue, review timing, results, review calls, feedback and answers open to admins. |
-| `practices:write` | Change practices, stop or resume them, set feedback modes, change the review scope and pause or resume feedback. For a practice in use, edits to comment positions, review triggers and guidance can take effect immediately. If any part of the edit needs a proposal, the whole edit becomes a proposal. Also save a draft practice and read what a trial found. Try a practice on a pull request, merge request, issue, Slack thread or document. |
+| `practices:write` | Change practices, stop or resume them, change the review scope and pause or resume feedback. For a practice in use, edits to comment positions, review triggers and guidance can take effect immediately. If any part of the edit needs a proposal, the whole edit becomes a proposal. Also save a draft practice and read what a trial found. Try a practice on a pull request, merge request, issue, Slack thread or document. |
 | `practices:publish` | Publish a practice version, even without a test, and choose the version for new reviews. Also add practices and groups from the catalog, accept or decline catalog updates, and reset a practice to the catalog. |
 
 The client asks for its scopes. Check the permissions on the consent page before you approve.
