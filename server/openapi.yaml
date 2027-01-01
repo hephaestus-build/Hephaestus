@@ -87,6 +87,7 @@ tags:
   name: Operator
 - description: Settings for this organization
   name: Organization Settings
+- name: Organizations
 - description: Collections and groups of Outline
   name: Outline
 - description: The collections that an Outline connection reads
@@ -153,6 +154,9 @@ tags:
 - name: feedback-admin
 - name: feedback-review
 - name: fig-jam-board
+- name: figma-access
+- name: figma-file
+- name: figma-selection
 - name: git-hub-installation-admin
 - description: The setup page that GitHub returns a person to after they install the
     app.
@@ -219,6 +223,7 @@ tags:
 - name: slack-channel
 - name: slack-thread
 - name: work-item
+- name: work-links
 - name: workspace
 - description: "Nonmembers prove access with the token and slug together, outside\
     \ the member-only workspace filter."
@@ -2136,6 +2141,79 @@ paths:
       summary: Count the accounts that sign in only through a login provider
       tags:
       - Admin
+  /admin/organizations:
+    get:
+      operationId: listOrganizations
+      parameters:
+      - in: query
+        name: page
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 0
+          minimum: 0
+      - in: query
+        name: size
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 50
+          maximum: 100
+          minimum: 1
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OffsetPageDTOOrganizationView"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: List the organizations on this instance
+      tags:
+      - Organizations
+    post:
+      operationId: createOrganization
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateOrganizationRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrganizationView"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Create an organization on its own host
+      tags:
+      - Organizations
   /admin/person-data/erased-namespaces:
     post:
       operationId: adminEraseNamespace
@@ -11608,6 +11686,348 @@ paths:
       summary: Pause or resume a collection. Its documents stay
       tags:
       - Outline collections
+  /workspaces/{workspaceSlug}/connections/{connectionId}/figma/access:
+    delete:
+      operationId: revokeFigmaAccess
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: connectionId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "204":
+          description: No Content
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Remove your file confirmations and the Figma permission from this workspace
+      tags:
+      - figma-access
+    post:
+      operationId: startFigmaAccess
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: connectionId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FigmaAuthorization"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Request permission to check your access to Figma files
+      tags:
+      - figma-access
+  /workspaces/{workspaceSlug}/connections/{connectionId}/figma/access/files:
+    post:
+      operationId: confirmFigmaFile
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: connectionId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ConfirmFigmaFile"
+        required: true
+      responses:
+        "204":
+          description: No Content
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Check your access to a selected file in Figma
+      tags:
+      - figma-access
+  /workspaces/{workspaceSlug}/connections/{connectionId}/figma/access/return:
+    post:
+      operationId: finishFigmaAccess
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: connectionId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FigmaReturn"
+        required: true
+      responses:
+        "204":
+          description: No Content
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Verify the Figma account that approved the request
+      tags:
+      - figma-access
+  /workspaces/{workspaceSlug}/connections/{connectionId}/figma/check:
+    get:
+      operationId: checkFigmaSelection
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: connectionId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - in: query
+        name: scope
+        required: true
+        schema:
+          type: string
+          pattern: "(file|folder):[A-Za-z0-9_-]{1,128}"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FigmaCheck"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Check which files Figma lets the connection read
+      tags:
+      - figma-selection
+  /workspaces/{workspaceSlug}/connections/{connectionId}/figma/selections:
+    get:
+      operationId: listFigmaSelections
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: connectionId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/FigmaSelection"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: List the files and folders included from Figma
+      tags:
+      - figma-selection
+    post:
+      operationId: selectFigmaFiles
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: connectionId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SelectFigmaFiles"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FigmaSelection"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Include a Figma file or the files directly in a folder
+      tags:
+      - figma-selection
+  /workspaces/{workspaceSlug}/connections/{connectionId}/figma/selections/{selection}:
+    delete:
+      operationId: removeFigmaSelection
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: connectionId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - in: path
+        name: selection
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "204":
+          description: No Content
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Stop reading a file or folder and remove its files from Work
+      tags:
+      - figma-selection
   /workspaces/{workspaceSlug}/connections/{connectionId}/members:
     get:
       operationId: getConnectionMembers
@@ -25151,6 +25571,119 @@ paths:
       summary: Read your newest submission of one FigJam board with its results
       tags:
       - fig-jam-board
+  /workspaces/{workspaceSlug}/work/figma/files:
+    get:
+      operationId: listFigmaFiles
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: query
+        name: name
+        required: false
+        schema:
+          type: string
+          default: ""
+          maxLength: 1024
+          minLength: 0
+      - in: query
+        name: offset
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 0
+          maximum: 2147483627
+          minimum: 0
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FigmaFileList"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Find Figma files and FigJam boards by name
+      tags:
+      - figma-file
+  /workspaces/{workspaceSlug}/work/figma/files/{itemId}:
+    get:
+      operationId: getFigmaFile
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: itemId
+        required: true
+        schema:
+          type: string
+          maxLength: 19
+          pattern: "^[1-9][0-9]*$"
+      - in: query
+        name: part
+        required: false
+        schema:
+          type: string
+          default: pages
+          pattern: pages|frame|comments|versions
+      - in: query
+        name: member
+        required: false
+        schema:
+          type: string
+          pattern: "[0-9]{1,30}(:[0-9]{1,20})?"
+      - in: query
+        name: version
+        required: false
+        schema:
+          type: string
+          pattern: "[A-Za-z0-9_-]{1,128}"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FigmaFilePage"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: "Open pages, a frame, comments or versions from Figma"
+      tags:
+      - figma-file
   /workspaces/{workspaceSlug}/work/figma/insights:
     get:
       operationId: getFigJamInsights
@@ -27479,6 +28012,50 @@ paths:
       summary: Read one item and its related work
       tags:
       - admitted-work
+  /workspaces/{workspaceSlug}/work/links/resolve:
+    get:
+      description: A link can occur in untrusted text. Only a provider's authorized
+        reader may interpret it.
+      operationId: resolveWorkLink
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: query
+        name: url
+        required: true
+        schema:
+          type: string
+          maxLength: 2048
+          minLength: 0
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkLinkTarget"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Find the item and place that the reader can open in Work
+      tags:
+      - work-links
   /workspaces/{workspaceSlug}/work/outline/collections:
     get:
       operationId: listOutlineReadableCollections
@@ -29290,6 +29867,7 @@ components:
       - PERSON_DATA_ERASURE_REQUESTED
       - APP_ROLE_CHANGED
       - ORGANIZATION_ROLE_CHANGED
+      - ORGANIZATION_CREATED
       - ACCOUNT_STATUS_CHANGED
       - RESEARCH_CONSENT_REVOKED
       - WORKSPACE_ELEVATION
@@ -29302,6 +29880,7 @@ components:
       - WORKSPACE_LLM_CONNECTION_CHANGE
       - WORKSPACE_TOKEN_REPLACEMENT
       - WORKSPACE_TOKEN_CONNECTION
+      - WORKSPACE_REVIEW_PERMISSION
       - WORKSPACE_CREATION_WITH_TOKEN
       - LLM_CONNECTION_CREATED
       - LLM_CONNECTION_UPDATED
@@ -30049,7 +30628,6 @@ components:
           - "null"
         kind:
           type: string
-          pattern: "[a-z][a-z0-9_]*\\.[a-z][a-z0-9_]*"
         position:
           type:
           - "null"
@@ -30191,7 +30769,6 @@ components:
           - "null"
         kind:
           type: string
-          pattern: "[a-z][a-z0-9_]*\\.[a-z][a-z0-9_]*"
         position:
           type:
           - "null"
@@ -31057,6 +31634,15 @@ components:
       - ACTION_REQUIRED
       - NOT_CONFIGURED
       - NOT_APPLICABLE
+    ConfirmFigmaFile:
+      type: object
+      properties:
+        fileKey:
+          type: string
+          minLength: 1
+          pattern: "[A-Za-z0-9_-]{1,128}"
+      required:
+      - fileKey
     ConfirmPublicAddressRequest:
       type: object
       properties:
@@ -31067,6 +31653,19 @@ components:
           minLength: 0
       required:
       - address
+    ConnectFigmaRequest:
+      type: object
+      description: Connect Figma. Open the returned address to approve the workspace
+        app.
+      example:
+        kind: FIGMA
+      properties:
+        kind:
+          type: string
+          enum:
+          - FIGMA
+      required:
+      - kind
     ConnectGitHubRequest:
       type: object
       description: "Connect GitHub. Without a token, the answer is an address where\
@@ -32603,6 +33202,7 @@ components:
     CreateConnectionRequest:
       discriminator:
         mapping:
+          FIGMA: "#/components/schemas/ConnectFigmaRequest"
           GITHUB: "#/components/schemas/ConnectGitHubRequest"
           GITLAB: "#/components/schemas/ReconnectGitLabRequest"
           OUTLINE: "#/components/schemas/ConnectOutlineRequest"
@@ -32613,6 +33213,7 @@ components:
       - $ref: "#/components/schemas/ReconnectGitLabRequest"
       - $ref: "#/components/schemas/ConnectSlackRequest"
       - $ref: "#/components/schemas/ConnectOutlineRequest"
+      - $ref: "#/components/schemas/ConnectFigmaRequest"
     CreateConnectionResult:
       type: object
       description: "The active connection, or what an admin must do first. Exactly\
@@ -32793,6 +33394,20 @@ components:
           $ref: "#/components/schemas/MentoringPlanDocument"
       required:
       - draft
+    CreateOrganizationRequest:
+      type: object
+      properties:
+        host:
+          type: string
+          maxLength: 253
+          minLength: 0
+        name:
+          type: string
+          maxLength: 255
+          minLength: 0
+      required:
+      - host
+      - name
     CreatePracticeGroupRequest:
       type: object
       properties:
@@ -32850,7 +33465,6 @@ components:
           - "null"
         kind:
           type: string
-          pattern: "[a-z][a-z0-9_]*\\.[a-z][a-z0-9_]*"
         position:
           type:
           - "null"
@@ -35756,6 +36370,107 @@ components:
       - id
       - kind
       - rows
+    FigmaAuthorization:
+      type: object
+      properties:
+        url:
+          type: string
+          format: uri
+      required:
+      - url
+    FigmaCheck:
+      type: object
+      properties:
+        files:
+          type: integer
+          format: int32
+        name:
+          type: string
+      required:
+      - name
+    FigmaFileList:
+      type: object
+      properties:
+        files:
+          type: array
+          items:
+            $ref: "#/components/schemas/AdmittedWorkItem"
+        incomplete:
+          type: boolean
+        nextOffset:
+          type: integer
+          format: int32
+      required:
+      - files
+    FigmaFilePage:
+      type: object
+      properties:
+        gap:
+          $ref: "#/components/schemas/ItemPartsGap"
+        image:
+          $ref: "#/components/schemas/FigmaImage"
+        parts:
+          type: array
+          items:
+            $ref: "#/components/schemas/FigmaPart"
+        work:
+          $ref: "#/components/schemas/WorkItemPage"
+      required:
+      - parts
+      - work
+    FigmaImage:
+      type: object
+      properties:
+        data:
+          type: string
+        mimeType:
+          type: string
+        sha256:
+          type: string
+      required:
+      - data
+      - mimeType
+      - sha256
+    FigmaPart:
+      type: object
+      properties:
+        content:
+          type: string
+        kind:
+          $ref: "#/components/schemas/ItemContentKind"
+        place:
+          type: string
+      required:
+      - content
+      - kind
+      - place
+    FigmaReturn:
+      type: object
+      properties:
+        code:
+          type: string
+          maxLength: 4096
+          minLength: 0
+        state:
+          type: string
+          maxLength: 64
+          minLength: 0
+      required:
+      - code
+      - state
+    FigmaSelection:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        scope:
+          type: string
+        workspaceVisible:
+          type: boolean
+      required:
+      - id
+      - scope
     FileNote:
       type: object
       properties:
@@ -37931,6 +38646,16 @@ components:
       - OPEN
       - CLOSED
       - MERGED
+    ItemContentKind:
+      type: string
+      enum:
+      - TEXT
+      - CODE
+      - TABLE
+      - IMAGE
+      - FILE
+      - FRAME
+      - UNREADABLE
     ItemEvent:
       type: object
       properties:
@@ -38041,6 +38766,14 @@ components:
       required:
       - facts
       - item
+    ItemPartsGap:
+      type: string
+      enum:
+      - UNAVAILABLE
+      - REFUSED
+      - TOO_LARGE
+      - UNSUPPORTED
+      - INCOMPLETE
     ItemRef:
       type: object
       properties:
@@ -39794,6 +40527,36 @@ components:
       - size
       - totalElements
       - totalPages
+    OffsetPageDTOOrganizationView:
+      type: object
+      description: One numbered page of a list
+      properties:
+        content:
+          type: array
+          items:
+            $ref: "#/components/schemas/OrganizationView"
+        page:
+          type: integer
+          format: int32
+          description: "This page's number, from 0"
+        size:
+          type: integer
+          format: int32
+          description: The most rows a page holds
+        totalElements:
+          type: integer
+          format: int64
+          description: Rows in the whole list
+        totalPages:
+          type: integer
+          format: int32
+          description: Pages in the whole list
+      required:
+      - content
+      - page
+      - size
+      - totalElements
+      - totalPages
     OffsetPageDTOProfileReview:
       type: object
       description: One numbered page of a list
@@ -40172,6 +40935,32 @@ components:
           type: boolean
       required:
       - granted
+    OrganizationState:
+      type: string
+      enum:
+      - ACTIVE
+      - SUSPENDED
+      - ERASING
+    OrganizationView:
+      type: object
+      properties:
+        first:
+          type: boolean
+        host:
+          type: string
+        id:
+          type: integer
+          format: int64
+        name:
+          type: string
+        state:
+          $ref: "#/components/schemas/OrganizationState"
+      required:
+      - first
+      - host
+      - id
+      - name
+      - state
     OutcomeVector:
       type: object
       properties:
@@ -48734,6 +49523,18 @@ components:
             \ what the check calls absent"
         lookedFor:
           type: string
+    SelectFigmaFiles:
+      type: object
+      properties:
+        scope:
+          type: string
+          minLength: 1
+          pattern: "(file|folder):[A-Za-z0-9_-]{1,128}"
+        workspaceVisible:
+          type: boolean
+      required:
+      - scope
+      - workspaceVisible
     Session:
       type: object
       properties:
@@ -52269,6 +53070,23 @@ components:
       - id
       - reference
       - type
+    WorkLinkTarget:
+      type: object
+      properties:
+        itemId:
+          type: string
+        kind:
+          type: string
+        part:
+          type: string
+        place:
+          type: string
+        version:
+          type: string
+      required:
+      - itemId
+      - kind
+      - part
     WorkMessage:
       type: object
       properties:
