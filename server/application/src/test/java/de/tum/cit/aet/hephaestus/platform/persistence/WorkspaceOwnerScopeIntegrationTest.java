@@ -30,6 +30,10 @@ class WorkspaceOwnerScopeIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private JdbcTemplate jdbc;
 
+    private long account() {
+        return fixtureSql.read(rows -> Objects.requireNonNull(rows.queryForObject("SELECT min(id) FROM account", Long.class)));
+    }
+
     @Test
     void shouldRequireATransaction() {
         assertThatThrownBy(() -> owners.ofWorkspaceJob(11)).isInstanceOf(IllegalStateException.class);
@@ -41,7 +45,10 @@ class WorkspaceOwnerScopeIntegrationTest extends BaseIntegrationTest {
             owners.ofWorkspaceJob(11);
             owners.ofWorkspaceJob(11);
             assertThatThrownBy(() -> owners.ofWorkspaceJob(12)).isInstanceOf(IllegalStateException.class);
-            assertThatThrownBy(() -> owners.ofJob(13)).isInstanceOf(IllegalStateException.class);
+            long account = account();
+            owners.ofJob(account);
+            assertThatThrownBy(() -> owners.ofJob(account+1)).isInstanceOf(IllegalStateException.class);
+            assertThatThrownBy(() -> owners.ofWorkspaceJob(12)).isInstanceOf(IllegalStateException.class);
             assertThatThrownBy(() -> owners.ofBoardJob(11, 15)).isInstanceOf(IllegalStateException.class);
         });
     }
@@ -56,12 +63,14 @@ class WorkspaceOwnerScopeIntegrationTest extends BaseIntegrationTest {
                     assertThatThrownBy(() -> owners.ofWorkspaceJob(11)).isInstanceOf(IllegalStateException.class);
                 });
             owners.ofWorkspaceJob(11);
-            owners.inWorkspaceJob(12, () -> owners.ofWorkspaceJob(12));
+            assertThatThrownBy(() -> owners.inWorkspaceJob(12, () -> {})).isInstanceOf(IllegalStateException.class);
             owners.ofWorkspaceJob(11);
         });
         transaction.executeWithoutResult(status -> {
-            owners.ofJob(13);
-            assertThatThrownBy(() -> owners.inWorkspaceJob(11, () -> {})).isInstanceOf(IllegalStateException.class);
+            long account = account();
+            owners.ofJob(account);
+            owners.inWorkspaceJob(11, () -> owners.ofJob(account));
+            assertThat(jdbc.queryForObject("SELECT current_owner_account()", Long.class)).isEqualTo(account);
         });
         transaction.executeWithoutResult(status -> {
             owners.ofBoardJob(11, 15);
@@ -70,11 +79,15 @@ class WorkspaceOwnerScopeIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldRefuseAWorkspaceAfterAnAccountOrBoard() {
+    void shouldAllowAWorkspaceAfterAnAccountButNotAfterABoard() {
         var transaction = new TransactionTemplate(transactions);
         transaction.executeWithoutResult(status -> {
-            owners.ofJob(13);
-            assertThatThrownBy(() -> owners.ofWorkspaceJob(11)).isInstanceOf(IllegalStateException.class);
+            long account = account();
+            owners.ofJob(account);
+            owners.ofWorkspaceJob(11);
+            assertThat(jdbc.queryForObject("SELECT current_owner_account()", Long.class)).isEqualTo(account);
+            assertThatThrownBy(() -> owners.ofJob(account+1)).isInstanceOf(IllegalStateException.class);
+            assertThatThrownBy(() -> owners.ofWorkspaceJob(12)).isInstanceOf(IllegalStateException.class);
         });
         transaction.executeWithoutResult(status -> {
             owners.ofBoardJob(11, 15);
@@ -84,10 +97,11 @@ class WorkspaceOwnerScopeIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldNeverHoldAPersonsSlackUsersTogetherWithAWorkspace() {
-        long slack = Objects.requireNonNull(jdbc.queryForObject("""
+        long account = account();
+        long slack = fixtureSql.read(rows -> Objects.requireNonNull(rows.queryForObject("""
                 INSERT INTO integration_server (type, server_url, created_at)
                 VALUES ('SLACK', 'https://slack.com', now()) RETURNING id
-                """, Long.class));
+                """, Long.class)));
         var people = List.of(new PersonIdentity(slack, "U1", "T1"));
         String bound = "SELECT slack_team_id || '/' || slack_user_id FROM public.current_owner_slack_users()";
         var transaction = new TransactionTemplate(transactions);
@@ -97,9 +111,9 @@ class WorkspaceOwnerScopeIntegrationTest extends BaseIntegrationTest {
             assertThatThrownBy(() -> owners.ofWorkspaceJob(11)).isInstanceOf(IllegalStateException.class);
             assertThatThrownBy(() -> owners.ofBoardJob(11, 15)).isInstanceOf(IllegalStateException.class);
             // The next people replace them, and none ends the binding.
-            owners.ofPerson(13L, List.of(new PersonIdentity(slack, "U2", "T1")));
+            owners.ofPerson(account, List.of(new PersonIdentity(slack, "U2", "T1")));
             assertThat(jdbc.queryForList(bound, String.class)).containsExactly("T1/U2");
-            owners.ofPerson(13L, List.of());
+            owners.ofPerson(account, List.of());
             assertThat(jdbc.queryForList(bound, String.class)).isEmpty();
         });
         transaction.executeWithoutResult(status -> {
@@ -114,6 +128,11 @@ class WorkspaceOwnerScopeIntegrationTest extends BaseIntegrationTest {
     void shouldLimitReadsAndWritesAndForgetTheOwnerOnConnectionReuse() throws SQLException {
         var owner = PostgreSQLTestContainer.ownerJdbc();
         var app = PostgreSQLTestContainer.application();
+        long organization = fixtureSql.first().id();
+        owner.update("""
+                INSERT INTO workspace(id,organization_id,display_name,slug,status,created_at)
+                VALUES (11,?,'First','first','ACTIVE',now()),(12,?,'Second','second','ACTIVE',now())
+                """, organization, organization);
         owner.execute("CREATE SCHEMA workspace_policy_fixture");
         try (var connection = DriverManager.getConnection(app.jdbcUrl(), app.username(), app.password())) {
             owner.execute("""
@@ -128,6 +147,7 @@ class WorkspaceOwnerScopeIntegrationTest extends BaseIntegrationTest {
                     """);
             var dataSource = new SingleConnectionDataSource(connection, true);
             var jdbc = new JdbcTemplate(dataSource);
+            jdbc.queryForObject("SELECT set_config('hephaestus.organization_id', ?::text, false)", String.class, organization);
             var scope = new OwnerScope(jdbc);
             var transaction = new TransactionTemplate(new DataSourceTransactionManager(dataSource));
             String read = "SELECT detail FROM workspace_policy_fixture.notes";
