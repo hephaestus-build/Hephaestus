@@ -20,14 +20,14 @@ public interface CommitContributorRepository extends JpaRepository<CommitContrib
      * updates the name, ordinal, and user_id if a better resolution is available.
      * <p>
      * {@code userId} is a local user id, never a provider's id: for that, use
-     * {@link #upsertContributorByNativeUserId}. It is validated against the "user" table via a
+     * {@link #upsertContributorByNativeUserId}. It is validated against provider_user via a
      * subquery to avoid FK violations.
      */
     @Modifying
     @Transactional
     @Query(value = """
         INSERT INTO commit_contributor (commit_id, user_id, role, name, email, ordinal)
-        VALUES (:commitId, (SELECT id FROM "user" WHERE id = :userId), :role, :name, :email, :ordinal)
+        VALUES (:commitId, (SELECT id FROM provider_user WHERE id = :userId), :role, :name, :email, :ordinal)
         ON CONFLICT ON CONSTRAINT uq_commit_contributor_commit_email_role DO UPDATE SET
             name = COALESCE(EXCLUDED.name, commit_contributor.name),
             ordinal = EXCLUDED.ordinal,
@@ -53,10 +53,10 @@ public interface CommitContributorRepository extends JpaRepository<CommitContrib
         INSERT INTO commit_contributor (commit_id, user_id, role, name, email, ordinal)
         VALUES (
             :commitId,
-            (SELECT u.id FROM "user" u
+            (SELECT u.id FROM provider_user u
              JOIN git_repository r ON u.server_id = r.server_id
              JOIN git_commit c ON c.repository_id = r.id
-             WHERE c.id = :commitId AND u.native_id = :nativeUserId),
+             WHERE c.id = :commitId AND u.native_number = :nativeUserId),
             :role, :name, :email, :ordinal)
         ON CONFLICT ON CONSTRAINT uq_commit_contributor_commit_email_role DO UPDATE SET
             name = COALESCE(EXCLUDED.name, commit_contributor.name),
@@ -82,7 +82,7 @@ public interface CommitContributorRepository extends JpaRepository<CommitContrib
      * every email it recognises. This propagates that mapping back to the ledger.
      *
      * <p>The write stays inside the repository being synced and never overwrites an existing
-     * {@code user_id}. A commit's email is unverified, and {@code user} rows are per provider,
+     * {@code user_id}. A commit's email is unverified, and {@code provider_user} rows are per provider,
      * so the same email in another repository may belong to someone else.
      *
      * @param email        the commit-author email to match (case-insensitive)

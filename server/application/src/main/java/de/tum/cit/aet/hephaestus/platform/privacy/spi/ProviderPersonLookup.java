@@ -3,12 +3,10 @@ package de.tum.cit.aet.hephaestus.platform.privacy.spi;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 
 /** The mirrored people of a provider: opaque native mirror ids, and the names that the provider shows for them. */
 public interface ProviderPersonLookup {
-    Set<String> providerTypes();
-
+    /** The rows of this person. An Outline identity without a team names them in each team. */
     List<Long> mirrorIds(PersonIdentity identity);
 
     /** The login to show for exactly this person. Empty if none is known, also while the row holds a stand-in for it. */

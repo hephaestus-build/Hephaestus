@@ -908,7 +908,7 @@ class CommitsStayErasedIntegrationTest extends BaseIntegrationTest {
 
     private long user(long nativeId, String login) {
         return Objects.requireNonNull(jdbc.queryForObject(
-                "INSERT INTO \"user\"(native_id,server_id,login,type) VALUES (?,?,?,'USER') RETURNING id",
+                "INSERT INTO provider_user(provider_user_key,server_id,login,type) VALUES (?,?,?,'USER') RETURNING id",
                 Long.class,
                 nativeId,
                 provider,

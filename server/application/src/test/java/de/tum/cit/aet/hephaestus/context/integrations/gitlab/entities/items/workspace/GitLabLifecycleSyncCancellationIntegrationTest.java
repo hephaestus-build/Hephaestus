@@ -376,10 +376,10 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
                     SELECT 'gitlab.work_item' AS kind,id,project_id,iid,title,web_url,author_id,authored_text_erased FROM gitlab.issue
                     UNION ALL
                     SELECT 'gitlab.merge_request',id,project_id,iid,title,web_url,author_id,authored_text_erased FROM gitlab.merge_request
-                ) f LEFT JOIN "user" p ON p.id=f.author_id
+                ) f LEFT JOIN provider_user p ON p.id=f.author_id
                 LEFT JOIN gitlab.note n ON (f.kind='gitlab.work_item' AND n.issue_id=f.id)
                     OR (f.kind='gitlab.merge_request' AND n.merge_request_id=f.id)
-                LEFT JOIN "user" writer ON writer.id=n.author_id WHERE f.project_id=?
+                LEFT JOIN provider_user writer ON writer.id=n.author_id WHERE f.project_id=?
                 ORDER BY f.kind,f.id,n.native_id
                 """;
         readWork(issueWriter, mergeRequestWriter, null, last);

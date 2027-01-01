@@ -2342,7 +2342,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         var othersBefore = unrelated.snapshot();
         var backup = AccountBackup.of(this, List.of(account));
         var synced = theirs.held();
-        var profile = fixtureRows.queryForMap("SELECT * FROM \"user\" WHERE id = ?", developerId);
+        var profile = fixtureRows.queryForMap("SELECT * FROM provider_user WHERE id = ?", developerId);
         var restrictions =
                 fixtureRows
                         .queryForList("SELECT id FROM identity_restriction WHERE server_id = ?", UUID.class, provider)
@@ -2370,8 +2370,8 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                     "DELETE FROM identity_restriction WHERE server_id = ? AND id <> ALL(?)",
                     provider,
                     new SqlArrayValue("uuid", restrictions.toArray()));
-            restore.update("DELETE FROM \"user\" WHERE id = ?", developerId);
-            Backup.insert(restore, "\"user\"", profile, Set.of());
+            restore.update("DELETE FROM provider_user WHERE id = ?", developerId);
+            Backup.insert(restore, "provider_user", profile, Set.of());
             for (var row : synced) {
                 restore.update(
                         "DELETE FROM " + row.table() + " WHERE " + PersonErasureAllStoresFixture.whereKeys(row.keys()),

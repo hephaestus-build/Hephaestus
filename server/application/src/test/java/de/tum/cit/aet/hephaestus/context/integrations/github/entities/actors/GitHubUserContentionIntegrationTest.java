@@ -85,7 +85,7 @@ class GitHubUserContentionIntegrationTest extends BaseIntegrationTest {
                 .extracting(user -> user.getLogin())
                 .isEqualTo(login);
         assertThat(jdbc.queryForObject(
-                        "select count(*) from \"user\" where native_id = ? and server_id = ?",
+                        "select count(*) from provider_user where native_number = ? and server_id = ?",
                         Long.class,
                         nativeId,
                         provider))

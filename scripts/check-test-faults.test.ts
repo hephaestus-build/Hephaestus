@@ -45,7 +45,7 @@ const refused: Record<string, readonly string[]> = {
 		testClass("ReviewRepository reviews; void run() { assertThat(reviews.findAll()).hasSize(1); }"),
 		testClass("ReviewRepository reviews; void run() { reviews.findAll().getFirst(); }"),
 		testClass('void run() { count("select count(1) from review r"); }'),
-		testClass(String.raw`void run() { count("SELECT count(*) " + "FROM \"user\""); }`),
+		testClass(String.raw`void run() { count("SELECT count(*) " + "FROM provider_user"); }`),
 		testClass('void run() { jdbc.update("DELETE FROM review"); jdbc.execute("TRUNCATE review"); }'),
 	],
 	"real-wait": [

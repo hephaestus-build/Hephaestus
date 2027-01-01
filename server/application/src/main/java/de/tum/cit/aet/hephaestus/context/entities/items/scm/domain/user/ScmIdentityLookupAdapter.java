@@ -30,7 +30,7 @@ class ScmIdentityLookupAdapter implements ScmIdentityLookup {
                     user.getServerId(),
                     provider.type().name(),
                     provider.serverUrl(),
-                    Long.toString(user.getNativeId()),
+                    user.getProviderUserKey(),
                     user.getLogin(),
                     user.getName() == null ? user.getLogin() : user.getName(),
                     user.getType() == User.Type.USER);

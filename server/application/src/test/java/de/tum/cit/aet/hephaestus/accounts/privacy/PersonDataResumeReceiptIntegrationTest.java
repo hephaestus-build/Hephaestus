@@ -143,7 +143,7 @@ class PersonDataResumeReceiptIntegrationTest extends BaseIntegrationTest {
                 .getId());
         // A plain store that deletes by its keys. Its predicate matches rows that appear after the admission.
         var grown = new JdbcPersonDataStore(
-                namedJdbc, mapper, "grown_step", "user", "t.name LIKE 'Grown %'", "id,name", "id", "");
+                namedJdbc, mapper, "grown_step", "provider_user", "t.name LIKE 'Grown %'", "id,name", "id", "");
         var slackThread = TestDataOwner.contributors(catalogs).stream()
                 .filter(store -> store.store().equals("slack_thread"))
                 .findFirst()
@@ -181,7 +181,8 @@ class PersonDataResumeReceiptIntegrationTest extends BaseIntegrationTest {
 
         assertThat(requests.findById(id).orElseThrow().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
         assertThat(receipt(id, "grown_step")).isEqualTo(43);
-        assertThat(fixtureRows.queryForObject("SELECT count(*) FROM \"user\" WHERE name LIKE 'Grown %'", Long.class))
+        assertThat(fixtureRows.queryForObject(
+                        "SELECT count(*) FROM provider_user WHERE name LIKE 'Grown %'", Long.class))
                 .isZero();
     }
 
@@ -455,7 +456,7 @@ class PersonDataResumeReceiptIntegrationTest extends BaseIntegrationTest {
         LongStream.range(0, count).forEach(row -> {
             long nativeId = nextUser++;
             var user = users.saveAndFlush(TestUserFactory.createUser(nativeId, "grown-" + nativeId, provider));
-            fixtureRows.update("UPDATE \"user\" SET name=? WHERE id=?", "Grown " + nativeId, user.getId());
+            fixtureRows.update("UPDATE provider_user SET name=? WHERE id=?", "Grown " + nativeId, user.getId());
         });
     }
 

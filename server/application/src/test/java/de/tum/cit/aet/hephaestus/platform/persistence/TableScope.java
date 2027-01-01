@@ -114,7 +114,7 @@ enum TableScope {
                         "shedlock",
                         "silent_mode",
                         "system_secret",
-                        "user",
+                        "provider_user",
                         "workspace",
                         "workspace_slug_history",
                         "workspace_slug_reservation");

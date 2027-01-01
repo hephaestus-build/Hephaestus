@@ -150,7 +150,7 @@ class GitHubPullRequestEventHandlerIntegrationTest extends BaseIntegrationTest {
     }
 
     private @Nullable String personOf(String idQuery) {
-        return jdbc.queryForObject("SELECT login FROM \"user\" WHERE id = (" + idQuery + ")", String.class);
+        return jdbc.queryForObject("SELECT login FROM provider_user WHERE id = (" + idQuery + ")", String.class);
     }
 
     // Event Key Tests

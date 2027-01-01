@@ -528,7 +528,7 @@ class CascadeTableTest extends BaseUnitTest {
             "slack_thread",
             "sync_job",
             "trial",
-            "user",
+            "provider_user",
             "workspace",
             "workspace_onboarding_settings",
             "work_copy_generation");

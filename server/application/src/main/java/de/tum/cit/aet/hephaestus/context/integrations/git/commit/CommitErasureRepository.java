@@ -25,9 +25,9 @@ interface CommitErasureRepository extends Repository<Commit, Long> {
      */
     String NOT_ALSO_ANOTHERS = """
           AND NOT EXISTS (
-            SELECT 1 FROM "user" u
+            SELECT 1 FROM provider_user u
             WHERE u.server_id = :serverId AND lower(btrim(u.email)) = lower(btrim(:email))
-              AND NOT public.person_identity_erased(u.server_id, CAST(u.native_id AS text), '')
+              AND NOT public.person_identity_erased(u.server_id, u.provider_user_key, '')
               AND ((u.id = c.author_id AND lower(c.author_email) = lower(:email))
                    OR (u.id = c.committer_id AND lower(c.committer_email) = lower(:email))
                    OR EXISTS (SELECT 1 FROM commit_contributor cc
@@ -45,11 +45,11 @@ interface CommitErasureRepository extends Repository<Commit, Long> {
     @WorkspaceAgnostic("An erasure reads the addresses of one person at their providers")
     @Query(value = """
         SELECT DISTINCT u.server_id AS "serverId", lower(btrim(held.address)) AS address FROM (
-            SELECT id AS user_id, email AS address FROM "user" WHERE id IN (:userIds)
+            SELECT id AS user_id, email AS address FROM provider_user WHERE id IN (:userIds)
             UNION ALL SELECT author_id, author_email FROM git_commit WHERE author_id IN (:userIds)
             UNION ALL SELECT committer_id, committer_email FROM git_commit WHERE committer_id IN (:userIds)
             UNION ALL SELECT user_id, email FROM commit_contributor WHERE user_id IN (:userIds)
-        ) held JOIN "user" u ON u.id = held.user_id
+        ) held JOIN provider_user u ON u.id = held.user_id
         WHERE btrim(held.address) <> ''
         """, nativeQuery = true)
     List<UserAddress> addressesOf(@Param("userIds") Collection<Long> userIds);
@@ -59,16 +59,16 @@ interface CommitErasureRepository extends Repository<Commit, Long> {
     @Query(value = """
         SELECT EXISTS (
             SELECT 1 FROM (
-                SELECT id AS user_id FROM "user" WHERE lower(btrim(email)) = lower(btrim(:address))
+                SELECT id AS user_id FROM provider_user WHERE lower(btrim(email)) = lower(btrim(:address))
                 UNION SELECT author_id FROM git_commit
                     WHERE author_id IS NOT NULL AND lower(author_email) = lower(:address)
                 UNION SELECT committer_id FROM git_commit
                     WHERE committer_id IS NOT NULL AND lower(committer_email) = lower(:address)
                 UNION SELECT user_id FROM commit_contributor
                     WHERE user_id IS NOT NULL AND lower(email) = lower(:address)
-            ) held JOIN "user" u ON u.id = held.user_id
+            ) held JOIN provider_user u ON u.id = held.user_id
             WHERE u.server_id = :serverId
-              AND NOT public.person_identity_erased(u.server_id, CAST(u.native_id AS text), ''))
+              AND NOT public.person_identity_erased(u.server_id, u.provider_user_key, ''))
         """, nativeQuery = true)
     boolean heldBySomeoneNotErased(@Param("serverId") long serverId, @Param("address") String address);
 

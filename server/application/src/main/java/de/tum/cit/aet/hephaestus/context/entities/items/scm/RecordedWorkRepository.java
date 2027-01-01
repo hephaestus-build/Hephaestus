@@ -47,7 +47,7 @@ interface RecordedWorkRepository extends Repository<Item, Long> {
             "The erasure of a person finds their repositories in every workspace; each workspace then matches"
                     + " only its own records")
     @Query(value = """
-            SELECT DISTINCT linked.repository_id FROM "user" u JOIN (
+            SELECT DISTINCT linked.repository_id FROM provider_user u JOIN (
                 SELECT repository_id,author_id AS user_id FROM git_commit
                 UNION ALL SELECT repository_id,committer_id FROM git_commit
                 UNION ALL SELECT c.repository_id,p.user_id FROM commit_contributor p JOIN git_commit c ON c.id=p.commit_id

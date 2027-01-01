@@ -57,7 +57,7 @@ class StoredRefusalDatabaseTest {
 
     private static final String GITLAB_APPROVAL = """
             INSERT INTO integration_server(id,type,server_url) VALUES(978170,'GITLAB','https://gitlab-978170.test');
-            INSERT INTO "user"(id,native_id,server_id,login,avatar_url,html_url,type)
+            INSERT INTO provider_user(id,provider_user_key,server_id,login,avatar_url,html_url,type)
             VALUES(978171,978171,978170,'reviewer','a','h','USER');
             INSERT INTO gitlab.project(id,server_id,native_id,path_with_namespace,archived)
             VALUES(978172,978170,978172,'course/repo',false);

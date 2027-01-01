@@ -1095,7 +1095,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
         // The person's other GitLab account is disconnected, and GitLab now reports it as a bot. It stays listed.
         disable(STUDENT);
         giveLink(STUDENT, personAccount);
-        assertThat(jdbc.update("UPDATE \"user\" SET type='BOT' WHERE id=?", userId(STUDENT)))
+        assertThat(jdbc.update("UPDATE provider_user SET type='BOT' WHERE id=?", userId(STUDENT)))
                 .isEqualTo(1);
 
         reportNoAccess(TA, COURSE_ID);
@@ -1973,7 +1973,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
     private List<String> ways(String holder, long holderId, long nativeUserId) {
         return jdbc.query(
                 "SELECT origin || ' ' || access_level FROM " + holder + " = ? AND user_id ="
-                        + " (SELECT id FROM \"user\" WHERE server_id = ? AND native_id = ?) ORDER BY 1",
+                        + " (SELECT id FROM provider_user WHERE server_id = ? AND native_number = ?) ORDER BY 1",
                 (row, number) -> row.getString(1),
                 holderId,
                 serverId,

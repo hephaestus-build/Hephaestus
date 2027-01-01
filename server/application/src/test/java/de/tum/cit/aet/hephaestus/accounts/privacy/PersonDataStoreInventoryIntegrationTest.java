@@ -127,7 +127,7 @@ class PersonDataStoreInventoryIntegrationTest extends BaseIntegrationTest {
                 new IdentityProvider(IdentityProviderType.GITLAB, "https://rolling.example.test"));
         target = users.saveAndFlush(TestUserFactory.createUser(42L, "target", provider));
         fixtureRows.update(
-                "UPDATE \"user\" SET name='Target profile', avatar_url='https://avatar.example.test/42' WHERE id=?",
+                "UPDATE provider_user SET name='Target profile', avatar_url='https://avatar.example.test/42' WHERE id=?",
                 target.getId());
         var administrator = new Account("Administrator");
         administrator.setOrganizationAdmin(true);
@@ -136,7 +136,7 @@ class PersonDataStoreInventoryIntegrationTest extends BaseIntegrationTest {
                 namedJdbc,
                 mapper,
                 "profile_step",
-                "user",
+                "provider_user",
                 "t.id = ANY(:users) AND t.name IS NOT NULL",
                 "id,name",
                 "id",
@@ -145,7 +145,7 @@ class PersonDataStoreInventoryIntegrationTest extends BaseIntegrationTest {
                 namedJdbc,
                 mapper,
                 "avatar_step",
-                "user",
+                "provider_user",
                 "t.id = ANY(:users) AND t.avatar_url IS NOT NULL",
                 "id,avatar_url",
                 "id",
@@ -155,7 +155,7 @@ class PersonDataStoreInventoryIntegrationTest extends BaseIntegrationTest {
                 namedJdbc,
                 mapper,
                 "link_step",
-                "user",
+                "provider_user",
                 "t.id = ANY(:users) AND t.html_url IS NOT NULL",
                 "id,html_url",
                 "id",
@@ -229,7 +229,7 @@ class PersonDataStoreInventoryIntegrationTest extends BaseIntegrationTest {
         UUID id = admit(older);
         selectedAgain(id);
         var receipt = new PersonDataStoreReceipt(1, Instant.parse("2026-11-30T00:00:00Z"), adminId);
-        fixtureRows.update("UPDATE \"user\" SET name=NULL WHERE id=?", target.getId());
+        fixtureRows.update("UPDATE provider_user SET name=NULL WHERE id=?", target.getId());
         fixtureRows.update(
                 "UPDATE person_data_request SET completed_json=? WHERE id=?",
                 mapper.writeValueAsString(Map.of("profile_step", receipt)),
@@ -435,18 +435,21 @@ class PersonDataStoreInventoryIntegrationTest extends BaseIntegrationTest {
     }
 
     private @Nullable String profileName() {
-        return fixtureRows.queryForObject("SELECT name FROM \"user\" WHERE id=?", String.class, target.getId());
+        return fixtureRows.queryForObject("SELECT name FROM provider_user WHERE id=?", String.class, target.getId());
     }
 
     private void storeLink() {
-        fixtureRows.update("UPDATE \"user\" SET html_url='https://profile.example.test/42' WHERE id=?", target.getId());
+        fixtureRows.update(
+                "UPDATE provider_user SET html_url='https://profile.example.test/42' WHERE id=?", target.getId());
     }
 
     private @Nullable String profileLink() {
-        return fixtureRows.queryForObject("SELECT html_url FROM \"user\" WHERE id=?", String.class, target.getId());
+        return fixtureRows.queryForObject(
+                "SELECT html_url FROM provider_user WHERE id=?", String.class, target.getId());
     }
 
     private @Nullable String avatar() {
-        return fixtureRows.queryForObject("SELECT avatar_url FROM \"user\" WHERE id=?", String.class, target.getId());
+        return fixtureRows.queryForObject(
+                "SELECT avatar_url FROM provider_user WHERE id=?", String.class, target.getId());
     }
 }

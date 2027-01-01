@@ -193,7 +193,7 @@ class PersonDataRunnerIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldKeepTheRowsOfAStepWhoseReceiptIsNotStored() {
         var emptying = new Step("emptying_step");
-        emptying.afterFirstErase = () -> fixtureRows.update("UPDATE \"user\" SET name=NULL WHERE id=?", userId);
+        emptying.afterFirstErase = () -> fixtureRows.update("UPDATE provider_user SET name=NULL WHERE id=?", userId);
         var failing = mock(PersonDataRequestRepository.class, delegatesTo(requests));
         doThrow(new TransientDataAccessResourceException("The database is away for a moment"))
                 .when(failing)
@@ -204,7 +204,7 @@ class PersonDataRunnerIntegrationTest extends BaseIntegrationTest {
         erasure.run(id);
 
         assertThat(events).contains("emptying_step");
-        assertThat(holdsThePerson("user")).isTrue();
+        assertThat(holdsThePerson("provider_user")).isTrue();
         assertThat(PersonDataStoreReceipt.read(
                         mapper, requests.findById(id).orElseThrow().getCompletedJson()))
                 .isEmpty();
@@ -213,7 +213,13 @@ class PersonDataRunnerIntegrationTest extends BaseIntegrationTest {
     /** These steps keep the row, so only what the row holds says whether something of the person is left. */
     @ParameterizedTest
     @ValueSource(
-            strings = {"user", "account", "passkey_protection_enabled", "passkey_recovery_required", "slack_thread"})
+            strings = {
+                "provider_user",
+                "account",
+                "passkey_protection_enabled",
+                "passkey_recovery_required",
+                "slack_thread"
+            })
     void shouldEraseAKeptRowThatALaterWriteFilledAgain(String store) {
         workspaceId = Objects.requireNonNull(workspaces
                 .saveAndFlush(WorkspaceTestFixtures.activeWorkspace("look-" + UUID.randomUUID()))
@@ -242,7 +248,7 @@ class PersonDataRunnerIntegrationTest extends BaseIntegrationTest {
                 new SimpleMeterRegistry(),
                 Stream.concat(
                                 TestDataOwner.contributors(catalogs).stream()
-                                        .filter(real -> List.of("user", "account", "slack_thread")
+                                        .filter(real -> List.of("provider_user", "account", "slack_thread")
                                                 .contains(real.store())),
                                 Stream.of(late))
                         .toArray(PersonDataContributor[]::new));
@@ -529,9 +535,9 @@ class PersonDataRunnerIntegrationTest extends BaseIntegrationTest {
     private boolean holdsThePerson(String store) {
         return Boolean.TRUE.equals(
                 switch (store) {
-                    case "user" ->
+                    case "provider_user" ->
                         fixtureRows.queryForObject(
-                                "SELECT name IS NOT NULL FROM \"user\" WHERE id=?", Boolean.class, userId);
+                                "SELECT name IS NOT NULL FROM provider_user WHERE id=?", Boolean.class, userId);
                     case "account", "passkey_protection_enabled", "passkey_recovery_required" ->
                         fixtureRows.queryForObject(
                                 "SELECT time_zone IS NOT NULL OR passkey_protection_enabled OR passkey_recovery_required OR status<>'DELETED' FROM account WHERE id=?",
@@ -548,15 +554,15 @@ class PersonDataRunnerIntegrationTest extends BaseIntegrationTest {
 
     private void fill(String store) {
         switch (store) {
-            case "user" -> {
+            case "provider_user" -> {
                 // The table's trigger refuses this write. Only the schema owner can write past it.
                 var owner = PostgreSQLTestContainer.ownerJdbc();
                 new TransactionTemplate(new JdbcTransactionManager(Objects.requireNonNull(owner.getDataSource())))
                         .executeWithoutResult(status -> {
-                            String trigger = " TRIGGER trg_user_keeps_erasure_tombstone";
-                            owner.execute("ALTER TABLE public.\"user\" DISABLE" + trigger);
-                            owner.update("UPDATE public.\"user\" SET name='Person' WHERE id=?", userId);
-                            owner.execute("ALTER TABLE public.\"user\" ENABLE ALWAYS" + trigger);
+                            String trigger = " TRIGGER trg_provider_user_keeps_erasure_tombstone";
+                            owner.execute("ALTER TABLE public.provider_user DISABLE" + trigger);
+                            owner.update("UPDATE public.provider_user SET name='Person' WHERE id=?", userId);
+                            owner.execute("ALTER TABLE public.provider_user ENABLE ALWAYS" + trigger);
                         });
             }
             case "passkey_protection_enabled" ->

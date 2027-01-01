@@ -1121,7 +1121,7 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
     private long person(long serverId) {
         long nativeId = randomId();
         return Objects.requireNonNull(fixtureRows.queryForObject(
-                "INSERT INTO \"user\"(native_id,server_id,login,type) VALUES (?,?,?,'USER') RETURNING id",
+                "INSERT INTO provider_user(provider_user_key,server_id,login,type) VALUES (?,?,?,'USER') RETURNING id",
                 Long.class,
                 nativeId,
                 serverId,

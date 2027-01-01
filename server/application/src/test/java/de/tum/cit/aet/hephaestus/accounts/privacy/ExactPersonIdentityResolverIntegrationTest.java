@@ -151,8 +151,8 @@ class ExactPersonIdentityResolverIntegrationTest extends BaseIntegrationTest {
                         (long) export.path("stores").path(store).size())
                 .as("Frozen preview/export parity for %s", store)
                 .isEqualTo(count));
-        assertThat(export.path("stores").path("user").size()).isEqualTo(1);
-        assertThat(export.path("stores").path("user").get(0).path("id").asLong())
+        assertThat(export.path("stores").path("provider_user").size()).isEqualTo(1);
+        assertThat(export.path("stores").path("provider_user").get(0).path("id").asLong())
                 .isEqualTo(user.getId());
         personData.requestErasure(snapshot.request().getId(), administratorId, true, false);
         personData.run(snapshot.request().getId());
@@ -645,6 +645,21 @@ class ExactPersonIdentityResolverIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldFindTheRowsOfAnOutlinePersonInTheSuppliedTeamOrInEachTeam() {
+        var outline = provider(IdentityProviderType.OUTLINE);
+        String subject = UUID.randomUUID().toString();
+        long first = person(outline, subject, "first-team");
+        long second = person(outline, subject, "second-team");
+
+        assertThat(resolver.resolve(null, List.of(identity(outline, subject, "first-team")))
+                        .userIds())
+                .containsExactly(first);
+        assertThat(resolver.resolve(null, List.of(identity(outline, subject, null)))
+                        .userIds())
+                .containsExactly(first, second);
+    }
+
+    @Test
     void shouldRejectMissingOrNoncanonicalKeysInsteadOfMatchingLogins() {
         var gitlab = provider(IdentityProviderType.GITLAB);
         user(gitlab, 42);
@@ -675,6 +690,11 @@ class ExactPersonIdentityResolverIntegrationTest extends BaseIntegrationTest {
 
     private User user(IdentityProvider provider, long nativeId) {
         return users.saveAndFlush(TestUserFactory.createUser(nativeId, "privacy-" + UUID.randomUUID(), provider));
+    }
+
+    private long person(IdentityProvider provider, String subject, String teamId) {
+        return Objects.requireNonNull(new TransactionTemplate(transactions)
+                .execute(status -> users.idOf(identity(provider, subject, teamId), "Ada")));
     }
 
     private static PersonIdentity identity(IdentityProvider provider, String subject, @Nullable String teamId) {

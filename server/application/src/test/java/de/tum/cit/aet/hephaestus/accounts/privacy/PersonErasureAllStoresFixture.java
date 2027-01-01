@@ -1971,7 +1971,7 @@ final class PersonErasureAllStoresFixture {
                                     .isNotEqualTo(account));
                 }
                 var references = strings(
-                        "SELECT a.attname FROM pg_constraint c JOIN pg_attribute a ON a.attrelid=c.conrelid AND a.attnum=ANY(c.conkey) WHERE c.contype='f' AND c.conrelid=CAST(? AS regclass) AND c.confrelid IN ('account'::regclass,'\"user\"'::regclass)",
+                        "SELECT a.attname FROM pg_constraint c JOIN pg_attribute a ON a.attrelid=c.conrelid AND a.attnum=ANY(c.conkey) WHERE c.contype='f' AND c.conrelid=CAST(? AS regclass) AND c.confrelid IN ('account'::regclass,'provider_user'::regclass)",
                         row.table());
                 for (String reference : references) {
                     if (row.table().equals("agent_action")

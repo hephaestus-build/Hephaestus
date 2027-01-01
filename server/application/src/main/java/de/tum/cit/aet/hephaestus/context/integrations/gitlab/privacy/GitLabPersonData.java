@@ -515,7 +515,7 @@ class GitLabPersonData implements IntegrationTables, ToolPersonRows {
     public Set<Long> named(Collection<Long> userIds) {
         return Set.copyOf(jdbc.getJdbcOperations()
                 .query("""
-                SELECT u.id FROM "user" u WHERE u.id=ANY(?) AND EXISTS (
+                SELECT u.id FROM provider_user u WHERE u.id=ANY(?) AND EXISTS (
                     SELECT 1 FROM gitlab.group_member m WHERE m.user_id = u.id
                     UNION ALL SELECT 1 FROM gitlab.project_member m WHERE m.user_id = u.id
                     UNION ALL SELECT 1 FROM gitlab.issue_assignee m WHERE m.user_id = u.id

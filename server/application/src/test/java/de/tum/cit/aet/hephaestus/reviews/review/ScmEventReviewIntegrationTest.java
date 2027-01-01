@@ -5789,7 +5789,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
 
     private long serverId(User user) {
         return Objects.requireNonNull(
-                jdbc.queryForObject("SELECT server_id FROM \"user\" WHERE id = ?", Long.class, user.getId()));
+                jdbc.queryForObject("SELECT server_id FROM provider_user WHERE id = ?", Long.class, user.getId()));
     }
 
     private OccasionHistory event(Prepared prepared) {

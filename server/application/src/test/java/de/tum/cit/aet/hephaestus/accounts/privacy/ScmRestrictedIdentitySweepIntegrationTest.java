@@ -4,8 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 
+import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProviderRepository;
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.context.entities.events.ItemEventPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.metrics.ScmMetrics;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.privacy.ScmPersonDataCatalog;
@@ -118,7 +120,7 @@ class ScmRestrictedIdentitySweepIntegrationTest extends BaseIntegrationTest {
         membership(lateOrganization, userId);
         var request = new PersonDataRequest();
         request.setSelectionsJson(mapper.writeValueAsString(Map.of(
-                "user",
+                "provider_user",
                 new PersonDataSelection(List.of(new PersonDataSelection.RowKey(Map.of("id", Long.toString(userId))))),
                 "github.organization_member",
                 new PersonDataSelection(List.of(new PersonDataSelection.RowKey(Map.of(
@@ -338,6 +340,28 @@ class ScmRestrictedIdentitySweepIntegrationTest extends BaseIntegrationTest {
         assertThat(memberships(organization, userId)).isZero();
     }
 
+    /** A restriction without a team covers an Outline person in each team. A Slack person belongs to one team. */
+    @Test
+    void shouldTombstoneTheRestoredRowsOfPeopleWithoutANumber() {
+        long outline = server(IdentityProviderType.OUTLINE, "https://" + UUID.randomUUID() + ".example.com");
+        long slack = providers
+                .findByTypeAndServerUrl(IdentityProviderType.SLACK, "https://slack.com")
+                .map(server -> Objects.requireNonNull(server.getId()))
+                .orElseGet(() -> server(IdentityProviderType.SLACK, "https://slack.com"));
+        String subject = UUID.randomUUID().toString();
+        long writer = restoredPerson(outline, subject, "team");
+        long member = restoredPerson(slack, subject, "T1");
+        long otherTeam = restoredPerson(slack, subject, "T2");
+        restrict(outline, subject, "", null);
+        restrict(slack, subject, "T1", null);
+
+        sweep.repairAll();
+
+        assertThat(tombstoned(writer)).isTrue();
+        assertThat(tombstoned(member)).isTrue();
+        assertThat(tombstoned(otherTeam)).as("another person").isFalse();
+    }
+
     @Test
     void shouldChangeNothingOnASecondPass() {
         long nativeId = nativeId();
@@ -430,7 +454,7 @@ class ScmRestrictedIdentitySweepIntegrationTest extends BaseIntegrationTest {
         String login = "restored-" + nativeId;
         return Objects.requireNonNull(
                 fixtureRows.queryForObject("""
-                INSERT INTO "user"(native_id,server_id,login,name,email,avatar_url,html_url,type)
+                INSERT INTO provider_user(provider_user_key,server_id,login,name,email,avatar_url,html_url,type)
                 VALUES (?,?,?,'Restored Person','restored@example.com','https://avatars.example.com/r',?,'USER')
                 RETURNING id
                 """, Long.class, nativeId, provider, login, "https://github.com/" + login));
@@ -457,13 +481,30 @@ class ScmRestrictedIdentitySweepIntegrationTest extends BaseIntegrationTest {
                 userId);
     }
 
+    private long server(IdentityProviderType type, String url) {
+        return Objects.requireNonNull(
+                providers.saveAndFlush(new IdentityProvider(type, url)).getId());
+    }
+
+    private long restoredPerson(long server, String subject, String team) {
+        return Objects.requireNonNull(fixtureRows.queryForObject("""
+                INSERT INTO provider_user(server_id,provider_user_key,provider_team_id,name) VALUES (?,?,?,'Restored')
+                RETURNING id
+                """, Long.class, server, subject, team));
+    }
+
     private void restrict(long nativeId, @Nullable UUID request) {
+        restrict(provider, Long.toString(nativeId), "", request);
+    }
+
+    private void restrict(long server, String subject, String team, @Nullable UUID request) {
         fixtureRows.update(
                 "INSERT INTO identity_restriction(id,server_id,provider_user_key,provider_team_id,kind,active_request_id)"
-                        + " VALUES (?,?,?,'','ERASED',?)",
+                        + " VALUES (?,?,?,?,'ERASED',?)",
                 UUID.randomUUID(),
-                provider,
-                Long.toString(nativeId),
+                server,
+                subject,
+                team,
                 request);
     }
 
@@ -478,13 +519,13 @@ class ScmRestrictedIdentitySweepIntegrationTest extends BaseIntegrationTest {
     private boolean tombstoned(long userId) {
         return Boolean.TRUE.equals(fixtureRows.queryForObject("""
                 SELECT login='erased:'||id::text AND name IS NULL AND email IS NULL AND avatar_url='' AND html_url=''
-                FROM "user" WHERE id=?
+                FROM provider_user WHERE id=?
                 """, Boolean.class, userId));
     }
 
     private String xmin(long userId) {
         return Objects.requireNonNull(
-                fixtureRows.queryForObject("SELECT xmin::text FROM \"user\" WHERE id=?", String.class, userId));
+                fixtureRows.queryForObject("SELECT xmin::text FROM provider_user WHERE id=?", String.class, userId));
     }
 
     private String receipts(UUID request) {

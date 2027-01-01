@@ -190,7 +190,7 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
     private long user(long nativeId) {
         return Objects.requireNonNull(
                 fixtureRows.queryForObject("""
-                INSERT INTO "user"(id,server_id,native_id,login,type,avatar_url,html_url)
+                INSERT INTO provider_user(id,server_id,provider_user_key,login,type,avatar_url,html_url)
                 VALUES (?,?,?,?,'USER','','') RETURNING id
                 """, Long.class, mirrorId(), gitHub, nativeId, "reader-" + nativeId));
     }

@@ -361,7 +361,7 @@ class PersonRemovalsIntegrationTest extends BaseIntegrationTest {
                         assertThat(removals.holdForWrite(identities)).isTrue();
                         admitted.countDown();
                         waitFor(release);
-                        jdbc.update("UPDATE \"user\" SET name='Admitted" + " profile' WHERE id=?", user.getId());
+                        jdbc.update("UPDATE provider_user SET name='Admitted" + " profile' WHERE id=?", user.getId());
                     })));
             assertThat(admitted.await(10, TimeUnit.SECONDS)).isTrue();
             var eraser = executor.submit(OrganizationJobs.captureCall(() -> new TransactionTemplate(transactions)
@@ -370,7 +370,7 @@ class PersonRemovalsIntegrationTest extends BaseIntegrationTest {
                                 jdbc.queryForObject("SELECT" + " pg_backend_pid()", Integer.class)));
                         removals.holdForErasure(identities);
                         return Objects.requireNonNull(jdbc.queryForObject(
-                                "SELECT count(*) FROM \"user\"" + " WHERE id=? AND" + " name='Admitted profile'",
+                                "SELECT count(*) FROM provider_user" + " WHERE id=? AND" + " name='Admitted profile'",
                                 Long.class,
                                 user.getId()));
                     })));

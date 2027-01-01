@@ -92,7 +92,7 @@ class CommitIdentityErasureRaceIntegrationTest extends BaseIntegrationTest {
     /** An erasure holds its person before it locks a commit. A correction that holds the commit must not wait for it. */
     @Test
     void shouldNotWaitForThePersonWhoKeepsTheCommitWhenTheProviderNamesAnErasedOne() throws Exception {
-        fixtureRows.update("UPDATE \"user\" SET email=? WHERE id=?", EMAIL, wrong);
+        fixtureRows.update("UPDATE provider_user SET email=? WHERE id=?", EMAIL, wrong);
         var erasing = HeldTransaction.holdIn(
                 new TransactionTemplate(transactions),
                 jdbc,
@@ -114,7 +114,7 @@ class CommitIdentityErasureRaceIntegrationTest extends BaseIntegrationTest {
 
     private long user(long nativeId, String login) {
         return Objects.requireNonNull(fixtureRows.queryForObject(
-                "INSERT INTO \"user\"(native_id,server_id,login,type) VALUES (?,?,?,'USER') RETURNING id",
+                "INSERT INTO provider_user(provider_user_key,server_id,login,type) VALUES (?,?,?,'USER') RETURNING id",
                 Long.class,
                 nativeId,
                 serverId,

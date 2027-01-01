@@ -61,9 +61,9 @@ public interface ScmContributorQueryRepository extends Repository<Commit, Long> 
             SELECT LOWER(p.email), p.user_id FROM commit_contributor p
             WHERE LOWER(p.email) = ANY(CAST(:addresses AS text[])) AND p.user_id IS NOT NULL
             UNION
-            SELECT LOWER(u.email), u.id FROM "user" u
+            SELECT LOWER(u.email), u.id FROM provider_user u
             WHERE u.server_id = :serverId AND LOWER(u.email) = ANY(CAST(:addresses AS text[]))
-        ) o JOIN "user" owner ON owner.id = o.user_id AND owner.server_id = :serverId
+        ) o JOIN provider_user owner ON owner.id = o.user_id AND owner.server_id = :serverId
         """, nativeQuery = true)
     List<AddressOwner> addressOwners(@Param("serverId") long serverId, @Param("addresses") String[] addresses);
 

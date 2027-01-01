@@ -97,7 +97,7 @@ JOIN connection c ON c.workspace_id = m.workspace_id AND c.kind = 'GITLAB' AND c
 ON CONFLICT (id) DO NOTHING;
 
 -- Provider users. ext-developer and the GitHub e2e-dev are the `e2e-dev` account's two identities.
-INSERT INTO "user" (id, native_id, server_id, login, name, type, avatar_url, html_url, created_at, updated_at)
+INSERT INTO provider_user (id, provider_user_key, server_id, login, name, type, avatar_url, html_url, created_at, updated_at)
 SELECT u.id, u.id, p.id, u.login, u.name, 'USER', '', u.html_url, now(), now()
 FROM (VALUES
   (920002, 'GITLAB', 'https://gitlab.example.test', 'ext-author', 'Ext Author', 'https://gitlab.example.test/ext-author'),

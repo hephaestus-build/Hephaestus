@@ -58,7 +58,7 @@ void test("identity seeding uses the migrated PostgreSQL ownership and erasure c
 			);
 			assert.deepEqual(linked.rows, [{ account_id: "986601" }]);
 			const actor = await database.query<{ login: string }>(
-				'SELECT login FROM "user" WHERE id=$1',
+				'SELECT login FROM provider_user WHERE id=$1',
 				[userId],
 			);
 			assert.deepEqual(actor.rows, [{ login: "available-actor" }]);
@@ -69,7 +69,7 @@ void test("identity seeding uses the migrated PostgreSQL ownership and erasure c
 				async () => {
 					const scmId = 986_610 + index;
 					await database.query(
-						`INSERT INTO "user"(native_id,server_id,login,type) VALUES($1,$2,$3,'USER')`,
+						`INSERT INTO provider_user(provider_user_key,server_id,login,type) VALUES($1,$2,$3,'USER')`,
 						[scmId, serverId, `retained-${scmId}`],
 					);
 					if (refusal === "erased") {
@@ -93,7 +93,7 @@ void test("identity seeding uses the migrated PostgreSQL ownership and erasure c
 						database.query<{ kind: string; facts: string }>(`
 					SELECT 'identity' AS kind,to_jsonb(i)::text AS facts FROM identity i
 					UNION ALL SELECT 'restriction',to_jsonb(r)::text FROM identity_restriction r
-					UNION ALL SELECT 'actor',to_jsonb(u)::text FROM "user" u
+					UNION ALL SELECT 'actor',to_jsonb(u)::text FROM provider_user u
 					ORDER BY kind,facts
 				`);
 					const before = await facts();

@@ -301,7 +301,7 @@ class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest implem
         assertThat(contributors(sha("a")))
                 .containsExactlyInAnyOrder("AUTHOR " + ada.login(), "COMMITTER " + grace.login());
         assertThat(jdbc.queryForList(
-                        "SELECT u.login FROM git_commit c JOIN \"user\" u ON u.id = c.author_id WHERE c.repository_id = ?"
+                        "SELECT u.login FROM git_commit c JOIN provider_user u ON u.id = c.author_id WHERE c.repository_id = ?"
                                 + " AND c.sha = ?",
                         String.class,
                         repository.getId(),
@@ -1022,7 +1022,7 @@ class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest implem
     private List<@Nullable String> contributors(String sha) {
         return jdbc.queryForList("""
                 SELECT cc.role || ' ' || u.login FROM commit_contributor cc JOIN git_commit c ON c.id = cc.commit_id
-                JOIN "user" u ON u.id = cc.user_id WHERE c.sha = ? AND c.repository_id = ?
+                JOIN provider_user u ON u.id = cc.user_id WHERE c.sha = ? AND c.repository_id = ?
                 """, String.class, sha, repository.getId());
     }
 
@@ -1033,10 +1033,10 @@ class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest implem
                 SELECT 'author' FROM git_commit WHERE author_email = :email
                 UNION ALL SELECT 'committer' FROM git_commit WHERE committer_email = :email
                 UNION ALL SELECT 'contributor' FROM commit_contributor WHERE email = :email OR name = :login
-                UNION ALL SELECT 'link' FROM git_commit c JOIN "user" u ON u.id IN (c.author_id, c.committer_id)
-                    WHERE u.native_id = :id
-                UNION ALL SELECT 'contributor link' FROM commit_contributor c JOIN "user" u ON u.id = c.user_id
-                    WHERE u.native_id = :id
+                UNION ALL SELECT 'link' FROM git_commit c JOIN provider_user u ON u.id IN (c.author_id, c.committer_id)
+                    WHERE u.native_number = :id
+                UNION ALL SELECT 'contributor link' FROM commit_contributor c JOIN provider_user u ON u.id = c.user_id
+                    WHERE u.native_number = :id
                 """.replace(":email", "'" + person.email() + "'")
                         .replace(":login", "'" + person.login() + "'")
                         .replace(":id", Long.toString(person.id())),

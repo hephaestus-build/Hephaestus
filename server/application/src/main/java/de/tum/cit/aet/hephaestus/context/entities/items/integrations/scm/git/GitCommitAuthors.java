@@ -41,14 +41,14 @@ public class GitCommitAuthors {
         var erased = new HashSet<String>();
         jdbc.sql("""
                 SELECT gc.sha, gc.authored_text_erased OR gc.author_erased OR
-                      public.person_identity_erased(u.server_id,CAST(u.native_id AS text),'') AS erased,
-                      u.server_id,u.native_id,u.id=gc.author_id AS primary_author
+                      public.person_identity_erased(u.server_id,u.provider_user_key,'') AS erased,
+                      u.server_id,u.native_number,u.id=gc.author_id AS primary_author
                 FROM public.git_commit gc
                 JOIN LATERAL (
                     SELECT gc.author_id AS user_id UNION
                     SELECT other.user_id FROM public.commit_contributor other WHERE other.commit_id=gc.id
                 ) people ON true
-                JOIN public."user" u ON u.id=people.user_id
+                JOIN public.provider_user u ON u.id=people.user_id
                 WHERE gc.repository_id=? AND gc.sha=ANY(?)
                   AND EXISTS (SELECT 1\s""" + ScmItemQueryRepository.ROOTS + """
                     WHERE root.workspace_id=? AND root.removed_at IS NULL AND place.id=gc.repository_id)
@@ -58,7 +58,7 @@ public class GitCommitAuthors {
                     String sha = row.getString("sha");
                     if (row.getBoolean("erased")) erased.add(sha);
                     else {
-                        var writer = new PersonIdentity(row.getLong("server_id"), row.getString("native_id"), null);
+                        var writer = new PersonIdentity(row.getLong("server_id"), row.getString("native_number"), null);
                         var people = contributors.computeIfAbsent(sha, ignored -> new HashSet<>());
                         people.add(writer);
                         if (row.getBoolean("primary_author")) authors.put(sha, new Authors(writer, people));

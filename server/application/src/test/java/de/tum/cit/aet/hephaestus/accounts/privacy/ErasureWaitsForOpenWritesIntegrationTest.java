@@ -113,7 +113,7 @@ class ErasureWaitsForOpenWritesIntegrationTest extends BaseIntegrationTest {
 
         personData.run(request);
 
-        assertComplete(request, "user", 1);
+        assertComplete(request, "provider_user", 1);
         assertThat(profiles()).as("the profile no longer names the person").isZero();
     }
 
@@ -240,7 +240,7 @@ class ErasureWaitsForOpenWritesIntegrationTest extends BaseIntegrationTest {
 
         assertComplete(request, "github.milestone", 1);
         assertThat(count(request, "github.repository_collaborator")).isEqualTo("1");
-        assertThat(count(request, "user")).isEqualTo("1");
+        assertThat(count(request, "provider_user")).isEqualTo("1");
         assertThat(erasedMilestone(milestone)).isTrue();
         assertThat(collaborations(repository)).isZero();
     }
@@ -296,7 +296,7 @@ class ErasureWaitsForOpenWritesIntegrationTest extends BaseIntegrationTest {
         assertThat(request(request).getWaitingFor()).isEqualTo(PersonDataRequest.WaitingFor.OPEN_WRITES);
         commit(writer);
         personData.run(request);
-        assertComplete(request, "user", 1);
+        assertComplete(request, "provider_user", 1);
     }
 
     /** The other pass selects the data again while the account deletion still looks for the end of the open writer. */
@@ -349,7 +349,7 @@ class ErasureWaitsForOpenWritesIntegrationTest extends BaseIntegrationTest {
                     .isEqualTo(waiting.getWaitingSince());
             commit(writer);
             personData.run(request);
-            assertComplete(request, "user", 1);
+            assertComplete(request, "provider_user", 1);
         } finally {
             commit(later);
         }
@@ -372,7 +372,7 @@ class ErasureWaitsForOpenWritesIntegrationTest extends BaseIntegrationTest {
 
         commit(writer);
         personData.run(admitted);
-        assertComplete(admitted, "user", 1);
+        assertComplete(admitted, "provider_user", 1);
     }
 
     @Test
@@ -420,7 +420,7 @@ class ErasureWaitsForOpenWritesIntegrationTest extends BaseIntegrationTest {
                 .as("a resume starts a new wait")
                 .isNull();
         personData.run(request);
-        assertComplete(request, "user", 1);
+        assertComplete(request, "provider_user", 1);
     }
 
     /**
@@ -494,7 +494,7 @@ class ErasureWaitsForOpenWritesIntegrationTest extends BaseIntegrationTest {
                 transactions, jdbc, () -> jdbc.queryForObject("SELECT pg_current_xact_id()::text", String.class));
         try {
             personData.runRecovery(request, new PersonDataReplyDeletions.Evidence(false, Set.of()));
-            assertComplete(request, "user", 1);
+            assertComplete(request, "provider_user", 1);
         } finally {
             commit(open);
         }
@@ -605,12 +605,12 @@ class ErasureWaitsForOpenWritesIntegrationTest extends BaseIntegrationTest {
 
     private long userId() {
         return Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT id FROM \"user\" WHERE server_id=? AND native_id=?", Long.class, provider, nativeId));
+                "SELECT id FROM provider_user WHERE server_id=? AND native_number=?", Long.class, provider, nativeId));
     }
 
     private long profiles() {
         return Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT count(*) FROM \"user\" WHERE server_id=? AND native_id=? AND login=?",
+                "SELECT count(*) FROM provider_user WHERE server_id=? AND native_number=? AND login=?",
                 Long.class,
                 provider,
                 nativeId,

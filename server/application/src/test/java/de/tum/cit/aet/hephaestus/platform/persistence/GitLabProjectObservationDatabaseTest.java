@@ -62,7 +62,7 @@ class GitLabProjectObservationDatabaseTest extends RepositoryObservationRules {
                 INSERT INTO gitlab.connected_project(id, workspace_id, connection_id, server_id, generated_paths, path_with_namespace, native_id)
                 SELECT id + 10, workspace_id, connection_id, server_id, '[]', 'test/other', 979620 FROM gitlab.connected_project
                 WHERE id IN (979621, 979622);
-                INSERT INTO "user"(id, native_id, server_id, login, type)
+                INSERT INTO provider_user(id, provider_user_key, server_id, login, type)
                 SELECT 979671, 71, server_id, 'member', 'USER' FROM gitlab.project WHERE id = 979611;
                 INSERT INTO gitlab.project_member(project_id, user_id, origin, access_level)
                 VALUES (979611, 979671, 'DIRECT', 'DEVELOPER'), (979612, 979671, 'DIRECT', 'DEVELOPER');

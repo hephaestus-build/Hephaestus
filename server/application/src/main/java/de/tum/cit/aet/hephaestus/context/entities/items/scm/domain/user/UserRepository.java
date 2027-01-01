@@ -2,10 +2,12 @@ package de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user;
 
 import de.tum.cit.aet.hephaestus.accounts.access.CurrentScmIdentityHolder;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ProviderLogin;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -44,8 +46,8 @@ public interface UserRepository extends JpaRepository<User, Long> {
             @Param("serverIds") Collection<Long> serverIds, @Param("nativeIds") Collection<Long> nativeIds);
 
     @Query("""
-        SELECT new de.tum.cit.aet.hephaestus.platform.privacy.spi.ProviderLogin(u.serverId, u.nativeId, u.login)
-        FROM User u WHERE u.id IN :ids
+        SELECT new de.tum.cit.aet.hephaestus.platform.privacy.spi.ProviderLogin(u.serverId, u.providerUserKey, u.login)
+        FROM User u WHERE u.id IN :ids AND u.login IS NOT NULL
         """)
     List<ProviderLogin> findProviderLogins(@Param("ids") Collection<Long> ids);
 
@@ -97,6 +99,37 @@ public interface UserRepository extends JpaRepository<User, Long> {
 
     Optional<User> findByNativeIdAndServerId(Long nativeId, Long serverId);
 
+    Optional<User> findByServerIdAndProviderUserKeyAndProviderTeamId(
+            long serverId, String providerUserKey, String providerTeamId);
+
+    /**
+     * The row of a person whom work names, such as the writer of a message. A person without a row gets one. The name
+     * fills an empty name only, because a sync of the profile knows it better. An erased person gets an empty row.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    default long idOf(PersonIdentity person, @Nullable String name) {
+        String team = Objects.requireNonNullElse(person.teamId(), "");
+        return findByServerIdAndProviderUserKeyAndProviderTeamId(person.serverId(), person.subject(), team)
+                .filter(stored -> name == null || stored.getName() != null)
+                .map(User::getId)
+                .orElseGet(() -> storeName(person.serverId(), person.subject(), team, name));
+    }
+
+    /** Another writer can store the same person first. The statement then waits for it and returns its row. */
+    @Query(value = """
+        INSERT INTO provider_user (server_id, provider_user_key, provider_team_id, name)
+        VALUES (:serverId, :providerUserKey, :providerTeamId, :name)
+        ON CONFLICT (server_id, provider_user_key, provider_team_id)
+            DO UPDATE SET name = COALESCE(provider_user.name, EXCLUDED.name)
+        RETURNING id
+        """, nativeQuery = true)
+    @Transactional(propagation = Propagation.MANDATORY)
+    long storeName(
+            @Param("serverId") long serverId,
+            @Param("providerUserKey") String providerUserKey,
+            @Param("providerTeamId") String providerTeamId,
+            @Param("name") @Nullable String name);
+
     /** The human users of the provider with these native ids. */
     @Query("""
         SELECT u.id FROM User u
@@ -108,20 +141,16 @@ public interface UserRepository extends JpaRepository<User, Long> {
 
     /**
      * The human actors behind an account's enabled links to a git provider, in the order of the link keys. A link with a
-     * team key or a non-numeric subject, or one whose actor has not synced yet, has no row. The guarded cast keeps a
-     * non-numeric subject from failing the query. The view of Accounts holds only enabled links, so the partial index on
+     * team key, or one whose actor has not synced yet, has no row. The view of Accounts holds only enabled links, so the partial index on
      * the account's links serves it.
      */
     @NativeQuery("""
-        SELECT u.id, p.id, p.type, p.server_url, CAST(u.native_id AS text), u.login, COALESCE(u.name, u.login), true
+        SELECT u.id, p.id, p.type, p.server_url, u.provider_user_key, u.login, COALESCE(u.name, u.login), true
         FROM standing_link_view l
         JOIN integration_server_view p ON p.id = l.server_id
-        JOIN "user" u ON u.server_id = l.server_id
-            AND u.native_id = CASE
-                WHEN l.provider_user_key ~ '^[0-9]+$' AND length(l.provider_user_key) <= 18
-                    THEN CAST(l.provider_user_key AS bigint)
-                END
-        WHERE l.account_id = :accountId AND l.provider_team_id = '' AND u.type = 'USER'
+        JOIN provider_user u ON u.server_id = l.server_id
+            AND u.provider_user_key = l.provider_user_key AND u.provider_team_id = l.provider_team_id
+        WHERE l.account_id = :accountId AND l.provider_team_id = '' AND p.type IN ('GITHUB', 'GITLAB') AND u.type = 'USER'
         ORDER BY l.link_id
         """)
     List<GitProviderRegistry.ActorProfile> findAccountActors(@Param("accountId") long accountId);
@@ -153,10 +182,10 @@ public interface UserRepository extends JpaRepository<User, Long> {
     @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """
-        UPDATE "user" SET login = 'RENAMED_' || id
-        WHERE LOWER("user".login) = LOWER(:login)
-          AND "user".native_id != :nativeId
-          AND "user".server_id = :serverId
+        UPDATE provider_user SET login = 'RENAMED_' || id
+        WHERE LOWER(provider_user.login) = LOWER(:login)
+          AND (provider_user.provider_user_key, provider_user.provider_team_id) <> (CAST(:nativeId AS text), '')
+          AND provider_user.server_id = :serverId
           AND NOT public.person_identity_erased(:serverId, CAST(:nativeId AS text), '')
         """, nativeQuery = true)
     void freeLoginConflicts(
@@ -172,10 +201,10 @@ public interface UserRepository extends JpaRepository<User, Long> {
     @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """
-        INSERT INTO "user" (native_id, server_id, login, avatar_url, html_url, type)
+        INSERT INTO provider_user (provider_user_key, server_id, login, avatar_url, html_url, type)
         SELECT :nativeId, :serverId, 'erased', '', '', 'USER'
         WHERE public.person_identity_erased(:serverId, CAST(:nativeId AS text), '')
-        ON CONFLICT (server_id, native_id) DO NOTHING
+        ON CONFLICT (server_id, provider_user_key, provider_team_id) DO NOTHING
         """, nativeQuery = true)
     void storeErasedTombstone(@Param("nativeId") long nativeId, @Param("serverId") long serverId);
 
@@ -221,18 +250,18 @@ public interface UserRepository extends JpaRepository<User, Long> {
     @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """
-        INSERT INTO "user" (native_id, server_id, login, name, avatar_url, html_url, type, email, created_at, updated_at)
+        INSERT INTO provider_user (provider_user_key, server_id, login, name, avatar_url, html_url, type, email, created_at, updated_at)
         VALUES (:nativeId, :serverId, :login, :name, :avatarUrl, :htmlUrl, COALESCE(CAST(:type AS VARCHAR), :insertType),
                 :email, :createdAt, :updatedAt)
-        ON CONFLICT (server_id, native_id) DO UPDATE SET
+        ON CONFLICT (server_id, provider_user_key, provider_team_id) DO UPDATE SET
             login = :login,
-            name = COALESCE(CAST(:name AS VARCHAR), "user".name),
+            name = COALESCE(CAST(:name AS VARCHAR), provider_user.name),
             avatar_url = :avatarUrl,
             html_url = :htmlUrl,
-            type = COALESCE(CAST(:type AS VARCHAR), "user".type),
-            email = COALESCE(CAST(:email AS VARCHAR), "user".email),
-            created_at = COALESCE(EXCLUDED.created_at, "user".created_at),
-            updated_at = COALESCE(EXCLUDED.updated_at, "user".updated_at)
+            type = COALESCE(CAST(:type AS VARCHAR), provider_user.type),
+            email = COALESCE(CAST(:email AS VARCHAR), provider_user.email),
+            created_at = COALESCE(EXCLUDED.created_at, provider_user.created_at),
+            updated_at = COALESCE(EXCLUDED.updated_at, provider_user.updated_at)
         """, nativeQuery = true)
     void upsertUser(
             @Param("nativeId") Long nativeId,
@@ -261,8 +290,9 @@ public interface UserRepository extends JpaRepository<User, Long> {
      */
     @Transactional
     @Query(value = """
-            UPDATE "user" SET email = :email
-             WHERE native_id = :nativeId AND server_id = :serverId AND email IS NULL
+            UPDATE provider_user SET email = :email
+             WHERE provider_user_key = CAST(:nativeId AS text) AND provider_team_id = '' AND server_id = :serverId
+               AND email IS NULL
             RETURNING email IS NOT NULL
             """, nativeQuery = true)
     Optional<Boolean> backfillEmailIfNull(

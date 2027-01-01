@@ -74,10 +74,10 @@ interface ProjectReaderQueries extends Repository<ConnectedProject, Long> {
      */
     @WorkspaceAgnostic("RepositoryReadAccess passes project ids that it took from the workspace's connected projects")
     @NativeQuery("""
-            SELECT m.project_id FROM gitlab.project_member m JOIN public."user" u ON u.id = m.user_id
-            WHERE m.project_id IN (:projectIds) AND u.server_id = :serverId AND u.native_id IN (:readers)
+            SELECT m.project_id FROM gitlab.project_member m JOIN public.provider_user u ON u.id = m.user_id
+            WHERE m.project_id IN (:projectIds) AND u.server_id = :serverId AND u.native_number IN (:readers)
               AND m.origin <> 'UNKNOWN' AND m.access_level IN ('REPORTER', 'DEVELOPER', 'MAINTAINER', 'OWNER')
-            GROUP BY m.project_id HAVING count(DISTINCT u.native_id) = :readerCount
+            GROUP BY m.project_id HAVING count(DISTINCT u.native_number) = :readerCount
             """)
     List<Long> findReadByEveryMember(
             @Param("projectIds") Collection<Long> projectIds,

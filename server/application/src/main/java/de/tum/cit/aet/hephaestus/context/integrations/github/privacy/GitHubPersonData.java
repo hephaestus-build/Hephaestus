@@ -595,7 +595,7 @@ class GitHubPersonData implements IntegrationTables, ToolPersonRows {
     public Set<Long> named(Collection<Long> userIds) {
         return Set.copyOf(jdbc.getJdbcOperations()
                 .query("""
-                SELECT u.id FROM "user" u WHERE u.id=ANY(?) AND EXISTS (
+                SELECT u.id FROM provider_user u WHERE u.id=ANY(?) AND EXISTS (
                     SELECT 1 FROM github.organization_member m WHERE m.user_id = u.id
                     UNION ALL SELECT 1 FROM github.team_member m WHERE m.user_id = u.id
                     UNION ALL SELECT 1 FROM github.repository_collaborator m WHERE m.user_id = u.id

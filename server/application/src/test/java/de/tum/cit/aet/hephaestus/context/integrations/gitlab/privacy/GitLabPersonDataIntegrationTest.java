@@ -155,7 +155,7 @@ class GitLabPersonDataIntegrationTest extends BaseIntegrationTest {
 
     private PersonIdentity identityOf(long user) {
         long nativeId = Objects.requireNonNull(
-                jdbc.queryForObject("SELECT native_id FROM \"user\" WHERE id = ?", Long.class, user));
+                jdbc.queryForObject("SELECT native_number FROM provider_user WHERE id = ?", Long.class, user));
         return new PersonIdentity(serverId, Long.toString(nativeId), null);
     }
 

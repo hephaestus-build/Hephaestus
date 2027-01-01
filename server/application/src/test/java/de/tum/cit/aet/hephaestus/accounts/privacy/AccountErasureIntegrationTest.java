@@ -285,7 +285,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
 
     /** The stores that the personal-data map keeps rows in after an erasure. */
     static final Set<String> RETAINED_AFTER_ERASURE =
-            Set.of("account", "user", "identity_restriction", "privacy_journal", "slack_thread");
+            Set.of("account", "provider_user", "identity_restriction", "privacy_journal", "slack_thread");
 
     private @Nullable PersonErasureAllStoresFixture allStoresFixture;
 
@@ -1532,7 +1532,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         fixtureRows.update(
                 "UPDATE workspace SET account_login='former-login' WHERE id=(SELECT workspace_id FROM connection WHERE id=?)",
                 connection);
-        fixtureRows.update("UPDATE \"user\" SET login='RENAMED_'||id WHERE native_id=4545");
+        fixtureRows.update("UPDATE provider_user SET login='RENAMED_'||id WHERE native_number=4545");
         UUID requestId = previewErasure();
         var export = PersonDataBundles.of(
                 exportRunner, personData, Objects.requireNonNull(transactions.getTransactionManager()), requestId);
@@ -1764,7 +1764,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         ownerJdbc.execute("""
                 CREATE FUNCTION test_stop_user_step() RETURNS trigger LANGUAGE plpgsql AS $$
                 BEGIN RAISE EXCEPTION 'test stops the user step'; END $$;
-                CREATE TRIGGER test_stop_user_step BEFORE UPDATE ON "user"
+                CREATE TRIGGER test_stop_user_step BEFORE UPDATE ON provider_user
                    FOR EACH ROW WHEN (NEW.id=%d)
                    EXECUTE FUNCTION test_stop_user_step();
                 """.formatted(userId));
@@ -1782,7 +1782,8 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                     added);
             personData.requestErasure(requestId, administratorId, false, false);
         } finally {
-            ownerJdbc.execute("DROP TRIGGER test_stop_user_step ON \"user\"; DROP FUNCTION test_stop_user_step();");
+            ownerJdbc.execute(
+                    "DROP TRIGGER test_stop_user_step ON provider_user; DROP FUNCTION test_stop_user_step();");
         }
         personData.run(requestId);
 
@@ -2171,7 +2172,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                 jdbc,
                 () -> fixtureRows.update(
                         "INSERT INTO github.repository_collaborator(repository_id,user_id,permission)"
-                                + " SELECT ?,id,'WRITE' FROM \"user\" WHERE server_id=? AND native_id=42",
+                                + " SELECT ?,id,'WRITE' FROM provider_user WHERE server_id=? AND native_number=42",
                         repository,
                         fixture.serverId()));
         personData.requestErasure(request, fixture.administratorId(), false, false);
@@ -3169,7 +3170,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         for (long userId : List.of(target.getId(), githubUser.getId())) {
             assertThat(fixtureRows.queryForObject("""
                 SELECT login='erased:'||id::text AND name IS NULL AND email IS NULL AND avatar_url='' AND html_url=''
-                FROM "user" WHERE id=?
+                FROM provider_user WHERE id=?
                 """, Boolean.class, userId)).isTrue();
         }
         assertThat(fixtureRows.queryForObject(

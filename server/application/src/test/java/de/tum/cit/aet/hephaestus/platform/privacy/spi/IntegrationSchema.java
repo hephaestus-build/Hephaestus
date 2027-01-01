@@ -55,7 +55,7 @@ public record IntegrationSchema(JdbcTemplate jdbc) {
                         AND a.attnum=ANY(k.conkey)),
                     EXISTS (SELECT FROM pg_constraint k WHERE k.conrelid=a.attrelid AND k.contype='f'
                         AND a.attnum=ANY(k.conkey) AND k.confrelid IN
-                           ('public.identity'::regclass,'public.account'::regclass,'public."user"'::regclass)),
+                           ('public.identity'::regclass,'public.account'::regclass,'public.provider_user'::regclass)),
                     ARRAY(SELECT pg_get_expr(k.conbin,k.conrelid) FROM pg_constraint k WHERE k.conrelid=a.attrelid
                         AND k.contype='c' AND k.conkey=ARRAY[a.attnum])
                 FROM pg_attribute a WHERE a.attrelid=to_regclass(?) AND a.attnum>0 AND NOT a.attisdropped

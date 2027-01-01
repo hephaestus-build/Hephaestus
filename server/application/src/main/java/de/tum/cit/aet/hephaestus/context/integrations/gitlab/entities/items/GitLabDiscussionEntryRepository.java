@@ -56,9 +56,9 @@ interface GitLabDiscussionEntryRepository extends Repository<Note, Long> {
             SELECT 'REVIEW_DECISION',a.id FROM target t JOIN gitlab.approval a ON a.merge_request_id=t.id
             WHERE a.id=ANY(CAST(:#{#requested.decisions()} AS bigint[]))
             UNION ALL
-            SELECT 'REVIEW_DECISION',u.native_id FROM target t JOIN gitlab.reviewer r ON r.merge_request_id=t.id
-                JOIN "user" u ON u.id=r.user_id AND u.server_id=t.server_id
-            WHERE r.state='REQUESTED_CHANGES' AND u.native_id=ANY(CAST(:#{#requested.decisions()} AS bigint[]))
+            SELECT 'REVIEW_DECISION',u.native_number FROM target t JOIN gitlab.reviewer r ON r.merge_request_id=t.id
+                JOIN provider_user u ON u.id=r.user_id AND u.server_id=t.server_id
+            WHERE r.state='REQUESTED_CHANGES' AND u.native_number=ANY(CAST(:#{#requested.decisions()} AS bigint[]))
             UNION ALL
             SELECT 'LINKED_ISSUE',i.id FROM target t JOIN gitlab.issue i ON i.server_id=t.server_id
                 JOIN gitlab.project place ON place.id=i.project_id AND place.server_id=i.server_id

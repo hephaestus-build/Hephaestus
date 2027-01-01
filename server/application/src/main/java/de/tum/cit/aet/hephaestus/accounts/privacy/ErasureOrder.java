@@ -180,7 +180,7 @@ final class ErasureOrder {
             new Step(PRACTICES, "practice_version_publication"),
             new Step(PRACTICES, "workflow_decision"),
             new Step(WORKSPACES, "membership"),
-            new Step(WORK, "user"),
+            new Step(WORK, "provider_user"),
             new Step(ACCOUNTS, "privacy_journal"),
             new Step(DELIVERY, "silent_mode"),
             new Step(ACCOUNTS, "auth_event"),

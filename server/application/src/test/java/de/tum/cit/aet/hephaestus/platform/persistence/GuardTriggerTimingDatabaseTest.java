@@ -52,7 +52,7 @@ class GuardTriggerTimingDatabaseTest {
             Map.entry(
                     "config_audit_event.trg_config_audit_event_block_mutation", "no foreign key references the table"),
             Map.entry(
-                    "user.trg_user_keeps_erasure_tombstone",
+                    "provider_user.trg_provider_user_keeps_erasure_tombstone",
                     "keeps an erased person's tombstone by setting NEW.login and clearing the profile"),
             Map.entry(
                     "item_event.trg_item_event_actor_skips_erased_user",

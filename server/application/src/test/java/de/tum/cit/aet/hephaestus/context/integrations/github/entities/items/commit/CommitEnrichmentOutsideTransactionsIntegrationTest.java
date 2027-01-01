@@ -349,7 +349,7 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
         long account = people.ensureHuman(new PersonIdentity(provider, Long.toString(nativeId), null), "Gone")
                 .requireAccountId();
         long user = Objects.requireNonNull(jdbc.queryForObject(
-                "INSERT INTO \"user\"(native_id,server_id,login,type) VALUES (?,?,?,'USER') RETURNING id",
+                "INSERT INTO provider_user(provider_user_key,server_id,login,type) VALUES (?,?,?,'USER') RETURNING id",
                 Long.class,
                 nativeId,
                 provider,
@@ -359,7 +359,7 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
         jdbc.update("UPDATE git_commit SET author_id = ? WHERE id = ?", user, commit(sha()));
         jdbc.update("UPDATE git_commit SET author_id = ?, author_email = ? WHERE id = ?", user, shared, commit(sha()));
         jdbc.update(
-                "INSERT INTO \"user\"(native_id,server_id,login,type,email) VALUES (?,?,?,'USER',?)",
+                "INSERT INTO provider_user(provider_user_key,server_id,login,type,email) VALUES (?,?,?,'USER',?)",
                 nativeId - 1,
                 provider,
                 "colleague-" + nativeId,
@@ -563,7 +563,7 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
         long account = people.ensureHuman(new PersonIdentity(provider, Long.toString(nativeId), null), "Gone")
                 .requireAccountId();
         jdbc.update(
-                "INSERT INTO \"user\"(native_id,server_id,login,type) VALUES (?,?,?,'USER')",
+                "INSERT INTO provider_user(provider_user_key,server_id,login,type) VALUES (?,?,?,'USER')",
                 nativeId,
                 provider,
                 "gone-" + nativeId);

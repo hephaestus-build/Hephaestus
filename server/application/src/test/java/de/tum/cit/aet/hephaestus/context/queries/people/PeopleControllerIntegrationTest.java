@@ -331,7 +331,7 @@ class PeopleControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var bot = persistUser("bot");
         openIssue(readable, script, 1);
         openIssue(readable, bot, 2);
-        jdbc.update("UPDATE \"user\" SET type = 'BOT' WHERE id = ?", bot.getId());
+        jdbc.update("UPDATE provider_user SET type = 'BOT' WHERE id = ?", bot.getId());
         var admin = TestAuthUtils.withCurrentUser();
         String key = "github.account." + script.getId();
         String path = "/people/" + key + "/accounts/" + key;

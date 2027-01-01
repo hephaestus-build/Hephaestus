@@ -1723,7 +1723,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
     @ValueSource(booleans = {true, false})
     void shouldAskOnceAboutAnEmailThatACommitKeepsForAnotherPerson(boolean committer) throws Exception {
         User other = user("other");
-        fixtureRows.update("UPDATE \"user\" SET email = ? WHERE id = ?", EMAIL, id(other));
+        fixtureRows.update("UPDATE provider_user SET email = ? WHERE id = ?", EMAIL, id(other));
         long commit = commit(repository(), null, committer ? other : null, EMAIL);
         if (!committer) contributor(commit, other, EMAIL);
         var asked = new AtomicInteger();
@@ -1747,7 +1747,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
     void shouldAskAboutAnotherCommitWhenOneKeepsTheEmailForAnotherPerson(boolean lowerId) throws Exception {
         Place repository = repository();
         User other = user("other");
-        fixtureRows.update("UPDATE \"user\" SET email = ? WHERE id = ?", EMAIL, id(other));
+        fixtureRows.update("UPDATE provider_user SET email = ? WHERE id = ?", EMAIL, id(other));
         long lower = commit(repository, other, other, "other@example.com");
         long kept = commit(repository, null, null, EMAIL);
         contributor(kept, other, EMAIL);

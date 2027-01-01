@@ -134,7 +134,7 @@ class WorkspaceServiceIntegrationTest extends AbstractWorkspaceIntegrationTest {
         long serverId = Objects.requireNonNull(ensureGitHubProvider().getId());
         User erasedOwner = persistUser("erased-installer-" + UUID.randomUUID());
         jdbc.update(
-                "UPDATE \"user\" SET login='erased:'||id, name=NULL, email=NULL, avatar_url='', html_url='' WHERE id=?",
+                "UPDATE provider_user SET login='erased:'||id, name=NULL, email=NULL, avatar_url='', html_url='' WHERE id=?",
                 erasedOwner.getId());
         databaseTestUtils.erase(serverId, Long.toString(erasedOwner.getNativeId()), null);
         // A person who holds the login the installation names now: an erased owner's stale login must not rename them.
@@ -151,7 +151,7 @@ class WorkspaceServiceIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         assertThat(jdbc.queryForObject("""
                         SELECT login='erased:'||id::text AND name IS NULL AND email IS NULL AND avatar_url='' AND html_url=''
-                        FROM "user" WHERE id=?
+                        FROM provider_user WHERE id=?
                         """, Boolean.class, erasedOwner.getId())).isTrue();
         assertThat(userRepository.findById(Objects.requireNonNull(loginHolder.getId())))
                 .get()

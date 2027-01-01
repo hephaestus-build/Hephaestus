@@ -144,7 +144,7 @@ class GitLabSyncOfErasedAuthorIntegrationTest extends BaseIntegrationTest {
     private void erase() {
         databaseTestUtils.erase(serverId, Long.toString(AUTHOR), null);
         assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM \"user\" WHERE native_id=? AND server_id=?",
+                        "SELECT count(*) FROM provider_user WHERE native_number=? AND server_id=?",
                         Long.class,
                         AUTHOR,
                         serverId))
@@ -166,7 +166,7 @@ class GitLabSyncOfErasedAuthorIntegrationTest extends BaseIntegrationTest {
 
     private void assertEmptyAuthorRow() {
         Map<String, @Nullable Object> row = jdbc.queryForMap(
-                "SELECT id,login,name,email,avatar_url,html_url FROM \"user\" WHERE native_id=? AND server_id=?",
+                "SELECT id,login,name,email,avatar_url,html_url FROM provider_user WHERE native_number=? AND server_id=?",
                 AUTHOR,
                 serverId);
         assertThat(row)

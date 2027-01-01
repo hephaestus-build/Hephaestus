@@ -52,7 +52,7 @@ public abstract class ItemTextErasureParity {
             var rows = new SchemaRowSeeder(jdbc);
             rows.insert("integration_server", Map.of("id", PROVIDER, "type", tool, "server_url", "https://tool.p6208"));
             rows.insert(
-                    "user",
+                    "provider_user",
                     Map.of(
                             "id",
                             AUTHOR,

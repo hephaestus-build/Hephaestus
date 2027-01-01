@@ -310,7 +310,7 @@ class PersonDataDeliveryIntegrationTest extends AbstractWorkspaceIntegrationTest
     @Test
     void shouldShowNoLoginWhenTheRowHoldsAStandInForATakenLogin() {
         var user = persistUser("taken-" + ThreadLocalRandom.current().nextLong(1_000_000L));
-        jdbc.update("UPDATE \"user\" SET login='RENAMED_'||id WHERE id=?", user.getId());
+        jdbc.update("UPDATE provider_user SET login='RENAMED_'||id WHERE id=?", user.getId());
 
         UUID request = preview(
                 null, List.of(Map.of("serverId", user.getServerId(), "subject", Long.toString(user.getNativeId()))));

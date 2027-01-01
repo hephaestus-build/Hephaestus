@@ -136,6 +136,7 @@ export const KEPT: Reasons = {
 	],
 	"The server reads it to keep out what the provider sends about the person later.": [
 		"number: public.identity_restriction.provider_user_key",
-		'number: public."user".native_id',
+		"number: public.provider_user.native_number",
+		"number: public.provider_user.provider_user_key",
 	],
 };

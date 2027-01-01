@@ -69,10 +69,10 @@ class GitHubWorkPeople implements ToolWorkPeople {
         if (parts.isEmpty()) return List.of();
         String roles = union(parts);
         return jdbc.query(
-                "SELECT DISTINCT w.id,u.id,u.server_id,u.native_id::text FROM github.issue w JOIN ("
-                        + roles + ") r ON r.item_id=w.id JOIN \"user\" u ON u.id=r.user_id WHERE w.id=ANY(?)"
-                        + " UNION ALL SELECT DISTINCT w.id,u.id,u.server_id,u.native_id::text FROM github.pull_request w JOIN ("
-                        + roles + ") r ON r.item_id=w.id JOIN \"user\" u ON u.id=r.user_id WHERE w.id=ANY(?)",
+                "SELECT DISTINCT w.id,u.id,u.server_id,u.provider_user_key FROM github.issue w JOIN ("
+                        + roles + ") r ON r.item_id=w.id JOIN provider_user u ON u.id=r.user_id WHERE w.id=ANY(?)"
+                        + " UNION ALL SELECT DISTINCT w.id,u.id,u.server_id,u.provider_user_key FROM github.pull_request w JOIN ("
+                        + roles + ") r ON r.item_id=w.id JOIN provider_user u ON u.id=r.user_id WHERE w.id=ANY(?)",
                 (rs, row) -> new Role(
                         rs.getLong(1), rs.getLong(2), person(rs.getLong(3), Objects.requireNonNull(rs.getString(4)))),
                 bigints(itemIds),
@@ -82,7 +82,7 @@ class GitHubWorkPeople implements ToolWorkPeople {
     @Override
     public List<Long> itemsNaming(Collection<Long> userIds) {
         return ids(
-                "SELECT DISTINCT r.item_id FROM \"user\" u JOIN (" + union(EnumSet.allOf(Part.class))
+                "SELECT DISTINCT r.item_id FROM provider_user u JOIN (" + union(EnumSet.allOf(Part.class))
                         + ") r ON r.user_id=u.id WHERE u.id=ANY(?)",
                 userIds);
     }
@@ -120,9 +120,9 @@ class GitHubWorkPeople implements ToolWorkPeople {
         return jdbc.query(
                 """
                 SELECT review.id,review.pull_request_id,review.authored_text_erased,pull.authored_text_erased,
-                    u.server_id,u.native_id::text
+                    u.server_id,u.provider_user_key
                 FROM github.review review JOIN github.pull_request pull ON pull.id=review.pull_request_id
-                LEFT JOIN "user" u ON u.id=review.author_id WHERE review.id=ANY(?)
+                LEFT JOIN provider_user u ON u.id=review.author_id WHERE review.id=ANY(?)
                 """,
                 (rs, row) -> {
                     @Nullable String author = rs.getString(6);
@@ -145,7 +145,7 @@ class GitHubWorkPeople implements ToolWorkPeople {
     @Override
     public List<Long> changesWrittenBy(Collection<Long> userIds) {
         return ids("""
-                SELECT DISTINCT link.pull_request_id FROM "user" u
+                SELECT DISTINCT link.pull_request_id FROM provider_user u
                 JOIN (
                     SELECT id AS commit_id,author_id AS user_id FROM git_commit
                     UNION ALL SELECT id,committer_id FROM git_commit WHERE author_id IS NULL

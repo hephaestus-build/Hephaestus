@@ -319,7 +319,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         long nativeId = ThreadLocalRandom.current().nextLong(1_000_000, Long.MAX_VALUE);
         long userId = Objects.requireNonNull(
                 fixtureRows.queryForObject("""
-                INSERT INTO "user"(native_id,server_id,login,name,email,avatar_url,html_url,type)
+                INSERT INTO provider_user(provider_user_key,server_id,login,name,email,avatar_url,html_url,type)
                 VALUES (?,?,?,'Restored Person','restored@example.com','https://avatars.example.com/r','','USER')
                 RETURNING id
                 """, Long.class, nativeId, provider, "restored-" + nativeId));
@@ -335,7 +335,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                     Runnable.class,
                     () -> () -> tombstonedAtStart.set(Boolean.TRUE.equals(fixtureRows.queryForObject(
                             "SELECT login='erased:'||id::text AND name IS NULL AND email IS NULL"
-                                    + " FROM \"user\" WHERE id=?",
+                                    + " FROM provider_user WHERE id=?",
                             Boolean.class,
                             userId))));
             context.refresh();
@@ -354,7 +354,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         long nativeId = ThreadLocalRandom.current().nextLong(1_000_000, Long.MAX_VALUE);
         long userId = Objects.requireNonNull(
                 fixtureRows.queryForObject("""
-                INSERT INTO "user"(native_id,server_id,login,name,email,avatar_url,html_url,type)
+                INSERT INTO provider_user(provider_user_key,server_id,login,name,email,avatar_url,html_url,type)
                 VALUES (?,?,?,'Restored Person','restored@example.com','https://avatars.example.com/r','','USER')
                 RETURNING id
                 """, Long.class, nativeId, provider, "restored-" + nativeId));
@@ -362,7 +362,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         Path manifest = manifest(
                 "{\"version\":1,\"restorePoint\":\"2026-01-01T00:00:00Z\",\"noLaterFacts\":true,\"facts\":[]}");
         var processing = new AtomicBoolean();
-        try (var _ = new RefusingTrigger("\"user\"", "UPDATE", "id", userId);
+        try (var _ = new RefusingTrigger("provider_user", "UPDATE", "id", userId);
                 var context = context(manifest, processing)) {
             assertThatThrownBy(context::refresh).hasStackTraceContaining("ERASURE_INCOMPLETE");
             assertThat(processing)

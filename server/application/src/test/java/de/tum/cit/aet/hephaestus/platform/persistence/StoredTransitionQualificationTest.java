@@ -37,7 +37,7 @@ class StoredTransitionQualificationTest {
     /** An erased GitHub person whose provider row still has its profile. */
     private static final String RESTRICTED_PROFILE = """
             INSERT INTO integration_server(id,type,server_url) VALUES(997120,'GITHUB','https://github-997120.test');
-            INSERT INTO "user"(id,native_id,server_id,login,name,email,avatar_url,html_url,type)
+            INSERT INTO provider_user(id,provider_user_key,server_id,login,name,email,avatar_url,html_url,type)
                 VALUES(997120,997120,997120,'real-login','Real Name','real@example.com','a','h','USER');
             INSERT INTO identity_restriction(id,server_id,provider_user_key,provider_team_id,kind)
                 VALUES(gen_random_uuid(),997120,'997120','','ERASED');
@@ -45,7 +45,7 @@ class StoredTransitionQualificationTest {
 
     /** The profile of provider row 997120. A null is not an empty value here. */
     private static final String PROFILE = """
-            SELECT (login,name,email,avatar_url,html_url)::text = '(%s)' FROM "user" WHERE id = 997120""";
+            SELECT (login,name,email,avatar_url,html_url)::text = '(%s)' FROM provider_user WHERE id = 997120""";
 
     private static final String CHECK = "00000000-0000-0000-0000-000000978021";
 
@@ -226,52 +226,52 @@ class StoredTransitionQualificationTest {
                     "the profile of an erased person keeps its values when a sync writes new ones (#6185)",
                     RESTRICTED_PROFILE,
                     """
-                    UPDATE "user" SET login = 'new-login', name = 'New Name', email = 'new@example.com', avatar_url = 'b',
+                    UPDATE provider_user SET login = 'new-login', name = 'New Name', email = 'new@example.com', avatar_url = 'b',
                         html_url = 'c' WHERE id = 997120""",
                     PROFILE.formatted("real-login,\"Real Name\",real@example.com,a,h")),
             new StoredTransition(
                     "an erasure step clears a part of a profile (#6185)",
                     RESTRICTED_PROFILE,
                     """
-                    UPDATE "user" SET name = NULL, avatar_url = NULL WHERE id = 997120""",
+                    UPDATE provider_user SET name = NULL, avatar_url = NULL WHERE id = 997120""",
                     PROFILE.formatted("real-login,,real@example.com,,h")),
             new StoredTransition(
                     "an erasure step sets the tombstone of a profile (#6185)",
                     RESTRICTED_PROFILE,
                     """
-                    UPDATE "user" SET login = 'erased:' || id, name = NULL, email = NULL, avatar_url = NULL, html_url = ''
+                    UPDATE provider_user SET login = 'erased:' || id, name = NULL, email = NULL, avatar_url = NULL, html_url = ''
                     WHERE id = 997120""",
                     PROFILE.formatted("erased:997120,,,,\"\"")),
             new StoredTransition(
                     "a login conflict renames an erased person to the placeholder of the row (#6185)",
                     RESTRICTED_PROFILE,
                     """
-                    UPDATE "user" SET login = 'RENAMED_' || id WHERE id = 997120""",
+                    UPDATE provider_user SET login = 'RENAMED_' || id WHERE id = 997120""",
                     PROFILE.formatted("RENAMED_997120,\"Real Name\",real@example.com,a,h")),
             new StoredTransition(
                     "an erased person keeps the login when a rename uses the placeholder of another row (#6185)",
                     RESTRICTED_PROFILE,
                     """
-                    UPDATE "user" SET login = 'RENAMED_1' WHERE id = 997120""",
+                    UPDATE provider_user SET login = 'RENAMED_1' WHERE id = 997120""",
                     PROFILE.formatted("real-login,\"Real Name\",real@example.com,a,h")),
             new StoredTransition(
                     "the tombstone of an erased person stays when a login conflict renames it (#6185)",
-                    RESTRICTED_PROFILE + "UPDATE \"user\" SET login = 'erased:' || id WHERE id = 997120",
+                    RESTRICTED_PROFILE + "UPDATE provider_user SET login = 'erased:' || id WHERE id = 997120",
                     """
-                    UPDATE "user" SET login = 'RENAMED_' || id WHERE id = 997120""",
+                    UPDATE provider_user SET login = 'RENAMED_' || id WHERE id = 997120""",
                     PROFILE.formatted("erased:997120,\"Real Name\",real@example.com,a,h")),
             new StoredTransition(
                     "a new provider row of an erased person starts as the tombstone (#6185)",
-                    RESTRICTED_PROFILE + "DELETE FROM \"user\" WHERE id = 997120",
+                    RESTRICTED_PROFILE + "DELETE FROM provider_user WHERE id = 997120",
                     """
-                    INSERT INTO "user"(id,native_id,server_id,login,name,email,avatar_url,html_url,type)
+                    INSERT INTO provider_user(id,provider_user_key,server_id,login,name,email,avatar_url,html_url,type)
                         VALUES(997120,997120,997120,'real-login','Real Name','real@example.com','a','h','USER')""",
                     PROFILE.formatted("erased:997120,,,\"\",\"\"")),
             new StoredTransition(
                     "a person without an erasure gets every new value of a sync (#6185)",
                     RESTRICTED_PROFILE + "DELETE FROM identity_restriction WHERE server_id = 997120",
                     """
-                    UPDATE "user" SET login = 'new-login', name = 'New Name', avatar_url = NULL WHERE id = 997120""",
+                    UPDATE provider_user SET login = 'new-login', name = 'New Name', avatar_url = NULL WHERE id = 997120""",
                     PROFILE.formatted("new-login,\"New Name\",real@example.com,,h")),
             new StoredTransition(
                     "a renewed browser token stays in the session of its predecessor", BROWSER_TOKEN, """

@@ -78,10 +78,10 @@ class GitLabWorkPeople implements ToolWorkPeople {
         if (parts.isEmpty()) return List.of();
         String roles = union(parts);
         return jdbc.query(
-                "SELECT DISTINCT w.id,u.id,u.server_id,u.native_id::text FROM gitlab.issue w JOIN ("
-                        + roles + ") r ON r.item_id=w.id JOIN \"user\" u ON u.id=r.user_id WHERE w.id=ANY(?)"
-                        + " UNION ALL SELECT DISTINCT w.id,u.id,u.server_id,u.native_id::text FROM gitlab.merge_request w JOIN ("
-                        + roles + ") r ON r.item_id=w.id JOIN \"user\" u ON u.id=r.user_id WHERE w.id=ANY(?)",
+                "SELECT DISTINCT w.id,u.id,u.server_id,u.provider_user_key FROM gitlab.issue w JOIN ("
+                        + roles + ") r ON r.item_id=w.id JOIN provider_user u ON u.id=r.user_id WHERE w.id=ANY(?)"
+                        + " UNION ALL SELECT DISTINCT w.id,u.id,u.server_id,u.provider_user_key FROM gitlab.merge_request w JOIN ("
+                        + roles + ") r ON r.item_id=w.id JOIN provider_user u ON u.id=r.user_id WHERE w.id=ANY(?)",
                 (rs, row) -> new Role(
                         rs.getLong(1), rs.getLong(2), person(rs.getLong(3), Objects.requireNonNull(rs.getString(4)))),
                 bigints(itemIds),
@@ -91,7 +91,7 @@ class GitLabWorkPeople implements ToolWorkPeople {
     @Override
     public List<Long> itemsNaming(Collection<Long> userIds) {
         return ids(
-                "SELECT DISTINCT r.item_id FROM \"user\" u JOIN (" + union(EnumSet.allOf(Part.class))
+                "SELECT DISTINCT r.item_id FROM provider_user u JOIN (" + union(EnumSet.allOf(Part.class))
                         + ") r ON r.user_id=u.id WHERE u.id=ANY(?)",
                 userIds);
     }
@@ -137,7 +137,7 @@ class GitLabWorkPeople implements ToolWorkPeople {
     @Override
     public List<Long> changesWrittenBy(Collection<Long> userIds) {
         return ids("""
-                SELECT DISTINCT link.merge_request_id FROM "user" u
+                SELECT DISTINCT link.merge_request_id FROM provider_user u
                 JOIN (
                     SELECT id AS commit_id,author_id AS user_id FROM git_commit
                     UNION ALL SELECT id,committer_id FROM git_commit WHERE author_id IS NULL

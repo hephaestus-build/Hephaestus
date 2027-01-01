@@ -221,7 +221,8 @@ class ItemTextStaysErasedIntegrationTest extends BaseIntegrationTest {
                 .as("a live person")
                 .isEmpty();
         assertTombstone(ERASED_ID);
-        assertThat(jdbc.queryForMap("SELECT id,login FROM \"user\" WHERE native_id=? AND server_id=?", held, provider))
+        assertThat(jdbc.queryForMap(
+                        "SELECT id,login FROM provider_user WHERE native_number=? AND server_id=?", held, provider))
                 .as("a row the mirror holds")
                 .containsEntry("id", heldRow)
                 .containsEntry("login", "erased-text-" + held);
@@ -304,7 +305,7 @@ class ItemTextStaysErasedIntegrationTest extends BaseIntegrationTest {
     void shouldMarkTheItemTextOfARacingAuthorWriteInOnePass(String table) {
         long erased = user(ERASED_ID);
         long other = user(OTHER_ID);
-        jdbc.update("UPDATE \"user\" SET login = 'erased:' || id WHERE id = ?", erased);
+        jdbc.update("UPDATE provider_user SET login = 'erased:' || id WHERE id = ?", erased);
         seedAuthoredRow(table, 962_080_200L, erased);
         seedAuthoredRow(table, 962_080_300L, other);
         restrict(ERASED_ID);
@@ -616,8 +617,8 @@ class ItemTextStaysErasedIntegrationTest extends BaseIntegrationTest {
 
     /** The row holds the provider's user ID and no value of the payload. */
     private void assertTombstone(long nativeId) {
-        Map<String, @Nullable Object> row =
-                jdbc.queryForMap("SELECT * FROM \"user\" WHERE native_id=? AND server_id=?", nativeId, gitHub.getId());
+        Map<String, @Nullable Object> row = jdbc.queryForMap(
+                "SELECT * FROM provider_user WHERE native_number=? AND server_id=?", nativeId, gitHub.getId());
         assertThat(row)
                 .containsEntry("login", "erased:" + row.get("id"))
                 .containsEntry("type", "USER")
@@ -894,7 +895,7 @@ class ItemTextStaysErasedIntegrationTest extends BaseIntegrationTest {
         return users.findByNativeIdAndServerId(nativeId, Objects.requireNonNull(gitHub.getId()))
                 .map(User::getId)
                 .orElseGet(() -> Objects.requireNonNull(jdbc.queryForObject(
-                        "INSERT INTO \"user\"(native_id,server_id,login,type) VALUES (?,?,?,'USER') RETURNING id",
+                        "INSERT INTO provider_user(provider_user_key,server_id,login,type) VALUES (?,?,?,'USER') RETURNING id",
                         Long.class,
                         nativeId,
                         gitHub.getId(),

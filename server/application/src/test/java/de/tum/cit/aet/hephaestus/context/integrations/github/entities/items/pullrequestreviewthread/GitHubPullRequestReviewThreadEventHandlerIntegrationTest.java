@@ -195,7 +195,7 @@ class GitHubPullRequestReviewThreadEventHandlerIntegrationTest extends BaseInteg
         thread = threadRepository.save(thread);
         long sender = required(event.sender().getDatabaseId());
         jdbc.update(
-                "INSERT INTO \"user\"(native_id,server_id,login,type) VALUES (?,?,?,'USER')",
+                "INSERT INTO provider_user(provider_user_key,server_id,login,type) VALUES (?,?,?,'USER')",
                 sender,
                 gitProvider.getId(),
                 "erased:" + sender);

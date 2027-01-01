@@ -193,7 +193,7 @@ class GitLabIssueEventHandlerIntegrationTest extends BaseIntegrationTest impleme
         handleOnRoute(loadPayload("issue.open"));
 
         Map<String, @Nullable Object> row = fixtureRows.queryForMap(
-                "SELECT * FROM \"user\" WHERE native_id=? AND server_id=?", NATIVE_USER_ID, serverId);
+                "SELECT * FROM provider_user WHERE native_number=? AND server_id=?", NATIVE_USER_ID, serverId);
         assertThat(row)
                 .containsEntry("login", "erased:" + row.get("id"))
                 .containsEntry("type", "USER")

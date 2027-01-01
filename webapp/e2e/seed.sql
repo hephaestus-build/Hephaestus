@@ -51,7 +51,7 @@ SELECT id, 'NO_CHARGE', 'E2E fixture model', now() - interval '1 day', now()
 FROM llm_model m
 WHERE m.id IN (1, 2, 3) AND NOT EXISTS (SELECT 1 FROM llm_model_price p WHERE p.model_id = m.id);
 
-INSERT INTO "user" (id, native_id, server_id, login, type, avatar_url, html_url, created_at, updated_at)
+INSERT INTO provider_user (id, provider_user_key, server_id, login, type, avatar_url, html_url, created_at, updated_at)
 SELECT 900001, 900001, id, 'e2e', 'USER', '', 'https://github.com/e2e', now(), now()
 FROM integration_server
 WHERE organization_id = current_organization() AND workspace_id IS NULL AND type = 'GITHUB' AND server_url = 'https://github.com'
@@ -81,7 +81,7 @@ INSERT INTO membership (workspace_id, account_id, role)
 SELECT 1, id, 'MEMBER' FROM account WHERE primary_email = 'e2e-asker@dev.invalid'
 ON CONFLICT DO NOTHING;
 -- Hephaestus answers only a person with a linked identity.
-INSERT INTO "user" (id, native_id, server_id, login, type, avatar_url, html_url, created_at, updated_at)
+INSERT INTO provider_user (id, provider_user_key, server_id, login, type, avatar_url, html_url, created_at, updated_at)
 SELECT 900002, 900002, id, 'e2e-asker', 'USER', '', 'https://github.com/e2e-asker', now(), now()
 FROM integration_server
 WHERE organization_id = current_organization() AND workspace_id IS NULL AND type = 'GITHUB' AND server_url = 'https://github.com'

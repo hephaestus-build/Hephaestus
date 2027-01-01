@@ -4,6 +4,8 @@ import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonFormat;
 import com.fasterxml.jackson.annotation.JsonValue;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.common.BaseGitServiceEntity;
+import jakarta.persistence.AttributeOverride;
+import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -19,29 +21,43 @@ import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Represents a Git provider user (GitHub user, bot, or organization).
- * <p>
- * Users are the actors in the git provider domain—they author issues, PRs, comments,
- * and reviews. This entity serves as a denormalized cache of user data from the Git
- * provider API, identified by the provider's database ID.
+ * A person, bot, or organization as a provider names it: the author of issues, pull requests, comments, messages and
+ * documents. The row copies the profile of the provider. The server, {@link #providerUserKey} and
+ * {@link #providerTeamId} name it, as they name a person in {@code PersonIdentity}. {@code nativeId} is the key as a
+ * number. The database derives it, and it is empty for a provider whose keys are not numbers.
  */
 @Entity
+@AttributeOverride(name = "nativeId", column = @Column(name = "native_number", insertable = false, updatable = false))
 // An update names only the columns it changes. The erasure trigger runs BEFORE UPDATE, and an UPDATE that names a key
 // column then locks the row FOR UPDATE, which blocks every foreign-key write that references the person until commit.
 @DynamicUpdate
 // Unique constraint on LOWER(login) is managed by Liquibase (functional index — not expressible in JPA).
 @Table(
-        name = "\"user\"",
+        name = "provider_user",
         uniqueConstraints = {
             @UniqueConstraint(
-                    name = "uq_user_provider_native_id",
-                    columnNames = {"server_id", "native_id"}),
+                    name = "uq_provider_user_person",
+                    columnNames = {"server_id", "provider_user_key", "provider_team_id"}),
         })
 @Getter
 @Setter
 @NoArgsConstructor
 @ToString(callSuper = true)
 public class User extends BaseGitServiceEntity {
+
+    @Column(nullable = false)
+    private String providerUserKey;
+
+    /** The team that the key belongs to, or an empty text when the provider has one list of accounts. */
+    @Column(nullable = false)
+    private String providerTeamId = "";
+
+    /** Names an account of a provider that numbers its accounts. */
+    @Override
+    public void setNativeId(Long nativeId) {
+        super.setNativeId(nativeId);
+        providerUserKey = nativeId.toString();
+    }
 
     @NonNull
     private String login;

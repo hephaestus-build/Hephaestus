@@ -140,13 +140,13 @@ function generateRelationshipLabel(
 	if (childTable.includes("repository") && childTable.includes("monitor")) {
 		return "monitors";
 	}
-	if (parentTable === "user" && childColumn.includes("author")) {
+	if (parentTable === "provider_user" && childColumn.includes("author")) {
 		return "authored_by";
 	}
-	if (parentTable === "user" && childColumn.includes("creator")) {
+	if (parentTable === "provider_user" && childColumn.includes("creator")) {
 		return "created_by";
 	}
-	if (parentTable === "user" && childColumn.includes("merged_by")) {
+	if (parentTable === "provider_user" && childColumn.includes("merged_by")) {
 		return "merged_by";
 	}
 	if (childColumn.includes(parentTable) || parentTable.includes(cleanColumn)) {
@@ -223,7 +223,7 @@ function toEntityName(tableName: string): string {
 
 function getEntityStyleClass(tableName: string): string | null {
 	const primaryEntities = [
-		"user",
+		"provider_user",
 		"workspace",
 		"repository",
 		"project",

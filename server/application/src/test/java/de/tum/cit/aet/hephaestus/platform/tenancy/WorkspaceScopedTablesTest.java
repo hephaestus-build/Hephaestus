@@ -31,7 +31,7 @@ class WorkspaceScopedTablesTest extends BaseUnitTest {
         assertThat(WorkspaceScopedTables.GLOBAL_TABLES)
                 .contains(
                         "workspace",
-                        "user",
+                        "provider_user",
                         "integration_server",
                         "integration_app",
                         "organization",

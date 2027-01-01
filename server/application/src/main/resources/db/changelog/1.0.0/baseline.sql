@@ -155,8 +155,8 @@ BEGIN
         GROUP BY r.server_id
         ORDER BY r.server_id
     LOOP
-        PERFORM github.forget_repository_reader(target.provider, target.repositories, u.native_id)
-        FROM public."user" AS u
+        PERFORM github.forget_repository_reader(target.provider, target.repositories, u.native_number)
+        FROM public.provider_user AS u
         WHERE u.id = ANY (p_user_ids) AND u.server_id = target.provider;
     END LOOP;
 END
@@ -788,7 +788,7 @@ CREATE FUNCTION gitlab.forget_readers_of_projects(p_project_ids bigint[], p_user
     AS $$
 BEGIN
     PERFORM gitlab.forget_project_readers(target.server_id, target.projects,
-        CASE WHEN p_user_ids IS NOT NULL THEN ARRAY(SELECT u.native_id FROM public."user" u WHERE u.id = ANY (p_user_ids) AND u.server_id = target.server_id) END)
+        CASE WHEN p_user_ids IS NOT NULL THEN ARRAY(SELECT u.native_number FROM public.provider_user u WHERE u.id = ANY (p_user_ids) AND u.server_id = target.server_id) END)
     FROM (SELECT r.server_id, array_agg(r.native_id) AS projects FROM gitlab.project r WHERE r.id = ANY (p_project_ids)
           GROUP BY r.server_id ORDER BY r.server_id) target;
 END
@@ -4184,8 +4184,8 @@ CREATE FUNCTION public.roster_skips_erased_user() RETURNS trigger
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
 BEGIN
-    IF EXISTS (SELECT 1 FROM public."user" u WHERE u.id = NEW.user_id
-               AND public.person_identity_erased(u.server_id, u.native_id::text, '')) THEN
+    IF EXISTS (SELECT 1 FROM public.provider_user u WHERE u.id = NEW.user_id
+               AND public.person_identity_erased(u.server_id, u.provider_user_key, u.provider_team_id)) THEN
         RETURN NULL;
     END IF;
     RETURN NEW;
@@ -4290,8 +4290,8 @@ CREATE FUNCTION public.scm_user_erased(target_id bigint) RETURNS boolean
     LANGUAGE sql STABLE
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
-    SELECT EXISTS (SELECT 1 FROM public."user" u WHERE u.id = target_id
-                   AND public.person_identity_erased(u.server_id, u.native_id::text, ''))
+    SELECT EXISTS (SELECT 1 FROM public.provider_user u WHERE u.id = target_id
+                   AND public.person_identity_erased(u.server_id, u.provider_user_key, u.provider_team_id))
 $$;
 
 CREATE FUNCTION public.set_practice_version_meaning_key() RETURNS trigger
@@ -4434,13 +4434,13 @@ $$;
 
 ALTER FUNCTION public.unfinished_review_occasions(workspace_ids bigint[], lapse interval, enabled boolean) OWNER TO hephaestus_owner;
 
-CREATE FUNCTION public.user_keeps_erasure_tombstone() RETURNS trigger
+CREATE FUNCTION public.provider_user_keeps_erasure_tombstone() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
 BEGIN
     IF TG_OP = 'INSERT' THEN
-        IF public.person_identity_erased(NEW.server_id, NEW.native_id::text, '') THEN
+        IF public.person_identity_erased(NEW.server_id, NEW.provider_user_key, NEW.provider_team_id) THEN
             NEW.login := 'erased:' || NEW.id;
             NEW.name := NULL;
             NEW.email := NULL;
@@ -4449,8 +4449,8 @@ BEGIN
         END IF;
         RETURN NEW;
     END IF;
-    IF NOT (public.person_identity_erased(NEW.server_id, NEW.native_id::text, '')
-            OR public.person_identity_erased(OLD.server_id, OLD.native_id::text, '')) THEN
+    IF NOT (public.person_identity_erased(NEW.server_id, NEW.provider_user_key, NEW.provider_team_id)
+            OR public.person_identity_erased(OLD.server_id, OLD.provider_user_key, OLD.provider_team_id)) THEN
         RETURN NEW;
     END IF;
     IF NEW.login IS DISTINCT FROM OLD.login AND NEW.login IS NOT NULL
@@ -8171,7 +8171,7 @@ CREATE TABLE public.tool_action (
     CONSTRAINT ck_tool_action_outcome CHECK (((outcome)::text = ANY ((ARRAY['PENDING'::character varying, 'CONFIRMED'::character varying, 'FAILED'::character varying, 'UNCERTAIN'::character varying, 'NOT_ATTEMPTED'::character varying, 'REMOVED'::character varying, 'UNDONE'::character varying])::text[])))
 );
 
-CREATE TABLE public."user" (
+CREATE TABLE public.provider_user (
     id bigint NOT NULL,
     created_at timestamp with time zone,
     updated_at timestamp with time zone,
@@ -8181,19 +8181,26 @@ CREATE TABLE public."user" (
     login character varying(255),
     name character varying(255),
     type character varying(255),
-    native_id bigint NOT NULL,
+    provider_user_key character varying(255) NOT NULL,
+    provider_team_id character varying(255) DEFAULT ''::character varying NOT NULL,
+    native_number bigint GENERATED ALWAYS AS (CASE WHEN provider_user_key !~ '^[1-9][0-9]{0,18}$' OR provider_user_key::numeric > 9223372036854775807 THEN NULL ELSE provider_user_key::bigint END) STORED,
     server_id bigint NOT NULL,
-    CONSTRAINT ck_user_type CHECK (((type)::text = ANY (ARRAY[('BOT'::character varying)::text, ('ORGANIZATION'::character varying)::text, ('USER'::character varying)::text])))
+    CONSTRAINT ck_provider_user_key CHECK (btrim(provider_user_key) <> ''),
+    CONSTRAINT ck_provider_user_type CHECK (((type)::text = ANY (ARRAY[('BOT'::character varying)::text, ('ORGANIZATION'::character varying)::text, ('USER'::character varying)::text])))
 );
 
-ALTER TABLE public."user" ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
-    SEQUENCE NAME public.user_id_seq
+ALTER TABLE public.provider_user ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME public.provider_user_id_seq
     START WITH 1
     INCREMENT BY 1
     NO MINVALUE
     NO MAXVALUE
     CACHE 1
 );
+
+-- provider_user: A person, bot or organization as a provider names it: one row for each server, key and team. An erased person keeps an empty row.
+
+-- provider_user.native_number: The key as a number, for providers that number their accounts. An index on it serves reads under row policies, which a cast of the key does not.
 
 CREATE TABLE public.work_copy_generation (
     workspace_id bigint NOT NULL,
@@ -9653,11 +9660,11 @@ ALTER TABLE ONLY public.person_data_reply_deletion
 ALTER TABLE ONLY public.provider_resource_operation
     ADD CONSTRAINT uq_provider_resource_operation_identity UNIQUE (identity_hash);
 
-ALTER TABLE ONLY public."user"
-    ADD CONSTRAINT uq_user_provider_native_id UNIQUE (server_id, native_id);
+ALTER TABLE ONLY public.provider_user
+    ADD CONSTRAINT uq_provider_user_person UNIQUE (server_id, provider_user_key, provider_team_id);
 
-ALTER TABLE ONLY public."user"
-    ADD CONSTRAINT user_pkey PRIMARY KEY (id);
+ALTER TABLE ONLY public.provider_user
+    ADD CONSTRAINT provider_user_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY public.connection
     ADD CONSTRAINT ux_connection_id_workspace UNIQUE (id, workspace_id);
@@ -10489,7 +10496,9 @@ CREATE UNIQUE INDEX uk_text_source_goal ON public.text_source USING btree (basis
 
 CREATE UNIQUE INDEX uk_text_source_ref ON public.text_source USING btree (feedback_id, check_id, problem_id) NULLS NOT DISTINCT WHERE (feedback_id IS NOT NULL);
 
-CREATE UNIQUE INDEX uk_user_provider_login ON public."user" USING btree (server_id, lower((login)::text));
+CREATE UNIQUE INDEX uk_provider_user_login ON public.provider_user USING btree (server_id, lower((login)::text));
+
+CREATE INDEX ix_provider_user_number ON public.provider_user USING btree (server_id, native_number);
 
 CREATE UNIQUE INDEX uq_account_export_in_flight ON public.account_export USING btree (account_id) WHERE ((status)::text = ANY (ARRAY[('PENDING'::character varying)::text, ('PROCESSING'::character varying)::text]));
 
@@ -10979,9 +10988,9 @@ CREATE TRIGGER trg_privacy_journal_backup_horizon_write BEFORE INSERT OR DELETE 
 
 CREATE TRIGGER trg_reserve_workspace_slug BEFORE INSERT OR UPDATE OF slug ON public.workspace FOR EACH ROW EXECUTE FUNCTION public.reserve_workspace_slug();
 
-CREATE TRIGGER trg_user_keeps_erasure_tombstone BEFORE INSERT OR UPDATE ON public."user" FOR EACH ROW EXECUTE FUNCTION public.user_keeps_erasure_tombstone();
+CREATE TRIGGER trg_provider_user_keeps_erasure_tombstone BEFORE INSERT OR UPDATE ON public.provider_user FOR EACH ROW EXECUTE FUNCTION public.provider_user_keeps_erasure_tombstone();
 
-ALTER TABLE public."user" ENABLE ALWAYS TRIGGER trg_user_keeps_erasure_tombstone;
+ALTER TABLE public.provider_user ENABLE ALWAYS TRIGGER trg_provider_user_keeps_erasure_tombstone;
 
 CREATE TRIGGER workflow_version_immutable AFTER UPDATE ON public.workflow_version FOR EACH ROW EXECUTE FUNCTION public.guard_workflow_version();
 
@@ -10999,7 +11008,7 @@ CREATE TRIGGER direct_message_grant_exports AFTER INSERT OR DELETE ON slack.dire
     FOR EACH ROW EXECUTE FUNCTION public.profile_export_changed();
 
 ALTER TABLE ONLY github.comment
-    ADD CONSTRAINT fk_comment_author FOREIGN KEY (author_id) REFERENCES public."user"(id);
+    ADD CONSTRAINT fk_comment_author FOREIGN KEY (author_id) REFERENCES public.provider_user(id);
 
 ALTER TABLE ONLY github.comment
     ADD CONSTRAINT fk_comment_issue FOREIGN KEY (issue_id) REFERENCES github.issue(id) ON DELETE CASCADE;
@@ -11014,13 +11023,13 @@ ALTER TABLE ONLY github.issue_assignee
     ADD CONSTRAINT fk_issue_assignee_issue FOREIGN KEY (issue_id) REFERENCES github.issue(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY github.issue_assignee
-    ADD CONSTRAINT fk_issue_assignee_user FOREIGN KEY (user_id) REFERENCES public."user"(id);
+    ADD CONSTRAINT fk_issue_assignee_user FOREIGN KEY (user_id) REFERENCES public.provider_user(id);
 
 ALTER TABLE ONLY github.issue
-    ADD CONSTRAINT fk_issue_author FOREIGN KEY (author_id) REFERENCES public."user"(id);
+    ADD CONSTRAINT fk_issue_author FOREIGN KEY (author_id) REFERENCES public.provider_user(id);
 
 ALTER TABLE ONLY github.issue
-    ADD CONSTRAINT fk_issue_closed_by FOREIGN KEY (closed_by_id) REFERENCES public."user"(id);
+    ADD CONSTRAINT fk_issue_closed_by FOREIGN KEY (closed_by_id) REFERENCES public.provider_user(id);
 
 ALTER TABLE ONLY github.issue
     ADD CONSTRAINT fk_issue_issue_type FOREIGN KEY (issue_type_id) REFERENCES github.issue_type(id) ON DELETE SET NULL;
@@ -11044,7 +11053,7 @@ ALTER TABLE ONLY github.label
     ADD CONSTRAINT fk_label_repository FOREIGN KEY (repository_id) REFERENCES github.repository(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY github.milestone
-    ADD CONSTRAINT fk_milestone_creator FOREIGN KEY (creator_id) REFERENCES public."user"(id);
+    ADD CONSTRAINT fk_milestone_creator FOREIGN KEY (creator_id) REFERENCES public.provider_user(id);
 
 ALTER TABLE ONLY github.milestone
     ADD CONSTRAINT fk_milestone_repository FOREIGN KEY (repository_id) REFERENCES github.repository(id) ON DELETE CASCADE;
@@ -11053,13 +11062,13 @@ ALTER TABLE ONLY github.pull_request_assignee
     ADD CONSTRAINT fk_pull_request_assignee_pull_request FOREIGN KEY (pull_request_id) REFERENCES github.pull_request(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY github.pull_request_assignee
-    ADD CONSTRAINT fk_pull_request_assignee_user FOREIGN KEY (user_id) REFERENCES public."user"(id);
+    ADD CONSTRAINT fk_pull_request_assignee_user FOREIGN KEY (user_id) REFERENCES public.provider_user(id);
 
 ALTER TABLE ONLY github.pull_request
-    ADD CONSTRAINT fk_pull_request_author FOREIGN KEY (author_id) REFERENCES public."user"(id);
+    ADD CONSTRAINT fk_pull_request_author FOREIGN KEY (author_id) REFERENCES public.provider_user(id);
 
 ALTER TABLE ONLY github.pull_request
-    ADD CONSTRAINT fk_pull_request_closed_by FOREIGN KEY (closed_by_id) REFERENCES public."user"(id);
+    ADD CONSTRAINT fk_pull_request_closed_by FOREIGN KEY (closed_by_id) REFERENCES public.provider_user(id);
 
 ALTER TABLE ONLY github.pull_request_commit
     ADD CONSTRAINT fk_pull_request_commit_commit FOREIGN KEY (commit_id) REFERENCES public.git_commit(id) ON DELETE CASCADE;
@@ -11074,7 +11083,7 @@ ALTER TABLE ONLY github.pull_request_label
     ADD CONSTRAINT fk_pull_request_label_pull_request FOREIGN KEY (pull_request_id) REFERENCES github.pull_request(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY github.pull_request
-    ADD CONSTRAINT fk_pull_request_merged_by FOREIGN KEY (merged_by_id) REFERENCES public."user"(id);
+    ADD CONSTRAINT fk_pull_request_merged_by FOREIGN KEY (merged_by_id) REFERENCES public.provider_user(id);
 
 ALTER TABLE ONLY github.pull_request
     ADD CONSTRAINT fk_pull_request_milestone FOREIGN KEY (milestone_id) REFERENCES github.milestone(id) ON DELETE SET NULL;
@@ -11089,7 +11098,7 @@ ALTER TABLE ONLY github.repository_collaborator
     ADD CONSTRAINT fk_repository_collaborator_repository FOREIGN KEY (repository_id) REFERENCES github.repository(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY github.repository_collaborator
-    ADD CONSTRAINT fk_repository_collaborator_user FOREIGN KEY (user_id) REFERENCES public."user"(id);
+    ADD CONSTRAINT fk_repository_collaborator_user FOREIGN KEY (user_id) REFERENCES public.provider_user(id);
 
 ALTER TABLE ONLY github.repository
     ADD CONSTRAINT fk_repository_organization FOREIGN KEY (organization_id) REFERENCES github.organization(id);
@@ -11098,25 +11107,25 @@ ALTER TABLE ONLY github.requested_reviewer
     ADD CONSTRAINT fk_requested_reviewer_pull_request FOREIGN KEY (pull_request_id) REFERENCES github.pull_request(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY github.requested_reviewer
-    ADD CONSTRAINT fk_requested_reviewer_requested_by FOREIGN KEY (requested_by_id) REFERENCES public."user"(id);
+    ADD CONSTRAINT fk_requested_reviewer_requested_by FOREIGN KEY (requested_by_id) REFERENCES public.provider_user(id);
 
 ALTER TABLE ONLY github.requested_reviewer
-    ADD CONSTRAINT fk_requested_reviewer_user FOREIGN KEY (user_id) REFERENCES public."user"(id);
+    ADD CONSTRAINT fk_requested_reviewer_user FOREIGN KEY (user_id) REFERENCES public.provider_user(id);
 
 ALTER TABLE ONLY github.requested_team
     ADD CONSTRAINT fk_requested_team_pull_request FOREIGN KEY (pull_request_id) REFERENCES github.pull_request(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY github.requested_team
-    ADD CONSTRAINT fk_requested_team_requested_by FOREIGN KEY (requested_by_id) REFERENCES public."user"(id);
+    ADD CONSTRAINT fk_requested_team_requested_by FOREIGN KEY (requested_by_id) REFERENCES public.provider_user(id);
 
 ALTER TABLE ONLY github.requested_team
     ADD CONSTRAINT fk_requested_team_team FOREIGN KEY (team_id) REFERENCES github.team(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY github.review
-    ADD CONSTRAINT fk_review_author FOREIGN KEY (author_id) REFERENCES public."user"(id);
+    ADD CONSTRAINT fk_review_author FOREIGN KEY (author_id) REFERENCES public.provider_user(id);
 
 ALTER TABLE ONLY github.review_comment
-    ADD CONSTRAINT fk_review_comment_author FOREIGN KEY (author_id) REFERENCES public."user"(id);
+    ADD CONSTRAINT fk_review_comment_author FOREIGN KEY (author_id) REFERENCES public.provider_user(id);
 
 ALTER TABLE ONLY github.review_comment
     ADD CONSTRAINT fk_review_comment_in_reply_to FOREIGN KEY (in_reply_to_id) REFERENCES github.review_comment(id) ON DELETE SET NULL;
@@ -11137,7 +11146,7 @@ ALTER TABLE ONLY github.review_thread
     ADD CONSTRAINT fk_review_thread_pull_request FOREIGN KEY (pull_request_id) REFERENCES github.pull_request(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY github.review_thread
-    ADD CONSTRAINT fk_review_thread_resolved_by FOREIGN KEY (resolved_by_id) REFERENCES public."user"(id) ON DELETE SET NULL;
+    ADD CONSTRAINT fk_review_thread_resolved_by FOREIGN KEY (resolved_by_id) REFERENCES public.provider_user(id) ON DELETE SET NULL;
 
 ALTER TABLE ONLY github.review_thread
     ADD CONSTRAINT fk_review_thread_root_comment FOREIGN KEY (root_comment_id) REFERENCES github.review_comment(id) ON DELETE SET NULL;
@@ -11146,7 +11155,7 @@ ALTER TABLE ONLY github.team_member
     ADD CONSTRAINT fk_team_member_team FOREIGN KEY (team_id) REFERENCES github.team(id);
 
 ALTER TABLE ONLY github.team_member
-    ADD CONSTRAINT fk_team_member_user FOREIGN KEY (user_id) REFERENCES public."user"(id);
+    ADD CONSTRAINT fk_team_member_user FOREIGN KEY (user_id) REFERENCES public.provider_user(id);
 
 ALTER TABLE ONLY github.team
     ADD CONSTRAINT fk_team_organization FOREIGN KEY (organization_id) REFERENCES github.organization(id) ON DELETE CASCADE;
@@ -11185,7 +11194,7 @@ ALTER TABLE ONLY github.organization_member
     ADD CONSTRAINT sfk_organization_member_organization FOREIGN KEY (organization_id) REFERENCES github.organization(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY github.organization_member
-    ADD CONSTRAINT sfk_organization_member_user FOREIGN KEY (user_id) REFERENCES public."user"(id) ON DELETE CASCADE;
+    ADD CONSTRAINT sfk_organization_member_user FOREIGN KEY (user_id) REFERENCES public.provider_user(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY github.organization
     ADD CONSTRAINT sfk_organization_provider FOREIGN KEY (server_id) REFERENCES public.integration_server(id);
@@ -11230,7 +11239,7 @@ ALTER TABLE ONLY gitlab.approval
     ADD CONSTRAINT fk_approval_merge_request FOREIGN KEY (merge_request_id) REFERENCES gitlab.merge_request(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY gitlab.approval
-    ADD CONSTRAINT fk_approval_user FOREIGN KEY (user_id) REFERENCES public."user"(id);
+    ADD CONSTRAINT fk_approval_user FOREIGN KEY (user_id) REFERENCES public.provider_user(id);
 
 ALTER TABLE ONLY gitlab.discussion
     ADD CONSTRAINT fk_discussion_issue FOREIGN KEY (issue_id) REFERENCES gitlab.issue(id) ON DELETE CASCADE;
@@ -11239,13 +11248,13 @@ ALTER TABLE ONLY gitlab.discussion
     ADD CONSTRAINT fk_discussion_merge_request FOREIGN KEY (merge_request_id) REFERENCES gitlab.merge_request(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY gitlab.discussion
-    ADD CONSTRAINT fk_discussion_resolved_by FOREIGN KEY (resolved_by_id) REFERENCES public."user"(id) ON DELETE SET NULL;
+    ADD CONSTRAINT fk_discussion_resolved_by FOREIGN KEY (resolved_by_id) REFERENCES public.provider_user(id) ON DELETE SET NULL;
 
 ALTER TABLE ONLY gitlab.group_member
     ADD CONSTRAINT fk_group_member_group FOREIGN KEY (group_id) REFERENCES gitlab."group"(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY gitlab.group_member
-    ADD CONSTRAINT fk_group_member_user FOREIGN KEY (user_id) REFERENCES public."user"(id);
+    ADD CONSTRAINT fk_group_member_user FOREIGN KEY (user_id) REFERENCES public.provider_user(id);
 
 ALTER TABLE ONLY gitlab."group"
     ADD CONSTRAINT fk_group_parent_group FOREIGN KEY (connection_id, workspace_id, parent_group_id) REFERENCES gitlab."group"(connection_id, workspace_id, id);
@@ -11254,13 +11263,13 @@ ALTER TABLE ONLY gitlab.issue_assignee
     ADD CONSTRAINT fk_issue_assignee_issue FOREIGN KEY (issue_id) REFERENCES gitlab.issue(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY gitlab.issue_assignee
-    ADD CONSTRAINT fk_issue_assignee_user FOREIGN KEY (user_id) REFERENCES public."user"(id);
+    ADD CONSTRAINT fk_issue_assignee_user FOREIGN KEY (user_id) REFERENCES public.provider_user(id);
 
 ALTER TABLE ONLY gitlab.issue
-    ADD CONSTRAINT fk_issue_author FOREIGN KEY (author_id) REFERENCES public."user"(id);
+    ADD CONSTRAINT fk_issue_author FOREIGN KEY (author_id) REFERENCES public.provider_user(id);
 
 ALTER TABLE ONLY gitlab.issue
-    ADD CONSTRAINT fk_issue_closed_by FOREIGN KEY (closed_by_id) REFERENCES public."user"(id);
+    ADD CONSTRAINT fk_issue_closed_by FOREIGN KEY (closed_by_id) REFERENCES public.provider_user(id);
 
 ALTER TABLE ONLY gitlab.issue_label
     ADD CONSTRAINT fk_issue_label_issue FOREIGN KEY (issue_id) REFERENCES gitlab.issue(id) ON DELETE CASCADE;
@@ -11284,13 +11293,13 @@ ALTER TABLE ONLY gitlab.merge_request_assignee
     ADD CONSTRAINT fk_merge_request_assignee_merge_request FOREIGN KEY (merge_request_id) REFERENCES gitlab.merge_request(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY gitlab.merge_request_assignee
-    ADD CONSTRAINT fk_merge_request_assignee_user FOREIGN KEY (user_id) REFERENCES public."user"(id);
+    ADD CONSTRAINT fk_merge_request_assignee_user FOREIGN KEY (user_id) REFERENCES public.provider_user(id);
 
 ALTER TABLE ONLY gitlab.merge_request
-    ADD CONSTRAINT fk_merge_request_author FOREIGN KEY (author_id) REFERENCES public."user"(id);
+    ADD CONSTRAINT fk_merge_request_author FOREIGN KEY (author_id) REFERENCES public.provider_user(id);
 
 ALTER TABLE ONLY gitlab.merge_request
-    ADD CONSTRAINT fk_merge_request_closed_by FOREIGN KEY (closed_by_id) REFERENCES public."user"(id);
+    ADD CONSTRAINT fk_merge_request_closed_by FOREIGN KEY (closed_by_id) REFERENCES public.provider_user(id);
 
 ALTER TABLE ONLY gitlab.merge_request_commit
     ADD CONSTRAINT fk_merge_request_commit_commit FOREIGN KEY (commit_id) REFERENCES public.git_commit(id) ON DELETE CASCADE;
@@ -11305,7 +11314,7 @@ ALTER TABLE ONLY gitlab.merge_request_label
     ADD CONSTRAINT fk_merge_request_label_merge_request FOREIGN KEY (merge_request_id) REFERENCES gitlab.merge_request(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY gitlab.merge_request
-    ADD CONSTRAINT fk_merge_request_merge_user FOREIGN KEY (merge_user_id) REFERENCES public."user"(id);
+    ADD CONSTRAINT fk_merge_request_merge_user FOREIGN KEY (merge_user_id) REFERENCES public.provider_user(id);
 
 ALTER TABLE ONLY gitlab.merge_request
     ADD CONSTRAINT fk_merge_request_milestone FOREIGN KEY (milestone_id) REFERENCES gitlab.milestone(id) ON DELETE SET NULL;
@@ -11314,7 +11323,7 @@ ALTER TABLE ONLY gitlab.merge_request
     ADD CONSTRAINT fk_merge_request_project FOREIGN KEY (project_id) REFERENCES gitlab.project(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY gitlab.milestone
-    ADD CONSTRAINT fk_milestone_creator FOREIGN KEY (creator_id) REFERENCES public."user"(id);
+    ADD CONSTRAINT fk_milestone_creator FOREIGN KEY (creator_id) REFERENCES public.provider_user(id);
 
 ALTER TABLE ONLY gitlab.milestone
     ADD CONSTRAINT fk_milestone_group FOREIGN KEY (group_id) REFERENCES gitlab."group"(id) ON DELETE CASCADE;
@@ -11323,7 +11332,7 @@ ALTER TABLE ONLY gitlab.milestone
     ADD CONSTRAINT fk_milestone_project FOREIGN KEY (project_id) REFERENCES gitlab.project(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY gitlab.note
-    ADD CONSTRAINT fk_note_author FOREIGN KEY (author_id) REFERENCES public."user"(id);
+    ADD CONSTRAINT fk_note_author FOREIGN KEY (author_id) REFERENCES public.provider_user(id);
 
 ALTER TABLE ONLY gitlab.note
     ADD CONSTRAINT fk_note_discussion FOREIGN KEY (discussion_id) REFERENCES gitlab.discussion(id) ON DELETE CASCADE;
@@ -11341,16 +11350,16 @@ ALTER TABLE ONLY gitlab.project_member
     ADD CONSTRAINT fk_project_member_project FOREIGN KEY (project_id) REFERENCES gitlab.project(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY gitlab.project_member
-    ADD CONSTRAINT fk_project_member_user FOREIGN KEY (user_id) REFERENCES public."user"(id);
+    ADD CONSTRAINT fk_project_member_user FOREIGN KEY (user_id) REFERENCES public.provider_user(id);
 
 ALTER TABLE ONLY gitlab.reviewer
     ADD CONSTRAINT fk_reviewer_merge_request FOREIGN KEY (merge_request_id) REFERENCES gitlab.merge_request(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY gitlab.reviewer
-    ADD CONSTRAINT fk_reviewer_requested_by FOREIGN KEY (requested_by_id) REFERENCES public."user"(id);
+    ADD CONSTRAINT fk_reviewer_requested_by FOREIGN KEY (requested_by_id) REFERENCES public.provider_user(id);
 
 ALTER TABLE ONLY gitlab.reviewer
-    ADD CONSTRAINT fk_reviewer_user FOREIGN KEY (user_id) REFERENCES public."user"(id);
+    ADD CONSTRAINT fk_reviewer_user FOREIGN KEY (user_id) REFERENCES public.provider_user(id);
 
 ALTER TABLE ONLY gitlab.connected_project
     ADD CONSTRAINT sfk_connected_project_connection FOREIGN KEY (connection_id, workspace_id) REFERENCES public.connection(id, workspace_id);
@@ -11443,13 +11452,13 @@ ALTER TABLE ONLY public.commit_identity_resolution
     ADD CONSTRAINT "FKy7gp4dsg6yb3xivtb07fljal" FOREIGN KEY (contributor_id) REFERENCES public.commit_contributor(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY public.activity_automation
-    ADD CONSTRAINT fk_activity_automation_user FOREIGN KEY (user_id) REFERENCES public."user"(id);
+    ADD CONSTRAINT fk_activity_automation_user FOREIGN KEY (user_id) REFERENCES public.provider_user(id);
 
 ALTER TABLE ONLY public.commit_contributor
     ADD CONSTRAINT fk_commit_contributor_commit FOREIGN KEY (commit_id) REFERENCES public.git_commit(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY public.commit_contributor
-    ADD CONSTRAINT fk_commit_contributor_user FOREIGN KEY (user_id) REFERENCES public."user"(id) ON DELETE SET NULL;
+    ADD CONSTRAINT fk_commit_contributor_user FOREIGN KEY (user_id) REFERENCES public.provider_user(id) ON DELETE SET NULL;
 
 ALTER TABLE ONLY public.commit_file_change
     ADD CONSTRAINT fk_commit_file_change_commit FOREIGN KEY (commit_id) REFERENCES public.git_commit(id) ON DELETE CASCADE;
@@ -11458,10 +11467,10 @@ ALTER TABLE ONLY public.consent_decision
     ADD CONSTRAINT fk_consent_decision_account FOREIGN KEY (organization_id, account_id) REFERENCES public.account(organization_id, id);
 
 ALTER TABLE ONLY public.git_commit
-    ADD CONSTRAINT fk_git_commit_author FOREIGN KEY (author_id) REFERENCES public."user"(id) ON DELETE SET NULL;
+    ADD CONSTRAINT fk_git_commit_author FOREIGN KEY (author_id) REFERENCES public.provider_user(id) ON DELETE SET NULL;
 
 ALTER TABLE ONLY public.git_commit
-    ADD CONSTRAINT fk_git_commit_committer FOREIGN KEY (committer_id) REFERENCES public."user"(id) ON DELETE SET NULL;
+    ADD CONSTRAINT fk_git_commit_committer FOREIGN KEY (committer_id) REFERENCES public.provider_user(id) ON DELETE SET NULL;
 
 ALTER TABLE ONLY public.llm_model
     ADD CONSTRAINT fk_llm_model_connection FOREIGN KEY (connection_id) REFERENCES public.llm_connection(id) ON DELETE RESTRICT;
@@ -11739,7 +11748,7 @@ ALTER TABLE ONLY public.issued_jwt
     ADD CONSTRAINT sfk_issued_jwt_session FOREIGN KEY (session_id) REFERENCES public.client_session(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY public.item_event
-    ADD CONSTRAINT sfk_item_event_actor FOREIGN KEY (actor_user_id) REFERENCES public."user"(id) ON DELETE SET NULL;
+    ADD CONSTRAINT sfk_item_event_actor FOREIGN KEY (actor_user_id) REFERENCES public.provider_user(id) ON DELETE SET NULL;
 
 ALTER TABLE ONLY public.item_event
     ADD CONSTRAINT sfk_item_event_item FOREIGN KEY (item_id, workspace_id) REFERENCES public.item(id, workspace_id) ON DELETE RESTRICT;
@@ -12147,8 +12156,8 @@ ALTER TABLE ONLY public.text_source
 ALTER TABLE ONLY public.tool_action
     ADD CONSTRAINT sfk_tool_action_workspace FOREIGN KEY (workspace_id) REFERENCES public.workspace(id) ON DELETE RESTRICT;
 
-ALTER TABLE ONLY public."user"
-    ADD CONSTRAINT sfk_user_provider FOREIGN KEY (server_id) REFERENCES public.integration_server(id);
+ALTER TABLE ONLY public.provider_user
+    ADD CONSTRAINT sfk_provider_user_server FOREIGN KEY (server_id) REFERENCES public.integration_server(id);
 
 ALTER TABLE ONLY public.work_copy_generation
     ADD CONSTRAINT sfk_work_copy_generation_account FOREIGN KEY (account_id) REFERENCES public.account(id);
@@ -14600,7 +14609,7 @@ BEGIN
     DELETE FROM gitlab.project WHERE server_id=ANY(servers);
     DELETE FROM gitlab."group" WHERE server_id=ANY(servers);
     DELETE FROM public.git_repository WHERE server_id=ANY(servers);
-    DELETE FROM public."user" WHERE server_id=ANY(servers);
+    DELETE FROM public.provider_user WHERE server_id=ANY(servers);
     DELETE FROM public.connection WHERE workspace_id=ANY(spaces);
     DELETE FROM public.integration_app WHERE organization_id=target;
     DELETE FROM public.integration_server WHERE organization_id=target;

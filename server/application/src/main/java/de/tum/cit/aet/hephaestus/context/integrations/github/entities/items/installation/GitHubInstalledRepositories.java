@@ -125,7 +125,7 @@ public class GitHubInstalledRepositories implements InstalledRepositories {
             case ORGANIZATION -> "ORGANIZATION";
             case USER -> "USER";
         };
-        // Three-step upsert (lock, free conflicts, insert) avoids uk_user_login_lower
+        // Three-step upsert (lock, free conflicts, insert) avoids uk_provider_user_login
         // violations under concurrent installs.
         users.acquireLoginLock(login, serverId);
         users.freeLoginConflicts(login, accountId, serverId);

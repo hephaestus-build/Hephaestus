@@ -234,7 +234,7 @@ class GitHubDeletionIntegrationTest extends BaseIntegrationTest {
                 .isZero();
         assertThat(count("SELECT count(*) FROM github.comment")).isZero();
         assertThat(count("SELECT count(*) FROM github.review_comment")).isZero();
-        assertThat(count("SELECT count(*) FROM \"user\"")).isZero();
+        assertThat(count("SELECT count(*) FROM provider_user")).isZero();
     }
 
     @UnboundEntryPoint

@@ -238,8 +238,8 @@ public final class WorkspaceTestFixtures {
         /** The stored people of the place whose role reads the work. */
         String readers() {
             return this == GITHUB
-                    ? " FROM github.repository_collaborator c JOIN \"user\" u ON u.id = c.user_id WHERE c.repository_id = ?"
-                    : " FROM gitlab.project_member c JOIN \"user\" u ON u.id = c.user_id WHERE c.project_id = ?"
+                    ? " FROM github.repository_collaborator c JOIN provider_user u ON u.id = c.user_id WHERE c.repository_id = ?"
+                    : " FROM gitlab.project_member c JOIN provider_user u ON u.id = c.user_id WHERE c.project_id = ?"
                             + " AND c.access_level IN ('REPORTER', 'DEVELOPER', 'MAINTAINER', 'OWNER')";
         }
     }
@@ -265,8 +265,8 @@ public final class WorkspaceTestFixtures {
                         JOIN membership reader ON reader.workspace_id = ? AND reader.left_at IS NULL
                         JOIN identity i ON i.account_id = reader.account_id AND i.provider_team_id = ''
                             AND i.disabled_at IS NULL AND i.server_id = r.server_id
-                        JOIN "user" u ON u.server_id = i.server_id
-                            AND CAST(u.native_id AS text) = i.provider_user_key
+                        JOIN provider_user u ON u.server_id = i.server_id
+                            AND u.provider_user_key = i.provider_user_key
                         WHERE r.id = ? AND NOT EXISTS (
                             SELECT 1 FROM %s)
                         """.formatted(
@@ -372,7 +372,7 @@ public final class WorkspaceTestFixtures {
                     bound.update(
                             "INSERT INTO " + tool.access + " (workspace_id, " + tool.connectedId
                                     + ", server_id, reader_native_id)"
-                                    + " SELECT DISTINCT CAST(? AS bigint), CAST(? AS bigint), u.server_id, u.native_id"
+                                    + " SELECT DISTINCT CAST(? AS bigint), CAST(? AS bigint), u.server_id, u.native_number"
                                     + tool.readers(),
                             connected.get("workspace_id"),
                             connected.get("id"),
