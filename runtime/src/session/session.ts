@@ -1067,7 +1067,7 @@ export class Session extends Erasable<Env> {
 		const { storage } = this.ctx;
 		const { conversations } = this;
 
-		// Everything that arrived is read together, in one input.
+		const { woken } = conversations;
 		const inbox =
 			turn.room === conversations.standing.id
 				? await java.together("inbox", `inbox:${turn.id}:${String(turn.transcript)}`, {
@@ -1115,7 +1115,7 @@ export class Session extends Erasable<Env> {
 		].join("\n\n");
 		return storage.transactionSync(() => {
 			const items = inbox?.news.map(({ item, n }) => ({ item, n })) ?? [];
-			conversations.begin(turn, { items }, inbox?.news);
+			conversations.begin(turn, woken, { items }, inbox?.news);
 			if (nothing) {
 				conversations.finish(turn, { state: "quiet", reason: "Nothing new" });
 				return;
@@ -1183,7 +1183,7 @@ export class Session extends Erasable<Env> {
 			// A later wake can hold other news. The next alarm asks again.
 			const turn = conversations.woken === woken ? conversations.wake() : undefined;
 			if (turn) {
-				conversations.begin(turn, {
+				conversations.begin(turn, woken, {
 					items: [{ item: parts(java.address).subject, n: read }],
 				});
 				conversations.finish(turn, {

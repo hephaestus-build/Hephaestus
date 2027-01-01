@@ -273,10 +273,9 @@ export class Conversations {
 		this.finish(turn, { state: "failed", reason: limits.time });
 		return true;
 	}
-	// The turn takes every wake up to now.
-	private claim(turn: Turn) {
+	// A wake after the inbox request can refer to news the response does not contain.
+	private claim(turn: Turn, woken: number) {
 		const read = this.kv.get<number>("read") ?? 0;
-		const woken = this.kv.get<number>("woken") ?? 0;
 		if (woken <= read) {
 			return;
 		}
@@ -340,7 +339,7 @@ export class Conversations {
 		const at = new Date(now).toISOString();
 		const cause = this.kv.get<Cause>("wakeCause") ?? { source: "event", id: "wake", at };
 		const turn = this.enqueue(cause, this.standing.id, at, `wake:${woken}`);
-		this.claim(turn);
+		this.claim(turn, woken);
 		this.save(turn);
 		return turn;
 	}
@@ -365,10 +364,9 @@ export class Conversations {
 		this.kv.put(key("pending:", position), turn);
 		return turn;
 	}
-	// Everything that arrived is read together: this turn answers every wake up to now.
-	begin(turn: Turn, seen: Seen, news: Together["inbox"]["response"]["news"] = []) {
+	begin(turn: Turn, woken: number, seen: Seen, news: Together["inbox"]["response"]["news"] = []) {
 		if (turn.room === this.standing.id) {
-			this.claim(turn);
+			this.claim(turn, woken);
 		}
 		turn.seen = seen;
 		// An item without news stands at the number that an earlier turn read.

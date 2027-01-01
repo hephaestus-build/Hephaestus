@@ -161,6 +161,8 @@ export class World extends AsyncDisposableStack {
 	otherNews = false;
 	// Runs once while Java answers this operation.
 	readonly during = new Map<string, () => Promise<void>>();
+	// Runs after Java reads the inbox, before the session receives the result.
+	afterInbox?: () => Promise<void>;
 	// Wakes for sessions that this package does not run.
 
 	// Changed by a release: the model that Java binds.
@@ -504,6 +506,11 @@ export class World extends AsyncDisposableStack {
 			}
 			response.end(JSON.stringify({ ok: false, reason: "invalid" }));
 			return;
+		}
+		if (name === "inbox" && this.afterInbox) {
+			const after = this.afterInbox;
+			delete this.afterInbox;
+			await after();
 		}
 		if (this.die(`${name}:after`)) {
 			response.destroy();
