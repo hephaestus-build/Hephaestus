@@ -98,8 +98,8 @@ class GitHubIssueDependencySyncServiceIntegrationTest extends BaseIntegrationTes
     void addingTwiceAndRemovingOneBlockerLeavesTheOtherOne() {
         var third = new Issue();
         third.setRepository(testRepository);
-        third.setProviderId(gitProvider.getId());
-        third.setNativeId(blockingIssue.getNativeId() + 1);
+        third.setProviderId(Objects.requireNonNull(gitProvider.getId()));
+        third.setNativeId(Objects.requireNonNull(blockingIssue.getNativeId()) + 1);
         third.setTitle("Second prerequisite");
         third.setNumber(6);
         third.setUpdatedAt(Instant.now());
