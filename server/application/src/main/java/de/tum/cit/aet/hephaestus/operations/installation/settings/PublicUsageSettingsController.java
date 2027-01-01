@@ -10,6 +10,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.NonNull;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -31,7 +32,7 @@ public class PublicUsageSettingsController {
     @GetMapping
     @Operation(operationId = "getPublicUsagePolicy", summary = "Get the public usage policy of this organization")
     public PublicUsagePolicyDTO get() {
-        return new PublicUsagePolicyDTO(policy.allowed());
+        return policy.policy();
     }
 
     @PutMapping
@@ -39,6 +40,16 @@ public class PublicUsageSettingsController {
     @Audited(ledger = AuditLedger.AUTH_EVENT, type = "PUBLIC_USAGE_CHANGED")
     @Operation(operationId = "updatePublicUsagePolicy", summary = "Turn the public usage page on or off")
     public PublicUsagePolicyDTO update(@Valid @RequestBody UpdatePublicUsagePolicyDTO body) {
-        return new PublicUsagePolicyDTO(policy.update(body.allowed()));
+        return policy.update(body.allowed());
+    }
+
+    @DeleteMapping
+    @RequiresRecentSignIn
+    @Audited(ledger = AuditLedger.AUTH_EVENT, type = "PUBLIC_USAGE_CHANGED")
+    @Operation(
+            operationId = "resetPublicUsagePolicy",
+            summary = "Return the public usage page to the setting of the installation")
+    public PublicUsagePolicyDTO reset() {
+        return policy.update(null);
     }
 }

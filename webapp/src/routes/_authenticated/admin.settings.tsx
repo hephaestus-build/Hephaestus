@@ -48,9 +48,17 @@ import {
 	getEmailStatusQueryKey,
 	getOperatorStatementQueryKey,
 	getPublicUsagePolicyQueryKey,
+	resetPublicUsagePolicyMutation,
 	updatePublicUsagePolicyMutation,
 } from "@/api/@tanstack/react-query.gen";
-import type { EmergencyStop, PublicAddress, RestoreBarrier, SilentMode } from "@/api/types.gen";
+import type {
+	EmergencyStop,
+	ProblemDetail,
+	PublicAddress,
+	PublicUsagePolicy,
+	RestoreBarrier,
+	SilentMode,
+} from "@/api/types.gen";
 import { useConfirmAccess } from "@/app/access/use-confirm-access";
 import { PasskeySettings } from "@/areas/accounts/account/settings/PasskeySettings";
 import { OperatingModeCard } from "@/areas/context/items/commands/admin/OperatingModeCard";
@@ -424,9 +432,8 @@ function WorkspaceSettingsPage() {
 		usagePolicyQuery.error,
 	);
 	const savingUsage = useIsMutating({ mutationKey: SAVE_USAGE }) > 0;
-	const usagePolicyMutation = useMutation({
-		...filedUnder(SAVE_USAGE, updatePublicUsagePolicyMutation()),
-		onSuccess: (data) => {
+	const usageSaved = {
+		onSuccess: (data: PublicUsagePolicy) => {
 			// The answer of the write is the confirmed setting, even if the read after it fails. The switch is free
 			// again as soon as the write settles; the read after it runs in the background.
 			publicUsageSaved(queryClient, data.allowed);
@@ -434,7 +441,7 @@ function WorkspaceSettingsPage() {
 			toast.success(data.allowed ? "The Statistics page is on" : "The Statistics page is off");
 			void queryClient.invalidateQueries({ queryKey: getPublicUsagePolicyQueryKey() });
 		},
-		onError: (error) => {
+		onError: (error: ProblemDetail) => {
 			const stepUp = stepUpChallengeOf(error);
 			if (stepUp) {
 				setChallenge(stepUp);
@@ -443,6 +450,14 @@ function WorkspaceSettingsPage() {
 			void queryClient.invalidateQueries({ queryKey: getPublicUsagePolicyQueryKey() });
 			toast.error(problemDetailOf(error, "We could not change the Statistics page. Try again."));
 		},
+	};
+	const usagePolicyMutation = useMutation({
+		...filedUnder(SAVE_USAGE, updatePublicUsagePolicyMutation()),
+		...usageSaved,
+	});
+	const usageResetMutation = useMutation({
+		...filedUnder(SAVE_USAGE, resetPublicUsagePolicyMutation()),
+		...usageSaved,
 	});
 	const retryUsagePolicy = readRetry(usagePolicyQuery);
 	const usagePolicy =
@@ -454,6 +469,7 @@ function WorkspaceSettingsPage() {
 		publicUsage = {
 			status: "ready",
 			allowed: usagePolicy.allowed,
+			chosen: usagePolicy.chosen,
 			pending: savingUsage,
 			refreshFailure: usagePolicyQuery.isError
 				? {
@@ -649,6 +665,7 @@ function WorkspaceSettingsPage() {
 							<InstancePublicUsageCard
 								state={publicUsage}
 								onAllowedChange={(allowed) => usagePolicyMutation.mutate({ body: { allowed } })}
+								onReset={() => usageResetMutation.mutate({})}
 							/>
 						),
 					},

@@ -91,7 +91,8 @@ public sealed interface AdminAction {
 
     record OperatorStatementChanged(long actor) implements AdminAction {}
 
-    record PublicUsageChanged(long actor, boolean allowed) implements AdminAction {}
+    /** @param allowed {@code null} when the organization returns to the setting of the installation */
+    record PublicUsageChanged(long actor, @Nullable Boolean allowed) implements AdminAction {}
 
     record PublicAddressConfirmed(
             long actor, String address, @Nullable String previousAddress, String previousState)
