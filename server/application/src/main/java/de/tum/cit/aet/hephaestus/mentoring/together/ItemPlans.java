@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -33,7 +34,7 @@ public class ItemPlans {
     private final PlanProblemRepository problemRows;
     private final PlanEntryRepository entryRows;
     private final EndedSessionRepository endedRows;
-    private final PersonQuietRepository quietRows;
+    private final QuietTimes quietTimes;
     private final Clock clock;
 
     /**
@@ -192,7 +193,52 @@ public class ItemPlans {
                 id, PlanLock.COMPLETED_REVIEW, touches, touches.isEmpty() ? Stops.NEVER : Stops.ALWAYS, null);
     }
 
-    /** Another look confirmed, changed or withdrew a update. Confirmed is known and stops nothing. */
+    @Transactional(readOnly = true)
+    public List<String> present(long workspaceId, long itemId) {
+        locks.bind(workspaceId);
+        return entryRows.present(workspaceId, itemId, Place.WORK);
+    }
+
+    /** The provider confirmed deletion. Keep the receipt as history without offering a second post. */
+    @Transactional
+    public void removed(long workspaceId, long itemId, List<String> references) {
+        if (references.isEmpty()) return;
+        var step = locks.lockExisting(workspaceId, itemId).orElse(null);
+        if (step == null) return;
+        for (String reference : Set.copyOf(references)) {
+            var affected = step.entries.values().stream()
+                    .filter(entry -> entry.place() == Place.WORK && !entry.isTookBack()
+                            && reference.equals(entry.getReceipt()))
+                    .toList();
+            if (affected.isEmpty()) continue;
+            var touches = affected.stream().map(entry -> Touch.problem(entry.problemId())).distinct().toList();
+            step.arrive("removed:" + reference, "comment removed", touches, Stops.ALWAYS, null);
+            for (var entry : affected) {
+                entry.tookBack();
+                entry.owes(false);
+            }
+        }
+    }
+
+    /** A mark concerns only the messages that used these Findings, even if a later Check reports the same problem. */
+    @Transactional
+    public void reconsider(long workspaceId, long itemId, UUID markId, boolean removed, Set<UUID> findings) {
+        var step = locks.lockExisting(workspaceId, itemId).orElse(null);
+        String id = (removed ? "unmark:" : "mark:") + markId;
+        if (step == null || step.arrived(id) != null) return;
+        var affected = step.entries.values().stream()
+                .filter(entry -> entry.getFindingId() != null && findings.contains(entry.getFindingId()))
+                .toList();
+        if (affected.isEmpty()) return;
+        var touches = affected.stream().map(entry -> Touch.problem(entry.problemId())).distinct().toList();
+        step.arrive(id, removed ? "incorrect mark removed" : "check marked incorrect", touches, Stops.ALWAYS, null);
+        for (var entry : affected) {
+            var problem = step.problems.get(entry.problemId());
+            if (problem != null) step.changed(problem, entry);
+        }
+    }
+
+    /** Another look confirmed, changed or withdrew a Finding. Confirmed is known and stops nothing. */
     @Transactional
     public long checkChanged(long workspaceId, long itemId, String id, UUID problemId, Look look) {
         PlanLock.Step step = locks.lock(workspaceId, itemId);
@@ -222,14 +268,7 @@ public class ItemPlans {
     @Transactional
     public void quiet(long workspaceId, String id, @Nullable String by, long person, @Nullable Instant until) {
         locks.bind(workspaceId);
-        PersonQuiet row = quietRows.find(workspaceId, person).orElse(null);
-        if (until == null) {
-            quietRows.end(workspaceId, person);
-        } else if (row == null) {
-            quietRows.save(new PersonQuiet(workspaceId, person, id, until));
-        } else {
-            row.until(id, until);
-        }
+        quietTimes.change(workspaceId, person, id, until);
         String name = People.person(person);
         tellItemsOf(
                 workspaceId,
@@ -243,7 +282,7 @@ public class ItemPlans {
     @Transactional
     public boolean endQuietTime(Over over, Instant now) {
         locks.bind(over.workspaceId());
-        if (quietRows.deleteOver(over.workspaceId(), over.person(), now) == 0) {
+        if (!quietTimes.end(over, now)) {
             return false;
         }
         tellItemsOf(
@@ -267,31 +306,21 @@ public class ItemPlans {
 
     /** The workspaces where a quiet time is over. */
     List<Long> workspacesWithQuietOver(Instant now) {
-        return quietRows.workspacesWithQuietOver(now);
+        return quietTimes.workspacesWithQuietOver(now);
     }
 
     /** The quiet times that are over. The clock ends each with {@link #endQuietTime}. */
     @Transactional(readOnly = true)
     public List<Over> quietTimesOver(long workspaceId, Instant now) {
         locks.bind(workspaceId);
-        return quietRows.over(workspaceId, now).stream()
-                .map(one -> new Over(
-                        one.workspaceId(),
-                        one.person(),
-                        one.getUntil(),
-                        one.getMoment().getCause()))
-                .toList();
+        return quietTimes.over(workspaceId, now);
     }
 
     /** Until when a person wants quiet. Null when they do not. */
     @Transactional(readOnly = true)
     public @Nullable Instant quietUntil(long workspaceId, long person) {
         locks.bind(workspaceId);
-        return quietRows
-                .find(workspaceId, person)
-                .map(PersonQuiet::getUntil)
-                .filter(until -> until.isAfter(clock.instant()))
-                .orElse(null);
+        return quietTimes.until(workspaceId, person, clock.instant());
     }
 
     /**
@@ -383,15 +412,18 @@ public class ItemPlans {
         return new Done<>(step.n(), new Taken(takeBack));
     }
 
+    record Spoken(long n, @Nullable Instant confirmedAt) {}
+
     /**
      * Hephaestus's answer stands with this text, or it never came (null). A point that the answer is not about is
      * free again. A second call changes nothing.
      */
     @Transactional
-    public long spoken(
+    public Spoken spoken(
             long workspaceId, long itemId, String by, String token, @Nullable String text, @Nullable UUID receipt) {
         PlanLock.Step step = locks.lockExisting(workspaceId, itemId).orElse(null);
-        if (step == null) return 0;
+        if (step == null) return new Spoken(0, null);
+        Instant confirmedAt = null;
         List<Problem> problems =
                 step.problems.values().stream().map(PlanProblem::problem).toList();
         for (PlanEntry entry : step.entries.values()) {
@@ -426,10 +458,17 @@ public class ItemPlans {
                     correction ? Intent.Kind.TAKE_BACK : Intent.Kind.TELL,
                     receipt == null ? "turn:" + token : receipt.toString(),
                     taken == null ? step.n() : taken);
+            if (receipt != null
+                    && !correction
+                    && entry.place() == Place.PRIVATE
+                    && entry.getFindingId() != null
+                    && !entry.isOwes()
+                    && Objects.equals(entry.getAccountId(), Sessions.personOf(workspaceId, by)))
+                confirmedAt = entry.getDeliveredAt();
             step.arrive(
                     "spoken:" + token + ":" + key.text(), "said privately", List.of(Touch.entry(key)), Stops.NEVER, by);
         }
-        return step.n();
+        return new Spoken(step.n(), confirmedAt);
     }
 
     /**

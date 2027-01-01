@@ -5,7 +5,7 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.modulith.NamedInterface;
 
-/** The count of the staff feedback tab on the review pages. The personal owns feedback, so it counts the rows. */
+/** The count of the staff feedback tab on the review pages. Mentoring owns feedback, so it counts the rows. */
 @NamedInterface(name = "review", propagate = false)
 public interface ReviewFeedbackTabCount {
     /** The rows of the staff feedback tab in {@code scope}. */

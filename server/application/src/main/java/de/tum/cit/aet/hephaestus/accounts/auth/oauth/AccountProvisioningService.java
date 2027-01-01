@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.accounts.event.RoleChangedEvent;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
@@ -134,6 +135,19 @@ public class AccountProvisioningService {
         // can store or claim the identity between what this one reads and what it writes.
         identityRepository.lockOwnership(
                 new Long[] {providerId}, new String[] {subject}, new String[] {verifiedIdentity.providerTeamId()});
+        if (OrganizationContext.privacyOnly()) {
+            // A callback started before suspension must not link, claim a roster account or create a new account.
+            if (mode != AuthIntentCookie.Intent.Mode.LOGIN) throw new OAuth2AuthenticationException("no_account");
+            if (provider.getType().datesAccountCreation())
+                requireSamePerson(verifiedIdentity, accountCreatedAt(principal), null);
+            var account = identityRepository
+                    .findActiveByProviderSubject(providerId, subject, teamId)
+                    .map(Identity::getAccount)
+                    .filter(candidate -> candidate.getStatus() == Account.Status.ACTIVE)
+                    .orElseThrow(() -> new OAuth2AuthenticationException("no_account"));
+            requireActiveAccountForWrite(Objects.requireNonNull(account.getId()));
+            return new ProvisionResult(account, null);
+        }
         if (provider.getType().linksDirectly()) {
             if (mode != AuthIntentCookie.Intent.Mode.LINK)
                 return signInDirectly(provider, verifiedIdentity, allowCreation);

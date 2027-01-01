@@ -9,12 +9,16 @@ import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.MessageHistory;
+import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.StoredTeam;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
+import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.channel.SlackChannelConsentService;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMonitoredChannel.PauseReason;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -54,13 +58,15 @@ class SlackChannelLifecycleServiceTest extends BaseUnitTest {
     @BeforeEach
     void setUp() {
         service = new SlackChannelLifecycleService(teams, history, consentService);
-        lenient().when(teams.findWorkspaceId(TEAM)).thenReturn(Optional.of(WORKSPACE));
-        lenient().when(history.findStoredWorkspaceId(TEAM)).thenReturn(Optional.of(WORKSPACE));
+        lenient().when(teams.findActive(WORKSPACE)).thenReturn(Optional.of(ConnectionFixtures.messageTeam(TEAM, null)));
+        lenient()
+                .when(history.findStored(WORKSPACE))
+                .thenReturn(List.of(new StoredTeam(WORKSPACE, 1, TEAM, null, false)));
     }
 
     @Test
     void botRemoved_pausesTheChannel() {
-        service.onBotRemoved(TEAM, stringChannelEvent(CHANNEL), EventSteps.untracked());
+        service.onBotRemoved(new Receiver(42L, 1L), TEAM, stringChannelEvent(CHANNEL), EventSteps.untracked());
 
         verify(consentService)
                 .pauseForPlatformEvent(
@@ -74,7 +80,7 @@ class SlackChannelLifecycleServiceTest extends BaseUnitTest {
 
     @Test
     void archived_pausesTheChannel() {
-        service.onArchived(TEAM, stringChannelEvent(CHANNEL), EventSteps.untracked());
+        service.onArchived(new Receiver(42L, 1L), TEAM, stringChannelEvent(CHANNEL), EventSteps.untracked());
 
         verify(consentService)
                 .pauseForPlatformEvent(
@@ -88,7 +94,7 @@ class SlackChannelLifecycleServiceTest extends BaseUnitTest {
 
     @Test
     void deleted_revokesAndErases() {
-        service.onDeleted(TEAM, stringChannelEvent(CHANNEL), DELETED_AT, EventSteps.untracked());
+        service.onDeleted(new Receiver(42L, 1L), TEAM, stringChannelEvent(CHANNEL), DELETED_AT, EventSteps.untracked());
 
         verify(consentService)
                 .revokeForPlatformEvent(
@@ -99,7 +105,7 @@ class SlackChannelLifecycleServiceTest extends BaseUnitTest {
     void anUnavailableChannelWithoutATimePausesTheChannel() {
         ObjectNode event = mapper.createObjectNode().put("channel", CHANNEL);
 
-        service.onBotRemoved(TEAM, event, EventSteps.untracked());
+        service.onBotRemoved(new Receiver(42L, 1L), TEAM, event, EventSteps.untracked());
 
         verify(consentService)
                 .pauseForPlatformEvent(
@@ -113,11 +119,11 @@ class SlackChannelLifecycleServiceTest extends BaseUnitTest {
 
     @Test
     void aRemovedApp_takesOnlyTheDeletionOfAChannel() {
-        when(teams.findWorkspaceId(TEAM)).thenReturn(Optional.empty());
+        when(teams.findActive(WORKSPACE)).thenReturn(Optional.empty());
 
-        service.onBotRemoved(TEAM, stringChannelEvent(CHANNEL), EventSteps.untracked());
-        service.onArchived(TEAM, stringChannelEvent(CHANNEL), EventSteps.untracked());
-        service.onDeleted(TEAM, stringChannelEvent(CHANNEL), DELETED_AT, EventSteps.untracked());
+        service.onBotRemoved(new Receiver(42L, 1L), TEAM, stringChannelEvent(CHANNEL), EventSteps.untracked());
+        service.onArchived(new Receiver(42L, 1L), TEAM, stringChannelEvent(CHANNEL), EventSteps.untracked());
+        service.onDeleted(new Receiver(42L, 1L), TEAM, stringChannelEvent(CHANNEL), DELETED_AT, EventSteps.untracked());
 
         verify(consentService)
                 .revokeForPlatformEvent(
@@ -132,29 +138,28 @@ class SlackChannelLifecycleServiceTest extends BaseUnitTest {
         channel.put("id", CHANNEL);
         channel.put("name", "new-name");
 
-        service.onRenamed(TEAM, event, EventSteps.untracked());
+        service.onRenamed(new Receiver(42L, 1L), TEAM, event, EventSteps.untracked());
 
         verify(consentService).renameChannel(eq(WORKSPACE), eq(CHANNEL), eq("new-name"), any());
     }
 
     @Test
     void unresolvedTeam_isANoOpForEveryEvent() {
-        when(teams.findWorkspaceId("T-unknown")).thenReturn(Optional.empty());
-        when(history.findStoredWorkspaceId("T-unknown")).thenReturn(Optional.empty());
+
         JsonNode event = stringChannelEvent(CHANNEL);
 
-        service.onBotRemoved("T-unknown", event, EventSteps.untracked());
-        service.onArchived("T-unknown", event, EventSteps.untracked());
-        service.onDeleted("T-unknown", event, DELETED_AT, EventSteps.untracked());
-        service.onRenamed("T-unknown", event, EventSteps.untracked());
+        service.onBotRemoved(new Receiver(42L, 1L), "T-unknown", event, EventSteps.untracked());
+        service.onArchived(new Receiver(42L, 1L), "T-unknown", event, EventSteps.untracked());
+        service.onDeleted(new Receiver(42L, 1L), "T-unknown", event, DELETED_AT, EventSteps.untracked());
+        service.onRenamed(new Receiver(42L, 1L), "T-unknown", event, EventSteps.untracked());
 
         verifyNoInteractions(consentService);
     }
 
     @Test
     void blankChannel_isANoOp() {
-        service.onBotRemoved(TEAM, stringChannelEvent(""), EventSteps.untracked());
-        service.onDeleted(TEAM, mapper.createObjectNode(), DELETED_AT, EventSteps.untracked());
+        service.onBotRemoved(new Receiver(42L, 1L), TEAM, stringChannelEvent(""), EventSteps.untracked());
+        service.onDeleted(new Receiver(42L, 1L), TEAM, mapper.createObjectNode(), DELETED_AT, EventSteps.untracked());
 
         verifyNoInteractions(consentService);
     }

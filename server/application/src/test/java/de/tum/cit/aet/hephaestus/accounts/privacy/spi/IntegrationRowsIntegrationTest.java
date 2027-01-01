@@ -30,6 +30,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.PermissionDeniedDataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -122,7 +123,7 @@ class IntegrationRowsIntegrationTest extends BaseIntegrationTest {
         comment(1, first, source, subject);
         comment(2, second, connection(second, origin, team), subject);
         var third = workspace();
-        comment(3, third, connection(third, "https://other.example.test", team), subject);
+        comment(3, third, connection(third, "https://other-" + UUID.randomUUID() + ".example.test", team), subject);
         comment(4, first, connection(first, origin, UUID.randomUUID().toString()), subject);
         comment(5, first, source, "another");
     }
@@ -137,7 +138,14 @@ class IntegrationRowsIntegrationTest extends BaseIntegrationTest {
     private long connection(long workspace, String url, String teamId) {
         var source = new Connection(workspace, IntegrationKind.OUTLINE, new OutlineConfig(url, teamId));
         ConnectionFixtures.reachState(source, ConnectionState.ACTIVE);
-        return Objects.requireNonNull(connections.saveAndFlush(source).getId());
+        long server = url.equals(origin)
+                ? provider
+                : Objects.requireNonNull(providers
+                        .saveAndFlush(new IdentityProvider(IdentityProviderType.OUTLINE, url))
+                        .getId());
+        long id = Objects.requireNonNull(connections.saveAndFlush(source).getId());
+        owner.update("UPDATE connection SET server_id=? WHERE workspace_id=? AND id=?", server, workspace, id);
+        return id;
     }
 
     private void comment(long id, long workspace, long connection, String author) {
@@ -160,14 +168,16 @@ class IntegrationRowsIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldRequireTheVerifiedServerAndTeamAndRollBackBothWorkspaces() {
+        long reader = Objects.requireNonNull(
+                accounts.saveAndFlush(new Account("Reader")).getId());
         tx.executeWithoutResult(status -> {
-            owners.ofJob(42);
+            owners.ofPerson(reader, List.of());
             assertThat(visible()).isEmpty();
             assertThat(fixtureRows.queryForObject("""
                 SELECT has_function_privilege(current_user,
                     'public.install_tool_person_policies(regnamespace,text)','EXECUTE')
                 """, Boolean.class)).isFalse();
-            owners.ofPerson(42L, List.of(new PersonIdentity(provider, subject, team)));
+            owners.ofPerson(reader, List.of(new PersonIdentity(provider, subject, team)));
             assertThat(visible()).containsExactly(1L, 2L);
             assertThat(fixtureRows.update("""
                 UPDATE privacy_fixture.comment SET author_subject=NULL,body=NULL WHERE id=1
@@ -177,7 +187,9 @@ class IntegrationRowsIntegrationTest extends BaseIntegrationTest {
         });
         assertThat(owner.queryForObject("SELECT body FROM privacy_fixture.comment WHERE id=1", String.class))
                 .isEqualTo("text-1");
-        assertThat(visible()).isEmpty();
+        assertThatThrownBy(this::visible)
+                .isInstanceOf(PermissionDeniedDataAccessException.class)
+                .hasMessageContaining("no workspace is bound");
     }
 
     @Test
@@ -227,17 +239,20 @@ class IntegrationRowsIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldCoverTheMigratedIntegrationSchemasEvenWhenTheToolIsOff() {
-        var tables = new ArrayList<IntegrationTable>();
-        for (var catalog : catalogs) if (catalog instanceof IntegrationTables tool) tables.addAll(tool.tables());
-        tables.add(readers());
-        tables.add(rows.linked("privacy_fixture.member", "comment_id"));
+        var tables = new ArrayList<ProviderTable>();
+        for (var catalog : catalogs)
+            if (catalog instanceof PersonDataCatalog.ProviderStores tool) tables.addAll(tool.providerTables());
+        tables.add(readers().physical());
+        tables.add(rows.linked("privacy_fixture.member", "comment_id").physical());
         var schema = new IntegrationSchema(jdbc);
         assertThatThrownBy(() -> schema.checkTables(tables))
                 .isInstanceOf(AssertionError.class)
                 .hasMessageContaining("Declare each integration table")
                 .hasMessageContaining("privacy_fixture.comment");
-        tables.add(commentTable());
+        tables.add(commentTable().physical());
         schema.checkTables(tables);
+        for (var catalog : catalogs)
+            if (catalog instanceof IntegrationTables tool) tool.tables().forEach(schema::checkColumns);
     }
 
     @Test
@@ -367,7 +382,8 @@ class IntegrationRowsIntegrationTest extends BaseIntegrationTest {
             """);
         var privateFields = List.of("credentials_encrypted", "renewing_until");
         assertThatThrownBy(() -> rows.linked("privacy_fixture.member", privateFields, "credentials_encrypted"))
-                .isInstanceOf(IllegalArgumentException.class);
+                .hasRootCauseInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Cannot disclose private link fields");
         var member = rows.linked("privacy_fixture.member", privateFields, "comment_id");
         IntegrationTables catalog = () -> List.of(member);
         var store = member.stores().getFirst();

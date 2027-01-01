@@ -27,6 +27,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.PlaceReader;
 import de.tum.cit.aet.hephaestus.work.spi.SourceActivityReader;
 import de.tum.cit.aet.hephaestus.work.spi.WorkActivityReader;
+import de.tum.cit.aet.hephaestus.work.spi.WorkDetailReader;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkSources;
 import java.time.Clock;
 import java.time.Instant;
@@ -55,7 +56,8 @@ import org.springframework.transaction.annotation.Transactional;
 @ConditionalOnProperty(name = "hephaestus.integration.outline.enabled", havingValue = "true")
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
-class OutlineWorkReader implements SourceActivityReader, WorkSources, PlaceReader, WorkActivityReader {
+class OutlineWorkReader
+        implements WorkDetailReader, SourceActivityReader, WorkSources, PlaceReader, WorkActivityReader {
     private final Outline sources;
     private final OutlineReaders viewers;
     private final OutlineWorkRepository documents;
@@ -313,6 +315,12 @@ class OutlineWorkReader implements SourceActivityReader, WorkSources, PlaceReade
     private static @Nullable Person person(Access access, Occurrence row, Map<String, LinkedAccount> accounts) {
         var actor = row.actor();
         return actor == null ? null : person(access.origin(), actor, row.actorName(), accounts.get(actor));
+    }
+
+    @Override
+    public Optional<Detail> detail(ItemRef item, long accountId, Visible reference, @Nullable String revision) {
+        return document(item, accountId, reference, revision)
+                .map(document -> new Detail(document.history(), false, null, null, null));
     }
 
     /** Rechecks this exact document, collection and revision, and shows only parts whose authors permit it. */

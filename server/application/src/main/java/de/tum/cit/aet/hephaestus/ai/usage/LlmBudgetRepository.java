@@ -28,8 +28,8 @@ public interface LlmBudgetRepository extends JpaRepository<LlmBudget, UUID> {
     @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @NativeQuery("""
-            INSERT INTO llm_budget(id,organization_id,purse,monthly_usd,origin,version)
-            VALUES (gen_random_uuid(),NULL,'INSTALLATION',:amount,:origin,0)
+            INSERT INTO llm_budget(id,organization_id,workspace_id,purse,monthly_usd,origin,version)
+            VALUES (gen_random_uuid(),NULL,NULL,'INSTALLATION',:amount,:origin,0)
             ON CONFLICT ON CONSTRAINT uk_llm_budget_purse DO UPDATE
             SET monthly_usd = excluded.monthly_usd, origin = excluded.origin, version = llm_budget.version + 1
             """)

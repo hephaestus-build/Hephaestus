@@ -12,7 +12,7 @@ public interface ToolWorkHistory {
      * What happened, latest first, as the rows say it now. It is not a complete history: of a state that came back, such as
      * a second close, a tool can keep only the last one.
      */
-    List<Event> history(ItemKind kind, long sourceId, int maximum);
+    List<Event> history(ItemKind kind, long sourceId, int offset, int maximum);
 
     /** The comments on lines of a pull request, latest first. */
     List<Reply> replies(long sourceId, int maximum);
@@ -36,7 +36,7 @@ public interface ToolWorkHistory {
             @Nullable String url) {}
 
     /**
-     * @param threadId the tool's id of the discussion, which the Mentor reads too, or the id of the row if the tool gave
+     * @param threadId the tool's id of the discussion, which Hephaestus reads too, or the id of the row if the tool gave
      *     none; null until the discussion of the comment is known
      * @param root whether the comment started its discussion
      * @param side LEFT or RIGHT

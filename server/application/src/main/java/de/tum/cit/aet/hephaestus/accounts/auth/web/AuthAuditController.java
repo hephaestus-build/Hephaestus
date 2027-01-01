@@ -87,6 +87,7 @@ public class AuthAuditController {
             @NonNull String eventType,
             @NonNull String result,
             @Schema(requiredMode = RequiredMode.REQUIRED) boolean elevatedViaInstanceAdmin,
+            @Nullable Long emergencyAccessId,
             @Nullable Long accountId,
             @Nullable Long actingAccountId,
             @Nullable AuthAuditAccountDTO account,
@@ -146,7 +147,7 @@ public class AuthAuditController {
         var identities = data.identities();
         StringBuilder csv = new StringBuilder();
         csv.append(
-                "occurred_at_utc,event_type,result,account_id,account_name,account_email,acting_account_id,actor_name,actor_email,failure_reason,workspace_id,ip_address,user_agent,details,elevated_via_instance_admin\n");
+                "occurred_at_utc,event_type,result,account_id,account_name,account_email,acting_account_id,actor_name,actor_email,failure_reason,workspace_id,ip_address,user_agent,details,elevated_via_instance_admin,emergency_access_id\n");
         for (AuthEvent e : data.events()) {
             ConfigAuditActorRefDTO account = AuthAuditService.refOf(e.getAccountId(), identities);
             ConfigAuditActorRefDTO actor = AuthAuditService.refOf(e.getActingAccountId(), identities);
@@ -167,7 +168,8 @@ public class AuthAuditController {
                             e.getIpInet(),
                             e.getUserAgent(),
                             e.getDetails(),
-                            Boolean.toString(e.isElevatedViaInstanceAdmin())));
+                            Boolean.toString(e.isElevatedViaInstanceAdmin()),
+                            str(e.getEmergencyAccessId())));
         }
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"audit-log.csv\"")
@@ -187,6 +189,7 @@ public class AuthAuditController {
                 e.getEventType().name(),
                 e.getResult().name(),
                 e.isElevatedViaInstanceAdmin(),
+                e.getEmergencyAccessId(),
                 e.getAccountId(),
                 e.getActingAccountId(),
                 toRef(AuthAuditService.refOf(e.getAccountId(), identities)),

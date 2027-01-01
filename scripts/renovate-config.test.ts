@@ -356,7 +356,7 @@ void test("routine update groups preserve repository boundaries", () => {
 			["webapp/package.json", "extension/package.json"],
 		],
 		["server dependencies", ["gradle", "gradle-wrapper"], undefined],
-		["Practice runtime", ["npm"], ["docker/agents/practice-scripts/package.json"]],
+		["Practice runtime", ["npm"], ["runtime/package.json"]],
 		["CI and build tooling", undefined, [".github/**"]],
 	] as const;
 	for (const [groupName, managers, fileNames] of groups) {
@@ -470,8 +470,7 @@ void test("updates that need a port or a workflow decision wait for a maintainer
 	assert.ok(
 		gated(
 			(rule) =>
-				strings(rule.matchFileNames)?.includes("docker/agents/practice-scripts/package.json") ===
-					true &&
+				strings(rule.matchFileNames)?.includes("runtime/package.json") === true &&
 				strings(rule.matchDepTypes)?.toSorted().join(" ") === "dependencies devDependencies",
 		),
 	);

@@ -95,20 +95,7 @@ class CheckWorkRefusals {
 
     /** The ids of the items among {@code items}, each of {@code kind} and with a source, whose source is suppressed. */
     Set<Long> suppressedItems(long workspaceId, ItemKind kind, Collection<ItemRef> items) {
-        if (kind.isDocument())
-            return items.stream()
-                    .filter(item -> item.workspaceId() != workspaceId
-                            || sources.document(item).suppressed())
-                    .map(ItemRef::itemId)
-                    .collect(Collectors.toSet());
-        var suppressed = sources.suppressed(
-                workspaceId,
-                kind.value(),
-                items.stream().map(item -> item.itemId()).collect(Collectors.toSet()));
-        return items.stream()
-                .filter(item -> suppressed.contains(item.itemId()))
-                .map(ItemRef::itemId)
-                .collect(Collectors.toSet());
+        return sources.suppressedItems(workspaceId, kind, items);
     }
 
     /**

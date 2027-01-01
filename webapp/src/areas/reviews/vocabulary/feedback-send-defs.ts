@@ -237,7 +237,7 @@ function withdrawnOnWorkNow(feedback: ReviewFeedbackDetail): string {
 	// An unknown write is settled by reading the work again, not by a removal.
 	const check = deliveryCheck(feedback);
 	if (check === "available") {
-		return `It is withdrawn, but ${copies} may still be on the work, because a write was never confirmed. Check delivery to find out. A comment found there is then retracted. The checks behind it are unchanged.`;
+		return `It is withdrawn, but ${copies} may still be on the work, because a write was never confirmed. The checks behind it are unchanged.`;
 	}
 	if (check === "checking") {
 		return "It is withdrawn. Hephaestus is confirming whether a comment it began writing appeared on the work. A comment found there is then retracted. The checks behind it are unchanged.";
@@ -251,7 +251,7 @@ function withdrawnOnWorkNow(feedback: ReviewFeedbackDetail): string {
 			if (kept > 0) {
 				const them = kept === 1 ? "it" : "them";
 				const which = kept === remaining ? them : `${String(kept)} of them`;
-				return `It is withdrawn, but ${copies} may still be on the work. Another account than the one Hephaestus uses now wrote ${which}, so Hephaestus could not remove ${them}. Someone who can delete other people’s comments there can remove ${them}. Or connect the earlier account again and select Retry removal. The checks behind it are unchanged.`;
+				return `It is withdrawn, but ${copies} may still be on the work. Another account than the one Hephaestus uses now wrote ${which}, so Hephaestus could not remove ${them}. Someone who can delete other people’s comments there can remove ${them}. The checks behind it are unchanged.`;
 			}
 			return `It is withdrawn, but ${copies} may still be on the work. At least one removal is unconfirmed. Check each copy above for details. The checks behind it are unchanged.`;
 		}
@@ -274,7 +274,7 @@ export const MARKED_COMMENT_NOW: Record<
 	string
 > = {
 	ON_WORK:
-		"A comment that rests on a check marked as incorrect can still be on the work. Hephaestus tries for a few minutes after the mark to take it back. If the comment is still there after that, select Retry removal. If another account than the one Hephaestus uses now wrote it, connect that account again first, or ask someone who can delete other people’s comments there.",
+		"A comment that rests on a check marked as incorrect can still be on the work. Someone who can delete comments on the work can remove it.",
 	TAKEN_BACK: "Hephaestus took back each comment that rests on a check marked as incorrect.",
 };
 
@@ -336,7 +336,7 @@ function unconfirmedLine(feedback: ReviewFeedbackDetail): string {
 		const description = partialDeliveryDescription(feedback);
 		switch (check) {
 			case "available": {
-				return `${description} Check delivery to find out whether the remaining copies appeared. Until then, later reviews post no new feedback for this developer on this work.`;
+				return description;
 			}
 			case "checking": {
 				return `${description} Hephaestus is checking whether the remaining copies appeared on the work.`;
@@ -381,14 +381,4 @@ function readyLine(feedback: ReviewFeedbackDetail): string {
 			return "It is ready. This version of Hephaestus does not recognize where it goes.";
 		}
 	}
-}
-
-/** What an admin can do about the feedback now. Undefined when nothing can help. */
-export function feedbackActions(
-	feedback: ReviewFeedbackDetail,
-): { checkDelivery: boolean; retryRemoval: boolean } | undefined {
-	const checkDelivery = deliveryCheck(feedback) === "available";
-	const retryRemoval =
-		withdrawalCorrection(feedback) === "retryable" || feedback.markedComment === "ON_WORK";
-	return checkDelivery || retryRemoval ? { checkDelivery, retryRemoval } : undefined;
 }

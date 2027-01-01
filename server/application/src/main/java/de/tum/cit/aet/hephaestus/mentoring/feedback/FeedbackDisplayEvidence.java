@@ -4,9 +4,5 @@ package de.tum.cit.aet.hephaestus.mentoring.feedback;
 public final class FeedbackDisplayEvidence {
     static final String OMITTED = "omittedEvidenceOrdinals";
 
-    /** A communicated basis edge, for queries with feedback alias f and basis alias b. */
-    public static final String COMMUNICATED =
-            "NOT COALESCE(jsonb_exists(f.composition -> '" + OMITTED + "', CAST(b.ordinal AS text)), false)";
-
     private FeedbackDisplayEvidence() {}
 }

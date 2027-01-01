@@ -58,6 +58,9 @@ public interface ItemParts<A extends AccessParameters> {
 
         Optional<String> visibility(Address address);
 
+        /** The local metadata of a current item, for a member looking at a list of work. */
+        Optional<ItemContent> metadata(Address address);
+
         Answer open(Address address);
 
         ImageRead image(Address address);
@@ -135,6 +138,15 @@ public interface ItemParts<A extends AccessParameters> {
 
     @NamedInterface(name = "integrations", propagate = false)
     record Page(int offset, int limit) {
+        public static Optional<Page> from(String cursor) {
+            if (!cursor.matches("0|[1-9][0-9]{0,8}")) return Optional.empty();
+            return Optional.of(new Page(Integer.parseInt(cursor), 25));
+        }
+
+        public String nextCursor() {
+            return Integer.toString(offset + limit);
+        }
+
         public Page {
             if (offset < 0 || limit < 1 || limit > 100 || offset > Integer.MAX_VALUE - limit)
                 throw new IllegalArgumentException();

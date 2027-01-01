@@ -56,6 +56,10 @@ final class ApplicationCourse {
         }
     }
 
+    String recordingUrl() {
+        return LOCAL + recording;
+    }
+
     JdbcTemplate database() {
         return PostgreSQLTestContainer.ownerJdbc(Objects.requireNonNull(courseDatabase));
     }
@@ -93,8 +97,7 @@ final class ApplicationCourse {
 
         private URI endpoint(URI uri) {
             if (!course.hosts.contains(uri.getHost())) return uri;
-            return URI.create(LOCAL
-                    + course.recording
+            return URI.create(course.recordingUrl()
                     + uri.getRawPath()
                     + (uri.getRawQuery() == null ? "" : "?" + uri.getRawQuery()));
         }

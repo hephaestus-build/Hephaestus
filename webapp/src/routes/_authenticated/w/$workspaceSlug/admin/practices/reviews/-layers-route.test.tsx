@@ -11,7 +11,6 @@ import {
 	checkDetail,
 	reviewDetail,
 	reviewFeedback,
-	reviewFeedbackChecksOf,
 	reviewChecks,
 	reviews,
 } from "@/areas/reviews/admin/practice-reviews/fixtures";
@@ -135,9 +134,6 @@ beforeEach(() => {
 		),
 		http.get(`*/workspaces/:workspaceSlug/practices/reviews/${REVIEW}`, () =>
 			HttpResponse.json(servedReview),
-		),
-		http.get(`*/workspaces/:workspaceSlug/practices/reviews/${REVIEW}/feedback-checks`, () =>
-			HttpResponse.json(reviewFeedbackChecksOf(servedReview)),
 		),
 		http.get("*/workspaces/:workspaceSlug/practices/reviews/checks/:checkId", ({ params }) =>
 			HttpResponse.json({ ...servedResult, id: String(params.checkId) }),

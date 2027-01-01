@@ -92,12 +92,12 @@ export const threadPage: SlackThreadPage = {
 		asOf: minutesBefore(2),
 		item: {
 			id: "7301",
-			kind: "chat.thread",
+			kind: "slack.thread",
 			lastActivityAt: minutesBefore(41),
 			lastActivityKind: "REPLIED",
 			reference: exampleReference({
 				...origin,
-				kind: "chat.thread",
+				kind: "slack.thread",
 				id: "7301",
 				itemId: "7301",
 				title: "Should the route keep a stop that closed for the winter?",

@@ -135,31 +135,29 @@ dependencies {
 }
 
 val workflowTypes = layout.buildDirectory.dir("generated/workflow-types")
-val workflowToolkit = rootProject.file("../docker/agents/practice-scripts")
 val compileWorkflowTypes by
     tasks.registering(Exec::class) {
-        inputs.files(
-            fileTree(workflowToolkit) {
-                include(
-                    "lib/**/*.ts",
-                    "kits/**/*.ts",
-                    "host/**/*.ts",
-                    "child.ts",
-                    "tsconfig.build.json",
-                )
-            }
-        )
-        inputs.files(rootProject.file("../package.json"), rootProject.file("../pnpm-lock.yaml"))
+        val runtime = rootProject.file("../runtime")
+        inputs.files(fileTree(runtime.resolve("src/contract")) { include("*.ts") })
+        inputs.files(runtime.resolve("package.json"), rootProject.file("../pnpm-lock.yaml"))
         outputs.dir(workflowTypes)
+        workingDir(runtime)
         commandLine(
             "node",
-            rootProject.file("../node_modules/typescript/bin/tsc").absolutePath,
-            "--project",
-            workflowToolkit.resolve("tsconfig.build.json").absolutePath,
+            runtime.resolve("node_modules/typescript/bin/tsc").absolutePath,
+            "--ignoreConfig",
+            "--module",
+            "nodenext",
+            "--target",
+            "esnext",
+            "--strict",
+            "--skipLibCheck",
+            "--allowImportingTsExtensions",
             "--declaration",
             "--emitDeclarationOnly",
             "--outDir",
             workflowTypes.get().asFile.absolutePath,
+            "src/contract/kit.ts",
         )
     }
 
@@ -193,7 +191,7 @@ tasks.processResources {
     dependsOn(compileWorkflowTypes, compileShippedWorkflows)
     from(workflowRelease) { into("workflows") }
     from(workflowTypes) {
-        include("lib/**/*.d.ts", "kits/**/*.d.ts")
+        include("*.d.ts")
         into("workflows/types")
     }
     // One copy of the learning bundle schema: the docs site publishes it, and the JAR carries it.

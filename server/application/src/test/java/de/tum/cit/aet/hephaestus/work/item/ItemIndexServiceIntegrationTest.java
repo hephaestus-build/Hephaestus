@@ -7,9 +7,11 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.actions.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.actions.action.ActionRequest;
+import de.tum.cit.aet.hephaestus.actions.action.ActionResult;
+import de.tum.cit.aet.hephaestus.actions.action.ActionState;
+import de.tum.cit.aet.hephaestus.actions.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.actions.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.actions.action.AgentActions;
-import de.tum.cit.aet.hephaestus.actions.action.IntegrationActions;
 import de.tum.cit.aet.hephaestus.actions.action.RestoreScope;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
@@ -45,6 +47,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.IllegalTransactionStateException;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.node.JsonNodeFactory;
 
@@ -78,9 +81,6 @@ class ItemIndexServiceIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private AgentActions actions;
-
-    @Autowired
-    private IntegrationActions providerActions;
 
     @Autowired
     private ApplicationContext context;
@@ -164,31 +164,41 @@ class ItemIndexServiceIntegrationTest extends BaseIntegrationTest {
         address.putObject("owner")
                 .put("workspace", issue.workspaceId())
                 .put("connection", source.getId().longValue());
+        var kind = ActionTestSupport.integrationKind(context);
         String key = "integration:" + UUID.randomUUID();
-        UUID pending = actions.enqueue(ActionRequest.keyedByIdempotency(
-                providerActions.kind(),
-                issue.workspaceId(),
-                key,
-                key,
-                payload,
-                new ActionRequest.Options(null, 3, null, null, new RestoreScope.SourceTime(Instant.now()))));
-        assertThat(actions.leaseEpoch(issue.workspaceId(), pending)).isPresent();
-
-        transactions.executeWithoutResult(status -> assertThat(imports.withdraw(source.toRef(), repository.itemId()))
-                .isTrue());
+        var options = new ActionRequest.Options(null, 3, null, null, new RestoreScope.SourceTime(Instant.now()));
+        UUID pending = actions.enqueue(
+                ActionRequest.keyedByIdempotency(kind, issue.workspaceId(), key, key, payload, options));
+        String started = key + ":started";
+        UUID sending = actions.enqueue(
+                ActionRequest.keyedByIdempotency(kind, issue.workspaceId(), started, started, payload, options));
+        var send = ActionTestSupport.claim(context, executor, sending).orElseThrow();
+        var result = send.apply(ActionTestSupport.adapter(kind, attempt -> {
+            assertThat(attempt.fence().beginWrite()).isTrue();
+            transactions.executeWithoutResult(
+                    status -> assertThat(imports.withdraw(source.toRef(), repository.itemId()))
+                            .isTrue());
+            return new ActionResult.Done("comment-17");
+        }));
+        assertThat(result).isInstanceOf(ActionResult.Done.class);
         assertThat(writer.find(issue.workspaceId(), issue.itemId())
                         .orElseThrow()
                         .removed())
                 .isTrue();
         var reopened = open(source, repository.kind(), "root", null);
         assertThat(open(source, issue.kind(), "123", reopened)).isEqualTo(issue);
-        assertThat(actions.leaseEpoch(issue.workspaceId(), pending)).isEmpty();
+        var outcomes = actions.byKeys(issue.workspaceId(), List.of(key, started));
+        var withdrawn = Objects.requireNonNull(outcomes.get(key));
+        assertThat(withdrawn.state()).isEqualTo(ActionState.CANCELLED);
+        assertThat(withdrawn.stopReason()).isEqualTo(ActionStopReason.WITHDRAWN);
+        assertThat(Objects.requireNonNull(outcomes.get(started)).receipt()).isEqualTo("comment-17");
         assertThat(ActionTestSupport.claim(context, executor, pending)).isEmpty();
     }
 
     private Connection connected(long workspace, IdentityProviderType tool, long account) {
         var connection = tool == IdentityProviderType.GITHUB
-                ? new Connection(workspace, IntegrationKind.GITHUB, new GitHubAppConfig(workspace + account, null))
+                ? new Connection(
+                        workspace, IntegrationKind.GITHUB, new GitHubAppConfig(workspace * 100 + account, null))
                 : new Connection(
                         workspace,
                         IntegrationKind.GITLAB,
@@ -223,18 +233,18 @@ class ItemIndexServiceIntegrationTest extends BaseIntegrationTest {
                 .isInstanceOf(IllegalTransactionStateException.class);
         transactions.executeWithoutResult(status -> {
             writer.lock(workspace, item.itemId());
-            try (var connection = dataSource.getConnection();
-                    var statement = connection.prepareStatement(
-                            "SELECT id FROM item WHERE workspace_id=? AND id=? FOR UPDATE NOWAIT")) {
-                statement.setLong(1, workspace);
-                statement.setLong(2, item.itemId());
-                assertThatThrownBy(statement::executeQuery)
-                        .isInstanceOfSatisfying(
-                                SQLException.class,
-                                failure -> assertThat(failure.getSQLState()).isEqualTo("55P03"));
-            } catch (SQLException failure) {
-                throw new IllegalStateException(failure);
-            }
+            var other = new TransactionTemplate(Objects.requireNonNull(transactions.getTransactionManager()));
+            other.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+            var jdbc = new JdbcTemplate(dataSource);
+            assertThatThrownBy(() -> other.executeWithoutResult(ignored -> jdbc.queryForObject(
+                            "SELECT id FROM item WHERE workspace_id=? AND id=? FOR UPDATE NOWAIT",
+                            Long.class,
+                            workspace,
+                            item.itemId())))
+                    .rootCause()
+                    .isInstanceOfSatisfying(
+                            SQLException.class,
+                            failure -> assertThat(failure.getSQLState()).isEqualTo("55P03"));
         });
         transactions.executeWithoutResult(status -> writer.lock(workspace, item.itemId()));
         assertThatThrownBy(
@@ -253,13 +263,13 @@ class ItemIndexServiceIntegrationTest extends BaseIntegrationTest {
         var removed = open(source, kind, "102", parent);
         var other = root(foreign);
         var jdbc = new JdbcTemplate(dataSource);
-        for (var item : List.of(kept, removed)) {
-            jdbc.update("""
+        transactions.executeWithoutResult(status -> {
+            for (var item : List.of(kept, removed)) {
+                jdbc.update("""
                     INSERT INTO item_event(id,workspace_id,item_id,name,item_version,occurred_at,found_by)
                     VALUES(gen_random_uuid(),?,?,'github.issue.opened','v1',now(),'WEBHOOK')
                     """, workspace, item.itemId());
-        }
-        transactions.executeWithoutResult(status -> {
+            }
             assertThat(imports.withdraw(source.toRef(), other.itemId())).isFalse();
             assertThat(imports.withdraw(source.toRef(), removed.itemId())).isTrue();
         });

@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.integrations.gitlab;
 
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts;
 import de.tum.cit.aet.hephaestus.connections.integrations.MessageId;
 import de.tum.cit.aet.hephaestus.connections.integrations.Observation;
 import de.tum.cit.aet.hephaestus.connections.integrations.Observation.Actor;
@@ -33,7 +34,8 @@ class GitLabObservations implements Integration.Listen<GitLabObservations.Change
             Actor actor,
             long author,
             Optional<Instant> at,
-            Address address)
+            Address address,
+            ItemParts.Address messageAddress)
             implements Change {}
 
     @Override
@@ -55,7 +57,8 @@ class GitLabObservations implements Integration.Listen<GitLabObservations.Change
                     note.actor(),
                     Optional.of(Long.toString(note.author())),
                     note.at(),
-                    note.address()));
+                    note.address(),
+                    Optional.of(note.messageAddress())));
         }
         var change = (Merge) verified;
         var payload = change.payload();

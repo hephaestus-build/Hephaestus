@@ -12,8 +12,8 @@ export const connectionKeywords = tools.flatMap(({ name, connectionKeywords: ali
 	name,
 	...aliases,
 ]);
-export const reviewKeywords = tools.flatMap(({ nouns }) => {
-	const request = nouns?.get("github.pull_request");
+export const reviewKeywords = tools.flatMap(({ nouns, evidenceKinds }) => {
+	const request = evidenceKinds && nouns?.get(evidenceKinds.change);
 	return request ? [request.one, request.many] : [];
 });
 

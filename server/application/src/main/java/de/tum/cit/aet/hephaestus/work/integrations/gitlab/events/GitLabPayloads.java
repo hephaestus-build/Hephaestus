@@ -5,11 +5,9 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssue;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.label.GitLabLabel;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.MergeRequest;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.milestone.GitLabMilestone;
-import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredReview;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWork;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventPayload;
-import java.time.Instant;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 
@@ -98,34 +96,6 @@ public final class GitLabPayloads {
                 note.getUpdatedAt(),
                 note.getWork().getId(),
                 note.getWork().getProject().getId());
-    }
-
-    /**
-     * One submission of a review. GitLab stores no review: an approval is one, and so is a discussion that somebody
-     * starts on a line of another person's changes.
-     *
-     * @param state {@code DISMISSED} for an approval that its author took back
-     * @param id the row id of the approval or of the discussion. Both tables take their ids from one sequence.
-     */
-    public static ScmEventPayload.ReviewData review(
-            long id,
-            StoredReview.State state,
-            MergeRequest mergeRequest,
-            User reviewer,
-            @Nullable String webUrl,
-            @Nullable Instant submittedAt) {
-        return new ScmEventPayload.ReviewData(
-                id,
-                null,
-                state,
-                state == StoredReview.State.DISMISSED,
-                webUrl,
-                reviewer.getId(),
-                reviewer.getType() == User.Type.USER,
-                mergeRequest.getId(),
-                submittedAt,
-                submittedAt,
-                mergeRequest.getProject().getId());
     }
 
     private static @Nullable Long id(@Nullable User user) {

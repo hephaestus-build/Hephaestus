@@ -196,6 +196,15 @@
 						"items": {
 							"type": "object",
 							"properties": {
+								"title": {
+									"type": "string"
+								},
+								"nativeKey": {
+									"type": "string"
+								},
+								"link": {
+									"type": "string"
+								},
 								"item": {
 									"type": "string"
 								},
@@ -232,6 +241,9 @@
 								"place": {
 									"type": "string"
 								},
+								"placeName": {
+									"type": "string"
+								},
 								"version": {
 									"type": "string"
 								},
@@ -265,7 +277,8 @@
 							"refused",
 							"too_large",
 							"unsupported",
-							"incomplete"
+							"incomplete",
+							"unresolved"
 						]
 					},
 					"completeAt": {
@@ -290,7 +303,8 @@
 							"refused",
 							"too_large",
 							"unsupported",
-							"incomplete"
+							"incomplete",
+							"unresolved"
 						]
 					},
 					"field": {
@@ -322,6 +336,15 @@
 				"properties": {
 					"state": {
 						"const": "opened"
+					},
+					"title": {
+						"type": "string"
+					},
+					"nativeKey": {
+						"type": "string"
+					},
+					"link": {
+						"type": "string"
 					},
 					"item": {
 						"type": "string"
@@ -359,6 +382,9 @@
 					"place": {
 						"type": "string"
 					},
+					"placeName": {
+						"type": "string"
+					},
 					"version": {
 						"type": "string"
 					},
@@ -394,6 +420,9 @@
 							"type": "object",
 							"properties": {
 								"place": {
+									"type": "string"
+								},
+								"placeName": {
 									"type": "string"
 								},
 								"byline": {
@@ -477,7 +506,8 @@
 							"refused",
 							"too_large",
 							"unsupported",
-							"incomplete"
+							"incomplete",
+							"unresolved"
 						]
 					}
 				},
@@ -509,7 +539,8 @@
 							"refused",
 							"too_large",
 							"unsupported",
-							"incomplete"
+							"incomplete",
+							"unresolved"
 						]
 					},
 					"field": {

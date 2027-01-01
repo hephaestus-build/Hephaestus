@@ -16,17 +16,12 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager.Gi
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryKey;
 import java.io.Serial;
 import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.eclipse.jgit.lib.ObjectId;
 import org.jspecify.annotations.Nullable;
-import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.jdbc.support.SqlArrayValue;
 import org.springframework.stereotype.Component;
 
 /** The comparison fixes membership. A force push can leave unrelated commits linked to the same change. */
@@ -35,47 +30,9 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class GitCommits {
     private final GitRepositoryManager git;
-    private final JdbcClient jdbc;
+    private final GitCommitAuthors contributors;
 
     public record Range(RepositoryKey key, @Nullable String base, String head) {}
-
-    private record Authors(PersonIdentity primary, Set<PersonIdentity> all) {}
-
-    private Map<String, Authors> authors(RepositoryKey key, List<CommitDetails> commits) {
-        var authors = new HashMap<String, Authors>();
-        var contributors = new HashMap<String, Set<PersonIdentity>>();
-        var erased = new HashSet<String>();
-        jdbc.sql("""
-                SELECT c.sha, c.authored_text_erased OR c.author_erased OR
-                      public.person_identity_erased(u.provider_id,CAST(u.native_id AS text),'') AS erased,
-                      u.provider_id,u.native_id,u.id=c.author_id AS primary_author
-                FROM public.git_commit c
-                JOIN LATERAL (
-                    SELECT c.author_id AS user_id UNION
-                    SELECT other.user_id FROM public.commit_contributor other WHERE other.commit_id=c.id
-                ) people ON true
-                JOIN public."user" u ON u.id=people.user_id
-                WHERE c.repository_id=? AND c.sha=ANY(?)
-                """)
-                .params(
-                        key.repositoryId(),
-                        new SqlArrayValue(
-                                "text", commits.stream().map(CommitDetails::sha).toArray()))
-                .query((row, index) -> {
-                    String sha = row.getString("sha");
-                    if (row.getBoolean("erased")) erased.add(sha);
-                    else {
-                        var writer = new PersonIdentity(row.getLong("provider_id"), row.getString("native_id"), null);
-                        var people = contributors.computeIfAbsent(sha, ignored -> new HashSet<>());
-                        people.add(writer);
-                        if (row.getBoolean("primary_author")) authors.put(sha, new Authors(writer, people));
-                    }
-                    return sha;
-                })
-                .list();
-        erased.forEach(authors::remove);
-        return authors;
-    }
 
     private ItemMembers read(Range range) {
         String base = range.base();
@@ -92,7 +49,7 @@ public class GitCommits {
         } catch (GitOperationException | IllegalStateException missing) {
             return new ItemMembers(List.of(), Optional.of(Gap.UNAVAILABLE));
         }
-        var writers = authors(range.key(), details);
+        var writers = contributors.authors(range.key(), details);
         var members = new ArrayList<Member>();
         boolean incomplete = false;
         for (var commit : details.reversed()) {

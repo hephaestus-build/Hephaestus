@@ -78,6 +78,29 @@ interface SlackChannelMemberRepository extends Repository<SlackMonitoredChannel,
 
     @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
+    @NativeQuery("""
+        DELETE FROM slack.team_member
+        WHERE workspace_id=:workspaceId AND connection_id=:connectionId AND slack_team_id=:teamId
+        AND slack_user_id=:user AND (:removed OR guest<>:guest)
+        """)
+    void invalidateMember(
+            @Param("workspaceId") long workspaceId,
+            @Param("connectionId") long connectionId,
+            @Param("teamId") String teamId,
+            @Param("user") String user,
+            @Param("removed") boolean removed,
+            @Param("guest") boolean guest);
+
+    @Modifying
+    @NativeQuery("DELETE FROM slack.team_member WHERE workspace_id=:workspaceId AND" + BOUND_PEOPLE)
+    void deleteTeamMembers(@Param("workspaceId") long workspaceId);
+
+    @WorkspaceAgnostic("A person who unlinks Slack leaves every stored team")
+    @Modifying
+    @NativeQuery("DELETE FROM slack.team_member WHERE" + BOUND_PEOPLE)
+    void deleteTeamMembersEverywhere();
+
+    @Modifying
     @NativeQuery("DELETE FROM slack.channel_member WHERE workspace_id=:workspaceId AND" + BOUND_PEOPLE)
     void deleteBoundPeople(@Param("workspaceId") long workspaceId);
 

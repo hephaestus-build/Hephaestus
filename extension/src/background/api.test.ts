@@ -80,10 +80,10 @@ function json(body: unknown, status = 200): Response {
 function itemRef(id: string): ItemRef {
 	return {
 		id,
-		kind: "scm.pull_request",
+		kind: "github.pull_request",
 		reference: codeReference({
 			id: "pr-1",
-			kind: "scm.pull_request",
+			kind: "github.pull_request",
 			provider: "GITHUB",
 			host: "github.com",
 			nativeLabel: "#16",

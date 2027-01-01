@@ -105,8 +105,8 @@ export default function BoardsWork({ tool, workspaceSlug, search, frame }: ToolW
 				<Input
 					key={filter.name}
 					name="design"
-					aria-label="File name or project ID"
-					placeholder="File name or project ID"
+					aria-label="File name or folder ID"
+					placeholder="File name or folder ID"
 					maxLength={1024}
 					defaultValue={project ?? filter.name}
 				/>

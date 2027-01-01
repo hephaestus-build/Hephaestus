@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.events;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeam;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
@@ -9,13 +8,15 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.MessageHistory;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEvents;
+import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackEventResources;
-import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.EarlierConnection;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.BooleanSupplier;
+import org.jspecify.annotations.Nullable;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -52,30 +53,30 @@ class SlackConversationWrites {
     }
 
     /** The workspace of a Slack team, with its connection as it was when the message arrived here. */
-    record Source(long workspaceId, ConnectionFencingToken connection) {}
+    record Source(
+            long workspaceId,
+            ConnectionFencingToken connection,
+            @Nullable Instant since) {}
 
-    Optional<Source> source(String teamId) {
-        return teams.findWorkspaceId(teamId)
-                .flatMap(workspaceId -> teams.findActive(workspaceId)
-                        .filter(team -> team.teamId().equals(teamId))
-                        .map(team -> new Source(workspaceId, team.connection())));
+    Optional<Source> source(Receiver receiver, String teamId) {
+        return teams.findActive(receiver.workspaceId())
+                .filter(team -> team.connection().connectionId() == receiver.connectionId()
+                        && team.teamId().equals(teamId))
+                .map(team -> new Source(receiver.workspaceId(), team.connection(), team.since()));
     }
 
-    /** What a developer wrote before the current connection gets no answer, also when it is handled only now. */
-    boolean predatesConnection(long workspaceId, String ts) {
-        return teams.findActive(workspaceId)
-                .map(MessageTeam::since)
-                .filter(activated -> EarlierConnection.owns(ts, activated))
-                .isPresent();
+    boolean refusesToken(Source source) {
+        return teams.findUse(source.workspaceId(), source.connection().connectionId())
+                .tokenRefused();
     }
 
-    boolean refusesToken(long workspaceId) {
-        return teams.findUse(workspaceId).tokenRefused();
-    }
-
-    /** A change that Slack sent before the app was removed still applies while the removed app's data is stored. */
-    Optional<Long> storedWorkspace(String teamId) {
-        return history.findStoredWorkspaceId(teamId);
+    /** A change sent before removal still applies while this installation's data is stored. */
+    Optional<Long> storedWorkspace(Receiver receiver, String teamId) {
+        return history.findStored(receiver.workspaceId()).stream()
+                .filter(team -> team.connectionId() == receiver.connectionId()
+                        && team.teamId().equals(teamId))
+                .map(team -> team.workspaceId())
+                .findFirst();
     }
 
     /**

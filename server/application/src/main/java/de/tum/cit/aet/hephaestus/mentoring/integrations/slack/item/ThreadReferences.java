@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.Messag
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackTs;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.retention.SlackHistory;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.chat.item.ThreadEvents;
 import de.tum.cit.aet.hephaestus.work.contract.ItemOrigins;
@@ -125,7 +126,10 @@ public class ThreadReferences implements ItemReferenceSource.Live {
                         reference.origin(),
                         reference.noun(),
                         place,
-                        title(latest.getOpening()),
+                        // A list has no fresh Slack response for the opening. The thread view checks it on open.
+                        SlackTs.isAfter(root, clock.instant().minus(SlackHistory.VISIBLE_HISTORY))
+                                ? title(latest.getOpening())
+                                : null,
                         SlackLinks.message(team, channel, root, root)),
                 at,
                 null,

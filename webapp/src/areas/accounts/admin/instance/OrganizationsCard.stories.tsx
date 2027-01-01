@@ -9,6 +9,7 @@ const first = {
 	host: "central.example.org",
 	state: "ACTIVE",
 	first: true,
+	version: 0,
 } satisfies OrganizationView;
 const school = {
 	id: 2,
@@ -16,6 +17,7 @@ const school = {
 	host: "north.example.org",
 	state: "ACTIVE",
 	first: false,
+	version: 0,
 } satisfies OrganizationView;
 const ready = {
 	status: "ready",
@@ -26,7 +28,12 @@ const ready = {
 } as const;
 const meta = preview.meta({
 	component: OrganizationsCard,
-	args: { state: { ...ready, organizations: [first, school] }, onAdd: fn(), onChangeFirst: fn() },
+	args: {
+		state: { ...ready, organizations: [first, school] },
+		onAdd: fn(),
+		onChangeFirst: fn(),
+		onSelect: fn(),
+	},
 	parameters: { layout: "padded" },
 });
 export const Organizations = meta.story({
@@ -66,13 +73,30 @@ export const RefreshFailed = meta.story({
 });
 export const CheckingAdministrator = meta.story({ args: { checkingId: school.id } });
 export const Inactive = meta.story({
+	play: async ({ canvas, args }) => {
+		await expect(canvas.queryByRole("button", { name: "Suspend · Central" })).toBeNull();
+		await userEvent.click(canvas.getByRole("button", { name: "Resume · North College" }));
+		await expect(args.onSelect).toHaveBeenCalledWith(expect.objectContaining({ id: 2 }), "RESUME");
+		await userEvent.click(canvas.getByRole("button", { name: "Cancel erasure · East College" }));
+		await expect(args.onSelect).toHaveBeenCalledWith(
+			expect.objectContaining({ id: 3 }),
+			"CANCEL_ERASURE",
+		);
+	},
 	args: {
 		state: {
 			...ready,
 			organizations: [
 				first,
 				{ ...school, state: "SUSPENDED" },
-				{ ...school, id: 3, name: "East College", host: "east.example.org", state: "ERASING" },
+				{
+					...school,
+					id: 3,
+					name: "East College",
+					host: "east.example.org",
+					state: "ERASING",
+					eraseAfter: new Date("2027-01-31T12:00:00Z"),
+				},
 			],
 		},
 	},

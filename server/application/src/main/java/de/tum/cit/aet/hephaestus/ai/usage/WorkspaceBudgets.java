@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.ai.usage;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.ai.catalog.InstanceLlmSettingsService;
+import de.tum.cit.aet.hephaestus.ai.runtime.SessionWaits;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace.WorkspaceStatus;
 import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspaceCreatedEvent;
@@ -12,6 +13,7 @@ import java.util.List;
 import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -23,6 +25,7 @@ import org.springframework.transaction.event.TransactionalEventListener;
 @OwnerScope.StoredOwnerOperation
 @RequiredArgsConstructor
 public class WorkspaceBudgets {
+    private final ApplicationEventPublisher events;
     private final LlmBudgetRepository budgets;
     private final InstanceLlmSettingsService settings;
     private final WorkspaceSummaryQuery workspaceLocks;
@@ -81,6 +84,7 @@ public class WorkspaceBudgets {
         owners.ofWorkspaceJob(id);
         var previous = lockedBalance(id, source);
         budgets.choose(id, source.name(), amount, amount == null ? "ADMIN" : null);
+        events.publishEvent(new SessionWaits.Changed(id));
         return new Change(id, previous.monthlyUsd(), previous.unlimitedOrigin());
     }
 

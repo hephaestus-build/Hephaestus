@@ -36,12 +36,12 @@ import org.slf4j.LoggerFactory;
 
 class RegisteredSourceSuppressionsTest extends BaseUnitTest {
     private static final long WORKSPACE = 1L;
-    private static final String KIND = "chat.thread";
+    private static final String KIND = "slack.thread";
     private static final PersonIdentity RESTRICTED = new PersonIdentity(31L, "restricted", "team-a");
     private static final PersonIdentity FREE = new PersonIdentity(31L, "free", "team-a");
 
     @Mock
-    private SourcePeople holder;
+    private SourcePeople.Indexed holder;
 
     @Mock
     private Removals people;
@@ -52,6 +52,22 @@ class RegisteredSourceSuppressionsTest extends BaseUnitTest {
     void setUp() {
         when(holder.itemKinds()).thenReturn(Set.of(KIND));
         suppressions = new RegisteredSourceSuppressions(List.of(holder), people);
+    }
+
+    @Test
+    void shouldCheckTheSelectedSourceAndWithholdUnresolvedItems() {
+        var kind = new ItemKind(KIND);
+        var item = new ItemRef(WORKSPACE, 42, kind, 23L);
+        var sibling = new ItemRef(WORKSPACE, 42, kind, 24L);
+        var missing = new ItemRef(WORKSPACE, 43, kind, 23L);
+        when(holder.selectedSources(WORKSPACE, List.of(item))).thenReturn(Map.of(item, 9L));
+        when(holder.sourcesOfErasedAuthors(WORKSPACE, KIND, List.of(9L))).thenReturn(Set.of(9L));
+        assertThat(suppressions.cause(item)).isEqualTo(SourceSuppression.PERSON_RESTRICTED);
+        assertThat(suppressions.cause(sibling)).isEqualTo(SourceSuppression.ATTRIBUTION_UNKNOWN);
+        var batch = List.of(item, missing);
+        when(holder.selectedSources(WORKSPACE, batch)).thenReturn(Map.of(item, 9L));
+        when(holder.sourcesOfErasedAuthors(WORKSPACE, KIND, Set.of(9L))).thenReturn(Set.of(9L));
+        assertThat(suppressions.suppressedItems(WORKSPACE, kind, batch)).containsExactlyInAnyOrder(42L, 43L);
     }
 
     @Test
@@ -71,13 +87,13 @@ class RegisteredSourceSuppressionsTest extends BaseUnitTest {
         when(outline.sourcesOfErasedAuthors(WORKSPACE, kind.value(), List.of(101L)))
                 .thenReturn(Set.of(101L));
         var checked = new RegisteredSourceSuppressions(List.of(outline, other), people);
-        assertThat(checked.document(first)).isEqualTo(SourceSuppression.PERSON_RESTRICTED);
-        assertThat(checked.document(second)).isEqualTo(SourceSuppression.NONE);
-        assertThat(checked.document(new ItemRef(WORKSPACE, 43L, kind, null)))
+        assertThat(checked.cause(first)).isEqualTo(SourceSuppression.PERSON_RESTRICTED);
+        assertThat(checked.cause(second)).isEqualTo(SourceSuppression.NONE);
+        assertThat(checked.cause(new ItemRef(WORKSPACE, 43L, kind, null)))
                 .isEqualTo(SourceSuppression.ATTRIBUTION_UNKNOWN);
-        assertThat(checked.document(new ItemRef(WORKSPACE, 44L, kind, 23L)))
+        assertThat(checked.cause(new ItemRef(WORKSPACE, 44L, kind, 23L)))
                 .isEqualTo(SourceSuppression.ATTRIBUTION_UNKNOWN);
-        assertThat(new RegisteredSourceSuppressions(List.of(outline), people).document(second))
+        assertThat(new RegisteredSourceSuppressions(List.of(outline), people).cause(second))
                 .isEqualTo(SourceSuppression.ATTRIBUTION_UNKNOWN);
     }
 

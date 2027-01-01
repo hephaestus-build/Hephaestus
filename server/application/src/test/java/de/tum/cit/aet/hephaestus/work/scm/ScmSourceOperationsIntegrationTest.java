@@ -232,7 +232,7 @@ class ScmSourceOperationsIntegrationTest extends AbstractWorkspaceIntegrationTes
         assertThat(answered.dependencies())
                 .contains(CommentErasure.generalKey(
                         access.workspaceId(), fixture.item().itemId(), reply));
-        assertThat(itemSources.commented(fixture.work().id()))
+        assertThat(itemSources.commented(access.workspaceId(), fixture.work().id()))
                 .singleElement()
                 .satisfies(copy ->
                         assertThat(copy.getId()).isEqualTo(fixture.item().itemId()));
@@ -276,7 +276,7 @@ class ScmSourceOperationsIntegrationTest extends AbstractWorkspaceIntegrationTes
                 .satisfies(entry -> assertThat(entry.text()).contains("This comment goes away."));
 
         transactions.executeWithoutResult(
-                _ -> erasure.erase(StoredWorkFixtures.mirrorId(fixture.item()), comment, false));
+                _ -> erasure.erase(fixture.access().workspaceId(), StoredWorkFixtures.mirrorId(fixture.item()), comment, false));
 
         assertThat(published.of(
                         SourceErased.class,

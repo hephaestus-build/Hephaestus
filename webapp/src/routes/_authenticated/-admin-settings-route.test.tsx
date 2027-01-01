@@ -974,6 +974,77 @@ describe("public address of this server", () => {
 });
 
 describe("organization enrollment", () => {
+	it("uses the chosen organization and workspace IDs when requesting emergency access", async () => {
+		const user = userEvent.setup();
+		serve(
+			"get",
+			"*/admin/organizations",
+			ok({
+				content: [
+					{
+						id: 7,
+						name: "North",
+						host: "north.example.org",
+						state: "ACTIVE",
+						first: false,
+						version: 4,
+					},
+				],
+				page: 0,
+				size: 50,
+				totalPages: 1,
+				totalElements: 1,
+			}),
+		);
+		serve(
+			"get",
+			"*/admin/organizations/7/emergency-access",
+			ok([{ id: 52, name: "Research", slug: "team" }]),
+		);
+		const start = serve("post", "*/admin/organizations/7/emergency-access/52", signInAgain);
+		renderRouteAt("/admin/settings");
+		await user.click(
+			await screen.findByRole("button", { name: "Emergency access · North" }, ROUTE_RENDER_WAIT),
+		);
+		await user.click(await screen.findByRole("combobox", { name: "Workspace" }));
+		await user.click(await screen.findByRole("option", { name: /Research/ }));
+		await user.type(screen.getByLabelText("Reason for access"), "Restore the team owner");
+		await user.click(screen.getByRole("button", { name: "Start emergency access" }));
+		await dismissConfirmAccess();
+		expect(start.requests).toHaveLength(1);
+		expect(start.requests[0]?.body).toEqual({ reason: "Restore the team owner" });
+	});
+	it("checks the organization version when suspending it", async () => {
+		const user = userEvent.setup();
+		serve(
+			"get",
+			"*/admin/organizations",
+			ok({
+				content: [
+					{
+						id: 7,
+						name: "North",
+						host: "north.example.org",
+						state: "ACTIVE",
+						first: false,
+						version: 4,
+					},
+				],
+				page: 0,
+				size: 50,
+				totalPages: 1,
+				totalElements: 1,
+			}),
+		);
+		const change = serve("put", "*/admin/organizations/7", signInAgain);
+		renderRouteAt("/admin/settings");
+		await user.click(
+			await screen.findByRole("button", { name: "Suspend · North" }, ROUTE_RENDER_WAIT),
+		);
+		await user.click(screen.getByRole("button", { name: "Suspend" }));
+		await dismissConfirmAccess();
+		expect(change.requests[0]?.body).toEqual({ version: 4, action: "SUSPEND" });
+	});
 	it("confirms the provider subject and sends the secret only when creating the organization", async () => {
 		const user = userEvent.setup();
 		const lookup = serve(

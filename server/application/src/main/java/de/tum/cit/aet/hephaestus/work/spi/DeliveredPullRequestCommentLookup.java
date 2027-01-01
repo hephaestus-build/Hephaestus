@@ -9,7 +9,7 @@ import java.util.Set;
  */
 @SourceControlContract
 public interface DeliveredPullRequestCommentLookup {
-    CommentIds findForPullRequest(long workspaceId, long pullRequestId, ItemKind kind);
+    CommentIds findForPullRequest(long workspaceId, long pullRequestId);
 
     /** Native ids of the mirrored ordinary comments ({@code general}), line comments ({@code inline}) and submitted reviews ({@code reviews}). */
     record CommentIds(Set<Long> general, Set<Long> inline, Set<Long> reviews, Set<Long> inlineFeedback) {

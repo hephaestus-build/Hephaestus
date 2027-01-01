@@ -9,8 +9,9 @@ import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.connections.contract.EventHandler;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.inbox.IntegrationEvents;
-import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionVersion;
+import de.tum.cit.aet.hephaestus.connections.integrations.EventRouter;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts;
 import de.tum.cit.aet.hephaestus.connections.integrations.MessageId;
 import de.tum.cit.aet.hephaestus.connections.integrations.Observation;
 import de.tum.cit.aet.hephaestus.connections.integrations.Observation.Actor;
@@ -24,10 +25,10 @@ import de.tum.cit.aet.hephaestus.connections.integrations.figma.FigmaCatalog.Fil
 import de.tum.cit.aet.hephaestus.connections.integrations.figma.FigmaNotice;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.api.ItemImports;
+import de.tum.cit.aet.hephaestus.work.integrations.figma.FigmaSelectionRepository.Before;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
-import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -36,17 +37,17 @@ import org.springframework.transaction.support.TransactionTemplate;
 final class FigmaEvents implements EventHandler {
     private final IntegrationEvents<FigmaEvent> events;
     private final FigmaSync sync;
-    private final JdbcClient jdbc;
+    private final FigmaSelectionRepository rows;
     private final ConnectionClients clients;
     private final ItemImports imports;
     private final TransactionTemplate transactions;
 
     FigmaEvents(
-            Integration<File, List<File>, FigmaEvent, FigmaFiles.Access> integration,
+            Integration<File, List<File>, FigmaEvent, FigmaFileRepository.Access> integration,
             TransactionTemplate transactions,
-            IntegrationEvents.Routing routing,
+            EventRouter.Routing routing,
             FigmaSync sync,
-            JdbcClient jdbc,
+            FigmaSelectionRepository rows,
             ConnectionClients clients,
             ItemImports imports) {
         this.events = new IntegrationEvents<>(
@@ -55,7 +56,7 @@ final class FigmaEvents implements EventHandler {
                 transactions,
                 routing);
         this.sync = sync;
-        this.jdbc = jdbc;
+        this.rows = rows;
         this.clients = clients;
         this.imports = imports;
         this.transactions = transactions;
@@ -76,29 +77,8 @@ final class FigmaEvents implements EventHandler {
         return "file";
     }
 
-    private record Before(ConnectionVersion version, long item, long revision, boolean shared) {}
-
     private Optional<Before> selected(Receiver receiver, FigmaNotice notice) {
-        return Objects.requireNonNull(transactions.execute(status -> jdbc.sql("""
-                SELECT c.lifecycle_generation,c.credentials_generation,f.item_id,f.revision,s.workspace_visible
-                FROM figma.selection s JOIN connection c ON c.workspace_id=s.workspace_id AND c.id=s.connection_id
-                LEFT JOIN figma.file f ON f.workspace_id=s.workspace_id AND f.connection_id=s.connection_id
-                    AND f.selection_id=s.id AND f.item_id IN
-                       (SELECT id FROM item WHERE workspace_id=s.workspace_id AND server_id=c.server_id AND kind='figma.file' AND native_id=?)
-                WHERE s.workspace_id=? AND s.connection_id=? AND s.id=? AND s.scope=? AND c.kind='FIGMA' AND c.state='ACTIVE'
-                """)
-                .params(
-                        notice.file(),
-                        receiver.workspaceId(),
-                        receiver.connectionId(),
-                        notice.selection(),
-                        notice.scope())
-                .query((row, index) -> new Before(
-                        new ConnectionVersion(row.getLong(1), row.getLong(2)),
-                        row.getLong(3),
-                        row.getLong(4),
-                        row.getBoolean(5)))
-                .optional()));
+        return Objects.requireNonNull(transactions.execute(status -> rows.selected(receiver, notice)));
     }
 
     Optional<FigmaEvent> refresh(Receiver receiver, Event delivery, FigmaEvent payload, EventSteps steps) {
@@ -135,7 +115,8 @@ final class FigmaEvents implements EventHandler {
         var version = Optional.of(file.version());
         if (notice.comment().isEmpty()) {
             if (notice.event().equals("FILE_DELETE")) return Optional.empty();
-            var history = client.send(FigmaApi.VERSIONS, file.key()).path("versions");
+            var history = client.send(FigmaApi.VERSIONS, new FigmaApi.Versions(file.key(), Optional.empty()))
+                    .path("versions");
             if (!history.isArray()) throw new FigmaApi.Failure(FigmaApi.Reason.UNAVAILABLE);
             var authors = history.valueStream()
                     .filter(entry -> file.version().equals(text(entry, "id")))
@@ -150,18 +131,7 @@ final class FigmaEvents implements EventHandler {
             String step = "version." + file.version();
             if (!Boolean.TRUE.equals(transactions.execute(status -> {
                 if (steps.completed(step)) return true;
-                int changed = jdbc.sql("""
-                        UPDATE figma.file SET reported_version=version,version_author_subject=?
-                        WHERE workspace_id=? AND connection_id=? AND selection_id=? AND item_id=? AND version=? AND reported_version<>version
-                        """)
-                        .params(
-                                author,
-                                receiver.workspaceId(),
-                                receiver.connectionId(),
-                                notice.selection(),
-                                after.orElseThrow().item(),
-                                file.version())
-                        .update();
+                int changed = rows.report(receiver, notice, after.orElseThrow().item(), file.version(), author);
                 return changed == 1 && steps.claim(step);
             }))) return Optional.empty();
             var update = new Observation(
@@ -202,7 +172,15 @@ final class FigmaEvents implements EventHandler {
                 subject.equals(me) ? Actor.SELF : Actor.PERSON,
                 Optional.of(subject),
                 Optional.of(notice.at()),
-                address);
+                address,
+                Optional.of(new ItemParts.Address(
+                        FigmaSync.KIND,
+                        item,
+                        "comments",
+                        notice.comment(),
+                        Optional.of(comments.discussion(item, required(message, "id"))
+                                .value()
+                                .version()))));
         return Optional.of(new FigmaEvent(notice, List.of(added)));
     }
 }

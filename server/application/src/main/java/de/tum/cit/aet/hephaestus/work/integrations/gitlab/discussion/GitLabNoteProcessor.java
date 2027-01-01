@@ -14,12 +14,10 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.GitLabDeletedI
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.user.GitLabUserService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.CommentRead;
-import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredReview;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
-import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventIdentity;
 import de.tum.cit.aet.hephaestus.work.spi.SyncedReviewCommand;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
@@ -39,9 +37,6 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * Stores the notes of issues and merge requests, from a webhook and from a sync. The caller holds the lock on the row
  * of the issue or merge request, so one discussion gets one row.
- *
- * <p>GitLab has no review of comments. A discussion that somebody starts on a line of another person's changes is
- * reported as one submitted review, with the id of the discussion. A later note of the discussion reports nothing.
  */
 @Service
 @Transactional(propagation = Propagation.MANDATORY)
@@ -77,7 +72,6 @@ public class GitLabNoteProcessor extends BaseGitLabProcessor {
      *
      * @param authorId GitLab's id of the author, which decides whether the author was erased
      * @param discussionId GitLab's id of the discussion, or null where the note did not name it
-     * @param reviewedCommit the head that the note was written on, or null where nothing proves it
      */
     public record NoteData(
             long nativeId,
@@ -87,8 +81,7 @@ public class GitLabNoteProcessor extends BaseGitLabProcessor {
             @Nullable Instant createdAt,
             @Nullable Instant updatedAt,
             @Nullable String discussionId,
-            @Nullable NotePosition position,
-            @Nullable String reviewedCommit) {}
+            @Nullable NotePosition position) {}
 
     public enum Outcome {
         STORED,
@@ -112,23 +105,13 @@ public class GitLabNoteProcessor extends BaseGitLabProcessor {
     public Result storeDelivered(
             NoteData data, GitLabWork parent, @Nullable GitLabWebhookUser actor, ProcessingContext context) {
         User author = isErased(data, parent) ? null : findAuthor(data.authorId(), actor, parent.getProviderId());
-        return store(data, parent, author, null, context.event(), CommentRead.UNCONFIRMED);
+        return store(data, parent, author, context.event(), CommentRead.UNCONFIRMED);
     }
 
-    /**
-     * Stores the note of a sync.
-     *
-     * @param starts whether no earlier note of the discussion is stored
-     */
     public Result storeRead(
-            NoteData data,
-            GitLabWork parent,
-            @Nullable GitLabUserLookup from,
-            boolean starts,
-            EventContext context,
-            CommentRead read) {
+            NoteData data, GitLabWork parent, @Nullable GitLabUserLookup from, EventContext context, CommentRead read) {
         User author = from == null || isErased(data, parent) ? null : findOrCreateAuthor(from, parent.getProviderId());
-        return store(data, parent, author, starts, context, read);
+        return store(data, parent, author, context, read);
     }
 
     /** Whether a note with this id belongs to other work. A caller asks before it stores anything for the note. */
@@ -147,12 +130,7 @@ public class GitLabNoteProcessor extends BaseGitLabProcessor {
     }
 
     private Result store(
-            NoteData data,
-            GitLabWork parent,
-            @Nullable User author,
-            @Nullable Boolean starts,
-            EventContext context,
-            CommentRead read) {
+            NoteData data, GitLabWork parent, @Nullable User author, EventContext context, CommentRead read) {
         if (isDeleted(parent.getProject(), data.nativeId())) return new Result(Outcome.DELETED, null);
         // The row lock comes first, so the check of the author sees an erasure that blanked the row before this write.
         // A later erasure waits for this write. The database blanks a new note of an erased person.
@@ -160,7 +138,7 @@ public class GitLabNoteProcessor extends BaseGitLabProcessor {
         if (stored != null && GitLabItemIdentity.refusesNote(data.nativeId(), parent, stored.getWork()))
             return new Result(Outcome.REFUSED, null);
         if (skipped(isErased(data, parent))) {
-            if (stored != null) withhold(stored, context);
+            if (stored != null) withhold(stored);
             return new Result(Outcome.WITHHELD, stored);
         }
         if (stored != null && stored.isAuthoredTextErased()) return new Result(Outcome.WITHHELD, stored);
@@ -179,8 +157,6 @@ public class GitLabNoteProcessor extends BaseGitLabProcessor {
         Set<String> changed = write(note, data, author);
         Note saved = notes.save(note);
         publish(saved, data, created, changed, context, read);
-        if (author != null && parent instanceof MergeRequest mergeRequest && saved.isOnChanges())
-            reportReview(saved, mergeRequest, author, data, created, changed.contains("author"), starts, context);
         return new Result(Outcome.STORED, saved);
     }
 
@@ -298,62 +274,14 @@ public class GitLabNoteProcessor extends BaseGitLabProcessor {
     }
 
     /**
-     * Reports the note that starts a discussion on another person's changes as a submitted review. Each workspace
-     * reports it for its own activity, so an edit, a redelivery and each later sync report it again. Only the webhook of
-     * a new note proves the head that was reviewed, so any other report starts no review.
-     */
-    private void reportReview(
-            Note note,
-            MergeRequest parent,
-            User author,
-            NoteData data,
-            boolean created,
-            boolean authorCorrected,
-            @Nullable Boolean starts,
-            EventContext context) {
-        Discussion discussion = note.getDiscussion();
-        if (discussion == null || discussion.getNativeId() == null) return;
-        if (!(starts != null ? starts : startsDiscussion(note, discussion))) return;
-        if (!created && authorCorrected) {
-            // The review was reported for the person whom the row named before. The next sync reports it again.
-            events.publishEvent(new ScmDomainEvent.ReviewDeleted(discussion.getId(), parent.getId(), context));
-            return;
-        }
-        User owner = parent.getAuthor();
-        if (owner != null && Objects.equals(owner.getId(), author.getId())) return;
-        Instant submittedAt = note.getCreatedAt() != null ? note.getCreatedAt() : parent.getUpdatedAt();
-        var review = GitLabPayloads.review(
-                discussion.getId(),
-                StoredReview.State.COMMENTED,
-                parent,
-                author,
-                note.getWebUrl(),
-                submittedAt != null ? submittedAt : Instant.now());
-        events.publishEvent(new ScmDomainEvent.ReviewSubmitted(
-                review,
-                context.withSourceKey(ScmEventIdentity.submission(discussion.getId())),
-                !created || data.reviewedCommit() == null));
-    }
-
-    private boolean startsDiscussion(Note note, Discussion discussion) {
-        return notes.findFirstByDiscussion_IdOrderByCreatedAtAscNativeIdAsc(discussion.getId())
-                .filter(note::equals)
-                .isPresent();
-    }
-
-    /**
      * Leaves a stored note as the erasure of its author does. An earlier release stored some notes under the person who
      * edited them, where the erasure, which finds a person's notes by author, does not see them (#6206). The row keeps
      * its place in the discussion, so a reply to it stays a reply.
      */
-    private void withhold(Note note, EventContext context) {
+    private void withhold(Note note) {
         if (notes.withhold(note.getId()) == 0) return;
         // The session must hold no words that a later flush could write.
         Objects.requireNonNull(entityManager).refresh(note);
-        Discussion discussion = note.getDiscussion();
-        if (note.isOnChanges() && discussion != null && startsDiscussion(note, discussion))
-            events.publishEvent(new ScmDomainEvent.ReviewDeleted(
-                    discussion.getId(), note.getWork().getId(), context));
         log.debug("Withheld note of an erased author: noteId={}", note.getId());
     }
 }

@@ -24,11 +24,13 @@ import de.tum.cit.aet.hephaestus.actions.action.AgentActions;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.MessageHistory;
+import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.StoredTeam;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventDispatch;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEventHandling;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEvents;
+import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.mentoring.conversation.ConversationContextFence;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.SlackThreadTestSupport;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.channel.SlackChannelLocks;
@@ -167,6 +169,7 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
     private SlackRosterIdentityResolver identityResolver;
     private SlackIngestService ingestService;
     private long workspaceId;
+    private long connectionId;
     private long humanAccountId;
 
     @BeforeEach
@@ -179,7 +182,8 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
         SlackMonitoredChannel channel = new SlackMonitoredChannel();
         channel.setWorkspaceId(workspaceId);
         var source = SlackThreadTestSupport.connect(connectionRepository, workspaceId, TEAM);
-        channel.setConnectionId(source.connection().connectionId());
+        connectionId = source.connection().connectionId();
+        channel.setConnectionId(connectionId);
         channel.setSlackTeamId(TEAM);
         channel.setSlackChannelId(CHANNEL);
         channel.setConsentState(ConsentState.ACTIVE);
@@ -193,8 +197,8 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
         teams = mock(MessageTeams.class);
         when(teams.findActive(workspaceId)).thenReturn(Optional.of(source));
         history = mock(MessageHistory.class);
-        when(teams.findWorkspaceId(TEAM)).thenReturn(Optional.of(workspaceId));
-        when(history.findStoredWorkspaceId(TEAM)).thenReturn(Optional.of(workspaceId));
+        when(history.findStored(workspaceId))
+                .thenReturn(List.of(new StoredTeam(workspaceId, connectionId, TEAM, null, false)));
         identityResolver = mock(SlackRosterIdentityResolver.class);
         humanAccountId = Objects.requireNonNull(
                 accounts.save(new Account("Allowed human")).getId());
@@ -301,6 +305,7 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
     @Test
     void shouldLockTheInboxBeforeChannelRowsDuringAdminErasure() throws Exception {
         ingestService.ingestChannelMessage(
+                new Receiver(workspaceId, connectionId),
                 TEAM,
                 CHANNEL,
                 new SlackIngestService.ChannelMessage("100.1", null, ALLOWED_USER, "message before erasure"),
@@ -343,6 +348,7 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
                 tx,
                 jdbcTemplate,
                 () -> ingestService.ingestChannelMessage(
+                        new Receiver(workspaceId, connectionId),
                         TEAM,
                         CHANNEL,
                         new SlackIngestService.ChannelMessage("100.1", null, null, "in-flight message"),
@@ -361,6 +367,7 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
         var tx = new TransactionTemplate(transactionManager);
         var erasure = HeldTransaction.holdIn(tx, jdbcTemplate, () -> erase(end));
         var ingest = CompletableFuture.runAsync(() -> ingestService.ingestChannelMessage(
+                new Receiver(workspaceId, connectionId),
                 TEAM,
                 CHANNEL,
                 new SlackIngestService.ChannelMessage("100.1", null, ALLOWED_USER, "late message"),
@@ -386,13 +393,18 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
             switch (write) {
                 case MESSAGE ->
                     ingestService.ingestChannelMessage(
+                            new Receiver(workspaceId, connectionId),
                             TEAM,
                             CHANNEL,
                             new SlackIngestService.ChannelMessage("100.1", null, null, "late message"),
                             EventSteps.untracked());
                 case DELETION ->
                     ingestService.tombstoneMessage(
-                            TEAM, CHANNEL, new SlackIngestService.Deletion("100.1", null), EventSteps.untracked());
+                            new Receiver(workspaceId, connectionId),
+                            TEAM,
+                            CHANNEL,
+                            new SlackIngestService.Deletion("100.1", null),
+                            EventSteps.untracked());
             }
         }));
         purge.commitAfter(late, () -> assertThat(late).isNotDone());
@@ -427,6 +439,7 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
                 tx,
                 jdbcTemplate,
                 () -> ingestService.ingestChannelMessage(
+                        new Receiver(workspaceId, connectionId),
                         TEAM,
                         CHANNEL,
                         new SlackIngestService.ChannelMessage("100.1", null, ALLOWED_USER, "in-flight message"),
@@ -479,6 +492,7 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
     @Test
     void shouldEraseAnEditThatWasAlreadyWritingWhenThePersonOptedOut() throws Exception {
         ingestService.ingestChannelMessage(
+                new Receiver(workspaceId, connectionId),
                 TEAM,
                 CHANNEL,
                 new SlackIngestService.ChannelMessage("100.1", null, ALLOWED_USER, "words"),
@@ -538,7 +552,8 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
                         delivery,
                         1,
                         Instant.now(),
-                        attempt -> interrupted.editMessage(TEAM, CHANNEL, edit, attempt)))
+                        attempt -> interrupted.editMessage(
+                                new Receiver(workspaceId, connectionId), TEAM, CHANNEL, edit, attempt)))
                 .isInstanceOf(IllegalStateException.class);
         assertThat(messageRepository.existsByWorkspaceIdAndSlackChannelIdAndSlackTs(workspaceId, CHANNEL, "200.1"))
                 .isTrue();
@@ -552,7 +567,12 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
                 .isNull();
 
         StoredEventHandling.dispatch(
-                inbox, delivery, 1, Instant.now(), attempt -> ingestService.editMessage(TEAM, CHANNEL, edit, attempt));
+                inbox,
+                delivery,
+                1,
+                Instant.now(),
+                attempt -> ingestService.editMessage(
+                        new Receiver(workspaceId, connectionId), TEAM, CHANNEL, edit, attempt));
         assertThat(fixtureRows.queryForObject(
                         "SELECT edited_at FROM slack.message WHERE workspace_id = ? AND slack_channel_id = ? AND"
                                 + " slack_ts = ?",
@@ -574,11 +594,13 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
         participantConsentRepository.decide(workspaceId, TEAM, OPTED_OUT_USER, true, Instant.ofEpochSecond(99));
 
         ingestService.ingestChannelMessage(
+                new Receiver(workspaceId, connectionId),
                 TEAM,
                 CHANNEL,
                 new SlackIngestService.ChannelMessage("100.1", null, OPTED_OUT_USER, "opted-out says hi"),
                 EventSteps.untracked());
         ingestService.ingestChannelMessage(
+                new Receiver(workspaceId, connectionId),
                 TEAM,
                 CHANNEL,
                 new SlackIngestService.ChannelMessage("200.1", null, ALLOWED_USER, "allowed says hi"),
@@ -598,6 +620,7 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
     void personFirewall_optBackIn_reallowsIngest() {
         participantConsentRepository.decide(workspaceId, TEAM, OPTED_OUT_USER, true, Instant.now());
         ingestService.ingestChannelMessage(
+                new Receiver(workspaceId, connectionId),
                 TEAM,
                 CHANNEL,
                 new SlackIngestService.ChannelMessage("100.1", null, OPTED_OUT_USER, "while opted out"),
@@ -609,12 +632,14 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
         participantConsentRepository.decide(workspaceId, TEAM, OPTED_OUT_USER, false, Instant.now());
         String later = SlackTs.ofInstant(Instant.now().plusSeconds(1));
         ingestService.ingestChannelMessage(
+                new Receiver(workspaceId, connectionId),
                 TEAM,
                 CHANNEL,
                 new SlackIngestService.ChannelMessage(later, null, OPTED_OUT_USER, "after opting back in"),
                 EventSteps.untracked());
         // A later history read offers the message from before the choice again.
         ingestService.ingestChannelMessage(
+                new Receiver(workspaceId, connectionId),
                 TEAM,
                 CHANNEL,
                 new SlackIngestService.ChannelMessage("100.1", null, OPTED_OUT_USER, "while opted out"),
@@ -655,11 +680,13 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
         // Sent after the opt-in, so only the erasure control can refuse it.
         String later = SlackTs.ofInstant(Instant.now().plusSeconds(1));
         ingestService.ingestChannelMessage(
+                new Receiver(workspaceId, connectionId),
                 TEAM,
                 CHANNEL,
                 new SlackIngestService.ChannelMessage(later, null, OPTED_OUT_USER, "must stay absent"),
                 EventSteps.untracked());
         ingestService.ingestChannelMessage(
+                new Receiver(workspaceId, connectionId),
                 TEAM,
                 CHANNEL,
                 new SlackIngestService.ChannelMessage("200.1", null, ALLOWED_USER, "unrelated person"),

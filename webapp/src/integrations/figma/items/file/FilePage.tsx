@@ -28,6 +28,7 @@ export function FilePage({
 	level,
 }: Props) {
 	const [tab, setTab] = useState<"design" | "comments" | "versions">("design");
+	const [before, setBefore] = useState<string[]>([]);
 	const design = node === undefined ? "pages" : "frame";
 	const part = tab === "design" ? design : tab;
 	const labels = {
@@ -36,11 +37,12 @@ export function FilePage({
 		versions: "Versions",
 	};
 	const initial = part === "pages";
+	const cursor = part === "versions" ? before.at(-1) : undefined;
 	const options = getFigmaFileOptions({
 		path,
 		query: {
 			part,
-			member: part === "frame" ? node : undefined,
+			member: part === "frame" ? node : cursor,
 			version: part === "frame" ? (version ?? file.work.revision) : undefined,
 		},
 	});
@@ -73,6 +75,15 @@ export function FilePage({
 				))}
 			</div>
 			<FileContent
+				history={
+					part === "versions"
+						? {
+								before,
+								onEarlier: (id) => setBefore([...before, id]),
+								onNewer: () => setBefore(before.slice(0, -1)),
+							}
+						: undefined
+				}
 				partLink={partLink && ((place) => partLink(`frame:${place}${suffix}`))}
 				state={
 					initial

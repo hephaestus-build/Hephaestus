@@ -31,7 +31,6 @@ import de.tum.cit.aet.hephaestus.actions.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.actions.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.ai.runtime.RuntimeClient;
 import de.tum.cit.aet.hephaestus.ai.runtime.SessionCallbacks;
-import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionErasures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
@@ -44,6 +43,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ReplaceToken;
 import de.tum.cit.aet.hephaestus.connections.contract.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventConsumer;
+import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.connection.SlackConnectionStrategy;
 import de.tum.cit.aet.hephaestus.mentoring.conversation.turn.ConversationAdmission;
@@ -54,10 +54,13 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.messaging.SlackMes
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.messaging.SlackSendException;
 import de.tum.cit.aet.hephaestus.mentoring.runtime.SessionReplies;
 import de.tum.cit.aet.hephaestus.mentoring.spi.ConversationReadinessQuery;
+import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
 import de.tum.cit.aet.hephaestus.testconfig.ApiWebTestClient;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
 import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
@@ -87,7 +90,6 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationContext;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -187,14 +189,22 @@ class SlackConversationIntegrationTest extends AbstractWorkspaceIntegrationTest 
     private JdbcTemplate jdbc;
 
     @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
+
+    @Autowired
     private ObjectMapper mapper;
 
-    @Value("${hephaestus.integration.slack.signing-secret}")
-    private String signingSecret;
+    @Autowired
+    private SystemSecrets signingKeys;
+
+    private static final String signingSecret = "test-signing-key";
+    private WorkFixtures.SlackApp app;
 
     private final Session session = new Session();
     private final List<SlackMessageService.Outgoing> posts = new ArrayList<>();
     private final ListAppender<ILoggingEvent> logged = new ListAppender<>();
+    private Receiver receiver;
     private long workspace;
     private long owner;
     private long account;
@@ -213,10 +223,12 @@ class SlackConversationIntegrationTest extends AbstractWorkspaceIntegrationTest 
         workspace = space.getId();
         owner = accountId(admin);
         account = accountId(person);
-        var connection =
-                new Connection(workspace, IntegrationKind.SLACK, new SlackConfig(TEAM, "UBOT", null, "Slack", null));
+        var connection = ConnectionFixtures.slack(workspace, new SlackConfig(TEAM, "UBOT", null, "Slack", null));
+        app = WorkFixtures.slackApp(workspace);
+        app.signWith(signingKeys, signingSecret);
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connections.saveAndFlush(connection);
+        receiver = new Receiver(workspace, connection.getId());
         ConnectionFixtures.storeToken(tokens, connections, workspace, IntegrationKind.SLACK, "xoxb-not-real");
         link(account);
 
@@ -275,10 +287,10 @@ class SlackConversationIntegrationTest extends AbstractWorkspaceIntegrationTest 
         var taken = mock(EventSteps.class);
         when(taken.completed("slack.conversation.submit")).thenReturn(true);
 
-        conversations.handleDm(TEAM, DM, USER, message, taken);
+        conversations.handleDm(receiver, TEAM, DM, USER, message, taken);
         assertThat(session.said).isZero();
 
-        conversations.handleDm(TEAM, DM, USER, message, EventSteps.untracked());
+        conversations.handleDm(receiver, TEAM, DM, USER, message, EventSteps.untracked());
         assertThat(session.said).isOne();
     }
 
@@ -383,7 +395,7 @@ class SlackConversationIntegrationTest extends AbstractWorkspaceIntegrationTest 
         answer(answered);
         String waiting = nextTs();
         send("EvBeforeThePause", message(USER, waiting, EDITED));
-        jdbc.update("UPDATE workspace SET status = 'SUSPENDED' WHERE id = ?", workspace);
+        fixtureRows.update("UPDATE workspace SET status = 'SUSPENDED' WHERE id = ?", workspace);
 
         send("EvInThePause", message(USER, nextTs(), QUESTION));
         send("EvDeletedInPause", deletion(null, answered));
@@ -394,7 +406,7 @@ class SlackConversationIntegrationTest extends AbstractWorkspaceIntegrationTest 
         assertThat(session.messages(owner(account))).isEmpty();
         assertThat(session.receipts).containsExactly("failed");
 
-        jdbc.update("UPDATE workspace SET status = 'ACTIVE' WHERE id = ?", workspace);
+        fixtureRows.update("UPDATE workspace SET status = 'ACTIVE' WHERE id = ?", workspace);
         handle();
         assertThat(session.messages(owner(account))).containsExactly(Map.entry(waiting, EDITED));
     }
@@ -593,9 +605,9 @@ class SlackConversationIntegrationTest extends AbstractWorkspaceIntegrationTest 
                 .findActive(workspace, IntegrationKind.SLACK)
                 .orElseThrow()
                 .getId();
-        var slackRows = new SlackThreadTestSupport(jdbc, connection);
+        var slackRows = new SlackThreadTestSupport(fixtureRows, connection);
         slackRows.seedChannel(workspace, TEAM, "CTEAM", "ACTIVE");
-        jdbc.update("UPDATE slack.channel SET consent_announced_at = now() WHERE workspace_id = ?", workspace);
+        fixtureRows.update("UPDATE slack.channel SET consent_announced_at = now() WHERE workspace_id = ?", workspace);
         slackRows.seedMessage(workspace, TEAM, "CTEAM", root, null, "Words in the channel");
         return slackRows.seedThread(workspace, "CTEAM", root, root, 1, "{}").itemId();
     }
@@ -775,7 +787,7 @@ class SlackConversationIntegrationTest extends AbstractWorkspaceIntegrationTest 
             removal.set(running);
             await().atMost(Duration.ofSeconds(20))
                     .until(() -> running.isDone()
-                            || Boolean.TRUE.equals(jdbc.queryForObject(
+                            || Boolean.TRUE.equals(fixtureRows.queryForObject(
                                     "SELECT EXISTS (SELECT 1 FROM pg_locks WHERE locktype = 'advisory' AND NOT granted)",
                                     Boolean.class)));
         });
@@ -809,7 +821,7 @@ class SlackConversationIntegrationTest extends AbstractWorkspaceIntegrationTest 
     }
 
     private Map<String, @Nullable Object> noticeOf(String ts) {
-        return jdbc.queryForMap("""
+        return fixtureRows.queryForMap("""
                 SELECT state, stop_reason, payload, readback_ref FROM agent_action
                 WHERE workspace_id = ? AND kind = 'SLACK_NOTICE' AND position(? IN idempotency_key) > 0
                 """, workspace, ts);
@@ -889,7 +901,7 @@ class SlackConversationIntegrationTest extends AbstractWorkspaceIntegrationTest 
     }
 
     private String answerTs() {
-        String receipt = Objects.requireNonNull(jdbc.queryForObject(
+        String receipt = Objects.requireNonNull(fixtureRows.queryForObject(
                 "SELECT readback_ref FROM agent_action WHERE workspace_id = ? AND kind = 'SLACK_NOTICE'",
                 String.class,
                 workspace));
@@ -978,6 +990,7 @@ class SlackConversationIntegrationTest extends AbstractWorkspaceIntegrationTest 
                 .put("type", "event_callback")
                 .put("team_id", TEAM)
                 .put("event_id", eventId);
+        envelope.put("api_app_id", app.nativeId());
         envelope.set("event", event);
         byte[] body = mapper.writeValueAsBytes(envelope);
         String time = Long.toString(Instant.now().getEpochSecond());
@@ -985,7 +998,7 @@ class SlackConversationIntegrationTest extends AbstractWorkspaceIntegrationTest 
         mac.init(new SecretKeySpec(signingSecret.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
         mac.update(("v0:" + time + ":").getBytes(StandardCharsets.UTF_8));
         http.post()
-                .uri(ApiWebTestClient.root(context, "/webhooks/slack"))
+                .uri(ApiWebTestClient.root(context, app.path()))
                 .contentType(MediaType.APPLICATION_JSON)
                 .header("X-Slack-Request-Timestamp", time)
                 .header("X-Slack-Signature", "v0=" + HexFormat.of().formatHex(mac.doFinal(body)))
@@ -1011,7 +1024,7 @@ class SlackConversationIntegrationTest extends AbstractWorkspaceIntegrationTest 
     }
 
     /**
-     * Holds messages as {@code runtime/src/session/journal.ts} does: an input is taken once for its key, the same key
+     * Holds messages as {@code runtime/src/session/conversations.ts} does: an input is taken once for its key, the same key
      * with another input is a conflict, and a message without a text is gone.
      */
     private final class Session {

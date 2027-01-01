@@ -1,19 +1,16 @@
-import type { Copied, Said, Surface } from "#src/contract/session.ts";
-import type { Turn } from "./journal.ts";
+import type { Activity, Copied, Said, Surface } from "#src/contract/session.ts";
+import type { Turn } from "./conversations.ts";
 import type { Inspection } from "./wire.ts";
 
 const self = "hephaestus";
-// How often one turn runs. A release can stop the process during one try, and a model can
-// fail in another.
 // The words for the person when an admin, and not the person, stopped the turn.
 export const paused = "paused";
+export const outdated = "outdated";
 const stops = new Map<string | undefined, string>([
+	[outdated, "The work changed while Hephaestus waited."],
 	[paused, "Hephaestus is paused on this instance. An instance admin stopped it. Ask again later."],
 ]);
-export const tries = 3;
-// So many stops of the process may interrupt one turn. A stop is no answer of the model, so it takes no try. A turn
-// that itself brings the process down still ends.
-export const interruptions = 10;
+export const retries = 4;
 export type Posted = Said & {
 	id: string;
 	position: number;
@@ -38,6 +35,8 @@ interface Use {
 	count: number;
 }
 export interface State {
+	source: string;
+	outcome?: string;
 	id: string;
 	conversation: string;
 	requestId: string;
@@ -122,17 +121,25 @@ export class Timeline {
 			id: turn.id,
 			conversation: turn.room,
 			requestId: turn.request,
+			source: turn.cause.source,
 			createdAt: at,
 			status: "QUEUED",
 			surface: surface(turn.asked?.surface),
 			attempt: 0,
-			maxAttempts: tries,
+			maxAttempts: retries + 1,
 			change: turn.position,
 			read: [],
 			missing: [],
 		} satisfies State);
 	}
-	progress(turn: Turn, change: number, activity: State["activity"], tool?: string, text?: string) {
+	progress(
+		turn: Turn,
+		change: number,
+		activity: State["activity"],
+		tool?: string,
+		text?: string,
+		attempt = 1,
+	) {
 		const state = this.state(turn.id);
 		if (!state || state.finishedAt !== undefined) {
 			return;
@@ -140,7 +147,7 @@ export class Timeline {
 		this.kv.put(`status:${turn.id}`, {
 			...state,
 			change,
-			attempt: turn.try,
+			attempt: Math.max(state.attempt, attempt),
 			status: "RUNNING",
 			activity,
 			tool,
@@ -169,11 +176,22 @@ export class Timeline {
 		const stopped = status === "stopped" || status === "superseded";
 		const failed = status === "failed" || status === "refused";
 		const terminal = failed ? "FAILED" : "DONE";
+		let outcome = status;
+		if (stopped) {
+			outcome = "stopped";
+		}
+		if (failed) {
+			outcome = "failed";
+		}
+		if (status === "confirmed") {
+			outcome = "said";
+		}
 		this.kv.put(`status:${turn.id}`, {
 			...state,
 			change,
 			status: stopped ? "STOPPED" : terminal,
 			finishedAt: new Date().toISOString(),
+			outcome,
 			partialText: undefined,
 			delivery: deliveryState(status),
 			error: failed ? reason : stops.get(reason),
@@ -199,6 +217,37 @@ export class Timeline {
 		) {
 			this.kv.put(`read:${room}`, at);
 		}
+	}
+	// The activity page follows the same edits and removals as the conversation.
+	activity(after: number) {
+		const rows: Activity[] = [];
+		for (const [, state] of this.kv.list<State>({ prefix: "status:" })) {
+			if (state.change <= after || state.finishedAt === undefined || state.outcome === undefined) {
+				continue;
+			}
+			rows.push({
+				position: state.change,
+				at: state.finishedAt,
+				source: state.source,
+				kind: state.outcome,
+				conversation: state.conversation,
+				reason: state.error,
+			});
+		}
+		for (const [, m] of this.kv.list<Posted>({ prefix: "message:" })) {
+			const position = m.change ?? m.position;
+			if (position <= after || m.deleted === true || m.sender === self) {
+				continue;
+			}
+			rows.push({
+				position,
+				at: m.edited ?? m.at,
+				source: "person",
+				kind: m.edited === undefined ? "said" : "edited",
+				conversation: m.conversation,
+			});
+		}
+		return rows.toSorted((a, b) => a.position - b.position).slice(0, 51);
 	}
 	private turn(state: State) {
 		const running = state.status === "RUNNING";

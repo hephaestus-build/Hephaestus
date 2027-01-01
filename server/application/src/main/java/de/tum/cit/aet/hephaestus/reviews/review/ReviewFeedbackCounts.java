@@ -1,5 +1,11 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
+import java.util.stream.Collectors;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
@@ -10,42 +16,64 @@ import org.springframework.modulith.NamedInterface;
 
 /** The feedback counts that the review pages show. */
 @NamedInterface(name = "review", propagate = false)
-public interface ReviewFeedbackCounts {
-    Overview overview(long workspaceId, Instant from, Instant to, Long[] bucketStarts);
+@Service
+@RequiredArgsConstructor
+@ConditionalOnServerRole
+@Transactional(readOnly = true)
+public class ReviewFeedbackCounts {
+    private final FeedbackFiguresRepository figures;
+    private final OwnerScope owners;
 
-    Map<UUID, FirstTimes> firstTimes(long workspaceId, Collection<UUID> reviewIds);
+    public Overview overview(long ws, Instant from, Instant to, Long[] bucketStarts) {
+        owners.keepWorkspaceJob(ws);
+        return new Overview(
+                figures.states(ws, from, to),
+                figures.practices(ws, from, to).stream()
+                        .collect(Collectors.toMap(PracticeCount::practiceId, PracticeCount::reviews)),
+                figures.buckets(ws, from, to, bucketStarts));
+    }
 
-    Withheld withheldAfterMerge(long workspaceId, Instant from, Instant to);
+    public Map<UUID, FirstTimes> firstTimes(long ws, Collection<UUID> reviewIds) {
+        if (reviewIds.isEmpty()) return Map.of();
+        owners.keepWorkspaceJob(ws);
+        return figures.firstTimes(ws, reviewIds).stream().collect(Collectors.toMap(FirstTimes::reviewId, row -> row));
+    }
 
     @NamedInterface(name = "review", propagate = false)
-    record Overview(List<StateCount> states, Map<Long, Integer> reviewsByPractice, List<BucketReview> buckets) {}
+    public record Overview(List<StateCount> states, Map<Long, Integer> reviewsByPractice, List<BucketReview> buckets) {}
 
     /** A null practice is the whole range. A null state counts distinct reviews across all states. */
     @NamedInterface(name = "review", propagate = false)
-    record StateCount(@Nullable Long practiceId, @Nullable String state, int pieces, int reviews) {}
+    public record StateCount(@Nullable Long practiceId, @Nullable String state, int pieces, int reviews) {}
 
     @NamedInterface(name = "review", propagate = false)
-    record PracticeCount(long practiceId, int reviews) {}
+    public record PracticeCount(long practiceId, int reviews) {}
 
     /** One row per review with readable feedback in this bucket. The IDs are for distinct counts only. */
     @NamedInterface(name = "review", propagate = false)
-    record BucketReview(int bucket, UUID reviewId, int pieces) {}
+    public record BucketReview(int bucket, UUID reviewId, int pieces) {}
 
     @NamedInterface(name = "review", propagate = false)
-    record FirstTimes(
-            UUID reviewId,
-            @Nullable Instant postedAt,
-            @Nullable Instant readAt) {}
+    public record FirstTimes(UUID reviewId, Instant postedAt) {}
+
+    public record Tally(UUID owner, int delivered) {}
 
     @NamedInterface(name = "review", propagate = false)
-    record Withheld(long pieces, long reviews) {}
+    public record Counts(int ready, int delivered, int unconfirmed, int withheld, int rejected, int replaced, int failed) {}
 
-    @NamedInterface(name = "review", propagate = false)
-    record Counts(int ready, int delivered, int unconfirmed, int withheld, int rejected, int replaced, int failed) {}
+    public Map<UUID, Counts> byReview(long ws, Collection<UUID> ids) {
+        if (ids.isEmpty()) return Map.of();
+        owners.keepWorkspaceJob(ws);
+        return tally(figures.byReview(ws, ids));
+    }
 
-    /** The feedback of each review, per state. A review without feedback is absent. */
-    Map<UUID, Counts> byReview(long workspaceId, Collection<UUID> reviewIds);
+    public Map<UUID, Counts> byCheck(long ws, Collection<UUID> ids) {
+        if (ids.isEmpty()) return Map.of();
+        owners.keepWorkspaceJob(ws);
+        return tally(figures.byCheck(ws, ids));
+    }
 
-    /** The distinct feedback that rests on each result, per state. A result without feedback is absent. */
-    Map<UUID, Counts> byCheck(long workspaceId, Collection<UUID> checkIds);
+    private static Map<UUID, Counts> tally(List<Tally> rows) {
+        return rows.stream().collect(Collectors.toMap(Tally::owner, row -> new Counts(0, row.delivered(), 0, 0, 0, 0, 0)));
+    }
 }

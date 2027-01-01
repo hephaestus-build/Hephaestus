@@ -1,6 +1,11 @@
 package de.tum.cit.aet.hephaestus.mentoring.feedback;
 
-import de.tum.cit.aet.hephaestus.actions.spi.FeedbackCopyState;
+import de.tum.cit.aet.hephaestus.work.api.ItemRefDTO;
+import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewPersonDTO;
+import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackQueryRepository.Message;
+import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
+import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.dto.FeedbackCopyCountsDTO;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.dto.ReviewFeedbackDTO;
 import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackLocation;
@@ -8,18 +13,13 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.contract.Practices;
 import de.tum.cit.aet.hephaestus.reviews.check.QuoteAccess;
-import de.tum.cit.aet.hephaestus.reviews.check.QuotesInText.Words;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductReferenceQuery;
-import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewPersonDTO;
-import de.tum.cit.aet.hephaestus.work.api.ItemRefDTO;
-import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
-import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
@@ -36,24 +36,23 @@ import tools.jackson.databind.node.ObjectNode;
 @Transactional(readOnly = true)
 public class FeedbackListReadQuery {
     private static final int PREVIEW_LENGTH = 240;
-    private static final CopyFacts NO_COPIES = new CopyFacts(new FeedbackCopyCountsDTO(0, 0, 0, 0, 0, 0), false);
+    private final OwnerScope owners;
     private final FeedbackQueryRepository queries;
     private final FeedbackBasisRead basis;
     private final ProductReferenceQuery references;
-    private final FeedbackCopyRepository copies;
-    private final FeedbackVisibilityService visibility;
     private final Practices practices;
     private final ObjectMapper mapper;
-    private final FeedbackQuotes quotes;
 
     public long count(long workspaceId, FeedbackQueryFilter filter) {
+        owners.keepWorkspaceJob(workspaceId);
         return queries.countMatching(workspaceId, parameter(workspaceId, filter));
     }
 
     /** @param byLocation whether to count by location, or else by the reason that staff read */
     public List<FeedbackQueryRepository.CountRow> counts(
             long workspaceId, FeedbackQueryFilter filter, boolean byLocation) {
-        return queries.counts(workspaceId, parameter(workspaceId, filter), byLocation);
+        owners.keepWorkspaceJob(workspaceId);
+        return byLocation ? queries.counts(workspaceId, parameter(workspaceId, filter)) : List.of();
     }
 
     /**
@@ -72,7 +71,8 @@ public class FeedbackListReadQuery {
     }
 
     public Page<ReviewFeedbackDTO> list(
-            long workspaceId, FeedbackQueryFilter filter, Pageable pageable, QuoteAccess access) {
+            long workspaceId, FeedbackQueryFilter filter, Pageable pageable) {
+        owners.keepWorkspaceJob(workspaceId);
         var request = PageRequest.of(pageable.getPageNumber(), pageable.getPageSize());
         var filterJson = parameter(workspaceId, filter);
         var page = PageableExecutionUtils.getPage(
@@ -80,104 +80,42 @@ public class FeedbackListReadQuery {
                 request,
                 () -> queries.countMatching(workspaceId, filterJson));
         if (page.isEmpty()) return new PageImpl<>(List.of(), page.getPageable(), page.getTotalElements());
-        var ids = page.getContent().stream().map(Feedback::getId).toList();
-        var locations = queries.locations(workspaceId, ids).stream()
-                .collect(Collectors.toMap(
-                        FeedbackQueryRepository.LocationRow::getId, FeedbackQueryRepository.LocationRow::getLocation));
-        var facts = facts(workspaceId, page.getContent(), quotes.of(workspaceId, ids, access));
-        return page.map(row -> summary(row, Objects.requireNonNull(locations.get(row.getId())), facts));
+        // The list shows receipts. Only opening a comment asks its provider for the current text.
+        var refs = references(workspaceId, page.getContent());
+        return page.map(row -> refs.summary(row, null));
     }
 
-    public ReviewFeedbackDTO summary(Feedback row, FeedbackLocation location, Words words) {
-        return summary(row, location, facts(row.getWorkspaceId(), List.of(row), Map.of(row.getId(), words)));
+    record Detail(ReviewFeedbackDTO summary, FeedbackBasisRead.Snapshot snapshot) {}
+
+    Message message(long ws, UUID id) {
+        owners.keepWorkspaceJob(ws);
+        return queries.message(ws, id).orElseThrow(() -> new EntityNotFoundException("Feedback", id.toString()));
     }
 
-    private Facts facts(long workspaceId, List<Feedback> feedback, Map<UUID, Words> words) {
-        var ids = feedback.stream().map(Feedback::getId).toList();
-        var copyFacts = copies.copyCounts(workspaceId, ids, StaffStopReasons.NOT_SENT_AGAIN).stream()
-                .collect(Collectors.groupingBy(
-                        FeedbackCopyRepository.CopyCount::feedbackId,
-                        Collectors.collectingAndThen(Collectors.toList(), FeedbackListReadQuery::copyFacts)));
-        return new Facts(
-                references.items(
-                        workspaceId,
-                        feedback.stream()
-                                .map(Feedback::getItemId)
-                                .filter(Objects::nonNull)
-                                .distinct()
-                                .toList()),
-                references.developers(
-                        workspaceId,
-                        feedback.stream()
-                                .filter(FeedbackListReadQuery::staffRead)
-                                .map(Feedback::getDeveloperId)
-                                .distinct()
-                                .toList()),
-                basis.readAll(workspaceId, ids),
-                copyFacts,
-                visibility.withdrawnAt(workspaceId, ids).keySet(),
-                words);
+    Detail detail(long ws, UUID id, QuoteAccess access) {
+        var rows = List.of(message(ws, id));
+        var snapshot = Objects.requireNonNull(basis.readAll(ws, rows, access).get(id));
+        return new Detail(references(ws, rows).summary(snapshot.message(), snapshot.body()), snapshot);
     }
 
-    /** Staff read every word that Hephaestus wrote, except those of a conversation. */
-    static boolean staffRead(Feedback row) {
-        return row.getDestination() != FeedbackDestination.CONVERSATION;
+    private References references(long ws, List<Message> rows) {
+        var items = references.items(ws, rows.stream().map(Message::itemId).distinct().toList());
+        var persons = references.developers(ws, rows.stream().map(Message::person)
+                .filter(Objects::nonNull).distinct().toList());
+        return new References(items, persons);
     }
 
-    private static CopyFacts copyFacts(List<FeedbackCopyRepository.CopyCount> rows) {
-        var counts = new EnumMap<FeedbackCopyState, Integer>(FeedbackCopyState.class);
-        rows.forEach(row -> counts.put(row.state(), Math.toIntExact(row.count())));
-        return new CopyFacts(
-                new FeedbackCopyCountsDTO(
-                        counts.getOrDefault(FeedbackCopyState.PLANNED, 0),
-                        counts.getOrDefault(FeedbackCopyState.WRITE_STARTED, 0),
-                        counts.getOrDefault(FeedbackCopyState.POSTED, 0),
-                        counts.getOrDefault(FeedbackCopyState.FAILED, 0),
-                        counts.getOrDefault(FeedbackCopyState.WITHHELD, 0),
-                        counts.getOrDefault(FeedbackCopyState.RETRACTED, 0)),
-                rows.stream().anyMatch(row -> row.bodyCount() > 0));
+    private record References(Map<Long, ItemRefDTO> items, Map<Long, ReviewPersonDTO> persons) {
+        ReviewFeedbackDTO summary(Message row, @Nullable String body) {
+            return new ReviewFeedbackDTO(
+                    row.id(), row.reviewId(), items.get(row.itemId()),
+                    row.person() == null ? null : persons.get(row.person()),
+                    FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, null, FeedbackLocation.valueOf(row.location()),
+                    null, row.deliveredAt(), row.deliveredAt(),
+                    body == null ? null : body.substring(0, Math.min(body.length(), PREVIEW_LENGTH)),
+                    body != null && body.length() > PREVIEW_LENGTH, body == null && !row.withdrawn(), 1,
+                    new FeedbackCopyCountsDTO(0, 0, row.withdrawn() ? 0 : 1, 0, 0, row.withdrawn() ? 1 : 0),
+                    row.withdrawn());
+        }
     }
-
-    private static ReviewFeedbackDTO summary(Feedback row, FeedbackLocation location, Facts facts) {
-        var id = row.getId();
-        var selected = Objects.requireNonNull(facts.basis().get(id));
-        var copies = facts.copies().getOrDefault(id, NO_COPIES);
-        boolean allowed = staffRead(row) && selected.readable();
-        boolean folded = StaffStopReasons.folded(row.getStopReason());
-        String stored = allowed && !folded ? row.getBody() : null;
-        String body = stored == null
-                ? null
-                : Objects.requireNonNull(facts.words().get(id)).shown(stored);
-        return new ReviewFeedbackDTO(
-                id,
-                row.getReviewId(),
-                row.getItemId() == null ? null : facts.items().get(row.getItemId()),
-                staffRead(row) ? facts.developers().get(row.getDeveloperId()) : null,
-                row.getDestination(),
-                row.getState(),
-                StaffStopReasons.shown(row.getStopReason()),
-                location,
-                row.getReplacesId(),
-                row.getCreatedAt(),
-                row.getDeliveredAt(),
-                body == null ? null : body.substring(0, Math.min(body.length(), PREVIEW_LENGTH)),
-                body != null && body.length() > PREVIEW_LENGTH,
-                !allowed && !folded && (row.getBody() != null || copies.bodyPresent()),
-                (int) selected.edges().stream()
-                        .map(FeedbackBasisRepository.ReadRow::checkId)
-                        .distinct()
-                        .count(),
-                copies.counts(),
-                facts.withdrawn().contains(id));
-    }
-
-    private record CopyFacts(FeedbackCopyCountsDTO counts, boolean bodyPresent) {}
-
-    private record Facts(
-            Map<Long, ItemRefDTO> items,
-            Map<Long, ReviewPersonDTO> developers,
-            Map<UUID, FeedbackBasisRead.Snapshot> basis,
-            Map<UUID, CopyFacts> copies,
-            Set<UUID> withdrawn,
-            Map<UUID, Words> words) {}
 }

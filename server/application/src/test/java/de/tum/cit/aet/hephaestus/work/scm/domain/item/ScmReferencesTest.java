@@ -62,12 +62,13 @@ class ScmReferencesTest extends BaseUnitTest {
     void shouldVerifyTheOriginAndUseTheToolsWords(
             IntegrationKind kind, String path, String suffix, String label, String noun, String team) {
         connect(kind);
+        var change = kind.equals(IntegrationKind.GITHUB) ? ScmItemEvents.PULL_REQUEST : ScmItemEvents.MERGE_REQUEST;
         var page = references.page(4L);
         var url = SERVER + "/" + path;
         var repository = (Visible) page.repository(7L, 9L, path, url);
         assertThat(repository.url()).isEqualTo(url);
         var item =
-                (Visible) page.work(7L, 11L, ScmItemEvents.PULL_REQUEST, 7, "Cursor", url + suffix, true, repository);
+                (Visible) page.work(7L, 11L, change, 7, "Cursor", url + suffix, true, repository);
         assertThat(item.nativeLabel()).isEqualTo(label);
         assertThat(item.url()).isEqualTo(url + suffix);
         var base = url + (kind.equals(IntegrationKind.GITHUB) ? "/" : "/-/");
@@ -101,24 +102,24 @@ class ScmReferencesTest extends BaseUnitTest {
                 url + suffix + "?query",
                 url + suffix + "#comment",
                 "https://wrong.example/" + path + suffix)) {
-            assertThat(((Visible) page.work(7L, 11L, ScmItemEvents.PULL_REQUEST, 7, null, bad, false, repository))
+            assertThat(((Visible) page.work(7L, 11L, change, 7, null, bad, false, repository))
                             .url())
                     .isNull();
         }
         var withheld = (Visible) page.work(
-                7L, 11L, ScmItemEvents.PULL_REQUEST, 7, null, url + suffix, false, ProviderReference.UNAVAILABLE);
+                7L, 11L, change, 7, null, url + suffix, false, ProviderReference.UNAVAILABLE);
         assertThat(withheld.place()).isEqualTo(ProviderReference.UNAVAILABLE);
         assertThat(withheld.url()).isNull();
     }
 
-    @ParameterizedTest
-    @CsvSource({
-        "GITHUB,atlas/web,/pull/7,/issues/7,#pullrequestreview-123,#discussion",
-        "GITLAB,atlas/tools/web,/-/merge_requests/7,/-/issues/7,#discussion,#pullrequestreview-123"
-    })
-    void shouldKeepReviewLinksOnlyOnTheParentRequest(
-            IntegrationKind kind, String path, String route, String issue, String anchor, String otherAnchor) {
-        connect(kind);
+    @Test
+    void shouldKeepReviewLinksOnlyOnTheParentRequest() {
+        connect(IntegrationKind.GITHUB);
+        var path = "atlas/web";
+        var route = "/pull/7";
+        var issue = "/issues/7";
+        var anchor = "#pullrequestreview-123";
+        var otherAnchor = "#discussion";
         var page = references.page(4L);
         var repository = page.repository(7L, 9L, path);
         var review = ScmItemEvents.PULL_REQUEST_REVIEW;
@@ -179,19 +180,19 @@ class ScmReferencesTest extends BaseUnitTest {
         var resolver = new ScmItemUrlResolver(active, ScmLabelFixtures.manifests(), queries);
         when(active.activeSources(4L)).thenReturn(List.of(gitLab(8L, 22L, SERVER), gitLab(9L, 33L, SERVER)));
         var row = ScmItemRowFixtures.work(
-                ScmItemRowFixtures.repository(4L, 35L, 30L, "GITLAB", 9L), 45L, ScmItemEvents.PULL_REQUEST, 50L);
+                ScmItemRowFixtures.repository(4L, 35L, 30L, "GITLAB", 9L), 45L, ScmItemEvents.MERGE_REQUEST, 50L);
         when(queries.atAddress(eq(4L), eq(8L), eq("GITLAB"), eq(SERVER), any())).thenReturn(List.of());
         when(queries.atAddress(eq(4L), eq(9L), eq("GITLAB"), eq(SERVER), any())).thenReturn(List.of(row));
         var url = SERVER + "/group/project/-/merge_requests/3";
-        assertThat(resolver.resolve(4L, url, null)).contains(new ItemRef(4L, 45L, ScmItemEvents.PULL_REQUEST, 9L));
+        assertThat(resolver.resolve(4L, url, null)).contains(new ItemRef(4L, 45L, ScmItemEvents.MERGE_REQUEST, 9L));
         assertThat(resolver.resolve(4L, url, "8")).isEmpty();
         when(queries.atAddress(eq(4L), eq(8L), eq("GITLAB"), eq(SERVER), any())).thenReturn(List.of(row));
-        assertThat(resolver.resolve(4L, url, null)).contains(new ItemRef(4L, 45L, ScmItemEvents.PULL_REQUEST, 9L));
+        assertThat(resolver.resolve(4L, url, null)).contains(new ItemRef(4L, 45L, ScmItemEvents.MERGE_REQUEST, 9L));
         var second = ScmItemRowFixtures.work(
-                ScmItemRowFixtures.repository(4L, 36L, 31L, "GITLAB", 8L), 46L, ScmItemEvents.PULL_REQUEST, 51L);
+                ScmItemRowFixtures.repository(4L, 36L, 31L, "GITLAB", 8L), 46L, ScmItemEvents.MERGE_REQUEST, 51L);
         when(queries.atAddress(eq(4L), eq(8L), eq("GITLAB"), eq(SERVER), any())).thenReturn(List.of(second));
         assertThat(resolver.resolve(4L, url, null)).isEmpty();
-        assertThat(resolver.resolve(4L, url, "9")).contains(new ItemRef(4L, 45L, ScmItemEvents.PULL_REQUEST, 9L));
+        assertThat(resolver.resolve(4L, url, "9")).contains(new ItemRef(4L, 45L, ScmItemEvents.MERGE_REQUEST, 9L));
     }
 
     private static ScmItemRows.Row repositoryRow(
@@ -207,18 +208,19 @@ class ScmReferencesTest extends BaseUnitTest {
     @CsvSource({"GITHUB", "GITLAB"})
     void shouldPreviewOnlyWhatTheConnectionWithTheGrantKnows(IntegrationKind kind) {
         connect(kind);
+        var change = kind.equals(IntegrationKind.GITHUB) ? ScmItemEvents.PULL_REQUEST : ScmItemEvents.MERGE_REQUEST;
         when(connections.providerIds(4L)).thenReturn(Map.of(8L, 7L, 9L, 7L));
         var queries = mock(ScmItemRows.class);
         var access = mock(RepositoryReadAccess.class);
         var source = new ScmItemReferences(queries, access, references);
         var repository = repositoryRow(kind, 40L, 51L, 9L);
         var row = new ScmItemRows.Row(
-                ScmItemRowFixtures.work(repository.item(), 41L, ScmItemEvents.PULL_REQUEST, 61L),
+                ScmItemRowFixtures.work(repository.item(), 41L, change, 61L),
                 repository.repository(),
                 repository.provider(),
                 new StoredSource(
                         61L,
-                        ScmItemEvents.PULL_REQUEST,
+                        change,
                         51L,
                         null,
                         3,
@@ -234,7 +236,7 @@ class ScmReferencesTest extends BaseUnitTest {
                         "a".repeat(40)));
         when(queries.find(4L, List.of(41L))).thenReturn(List.of(row));
         when(queries.readers(4L, List.of(row))).thenReturn(Map.of(40L, List.of(8L, 9L)));
-        var item = new ItemRef(4L, 41L, ScmItemEvents.PULL_REQUEST, 9L);
+        var item = new ItemRef(4L, 41L, change, 9L);
         for (var refused : List.of(
                 Map.<RepositoryReadAccess.Source, Set<Feature>>of(),
                 Map.of(new RepositoryReadAccess.Source(9, 52), Feature.ALL),

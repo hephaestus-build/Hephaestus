@@ -149,7 +149,7 @@ Each integration takes its settings from your values file and its secrets from t
 | [Figma sign-in and account linking](./configuration-readiness#link-a-figma-account) | `config.figma.oauthClientId` | `FIGMA_OAUTH_CLIENT_SECRET` |
 | GitLab | `config.gitlab.*` | `GITLAB_OAUTH_CLIENT_SECRET` |
 | Further GitLab instances ([Connect GitLab](./connect-gitlab#gitlab-instances-and-workspaces)) | `config.gitlab.servers.<id>` | `GITLAB_<ID>_CLIENT_SECRET` |
-| Slack | `config.slack.*` | `SLACK_SIGNING_SECRET`, `SLACK_SIGNING_SECRET_PREVIOUS` and `SLACK_SIGNING_SECRET_PREVIOUS_UNTIL` during a rotation, `SLACK_CLIENT_SECRET` |
+| Slack | `config.slack.*` | `SLACK_CLIENT_SECRET` for sign-in. [Register the app](./connect-slack) in Hephaestus. |
 | Outline | `config.outline.*` | `OUTLINE_OAUTH_CLIENT_SECRET` |
 | Email | `config.email.*` | `SPRING_MAIL_PASSWORD` |
 | Provider webhooks and connections | None | `GITHUB_WEBHOOK_SECRET`, `GITHUB_WEBHOOK_SECRET_PREVIOUS` and `GITHUB_WEBHOOK_SECRET_PREVIOUS_UNTIL` during a rotation, `HEPHAESTUS_CONNECTIONS_WEBHOOK_SIGNING_KEY`, `HEPHAESTUS_CONNECTIONS_OAUTH_STATE_KEY` |

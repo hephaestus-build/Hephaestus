@@ -3,6 +3,8 @@ package de.tum.cit.aet.hephaestus.work.api;
 import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
 import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct;
+import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
+import de.tum.cit.aet.hephaestus.work.spi.SourceOccurrenceDTO;
 import de.tum.cit.aet.hephaestus.workspaces.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceScopedController;
@@ -12,6 +14,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 
 @TeamOnly
 @WorkspaceScopedController
@@ -19,6 +22,15 @@ import org.springframework.web.bind.annotation.RequestMapping;
 @RequiredArgsConstructor
 public class AdmittedWorkController {
     private final AdmittedWorkService work;
+
+    @GetMapping("/items/{itemId}/history")
+    @RateLimited(RateLimit.WORK_READ)
+    @PreAuthorize("@workspaceSecure.isMemberWithoutElevation()")
+    @Operation(operationId = "getWorkHistory", summary = "Read earlier events and replies on one item")
+    public CursorPageDTO<SourceOccurrenceDTO> history(
+            WorkspaceContext workspace, @PathVariable String itemId, @RequestParam(defaultValue = "0") String cursor) {
+        return work.history(workspace.id(), PersonAct.fromPrincipal(), itemId, cursor);
+    }
 
     @GetMapping("/items/{itemId}")
     @RateLimited(RateLimit.PROVIDER_CALL)

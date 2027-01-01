@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.reviewoutput;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckCommunicationRepository;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -51,6 +53,8 @@ public class ReviewLineageService {
     private final FindingRepository findings;
     private final ProblemRecords problemRecords;
     private final ReviewLineageRepository lineage;
+    private final CheckCommunicationRepository communication;
+    private final OwnerScope owners;
     private final ReviewSummaryQueryService reviewQuery;
     private final CheckViewQuery views;
     private final ReviewCheckQueryService checkQuery;
@@ -81,7 +85,7 @@ public class ReviewLineageService {
         var edges = new ArrayList<ReviewLineageEdgeDTO>();
         var reviewIds = new LinkedHashSet<UUID>();
         var checkIds = new LinkedHashSet<UUID>();
-        var feedbackIds = new LinkedHashSet<UUID>();
+        owners.keepWorkspaceJob(ws);
         // A board review reads as unknown (ADR 0167 decision 3).
         if (kind == LineageKind.ITEM) {
             var item = references
@@ -113,9 +117,7 @@ public class ReviewLineageService {
         if (kind == LineageKind.CHECK) checkIds.add(Objects.requireNonNull(checkId));
         if (kind == LineageKind.FEEDBACK) {
             var id = Objects.requireNonNull(feedbackId);
-            feedbackIds.add(id);
-            if (lineage.findFeedback(ws, feedbackIds).isEmpty()) throw missing(id);
-            lineage.findBindings(ws, feedbackIds).forEach(row -> checkIds.add(row.getCheckId()));
+            checkIds.add(communication.checkOf(ws, id).orElseThrow(() -> missing(id)));
         }
         for (var id : List.copyOf(checkIds)) {
             var check = checks.findForStaff(id, ws).orElseThrow(() -> missing(root));
@@ -131,8 +133,7 @@ public class ReviewLineageService {
             nodes.put(
                     reviewKey, new ReviewLineageNodeDTO(reviewKey, LineageKind.REVIEW, null, review, null, null, null));
             edges.add(new ReviewLineageEdgeDTO(itemKey, reviewKey, "REVIEWED_BY"));
-            checkIds.addAll(lineage.findResultsOfReview(ws, id, LIMIT));
-            lineage.findFeedbackIdsOfReview(ws, id).stream().limit(LIMIT).forEach(feedbackIds::add);
+            checkIds.addAll(lineage.findChecksOfReview(ws, id, LIMIT));
         }
         // The read has no order, so the graph lists the checks in the order it reached them.
         var byId = checks.findByWorkspaceIdAndIdIn(ws, checkIds).stream()
@@ -180,7 +181,7 @@ public class ReviewLineageService {
                 edges.add(new ReviewLineageEdgeDTO(checkKey, childKey, "RECORDS"));
             }
         }
-        for (var f : lineage.findFeedback(ws, feedbackIds)) {
+        if (!checkIds.isEmpty()) for (var f : communication.boundFeedback(ws, checkIds)) {
             var feedbackKey = key(LineageKind.FEEDBACK, f.getId());
             nodes.put(
                     feedbackKey,
@@ -193,19 +194,14 @@ public class ReviewLineageService {
                             null,
                             new ReviewBoundFeedbackDTO(
                                     f.getId(),
-                                    FeedbackDestination.valueOf(f.getDestination()),
-                                    FeedbackState.valueOf(f.getState()),
+                                    FeedbackDestination.ON_WORK,
+                                    FeedbackState.DELIVERED,
                                     f.getDeliveredAt(),
                                     f.getWithdrawn())));
+            edges.add(new ReviewLineageEdgeDTO(key(LineageKind.CHECK, f.getCheckId()), feedbackKey, "BASIS"));
+            edges.add(new ReviewLineageEdgeDTO(key(LineageKind.PROBLEM, f.getProblemId()), feedbackKey, "BASIS"));
         }
-        if (!feedbackIds.isEmpty())
-            lineage.findBindings(ws, feedbackIds).forEach(row -> {
-                var feedbackKey = key(LineageKind.FEEDBACK, row.getFeedbackId());
-                edges.add(new ReviewLineageEdgeDTO(key(LineageKind.CHECK, row.getCheckId()), feedbackKey, "BASIS"));
-                var boundProblemId = row.getProblemId();
-                if (boundProblemId != null)
-                    edges.add(new ReviewLineageEdgeDTO(key(LineageKind.PROBLEM, boundProblemId), feedbackKey, "BASIS"));
-            });
+        if (kind == LineageKind.FEEDBACK && !nodes.containsKey(key(kind, root))) throw missing(root);
         return new ReviewLineageDTO(
                 key(kind, root),
                 List.copyOf(nodes.values()),

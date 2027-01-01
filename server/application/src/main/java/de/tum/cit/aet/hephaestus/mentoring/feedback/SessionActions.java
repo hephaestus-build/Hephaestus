@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.mentoring.feedback;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
-import de.tum.cit.aet.hephaestus.actions.action.IntegrationActions;
-import de.tum.cit.aet.hephaestus.actions.action.IntegrationActions.Source;
+import de.tum.cit.aet.hephaestus.actions.spi.IntegrationActions;
+import de.tum.cit.aet.hephaestus.actions.spi.IntegrationActions.Source;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionClients;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.ConnectionClient;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Principal;
@@ -46,7 +46,7 @@ class SessionActions implements IntegrationActions.Authority {
     public boolean answering(Source source) {
         long ws = source.owner().workspace();
         return sends.find(ws, source.decision())
-                .filter(saved -> source.item().equals(Long.toString(saved.itemId())))
+                .filter(saved -> source.requireItem().equals(Long.toString(saved.itemId())))
                 .flatMap(saved -> sends.hold(ws, saved.itemId(), source.decision()))
                 .filter(intent -> intent.state() == Intent.State.SAVED || intent.state() == Intent.State.ATTEMPTING)
                 .isPresent();
@@ -58,7 +58,7 @@ class SessionActions implements IntegrationActions.Authority {
         sends.holdWorkspace(ws);
         owners.keepWorkspaceJob(ws);
         var saved = sends.find(ws, source.decision()).orElse(null);
-        if (saved == null || !source.item().equals(Long.toString(saved.itemId()))) return false;
+        if (saved == null || !source.requireItem().equals(Long.toString(saved.itemId()))) return false;
         long item = saved.itemId();
         if (source.undo()) return sends.hold(ws, item, source.decision()).isPresent();
         if (!items.holdForAction(source.owner(), item)) return false;
@@ -81,20 +81,18 @@ class SessionActions implements IntegrationActions.Authority {
 
     @EventListener
     public void lock(IntegrationActions.Settling event) {
-        var source = event.source();
-        if (!name().equals(source.authority())) return;
-        long workspace = source.owner().workspace();
+        if (!name().equals(event.authority())) return;
+        long workspace = event.workspaceId();
         owners.keepWorkspaceJob(workspace);
-        sends.find(workspace, source.decision())
-                .ifPresent(send -> sends.hold(workspace, send.itemId(), source.decision()));
+        sends.find(workspace, event.decision())
+                .ifPresent(send -> sends.hold(workspace, send.itemId(), event.decision()));
     }
 
     @EventListener
     public void ended(IntegrationActions.Settled event) {
-        var source = event.source();
-        if (!name().equals(source.authority())) return;
-        var ws = source.owner().workspace();
-        var key = source.decision();
+        if (!name().equals(event.authority())) return;
+        var ws = event.workspaceId();
+        var key = event.decision();
         var saved = sends.find(ws, key).orElse(null);
         if (saved == null) return;
         long item = saved.itemId();

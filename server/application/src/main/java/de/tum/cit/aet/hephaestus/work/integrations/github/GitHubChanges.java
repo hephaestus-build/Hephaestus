@@ -16,6 +16,8 @@ import de.tum.cit.aet.hephaestus.connections.integrations.github.GitHubWorkReque
 import de.tum.cit.aet.hephaestus.connections.integrations.github.GitHubWorkRequests.File;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.GitHubWorkRequests.Files;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.work.ChangePage;
+import de.tum.cit.aet.hephaestus.work.ProviderReadFailure;
 import java.io.Serial;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -25,7 +27,6 @@ import java.util.Optional;
 import java.util.Set;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Component;
-import org.springframework.web.reactive.function.client.WebClientResponseException;
 
 @Component
 @ConditionalOnServerRole
@@ -42,17 +43,10 @@ public class GitHubChanges {
 
     private record Batch(Pull pull, int start, List<File> files, int total) {}
 
-    // Search and the following opens share one verified page only while this delivery is on the stack.
-    private static final ScopedValue<List<Batch>> CURRENT = ScopedValue.newInstance();
-
-    public static void duringDelivery(Runnable action) {
-        ScopedValue.where(CURRENT, new ArrayList<Batch>(1)).run(action);
-    }
-
     private Batch page(Pull pull, int offset) {
         int start = offset - offset % PAGE;
-        if (CURRENT.isBound() && !CURRENT.get().isEmpty()) {
-            var last = CURRENT.get().getFirst();
+        var last = ChangePage.last(Batch.class);
+        if (last != null) {
             if (last.pull().equals(pull) && last.start() == start) return last;
         }
         var client = clients.open(pull.receiver());
@@ -74,10 +68,7 @@ public class GitHubChanges {
             if (file.filename() == null || file.filename().isBlank() || !paths.add(file.filename()))
                 throw new Unread(Gap.INCOMPLETE);
         var batch = new Batch(pull, start, files, total);
-        if (CURRENT.isBound()) {
-            CURRENT.get().clear();
-            CURRENT.get().add(batch);
-        }
+        ChangePage.remember(batch);
         return batch;
     }
 
@@ -94,10 +85,7 @@ public class GitHubChanges {
 
     private static Gap failure(RuntimeException failure) {
         if (failure instanceof Unread unread) return unread.gap;
-        if (failure instanceof SecurityException
-                || failure instanceof WebClientResponseException.Forbidden
-                || failure instanceof WebClientResponseException.Unauthorized) return Gap.REFUSED;
-        return Gap.UNAVAILABLE;
+        return ProviderReadFailure.gap(failure);
     }
 
     Candidates search(Pull pull, Search search) {
@@ -150,8 +138,8 @@ public class GitHubChanges {
         if (address.member().isEmpty()) return Gap.UNSUPPORTED;
         var path = address.member().orElseThrow();
         try {
-            if (CURRENT.isBound() && !CURRENT.get().isEmpty()) {
-                var last = CURRENT.get().getFirst();
+            var last = ChangePage.last(Batch.class);
+            if (last != null) {
                 if (last.pull().equals(pull))
                     for (var file : last.files()) if (path.equals(file.filename())) return content(pull, address, file);
             }

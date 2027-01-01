@@ -13,13 +13,13 @@ function isOtherThan(keep: QueryKey | undefined) {
  * A cached read of one of `operationIds` in one workspace, whatever its query params. A public read
  * names the workspace `slug`, the others `workspaceSlug`.
  */
-function isWorkspaceRead(workspaceSlug: string, operationIds: ReadonlySet<string>) {
+function isWorkspaceRead(workspaceSlug: string, operationIds?: ReadonlySet<string>) {
 	return ({ queryKey }: Pick<Query, "queryKey">) => {
 		const id = queryOperationId(queryKey);
 		const [key] = queryKey;
 		return (
 			id !== undefined &&
-			operationIds.has(id) &&
+			(operationIds === undefined || operationIds.has(id)) &&
 			isRecord(key) &&
 			isRecord(key.path) &&
 			(key.path.workspaceSlug ?? key.path.slug) === workspaceSlug
@@ -80,4 +80,9 @@ export function removeWorkspaceReads(
 	const isRead = isWorkspaceRead(workspaceSlug, operationIds);
 	const isOther = isOtherThan(keep);
 	queryClient.removeQueries({ predicate: (query) => isRead(query) && isOther(query) });
+}
+
+/** A later grant for the same workspace must start without data from this visit. */
+export function forgetWorkspace(queryClient: QueryClient, workspaceSlug: string) {
+	queryClient.removeQueries({ predicate: isWorkspaceRead(workspaceSlug) });
 }

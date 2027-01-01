@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain;
 import com.slack.api.model.Message;
 import de.tum.cit.aet.hephaestus.work.spi.EvidenceReader;
 import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
@@ -71,7 +72,10 @@ public record SlackMessageDetails(Map<String, Integer> reactions, Map<String, Fi
         }
         var files = new TreeMap<String, File>();
         if (scopes.files() && message.getFiles() != null && message.getFiles().size() <= 20) {
+            var ids = new HashSet<String>();
             for (var file : message.getFiles()) {
+                // A reference must identify one source, even if a duplicate is hidden from the channel.
+                if (file != null && file.getId() != null && !ids.add(file.getId())) return null;
                 // A bot's ability to see a file does not establish a share with this channel or its reader.
                 if (file == null
                         || file.getId() == null
@@ -87,9 +91,7 @@ public record SlackMessageDetails(Map<String, Integer> reactions, Map<String, Fi
                         || file.getSize() < 0
                         || file.getFiletype() == null
                         || !TYPE.matcher(file.getFiletype()).matches()) continue;
-                if (files.putIfAbsent(
-                                file.getId(), new File(file.getFiletype(), file.getSize(), filename(file.getName())))
-                        != null) return null;
+                files.put(file.getId(), new File(file.getFiletype(), file.getSize(), filename(file.getName())));
             }
         }
         return reactions.isEmpty() && files.isEmpty() ? null : new SlackMessageDetails(reactions, files);

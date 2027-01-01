@@ -5,12 +5,11 @@ import de.tum.cit.aet.hephaestus.connections.contract.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.connections.contract.ProviderWriteGuard;
 import de.tum.cit.aet.hephaestus.connections.contract.RepositoryLimits;
 import de.tum.cit.aet.hephaestus.connections.integrations.ProviderReply;
+import de.tum.cit.aet.hephaestus.connections.integrations.Requests.RestWrite;
 import java.time.Duration;
 import java.util.Optional;
 import java.util.function.Consumer;
-import org.jspecify.annotations.Nullable;
 import org.springframework.graphql.client.HttpGraphQlClient;
-import org.springframework.http.HttpMethod;
 import org.springframework.http.ResponseEntity;
 
 /**
@@ -90,7 +89,7 @@ public interface GitHubCalls extends RepositoryLimits {
     }
 
     /** The REST half. */
-    interface Rest {
+    interface Rest extends RestWrite {
         /**
          * @param longest for all attempts together
          * @param uri a path below GitHub's API, or a whole link of the same API as GitHub gave it for the next page
@@ -101,25 +100,5 @@ public interface GitHubCalls extends RepositoryLimits {
 
         /** As {@link #read}, for a resource that has more than one form. */
         <T> ResponseEntity<T> readAs(String accept, Duration longest, Class<T> body, String uri, Object... variables);
-
-        /**
-         * Sends a write once. After an outage it may have arrived, so only its writer can read GitHub and decide. A
-         * redirect ends it as a refusal does: GitHub changed nothing, and only the writer knows whether the new place is
-         * right.
-         *
-         * @param longest for the answer, once the request leaves
-         * @param payload null for a request without a body
-         * @param guard asked with {@code operation} as the last step before the request leaves. What it throws comes
-         *     out as it is
-         */
-        <T> ResponseEntity<T> send(
-                Duration longest,
-                ProviderWriteGuard guard,
-                String operation,
-                HttpMethod method,
-                @Nullable Object payload,
-                Class<T> body,
-                String uri,
-                Object... variables);
     }
 }

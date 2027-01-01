@@ -18,12 +18,10 @@ import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackCheckFacts;
 import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
-import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.review.BoardReviewRows;
 import de.tum.cit.aet.hephaestus.reviews.review.FeedbackOfChecks;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewPeopleFixtures;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewTermination;
-import de.tum.cit.aet.hephaestus.reviews.review.dto.FeedbackAfterReviewDTO.Outcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCompletion;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewEnded;
@@ -50,8 +48,6 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.junit.jupiter.params.provider.EnumSource;
-import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -73,65 +69,7 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
     private JsonMapper json;
 
     @Test
-    void shouldDistinguishACommentThatMayHaveArrivedFromOneThatWaitsToBeSent() {
-        long ws = workspace.getId();
-        var ids = List.of(reviewId);
-        prepare(false);
-        var waiting = Objects.requireNonNull(
-                feedbackOfChecks.afterReviews(ws, ids, false).get(reviewId));
-        assertThat(waiting.work()).isEqualTo(Outcome.NO_FEEDBACK);
-        jdbc.update("UPDATE feedback SET state = 'UNCONFIRMED' WHERE workspace_id = ? AND id = ?", ws, feedbackId);
-        assertThat(Objects.requireNonNull(
-                                feedbackOfChecks.afterReviews(ws, ids, false).get(reviewId))
-                        .work())
-                .isEqualTo(Outcome.PENDING);
-        jdbc.update(
-                "UPDATE feedback SET state = 'WITHHELD', stop_reason = 'WORK_COPY_OFF' WHERE workspace_id = ? AND id = ?",
-                ws,
-                feedbackId);
-        assertThat(Objects.requireNonNull(
-                        feedbackOfChecks.afterReviews(ws, ids, false).get(reviewId)))
-                .isEqualTo(waiting);
-    }
-
-    @ParameterizedTest
-    @EnumSource(
-            value = FeedbackState.class,
-            names = {"READY", "REPLACED", "FAILED"})
-    void shouldShowTheWritingFailureUntilThePersonalTextIsReady(FeedbackState state) {
-        var before = SecurityContextHolder.getContext();
-        try {
-            SecurityContextHolder.setContext(MockSecurityContextUtils.createSecurityContext(
-                    Long.toString(developerId), new String[0], "review-reader"));
-            long ws = workspace.getId();
-            var ids = List.of(reviewId);
-            var first = negativeCheck();
-            historicalPrivate(first, FeedbackState.WITHHELD, FeedbackStopReason.COMPOSER_WITHHELD);
-            assertThat(Objects.requireNonNull(
-                                    feedbackOfChecks.afterReviews(ws, ids, true).get(reviewId))
-                            .personal())
-                    .isEqualTo(Outcome.NO_FEEDBACK);
-            historicalPrivate(supportingCheck, FeedbackState.WITHHELD, FeedbackStopReason.NOT_COMPOSED);
-            assertThat(Objects.requireNonNull(
-                                    feedbackOfChecks.afterReviews(ws, ids, true).get(reviewId))
-                            .personal())
-                    .isEqualTo(Outcome.NOT_WRITTEN);
-            historicalPrivate(supportingCheck, state, null);
-            assertThat(Objects.requireNonNull(
-                                    feedbackOfChecks.afterReviews(ws, ids, true).get(reviewId))
-                            .personal())
-                    .isEqualTo(Outcome.FEEDBACK);
-        } finally {
-            SecurityContextHolder.setContext(before);
-        }
-    }
-
-    @ParameterizedTest
-    @EnumSource(
-            value = FeedbackStopReason.class,
-            names = {"PERSON_SUPPRESSED", "FEEDBACK_OFF", "FEEDBACK_ON_REQUEST"})
-    @NullSource
-    void shouldGiveOneAnswerWhenThereIsNoPersonalFeedbackToShow(@Nullable FeedbackStopReason reason) {
+    void shouldNotRevealAPersonalDecisionWithoutAReceipt() {
         var before = SecurityContextHolder.getContext();
         try {
             SecurityContextHolder.setContext(MockSecurityContextUtils.createSecurityContext(
@@ -140,8 +78,7 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
             var ids = List.of(reviewId);
             var missing = json.writeValueAsString(
                     feedbackOfChecks.afterReviews(ws, ids, true).get(reviewId));
-            if (reason == null) record(reviewId, developerId, "FEEDBACK", null);
-            else historicalPrivate(supportingCheck, FeedbackState.WITHHELD, reason);
+            record(reviewId, developerId, "FEEDBACK", null);
             var decision = Objects.requireNonNull(
                     feedbackOfChecks.afterReviews(ws, ids, true).get(reviewId));
             assertThat(json.writeValueAsString(decision)).isEqualTo(missing);
@@ -220,17 +157,6 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
 
         assertThat(ofWork()).containsExactly("FEEDBACK");
         assertThat(ofPerson(developerId)).containsExactly("SILENT:NO_FEEDBACK");
-    }
-
-    /** Each check can have a card of its own, and the review also a comment. */
-    @Test
-    void shouldKeepOneRecordForSeveralCardsOfWhichSomeWereWithheld() {
-        var other = negativeCheck();
-        historicalPrivate(supportingCheck, FeedbackState.READY, null);
-        historicalPrivate(other, FeedbackState.WITHHELD, FeedbackStopReason.COMPOSER_WITHHELD);
-        prepare(false);
-        assertThat(ofPerson(developerId)).containsExactly("FEEDBACK");
-        assertThat(ofWork()).containsExactly("FEEDBACK");
     }
 
     /** Nothing is written on an issue, so whoever reads it never learns that a private text failed. */
@@ -677,32 +603,6 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
                 List.of(),
                 Map.of(),
                 null);
-    }
-
-    /** A private piece that a release stored before conversations stopped preparing feedback ahead of time. */
-    private void historicalPrivate(ReviewCheck source, FeedbackState state, @Nullable FeedbackStopReason reason) {
-        UUID id = UUID.randomUUID();
-        jdbc.update(
-                """
-                INSERT INTO feedback(id, workspace_id, review_id, item_id, item_kind, person_account_id, destination,
-                    state, stop_reason, body)
-                VALUES (?, ?, ?, ?, (SELECT kind FROM item WHERE id=? AND workspace_id=?), ?, 'CONVERSATION', ?, ?, ?)
-                """,
-                id,
-                workspace.getId(),
-                reviewId,
-                itemId,
-                itemId,
-                workspace.getId(),
-                developerId,
-                state.name(),
-                reason == null ? null : reason.name(),
-                state == FeedbackState.WITHHELD ? null : "Try a focused test.");
-        jdbc.update("""
-                INSERT INTO text_source(id, workspace_id, feedback_id, check_id, person_account_id, ordinal)
-                VALUES (?, ?, ?, ?, ?, 0)
-                """, UUID.randomUUID(), workspace.getId(), id, source.getId(), developerId);
-        if (ofPerson(developerId).isEmpty()) record(reviewId, developerId, "FEEDBACK", null);
     }
 
     private double settled(String destination, String reason) {

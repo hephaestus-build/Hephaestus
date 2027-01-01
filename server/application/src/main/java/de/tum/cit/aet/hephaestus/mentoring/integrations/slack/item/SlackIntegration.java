@@ -1,0 +1,129 @@
+package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.item;
+
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipQuery;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
+import de.tum.cit.aet.hephaestus.connections.integrations.Integration;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent.Target;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemReads.ItemAccess;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemReads.Snapshot;
+import de.tum.cit.aet.hephaestus.connections.integrations.Requests.ConnectionClient;
+import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Read;
+import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
+import de.tum.cit.aet.hephaestus.connections.integrations.SyncRun;
+import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackRequests;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackAccess.Scope;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.sync.status.SlackSync;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.webhook.SlackMessageEvents;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import java.net.URI;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+
+@Configuration(proxyBeanMethods = false)
+@ConditionalOnServerRole
+@ConditionalOnProperty(name = "hephaestus.integration.slack.enabled", havingValue = "true")
+@RequiredArgsConstructor
+class SlackIntegration implements Integration.Connect, Integration.Read<Void, Void, Scope> {
+    // Sync can erase a channel. Erasure needs the evidence readers that this bean registers.
+    private final ObjectProvider<SlackSync> scheduler;
+    private final SlackParts threads;
+
+    @Bean
+    Integration<Void, Void, SlackMessageEvents.Delivery, Scope> slackIntegrationProvider(
+            SlackReplies replies, MessageTeams teams, AccountIdentityQuery identities, AccountMembershipQuery members) {
+        return new Integration<>(
+                this, this, Scope::new, new SlackMessageEvents(teams, identities, members), replies.declarations());
+    }
+
+    @Override
+    public String provider() {
+        return "slack";
+    }
+
+    @Override
+    public Integration.Server inspect(ConnectionClient client) {
+        return client.send(SlackRequests.AUTH, client.receiver());
+    }
+
+    @Override
+    public Set<Read<?, ?>> reads() {
+        return SlackRequests.READS;
+    }
+
+    @Override
+    public String schedule() {
+        return scheduler.getObject().schedule();
+    }
+
+    @Override
+    public boolean sourcesWait(Receiver receiver) {
+        return scheduler.getObject().sourcesWait(receiver);
+    }
+
+    @Override
+    public boolean initialOnResume() {
+        return true;
+    }
+
+    @Override
+    public void sync(SyncRun<Void, Void> run) {
+        scheduler.getObject().sync(run);
+    }
+
+    @Override
+    public ItemParts<Scope> parts() {
+        return threads;
+    }
+
+    @Override
+    public Optional<Integration.State> current(ConnectionClient client, String item, Optional<String> thread) {
+        return threads.current(client.principal(), Long.parseLong(item), thread.orElse(""));
+    }
+
+    @Override
+    public List<ItemContent> list(ItemAccess<Scope> access, int offset, int limit) {
+        return threads.list(access, offset, limit);
+    }
+
+    @Override
+    public long count(ItemAccess<Scope> access) {
+        return threads.count(access);
+    }
+
+    @Override
+    public Optional<ItemContent> get(ItemAccess<Scope> access, String id) {
+        return threads.get(access, id);
+    }
+
+    @Override
+    public Optional<ItemContent> evidence(ItemAccess<Scope> access, Snapshot snapshot) {
+        return get(access, snapshot.item()).filter(value -> value.version().equals(snapshot.evidenceVersion()));
+    }
+
+    @Override
+    public Optional<Target> parse(ItemAccess<Scope> access, URI origin, URI link) {
+        return threads.parse(access, link);
+    }
+
+    @Override
+    public URI link(ItemAccess<Scope> access, URI origin, Target target) {
+        return threads.link(access, target);
+    }
+
+    @Override
+    public Optional<String> locate(String place, ItemContent current) {
+        return current.parts().stream()
+                .map(ItemContent.Part::place)
+                .filter(place::equals)
+                .findFirst();
+    }
+}

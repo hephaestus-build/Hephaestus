@@ -1,7 +1,9 @@
 package de.tum.cit.aet.hephaestus.mentoring.feedback;
 
-import de.tum.cit.aet.hephaestus.actions.action.IntegrationActions;
-import de.tum.cit.aet.hephaestus.actions.action.IntegrationActions.Offered;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+import de.tum.cit.aet.hephaestus.actions.spi.IntegrationActions;
+import de.tum.cit.aet.hephaestus.actions.spi.IntegrationActions.Offered;
 import de.tum.cit.aet.hephaestus.actions.text.FeedbackTextPolicy;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionClients;
 import de.tum.cit.aet.hephaestus.connections.integrations.ActionInput;
@@ -20,6 +22,7 @@ import de.tum.cit.aet.hephaestus.mentoring.together.OnWork;
 import de.tum.cit.aet.hephaestus.mentoring.together.OnWork.Current;
 import de.tum.cit.aet.hephaestus.mentoring.together.OnWork.Input;
 import de.tum.cit.aet.hephaestus.mentoring.together.OnWork.Offer;
+import de.tum.cit.aet.hephaestus.mentoring.together.PersonalFeedback;
 import de.tum.cit.aet.hephaestus.mentoring.together.SessionDeliveries;
 import de.tum.cit.aet.hephaestus.mentoring.together.Sessions;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -28,6 +31,7 @@ import de.tum.cit.aet.hephaestus.work.api.ObservedItems;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -44,7 +48,7 @@ import org.springframework.stereotype.Component;
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-class SessionComments {
+class SessionComments implements PersonalFeedback.Delivery {
     private final IntegrationActions actions;
     private final ConnectionClients clients;
     private final ObservedItems items;
@@ -54,6 +58,11 @@ class SessionComments {
     private final SessionDeliveries deliveries;
     private final ProvenanceSigner provenance;
     private final Clock clock;
+
+    @Override
+    public void startMessage(long workspace, long account, UUID receipt, String text, Instant at) {
+        actions.startMessage(workspace, account, receipt, text, at);
+    }
 
     boolean handles(long workspace, long item) {
         return items.selected(workspace, item)
@@ -123,19 +132,25 @@ class SessionComments {
             String receipt, String text, IntegrationActions.Original original, Intent intent, boolean removable) {}
 
     /** A live read of the shared session's own comments. A saved action does not prove that its text still stands. */
-    List<Comment> delivered(long workspace, long item) {
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public List<Comment> delivered(long workspace, long item) {
         var current = current(workspace, item, Optional.empty()).orElse(null);
         if (current == null) return List.of();
         var client = clients.open(new Receiver(workspace, current.owner().connection()));
         if (!client.principal().equals(current.owner())) return List.of();
         var confirmed = sends.confirmed(workspace, item);
         var result = new ArrayList<Comment>();
-        for (var edit : current.offers()) {
-            if (edit.operation() != Operation.EDIT) continue;
+        var reply = correction(current);
+        for (var offer : current.offers()) {
+            if (offer.operation() != Operation.EDIT
+                    && reply.filter(offer::equals).isEmpty()) continue;
             for (var intent : confirmed) {
-                var original = actions.confirmedMessage(current.owner(), Long.toString(item), edit.name(), intent.key())
+                var original = actions.confirmedMessage(
+                                current.owner(), Long.toString(item), offer.name(), intent.key())
                         .orElse(null);
-                if (original == null || original.findings().isEmpty()) continue;
+                if (original == null
+                        || original.findings().isEmpty()
+                        || !original.location().object().equals(intent.receipt())) continue;
                 actions.preview(client, original, current.seen())
                         .ifPresent(text -> result.add(new Comment(
                                 Objects.requireNonNull(intent.receipt()),
@@ -143,10 +158,10 @@ class SessionComments {
                                 original,
                                 intent,
                                 current.offers().stream()
-                                        .anyMatch(offer -> offer.name()
+                                        .anyMatch(action -> action.name()
                                                         .equals(original.source()
                                                                 .action())
-                                                && offer.reversible()))));
+                                                && action.reversible()))));
             }
         }
         return result;
@@ -160,16 +175,16 @@ class SessionComments {
                 new Cause(source.cause().receiver(), Optional.empty(), decision, now),
                 source.authority(),
                 decision,
-                source.item(),
+                source.requireItem(),
                 source.thread(),
-                source.seen(),
+                source.requireState(),
                 source.action(),
                 source.key(),
                 true,
                 source.findings());
         actions.enqueue(
                 withdrawal,
-                new ActionInput.Remove(new ActionInput.Address(source.item(), source.thread()), source.key()),
+                new ActionInput.Remove(new ActionInput.Address(source.requireItem(), source.thread()), source.key()),
                 null,
                 null,
                 now.plus(Duration.ofMinutes(30)));
@@ -274,9 +289,12 @@ class SessionComments {
                                     ? Optional.of(original.location().object())
                                     : original.source().thread())
                             .equals(current.thread())
-                    || !original.source().seen().version().equals(current.seen().version())
                     || !original.source()
-                            .seen()
+                            .requireState()
+                            .version()
+                            .equals(current.seen().version())
+                    || !original.source()
+                            .requireState()
                             .audience()
                             .equals(current.seen().audience())
                     || (withdrawal
@@ -323,7 +341,7 @@ class SessionComments {
                 if (original == null
                         || !original.source().thread().equals(current.thread())
                         || !original.source()
-                                .seen()
+                                .requireState()
                                 .audience()
                                 .equals(current.seen().audience())
                         || !original.findings().isEmpty()

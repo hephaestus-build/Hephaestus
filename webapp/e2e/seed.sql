@@ -2,7 +2,7 @@ BEGIN;
 SELECT set_config('hephaestus.organization_id', (SELECT id::text FROM organization WHERE first_organization), true);
 INSERT INTO integration_server (type, server_url)
 VALUES ('GITHUB', 'https://github.com')
-ON CONFLICT (organization_id, workspace_id, type, server_url) DO NOTHING;
+ON CONFLICT ON CONSTRAINT uq_integration_server DO NOTHING;
 
 INSERT INTO workspace (id, account_login, account_type, created_at, display_name, slug, status,
   practices_enabled, practice_review_event_enabled, practice_review_request_enabled)

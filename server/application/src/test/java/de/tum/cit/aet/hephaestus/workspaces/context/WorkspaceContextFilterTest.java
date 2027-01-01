@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
 import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AdminPasskeyAccess;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry.ActorProfile;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.platform.web.ApiPath;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -30,6 +31,7 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceSlugHistoryRepository;
 import de.tum.cit.aet.hephaestus.workspaces.validation.WorkspaceSlugValidator;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.stream.Stream;
@@ -160,27 +162,60 @@ class WorkspaceContextFilterTest extends BaseUnitTest {
     void shouldScopeElevationToOneWorkspaceAndClearItWhenTheRequestFails() {
         var team = Workspace.create("team", "Team", "team", AccountType.ORG);
         ReflectionTestUtils.setField(team, "id", 701L);
-        when(workspaces.findAnyKindByWorkspaceSlug("team")).thenReturn(Optional.of(team));
-        signIn(42L);
-        when(memberships.hasEmergencyAccess(701L, 42L)).thenAnswer(call -> {
+        var first = new OrganizationContext(1, "first.example.test", true);
+        var second = new OrganizationContext(2, "second.example.test", false);
+        var route = mock(MembershipRepository.EmergencyRoute.class);
+        when(route.getHost()).thenReturn(second.host());
+        when(route.getOrganizationId()).thenReturn(second.id());
+        when(route.getGrantId()).thenReturn(33L);
+        when(route.getOrganizationName()).thenReturn("School");
+        when(route.getExpiresAt()).thenReturn(Instant.parse("2027-01-01T01:00:00Z"));
+        when(memberships.emergencyRoute(701L, 42L)).thenReturn(Optional.of(route));
+        when(workspaces.findById(701L)).thenAnswer(call -> {
+            assertThat(OrganizationContext.current()).contains(second);
             assertThat(OrganizationJobs.currentWorkspace()).contains(701L);
-            return true;
+            return Optional.of(team);
         });
+        signIn(42L);
         var elevation = new RequestElevatedAccess();
-
         var failure = new ServletException();
-        assertThatThrownBy(() ->
-                        filter.doFilter(get("/workspaces/team/context-echo"), new MockHttpServletResponse(), (_, _) -> {
-                            assertThat(elevation.reached(701L)).isTrue();
-                            assertThat(CurrentScmIdentityHolder.getAccountActors())
-                                    .isEmpty();
-                            assertThat(elevation.reached(702L)).isFalse();
-                            throw failure;
-                        }))
-                .isSameAs(failure);
-
+        first.bind().run(() -> {
+            assertThatThrownBy(() -> filter.doFilter(
+                            get("/workspaces/~701/context-echo"), new MockHttpServletResponse(), (_, _) -> {
+                                assertThat(elevation.grantId(701L)).isEqualTo(33L);
+                                assertThat(WorkspaceElevationContext.grant(701L))
+                                        .contains(33L);
+                                assertThat(WorkspaceContextHolder.getContext().slug())
+                                        .isEqualTo("~701");
+                                assertThat(CurrentScmIdentityHolder.getAccountActors())
+                                        .isEmpty();
+                                assertThat(elevation.grantId(702L)).isNull();
+                                throw failure;
+                            }))
+                    .isSameAs(failure);
+            assertThat(OrganizationContext.current()).contains(first);
+        });
         verify(auditLog).elevatedAccess(42L, 701L);
-        assertThat(elevation.reached(701L)).isFalse();
+        assertThat(elevation.grantId(701L)).isNull();
+        assertThat(OrganizationJobs.currentWorkspace()).isEmpty();
+        verifyNoInteractions(linked);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"~701", "~0", "~001", "~", "~invalid", "~9223372036854775808"})
+    void shouldHideAnEmergencyAddressWithoutAGrantOrOnAnotherHost(String address) throws Exception {
+        signIn(42L);
+        for (var host : List.of(
+                new OrganizationContext(1, "first.example.test", true),
+                new OrganizationContext(2, "second.example.test", false))) {
+            var response = new MockHttpServletResponse();
+            host.bind().call(() -> {
+                filter.doFilter(get("/workspaces/" + address + "/context-echo"), response, chain);
+                return null;
+            });
+            assertThat(response.getStatus()).isEqualTo(404);
+        }
+        verifyNoInteractions(chain, linked, workspaces, auditLog);
     }
 
     /** An instance admin is refused another person's personal space before elevation, so no elevation is recorded. */

@@ -4,7 +4,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.mock;
 
+import de.tum.cit.aet.hephaestus.connections.contract.ProviderWriteGuard;
 import de.tum.cit.aet.hephaestus.connections.integrations.ActionHandler.Absence;
 import de.tum.cit.aet.hephaestus.connections.integrations.ActionHandler.Action;
 import de.tum.cit.aet.hephaestus.connections.integrations.ActionHandler.Edit;
@@ -26,6 +28,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.UnconfirmedAction.Reso
 import de.tum.cit.aet.hephaestus.connections.integrations.notebook.Archive;
 import de.tum.cit.aet.hephaestus.connections.integrations.notebook.Notebook;
 import de.tum.cit.aet.hephaestus.connections.integrations.notebook.Star;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -35,6 +38,8 @@ import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.ResponseEntity;
 
 @Tag("unit")
 class ActionContractTest {
@@ -46,6 +51,8 @@ class ActionContractTest {
     private final ActionDispatcher dispatcher =
             new ActionDispatcher(Notebook.ACTIONS, key -> Optional.ofNullable(recorded.get(key)));
     private final Server server = new Server();
+
+    private static final Change<Runnable, Boolean> SEND = new Change<>("notebook.send");
 
     private static final class Server implements Transport {
         private Principal principal = OWNER;
@@ -74,6 +81,10 @@ class ActionContractTest {
         @Override
         @SuppressWarnings("unchecked")
         public <Q, R> R change(Change<Q, R> operation, Q request) {
+            if (operation == SEND) {
+                ((Runnable) request).run();
+                return (R) Boolean.TRUE;
+            }
             ++changes;
             lastChange = request;
             if (operation == Archive.ARCHIVE) return (R) new Location(((Archive.Command) request).id(), "archive");
@@ -182,6 +193,68 @@ class ActionContractTest {
         var result = dispatcher.perform(archive, server.reader(), operation -> {});
         assertEquals(new Archive.Command("other-note", "key2"), server.lastChange);
         assertEquals(new Performed(List.of(new Location("other-note", "archive"))), result);
+    }
+
+    @Test
+    void theTransportCanCheckOnlyItsOwnChangeOnceDuringDispatch() {
+        var checked = new ArrayList<String>();
+        var transport = mock(Requests.RestWrite.class, call -> {
+            call.getArgument(1, ProviderWriteGuard.class).requireAllowed(call.getArgument(2, String.class));
+            return ResponseEntity.ok().build();
+        });
+        var held = new ArrayList<Runnable>();
+        Requests.attempt(
+                server.reader(),
+                Set.of(SEND),
+                checked::add,
+                action -> action.sendAtTransport(SEND, permit -> {
+                    Runnable send = () ->
+                            permit.send(transport, Duration.ofSeconds(1), SEND, HttpMethod.POST, "", Void.class, "/");
+                    held.add(send);
+                    assertThrows(SecurityException.class, send::run);
+                    return () -> {
+                        assertThrows(
+                                SecurityException.class,
+                                () -> permit.send(
+                                        transport,
+                                        Duration.ofSeconds(1),
+                                        new Change<>(SEND.operation()),
+                                        HttpMethod.POST,
+                                        "",
+                                        Void.class,
+                                        "/"));
+                        send.run();
+                        assertThrows(SecurityException.class, send::run);
+                    };
+                }));
+        assertThrows(IllegalStateException.class, held.getFirst()::run);
+        assertEquals(List.of(SEND.operation()), checked);
+        assertThrows(
+                IllegalStateException.class,
+                () -> Requests.attempt(
+                        server.reader(),
+                        Set.of(SEND),
+                        checked::add,
+                        action -> action.sendAtTransport(SEND, permit -> () -> {})));
+        assertEquals(List.of(SEND.operation()), checked);
+    }
+
+    @Test
+    void theSdkMustCheckTheDeclaredChangeOnceAtTheTransport() {
+        var checked = new ArrayList<String>();
+        Requests.attempt(
+                server.reader(),
+                Set.of(SEND),
+                checked::add,
+                action -> action.sendAtTransport(SEND, permit -> {
+                    assertThrows(SecurityException.class, () -> permit.admit(SEND));
+                    return () -> {
+                        assertThrows(SecurityException.class, () -> permit.admit(new Change<>(SEND.operation())));
+                        permit.admit(SEND);
+                        assertThrows(SecurityException.class, () -> permit.admit(SEND));
+                    };
+                }));
+        assertEquals(List.of(SEND.operation()), checked);
     }
 
     @Test

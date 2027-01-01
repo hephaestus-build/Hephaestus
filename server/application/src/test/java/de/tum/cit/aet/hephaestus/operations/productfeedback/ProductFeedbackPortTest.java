@@ -30,6 +30,14 @@ class ProductFeedbackPortTest extends BaseUnitTest {
             filings, reports, destinations, Clock.fixed(NOW, ZoneOffset.UTC), mock(ProductFeedbackMeters.class));
 
     @Test
+    void shouldResolveOnlyTheReportNamedByTheCallback() {
+        var id = UUID.randomUUID();
+        when(reports.organization(id)).thenReturn(Optional.of(17L));
+        assertThat(drafting.organization(id)).contains(17L);
+        assertThat(drafting.organization(UUID.randomUUID())).isEmpty();
+    }
+
+    @Test
     void shouldRefuseModelAccessWhenTheReporterDidNotSeeTheDisclosure() {
         var report = new ProductFeedback(42L, null, ProductFeedback.Kind.BUG, "Report", null, "1.0.0");
         var id = report.getId();

@@ -1,10 +1,16 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { createServer } from "node:http";
 import { text } from "node:stream/consumers";
 import { startCourseRuntime } from "../runtime/test/course-runtime.ts";
 import { png } from "../runtime/test/png.ts";
-import { checkPrivateReviews, configureCourse, firstReview } from "./lib/application-course.ts";
+import {
+	checkPrivateReviews,
+	configureCourse,
+	courseModelProbe,
+	firstReview,
+} from "./lib/application-course.ts";
 import { asArray, asRecord, asString, parseJson } from "./lib/json.ts";
 import { Person, SERVER_URL, eventually } from "./promises/server.ts";
 
@@ -32,6 +38,9 @@ let failed = false;
 
 function recorded(method: string, url: URL, auth: string | undefined, raw: string) {
 	const path = url.pathname;
+	if (method === "POST" && path === "/model/v1/chat/completions") {
+		return courseModelProbe(raw);
+	}
 	if (path === "/model/v1/models") {
 		return { object: "list", data: [{ id: "stand-in", object: "model" }] };
 	}
@@ -41,9 +50,14 @@ function recorded(method: string, url: URL, auth: string | undefined, raw: strin
 		return {
 			access_token: code,
 			token_type: "Bearer",
-			refresh_token: "recorded-refresh",
-			expires_in: 3600,
+			refresh_token: `recorded-${code}`,
+			expires_in: 90 * 86_400,
 		};
+	}
+	if (path === "/v1/oauth/refresh") {
+		assert.equal(method, "POST");
+		assert.equal(new URLSearchParams(raw).get("refresh_token"), "recorded-connect");
+		return { access_token: "connect", token_type: "bearer", expires_in: 90 * 86_400 };
 	}
 	if (path === "/v1/me") {
 		if (auth === "Bearer connect") {
@@ -203,8 +217,20 @@ async function course() {
 		workspaceSlug: "figma-course",
 		displayName: "Figma Course",
 	});
+	const app = asRecord(
+		await owner.json("POST", `${place}/integration-apps`, {
+			kind: "FIGMA",
+			serverUrl: "https://www.figma.com",
+			clientId: "figma-course",
+			clientSecret: randomUUID(),
+		}),
+		"Figma app",
+	);
+	assert.equal(app.enabled, true);
+	assert.ok(!Object.hasOwn(app, "clientSecret"));
 	const { url, redirect } = await owner.connect(place, "FIGMA");
 	assert.equal(url.origin, "https://www.figma.com");
+	assert.equal(url.searchParams.get("client_id"), "figma-course");
 	const callback = new URL("/api/oauth/callback/figma", SERVER_URL);
 	callback.searchParams.set("state", asString(url.searchParams.get("state"), "connect state"));
 	callback.searchParams.set("code", "connect");

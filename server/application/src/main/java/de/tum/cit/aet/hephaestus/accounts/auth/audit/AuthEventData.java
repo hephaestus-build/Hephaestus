@@ -7,7 +7,7 @@ import org.jspecify.annotations.Nullable;
  * {@link AuthEvent#create} and {@link AuthEventWriter#write} under the 6-parameter limit.
  * Request-derived metadata (ip, user agent, id, timestamp) is supplied separately by the writer.
  *
- * @param elevatedViaInstanceAdmin whether the request reached this event's workspace by elevation
+ * @param emergencyAccessId the grant used to reach this workspace
  */
 public record AuthEventData(
         AuthEvent.EventType type,
@@ -19,4 +19,4 @@ public record AuthEventData(
         @Nullable Long workspaceId,
         @Nullable Long identityId,
         @Nullable String details,
-        boolean elevatedViaInstanceAdmin) {}
+        @Nullable Long emergencyAccessId) {}

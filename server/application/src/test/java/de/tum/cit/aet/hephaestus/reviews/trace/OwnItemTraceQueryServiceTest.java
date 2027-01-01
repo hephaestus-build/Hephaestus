@@ -109,9 +109,9 @@ class OwnItemTraceQueryServiceTest extends BaseUnitTest {
 
     @ParameterizedTest
     @CsvSource({
-        "scm.pull_request, scm.pull_request.opened, Opened",
-        "scm.pull_request, scm.pull_request.retired, Activity recorded",
-        "legacy.work, scm.pull_request.opened, Activity recorded"
+        "github.pull_request, github.pull_request.opened, Opened",
+        "github.pull_request, github.pull_request.retired, Activity recorded",
+        "legacy.work, github.pull_request.opened, Activity recorded"
     })
     void shouldSerializeTheCatalogLabelOrNeutralFallbackWithoutChangingEventFacts(
             String kind, String eventName, String expectedLabel) {

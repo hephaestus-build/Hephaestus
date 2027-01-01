@@ -68,7 +68,7 @@ class WorkActivityTest {
         var ref = new ItemRef(
                 1,
                 item,
-                new ItemKind(origin.equals(CHAT) ? "chat.thread" : "github.pull_request"),
+                new ItemKind(origin.equals(CHAT) ? "slack.thread" : "github.pull_request"),
                 Long.valueOf(origin.sourceKey()));
         return new WorkActivityReader.Event(ref, origin, actor, "DID", Instant.parse(at));
     }
@@ -142,7 +142,7 @@ class WorkActivityTest {
 
         assertThat(WorkActivity.groups(rows, List.of("type"), START, END, true))
                 .extracting(group -> group.by().get("type"), Group::count, Group::before)
-                .containsExactly(tuple("SLACK:chat.thread", 2, 0), tuple("GITHUB:github.pull_request", 0, 1));
+                .containsExactly(tuple("SLACK:slack.thread", 2, 0), tuple("GITHUB:github.pull_request", 0, 1));
         assertThat(WorkActivity.groups(rows, List.of("type"), START, END, true))
                 .extracting(Group::at)
                 // A quiet tool keeps the time of its last activity.

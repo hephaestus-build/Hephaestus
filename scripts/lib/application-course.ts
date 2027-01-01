@@ -26,16 +26,11 @@ export function courseModelProbe(raw: string) {
 }
 
 const practice = "explain-the-fallback";
-export async function configureCourse(
+export async function configureCourseModel(
 	owner: Person,
 	place: string,
 	port: number,
-	example: {
-		kind: "document" | "change" | "design";
-		event: string;
-		sources: string[];
-		criteria: string;
-	},
+	purposes: ("CONVERSATION" | "PRACTICE_REVIEW")[],
 ) {
 	const model = await provisionLlmModel(
 		async (method, path, body) => owner.json(method, path, body),
@@ -58,13 +53,26 @@ export async function configureCourse(
 		contextWindow: 128_000,
 		maxOutputTokens: 8192,
 	});
-	for (const purpose of ["CONVERSATION", "PRACTICE_REVIEW"]) {
+	for (const purpose of purposes) {
 		await owner.json("PUT", `${place}/model-assignments/${purpose}?dataHandlingTier=CLOUD`, {
 			instanceModelId: model,
 			enabled: true,
 		});
 	}
 	await owner.json("PUT", "/user/ai-choice", { choice: "CLOUD" });
+}
+export async function configureCourse(
+	owner: Person,
+	place: string,
+	port: number,
+	example: {
+		kind: "document" | "change" | "design";
+		event: string;
+		sources: string[];
+		criteria: string;
+	},
+) {
+	await configureCourseModel(owner, place, port, ["CONVERSATION", "PRACTICE_REVIEW"]);
 	// An active practice still runs with feedback off. Only the recorded practice has a model answer.
 	for (const row of asArray(await owner.json("GET", `${place}/practices`), "practices")) {
 		const current = asRecord(row, "practice");
@@ -93,7 +101,7 @@ export async function configureCourse(
 			reviewedBy: { by: "HEPHAESTUS", humanReason: null, limits: [] },
 			criteria: example.criteria,
 			script: null,
-			commentAtPlace: example.kind !== "design",
+			commentAtPlace: true,
 			guidance: {
 				whyItMatters: null,
 				whatGoodLooksLike: null,
@@ -118,40 +126,45 @@ export async function firstReview(
 	title: string,
 ) {
 	let status: string | undefined;
-	return eventually(
-		"the first Review",
-		async () => {
-			const last = asRecord(
-				await owner.json(
-					"GET",
-					`${place}/practices/reviews/connections/${connectionId}/last-change`,
-				),
-				"last change",
-			);
-			if (last.change == null) {
-				return;
-			}
-			const change = asRecord(last.change, "change");
-			assert.equal(change.title, title);
-			const next = asString(change.reason ?? change.status, "review decision");
-			if (next !== status) {
-				console.info("Review decision", next);
-				status = next;
-			}
-			if (change.reason === "WAITING") {
-				return;
-			}
-			assert.ok(
-				change.reason == null &&
-					change.status !== "FAILED" &&
-					change.status !== "CANCELLED" &&
-					change.status !== "PARTIAL",
-				JSON.stringify(change),
-			);
-			return change.status === "COMPLETE" ? asString(change.reviewId, "review ID") : undefined;
-		},
-		{ seconds: 75, pause: 750 },
-	);
+	try {
+		return await eventually(
+			"the first Review",
+			async () => {
+				const last = asRecord(
+					await owner.json(
+						"GET",
+						`${place}/practices/reviews/connections/${connectionId}/last-change`,
+					),
+					"last change",
+				);
+				if (last.change == null) {
+					return;
+				}
+				const change = asRecord(last.change, "change");
+				assert.equal(change.title, title);
+				const next = asString(change.reason ?? change.status, "review decision");
+				if (next !== status) {
+					console.info("Review decision", next);
+					status = next;
+				}
+				if (change.reason === "WAITING") {
+					return;
+				}
+				assert.ok(
+					change.reason == null &&
+						change.status !== "FAILED" &&
+						change.status !== "CANCELLED" &&
+						change.status !== "PARTIAL",
+					JSON.stringify(change),
+				);
+				return change.status === "COMPLETE" ? asString(change.reviewId, "review ID") : undefined;
+			},
+			{ seconds: 75, pause: 750 },
+		);
+	} catch (error) {
+		console.error("Last Review decision before the course stopped", status ?? "no change recorded");
+		throw error;
+	}
 }
 
 export async function checkPrivateReviews(owner: Person, place: string, reviewId: string) {

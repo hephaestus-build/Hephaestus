@@ -2,8 +2,8 @@ import { defineTool } from "@earendil-works/pi-durable";
 import { arr, obj, opt, str } from "@earendil-works/pi-schema";
 import { z } from "zod";
 import type { Delivery } from "#src/contract/session.ts";
+import { replyId, type Turn } from "#src/session/conversations.ts";
 import { profile } from "#src/session/java.ts";
-import { replyId, type Turn } from "#src/session/journal.ts";
 import type { Link } from "#src/session/timeline.ts";
 import {
 	answered,
@@ -26,15 +26,6 @@ When the person asks a question, answer it with your final text. Use reply to in
 
 export const keep =
 	"You cannot pass anything from here on to the work yet. Never promise it. If the person asks for it, say so.";
-
-// In a direct message of another tool the personal session knows less: that tool keeps every message, and its
-// admins can read them. The person's profile, work and feedback stay in the app.
-export const directMessage = `You talk with one person in a direct message of another tool. That tool keeps this conversation, and its admins can read it.
-You can answer questions about the practices of their team, which practices shows, and about what they wrote to you here.
-You do not see their work, their feedback, their goals or what they wrote to you in Hephaestus. Never guess about these. When they ask about them, say that they can ask you in Hephaestus.
-Answer the person with your final text. To remain silent, call end.`;
-// The tools of a direct message.
-export const allowed = new Set(["end", "history", "practices"]);
 
 const checks = z.discriminatedUnion("op", [
 	z.strictObject({
@@ -86,9 +77,9 @@ export async function respond(
 	text: string,
 	references: readonly { id: string; text: string }[] = [],
 ) {
-	const { storage, journal, java } = desk;
+	const { storage, conversations, java } = desk;
 	const to = turn.asked?.surface ?? { kind: "app" };
-	// A direct message of a tool shows nothing of the app. One check has one link.
+	// The app displays one link for each check.
 	const links = new Map<string, Link>();
 	for (const link of to.kind === "app" ? references : []) {
 		const id = link.id.trim();
@@ -107,13 +98,13 @@ export async function respond(
 		links.set(id, { kind: "CHECK", id, text: sentence });
 	}
 	// The conversation can change while Java answers.
-	if (!journal.current(turn)) {
+	if (!conversations.current(turn)) {
 		return report("Superseded", true);
 	}
 	storage.transactionSync(() =>
-		journal.timeline.progress(
+		conversations.timeline.progress(
 			turn,
-			journal.next(),
+			conversations.next(),
 			"WRITING",
 			undefined,
 			to.kind === "app" ? text : undefined,
@@ -138,9 +129,9 @@ export async function respond(
 			.catch(() => ({ state: "uncertain", reason: "No delivery receipt" }));
 	}
 	// The message has left, also when the transcript was dropped meanwhile.
-	const now = journal.turn(turn.position);
-	if (now && journal.current(now)) {
-		storage.transactionSync(() => journal.finish(now, status, text, [...links.values()]));
+	const now = conversations.turn(turn.position);
+	if (now && conversations.current(now)) {
+		storage.transactionSync(() => conversations.finish(now, status, text, [...links.values()]));
 	}
 	return report(status.state === "confirmed" ? "Sent." : `Not confirmed: ${status.reason}`, true);
 }

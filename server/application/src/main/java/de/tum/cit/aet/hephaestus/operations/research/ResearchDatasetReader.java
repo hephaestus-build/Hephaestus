@@ -26,13 +26,9 @@ import org.springframework.web.server.ResponseStatusException;
 
 /**
  * Reads one workspace's research rows for the authorised participants from a single snapshot.
- * Reviews, the Mentor, Practices and Work each answer for their own rows inside this transaction, and Reviews and the
- * Mentor apply their audience rule and their redaction first. {@link ResearchDatasetAssembler} decides what of these
- * rows the file holds. The number of statements does not depend on the number of participants or reviews. The Mentor
- * reads its feedback in pages, with two statements for each page.
- *
- * <p>Results are not filtered by {@code evidence_version}: migrated version-0 history is part of the
- * dataset and keeps its own honest markers.
+ * Reviews and Mentoring apply audience and disclosure rules before the export uses the rows.
+ * The export reads confirmed comments with their Findings, then the responses to those Findings.
+ * {@link ResearchDatasetAssembler} checks that the export includes the Checks behind each comment.
  */
 @Component
 @ConditionalOnServerRole
@@ -47,7 +43,7 @@ class ResearchDatasetReader {
     private final MembershipPageQuery members;
     private final ResearchParticipationQuery consent;
     private final ResearchChecks checks;
-    private final FeedbackFigures mentor;
+    private final FeedbackFigures figures;
     private final Reviews reviews;
     private final FeedbackPractices practices;
     private final WorkItems workItems;
@@ -67,7 +63,7 @@ class ResearchDatasetReader {
         Map<Long, Long> grants = consent.currentGrants(members.accountIdsEverJoined(workspaceId));
         var found = checks.read(workspaceId, grants.keySet(), from, to, CHECK_LIMIT)
                 .orElseThrow(ResearchDatasetReader::tooMany);
-        var feedback = mentor.forResearch(workspaceId, grants.keySet(), from, to, FEEDBACK_LIMIT)
+        var feedback = figures.forResearch(workspaceId, grants.keySet(), from, to, FEEDBACK_LIMIT)
                 .orElseThrow(ResearchDatasetReader::tooMany);
         // A review enters through these rows only, so no board review does.
         var reviewed = reviews.forResearch(

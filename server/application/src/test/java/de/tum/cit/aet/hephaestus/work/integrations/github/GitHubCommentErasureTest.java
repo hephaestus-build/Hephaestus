@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.work.integrations.github;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -9,6 +10,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceErased;
 import de.tum.cit.aet.hephaestus.work.integrations.scm.CommentErasure;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.DeletedComments;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemQueryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemRowFixtures;
@@ -29,26 +31,27 @@ class GitHubCommentErasureTest extends BaseUnitTest {
 
     private final ScmItemRows items = mock(ScmItemRows.class);
     private final List<Object> events = new ArrayList<>();
-    private final GitHubCommentErasure listener = new GitHubCommentErasure(new CommentErasure(items, events::add));
+    private final DeletedComments deleted = mock(DeletedComments.class);
+    private final GitHubCommentErasure listener =
+            new GitHubCommentErasure(new CommentErasure(items, events::add), deleted);
 
     @Test
-    void withdrawsEachCopyOfADeletedLineComment() {
-        when(items.commented(4)).thenReturn(List.of(held(1, 8), held(3, 9)));
+    void withdrawsOnlyTheReceivingWorkspaceCopyOfADeletedLineComment() {
+        when(items.commented(1, 4)).thenReturn(List.of(held(1, 8)));
 
         listener.deleted(new ScmDomainEvent.ReviewCommentDeleted(5L, 4L, "node", from(IdentityProviderType.GITHUB)));
 
-        assertThat(events)
-                .containsExactly(
-                        new SourceErased(1, CommentErasure.key(1, 8, 5)),
-                        new SourceErased(3, CommentErasure.key(3, 9, 5)));
+        verify(deleted).mark(1L, 4L, List.of("review:5"));
+        assertThat(events).containsExactly(new SourceErased(1, CommentErasure.key(1, 8, 5)));
     }
 
     @Test
     void withdrawsTheCopyOfADeletedGeneralComment() {
-        when(items.commented(4)).thenReturn(List.of(held(1, 8)));
+        when(items.commented(1, 4)).thenReturn(List.of(held(1, 8)));
 
         listener.deleted(new ScmDomainEvent.CommentDeleted(5L, 4L, "node", from(IdentityProviderType.GITHUB)));
 
+        verify(deleted).mark(1L, 4L, List.of("issue:5"));
         assertThat(events).containsExactly(new SourceErased(1, CommentErasure.generalKey(1, 8, 5)));
     }
 
@@ -58,7 +61,7 @@ class GitHubCommentErasureTest extends BaseUnitTest {
         listener.deleted(new ScmDomainEvent.ReviewCommentDeleted(5L, 4L, "6", from(IdentityProviderType.GITLAB)));
         listener.deleted(new ScmDomainEvent.CommentDeleted(5L, 4L, "6", from(IdentityProviderType.GITLAB)));
 
-        verifyNoInteractions(items);
+        verifyNoInteractions(items, deleted);
         assertThat(events).isEmpty();
     }
 

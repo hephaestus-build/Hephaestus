@@ -34,6 +34,23 @@ class PinnedReadTest {
     }
 
     @Test
+    void aFrameCaptionKeepsItsNativePlaceWithoutClaimingToHaveOpenedTheImage() {
+        var query = PartReceipt.query("open", JSON.readTree("""
+                {"item":"1","part":"pages"}
+                """));
+        var opened = JSON.readTree("""
+                {"state":"opened","version":"head","content":[
+                {"place":"6:7","kind":"frame","content":"FRAME Checkout"},
+                {"place":"6:8","kind":"image","content":"No picture"}]}
+                """);
+        var answer = PartReceipt.answer(fixture(), query, opened);
+        assertThat(answer.path("pages").size()).isOne();
+        assertThat(answer.at("/pages/0/path").asString()).isEqualTo("6:7");
+        assertThat(answer.at("/pages/0/text").asString()).isEqualTo("FRAME Checkout");
+        assertThat(answer.has("image")).isFalse();
+    }
+
+    @Test
     void refusesInvalidPathsAndLineRanges() {
         for (String path :
                 List.of("../file", "dir/../file", "dir//file", "./file", "/file", "dir\\file", "a".repeat(1025)))
@@ -97,12 +114,14 @@ class PinnedReadTest {
         claim.set("search", continued.required("receipt"));
         var replay = new EvidenceCoverage(
                 work,
-                q -> new WorkTools.Answer(PartReceipt.answer(work, q, q.has("cursor") ? absent : first), List.of()));
+                (q, _) ->
+                        new WorkTools.Answer(PartReceipt.answer(work, q, q.has("cursor") ? absent : first), List.of()));
         assertThat(replay.verifies(closure)).isFalse();
     }
 
     private static boolean verify(PinnedRead work, JsonNode closure, JsonNode result) {
-        return new EvidenceCoverage(work, q -> new WorkTools.Answer(PartReceipt.answer(work, q, result), List.of()))
+        return new EvidenceCoverage(
+                        work, (q, _) -> new WorkTools.Answer(PartReceipt.answer(work, q, result), List.of()))
                 .verifies(closure);
     }
 
@@ -135,7 +154,7 @@ class PinnedReadTest {
             step.putArray("receipts").add(start).add(receipt);
             assertThat(new EvidenceCoverage(
                                     work,
-                                    q -> new WorkTools.Answer(
+                                    (q, _) -> new WorkTools.Answer(
                                             PartReceipt.answer(work, q, q.has("cursor") ? last : first), List.of()))
                             .verifies(closure))
                     .isEqualTo(args.equals(next));
@@ -211,7 +230,7 @@ class PinnedReadTest {
             claim.set("search", receipt);
             var check = new EvidenceCoverage(
                     work,
-                    q -> new WorkTools.Answer(
+                    (q, _) -> new WorkTools.Answer(
                             PartReceipt.answer(work, q, q.equals(open) ? opened : absent),
                             q.equals(open) ? List.of(WRITER) : List.of()));
             assertThat(check.verifies(closure)).isEqualTo(args.equals(input));
@@ -229,7 +248,7 @@ class PinnedReadTest {
                 .add(claim);
         var saved = new EvidenceCoverage(
                 work,
-                q -> new WorkTools.Answer(
+                (q, _) -> new WorkTools.Answer(
                         PartReceipt.answer(work, q, q.equals(open) ? opened : absent),
                         List.of(),
                         new SourceKind("work.part"),

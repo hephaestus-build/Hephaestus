@@ -1,20 +1,19 @@
 package de.tum.cit.aet.hephaestus.mentoring.review;
 
+import de.tum.cit.aet.hephaestus.mentoring.feedback.dto.DeliveredWorkFeedbackItemDTO;
+import de.tum.cit.aet.hephaestus.mentoring.feedback.dto.DeliveredFeedbackPracticeDTO;
+import de.tum.cit.aet.hephaestus.mentoring.feedback.DeliveredFeedback;
+import org.springframework.transaction.annotation.Propagation;
+import org.jspecify.annotations.Nullable;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.dto.DeliveredWorkFeedbackDTO;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.contract.Practices;
 import de.tum.cit.aet.hephaestus.practices.contract.VersionFacts;
-import de.tum.cit.aet.hephaestus.reviews.check.CheckFactsQuery;
-import de.tum.cit.aet.hephaestus.reviews.check.CheckVisibilityPolicy;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductReferenceQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.CurrentDeveloperLookup;
-import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
-import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -26,65 +25,35 @@ import org.springframework.transaction.annotation.Transactional;
 public class DeliveredWorkFeedbackService {
     private final ProductItemQuery items;
     private final ProductReferenceQuery references;
-    private final DeliveredWorkFeedbackRepository ledger;
+    private final DeliveredFeedback feedback;
     private final Practices practices;
     private final CurrentDeveloperLookup developer;
-    private final CheckFactsQuery checks;
-    private final CheckVisibilityPolicy visibility;
 
-    @Transactional(readOnly = true)
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public DeliveredWorkFeedbackDTO get(long ws, String url) {
         var item = items.atUrl(ws, url);
         if (item.isEmpty()) return new DeliveredWorkFeedbackDTO(null, List.of());
-        var ref = references
-                .items(ws, List.of(item.get().itemId()))
-                .get(item.get().itemId());
+        long id = item.get().itemId();
+        var ref = references.items(ws, List.of(id)).get(id);
         var account = developer.currentDeveloperId();
-        if (account.isEmpty()) return new DeliveredWorkFeedbackDTO(ref, List.of());
-        var pieces = ledger.delivered(ws, account.get(), item.get().itemId());
-        var ids = pieces.stream()
-                .map(DeliveredWorkFeedbackRepository.DeliveredRow::getId)
+        if (account.isEmpty() || ref == null) return new DeliveredWorkFeedbackDTO(ref, List.of());
+        var comments = feedback.onWork(ws, account.get(), id);
+        if (comments.isEmpty()) return new DeliveredWorkFeedbackDTO(ref, List.of());
+        var versions = practices.versions(
+                ws, comments.stream().map(DeliveredFeedback.OnWork::version).collect(Collectors.toSet()));
+        var pieces = comments.stream()
+                .map(comment -> new DeliveredWorkFeedbackItemDTO(
+                        comment.finding(),
+                        comment.copy().postedAt(),
+                        names(versions.get(comment.version())),
+                        List.of(comment.copy())))
                 .toList();
-        List<DeliveredWorkFeedbackRepository.CopyRow> copies = ids.isEmpty() ? List.of() : ledger.copies(ws, ids);
-        return new DeliveredWorkFeedbackDTO(
-                ref, DeliveredWorkFeedbackRepository.describe(pieces, copies, shownPractices(ws, ids)));
+        return new DeliveredWorkFeedbackDTO(ref, pieces);
     }
 
-    /**
-     * The checked versions behind each piece, for the pieces of which every check may still be shown. The answer of
-     * Practices lists them by slug, so each piece keeps that order.
-     */
-    private Map<UUID, List<VersionFacts>> shownPractices(long ws, List<UUID> pieces) {
-        if (pieces.isEmpty()) return Map.of();
-        var basis = ledger.basis(ws, pieces);
-        if (basis.isEmpty()) return Map.of();
-        var checkIds = basis.stream()
-                .map(DeliveredWorkFeedbackRepository.BasisRow::getCheckId)
-                .distinct()
-                .toList();
-        var allowed =
-                visibility.permitsHistory(ws, checks.facts(ws, checkIds), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY);
-        var versions = practices.versions(
-                ws,
-                basis.stream()
-                        .map(DeliveredWorkFeedbackRepository.BasisRow::getVersionId)
-                        .filter(Objects::nonNull)
-                        .collect(Collectors.toSet()));
-        Map<UUID, List<VersionFacts>> shown = new HashMap<>();
-        basis.stream()
-                .collect(Collectors.groupingBy(DeliveredWorkFeedbackRepository.BasisRow::getFeedbackId))
-                .forEach((feedback, rows) -> {
-                    if (!rows.stream().allMatch(row -> allowed.contains(row.getCheckId()))) return;
-                    var checked = rows.stream()
-                            .map(DeliveredWorkFeedbackRepository.BasisRow::getVersionId)
-                            .filter(Objects::nonNull)
-                            .collect(Collectors.toSet());
-                    shown.put(
-                            feedback,
-                            versions.values().stream()
-                                    .filter(version -> checked.contains(version.id()))
-                                    .toList());
-                });
-        return shown;
+    private static List<DeliveredFeedbackPracticeDTO> names(@Nullable VersionFacts version) {
+        if (version == null) return List.of();
+        return List.of(new DeliveredFeedbackPracticeDTO(
+                version.practiceSlug(), Objects.requireNonNullElse(version.title(), version.practiceSlug())));
     }
 }

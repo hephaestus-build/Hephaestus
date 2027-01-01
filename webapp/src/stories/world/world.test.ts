@@ -155,7 +155,7 @@ const repeatingThreads = (world: World) =>
 		.map((item) => ({
 			...workDetail(world, item),
 			document: item.kind === "docs.document" ? documentPage(world, item).document : undefined,
-			messages: item.kind === "chat.thread" ? threadPage(world, item).thread.messages : [],
+			messages: item.kind === "slack.thread" ? threadPage(world, item).thread.messages : [],
 		}))
 		.filter(
 			(detail) =>
@@ -255,7 +255,7 @@ describe("the story world", () => {
 		expect(normal.items.length).toBeLessThan(1500);
 		expect(kindsOf(normal)).toStrictEqual(
 			new Set([
-				"chat.thread",
+				"slack.thread",
 				"design.board",
 				"docs.document",
 				"github.issue",

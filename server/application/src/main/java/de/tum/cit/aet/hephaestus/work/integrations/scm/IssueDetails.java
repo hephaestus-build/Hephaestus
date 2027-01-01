@@ -9,7 +9,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.capture.IssueContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmCapturedWork;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmDiscussionSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmCaptureConsent;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredDiscussion;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredIssue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWorkReader;
@@ -54,15 +53,15 @@ public class IssueDetails {
     }
 
     /** The caller has admitted {@code issue} and its connection for this purpose, and holds a transaction. */
-    public Read read(StoredIssue issue, IdentityProviderLookup.Provider provider, SourceUsePurpose purpose) {
+    public Read read(long workspaceId, StoredIssue issue, IdentityProviderLookup.Provider provider, SourceUsePurpose purpose) {
         return new Read(
                 issue.stateReason(),
                 issue.type(),
                 issue.children(),
-                descriptors.isSourceUsePermitted(IssueContentSource.COMMENTS, purpose) ? said(issue, provider) : null);
+                descriptors.isSourceUsePermitted(IssueContentSource.COMMENTS, purpose) ? said(workspaceId, issue, provider) : null);
     }
 
-    private ChangeDiscussion.Said said(StoredIssue issue, IdentityProviderLookup.Provider provider) {
+    private ChangeDiscussion.Said said(long workspaceId, StoredIssue issue, IdentityProviderLookup.Provider provider) {
         long id = issue.work().id();
         List<String> gaps = new ArrayList<>();
         // An issue without this state was never read, so an empty list would claim silence.
@@ -70,7 +69,7 @@ public class IssueDetails {
                 .orElse(new StoredDiscussion(ScmCapturedWork.DISCUSSION_NOT_READ_WHOLE, true))
                 .limitation();
         if (limitation != null) gaps.add(unread(provider, limitation));
-        var posted = deliveries.findForIssue(id, ScmItemEvents.ISSUE);
+        var posted = deliveries.findForIssue(workspaceId, id);
         List<ChangeDiscussion.Comment> read = new ArrayList<>();
         int leftOut = 0;
         for (var comment : stored.messages(id).reversed()) {

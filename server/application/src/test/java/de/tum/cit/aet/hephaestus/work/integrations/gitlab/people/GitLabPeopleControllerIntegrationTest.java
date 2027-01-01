@@ -29,11 +29,10 @@ import org.springframework.test.web.reactive.server.WebTestClient;
 /** A connected group with one subgroup. */
 @Tag("integration")
 class GitLabPeopleControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
-    @Autowired
-    private WebTestClient webTestClient;
+    private static final long SUBGROUP_NATIVE_ID = 57963L;
 
     @Autowired
-    private JdbcTemplate jdbc;
+    private WebTestClient webTestClient;
 
     @Autowired
     @FixtureSql.Rows
@@ -50,14 +49,14 @@ class GitLabPeopleControllerIntegrationTest extends AbstractWorkspaceIntegration
 
     @BeforeEach
     void setUp() {
-        rows = new ToolRows(jdbc);
+        rows = new ToolRows(fixtureRows);
         workspace = createWorkspace("groups", "Groups", "aet", AccountType.ORG, persistUser("groups-owner"));
         space = Objects.requireNonNull(workspace.getId());
         connectActivitySource(workspace, ensureGitLabProvider());
         connection = WorkspaceTestFixtures.sourceId(space);
         server = Objects.requireNonNull(ensureGitLabProvider().getId());
         group = rows.gitLabRootGroup(space, connection, server, "aet");
-        subgroup = rows.gitLabGroup(space, connection, server, group, "aet/tools");
+        subgroup = rows.gitLabGroup(space, connection, server, group, "aet/tools", SUBGROUP_NATIVE_ID);
         ensureAdminMembership(workspace);
         developer = onGitLab("developer");
     }
@@ -83,15 +82,15 @@ class GitLabPeopleControllerIntegrationTest extends AbstractWorkspaceIntegration
     @Test
     @WithAdminUser
     void shouldSayWhereAMembershipComesFromAndNameOnlyAGroupThatTheReaderSees() {
-        rows.gitLabMember(group, developer, "DEVELOPER", "DIRECT", null);
+        rows.gitLabMember(space, group, developer, "DEVELOPER", "DIRECT", null);
         fixtureRows.update(
                 "UPDATE gitlab.group_member SET expires_at = now() + interval '30 days' WHERE group_id = ?", group);
-        rows.gitLabMember(subgroup, developer, "DEVELOPER", "INHERITED", group);
+        rows.gitLabMember(space, subgroup, developer, "DEVELOPER", "INHERITED", group);
         var guest = onGitLab("guest");
         rows.gitLabMember(
-                subgroup, guest, "GUEST", "INVITED", rows.gitLabGroup(space, connection, server, null, "unseen"));
+                space, subgroup, guest, "GUEST", "INVITED", rows.gitLabGroup(space, connection, server, null, "unseen"));
         var unsaid = onGitLab("unsaid");
-        rows.gitLabMember(subgroup, unsaid, "REPORTER", "UNKNOWN", null);
+        rows.gitLabMember(space, subgroup, unsaid, "REPORTER", "UNKNOWN", null);
         var admin = TestAuthUtils.withCurrentUser();
 
         String members = read("/groups/" + subgroupId() + "/members", admin);
@@ -133,8 +132,8 @@ class GitLabPeopleControllerIntegrationTest extends AbstractWorkspaceIntegration
     @WithAdminUser
     void shouldEndAMembershipAtItsDateAndWithoutAccess() {
         var blocked = onGitLab("blocked");
-        rows.gitLabMember(subgroup, developer, "DEVELOPER", "DIRECT", null);
-        rows.gitLabMember(subgroup, blocked, "NO_ACCESS", "DIRECT", null);
+        rows.gitLabMember(space, subgroup, developer, "DEVELOPER", "DIRECT", null);
+        rows.gitLabMember(space, subgroup, blocked, "NO_ACCESS", "DIRECT", null);
         fixtureRows.update(
                 "UPDATE gitlab.group_member SET expires_at = now() - interval '1 minute' WHERE user_id = ?",
                 developer.getId());
@@ -150,7 +149,7 @@ class GitLabPeopleControllerIntegrationTest extends AbstractWorkspaceIntegration
         var reader = onGitLab("reader");
         ensureMembership(workspace, reader, WorkspaceRole.MEMBER);
         Consumer<HttpHeaders> member = signedIn(reader);
-        rows.gitLabMember(subgroup, developer, "DEVELOPER", "DIRECT", null);
+        rows.gitLabMember(space, subgroup, developer, "DEVELOPER", "DIRECT", null);
         long project = rows.gitLabProject(server, subgroup, "aet/tools/app");
         assertThat(keys(read("/groups", member), "$[*].id")).isEmpty();
 
@@ -186,7 +185,7 @@ class GitLabPeopleControllerIntegrationTest extends AbstractWorkspaceIntegration
         long otherSpace = Objects.requireNonNull(other.getId());
         long foreign =
                 rows.gitLabRootGroup(otherSpace, WorkspaceTestFixtures.sourceId(otherSpace), server, "elsewhere");
-        rows.gitLabMember(foreign, developer, "OWNER", "DIRECT", null);
+        rows.gitLabMember(otherSpace, foreign, developer, "OWNER", "DIRECT", null);
         var admin = TestAuthUtils.withCurrentUser();
 
         assertThat(keys(read("/groups", admin), "$[*].id")).containsExactlyInAnyOrder(groupId(), subgroupId());
@@ -200,7 +199,7 @@ class GitLabPeopleControllerIntegrationTest extends AbstractWorkspaceIntegration
     @WithAdminUser
     void shouldHideWhatIsInsideAHiddenGroupFromItsMembers() {
         ensureMembership(workspace, developer, WorkspaceRole.MEMBER);
-        rows.gitLabMember(subgroup, developer, "DEVELOPER", "DIRECT", null);
+        rows.gitLabMember(space, subgroup, developer, "DEVELOPER", "DIRECT", null);
         Consumer<HttpHeaders> member = signedIn(developer);
         assertThat(keys(read("/groups", member), "$[*].id")).contains(subgroupId());
 
@@ -219,20 +218,22 @@ class GitLabPeopleControllerIntegrationTest extends AbstractWorkspaceIntegration
         assertThat(keys(read("/groups", member), "$[*].id")).contains(subgroupId());
     }
 
-    /** A request of a person binds no workspace, so the row rule does not separate them: each statement has to. */
     @Test
     void shouldHideAGroupOnlyInTheWorkspaceOfTheAdminWhenAnotherWorkspaceReadsItToo() {
         var other = createWorkspace("groups-b", "Other", "other", AccountType.ORG, persistUser("other-owner"));
         connectActivitySource(other, ensureGitLabProvider());
-        // One workspace connects a group, and another one can connect a group inside it. Both then read that one.
-        WorkspaceTestFixtures.linkGroup(other, subgroup);
+        long otherSpace = Objects.requireNonNull(other.getId());
+        long otherGroup = rows.gitLabGroup(
+                otherSpace, WorkspaceTestFixtures.sourceId(otherSpace), server, null, "aet/tools", SUBGROUP_NATIVE_ID);
+        WorkspaceTestFixtures.linkGroup(other, otherGroup);
         var admin = onGitLab("first-admin");
         ensureMembership(workspace, admin, WorkspaceRole.ADMIN);
         var otherAdmin = onGitLab("second-admin");
         ensureMembership(other, otherAdmin, WorkspaceRole.ADMIN);
         ensureMembership(workspace, developer, WorkspaceRole.MEMBER);
         ensureMembership(other, developer, WorkspaceRole.MEMBER);
-        rows.gitLabMember(subgroup, developer, "DEVELOPER", "DIRECT", null);
+        rows.gitLabMember(space, subgroup, developer, "DEVELOPER", "DIRECT", null);
+        rows.gitLabMember(otherSpace, otherGroup, developer, "DEVELOPER", "DIRECT", null);
         var first = signedIn(admin);
         var second = signedIn(otherAdmin);
         var member = signedIn(developer);
@@ -242,12 +243,13 @@ class GitLabPeopleControllerIntegrationTest extends AbstractWorkspaceIntegration
         assertThat(hiddenGroups(workspace, first)).containsExactly(subgroupId());
         assertThat(keys(answer(uri(workspace, "/groups"), member), "$[*].id")).doesNotContain(subgroupId());
         assertThat(hiddenGroups(other, second)).isEmpty();
-        assertThat(keys(answer(uri(other, "/groups"), member), "$[*].id")).contains(subgroupId());
+        assertThat(keys(answer(uri(other, "/groups"), member), "$[*].id")).containsExactly(Long.toString(otherGroup));
 
-        hide(other, first, subgroup, true, 404);
+        hide(other, first, otherGroup, true, 404);
+        hide(other, second, subgroup, true, 404);
         assertThat(hiddenGroups(other, second)).isEmpty();
         hide(workspace, second, subgroup, false, 404);
-        hide(other, second, subgroup, false, 204);
+        hide(other, second, otherGroup, false, 204);
         assertThat(hiddenGroups(workspace, first)).containsExactly(subgroupId());
     }
 

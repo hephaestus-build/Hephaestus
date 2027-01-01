@@ -42,7 +42,7 @@ const PREVIEW: ActionPreview = {
 	workspace: { slug: "private-team", displayName: "Confidential workspace" },
 	reference: codeReference({
 		id: "16",
-		kind: "scm.pull_request",
+		kind: "github.pull_request",
 		provider: "GITHUB",
 		host: "github.com",
 		nativeLabel: "#1",

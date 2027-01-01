@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.accounts.privacy.AccountDeletionAdmission;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -102,7 +103,9 @@ public class AccountWebController {
                     description =
                             "The account's consent, so that a client decides the consent gate before it sends a read the gate refuses",
                     requiredMode = Schema.RequiredMode.REQUIRED)
-            ConsentService.ConsentStatusDTO consent) {}
+            ConsentService.ConsentStatusDTO consent,
+
+            @Nullable Boolean organizationSuspended) {}
 
     /** A provider instance the current user is linked to: its type and server-url origin, or an OIDC provider's issuer. */
     public record LinkedProviderDTO(
@@ -167,7 +170,8 @@ public class AccountWebController {
                 linkedProviders,
                 CurrentAccount.roles(),
                 CurrentAccount.accessTokenExpiresAt(),
-                consentService.status(Objects.requireNonNull(account.getId()))));
+                consentService.status(Objects.requireNonNull(account.getId())),
+                OrganizationContext.privacyOnly() ? Boolean.TRUE : null));
     }
 
     @GetMapping("/identities")

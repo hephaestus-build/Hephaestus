@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.api;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Page;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -19,6 +20,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemReferenceSource.Batch;
 import de.tum.cit.aet.hephaestus.work.spi.OpenWork;
+import de.tum.cit.aet.hephaestus.work.spi.SourceOccurrenceDTO;
 import de.tum.cit.aet.hephaestus.work.spi.SourceOperationManifest;
 import de.tum.cit.aet.hephaestus.work.spi.ThreadDiscussion;
 import de.tum.cit.aet.hephaestus.work.spi.WorkCheckDTO;
@@ -140,6 +142,22 @@ public class AdmittedWorkService implements OpenWork {
             @Nullable WorkDiscussionDTO discussion,
             @Nullable Detail detail) {}
 
+    public CursorPageDTO<SourceOccurrenceDTO> history(long workspaceId, PersonAct act, String itemId, String cursor) {
+        var page = Page.from(cursor).orElseThrow(() -> new InvalidInputException("Choose a valid history position."));
+        var opened = open(workspaceId, act, itemId, _ -> true, root -> {
+            var found = details.stream()
+                    .flatMap(reader ->
+                            reader
+                                    .history(root.item(), root.accountId(), root.reference(), root.revision(), page)
+                                    .stream())
+                    .limit(2)
+                    .toList();
+            return found.size() == 1 ? Optional.of(found.getFirst()) : Optional.<WorkDetailReader.HistoryPage>empty();
+        });
+        var history = opened.content();
+        return new CursorPageDTO<>(history.events(), history.earlier() ? page.nextCursor() : null);
+    }
+
     public AdmittedWorkDetailDTO detail(long workspaceId, PersonAct act, String itemId) {
         var opened = open(workspaceId, act, itemId, _ -> true, root -> {
             var found = details.stream()
@@ -148,7 +166,8 @@ public class AdmittedWorkService implements OpenWork {
                     .limit(2)
                     .toList();
             return Optional.of(new Contribution(
-                    discussion(root.item(), root.accountId()), found.size() == 1 ? found.getFirst() : null));
+                    discussion(root.item(), root.accountId()),
+                    found.size() == 1 ? found.getFirst().preview() : null));
         });
         var work = opened.work();
         var detail = opened.content().detail();

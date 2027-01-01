@@ -381,7 +381,7 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"github.pull_request", "chat.thread", "outline.document"})
+    @ValueSource(strings = {"github.pull_request", "slack.thread", "outline.document"})
     void shouldShowOnlyTheOutcomeToAnAdminWhoCannotOpenTheWorkAnyMore(
             String kind,
             @Autowired OpenWork openWork,
@@ -573,7 +573,7 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"", "/trace", "/feedback-checks"})
+    @ValueSource(strings = {"", "/trace"})
     void shouldAnswerATrialAsAnUnknownReviewToAnAdminWithoutAccessToTheRepository(String path) {
         UUID trial = admissions
                 .pending(scenario, Instant.now(), null, "item-version-" + UUID.randomUUID(), ReviewOrigin.TRIAL)

@@ -11,7 +11,9 @@ import de.tum.cit.aet.hephaestus.workspaces.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceScopedController;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import jakarta.validation.constraints.Size;
 import java.net.URI;
 import java.util.Optional;
@@ -19,6 +21,7 @@ import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.CacheControl;
+import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
@@ -45,6 +48,15 @@ public class WorkLinksController {
     /** A link can occur in untrusted text. Only a provider's authorized reader may interpret it. */
     @GetMapping("/work/links/resolve")
     @RateLimited(RateLimit.PROVIDER_CALL)
+    @ApiResponse(responseCode = "200", description = "The accessible item and place", useReturnTypeSchema = true)
+    @ApiResponse(
+            responseCode = "400",
+            description = "The link is invalid",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(
+            responseCode = "404",
+            description = "The link does not identify one accessible item",
+            content = @Content)
     @Operation(operationId = "resolveWorkLink", summary = "Find the item and place that the reader can open in Work")
     public ResponseEntity<WorkLinkTargetDTO> resolve(
             WorkspaceContext workspace, @RequestParam @Size(max = 2048) String url) {

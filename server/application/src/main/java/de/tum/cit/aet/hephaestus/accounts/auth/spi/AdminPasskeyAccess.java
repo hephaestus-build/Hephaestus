@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.accounts.auth.spi;
 
+import de.tum.cit.aet.hephaestus.accounts.auth.webauthn.PasskeyRequiredException;
+
 /** Requires assurance after workspace role authorization, before an admin capability is used. */
 public interface AdminPasskeyAccess {
     boolean assuranceEnforced();
@@ -7,6 +9,12 @@ public interface AdminPasskeyAccess {
     boolean workspaceAdminRequired();
 
     void requireFresh();
+
+    /** Emergency access always needs a fresh passkey, even if ordinary administration does not. */
+    default void requireEmergencyProof() {
+        requireFresh();
+        if (!freshPasskeyProof()) throw new PasskeyRequiredException();
+    }
 
     void requireWorkspaceAdmin(boolean workspaceRequired, boolean elevated, boolean sensitive);
 

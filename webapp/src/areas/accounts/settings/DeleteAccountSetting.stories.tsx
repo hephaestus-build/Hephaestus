@@ -215,3 +215,11 @@ export const AsksForARecentSignIn = meta.story({
 		);
 	},
 });
+
+export const Suspended = meta.story({
+	args: { solelyOwned: { status: "suspended" } },
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Delete account" }));
+		await expect(await screen.findByText(/you cannot transfer your workspaces/)).toBeVisible();
+	},
+});

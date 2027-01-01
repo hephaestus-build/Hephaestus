@@ -11,7 +11,6 @@ import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureContribution;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CapturedReferences;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.LeftOutWords;
 import de.tum.cit.aet.hephaestus.work.scm.context.WorkspaceScmProjection;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredDiscussion;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredMessage;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWorkReader;
@@ -117,7 +116,7 @@ public class GeneralReviewCommentContentSource {
         long workspaceId = request.workspaceId();
         try {
             Set<Long> postedComments = deliveredCommentLookup
-                    .findForPullRequest(workspaceId, changeId, ScmItemEvents.PULL_REQUEST)
+                    .findForPullRequest(workspaceId, changeId)
                     .general();
             List<StoredMessage> comments = new ArrayList<>(stored.messages(changeId));
             comments.removeIf(comment -> {

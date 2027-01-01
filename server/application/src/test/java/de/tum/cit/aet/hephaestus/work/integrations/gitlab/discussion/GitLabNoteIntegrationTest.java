@@ -55,26 +55,23 @@ class GitLabNoteIntegrationTest extends GitLabTablesIntegrationTest {
     }
 
     @Test
-    void shouldReportOnlyTheStarterAsAReviewWhenADiscussionIsRead() {
+    void shouldKeepTheStarterAndReplyAsCommentsWhenADiscussionIsRead() {
         assertThat(read(starter(), reply())).isEqualTo(new Stored(2, 0));
 
         assertThat(rows())
                 .extracting(row -> row.get("native_id"), row -> row.get("body"), row -> row.get("author_id"))
                 .containsExactly(tuple(first, "Original", author.getId()), tuple(second, "Reply", reviewer.getId()));
         assertThat(discussionsOfChange()).isOne();
-        assertThat(reviewers()).containsExactly(author.getId());
         assertThat(events.of(
-                        ScmDomainEvent.ReviewSubmitted.class,
-                        event -> event.review().id(),
-                        discussionRow()))
-                .singleElement()
-                .satisfies(event -> {
-                    assertThat(event.review().pullRequestId()).isEqualTo(change.getId());
-                    assertThat(event.context().scopeId()).isEqualTo(workspaceId);
-                });
+                        ScmDomainEvent.ReviewCommentCreated.class,
+                        ScmDomainEvent.ReviewCommentCreated::pullRequestId,
+                        change.getId()))
+                .hasSize(2);
+        assertThat(events.inRepository(ScmDomainEvent.ReviewSubmitted.class, project.getId()))
+                .isEmpty();
     }
 
-    /** An erased person's new note is stored nowhere, so the reply is the first note and starts the review (#6206). */
+    /** An erased person's new note is stored nowhere, so the reply is the first stored note (#6206). */
     @Test
     void shouldStoreOnlyTheReplyOfADiscussionThatAnErasedPersonStarted() {
         erase(author);
@@ -83,7 +80,7 @@ class GitLabNoteIntegrationTest extends GitLabTablesIntegrationTest {
 
         assertThat(rows()).extracting(row -> row.get("native_id")).containsExactly(second);
         assertThat(discussionsOfChange()).isOne();
-        assertThat(reviewers()).containsExactly(reviewer.getId());
+        assertThat(rows().getFirst().get("author_id")).isEqualTo(reviewer.getId());
     }
 
     /** The erasure leaves the first note its place and no words, so the reply to it stays a reply (#6206). */
@@ -101,12 +98,12 @@ class GitLabNoteIntegrationTest extends GitLabTablesIntegrationTest {
         assertWithheld(first);
         assertThat(rows()).extracting(row -> row.get("native_id")).containsExactly(first, second);
         assertThat(discussionsOfChange()).isOne();
-        assertThat(reviewers()).isEmpty();
+        assertThat(rows().getLast().get("author_id")).isEqualTo(reviewer.getId());
     }
 
     /**
      * An earlier release stored a note under the person who edited it, where the erasure of its author did not find it.
-     * The next read withholds it, and every workspace loses its facts about the note and the review (#6206).
+     * The next read withholds the words and author (#6206).
      */
     @Test
     void shouldWithholdANoteStoredUnderItsEditorWhenAReadNamesItsErasedAuthor() {
@@ -194,22 +191,8 @@ class GitLabNoteIntegrationTest extends GitLabTablesIntegrationTest {
                 });
     }
 
-    /** Whose review each discussion of the merge request stands for. */
-    private List<Long> reviewers() {
-        return notes.findStartingOn(change.getId()).stream()
-                .map(note -> Objects.requireNonNull(note.getAuthor()).getId())
-                .toList();
-    }
-
     private int discussionsOfChange() {
         return Objects.requireNonNull(jdbc.queryForObject(
                 "SELECT count(*) FROM gitlab.discussion WHERE merge_request_id = ?", Integer.class, change.getId()));
-    }
-
-    private long discussionRow() {
-        return discussions
-                .find(providerId, change.getId(), discussionId)
-                .orElseThrow()
-                .getId();
     }
 }

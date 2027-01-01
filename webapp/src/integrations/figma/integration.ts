@@ -1,5 +1,5 @@
 import { lazy } from "react";
-import type { LibraryAdapter } from "@/integrations/define-integration";
+import { nativeViews, type LibraryAdapter } from "@/integrations/define-integration";
 import { columns } from "@/integrations/items/work-columns";
 import { designLink } from "./design-link";
 import { tool } from "./tool";
@@ -7,6 +7,7 @@ import { activityNouns } from "./vocabulary";
 
 export const adapter = {
 	...tool,
+	...nativeViews(async () => import("@/integrations/figma/items/board/Preview")),
 	workPage: "boards",
 	workLink: designLink,
 	memberAccess: {
@@ -47,5 +48,5 @@ export const adapter = {
 	activityNouns: new Map(Object.entries(activityNouns)),
 	openIn: (kind) => (kind === "design.board" ? "FigJam" : "Figma"),
 	scopeKind: "figma.file",
-	places: "Projects",
+	places: "Folders",
 } satisfies LibraryAdapter;

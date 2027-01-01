@@ -6,7 +6,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
@@ -30,7 +29,6 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.label.Label;
 import de.tum.cit.aet.hephaestus.work.integrations.github.milestone.Milestone;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.IssueEvidenceVersion;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredMessage;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWorkReader;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
@@ -221,7 +219,7 @@ class IssueContentSourceTest extends BaseUnitTest {
     private static DeliveredIssueCommentLookup deliveries(Set<Long> notes) {
         DeliveredIssueCommentLookup deliveries = mock(DeliveredIssueCommentLookup.class);
         lenient()
-                .when(deliveries.findForIssue(anyLong(), eq(ScmItemEvents.ISSUE)))
+                .when(deliveries.findForIssue(anyLong(), anyLong()))
                 .thenReturn(notes);
         return deliveries;
     }
@@ -260,7 +258,7 @@ class IssueContentSourceTest extends BaseUnitTest {
     private ScmCaptureContext request(ObjectNode metadata, @Nullable Issue pinned, StoredMessage... delivered) {
         var context = ScmCaptureFixtures.context(metadata, 1L, true);
         if (metadata.has("itemVersion") || pinned == null) return context;
-        return ScmCaptureFixtures.withVersion(context, versions(delivered).of(pinned.getId()));
+        return ScmCaptureFixtures.withVersion(context, versions(delivered).of(context.workspaceId(), pinned.getId()));
     }
 
     private User user(String login) {

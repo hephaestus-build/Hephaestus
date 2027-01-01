@@ -98,6 +98,13 @@ const unknown = new Set<string>();
 
 function graphOperation(raw: string) {
 	const { query } = asRecord(parseJson(raw), "GitHub GraphQL request");
+	if (
+		typeof query === "string" &&
+		query.includes("pr12: pullRequest(number: 12)") &&
+		query.includes("...PullRequestCommits")
+	) {
+		return "PullRequestCommits";
+	}
 	return /^\s*query\s+(?<name>\w+)/mu.exec(asString(query, "query"))?.groups?.name ?? "unnamed";
 }
 
@@ -195,6 +202,23 @@ function graph(raw: string): unknown {
 					},
 				},
 			};
+		}
+		case "PullRequestCommits": {
+			const person = { email: "writer@example.org", user: { databaseId: writer.databaseId } };
+			const commit = {
+				oid: pull.head.sha,
+				url: `${repository.html_url}/commit/${pull.head.sha}`,
+				authoredDate: now,
+				committedDate: now,
+				author: person,
+				committer: person,
+			};
+			const pr12 = {
+				headRefOid: pull.head.sha,
+				baseRefName: pull.base.ref,
+				commits: { totalCount: 1, nodes: [{ commit }], pageInfo: empty.pageInfo },
+			};
+			return { data: { rateLimit, repository: { pr12 } } };
 		}
 		case "GetPullRequestByNumber": {
 			const node = {

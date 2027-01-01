@@ -80,7 +80,7 @@ public interface SlackActivityRepository extends Repository<SlackMessage, Long> 
     // Only the original send time is an occurrence. Edits and reconciliation cannot move a message into a range.
     String TURNS = """
         FROM slack.thread t JOIN item i ON i.workspace_id=t.workspace_id
-          AND i.id=t.item_id AND i.kind='chat.thread' AND i.source_tool='SLACK' AND i.removed_at IS NULL
+          AND i.id=t.item_id AND i.kind='slack.thread' AND i.source_tool='SLACK' AND i.removed_at IS NULL
         JOIN slack.message m ON m.workspace_id=t.workspace_id AND m.connection_id=t.connection_id
           AND m.slack_team_id=t.slack_team_id AND m.slack_channel_id=t.slack_channel_id
           AND coalesce(m.slack_thread_ts,m.slack_ts)=t.slack_thread_ts
@@ -101,6 +101,7 @@ public interface SlackActivityRepository extends Repository<SlackMessage, Long> 
            JOIN account_view a ON a.account_id=person.account_id
            JOIN member_view member ON member.workspace_id=m.workspace_id AND member.account_id=a.account_id
          WHERE provider.type='SLACK' AND provider.server_url='https://slack.com' AND person.link_stands
+            AND provider.id=(SELECT server_id FROM connection WHERE workspace_id=:workspaceId AND id=:connectionId AND kind='SLACK')
            AND person.provider_team_id=m.slack_team_id AND person.provider_user_key=m.author_slack_user_id
            AND person.account_id=m.author_account_id AND member.is_current AND NOT member.hidden
            AND a.status='ACTIVE')
@@ -113,6 +114,7 @@ public interface SlackActivityRepository extends Repository<SlackMessage, Long> 
         AND ((NOT :#{#window.own()} AND NOT :#{#window.grouped()}) OR EXISTS (
           SELECT 1 FROM person_view person JOIN integration_server_view provider ON person.provider_id=provider.id
           WHERE provider.type='SLACK' AND provider.server_url='https://slack.com' AND person.link_stands
+            AND provider.id=(SELECT server_id FROM connection WHERE workspace_id=:workspaceId AND id=:connectionId AND kind='SLACK')
             AND person.provider_team_id=m.slack_team_id AND person.provider_user_key=m.author_slack_user_id
             AND person.account_id=m.author_account_id))
         """;
@@ -149,7 +151,7 @@ public interface SlackActivityRepository extends Repository<SlackMessage, Long> 
           WINDOW day_kind AS (PARTITION BY itemId, (stamp=root), CAST(left(stamp,10) AS bigint) / 86400)
         )
         SELECT itemId,threadId,stamp,root,actor,author,actorName,authorName,total,openings,dayCount FROM ranked
-        WHERE CASE WHEN :#{#window.daily()} THEN inDay=1 ELSE position<=:maximum END ORDER BY itemId,stamp DESC
+        WHERE CASE WHEN :#{#window.daily()} THEN inDay=1 ELSE position>:offset AND position<=:offset+:maximum END ORDER BY itemId,stamp DESC
         """)
     List<Turn> turns(
             long workspaceId,
@@ -157,5 +159,6 @@ public interface SlackActivityRepository extends Repository<SlackMessage, Long> 
             String activeTeamId,
             Window window,
             Collection<Long> itemIds,
+            int offset,
             int maximum);
 }

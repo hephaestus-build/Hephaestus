@@ -96,6 +96,9 @@ public class AuthEvent {
     @Column(name = "elevated_via_instance_admin", nullable = false)
     private boolean elevatedViaInstanceAdmin;
 
+    @Column(name = "emergency_access_id")
+    private @Nullable Long emergencyAccessId;
+
     public enum EventType {
         LOGIN,
         PASSKEY_CHANGED,
@@ -116,6 +119,8 @@ public class AuthEvent {
         APP_ROLE_CHANGED,
         ORGANIZATION_ROLE_CHANGED,
         ORGANIZATION_CREATED,
+        ORGANIZATION_CHANGED,
+        EMERGENCY_ACCESS_CHANGED,
         FIRST_ADMIN_ASSIGNED,
         // An instance admin blocked or unblocked an account; details carry the status before and after.
         ACCOUNT_STATUS_CHANGED,
@@ -153,6 +158,7 @@ public class AuthEvent {
         LLM_MODEL_SHARING_CHANGED,
         LLM_SETTINGS_CHANGED,
         // Instance login providers: GLOBAL, and they change how everyone signs in to this instance.
+        INTEGRATION_APP_CHANGED,
         LOGIN_PROVIDER_CREATED,
         LOGIN_PROVIDER_UPDATED,
         LOGIN_PROVIDER_DELETED,
@@ -219,7 +225,8 @@ public class AuthEvent {
         e.ipInet = ipInet;
         e.userAgent = userAgent;
         e.details = data.details();
-        e.elevatedViaInstanceAdmin = data.elevatedViaInstanceAdmin();
+        e.emergencyAccessId = data.emergencyAccessId();
+        e.elevatedViaInstanceAdmin = e.emergencyAccessId != null;
         return e;
     }
 

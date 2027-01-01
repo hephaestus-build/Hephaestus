@@ -85,6 +85,10 @@ public class ConnectionLifecycle implements ProviderUninstalls {
     /** The database checks the app and server together, including the first disconnected row. */
     @Transactional
     public void bindApp(Connection connection) {
+        bindAppServer(connection);
+    }
+
+    private void bindAppServer(Connection connection) {
         if (connection.getAppId() == null) return;
         long server = sourceNamespaces.appServer(connection);
         if (connection.getServerId() != null && !Long.valueOf(server).equals(connection.getServerId()))
@@ -333,7 +337,7 @@ public class ConnectionLifecycle implements ProviderUninstalls {
         resourceRegistrations.forgetHooks(connection);
         if (connection.getAppId() == null)
             connection.bindServer(sourceNamespaces.ensure(connection.getKind(), connection.getConfig()));
-        else bindApp(connection);
+        else bindAppServer(connection);
         history.record(connection, start.again() ? ConnectionState.DISCONNECTED : null, ConnectionState.ACTIVE, cause);
         if (start.keepsData()) erasures.recordKept(connection.getWorkspaceId(), connection.getId());
         // The column keeps microseconds, and an event is compared with the stored value.

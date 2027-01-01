@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.LiveJdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataStores;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ProviderTable;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
@@ -18,7 +19,13 @@ import tools.jackson.databind.ObjectMapper;
 @RequiredArgsConstructor
 @PersonDataStores("slack_personal_context_grant")
 @ErasesColumns("slack.personal_context_grant.slack_user_id")
-public class SlackPersonalContextPersonDataCatalog implements PersonDataCatalog.ConversationStores {
+public class SlackPersonalContextPersonDataCatalog
+        implements PersonDataCatalog.ConversationStores, PersonDataCatalog.ProviderStores {
+    @Override
+    public List<ProviderTable> providerTables() {
+        return List.of(ProviderTable.connection("slack.personal_context_grant"));
+    }
+
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper mapper;
 

@@ -595,10 +595,10 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         long workspace = workspaces
                 .saveAndFlush(WorkspaceTestFixtures.activeWorkspace("slack-choices"))
                 .getId();
-        var ended = new Connection(workspace, IntegrationKind.SLACK, new SlackConfig("TA", null, null));
+        var ended = ConnectionFixtures.slack(workspace, new SlackConfig("TA", null, null));
         ConnectionFixtures.reachState(ended, ConnectionState.DISCONNECTED);
         connections.saveAndFlush(ended);
-        var current = new Connection(workspace, IntegrationKind.SLACK, new SlackConfig("TB", null, null));
+        var current = ConnectionFixtures.slack(workspace, new SlackConfig("TB", null, null));
         ConnectionFixtures.reachState(current, ConnectionState.ACTIVE);
         connections.saveAndFlush(current);
         jdbc.update("""
@@ -668,7 +668,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                 .saveAndFlush(WorkspaceTestFixtures.activeWorkspace("slack-erasure"))
                 .getId();
         long connection = Objects.requireNonNull(connections
-                .saveAndFlush(new Connection(workspace, IntegrationKind.SLACK, new SlackConfig("T1", null, null)))
+                .saveAndFlush(ConnectionFixtures.slack(workspace, new SlackConfig("T1", null, null)))
                 .getId());
         jdbc.update(
                 "INSERT INTO membership (workspace_id, account_id, role, role_source) VALUES (?, ?, 'MEMBER', 'PERSON')",
@@ -2395,7 +2395,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         for (int index = 1; index <= 2; index++) {
             String team = "T" + index;
             Workspace workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("privacy-" + index));
-            var reader = new Connection(workspace.getId(), IntegrationKind.SLACK, new SlackConfig(team, null, null));
+            var reader = ConnectionFixtures.slack(workspace.getId(), new SlackConfig(team, null, null));
             ConnectionFixtures.reachState(reader, ConnectionState.ACTIVE);
             long connection = connections.saveAndFlush(reader).getId();
             link(targetAccount, slack, "UTARGET", team);
@@ -2554,7 +2554,8 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                         new IdentityProvider(IdentityProviderType.FIGMA, "https://www.figma.com")));
         String figmaSubject = "figma-42";
         long figmaIdentity = link(targetAccount, figma, figmaSubject, null);
-        allStores.seedFigma(firstWorkspace, Objects.requireNonNull(figma.getId()), figmaIdentity, figmaSubject);
+        var figmaFile = allStores.seedFigma(firstWorkspace, Objects.requireNonNull(figma.getId()), figmaSubject);
+        allStores.seedFigmaReader(figmaFile, figmaIdentity, figmaSubject);
         var outline = providers.saveAndFlush(
                 new IdentityProvider(IdentityProviderType.OUTLINE, "https://privacy-outline.example.test"));
         String outlineSubject = "00000000-0000-4000-8000-000000000042";
@@ -2563,6 +2564,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                 firstWorkspace, IntegrationKind.OUTLINE, new OutlineConfig(outline.getServerUrl(), "privacy-team")));
         allStores.seedOutline(firstWorkspace, Objects.requireNonNull(outlineConnection.getId()), outlineSubject);
         var otherSourceRows = new PersonErasureAllStoresFixture(jdbc, 995100L);
+        otherSourceRows.seedFigmaReader(figmaFile, link(otherAccount, figma, "figma-84", null), "figma-84");
         otherSourceRows.seedGitLab(
                 other.getId(), Objects.requireNonNull(scm.getId()), 997400L, firstWorkspace, groupConnection);
         var otherGitHub = users.saveAndFlush(TestUserFactory.createUser(8484L, "other-github", github));
@@ -2724,6 +2726,8 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                 .containsExactlyInAnyOrder("workspace_id", "connection_id");
         assertThat(outlineStores.path("figma.file_access").get(0).propertyNames())
                 .containsExactlyInAnyOrder("workspace_id", "connection_id", "item_id", "expires_at");
+        assertThat(outlineStores.path("figma.file_access").size()).isOne();
+        assertThat(outlineStores.path("figma.member_grant").size()).isOne();
         assertThat(outlineStores
                         .path("outline_collection")
                         .get(0)
@@ -2925,9 +2929,9 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         for (long threadId : sharedThreads) {
             long workspaceId = Objects.requireNonNull(
                     jdbc.queryForObject("SELECT workspace_id FROM slack.thread WHERE id=?", Long.class, threadId));
-            assertThat(sources.isSuppressed(workspaceId, "chat.thread", threadId))
+            assertThat(sources.isSuppressed(workspaceId, "slack.thread", threadId))
                     .isTrue();
-            assertThat(sources.isSuppressed(-1L, "chat.thread", threadId)).isFalse();
+            assertThat(sources.isSuppressed(-1L, "slack.thread", threadId)).isFalse();
         }
         var ownerJdbc = PostgreSQLTestContainer.ownerJdbc();
         // The erasure waits for no server; the server that holds the folders removes them in its next pass.

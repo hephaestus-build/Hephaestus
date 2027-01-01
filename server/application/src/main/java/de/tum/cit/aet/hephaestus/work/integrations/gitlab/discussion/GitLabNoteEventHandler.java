@@ -5,7 +5,6 @@ import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeFo
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
-import de.tum.cit.aet.hephaestus.platform.metrics.ReviewRefusalRecorder;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabDeliveries;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.BaseGitLabProcessor;
@@ -23,9 +22,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabEventH
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewCommand;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewCommandStored;
-import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Instant;
-import java.util.Map;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -48,7 +45,6 @@ public class GitLabNoteEventHandler extends GitLabEventHandling<GitLabNoteEventD
     private final GitLabWebhookContextResolver contextResolver;
     private final GitLabUserService userService;
     private final ApplicationEventPublisher events;
-    private final MeterRegistry meters;
     private final GitLabDeliveries deliveries;
 
     GitLabNoteEventHandler(
@@ -59,7 +55,6 @@ public class GitLabNoteEventHandler extends GitLabEventHandling<GitLabNoteEventD
             GitLabWebhookContextResolver contextResolver,
             GitLabUserService userService,
             ApplicationEventPublisher events,
-            MeterRegistry meters,
             GitLabDeliveries deliveries) {
         this.deliveries = deliveries;
         this.parents = parents;
@@ -69,7 +64,6 @@ public class GitLabNoteEventHandler extends GitLabEventHandling<GitLabNoteEventD
         this.contextResolver = contextResolver;
         this.userService = userService;
         this.events = events;
-        this.meters = meters;
     }
 
     @Override
@@ -89,7 +83,7 @@ public class GitLabNoteEventHandler extends GitLabEventHandling<GitLabNoteEventD
 
     @Override
     protected void handlePayload(Event delivery, GitLabNoteEventDTO event, EventSteps attempt) {
-        writeOnce(attempt, () -> handleEvent(delivery, event, attempt));
+        refresh(attempt, () -> handleEvent(delivery, event, attempt));
         deliveries.note(delivery, event, attempt);
     }
 
@@ -145,11 +139,7 @@ public class GitLabNoteEventHandler extends GitLabEventHandling<GitLabNoteEventD
             parents.recordInternalNote(parent);
             return;
         }
-        var stored = notes.storeDelivered(
-                        noteData(note, parent instanceof MergeRequest mr ? reviewedCommit(event, mr) : null),
-                        parent,
-                        event.user(),
-                        context)
+        var stored = notes.storeDelivered(noteData(note), parent, event.user(), context)
                 .note();
         // The note can belong to other work, or a later edit may already have removed the command.
         if (stored != null
@@ -162,7 +152,7 @@ public class GitLabNoteEventHandler extends GitLabEventHandling<GitLabNoteEventD
         }
     }
 
-    private static NoteData noteData(NoteAttributes note, @Nullable String reviewedCommit) {
+    private static NoteData noteData(NoteAttributes note) {
         return new NoteData(
                 note.id(),
                 note.note(),
@@ -171,37 +161,12 @@ public class GitLabNoteEventHandler extends GitLabEventHandling<GitLabNoteEventD
                 BaseGitLabProcessor.parseGitLabTimestamp(note.createdAt()),
                 BaseGitLabProcessor.parseGitLabTimestamp(note.updatedAt()),
                 discussion(note),
-                NotePosition.delivered(note.position()),
-                reviewedCommit);
+                NotePosition.delivered(note.position()));
     }
 
     /** The discussion's global id: a webhook names it without its type. */
     private static @Nullable String discussion(NoteAttributes note) {
         return note.discussionId() == null ? null : "gid://gitlab/Discussion/" + note.discussionId();
-    }
-
-    /**
-     * The head that the note was written on, or null while the stored merge request is at another head than the event
-     * says. The base is stored with the head: with the head of another moment it is no diff.
-     */
-    private @Nullable String reviewedCommit(GitLabNoteEventDTO event, MergeRequest stored) {
-        var note = event.objectAttributes();
-        var given = event.mergeRequest();
-        if (note == null || given == null || given.lastCommit() == null || !event.isDiffNote()) return null;
-        if (!Objects.equals(given.lastCommit().id(), stored.getHeadSha())) {
-            // An edit reports the same review again.
-            if (event.actionType() == GitLabEventAction.CREATE)
-                ReviewRefusalRecorder.record(meters, "submission", "EVENT_HEAD_NOT_STORED");
-            return null;
-        }
-        // GitLab moves the position with the diff, and the row stores the position. Both must name one head.
-        return note.originalPosition() instanceof Map<?, ?> original
-                        && note.position() instanceof Map<?, ?> position
-                        && original.get("head_sha") instanceof String commit
-                        && commit.equals(position.get("head_sha"))
-                        && commit.matches("[0-9a-f]{40}|[0-9a-f]{64}")
-                ? commit
-                : null;
     }
 
     /**

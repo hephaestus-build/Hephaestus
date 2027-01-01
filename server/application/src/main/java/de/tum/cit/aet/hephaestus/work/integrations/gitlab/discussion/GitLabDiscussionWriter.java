@@ -55,9 +55,6 @@ public class GitLabDiscussionWriter {
         NotePosition position = discussion.position();
         int stored = 0;
         int missed = 0;
-        // A stored note of an erased person stays the start and names nobody, so a reply to it reports no review.
-        // A note that is stored nowhere starts nothing, as on the webhook.
-        boolean started = false;
         for (ReadNote note : discussion.notes()) {
             if (note.internal()) continue;
             if (note.system()) {
@@ -72,12 +69,10 @@ public class GitLabDiscussionWriter {
                     note.data(note.nativeId(), discussion.nativeId(), position),
                     mergeRequest,
                     note.author(),
-                    !started,
                     context,
                     note.read(head, connectionId));
             if (!result.outcome().handled()) missed++;
             else if (result.outcome() == GitLabNoteProcessor.Outcome.STORED) stored++;
-            started |= result.note() != null || !result.outcome().handled();
         }
         return new Stored(stored, missed);
     }
@@ -96,12 +91,7 @@ public class GitLabDiscussionWriter {
                 continue;
             }
             var result = notes.storeRead(
-                    note.data(note.nativeId(), null, null),
-                    issue,
-                    note.author(),
-                    false,
-                    context,
-                    CommentRead.UNCONFIRMED);
+                    note.data(note.nativeId(), null, null), issue, note.author(), context, CommentRead.UNCONFIRMED);
             if (!result.outcome().handled()) missed++;
             else if (result.outcome() == GitLabNoteProcessor.Outcome.STORED) stored++;
         }

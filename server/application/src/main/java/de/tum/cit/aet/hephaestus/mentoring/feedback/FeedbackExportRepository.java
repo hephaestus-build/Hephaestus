@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.mentoring.feedback;
 
+import de.tum.cit.aet.hephaestus.mentoring.feedback.response.FeedbackResponse;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.time.Instant;
-import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -13,35 +13,23 @@ import org.springframework.transaction.annotation.Transactional;
 
 /** The feedback an account received and its responses, in every workspace, for its self-service export. */
 @Transactional(readOnly = true)
-public interface FeedbackExportRepository extends Repository<Feedback, UUID> {
-
-    /** Delivered feedback addressed to the account in the given states, oldest delivery first. */
-    @WorkspaceAgnostic("The self-service export reads the account's own feedback in every workspace")
+public interface FeedbackExportRepository extends Repository<FeedbackResponse, UUID> {
+    @WorkspaceAgnostic("The bound account's own confirmed deliveries")
     @Query(value = """
-        SELECT w.slug AS workspace, f.id AS feedbackId, f.destination AS destination, f.body AS body,
-          f.created_at AS createdAt, f.delivered_at AS deliveredAt,
-          (SELECT CASE WHEN d.action='WITHDRAW' THEN d.decided_at END FROM (""" + FeedbackVisibilitySql.LATEST + """
-          ) d) AS withdrawnAt
-        FROM feedback f JOIN workspace w ON w.id=f.workspace_id
-        WHERE f.person_account_id=:accountId AND f.delivered_at IS NOT NULL AND f.state IN (:states)
-        ORDER BY f.delivered_at, f.id
+        SELECT w.slug AS workspace, f.id AS findingId, c.id AS checkId, p.place AS place,
+               p.delivered_at AS deliveredAt, p.took_back AS withdrawn
+        FROM public.person_plan_rows('feedback_plan') own(row)
+        CROSS JOIN LATERAL jsonb_to_record(own.row) AS p(
+            workspace_id bigint, item_id bigint, account_id bigint, problem_id uuid, finding_id uuid,
+            place text, state text, receipt text, delivered_at timestamptz, took_back boolean)
+        JOIN workspace w ON w.id=p.workspace_id
+        JOIN finding f ON f.workspace_id=p.workspace_id AND f.id=p.finding_id AND f.problem_id=p.problem_id
+        JOIN review_check c ON c.workspace_id=p.workspace_id AND c.id=f.check_id AND c.item_id=p.item_id
+        WHERE p.account_id=:accountId AND c.about_account_id=:accountId
+          AND p.state='SAID' AND p.receipt IS NOT NULL AND p.delivered_at IS NOT NULL
+        ORDER BY p.delivered_at, f.id, p.place
         """, nativeQuery = true)
-    List<Received> findReceived(@Param("accountId") long accountId, @Param("states") Collection<String> states);
-
-    /** The posted pieces of these feedback rows, in order. A piece that a conversation showed has a date and no words. */
-    @WorkspaceAgnostic("The self-service export reads the account's own feedback in every workspace")
-    @Query(value = """
-        SELECT c.feedback_id AS feedbackId, c.kind AS kind, c.path AS path, c.start_line AS startLine,
-          c.end_line AS endLine,
-          c.body AS body,
-          coalesce(cp.posted_at,c.chat_posted_at) AS postedAt
-        FROM feedback_copy c LEFT JOIN LATERAL public.comment_receipts(c.workspace_id,ARRAY[c.id]) cp ON cp.owner_id=c.feedback_id JOIN feedback f ON f.id=c.feedback_id AND f.workspace_id=c.workspace_id
-        WHERE f.person_account_id=:accountId AND c.feedback_id IN (:feedbackIds)
-          AND coalesce(cp.state,c.chat_state)='POSTED' AND coalesce(cp.posted_at,c.chat_posted_at) IS NOT NULL
-        ORDER BY c.feedback_id, c.position
-        """, nativeQuery = true)
-    List<Piece> findPostedPieces(
-            @Param("accountId") long accountId, @Param("feedbackIds") Collection<UUID> feedbackIds);
+    List<Received> findReceived(@Param("accountId") long accountId);
 
     /**
      * Every response to feedback addressed to the account, oldest first. Only the person a feedback addresses can
@@ -49,13 +37,14 @@ public interface FeedbackExportRepository extends Repository<Feedback, UUID> {
      */
     @WorkspaceAgnostic("The self-service export reads the account's own feedback in every workspace")
     @Query(value = """
-        SELECT w.slug AS workspace, r.feedback_id AS feedbackId, r.resolution AS resolution,
+        SELECT w.slug AS workspace, r.feedback_id AS findingId, r.resolution AS resolution,
           r.usefulness AS usefulness, r.comment AS comment, r.admins_may_read AS adminsMayRead,
           r.created_at AS createdAt
         FROM feedback_response r
-        JOIN feedback f ON f.id=r.feedback_id AND f.workspace_id=r.workspace_id
+        JOIN finding f ON f.id=r.feedback_id AND f.workspace_id=r.workspace_id
+        JOIN review_check c ON c.id=f.check_id AND c.workspace_id=r.workspace_id
         JOIN workspace w ON w.id=r.workspace_id
-        WHERE f.person_account_id=:accountId
+        WHERE c.about_account_id=:accountId
         ORDER BY r.created_at, r.id::text
         """, nativeQuery = true)
     List<Response> findResponses(@Param("accountId") long accountId);
@@ -63,45 +52,21 @@ public interface FeedbackExportRepository extends Repository<Feedback, UUID> {
     interface Received {
         String getWorkspace();
 
-        UUID getFeedbackId();
+        UUID getFindingId();
 
-        String getDestination();
+        UUID getCheckId();
 
-        @Nullable
-        String getBody();
-
-        Instant getCreatedAt();
+        String getPlace();
 
         Instant getDeliveredAt();
 
-        @Nullable
-        Instant getWithdrawnAt();
-    }
-
-    interface Piece {
-        UUID getFeedbackId();
-
-        String getKind();
-
-        @Nullable
-        String getPath();
-
-        @Nullable
-        Integer getStartLine();
-
-        @Nullable
-        Integer getEndLine();
-
-        @Nullable
-        String getBody();
-
-        Instant getPostedAt();
+        boolean getWithdrawn();
     }
 
     interface Response {
         String getWorkspace();
 
-        UUID getFeedbackId();
+        UUID getFindingId();
 
         @Nullable
         String getResolution();

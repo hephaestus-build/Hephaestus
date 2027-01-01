@@ -41,8 +41,6 @@ class ReviewTimingServiceTest extends BaseUnitTest {
                         0,
                         0,
                         0,
-                        0,
-                        0,
                         0));
         var result = service.timing(1, range);
         var publicShares = result.totalShares();
@@ -60,7 +58,7 @@ class ReviewTimingServiceTest extends BaseUnitTest {
     void shouldKeepUnknownDurationsAndZeroDurationSharesNull() {
         when(runtime.timing(1, range.from(), range.to(), now.minusSeconds(600)))
                 .thenReturn(new ReviewTimingSnapshot(
-                        Map.of(), new ReviewTimingSums(0, 0, 0, 0, 0, null, 0), null, 0, 0, 0, 0, 0, 0, 0));
+                        Map.of(), new ReviewTimingSums(0, 0, 0, 0, 0, null, 0), null, 0, 0, 0, 0, 0));
         var result = service.timing(1, range);
         assertThat(result.asked().count()).isZero();
         assertThat(result.asked().medianSeconds()).isNull();
@@ -86,8 +84,6 @@ class ReviewTimingServiceTest extends BaseUnitTest {
                         1,
                         0,
                         0,
-                        0,
-                        0,
                         0));
         var result = service.timing(1, range);
         assertThat(result.total().count()).isEqualTo(9);
@@ -110,8 +106,6 @@ class ReviewTimingServiceTest extends BaseUnitTest {
                         0,
                         0,
                         0,
-                        0,
-                        0,
                         0));
 
         var result = service.timing(1, range);
@@ -125,7 +119,7 @@ class ReviewTimingServiceTest extends BaseUnitTest {
     @ValueSource(longs = {4, 5})
     void shouldWithholdTheMergeTotalWhenAComponentIsWithheld(long startedByMerge) {
         when(runtime.timing(1, range.from(), range.to(), now.minusSeconds(600)))
-                .thenReturn(new ReviewTimingSnapshot(Map.of(), null, null, 0, 0, 9, startedByMerge, 0, 0, 0));
+                .thenReturn(new ReviewTimingSnapshot(Map.of(), null, null, 0, 0, 9, startedByMerge, 0));
 
         var result = service.timing(1, range);
 

@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.work.conformance;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.connections.connection.IntegrationCatalog;
 import de.tum.cit.aet.hephaestus.connections.integrations.WebhookSignatureVerifier;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -46,10 +45,7 @@ class RegisteredRolesIntegrationTest extends BaseIntegrationTest {
         assertThat(registry.registeredKinds())
                 .containsExactlyInAnyOrderElementsOf(
                         suites.stream().map(suite -> suite.manifest().kind()).toList());
-        assertThat(tools.connectableKinds())
-                .containsExactlyInAnyOrderElementsOf(registry.registeredKinds().stream()
-                        .filter(kind -> kind.family() != IntegrationFamily.SUBMISSION)
-                        .toList());
+        assertThat(tools.connectableKinds()).containsExactlyInAnyOrderElementsOf(registry.registeredKinds());
         for (var tool : tools.connectableKinds()) {
             registry.registeredKinds().stream().filter(tool::equals).forEach(tool::requireSameDeclaration);
         }
