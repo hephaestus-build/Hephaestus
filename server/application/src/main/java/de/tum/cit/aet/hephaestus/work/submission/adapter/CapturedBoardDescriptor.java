@@ -82,13 +82,15 @@ public class CapturedBoardDescriptor implements ItemDescriptor {
 
     @Override
     public List<ReviewPart> reviewParts() {
-        return List.of(CONTENT, new ReviewPart(
-                CapturedWorkSource.ELEMENTS,
-                "record",
-                "Captured work",
-                false,
-                ReviewPart.TEXT,
-                Set.of(SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY),
-                Optional.empty()));
+        return List.of(
+                CONTENT,
+                new ReviewPart(
+                        CapturedWorkSource.ELEMENTS,
+                        "record",
+                        "Captured work",
+                        false,
+                        ReviewPart.TEXT,
+                        Set.of(SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY),
+                        Optional.empty()));
     }
 }

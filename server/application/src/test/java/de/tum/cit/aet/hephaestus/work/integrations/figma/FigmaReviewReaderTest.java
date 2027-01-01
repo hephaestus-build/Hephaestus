@@ -142,8 +142,10 @@ class FigmaReviewReaderTest {
         assertThat(entry.author()).isNull();
         assertThat(entry.writers()).isEmpty();
         assertThat(entry.side()).isNull();
-        assertThat(result.entries()).extracting(row -> row.source()).containsExactlyElementsOf(
-                index.elements().stream().map(element -> element.id()).toList());
+        assertThat(result.entries())
+                .extracting(row -> row.source())
+                .containsExactlyElementsOf(
+                        index.elements().stream().map(element -> element.id()).toList());
         assertThat(result.entries().stream().flatMap(row -> row.text().lines()).toList())
                 .containsExactlyElementsOf(index.elements().stream()
                         .flatMap(element -> element.text().stream())

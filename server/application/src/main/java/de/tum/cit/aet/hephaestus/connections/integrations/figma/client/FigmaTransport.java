@@ -103,7 +103,8 @@ public class FigmaTransport implements ProviderTransport {
             @Override
             @SuppressWarnings("unchecked") // Each result type is fixed by the identity of the registered request.
             public <Q, R> R read(Read<Q, R> operation, Q request) {
-                if ((operation == FigmaApi.PAGES || operation == FigmaApi.CONTENT) && request instanceof FigmaApi.Revision revision)
+                if ((operation == FigmaApi.PAGES || operation == FigmaApi.CONTENT)
+                        && request instanceof FigmaApi.Revision revision)
                     return (R) readJson(
                             client.get()
                                     .uri(

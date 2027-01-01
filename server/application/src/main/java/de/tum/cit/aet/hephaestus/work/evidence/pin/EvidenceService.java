@@ -238,12 +238,12 @@ class EvidenceService implements PinnedEvidence, CaseEvidence, UnreadEvidence {
         var result = access.audience().equals("BOARD")
                 ? SubmittedBoard.open(access, work, operation, input)
                 : tools.pinned(
-                access,
-                cause,
-                Long.parseLong(EvidenceQuery.text(work.pin(), "work")),
-                work.snapshot().revision(),
-                operation,
-                input);
+                        access,
+                        cause,
+                        Long.parseLong(EvidenceQuery.text(work.pin(), "work")),
+                        work.snapshot().revision(),
+                        operation,
+                        input);
         return new WorkTools.Answer(
                 PartReceipt.answer(work, query, result.result()), result.writers(), result.source(), result.object());
     }

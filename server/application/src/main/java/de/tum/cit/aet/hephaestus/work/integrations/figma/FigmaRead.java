@@ -217,7 +217,8 @@ record FigmaRead(FigmaFiles files, ConnectionClients clients, FigmaSync refresh,
             var result = switch (address.part()) {
                 case "content" -> {
                     if (address.member().isPresent()) yield Gap.UNSUPPORTED;
-                    var revision = new FigmaApi.Revision(file.key(), address.version().orElse(file.version()));
+                    var revision =
+                            new FigmaApi.Revision(file.key(), address.version().orElse(file.version()));
                     var content = FigmaFileContent.content(file.item(), client.send(FigmaApi.CONTENT, revision));
                     if (!revision.version().equals(content.version())) yield Gap.UNAVAILABLE;
                     yield new Content(content, Set.of(), Optional.empty());

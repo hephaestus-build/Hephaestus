@@ -98,7 +98,9 @@ public class FigmaReviewReader implements SourceOperationManifest.Reader {
     }
 
     private static Section section(CapturedContents.Content content, String revision) {
-        var entries = content.elements().stream().map(element -> entry(element, revision)).toList();
+        var entries = content.elements().stream()
+                .map(element -> entry(element, revision))
+                .toList();
         var omissions = new ArrayList<String>();
         if (content.extent() == CapturedExtent.PART_OF_PAGE)
             omissions.add(content.extent().name());

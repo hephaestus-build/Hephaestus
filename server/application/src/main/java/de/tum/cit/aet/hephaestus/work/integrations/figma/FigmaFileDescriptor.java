@@ -67,7 +67,8 @@ public class FigmaFileDescriptor implements ItemDescriptor {
 
     @Override
     public List<ReviewPart> reviewParts() {
-        return List.of(CapturedBoardDescriptor.CONTENT, new ReviewPart(PAGES, "pages", "Design pages and frames", false));
+        return List.of(
+                CapturedBoardDescriptor.CONTENT, new ReviewPart(PAGES, "pages", "Design pages and frames", false));
     }
 
     @Override

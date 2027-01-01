@@ -37,7 +37,8 @@ final class SubmittedBoard {
         if (start >= record.entries().size()) return gap("unsupported");
         var manifest = UUID.fromString(work.pin().at("/manifest/id").asString());
         var board = CapturedBoardDescriptor.BOARD;
-        var result = EvidenceService.JSON.createObjectNode()
+        var result = EvidenceService.JSON
+                .createObjectNode()
                 .put("state", "opened")
                 .put("kind", board.value())
                 .put("common", board.common())
@@ -45,7 +46,9 @@ final class SubmittedBoard {
                 .put("part", part)
                 .put("version", snapshot.revision())
                 .put("evidence", manifest.toString())
-                .put("instructions", "The sender shared these elements in reading order. The selection has no pictures.")
+                .put(
+                        "instructions",
+                        "The sender shared these elements in reading order. The selection has no pictures.")
                 .put("filterHelp", "");
         result.putObject("parts").put("content", "Design in reading order").put("record", "Submitted elements");
         result.putObject("relations");
@@ -53,8 +56,8 @@ final class SubmittedBoard {
         int remaining = 32 * 1024;
         for (int i = start; i < record.entries().size(); i++) {
             var entry = record.entries().get(i);
-            if (!entry.kind().equals(CapturedWorkSource.ELEMENTS) || !snapshot.revision().equals(entry.revision()))
-                return gap("refused");
+            if (!entry.kind().equals(CapturedWorkSource.ELEMENTS)
+                    || !snapshot.revision().equals(entry.revision())) return gap("refused");
             if (content.size() == 25 || entry.text().length() > remaining) {
                 if (content.isEmpty()) return gap("too_large");
                 result.put("cursor", Integer.toString(i)).put("gap", "incomplete");

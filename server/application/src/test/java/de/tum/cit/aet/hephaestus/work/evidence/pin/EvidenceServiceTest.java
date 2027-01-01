@@ -348,12 +348,27 @@ class EvidenceServiceTest {
         var runAccess = new PinnedSources.Access(7, 3, "run", run.toString(), 2, "BOARD");
         prepare(sender);
         var entries = java.util.stream.IntStream.rangeClosed(1, 26)
-                .mapToObj(i -> new SourceOperations.Entry("6:" + i, "a", "context/snapshot/main.txt",
-                        "Note " + i, null, null, null, List.of(), new SourceKind("design.work.elements"), null, List.of()))
+                .mapToObj(i -> new SourceOperations.Entry(
+                        "6:" + i,
+                        "a",
+                        "context/snapshot/main.txt",
+                        "Note " + i,
+                        null,
+                        null,
+                        null,
+                        List.of(),
+                        new SourceKind("design.work.elements"),
+                        null,
+                        List.of()))
                 .toList();
         var snapshot = new SourceOperations.Snapshot(
-                "a", now, now.plusSeconds(60), List.of("origin"), List.of(3L),
-                List.of(new SourceOperations.Section("record", "complete", entries, List.of())), "proof");
+                "a",
+                now,
+                now.plusSeconds(60),
+                List.of("origin"),
+                List.of(3L),
+                List.of(new SourceOperations.Section("record", "complete", entries, List.of())),
+                "proof");
         when(sources.capture(sender.authority(), "4", "a")).thenReturn(Optional.of(snapshot));
         var pin = evidence.pin(sender, review, 4, "a");
         var input = JSON.createObjectNode().put("item", "4").put("part", "content");
@@ -364,23 +379,34 @@ class EvidenceServiceTest {
         assertThat(opened.at("/result/image").isMissingNode()).isTrue();
         assertThat(opened.at("/pages/0/path").asString()).isEqualTo("6:1");
         assertThat(opened.at("/receipt/cursor").asString()).isEqualTo("25");
-        var last = evidence.read(runAccess, review, run, "open", pin, input.deepCopy().put("cursor", "25"));
+        var last = evidence.read(
+                runAccess, review, run, "open", pin, input.deepCopy().put("cursor", "25"));
         assertThat(last.at("/pages/0/text").asString()).isEqualTo("Note 26");
         assertThat(last.at("/receipt/status").asString()).isEqualTo("complete");
-        var detail = SubmittedBoard.open(runAccess, new PinnedRead(pin, "binding", snapshot), "open",
+        var detail = SubmittedBoard.open(
+                runAccess,
+                new PinnedRead(pin, "binding", snapshot),
+                "open",
                 input.deepCopy().put("part", "record"));
         assertThat(detail.source()).isEqualTo(new SourceKind("design.work.elements"));
-        assertThat(detail.object()).contains(UUID.fromString(pin.at("/manifest/id").asString()));
-        for (var invalid : List.of(input.deepCopy().put("version", "b"), input.deepCopy().put("item", "7"),
-                input.deepCopy().put("part", "image"), input.deepCopy().put("cursor", "-1"))) {
+        assertThat(detail.object())
+                .contains(UUID.fromString(pin.at("/manifest/id").asString()));
+        for (var invalid : List.of(
+                input.deepCopy().put("version", "b"),
+                input.deepCopy().put("item", "7"),
+                input.deepCopy().put("part", "image"),
+                input.deepCopy().put("cursor", "-1"))) {
             var gap = evidence.read(runAccess, review, run, "open", pin, invalid);
             assertThat(gap.at("/result/state").asString()).isEqualTo("gap");
             assertThat(gap.path("pages").isEmpty()).isTrue();
         }
         var another = new PinnedSources.Access(7, 5, "run", run.toString(), 2, "BOARD");
-        assertThatThrownBy(() -> evidence.read(another, review, run, "open", pin, input)).isInstanceOf(SecurityException.class);
-        when(sources.permits(runAccess.authority(), "4", "a", List.of("origin"))).thenReturn(false);
-        assertThatThrownBy(() -> evidence.read(runAccess, review, run, "open", pin, input)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> evidence.read(another, review, run, "open", pin, input))
+                .isInstanceOf(SecurityException.class);
+        when(sources.permits(runAccess.authority(), "4", "a", List.of("origin")))
+                .thenReturn(false);
+        assertThatThrownBy(() -> evidence.read(runAccess, review, run, "open", pin, input))
+                .isInstanceOf(SecurityException.class);
     }
 
     @Test
