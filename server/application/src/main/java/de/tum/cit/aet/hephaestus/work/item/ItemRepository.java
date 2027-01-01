@@ -40,16 +40,14 @@ public interface ItemRepository extends JpaRepository<Item, Long> {
             WHERE c.workspace_id=:workspaceId AND c.connection_id=:connectionId AND c.source_tool=:tool
               AND NOT EXISTS (SELECT FROM item_connection other
                   WHERE other.workspace_id=:workspaceId AND other.item_id=c.item_id
-                    AND other.connection_id<>c.connection_id AND other.ended_at IS NULL)
+                    AND other.connection_id<>c.connection_id)
             ORDER BY c.item_id
             """)
     List<Long> importedIds(long workspaceId, long connectionId, String tool);
 
     @NativeQuery("""
-            SELECT DISTINCT c.item_id FROM item_connection c JOIN item_connection p
-                ON (p.workspace_id,p.connection_id,p.id)=(c.workspace_id,c.connection_id,c.parent_import_id)
-            WHERE c.workspace_id=:workspaceId AND p.item_id=:parentId
-              AND p.ended_at IS NULL AND c.ended_at IS NULL ORDER BY c.item_id
+            SELECT DISTINCT item_id FROM item_connection
+            WHERE workspace_id=:workspaceId AND parent_item_id=:parentId ORDER BY item_id
             """)
     List<Long> childIds(long workspaceId, long parentId);
 
