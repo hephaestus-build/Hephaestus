@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.ScmIdentityLookup;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.WorkspaceApps;
 import de.tum.cit.aet.hephaestus.accounts.identity.AccountProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderQuery;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRegistration;
@@ -22,7 +23,7 @@ class SourceProviderRoleContextTest {
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void shouldWireSharedSourceConsumersWhenTheServerFlagChanges(boolean server) {
-        new ApplicationContextRunner()
+        var runner = new ApplicationContextRunner()
                 .withUserConfiguration(
                         IdentityProviderQuery.class,
                         IdentityProviderRegistration.class,
@@ -34,12 +35,13 @@ class SourceProviderRoleContextTest {
                         () -> mock(IdentityProviderLookup.WorkspaceSources.class))
                 .withBean(IdentityProviderRepository.class, () -> mock(IdentityProviderRepository.class))
                 .withBean(PersonDataCopyFence.class, () -> mock(PersonDataCopyFence.class))
-                .withPropertyValues(RuntimeRole.SERVER_PROPERTY + "=" + server)
-                .run(context -> assertThat(context)
-                        .hasNotFailed()
-                        .hasSingleBean(IdentityProviderLookup.class)
-                        .hasSingleBean(IdentityProviderLookup.Registration.class)
-                        .hasSingleBean(AccountProviderRegistry.class)
-                        .hasSingleBean(SourceProviderNamespaces.class));
+                .withPropertyValues(RuntimeRole.SERVER_PROPERTY + "=" + server);
+        if (server) runner = runner.withBean(WorkspaceApps.class, () -> mock(WorkspaceApps.class));
+        runner.run(context -> assertThat(context)
+                .hasNotFailed()
+                .hasSingleBean(IdentityProviderLookup.class)
+                .hasSingleBean(IdentityProviderLookup.Registration.class)
+                .hasSingleBean(AccountProviderRegistry.class)
+                .hasSingleBean(SourceProviderNamespaces.class));
     }
 }
