@@ -17,7 +17,10 @@ class OutlineApiDtoIsolationTest extends HephaestusArchitectureTest {
     void outlineClientStaysInConnections() {
         noClasses()
                 .that()
-                .resideOutsideOfPackage("..connections..")
+                .resideOutsideOfPackages(
+                        "..context.connections..",
+                        "..context.integrations.*.connections..",
+                        "..context.integrations.*.sync.webhooks.ingress..")
                 .should()
                 .dependOnClassesThat()
                 .resideInAPackage(PROVIDER)

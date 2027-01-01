@@ -15,7 +15,7 @@ import org.junit.jupiter.api.Test;
 class LocaleSafetyArchTest extends HephaestusArchitectureTest {
 
     /** The endpoint for every provider, the folder {@code webhook} of each provider, and what stores the delivery. */
-    private static final String WEBHOOK_PACKAGE = "..connections..[webhook|inbox]..";
+    private static final String WEBHOOK_PACKAGE = "..context..sync.[webhook|webhooks|inbox]..";
 
     @Test
     void noLocaleGetDefault() {
