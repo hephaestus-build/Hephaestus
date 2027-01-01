@@ -17,6 +17,14 @@ import tools.jackson.databind.JsonNode;
 public interface WebhookSignatureVerifier {
     IntegrationKind kind();
 
+    /**
+     * Whether {@link #verify} reads the signing key from the database. Row security then needs the organization before
+     * the check. Every other verifier runs without one, so a refused delivery costs no database work.
+     */
+    default boolean readsStoredKey() {
+        return false;
+    }
+
     /** Refuses each address below {@code /webhooks/{kind}} at which the provider does not deliver. */
     VerificationResult verify(WebhookRequest request);
 

@@ -47,6 +47,12 @@ public class SlackEventsApiSignatureVerifier implements WebhookSignatureVerifier
         return IntegrationKind.SLACK;
     }
 
+    /** Each Slack app has its own signing secret, which an admin stores. */
+    @Override
+    public boolean readsStoredKey() {
+        return true;
+    }
+
     @Override
     public VerificationResult verify(WebhookRequest request) {
         String path = request.path();

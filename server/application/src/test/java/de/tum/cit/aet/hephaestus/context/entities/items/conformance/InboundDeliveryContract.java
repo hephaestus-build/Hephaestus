@@ -18,12 +18,12 @@ import de.tum.cit.aet.hephaestus.context.sync.inbox.ProviderEventConsumer;
 import de.tum.cit.aet.hephaestus.context.sync.webhook.WebhookMetricNames;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
-import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.platform.web.RequestReference;
 import de.tum.cit.aet.hephaestus.testconfig.ApiWebTestClient;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.SqlRequestTrace;
+import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
 import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -45,6 +45,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -187,6 +188,11 @@ abstract class InboundDeliveryContract extends BaseIntegrationTest {
         return null;
     }
 
+    /** The only statements that may run before the check, for a tool whose signing key is in the database. */
+    Set<String> keyReads() {
+        return Set.of();
+    }
+
     @Test
     void shouldStoreOneEventWhenTheSameDeliveryArrivesTwice() {
         var connection = connect(ConnectionState.ACTIVE);
@@ -235,11 +241,11 @@ abstract class InboundDeliveryContract extends BaseIntegrationTest {
     }
 
     /**
-     * Before authentication only the host and signing key can be resolved. No delivery may reach a workspace.
-     * Only the request reference differs where tracing is on.
+     * Everybody can send a request here, so a refused one costs no database work and tells nothing. Only the reference
+     * of the request differs, where tracing is on.
      */
     @Test
-    void shouldGiveOneAnswerToEachRefusedDeliveryAndReadOnlyRoutingAndProof() {
+    void shouldGiveOneAnswerToEachRefusedDeliveryAndNotAskTheDatabase() {
         var connection = connect(ConnectionState.ACTIVE);
         var signed = delivery(connection, handledEvent(), UUID.randomUUID().toString());
         var refused = new ArrayList<>(List.of(unsigned(signed), forged(signed)));
@@ -251,32 +257,10 @@ abstract class InboundDeliveryContract extends BaseIntegrationTest {
         var answers = new HashSet<String>();
         for (var delivery : refused) {
             var measured = trace.measure(http, client -> answer(client, delivery));
-            var queries = measured.sent().stream()
-                    .map(statement -> statement.sql().strip())
-                    .toList();
-            String host = "SELECT id, host, first_organization, state FROM organization WHERE host = ?";
-            if (kind().equals(IntegrationKind.SLACK) && delivery.path().equals(signed.path())) {
-                assertThat(queries)
-                        .as(delivery.path())
-                        .containsExactly(
-                                host,
-                                """
-                        SELECT pg_catalog.set_config('row_security', 'on', true),
-                               pg_catalog.set_config('hephaestus.organization_id', ?, true),
-                               pg_catalog.set_config('hephaestus.owner_workspace', ?, true)
-                        """.strip(),
-                                "SELECT set_config('hephaestus.webhook_registration', 'on', true)",
-                                "SELECT native_app_id, signing_secret FROM public.webhook_registration(?)");
-            } else {
-                assertThat(queries).as(delivery.path()).containsExactly(host);
-            }
-            // Slack declares only /{app} and /{app}/interactivity. An extra segment stays behind CSRF.
-            if (kind().equals(IntegrationKind.SLACK) && delivery.path().equals(signed.path() + "/x")) {
-                assertThat(measured.value())
-                        .startsWith("403 ")
-                        .contains(ProblemType.CSRF_TOKEN_REJECTED.uri().toString());
-                continue;
-            }
+            assertThat(measured.sent())
+                    .as(delivery.path())
+                    .extracting(SqlStatementCounter.Sent::sql)
+                    .allMatch(sql -> keyReads().stream().anyMatch(sql::contains));
             answers.add(measured.value()
                     .replace(delivery.path(), "<address>")
                     .replaceAll(",\"" + RequestReference.PROPERTY + "\":\"[0-9a-f]{32}\"", ""));

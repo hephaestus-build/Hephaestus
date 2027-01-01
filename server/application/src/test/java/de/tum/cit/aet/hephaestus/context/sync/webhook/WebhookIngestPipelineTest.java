@@ -12,6 +12,7 @@ import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -28,7 +29,10 @@ import de.tum.cit.aet.hephaestus.context.sync.inbox.ProviderEventReceiver.Recept
 import de.tum.cit.aet.hephaestus.context.sync.inbox.ProviderEventReceiver.Reception.Unread;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceControllerAdvice;
 import de.tum.cit.aet.hephaestus.platform.errors.GlobalControllerAdvice;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.testconfig.GaugeFixtures;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import jakarta.servlet.http.HttpServletRequest;
@@ -73,6 +77,9 @@ import tools.jackson.databind.ObjectMapper;
 @Tag("unit")
 @ExtendWith(OutputCaptureExtension.class)
 class WebhookIngestPipelineTest extends BaseUnitTest {
+
+    /** The address of a request that {@code MockMvc} sends. */
+    private static final OrganizationContext ORGANIZATION = new OrganizationContext(1, "localhost", true);
 
     @Mock
     private ProviderEventReceiver publisher;
@@ -454,6 +461,42 @@ class WebhookIngestPipelineTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldReadTheOrganizationOnlyAfterTheSignatureAndStoreNothingAtAnUnknownAddress() {
+        var organizations = GaugeFixtures.organizations(ORGANIZATION);
+        when(publisher.supports(any())).thenReturn(true);
+        var request = new WebhookRequest("", null, "{}".getBytes(StandardCharsets.UTF_8), headers());
+        var forged = ingest(organizations, new VerificationResult.Invalid("signature"));
+        var signed = ingest(organizations, verified("gitlab.a.b.push", "d"));
+
+        assertProblem(
+                forged.handle(IntegrationKind.GITLAB, request, ORGANIZATION.host()),
+                HttpStatus.UNAUTHORIZED,
+                "invalid");
+        verifyNoInteractions(organizations);
+
+        assertProblem(signed.handle(IntegrationKind.GITLAB, request, "other.test"), HttpStatus.UNAUTHORIZED, "invalid");
+        verify(publisher, never()).receive(any(), any(), any(), any());
+
+        when(publisher.receive(any(), any(), any(), any())).thenAnswer(call -> {
+            assertThat(OrganizationContext.current()).contains(ORGANIZATION);
+            return new Stored(1);
+        });
+        assertThat(signed.handle(IntegrationKind.GITLAB, request, ORGANIZATION.host())
+                        .getStatusCode())
+                .isEqualTo(HttpStatus.ACCEPTED);
+    }
+
+    private WebhookIngestPipeline ingest(OrganizationJobs organizations, VerificationResult result) {
+        return new WebhookIngestPipeline(
+                List.of(stubVerifier(IntegrationKind.GITLAB, result)),
+                publisher,
+                objectMapper,
+                WebhookInFlightBudget.forHeap(Runtime.getRuntime().maxMemory()),
+                new SimpleMeterRegistry(),
+                organizations);
+    }
+
+    @Test
     void duplicateVerifierRejected() {
         assertThatThrownBy(() -> pipeline(List.of(
                         stubVerifier(IntegrationKind.GITHUB, verified("s", "d")),
@@ -475,7 +518,8 @@ class WebhookIngestPipelineTest extends BaseUnitTest {
                         publisher,
                         objectMapper,
                         WebhookInFlightBudget.forHeap(Runtime.getRuntime().maxMemory()),
-                        new SimpleMeterRegistry()))
+                        new SimpleMeterRegistry(),
+                        GaugeFixtures.organizations()))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContainingAll("SubjectParser", "GITHUB", "OUTLINE")
                 .hasMessageNotContaining("SLACK");
@@ -484,7 +528,7 @@ class WebhookIngestPipelineTest extends BaseUnitTest {
     /** A delivery at the provider's general address. */
     private static ResponseEntity<?> handle(
             WebhookIngestPipeline pipeline, IntegrationKind kind, byte[] body, Map<String, String> headers) {
-        return pipeline.handle(kind, new WebhookRequest("", null, body, headers));
+        return pipeline.handle(kind, new WebhookRequest("", null, body, headers), ORGANIZATION.host());
     }
 
     private WebhookIngestPipeline pipeline(List<WebhookSignatureVerifier> verifiers) {
@@ -496,7 +540,8 @@ class WebhookIngestPipelineTest extends BaseUnitTest {
             List<WebhookSignatureVerifier> verifiers, WebhookInFlightBudget budget, MeterRegistry meters) {
         lenient().when(publisher.receive(any(), any(), any(), any())).thenReturn(new Stored(1));
         lenient().when(publisher.supports(any())).thenReturn(true);
-        return new WebhookIngestPipeline(verifiers, publisher, objectMapper, budget, meters);
+        return new WebhookIngestPipeline(
+                verifiers, publisher, objectMapper, budget, meters, GaugeFixtures.organizations(ORGANIZATION));
     }
 
     // Stubs

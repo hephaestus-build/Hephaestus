@@ -12,7 +12,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.Locale;
-import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Profile;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
@@ -20,6 +20,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
+import org.springframework.security.web.util.matcher.RequestMatcher;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 import tools.jackson.databind.ObjectMapper;
@@ -28,12 +29,21 @@ import tools.jackson.databind.ObjectMapper;
 @Profile("!specs & !cds-training")
 @ConditionalOnServerRole
 @Order(Ordered.HIGHEST_PRECEDENCE + 20)
-@RequiredArgsConstructor
 class OrganizationFilter extends OncePerRequestFilter {
     private final OrganizationDirectory directory;
     private final ObjectMapper objectMapper;
+    private final RequestMatcher webhooks;
     private static final PathPatternRequestMatcher RUNTIME =
             PathPatternRequestMatcher.withDefaults().matcher("/internal/runtime/*");
+
+    OrganizationFilter(
+            OrganizationDirectory directory,
+            ObjectMapper objectMapper,
+            @Qualifier("webhookAddresses") RequestMatcher webhooks) {
+        this.directory = directory;
+        this.objectMapper = objectMapper;
+        this.webhooks = webhooks;
+    }
 
     /** Disallow workspace and admin work before any request can bind the customer. */
     private static boolean privacyRequest(HttpServletRequest request) {
@@ -69,8 +79,10 @@ class OrganizationFilter extends OncePerRequestFilter {
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
         // The separate runtime connector authenticates the caller before resolving the workspace or draft.
-        // A refusal reaches the error page under another address.
+        // The webhook pipeline checks the signature first, so a refused delivery asks the database nothing.
+        // A refusal by the connector reaches the error page under another address.
         return RUNTIME.matches(request)
+                || webhooks.matches(request)
                 || (request.getAttribute(RequestDispatcher.ERROR_REQUEST_URI) instanceof String refused
                         && refused.startsWith("/internal/runtime/"));
     }

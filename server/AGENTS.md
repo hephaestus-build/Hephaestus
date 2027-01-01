@@ -197,7 +197,9 @@ Procedure: `docs/contributor/database-migration.mdx`. What the drift gate reads 
 See `context/sync/webhook/`.
 `WebhookController` receives each delivery, at `/webhooks/{kind}` and at each address below it.
 `WebhookIngestPipeline` gives the path, the query, the headers and the body to the `WebhookSignatureVerifier` of that adapter.
-The verifier refuses each path that its provider does not use. It reads no database.
+The verifier refuses each path that its provider does not use.
+It reads no database, except for Slack, whose signing secrets are in the database.
+After the check, the pipeline finds the organization from the host of the address.
 
 The `Verified` result carries the delivery key and a `VerifiedEvent`.
 The event has the subject, the sender and the resources to store. It says whether it only removes.

@@ -12,6 +12,8 @@ import de.tum.cit.aet.hephaestus.context.sync.inbox.ProviderEventReceiver;
 import de.tum.cit.aet.hephaestus.context.sync.inbox.ProviderEventReceiver.Reception;
 import de.tum.cit.aet.hephaestus.platform.persistence.StorableText;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.servlet.http.HttpServletRequest;
@@ -24,6 +26,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
@@ -48,6 +51,10 @@ import tools.jackson.databind.ObjectMapper;
  * returns, and 503 when PostgreSQL cannot store it. A delivery with no handler gets 202 without an inbox write. An
  * adapter can ask for 200 without a body in place of each 202. A verifier that throws ends the request with 500 and
  * stores nothing.
+ *
+ * <p>The organization of the address is read only after the check, so a refused delivery asks the database nothing. A
+ * verifier with {@link WebhookSignatureVerifier#readsStoredKey} is the exception. Row security then hides the
+ * connections of every other organization from the lookup of the recipients.
  *
  * <p>At each address that the ingress chain opens, a delivery to a wrong route and a delivery that the check refuses get
  * the same answer: 401 with {@code "invalid"}. What failed — a missing secret, a signature mismatch, an old timestamp — is
@@ -75,13 +82,16 @@ public class WebhookIngestPipeline {
     private final ObjectMapper objectMapper;
     private final WebhookInFlightBudget budget;
     private final MeterRegistry meterRegistry;
+    private final OrganizationJobs organizations;
 
     public WebhookIngestPipeline(
             List<WebhookSignatureVerifier> verifiers,
             ProviderEventReceiver receiver,
             ObjectMapper objectMapper,
             WebhookInFlightBudget budget,
-            MeterRegistry meterRegistry) {
+            MeterRegistry meterRegistry,
+            OrganizationJobs organizations) {
+        this.organizations = organizations;
         this.budget = budget;
         this.meterRegistry = meterRegistry;
         this.verifiersByKind = verifiers.stream()
@@ -117,17 +127,39 @@ public class WebhookIngestPipeline {
         for (IntegrationKind kind : verifiersByKind.keySet()) {
             if (kind.path().equals(name)) {
                 byte[] body = req.getInputStream().readAllBytes();
-                return handle(kind, new WebhookRequest(path, req.getQueryString(), body, readHeaders(req)));
+                return handle(
+                        kind,
+                        new WebhookRequest(path, req.getQueryString(), body, readHeaders(req)),
+                        req.getServerName());
             }
         }
         return refused();
     }
 
     /** For a provider that verifies its deliveries. */
-    ResponseEntity<?> handle(IntegrationKind kind, WebhookRequest request) {
+    ResponseEntity<?> handle(IntegrationKind kind, WebhookRequest request, String host) {
         WebhookSignatureVerifier verifier = verifiersByKind.get(kind);
         if (verifier == null) throw new IllegalArgumentException(kind + " has no webhook address");
+        if (!verifier.readsStoredKey()) return handle(verifier, request, host);
 
+        Optional<OrganizationContext> organization;
+        try {
+            organization = organizationAt(host);
+        } catch (RuntimeException e) {
+            throw verifierFault(kind, e);
+        }
+        if (organization.isEmpty()) return refused();
+        return organization.orElseThrow().bind().call(() -> handle(verifier, request, host));
+    }
+
+    private Optional<OrganizationContext> organizationAt(String host) {
+        return organizations.active().stream()
+                .filter(organization -> organization.host().equalsIgnoreCase(host))
+                .findFirst();
+    }
+
+    private ResponseEntity<?> handle(WebhookSignatureVerifier verifier, WebhookRequest request, String host) {
+        IntegrationKind kind = verifier.kind();
         VerificationResult result;
         try {
             result = verifier.verify(request);
@@ -136,7 +168,7 @@ public class WebhookIngestPipeline {
         }
 
         return switch (result) {
-            case VerificationResult.Verified verified -> publish(kind, request, verified);
+            case VerificationResult.Verified verified -> publish(kind, request, verified, host);
             case VerificationResult.RespondImmediately r -> respondImmediately(r);
             case VerificationResult.StaleTimestamp s -> {
                 // A wrong clock on this server refuses each delivery of the provider this way.
@@ -187,10 +219,10 @@ public class WebhookIngestPipeline {
     }
 
     private ResponseEntity<?> publish(
-            IntegrationKind kind, WebhookRequest request, VerificationResult.Verified verified) {
+            IntegrationKind kind, WebhookRequest request, VerificationResult.Verified verified, String host) {
         byte[] body = request.body();
         if (body.length <= WebhookInFlightBudget.SMALL_BODY_BYTES) {
-            return publishHeld(kind, request, verified);
+            return publishHeld(kind, request, verified, host);
         }
         try (WebhookInFlightBudget.Holding holding = budget.forPublishing()) {
             if (!holding.add(body.length * WebhookInFlightBudget.PUBLISH_HEAP_PER_BODY_BYTE)) {
@@ -200,12 +232,12 @@ public class WebhookIngestPipeline {
                         .increment();
                 return busy();
             }
-            return publishHeld(kind, request, verified);
+            return publishHeld(kind, request, verified, host);
         }
     }
 
     private ResponseEntity<?> publishHeld(
-            IntegrationKind kind, WebhookRequest request, VerificationResult.Verified verified) {
+            IntegrationKind kind, WebhookRequest request, VerificationResult.Verified verified, String host) {
         var read = verified.content();
         byte[] content = read == null ? request.body() : read.get();
         JsonNode payload;
@@ -242,7 +274,18 @@ public class WebhookIngestPipeline {
         String provider = kind.path();
         Reception reception;
         try {
-            reception = receiver.receive(kind, event, dedupId, content);
+            if (event.sender() instanceof VerifiedEvent.Installation) {
+                // One app serves every organization, so the receiver visits each of them.
+                reception = receiver.receive(kind, event, dedupId, content);
+            } else {
+                var organization = OrganizationContext.current().or(() -> organizationAt(host));
+                if (organization.isEmpty()) {
+                    log.info("Refused webhook address: kind={}, reason=no-organization", kind);
+                    return refused();
+                }
+                reception =
+                        organization.orElseThrow().bind().call(() -> receiver.receive(kind, event, dedupId, content));
+            }
         } catch (DataAccessException | TransactionException e) {
             meterRegistry
                     .counter(WebhookMetricNames.PUBLISH, "stream", provider, "outcome", "failure")

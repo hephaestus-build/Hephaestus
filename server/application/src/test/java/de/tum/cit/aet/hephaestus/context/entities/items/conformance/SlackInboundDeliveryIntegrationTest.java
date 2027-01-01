@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import java.time.Instant;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Autowired;
 
@@ -117,6 +118,12 @@ class SlackInboundDeliveryIntegrationTest extends InboundDeliveryContract {
                 registration.path(),
                 Map.of("X-Slack-Request-Timestamp", time, SIGNATURE, "v0=" + hmac(key, "v0:" + time + ":" + body)),
                 body);
+    }
+
+    /** An admin stores the signing secret of each Slack app. Row security needs the organization to read it. */
+    @Override
+    Set<String> keyReads() {
+        return Set.of("FROM organization", "hephaestus.webhook_registration", "FROM public.webhook_registration(?)");
     }
 
     @Override
