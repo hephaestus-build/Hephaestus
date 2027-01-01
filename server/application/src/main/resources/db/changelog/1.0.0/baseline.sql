@@ -7895,6 +7895,12 @@ CREATE TABLE public.review (
     CONSTRAINT ck_review_version_kind CHECK (((version_kind)::text = ANY ((ARRAY['ITEM_REVISION'::character varying, 'SUBMITTED_VERSION'::character varying])::text[])))
 );
 
+CREATE VIEW public.review_subject WITH (security_invoker = true) AS
+ SELECT workspace_id, id, item_id FROM public.review;
+
+REVOKE ALL ON public.review_subject FROM hephaestus_app;
+GRANT SELECT ON public.review_subject TO hephaestus_app;
+
 CREATE TABLE public.review_assignment (
     start_attempts integer DEFAULT 0 NOT NULL CHECK (start_attempts >= 0),
     run_id uuid NOT NULL,

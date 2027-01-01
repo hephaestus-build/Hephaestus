@@ -43,6 +43,16 @@ class PublishedViewsDatabaseTest {
         assertThat(column(second, members)).containsExactly("978101|f");
         assertReadOnly(first, "member_view");
 
+        execute(first, """
+                INSERT INTO review(id,workspace_id,item_id,item_kind,kind,item_version,origin,ordered_at,version_kind,audience)
+                VALUES (gen_random_uuid(),978001,978006,'github.pull_request','TRIAL','native-v1',
+                        'TRIAL',now(),'ITEM_REVISION','OPERATIONAL')
+                """);
+        String subjects = "SELECT item_id FROM review_subject";
+        assertThat(column(first, subjects)).containsExactly("978006");
+        assertThat(column(second, subjects)).isEmpty();
+        assertReadOnly(first, "review_subject");
+
         String items = "SELECT id FROM current_item";
         assertThat(column(first, items)).containsExactly("978006");
         assertThat(column(second, items)).isEmpty();
