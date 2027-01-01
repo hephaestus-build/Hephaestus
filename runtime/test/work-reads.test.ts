@@ -54,6 +54,7 @@ for (const name of ["find", "open", "search", "follow"] as const) {
 }
 
 test("refuse blank names, large filters, invalid cursors and coerced booleans", () => {
+	assert.ok(validators.open.check({ ...part, cursor: "next" }));
 	assert.ok(!validators.open.check({ ...part, part: " " }));
 	assert.ok(!validators.find.check({ ...calls.find, filter: "x".repeat(1025) }));
 	assert.ok(!validators.search.check({ ...calls.search, cursor: 3 }));
