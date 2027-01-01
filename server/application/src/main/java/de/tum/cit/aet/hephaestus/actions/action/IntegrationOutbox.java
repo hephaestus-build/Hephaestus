@@ -120,10 +120,13 @@ class IntegrationOutbox implements ActionAdapter, IntegrationActions {
                 .map(raw -> mapper.readValue(raw, Receipt.class))
                 .filter(receipt -> {
                     var source = receipt.source();
-                    return source.owner().workspace() == workspaceId && !source.undo() && items.contains(source.item())
+                    return source.owner().workspace() == workspaceId
+                            && !source.undo()
+                            && items.contains(source.item())
                             && provider(source.owner()).actions().stream()
                                     .anyMatch(act -> act.binding().name().equals(source.action())
-                                            && (act.operation() == Operation.COMMENT || act.operation() == Operation.REPLY));
+                                            && (act.operation() == Operation.COMMENT
+                                                    || act.operation() == Operation.REPLY));
                 })
                 .flatMap(receipt -> receipt.parts().stream())
                 .map(part -> part.location().object())

@@ -147,8 +147,9 @@ class WorkCallbacksTest {
         }
         when(members.mayServeHeld(any())).thenReturn(new ServingAnswer.Wait(WaitReason.BUSY));
         assertThatThrownBy(() -> callbacks.pay(SESSION, "reserve", unpaid))
-                .isInstanceOfSatisfying(ResponseStatusException.class, failure -> assertThat(failure.getStatusCode())
-                        .isEqualTo(HttpStatus.SERVICE_UNAVAILABLE));
+                .isInstanceOfSatisfying(
+                        ResponseStatusException.class,
+                        failure -> assertThat(failure.getStatusCode()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE));
     }
 
     @Test
