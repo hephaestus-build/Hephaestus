@@ -1,0 +1,204 @@
+package de.tum.cit.aet.hephaestus.work.integrations.gitlab;
+
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.connections.integrations.AccessRule;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Address;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Find;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Located;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemReads.ItemAccess;
+import de.tum.cit.aet.hephaestus.connections.integrations.Observation.Actor;
+import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
+import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabWorkRequests.Subject;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess.Feature;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess.Source;
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import lombok.RequiredArgsConstructor;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.jdbc.support.SqlArrayValue;
+import org.springframework.stereotype.Component;
+
+@Component
+@ConditionalOnServerRole
+@RequiredArgsConstructor
+class GitLabSelection implements AccessRule<GitLabSelection.Scope> {
+    private final RepositoryReadAccess access;
+    private final JdbcClient jdbc;
+
+    record Scope(long workspaceId, long connectionId, boolean system, Map<Source, Set<Feature>> features)
+            implements AccessRule.AccessParameters {
+        SqlArrayValue repositories(Feature feature) {
+            return new SqlArrayValue("bigint", features.entrySet().stream()
+                    .filter(entry -> entry.getKey().connectionId() == connectionId
+                            && entry.getValue().contains(feature)
+                            && (feature != Feature.FILES || entry.getValue().contains(Feature.CHANGES)))
+                    .map(entry -> entry.getKey().repositoryId()).toArray());
+        }
+    }
+
+    @Override
+    public Scope decide(Reader reader, Request request) {
+        boolean system = reader.accountId() == 0;
+        if (system && !Set.of("WORK", "SHARED", "REVIEW").contains(request.purpose()))
+            throw new SecurityException("No GitLab reader");
+        return new Scope(reader.workspaceId(), reader.connectionId(), system,
+                system ? Map.of() : access.features(reader.workspaceId(), reader.accountId()));
+    }
+
+    record Work(Receiver receiver, String id, String kind, long nativeId, long projectId, String path, int iid, long row,
+            long repositoryId, String version, String updated, String title, String body,
+            Set<PersonIdentity> writers) {
+        Address address() {
+            return new Address(kind, id, "description", Optional.empty(), Optional.of(updated));
+        }
+
+        Subject subject() {
+            return new Subject(projectId, iid, ItemKind.GITLAB_MERGE_REQUEST.equals(kind));
+        }
+
+        GitLabDiffs.Merge merge(String sha) {
+            return new GitLabDiffs.Merge(receiver, subject(), nativeId, sha, writers);
+        }
+
+        @Override
+        public String toString() {
+            return kind + " " + id;
+        }
+    }
+
+    private static final String SUBJECTS = """
+            SELECT i.id,w.native_id,r.native_id AS native_project_id,r.path_with_namespace,w.iid,i.kind,
+                   w.id AS row_id, r.id AS project_id, i.server_id, w.head_sha, w.updated_at, w.title, w.description,
+                   a.native_id AS author, a.type AS author_type, c.connection_id, i.acting_connection_id=c.connection_id AS acting
+            FROM item i JOIN item_connection c ON c.workspace_id=i.workspace_id AND c.item_id=i.id
+            JOIN connection active ON active.workspace_id=c.workspace_id AND active.id=c.connection_id
+                AND active.state='ACTIVE' AND active.server_id=i.server_id
+            JOIN item root ON root.workspace_id=c.workspace_id AND root.id=c.parent_item_id
+                AND root.kind='gitlab.project' AND root.removed_at IS NULL
+            JOIN gitlab.project r ON r.provider_id=root.server_id AND CAST(r.native_id AS text)=root.native_id
+            JOIN gitlab.connected_project selected ON selected.workspace_id=c.workspace_id
+                AND selected.connection_id=c.connection_id AND selected.provider_id=r.provider_id
+                AND selected.native_id=r.native_id AND selected.path_with_namespace=r.path_with_namespace
+            JOIN (
+                SELECT 'gitlab.merge_request' AS kind,project_id,native_id,iid,id,head_sha,updated_at,title,description,author_id,provider_id
+                FROM gitlab.merge_request WHERE deleted_at IS NULL AND NOT authored_text_erased
+                UNION ALL
+                SELECT 'gitlab.work_item',project_id,native_id,iid,id,NULL,updated_at,title,description,author_id,provider_id
+                FROM gitlab.issue WHERE NOT confidential AND deleted_at IS NULL AND NOT authored_text_erased
+            ) w ON w.kind=i.kind AND w.provider_id=i.server_id AND w.project_id=r.id AND CAST(w.native_id AS text)=i.native_id
+            LEFT JOIN public."user" a ON a.id=w.author_id AND a.provider_id=w.provider_id
+            WHERE (a.id IS NULL OR NOT public.person_identity_erased(a.provider_id,CAST(a.native_id AS text),''))
+              AND i.workspace_id=? AND c.connection_id=? AND i.removed_at IS NULL
+              AND i.server_id=r.provider_id AND w.updated_at IS NOT NULL
+            """;
+
+    private static final String VISIBLE = SUBJECTS + """
+            AND (? OR i.id=ANY(?))
+            AND (? OR (i.kind='gitlab.work_item' AND r.id=ANY(?))
+                   OR (i.kind='gitlab.merge_request' AND r.id=ANY(?)))
+            """;
+
+    private JdbcClient.StatementSpec visible(ItemAccess<Scope> grant, boolean files, String filter) {
+        return bind(jdbc.sql(VISIBLE + filter), grant, files);
+    }
+
+    private static JdbcClient.StatementSpec bind(JdbcClient.StatementSpec query, ItemAccess<Scope> grant, boolean files) {
+        var scope = grant.parameters();
+        return query.params(scope.workspaceId(), scope.connectionId(), grant.permitted().isEmpty(),
+                new SqlArrayValue("bigint", grant.permitted().orElse(Set.of()).stream().map(Long::valueOf).toArray()),
+                scope.system(), scope.repositories(Feature.ISSUES),
+                scope.repositories(files ? Feature.FILES : Feature.CHANGES));
+    }
+
+    private static List<Work> rows(Scope scope, JdbcClient.StatementSpec query) {
+        var receiver = new Receiver(scope.workspaceId(), scope.connectionId());
+        return query.query((row, index) -> {
+            String updated = row.getTimestamp("updated_at").toInstant().toString();
+            String author = row.getString("author");
+            return new Work(receiver, row.getString("id"), row.getString("kind"), row.getLong("native_id"), row.getLong("native_project_id"),
+                    row.getString("path_with_namespace"), row.getInt("iid"), row.getLong("row_id"),
+                    row.getLong("project_id"), Objects.requireNonNullElse(row.getString("head_sha"), updated),
+                    updated, row.getString("title"), Objects.requireNonNullElse(row.getString("description"), ""),
+                    author == null ? Set.of() : Set.of(new PersonIdentity(row.getLong("server_id"), author, null)));
+        }).list();
+    }
+
+    Optional<Work> one(ItemAccess<Scope> access, String id, boolean files) {
+        if (!id.matches("[1-9][0-9]{0,18}")) return Optional.empty();
+        return rows(access.parameters(), visible(access, files, " AND CAST(i.id AS text)=?").param(id))
+                .stream().findFirst();
+    }
+
+    Optional<Work> byNumber(ItemAccess<Scope> grant, String path, int iid, String kind) {
+        return rows(grant.parameters(), visible(grant, false, " AND r.path_with_namespace=? AND w.iid=? AND i.kind=?")
+                .params(path, iid, kind)).stream().findFirst();
+    }
+
+    record Merge(long id, Actor actor) {}
+
+    Optional<Merge> merge(Receiver receiver, long project, long nativeId, long author) {
+        return jdbc.sql(SUBJECTS + """
+                AND i.kind='gitlab.merge_request' AND r.native_id=? AND w.native_id=? AND a.native_id=?
+                """).params(receiver.workspaceId(), receiver.connectionId(), project, nativeId, author)
+                .query((row, index) -> new Merge(row.getLong("id"), switch (row.getString("author_type")) {
+                    case "BOT" -> Actor.BOT;
+                    case "USER" -> Actor.PERSON;
+                    case null, default -> Actor.UNKNOWN;
+                })).optional();
+    }
+
+    Optional<Work> current(Receiver receiver, long item) {
+        var scope = new Scope(receiver.workspaceId(), receiver.connectionId(), true, Map.of());
+        return rows(scope, jdbc.sql(SUBJECTS + " AND i.id=?")
+                .params(scope.workspaceId(), scope.connectionId(), item)).stream().findFirst();
+    }
+
+    List<Work> list(ItemAccess<Scope> access, int offset, int limit) {
+        return rows(access.parameters(), visible(access, false, " ORDER BY i.id LIMIT ? OFFSET ?").params(limit, offset));
+    }
+
+    long count(ItemAccess<Scope> access) {
+        return bind(jdbc.sql("SELECT count(*) FROM (" + VISIBLE + ") permitted"), access, false)
+                .query(Long.class).single();
+    }
+
+    List<Located> find(List<ItemAccess<Scope>> access, Find find) {
+        if (access.isEmpty()) return List.of();
+        String copies = String.join(" UNION ALL ", Collections.nCopies(access.size(), VISIBLE));
+        var query = jdbc.sql("""
+                WITH permitted AS (
+                """ + copies + """
+                ), chosen AS (
+                    SELECT DISTINCT ON (id) id,kind,connection_id,updated_at,path_with_namespace,iid,title
+                    FROM permitted
+                    ORDER BY id,acting DESC NULLS LAST,connection_id
+                )
+                SELECT id,kind,connection_id,updated_at FROM chosen
+                WHERE kind=? AND strpos(lower(path_with_namespace || CASE WHEN kind='gitlab.merge_request' THEN '!' ELSE '#' END || iid || ' ' || title),lower(?))>0
+                ORDER BY id LIMIT ? OFFSET ?
+                """);
+        for (var grant : access) bind(query, grant, false);
+        return query.params(find.kind(), find.filter().strip(), find.page().limit() + 1, find.page().offset())
+                .query((row, index) -> new Located(row.getLong("connection_id"),
+                        new Address(row.getString("kind"), row.getString("id"), "description",
+                                Optional.empty(), Optional.of(row.getTimestamp("updated_at").toInstant().toString())),
+                        Optional.empty()))
+                .list();
+    }
+
+    List<Work> follow(ItemAccess<Scope> access, Work source, int offset, int limit) {
+        boolean incoming = ItemKind.GITLAB_WORK_ITEM.equals(source.kind());
+        String linked = incoming
+                ? " AND i.kind='gitlab.merge_request' AND w.id IN (SELECT merge_request_id FROM gitlab.merge_request_closing_issue WHERE issue_id=?)"
+                : " AND i.kind='gitlab.work_item' AND w.id IN (SELECT issue_id FROM gitlab.merge_request_closing_issue WHERE merge_request_id=?)";
+        return rows(access.parameters(), visible(access, false, linked + " ORDER BY i.id LIMIT ? OFFSET ?")
+                .params(source.row(), limit, offset));
+    }
+}

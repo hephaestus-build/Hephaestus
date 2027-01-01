@@ -9,6 +9,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabDeliveries;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionSettings;
 import de.tum.cit.aet.hephaestus.connections.contract.EventHandler;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventProof;
@@ -921,7 +922,7 @@ class GitLabMergeRequestWebhookIntegrationTest extends GitLabTablesIntegrationTe
 
     private GitLabMergeRequestEventHandler handler(GitLabDiscussionSyncService discussionReader) {
         return new GitLabMergeRequestEventHandler(
-                processor, readiness, contexts, closingIssues, readinessReader, discussionReader, transactions);
+                processor, readiness, contexts, closingIssues, readinessReader, discussionReader, transactions, mock(GitLabDeliveries.class));
     }
 
     private GitLabDiscussionSyncService discussionSync(Supplier<ClientGraphQlResponse> answer) {
