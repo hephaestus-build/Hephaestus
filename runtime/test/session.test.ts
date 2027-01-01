@@ -6,7 +6,7 @@ import test from "node:test";
 import { createRegistry, Harness } from "@earendil-works/pi-durable";
 import { openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite/node";
 import { conversation, cx, sessionModels } from "#src/session/index.ts";
-import { address } from "#src/session/wire.ts";
+import { address, envelope } from "#src/session/wire.ts";
 
 await test("an address identifies one item or one account in its workspace", () => {
 	for (const value of ["shared:42", "personal:17/7"]) {
@@ -22,6 +22,30 @@ await test("an address identifies one item or one account in its workspace", () 
 	]) {
 		assert.ok(!address.safeParse(value).success);
 	}
+});
+
+await test("a note can identify a message independently of its item revision", () => {
+	const at = "2026-04-04T12:00:00Z";
+	const note = {
+		to: "shared:42",
+		at,
+		cause: { source: "event", id: crypto.randomUUID(), at, root: "event" },
+		body: {
+			kind: "wake",
+			cause: "event",
+			item: "42",
+			seen: 1,
+			effect: "NOTE",
+			message: "13",
+			thread: "11",
+			version: "head",
+			findings: [],
+			messagePart: "comments",
+			messageMember: "11",
+			messageVersion: "comment-v5",
+		},
+	};
+	assert.deepEqual(envelope.parse(note), note);
 });
 
 await test("the session resumes the same room and meters each turn independently", async (t) => {

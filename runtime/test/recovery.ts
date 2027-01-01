@@ -6,6 +6,7 @@ import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { build } from "esbuild";
 import { z } from "zod";
+import { png } from "./png.ts";
 import { Workers, answered } from "./workers.ts";
 
 using disk = mkdtempDisposableSync(path.join(tmpdir(), "recovery-"));
@@ -31,7 +32,7 @@ const config :Workerd.Config = (
   (name="app",worker=(modules=[(name="recovery.js",esModule=embed "recovery.js")],
    compatibilityDate="2026-12-01",compatibilityFlags=["experimental"],
    durableObjectNamespaces=[(className="Room",uniqueKey="room",enableSql=true),(className="Receiver",uniqueKey="receiver",enableSql=true)],durableObjectStorage=(localDisk="do-storage"),
-   bindings=[(name="PROVIDER",service="app"),(name="MODELS",text=${JSON.stringify(JSON.stringify({ "instance:17": { model: "test", url: "https://provider/v1/chat/completions" } }))}),(name="JAVA",service="app"),(name="ROOM",durableObjectNamespace="Room"),(name="RECEIVER",durableObjectNamespace="Receiver")]))
+   bindings=[(name="IMAGE",json=${JSON.stringify(JSON.stringify(png))}),(name="PROVIDER",service="app"),(name="MODELS",text=${JSON.stringify(JSON.stringify({ "instance:17": { model: "test", imageTokens: 4096, url: "https://provider/v1/chat/completions" } }))}),(name="JAVA",service="app"),(name="ROOM",durableObjectNamespace="Room"),(name="RECEIVER",durableObjectNamespace="Receiver")]))
  ]);`,
 );
 const start = async () => workers.serve(name, [`--directory-path=do-storage=${disk.path}`]);
@@ -53,6 +54,8 @@ const attempts = z.array(z.object({ details: z.string(), key: z.string() })).def
 const state = z.object({
 	question: attempts,
 	stopping: attempts,
+	checking: attempts,
+	queued: attempts,
 	stopConfirm: attempts,
 	reserve: attempts,
 	dispatch: attempts,
@@ -86,7 +89,10 @@ const wake = {
 		item: "42",
 		seen: 3,
 		effect: "TURN",
-		version: "v1",
+		version: "head",
+		messagePart: "discussion",
+		messageMember: "review:11",
+		messageVersion: "v1",
 		message: "review:11",
 		thread: "9",
 		findings: [],
@@ -98,6 +104,14 @@ assert.equal(
 	await request(JSON.stringify({ ...wake, body: { ...wake.body, thread: undefined } })),
 	"invalid",
 );
+for (const field of ["messagePart", "messageMember", "messageVersion"]) {
+	for (const value of [undefined, "", "x".repeat(513)]) {
+		assert.equal(
+			await request(JSON.stringify({ ...wake, body: { ...wake.body, [field]: value } })),
+			"invalid",
+		);
+	}
+}
 const [first, second] = await Promise.all([request(question), request(question)]);
 assert.equal(typeof first, "number");
 assert.equal(first, second);
@@ -163,18 +177,43 @@ assert.equal(
 	"invalid",
 );
 const followUps = [
-	{ id: crypto.randomUUID(), message: "review:12", thread: "10", text: "CI." },
-	{ id: crypto.randomUUID(), message: "review:13", thread: "11", text: "No." },
+	{
+		id: crypto.randomUUID(),
+		message: "1712345678.012345",
+		thread: "10",
+		text: "CI.",
+		messagePart: "messages",
+		messageMember: "1712345678.012345",
+		messageVersion: "thread-v3",
+	},
+	{
+		id: crypto.randomUUID(),
+		message: "13",
+		thread: "11",
+		text: "No.",
+		messagePart: "comments",
+		messageMember: "11",
+		messageVersion: "comment-v5",
+	},
 ];
 const accepted = await Promise.all(
-	followUps.map(async ({ id: event, message, thread }) =>
-		request(
-			JSON.stringify({
-				...wake,
-				cause: { ...cause, id: event },
-				body: { ...wake.body, message, thread, effect: "CLARIFY" },
-			}),
-		),
+	followUps.map(
+		async ({ id: event, message, thread, messagePart, messageMember, messageVersion }) =>
+			request(
+				JSON.stringify({
+					...wake,
+					cause: { ...cause, id: event },
+					body: {
+						...wake.body,
+						message,
+						thread,
+						messagePart,
+						messageMember,
+						messageVersion,
+						effect: "CLARIFY",
+					},
+				}),
+			),
 	),
 );
 assert.equal(new Set(accepted).size, followUps.length);
@@ -183,10 +222,25 @@ assert.equal(settled.reply.length, final.reply.length + followUps.length);
 assert.equal(settled.open.length, final.open.length + followUps.length);
 const read = z.object({ turn: z.uuid(), cause: z.object({ id: z.uuid() }) });
 const details = ({ details: raw }: { details: string }) => read.parse(JSON.parse(raw));
-for (const { id: event, message, thread, text } of followUps) {
-	const assigned = settled.question.map(details).find((row) => row.cause.id === event);
-	assert.ok(assigned);
+for (const {
+	id: event,
+	message,
+	thread,
+	text,
+	messagePart,
+	messageMember,
+	messageVersion,
+} of followUps) {
+	const opened = settled.question.find((entry) => details(entry).cause.id === event);
+	assert.ok(opened);
+	const assigned = details(opened);
 	assert.notEqual(assigned.turn, turn);
+	assert.deepEqual(z.object({ input: z.unknown() }).parse(JSON.parse(opened.details)).input, {
+		item: "item:42",
+		part: messagePart,
+		member: messageMember,
+		version: messageVersion,
+	});
 	assert.deepEqual(
 		settled.open.map(details).find((row) => row.cause.id === event),
 		assigned,
@@ -204,22 +258,63 @@ assert.deepEqual(settled.settle, settled.reserve);
 for (const event of [id, ...followUps.map((q) => q.id)]) {
 	assert.equal(settled.reserve.filter((r) => r.details === event).length, 2);
 }
-for (const version of ["stopping", "silent", "withdrawn", "v2", "truncated", "budget", "blocked"]) {
+for (const version of [
+	"stopping",
+	"stop-send",
+	"empty",
+	"repeated",
+	"silent",
+	"withdrawn",
+	"v2",
+	"truncated",
+	"budget",
+	"image",
+	"blocked",
+]) {
 	const previous = state.parse(await request());
 	const next = crypto.randomUUID();
 	await request(
 		JSON.stringify({
 			...wake,
 			cause: { ...cause, id: next },
-			body: { ...wake.body, version, effect: "CLARIFY" },
+			body: { ...wake.body, messageVersion: version, effect: "CLARIFY" },
 		}),
 	);
-	if (version === "stopping") {
-		await wait("stopping", 1);
+	if (version === "stopping" || version === "stop-send") {
+		await wait(version === "stopping" ? "stopping" : "checking", 1);
 		const stopped = await fetch(`http://127.0.0.1:${host.port}/`, { method: "DELETE" });
 		assert.ok(stopped.ok);
-		await wait("stopConfirm", 1);
-		await restart();
+		if (version === "stopping") {
+			await wait("stopConfirm", 1);
+			await restart();
+		}
+	}
+	if (version === "budget") {
+		await wait("reserve", previous.reserve.length + 1);
+		const queued = crypto.randomUUID();
+		await request(
+			JSON.stringify({
+				...wake,
+				cause: { ...cause, id: queued },
+				body: { ...wake.body, messageVersion: "silent", effect: "CLARIFY" },
+			}),
+		);
+		await wait("queued", 1);
+		const resumed = await wait("done", previous.done.length + 2);
+		assert.deepEqual(
+			new Set(resumed.done.slice(-2).map((row) => row.key)),
+			new Set([next, queued]),
+		);
+		assert.deepEqual(
+			resumed.reserve.slice(-2).map((row) => row.details),
+			[next, queued],
+		);
+		assert.deepEqual(
+			resumed.dispatch.slice(previous.dispatch.length).map((row) => row.details),
+			[queued],
+		);
+		assert.deepEqual(resumed.reply, previous.reply);
+		continue;
 	}
 	const after = await wait("done", previous.done.length + 1);
 	assert.equal(after.done.at(-1)?.key, next);
@@ -233,10 +328,31 @@ for (const version of ["stopping", "silent", "withdrawn", "v2", "truncated", "bu
 			[next, next],
 		);
 	}
-	if (version === "budget") {
-		assert.equal(after.reserve.at(-1)?.details, next);
+	if (version === "stop-send") {
+		assert.deepEqual(after.reply, previous.reply);
+		assert.equal(after.receipt.length, previous.receipt.length + 1);
+		continue;
 	}
-	if (version === "silent") {
+	if (version === "repeated") {
+		assert.equal(after.provider.length, previous.provider.length + 4);
+		assert.equal(after.settle.filter((call) => call.details === next).length, 4);
+		assert.equal(after.open.length, previous.open.length + 3);
+		assert.deepEqual(after.reply, previous.reply);
+		continue;
+	}
+	if (version === "image") {
+		assert.equal(after.provider.length, previous.provider.length + 2);
+		assert.equal(after.open.length, previous.open.length + 2);
+		assert.equal(after.reply.length, previous.reply.length + 1);
+		z.object({ text: z.literal("Image checked.") }).parse(
+			JSON.parse(after.reply.at(-1)?.details ?? "null"),
+		);
+		continue;
+	}
+	if (version === "empty") {
+		assert.equal(after.provider.length, previous.provider.length + 2);
+		assert.equal(after.settle.filter((call) => call.details === next).length, 2);
+	} else if (version === "silent") {
 		assert.equal(after.provider.length, previous.provider.length + 1);
 		assert.equal(after.settle.at(-1)?.details, next);
 		assert.deepEqual(JSON.parse(after.provider.at(-1)?.details ?? "null"), {
