@@ -169,8 +169,10 @@ class ControllerWorkspaceScopeTest {
                 Arguments.of(SomethingStatusController.class, false, "a controller name that holds Status"),
                 Arguments.of(AccountLookAlikeController.class, false, "a controller name that holds Account"),
                 Arguments.of(ExtraWebhookController.class, false, "a controller name that ends in WebhookController"),
-                Arguments.of(OrganizationAdminController.class, true, "organization administration has no one workspace"),
-                Arguments.of(OrganizationAdminOnWorkspace.class, false, "an organization role cannot select a workspace"),
+                Arguments.of(
+                        OrganizationAdminController.class, true, "organization administration has no one workspace"),
+                Arguments.of(
+                        OrganizationAdminOnWorkspace.class, false, "an organization role cannot select a workspace"),
                 Arguments.of(Unscoped.class, false, "no scope at all"),
                 Arguments.of(ScopedController.class, true, "a workspace-scoped controller"),
                 Arguments.of(ContextParameter.class, true, "a WorkspaceContext parameter"),

@@ -1,13 +1,13 @@
 import type { ItemEventOption } from "@/api/types.gen";
-import { ITEM_KIND, workKindFilterLabel, itemKindRank } from "@/lib/item-kinds";
+import { workKindFilterLabel, itemKindRank } from "@/lib/item-kinds";
 import type { WorkOption } from "@/lib/work-options";
 
 const ITEM_KIND_HINTS: Record<string, string> = {
-	[ITEM_KIND.pullRequest]: "Reviews a proposed code change",
-	[ITEM_KIND.pullRequestReview]: "Reviews one review that someone submitted on a code change",
-	[ITEM_KIND.issue]: "Reviews work described or discussed in an issue",
-	[ITEM_KIND.thread]: "Reviews messages in a conversation thread",
-	[ITEM_KIND.document]: "Reviews the writing in a published document",
+	change: "Reviews a proposed code change",
+	review: "Reviews one review that someone submitted on a code change",
+	issue: "Reviews work described or discussed in an issue",
+	conversation: "Reviews messages in a conversation thread",
+	document: "Reviews the writing in a published document",
 };
 
 /** Undefined for a kind this build has never heard of, which is still offered under its own name. */

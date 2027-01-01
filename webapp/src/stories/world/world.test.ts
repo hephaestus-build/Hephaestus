@@ -34,7 +34,7 @@ const large = buildWorld({ size: "large" });
 const shapeOf = (world: World) => ({
 	people: world.people.filter((person) => person.role !== "student").length,
 	repositories: world.places.filter(
-		(place) => place.tool === "GITHUB" && place.kind === "scm.repository",
+		(place) => place.tool === "GITHUB" && place.kind === "github.repository",
 	).length,
 	organizations: world.places.filter((place) => place.kind === "scm.organization").length,
 	courseTeams: world.places.filter((place) => place.parentId === "gl:course/ws26/teams").length,
@@ -254,7 +254,15 @@ describe("the story world", () => {
 		expect(normal.items.length).toBeGreaterThan(600);
 		expect(normal.items.length).toBeLessThan(1500);
 		expect(kindsOf(normal)).toStrictEqual(
-			new Set(["chat.thread", "design.board", "docs.document", "scm.issue", "scm.pull_request"]),
+			new Set([
+				"chat.thread",
+				"design.board",
+				"docs.document",
+				"github.issue",
+				"github.pull_request",
+				"gitlab.merge_request",
+				"gitlab.work_item",
+			]),
 		);
 	});
 
@@ -369,7 +377,7 @@ describe("the story world", () => {
 		["normal", normal],
 	])("gives the reads of the API in their generated shape, in the %s size", (_size, world) => {
 		const work = world.items
-			.filter((item) => item.kind.startsWith("scm."))
+			.filter((item) => ["GITHUB", "GITLAB"].includes(item.tool))
 			.map((item) => toWire(workItem(world, item)));
 		const details = pickedItems(world)
 			.filter((item) => item.readable)

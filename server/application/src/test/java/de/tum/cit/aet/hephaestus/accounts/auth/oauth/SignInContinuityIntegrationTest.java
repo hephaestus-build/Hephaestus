@@ -65,6 +65,9 @@ class SignInContinuityIntegrationTest extends RealAuthIntegrationTest {
     private static final String CLIENT_CALLBACK = "https://" + CLIENT_ID + ".chromiumapp.org/callback";
 
     @Autowired
+    private FirstAdministrator firstAdministrator;
+
+    @Autowired
     private AccountProvisioningService service;
 
     @Autowired
@@ -425,7 +428,8 @@ class SignInContinuityIntegrationTest extends RealAuthIntegrationTest {
                 events,
                 removals,
                 people,
-                AuthPropertiesFixture.defaults());
+                AuthPropertiesFixture.defaults(),
+                firstAdministrator);
         ReflectionTestUtils.setField(bootstrapping, "entityManager", entityManager);
         var transaction = new TransactionTemplate(transactions);
         var login = AuthIntentCookie.Intent.login(null, null);

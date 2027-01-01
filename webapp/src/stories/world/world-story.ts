@@ -315,13 +315,13 @@ export function addLinks(draft: Draft): void {
 	const random = draft.root.fork("links");
 	const issuesOf = new Map<string, WorldItem[]>();
 	for (const item of draft.items) {
-		if (item.kind === "scm.issue") {
+		if (item.kind === "github.issue") {
 			issuesOf.set(item.placeId, [...(issuesOf.get(item.placeId) ?? []), item]);
 		}
 	}
 	const changes = draft.items.filter(
 		(item) =>
-			item.kind === "scm.pull_request" &&
+			item.kind === "github.pull_request" &&
 			item.tool === "GITHUB" &&
 			item.createdAt.getTime() >= draft.from,
 	);
@@ -331,14 +331,14 @@ export function addLinks(draft: Draft): void {
 		);
 	const targets: Record<string, (item: WorldItem) => WorldItem[]> = {
 		// Students close an issue with a third of their merge requests; on GitHub it is one in twenty.
-		"scm.pull_request": (item) =>
+		"github.pull_request": (item) =>
 			random.chance(item.tool === "GITLAB" ? 0.35 : 0.06)
 				? (issuesOf.get(item.placeId) ?? []).filter((issue) => issue.createdAt < item.createdAt)
 				: [],
 		"chat.thread": (item) => (random.chance(0.1) ? near(item) : []),
 		"docs.document": (item) => (item.title.startsWith("RFC") ? changes : []),
 	};
-	const kinds: Record<string, WorldLinkKind> = { "scm.pull_request": "CLOSES" };
+	const kinds: Record<string, WorldLinkKind> = { "github.pull_request": "CLOSES" };
 	for (const item of draft.items) {
 		const found = item.links.length === 0 ? (targets[item.kind]?.(item) ?? []) : [];
 		if (found.length > 0) {

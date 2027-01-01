@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.accounts.auth.oauth;
 
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
 import de.tum.cit.aet.hephaestus.platform.web.ApiPath;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
@@ -193,13 +194,20 @@ public class AuthIntentCookie {
         return cookie;
     }
 
+    static byte[] binding(String purpose) {
+        String owner = OrganizationContext.current()
+                .map(scope -> scope.id() + ":" + scope.host())
+                .orElse("");
+        return (purpose + ":" + owner).getBytes(StandardCharsets.UTF_8);
+    }
+
     private byte[] encrypt(byte[] plain, String aad) {
         try {
             byte[] nonce = new byte[NONCE_BYTES];
             RNG.nextBytes(nonce);
             Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
             cipher.init(Cipher.ENCRYPT_MODE, key, new GCMParameterSpec(TAG_BITS, nonce));
-            cipher.updateAAD(aad.getBytes(StandardCharsets.UTF_8));
+            cipher.updateAAD(binding(aad));
             byte[] ct = cipher.doFinal(plain);
             byte[] out = new byte[nonce.length + ct.length];
             System.arraycopy(nonce, 0, out, 0, nonce.length);
@@ -221,7 +229,7 @@ public class AuthIntentCookie {
             System.arraycopy(sealed, NONCE_BYTES, ct, 0, ct.length);
             Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
             cipher.init(Cipher.DECRYPT_MODE, key, new GCMParameterSpec(TAG_BITS, nonce));
-            cipher.updateAAD(aad.getBytes(StandardCharsets.UTF_8));
+            cipher.updateAAD(binding(aad));
             return cipher.doFinal(ct);
         } catch (Exception ex) {
             throw new IllegalStateException("auth-intent decrypt failed", ex);

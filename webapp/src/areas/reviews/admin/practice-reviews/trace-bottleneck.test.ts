@@ -107,7 +107,7 @@ function detailOf(key: string, overrides: Partial<ReviewDetail> = {}): ReviewDet
 		startedBy: {
 			id: "event",
 			itemId: ref.item.id,
-			name: "scm.pull_request.ready",
+			name: "github.pull_request.ready",
 			itemVersion: ref.itemVersion ?? null,
 			occurredAt: at("13:34:50"),
 			foundBy: "WEBHOOK",

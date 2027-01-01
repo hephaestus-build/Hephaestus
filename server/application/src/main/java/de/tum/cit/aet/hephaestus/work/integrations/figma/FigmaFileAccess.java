@@ -16,7 +16,7 @@ import java.time.Instant;
         uniqueConstraints =
                 @UniqueConstraint(
                         name = "uk_figma_file_access",
-                        columnNames = {"workspace_id", "connection_id", "item_id", "reader_subject"}))
+                        columnNames = {"workspace_id", "connection_id", "item_id", "figma_user_id"}))
 class FigmaFileAccess {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -34,8 +34,8 @@ class FigmaFileAccess {
     @Column(name = "identity_id", nullable = false)
     private long identityId;
 
-    @Column(name = "reader_subject", nullable = false)
-    private String readerSubject;
+    @Column(name = "figma_user_id", nullable = false)
+    private String figmaUserId;
 
     @Column(name = "expires_at", nullable = false)
     private Instant expiresAt;

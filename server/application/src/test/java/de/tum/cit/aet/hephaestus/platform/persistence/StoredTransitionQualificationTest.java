@@ -108,11 +108,8 @@ class StoredTransitionQualificationTest {
                     "UPDATE membership SET left_at = now() WHERE workspace_id = 997108 AND account_id = 997108",
                     "SELECT authority_generation = 1 FROM account WHERE id = 997108"),
             new StoredTransition("review -> CANCELLED AUTHORITY_CHANGED (ADR 0134)", """
-                    INSERT INTO workspace(id,slug,display_name,account_login,account_type,status)
-                        VALUES(997103,'w997103','W997103','w997103','ORG','ACTIVE');
-                    INSERT INTO item(id,workspace_id,kind,source_id) VALUES(997103,997103,'test.item',997103);
                     INSERT INTO review(id,workspace_id,item_id,item_kind,kind,item_version,origin,ordered_at,version_kind,audience)
-                        VALUES('00000000-0000-4000-8000-000000997103',997103,997103,'test.item','ITEM','test:1','REQUEST',now(),
+                        VALUES('00000000-0000-4000-8000-000000997103',978001,978006,'github.pull_request','ITEM','test:1','REQUEST',now(),
                         'ITEM_REVISION','PERSONAL')""", """
                     UPDATE review SET status = 'CANCELLED', stop_reason = 'AUTHORITY_CHANGED', completed_at = now()
                     WHERE id = '00000000-0000-4000-8000-000000997103'""", """
@@ -385,8 +382,7 @@ class StoredTransitionQualificationTest {
 
     @Test
     void shouldApplyEveryRegisteredTransitionOnTheMigratedSchema() {
-        var database = PostgreSQLTestContainer.createMigratedDatabase("stored_transitions");
-        NativePracticeFixture.seedFeedbackParent(database);
+        var database = NativePracticeFixture.feedbackParent("dev");
         assertThat(refusals(database, TRANSITIONS)).isEmpty();
     }
 
@@ -449,6 +445,7 @@ class StoredTransitionQualificationTest {
                             DriverManager.getConnection(database.jdbcUrl(), database.username(), database.password());
                     var statement = connection.createStatement()) {
                 connection.setAutoCommit(false);
+                statement.execute("SET LOCAL hephaestus.organization_id = '978000'");
                 statement.execute("SET CONSTRAINTS ALL IMMEDIATE");
                 statement.execute(transition.arrange());
                 try {

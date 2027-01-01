@@ -43,7 +43,7 @@ class OutlineOperationsTest {
 
     @Test
     void shouldProveThePinnedReaderAndRevisionWithoutLoadingTheBodyAndRefuseAnExpiredGrant() {
-        var access = new Access(7, 5, "mentor", "turn", 1, "PERSONAL");
+        var access = new Access(7, 5, "personal", "turn", 1, "PERSONAL");
         var item = new ItemRef(7, 41, DocumentEvents.DOCUMENT, 21L);
         var source = new Outline.Server(
                 new Connection(7, 21, "outline", "team"),
@@ -92,15 +92,14 @@ class OutlineOperationsTest {
         assertThat(operations.authorize(access, item, "earlier")).isEmpty();
         assertThat(operations.authorize(new Access(7, 5, "review", "review", 1, "WORKSPACE"), item, version.value()))
                 .isEmpty();
-        assertThat(operations.authorize(
-                        new Access(7, 5, "calibration", "case", 1, "OPERATIONAL"), item, version.value()))
+        assertThat(operations.authorize(new Access(7, 5, "case", "case", 1, "OPERATIONAL"), item, version.value()))
                 .contains(proof);
         assertThat(operations.authorize(new Access(7, 5, "run", "trial", 1, "OPERATIONAL"), item, version.value()))
                 .contains(proof);
-        var saved = new Access(7, 5, "calibration", "case", 1, "OPERATIONAL");
+        var saved = new Access(7, 5, "case", "case", 1, "OPERATIONAL");
         var standing = operations.standing(saved, item).orElseThrow();
         assertThat(standing.expiresAt()).isEqualTo(proof.expiresAt());
-        assertThat(operations.authorize(new Access(7, 5, "calibration", "case", 1, "PERSONAL"), item, version.value()))
+        assertThat(operations.authorize(new Access(7, 5, "case", "case", 1, "PERSONAL"), item, version.value()))
                 .isEmpty();
         verify(documents, never()).forReader(7, source, viewer, 19);
         var pinned = mock(ItemSnapshot.class);

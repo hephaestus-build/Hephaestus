@@ -21,7 +21,7 @@ class RunProgressGauge {
 
     @PostConstruct
     void register() {
-        gauges.read(PracticeMetrics.REVIEW_RUN_AGE, this::oldestSeconds)
+        gauges.oldest(PracticeMetrics.REVIEW_RUN_AGE, this::oldestSeconds)
                 .gauge(
                         PracticeMetrics.REVIEW_RUN_AGE,
                         "Seconds since the last progress or the expected wake of an active run",

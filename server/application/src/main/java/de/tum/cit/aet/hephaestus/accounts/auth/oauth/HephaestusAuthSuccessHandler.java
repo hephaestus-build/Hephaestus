@@ -12,10 +12,12 @@ import de.tum.cit.aet.hephaestus.accounts.auth.jwt.TokenConstraints;
 import de.tum.cit.aet.hephaestus.accounts.auth.stepup.StepUpRequiredException;
 import de.tum.cit.aet.hephaestus.accounts.auth.webauthn.PasskeyRequiredException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import java.net.URI;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Objects;
@@ -291,7 +293,15 @@ public class HephaestusAuthSuccessHandler extends SimpleUrlAuthenticationSuccess
     // Only server-validated relative paths may be prefixed with the trusted app origin.
     private void redirectToApp(HttpServletRequest request, HttpServletResponse response, String path)
             throws IOException {
-        getRedirectStrategy().sendRedirect(request, response, appBaseUrl + path);
+        getRedirectStrategy()
+                .sendRedirect(
+                        request,
+                        response,
+                        (appBaseUrl.isEmpty()
+                                        ? ""
+                                        : OrganizationContext.publicAddress(URI.create(appBaseUrl))
+                                                .toString())
+                                + path);
     }
 
     private void setAccessCookie(HttpServletResponse response, String jwt, long maxAgeSeconds) {

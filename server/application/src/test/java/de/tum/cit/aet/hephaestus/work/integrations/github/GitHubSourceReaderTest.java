@@ -2,15 +2,11 @@ package de.tum.cit.aet.hephaestus.work.integrations.github;
 
 import static de.tum.cit.aet.hephaestus.work.scm.domain.capture.PullRequestContentSource.DIFF;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.people.People;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
@@ -30,15 +26,11 @@ import de.tum.cit.aet.hephaestus.work.integrations.scm.ChangeSections;
 import de.tum.cit.aet.hephaestus.work.integrations.scm.IssueDetails;
 import de.tum.cit.aet.hephaestus.work.integrations.scm.LinkedIssues;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.PullRequestContentSource;
-import de.tum.cit.aet.hephaestus.work.scm.domain.capture.RepositoryTreeContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemService;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmSavedFiles;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.HeadCheckRuns;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredReview;
-import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
-import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSource;
@@ -75,9 +67,8 @@ class GitHubSourceReaderTest extends BaseUnitTest {
             List.of(),
             true);
     private final GitHubClosingInventory inventory = mock();
-    private final ScmSavedFiles savedFiles = mock();
     private final GitHubSourceReader reader = new GitHubSourceReader(
-            activity, identities, people, mapper, items, savedFiles, inventory, new ChangeSections(items, mapper));
+            activity, identities, people, mapper, items, inventory, new ChangeSections(items, mapper));
 
     @Test
     void refusesOtherWorkspacesAndUnprovenAudiencesBeforeLookingUpTheItem() {
@@ -91,33 +82,6 @@ class GitHubSourceReaderTest extends BaseUnitTest {
             assertThat(reader.standing(access, item)).isEmpty();
         }
         verifyNoInteractions(activity);
-    }
-
-    @Test
-    void readsTheFilesOfASavedCaseAtItsOwnCommitAndThoseOfAReviewAtItsPin() {
-        var item = new ItemRef(1, 2, ScmItemEvents.PULL_REQUEST, 5L);
-        var head = "b".repeat(40);
-        var version = new ItemVersion(
-                ScmVersion.pullRequest("a".repeat(40), head, "Title", null).value(), null);
-        var tree = new SourceOperations.Tree(RepositoryTreeContentSource.KIND, head);
-        SourceOperations.Files saved = mock();
-        when(savedFiles.at(item, head)).thenReturn(saved);
-
-        assertThat(reader.files(
-                        new SourceOperations.Access(1, 7, "calibration", "1", 1, "OPERATIONAL"),
-                        item,
-                        version.value(),
-                        tree))
-                .contains(saved);
-        verify(items, never()).pin(any(), any());
-
-        var pinned = new ItemSnapshot(item, version, null, Map.of(), List.of(), mock());
-        SourceOperations.Files reviewed = mock();
-        when(items.pin(item, version)).thenReturn(pinned);
-        when(items.reviewedFiles(pinned)).thenReturn(reviewed);
-        assertThat(reader.files(
-                        new SourceOperations.Access(1, 7, "run", "1", 1, "OPERATIONAL"), item, version.value(), tree))
-                .contains(reviewed);
     }
 
     @Test
@@ -298,7 +262,7 @@ class GitHubSourceReaderTest extends BaseUnitTest {
         var unconfirmed = section(reader.read(access, pinned), "issues");
         assertThat(unconfirmed.status()).isEqualTo("partial");
         assertThat(unconfirmed.omissions()).isEqualTo(NO_ISSUES.gaps());
-        assertThat(SourceAdmissions.ofChange(IntegrationKind.GITHUB, List.of(unconfirmed)))
+        assertThat(SourceAdmissions.ofChange(ScmItemEvents.PULL_REQUEST, List.of(unconfirmed)))
                 .contains(List.of(unconfirmed));
 
         when(inventory.confirms(current.origin(), (GitHubActivity.Pull) current.detail(), check))
@@ -308,7 +272,7 @@ class GitHubSourceReaderTest extends BaseUnitTest {
                 .singleElement()
                 .satisfies(section -> {
                     assertThat(section.status()).isEqualTo("complete");
-                    assertThat(SourceAdmissions.ofChange(IntegrationKind.GITHUB, List.of(section)))
+                    assertThat(SourceAdmissions.ofChange(ScmItemEvents.PULL_REQUEST, List.of(section)))
                             .contains(List.of(section));
                     // A workflow reads the empty list. Without an entry it could not tell none from unknown.
                     assertThat(section.entries())
@@ -560,18 +524,6 @@ class GitHubSourceReaderTest extends BaseUnitTest {
         assertThat(partial.omissions()).containsExactly("CHANGED_FILE_NOT_CAPTURED");
         file[0] = 0;
         assertThat(section(reader.read(access, pinned), "change").status()).isEqualTo("unavailable");
-        file[0] = ' ';
-        when(activity.readsRepository()).thenReturn(true);
-        when(items.reviewedFiles(pinned)).thenReturn(mock());
-        var whole = section(reader.read(access, pinned), "repository");
-        assertThat(whole.status()).isEqualTo("complete");
-        assertThat(whole.tree()).isEqualTo(new SourceOperations.Tree(RepositoryTreeContentSource.KIND, head));
-        assertThat(whole.entries()).extracting(SourceOperations.Entry::path).containsExactly("src/A");
-        when(items.reviewedFiles(pinned))
-                .thenThrow(new ItemCaptureException(ItemCaptureCode.VERSION_UNAVAILABLE, "The mirror is gone"));
-        var gone = section(reader.read(access, pinned), "repository");
-        assertThat(gone.status()).isEqualTo("unavailable");
-        assertThat(gone.omissions()).containsExactly("The repository at commit " + head);
     }
 
     @Test

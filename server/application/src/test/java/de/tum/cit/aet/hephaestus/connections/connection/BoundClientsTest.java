@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.ProviderTransport;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Principal;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Transport;
+import de.tum.cit.aet.hephaestus.connections.integrations.SyncRun;
 import de.tum.cit.aet.hephaestus.connections.integrations.notebook.NotebookProvider;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.util.Map;
@@ -33,6 +34,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 @Tag("unit")
 class BoundClientsTest {
+    private final Connection row = mock();
     private final ConnectionRepository rows = mock();
     private final Transport transport = mock();
     private final Receiver receiver = new Receiver(1, 2);
@@ -53,7 +55,7 @@ class BoundClientsTest {
                 .commit(any());
         var locks = mock(WorkspaceLocks.class);
         when(locks.holdActive(1)).thenReturn(true);
-        var row = mock(Connection.class);
+        when(row.getConfig()).thenReturn(mock());
         when(row.getKind()).thenReturn(new IntegrationKind("NOTEBOOK", IntegrationFamily.DOCUMENTATION, "Notebook"));
         when(row.getState()).thenReturn(ConnectionState.ACTIVE);
         when(row.getServerId()).thenReturn(3L);
@@ -93,6 +95,18 @@ class BoundClientsTest {
         assertThat(client.send(NotebookProvider.FIND, "first")).isEmpty();
         when(rows.shareGrant(1, 2, "NOTEBOOK", 0, 0)).thenReturn(Optional.empty());
         assertThatThrownBy(() -> client.send(NotebookProvider.FIND, "second")).isInstanceOf(SecurityException.class);
+        verify(transport, never()).read(NotebookProvider.FIND, "second");
+    }
+
+    @Test
+    void syncKeepsReadingAfterTheAdminEnablesReviewsButStopsAfterAnInstallationChange() {
+        var sync = clients.sync(receiver, SyncRun.Pass.FULL, mock(), ignored -> mock());
+        when(rows.shareGrant(1, 2, "NOTEBOOK", 0, 0)).thenReturn(Optional.of(8L));
+        when(transport.read(NotebookProvider.FIND, "first")).thenReturn(Optional.empty());
+        assertThat(sync.client().send(NotebookProvider.FIND, "first")).isEmpty();
+        when(row.getProviderAccountId()).thenReturn("replacement");
+        assertThatThrownBy(() -> sync.client().send(NotebookProvider.FIND, "second"))
+                .isInstanceOf(SecurityException.class);
         verify(transport, never()).read(NotebookProvider.FIND, "second");
     }
 

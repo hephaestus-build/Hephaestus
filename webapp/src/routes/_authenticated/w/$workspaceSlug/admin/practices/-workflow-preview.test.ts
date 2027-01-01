@@ -11,7 +11,7 @@ const base = {
 		removed: false,
 		needsExpectation: false,
 		testState: "TESTED",
-		workflow: { kind: "STANDARD", itemKind: "scm.pull_request" },
+		workflow: { kind: "STANDARD", itemKind: "change" },
 	},
 } as const;
 const draft = {

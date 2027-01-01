@@ -2507,5 +2507,17 @@
 	{
 		"operation": "POST /workspaces/{workspaceSlug}/connections/{connectionId}/figma/selections",
 		"access": "internal"
+	},
+	{
+		"operation": "GET /admin/organizations/first-admin/lookup",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /admin/organizations/{id}/first-admin",
+		"access": "internal"
+	},
+	{
+		"operation": "PUT /admin/organizations/{id}/first-admin",
+		"access": "internal"
 	}
 ]

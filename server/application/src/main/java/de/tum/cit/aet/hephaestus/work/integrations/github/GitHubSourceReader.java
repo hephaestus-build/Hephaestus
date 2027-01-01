@@ -15,9 +15,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.scm.CommentErasure;
 import de.tum.cit.aet.hephaestus.work.integrations.scm.IssueDetails;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.IssueContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.PullRequestContentSource;
-import de.tum.cit.aet.hephaestus.work.scm.domain.capture.RepositoryTreeContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemService;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmSavedFiles;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWork;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
@@ -44,7 +42,6 @@ class GitHubSourceReader implements SourceOperationManifest.Reader {
     private final People people;
     private final ObjectMapper mapper;
     private final ScmItemService items;
-    private final ScmSavedFiles savedFiles;
     private final GitHubClosingInventory inventory;
     private final ChangeSections change;
 
@@ -110,8 +107,8 @@ class GitHubSourceReader implements SourceOperationManifest.Reader {
 
     private static SourceUsePurpose purpose(SourceOperations.Access access) {
         return switch (access.ownerKind()) {
-            case "mentor" -> SourceUsePurpose.CONVERSATIONAL_MENTORING;
-            case "review", "run", "calibration" -> SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW;
+            case "personal" -> SourceUsePurpose.CONVERSATIONAL_MENTORING;
+            case "review", "run", "case" -> SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW;
             default -> throw new IllegalArgumentException("Unknown source owner");
         };
     }
@@ -133,7 +130,7 @@ class GitHubSourceReader implements SourceOperationManifest.Reader {
         if (current == null || !current.version().equals(pinned.version())) return List.of();
         var facts = sections(current);
         if (!(current.detail() instanceof GitHubActivity.Pull pull)
-                || access.ownerKind().equals("mentor")) return facts;
+                || access.ownerKind().equals("personal")) return facts;
         var result = new ArrayList<>(facts);
         var check = current.closingCheck();
         var linked = pull.issues();
@@ -143,23 +140,11 @@ class GitHubSourceReader implements SourceOperationManifest.Reader {
         }
         var authors = current.changeAuthors();
         if (authors != null) {
-            result.addAll(change.change(place(current), pinned, activity.readsRepository(), authors));
+            result.addAll(change.change(place(current), pinned, authors));
         } else {
             result.addAll(ChangeSections.unavailable(pull.head()));
         }
         return List.copyOf(result);
-    }
-
-    @Override
-    public Optional<SourceOperations.Files> files(
-            SourceOperations.Access access, ItemRef item, String revision, SourceOperations.Tree tree) {
-        if (access.ownerKind().equals("mentor") || !tree.kind().equals(RepositoryTreeContentSource.KIND))
-            return Optional.empty();
-        if (ScmVersion.headNamedBy(revision).filter(tree.revision()::equals).isEmpty()) return Optional.empty();
-        return Optional.of(
-                access.ownerKind().equals("calibration")
-                        ? savedFiles.at(item, tree.revision())
-                        : items.reviewedFiles(items.pin(item, new ItemVersion(revision, null))));
     }
 
     List<SourceOperations.Section> sections(GitHubActivity.Snapshot current) {

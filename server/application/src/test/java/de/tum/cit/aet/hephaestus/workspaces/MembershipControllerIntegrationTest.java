@@ -604,7 +604,7 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
     @CsvSource({"OWNER,MEMBER", "OWNER,ADMIN", "OWNER,OWNER", "ADMIN,MEMBER", "ADMIN,ADMIN", "ADMIN,OWNER"})
     void shouldGiveOneAnswerForEveryAccountWithoutAMembershipRecord(WorkspaceRole callerRole, WorkspaceRole role) {
         User caller = persistUser("role-scope-caller");
-        TestUserFactory.ensureAccountForUser(accounts, identities, caller);
+        TestUserFactory.ensureAccountForUser(fixtureSql, accounts, identities, caller);
         Workspace workspace = createWorkspace(
                 "role-scope", "Role scope", "role-scope", AccountType.ORG, persistUser("role-scope-owner"));
         ensureMembership(workspace, caller, callerRole);
@@ -634,7 +634,7 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
     @ValueSource(booleans = {true, false})
     void shouldNotTakeAContributorForAFormerMemberAfterAnAdminHidThem(boolean stillHidden) {
         User owner = persistUser("contributor-choice-owner");
-        TestUserFactory.ensureAccountForUser(accounts, identities, owner);
+        TestUserFactory.ensureAccountForUser(fixtureSql, accounts, identities, owner);
         Workspace workspace = createWorkspace(
                 "contributor-choice", "Contributor choice", "contributor-choice", AccountType.ORG, owner);
         ensureMembership(workspace, owner, WorkspaceRole.OWNER);
@@ -1202,7 +1202,7 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
         User owner = persistUser("mentor");
         Workspace workspace = createWorkspace("owner-transfer", "Transfer", "owner", AccountType.ORG, owner);
         User successor = persistUser("successor");
-        TestUserFactory.ensureAccountForUser(accounts, identities, successor);
+        TestUserFactory.ensureAccountForUser(fixtureSql, accounts, identities, successor);
         ensureMembership(workspace, successor, WorkspaceRole.MEMBER);
 
         webTestClient
@@ -1260,7 +1260,8 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
     void shouldRetainOneOwnerWhenBothOwnersDemoteThemselvesConcurrently() throws Exception {
         User first = persistUser("concurrent-owner-one");
         User second = persistUser("concurrent-owner-two");
-        for (User owner : List.of(first, second)) TestUserFactory.ensureAccountForUser(accounts, identities, owner);
+        for (User owner : List.of(first, second))
+            TestUserFactory.ensureAccountForUser(fixtureSql, accounts, identities, owner);
         Workspace workspace = createWorkspace("concurrent-owners", "Owners", "owners", AccountType.ORG, first);
         ensureMembership(workspace, second, WorkspaceRole.OWNER);
         var barrier = new CyclicBarrier(2);
@@ -1484,7 +1485,7 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
                 .expectBody(Void.class);
 
         // An owner gives the person a role again, which brings them back.
-        TestUserFactory.ensureAccountForUser(accounts, identities, owner);
+        TestUserFactory.ensureAccountForUser(fixtureSql, accounts, identities, owner);
         webTestClient
                 .put()
                 .uri("/workspaces/{slug}/people/member.{id}/membership", workspace.getWorkspaceSlug(), accountId)
@@ -1532,7 +1533,7 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
         User owner = persistUser("mentor");
         Workspace workspace = createWorkspace("leave-blocked-owner", "Blocked", "owner", AccountType.ORG, owner);
         User blocked = persistUser("leave-blocked-other");
-        TestUserFactory.ensureAccountForUser(accounts, identities, blocked);
+        TestUserFactory.ensureAccountForUser(fixtureSql, accounts, identities, blocked);
         ensureMembership(workspace, blocked, WorkspaceRole.OWNER);
         jdbc.update("UPDATE account SET status = 'BLOCKED' WHERE id = ?", accountId(blocked));
 
@@ -1557,7 +1558,7 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
         User owner = persistUser("mentor");
         Workspace workspace = createWorkspace("leave-co-owner", "Co-owners", "owner", AccountType.ORG, owner);
         User other = persistUser("leave-other-owner");
-        TestUserFactory.ensureAccountForUser(accounts, identities, other);
+        TestUserFactory.ensureAccountForUser(fixtureSql, accounts, identities, other);
         ensureMembership(workspace, other, WorkspaceRole.OWNER);
 
         webTestClient

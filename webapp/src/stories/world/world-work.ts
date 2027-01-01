@@ -270,7 +270,7 @@ function openChange(
 	const { author } = options;
 	const item = newItem(draft, {
 		tool: options.tool,
-		kind: "scm.pull_request",
+		kind: options.tool === "GITLAB" ? "gitlab.merge_request" : "github.pull_request",
 		placeId: options.placeId,
 		title: options.title,
 		at: options.at,
@@ -567,7 +567,7 @@ export function addIssue(draft: Draft, random: Random, options: IssueOptions): W
 	const { pool, author, at } = options;
 	const item = newItem(draft, {
 		tool: options.tool,
-		kind: "scm.issue",
+		kind: options.tool === "GITLAB" ? "gitlab.work_item" : "github.issue",
 		placeId: options.placeId,
 		title: options.title,
 		at,
@@ -624,7 +624,7 @@ export function gitHubCast(draft: Draft): GitHubCast {
 		(person) => person.role === "maintainer" || person.role === "core" || person.role === "regular",
 	);
 	return {
-		repositories: placesOf(draft, "GITHUB", "scm.repository"),
+		repositories: placesOf(draft, "GITHUB", "github.repository"),
 		authors: people.filter((person) => person.role !== "tutor"),
 		reviewers,
 		maintainers: reviewers.filter((person) => person.role === "maintainer"),

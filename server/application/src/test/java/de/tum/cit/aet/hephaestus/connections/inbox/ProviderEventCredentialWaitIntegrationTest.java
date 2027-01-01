@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.platform.metrics.StoredGauges;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
+import de.tum.cit.aet.hephaestus.testconfig.GaugeFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
@@ -687,7 +688,7 @@ class ProviderEventCredentialWaitIntegrationTest extends BaseIntegrationTest {
 
     private double oldestDue(IntegrationKind kind) {
         var meters = new SimpleMeterRegistry();
-        var gauges = new StoredGauges(meters, Clock.systemUTC());
+        var gauges = new StoredGauges(meters, Clock.systemUTC(), GaugeFixtures.organizations());
         new ProviderEventBacklogSampler(events, gauges, TestTool.tools(), StoredEventHandling.organizations());
         gauges.sample();
         return meters.get(InboxMetricNames.OLDEST_DUE_SECONDS)

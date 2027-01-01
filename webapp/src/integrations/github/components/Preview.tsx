@@ -107,7 +107,7 @@ export function NativePreview({ to, facts, register = "native" }: Props) {
 	}
 	const context = isAvailableReference(to.place) ? to.place : undefined;
 	const place = context && firstNonBlank(context.path, context.nativeLabel, context.title);
-	const repository = context?.kind === "scm.repository" ? place : undefined;
+	const repository = context?.kind === "github.repository" ? place : undefined;
 	const path = pathOf(to);
 	const title = name(to);
 	const value = status(to);
@@ -117,13 +117,13 @@ export function NativePreview({ to, facts, register = "native" }: Props) {
 		to.traits?.filter((trait) => trait.name !== to.state?.name && trait.name !== value?.label) ??
 		[];
 	const isWork =
-		to.kind === "scm.pull_request" ||
-		to.kind === "scm.issue" ||
+		to.kind === "github.pull_request" ||
+		to.kind === "github.issue" ||
 		to.kind === "scm.sub_issue" ||
 		to.kind === "scm.discussion";
 	return (
 		<div className={cn(s.base, s.frame, s.stack, register === "compact" && s.compact)}>
-			{context && context.kind !== "scm.repository" && (
+			{context && context.kind !== "github.repository" && (
 				<small className={cn(s.line, s.muted)}>
 					<Related item={context} />
 				</small>

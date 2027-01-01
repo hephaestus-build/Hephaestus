@@ -266,11 +266,11 @@ function shortVersion(version: string | null | undefined) {
 	if (version == null || version === "") {
 		return;
 	}
-	// The server's key of a change is `scm.pull_request:v1:<base>:<head>:<digest>`. Its head is the
+	// The server's key of a change is `change:v1:<base>:<head>:<digest>`. Its head is the
 	// commit that was reviewed. Every other key with colons, and the digest of a document, means
 	// nothing to a reader.
-	const commit = /^(?:scm\.pull_request:v1:[^:]*:)?(?<commit>[0-9a-f]{40})(?::|$)/u.exec(version)
-		?.groups?.commit;
+	const commit = /^(?:change:v1:[^:]*:)?(?<commit>[0-9a-f]{40})(?::|$)/u.exec(version)?.groups
+		?.commit;
 	return commit?.slice(0, 7) ?? (/:|^[0-9a-f]{64}$/u.test(version) ? undefined : version);
 }
 

@@ -19,7 +19,7 @@ const request = {
 const issue = {
 	...merge,
 	id: "42",
-	kind: "scm.issue",
+	kind: "gitlab.work_item",
 	noun: { one: "issue", many: "issues" },
 	title: "A saved route loses a stop",
 	nativeLabel: "#42",

@@ -46,8 +46,8 @@ class SourceControlConnectionUniquenessDatabaseTest {
     }
 
     private static void inRolledBackTransaction(String connections) throws SQLException {
-        try (var connection =
-                DriverManager.getConnection(NativeOrganization.jdbcUrl(DATABASE), DATABASE.username(), DATABASE.password())) {
+        try (var connection = DriverManager.getConnection(
+                NativeOrganization.jdbcUrl(DATABASE), DATABASE.username(), DATABASE.password())) {
             connection.setAutoCommit(false);
             try (var statement = connection.createStatement()) {
                 statement.execute("INSERT INTO workspace (id, account_login, account_type, display_name, slug, status)"

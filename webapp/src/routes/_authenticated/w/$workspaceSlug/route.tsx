@@ -22,6 +22,7 @@ import { OutlineComparisonProvider } from "./-OutlineComparison";
 import { SlackEarlierMessagesProvider } from "./-SlackEarlierMessages";
 import { practiceDetail, reviewDetail, WorkItem } from "./-workspace-details";
 
+import type { ReactNode } from "react";
 import {
 	listToolsOptions,
 	getWorkspaceOptions,
@@ -29,8 +30,9 @@ import {
 } from "@/api/@tanstack/react-query.gen";
 import type { WorkspaceListItem } from "@/api/types.gen";
 import { noticeCannotOpenWorkspace } from "@/areas/workspaces/workspace/cannot-open-workspace";
-import { ModelLinkHostsContext } from "@/components/patterns/content/model-links";
+import { MarkdownWorkLink, ModelLinkHostsContext } from "@/components/patterns/content/model-links";
 import { defaultWorkspace, useActiveWorkspaceSlug } from "@/hooks/use-active-workspace";
+import { adapters } from "@/integrations/registry";
 import {
 	isAppAdmin,
 	memberOnboardingGateOptions,
@@ -39,6 +41,16 @@ import {
 	resolveWorkspaceMembership,
 	workspaceListGateOptions,
 } from "@/runtime/auth/guard";
+
+function workLink(workspaceSlug: string, href: string, label: ReactNode) {
+	for (const adapter of adapters) {
+		const link = adapter.workLink?.(workspaceSlug, href, label);
+		if (link) {
+			return link;
+		}
+	}
+	return null;
+}
 
 /** Workspace gate: a directory layout, so every route under `w/$workspaceSlug/` inherits it. */
 // The gate answers on navigation only. A workspace revoked while a reader sits on one of its pages
@@ -182,43 +194,51 @@ function WorkspaceLayout() {
 						value={member ? { workspaceSlug, reader, Reader: OwnEvidenceReader } : null}
 					>
 						<WorkWorkspace value={member ? workspaceSlug : undefined}>
-							<OutlineComparisonProvider>
-								<SlackEarlierMessagesProvider>
-									<DetailBoundary
-										workspaceSlug={workspaceSlug}
-										resolve={(address) => {
-											if (!member || settingUp || workspace.status === "SUSPENDED") {
-												return;
-											}
-											const prefix = `/w/${encodeURIComponent(workspaceSlug)}/work/items/`;
-											if (address.pathname.startsWith(prefix)) {
-												const itemId = address.pathname.slice(prefix.length);
-												const search = itemSearch.strict().safeParse(address.search);
-												if (!WORK_ITEM_ID.test(itemId) || !search.success) {
+							<MarkdownWorkLink
+								value={member ? (href, label) => workLink(workspaceSlug, href, label) : undefined}
+							>
+								<OutlineComparisonProvider>
+									<SlackEarlierMessagesProvider>
+										<DetailBoundary
+											workspaceSlug={workspaceSlug}
+											resolve={(address) => {
+												if (!member || settingUp || workspace.status === "SUSPENDED") {
 													return;
 												}
-												return {
-													title: "Work",
-													content: (
-														<WorkItem
-															workspaceSlug={workspaceSlug}
-															itemId={itemId}
-															type={search.data.type}
-															panel
-														/>
-													),
-												};
-											}
-											return (
-												practiceDetail(address, workspaceSlug, workspace.practicesEnabled) ??
-												reviewDetail(address, workspaceSlug, hasMinimumWorkspaceRole(role, "ADMIN"))
-											);
-										}}
-									>
-										<Outlet />
-									</DetailBoundary>
-								</SlackEarlierMessagesProvider>
-							</OutlineComparisonProvider>
+												const prefix = `/w/${encodeURIComponent(workspaceSlug)}/work/items/`;
+												if (address.pathname.startsWith(prefix)) {
+													const itemId = address.pathname.slice(prefix.length);
+													const search = itemSearch.strict().safeParse(address.search);
+													if (!WORK_ITEM_ID.test(itemId) || !search.success) {
+														return;
+													}
+													return {
+														title: "Work",
+														content: (
+															<WorkItem
+																workspaceSlug={workspaceSlug}
+																itemId={itemId}
+																type={search.data.type}
+																panel
+															/>
+														),
+													};
+												}
+												return (
+													practiceDetail(address, workspaceSlug, workspace.practicesEnabled) ??
+													reviewDetail(
+														address,
+														workspaceSlug,
+														hasMinimumWorkspaceRole(role, "ADMIN"),
+													)
+												);
+											}}
+										>
+											<Outlet />
+										</DetailBoundary>
+									</SlackEarlierMessagesProvider>
+								</OutlineComparisonProvider>
+							</MarkdownWorkLink>
 						</WorkWorkspace>
 					</EvidenceReaderContext>
 				</WorkOptionsContext>

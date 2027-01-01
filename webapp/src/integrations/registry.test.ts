@@ -20,12 +20,12 @@ it("loads artwork for each displayed tool and leaves unknown history neutral", a
 	expect(view.result.current).toBeUndefined();
 	expect(loaded.size).toBe(0);
 	view.rerender({ provider: "GITHUB" });
-	await waitFor(() => expect(view.result.current?.kind?.("scm.pull_request")).toBeDefined());
+	await waitFor(() => expect(view.result.current?.kind?.("github.pull_request")).toBeDefined());
 	expect([...loaded]).toStrictEqual(["GITHUB"]);
 	const other = renderHook(() => useArtwork("GITLAB"));
-	await waitFor(() => expect(other.result.current?.kind?.("scm.pull_request")).toBeDefined());
-	expect(other.result.current?.kind?.("scm.pull_request")).not.toBe(
-		view.result.current?.kind?.("scm.pull_request"),
+	await waitFor(() => expect(other.result.current?.kind?.("gitlab.merge_request")).toBeDefined());
+	expect(other.result.current?.kind?.("gitlab.merge_request")).not.toBe(
+		view.result.current?.kind?.("github.pull_request"),
 	);
 	expect([...loaded]).toStrictEqual(["GITHUB", "GITLAB"]);
 	view.rerender({ provider: "REMOVED_TOOL" });
@@ -34,14 +34,14 @@ it("loads artwork for each displayed tool and leaves unknown history neutral", a
 	other.unmount();
 });
 
-it("keeps a native type and its states separate from the shared API kind", () => {
-	const merge = workType("GITLAB", "scm.pull_request");
+it("keeps native work types and their states specific to the provider", () => {
+	const merge = workType("GITLAB", "gitlab.merge_request");
 	expect(merge?.key).toBe("gitlab.merge_request");
-	expect(workType("GITLAB", "gitlab.merge_request")).toBe(merge);
+	expect(workType("GITLAB", "github.pull_request")).toBeUndefined();
 	expect(merge?.states).toContain("MERGED");
 	expect(workType("GITHUB", "gitlab.merge_request")).toBeUndefined();
-	expect(workType("GITHUB", "scm.pull_request")?.key).toBe("github.pull_request");
-	expect(workType("GITHUB", "scm.issue")?.states).not.toContain("MERGED");
+	expect(workType("GITHUB", "github.pull_request")?.key).toBe("github.pull_request");
+	expect(workType("GITHUB", "github.issue")?.states).not.toContain("MERGED");
 	expect(workType("SLACK", "slack.thread")?.states).toStrictEqual([]);
 	expect(workType("OUTLINE", "outline.document")?.states).toContain("ARCHIVED");
 	expect(workType("FIGMA", "figma.board")?.states).toStrictEqual([]);
@@ -51,7 +51,7 @@ it("resolves native keys from Work addresses without guessing a provider from an
 	expect(workTypeOfKey("gitlab.merge_request")).toMatchObject({
 		provider: "GITLAB",
 		tool: "GitLab",
-		kind: "scm.pull_request",
+		kind: "gitlab.merge_request",
 		label: "Merge requests",
 	});
 	for (const { provider, activityMeasures = [] } of adapters) {
@@ -59,7 +59,7 @@ it("resolves native keys from Work addresses without guessing a provider from an
 			expect(workTypeOfKey(type.key)).toMatchObject({ provider, key: type.key, kind: type.kind });
 		}
 	}
-	for (const key of ["scm.pull_request", "github", "", "unknown.item"]) {
+	for (const key of ["change", "github", "", "unknown.item"]) {
 		expect(workTypeOfKey(key)).toBeUndefined();
 	}
 });

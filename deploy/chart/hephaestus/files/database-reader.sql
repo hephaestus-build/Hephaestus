@@ -78,14 +78,13 @@ REVOKE ALL ON ALL TABLES IN SCHEMA public, github, gitlab FROM hephaestus_reader
 REVOKE ALL ON ALL SEQUENCES IN SCHEMA public, github, gitlab FROM hephaestus_reader;
 GRANT USAGE ON SCHEMA public, github, gitlab TO hephaestus_reader;
 
--- Projections that a column grant cannot narrow include protected rows, JSON fields and URL parts. Each
--- function reads as hephaestus_owner, and returns only identifiers, numbers, booleans, times, closed codes that match
--- diagnosis.code, and a host. A view would do the same, but PostgreSQL would then refuse a migration that drops or
--- changes a column it reads; a function body records no such dependency, and fails only when it is called.
+-- Diagnosis covers the installation. The owner reads the tables. The reader can query only the
+-- views and functions below. The functions restrict model calls, JSON fields and URL parts.
 CREATE SCHEMA IF NOT EXISTS diagnosis AUTHORIZATION hephaestus_owner;
 ALTER SCHEMA diagnosis OWNER TO hephaestus_owner;
 REVOKE ALL ON SCHEMA diagnosis FROM PUBLIC;
 GRANT USAGE ON SCHEMA diagnosis TO hephaestus_reader;
+REVOKE ALL ON ALL TABLES IN SCHEMA diagnosis FROM PUBLIC, hephaestus_reader;
 -- Each function names the schema of every table and function it uses, and searches pg_temp last: an object that a
 -- caller creates cannot stand in for one. Only hephaestus_reader may execute the functions that read rows.
 -- A JSON string that is a closed code, or NULL: free text never matches.
@@ -201,17 +200,17 @@ DECLARE
         "review_batch": ["id", "workspace_id", "kind", "origin", "schedule_id", "status", "pause_reason", "from_at",
             "to_at", "estimated_items", "submitted_count", "skipped_count", "failed_count", "created_at", "started_at",
             "finished_at", "updated_at"],
-        "review_schedule": ["id", "workspace_id", "kind", "cadence", "lookback_days", "enabled", "next_run_at",
+        "review_schedule": ["id", "workspace_id", "kind", "cadence", "lookback_days", "enabled",
             "last_run_at"],
         "practice": ["id", "workspace_id", "slug", "kind", "group_id", "state", "current_version_id", "feedback_mode",
             "catalog_slug", "created_at", "updated_at"],
-        "result": ["id", "workspace_id", "practice_id", "outcome", "recorded_at"],
+        "review_check": ["id", "workspace_id", "practice_id", "outcome", "recorded_at"],
         "practice_version": ["id", "workspace_id", "practice_id", "number", "review_digest", "meaning_key", "tried",
             "workflow_version_id", "workflow_practice_key",
             "source_commit", "created_at"],
         "item_event": ["id", "workspace_id", "item_id", "name", "item_version", "found_by", "requested_by_id",
             "stop_reason", "occurred_at", "pin_due_at"],
-        "item": ["id", "workspace_id", "source_tool", "kind", "parent_id", "source_id", "created_at", "removed_at"],
+        "item": ["id", "workspace_id", "source_tool", "kind", "created_at", "removed_at"],
         "github.issue": ["id", "repository_id", "state", "closed_at", "deleted_at", "last_sync_at"],
         "github.pull_request": ["id", "repository_id", "state", "draft", "merged", "head_sha", "closed_at", "merged_at",
             "deleted_at", "last_sync_at"],
@@ -242,12 +241,35 @@ DECLARE
     } $allowed$;
     reader CONSTANT oid := 'hephaestus_reader'::regrole;
     allowed_table record;
+    projection text;
+    view_name text;
+    scope text;
+    views jsonb := '{}';
     widened text;
 BEGIN
     FOR allowed_table IN SELECT key, value FROM jsonb_each(allowed) LOOP
-        EXECUTE format('GRANT SELECT (%s) ON TABLE %s TO hephaestus_reader',
-                       (SELECT string_agg(quote_ident(name), ', ') FROM jsonb_array_elements_text(allowed_table.value) AS name),
+        view_name := replace(allowed_table.key, '.', '_');
+        SELECT string_agg(format('source.%I', name), ', ' ORDER BY position) INTO projection
+        FROM jsonb_array_elements_text(allowed_table.value) WITH ORDINALITY AS fields(name, position);
+        -- A native provider ID identifies its integration server. An instance model or pool has no organization.
+        scope := CASE
+            WHEN allowed_table.key = 'workspace' THEN 'source.organization_id'
+            WHEN allowed_table.value ? 'workspace_id' THEN
+                '(SELECT w.organization_id FROM public.workspace w WHERE w.id = source.workspace_id)'
+            WHEN allowed_table.key LIKE '%.%' THEN
+                '(SELECT s.organization_id FROM public.integration_server s WHERE s.id = source.provider_id)'
+            WHEN allowed_table.key IN ('llm_model', 'llm_connection', 'llm_call_pool') THEN 'NULL::bigint'
+        END;
+        IF scope IS NULL THEN RAISE EXCEPTION 'Missing organization for %', allowed_table.key; END IF;
+        EXECUTE format('DROP VIEW IF EXISTS diagnosis.%I', view_name);
+        EXECUTE format('CREATE VIEW diagnosis.%I WITH (security_barrier = true) AS
+                        SELECT %s AS organization_id, %s FROM %s AS source',
+                       view_name, scope, projection,
                        (CASE WHEN allowed_table.key LIKE '%.%' THEN '' ELSE 'public.' END || allowed_table.key)::regclass);
+        EXECUTE format('ALTER VIEW diagnosis.%I OWNER TO hephaestus_owner', view_name);
+        EXECUTE format('REVOKE ALL ON diagnosis.%I FROM PUBLIC', view_name);
+        EXECUTE format('GRANT SELECT ON diagnosis.%I TO hephaestus_reader', view_name);
+        views := views || jsonb_build_object(view_name, allowed_table.value || '["organization_id"]'::jsonb);
     END LOOP;
 
     -- What the role can reach through PUBLIC, a membership or an earlier grant counts too. A trigger function cannot
@@ -262,7 +284,8 @@ BEGIN
           AND n.nspname NOT IN ('pg_catalog', 'information_schema')
           AND has_schema_privilege(reader, n.oid, 'USAGE')
           AND has_column_privilege(reader, c.oid, a.attnum, 'SELECT')
-          AND NOT coalesce((allowed -> (CASE n.nspname WHEN 'public' THEN '' ELSE n.nspname || '.' END || c.relname)) ? a.attname::text, false)
+          AND NOT (n.nspname = 'diagnosis' AND c.relkind = 'v'
+                   AND coalesce((views -> c.relname::text) ? a.attname::text, false))
         UNION ALL
         SELECT format('a write on %s', c.oid::regclass)
         FROM pg_class c

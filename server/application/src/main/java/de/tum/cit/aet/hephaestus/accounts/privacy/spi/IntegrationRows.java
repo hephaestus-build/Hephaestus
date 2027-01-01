@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.accounts.privacy.spi;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog.Store;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.ArrayList;
-import java.util.HashSet;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -26,10 +26,20 @@ public class IntegrationRows {
     private final ObjectMapper mapper;
 
     public IntegrationTable linked(String table, String... disclosed) {
+        return linked(table, List.of(), disclosed);
+    }
+
+    /** A link can contain private columns, such as a credential. Delete them with the link, never disclose them. */
+    public IntegrationTable linked(String table, List<String> internal, String... disclosed) {
+        var columns = new ArrayList<String>();
+        columns.add("identity_id");
+        columns.addAll(internal);
+        if (internal.stream().anyMatch(List.of(disclosed)::contains))
+            throw new IllegalArgumentException("Cannot disclose private link fields in " + table);
         return new IntegrationTable(
                 table,
                 IntegrationTable.Owner.LINK,
-                List.of(new Role(table, Kind.LINK, List.of("identity_id"), List.of(disclosed))));
+                List.of(new Role(table, Kind.LINK, List.copyOf(columns), List.of(disclosed))));
     }
 
     public Role author(String step, String subject, String... words) {
@@ -133,19 +143,20 @@ public class IntegrationRows {
                     if (part instanceof IntegrationTable.Fields group && group.shared()) fields.addAll(group.columns());
             }
             var types = Objects.requireNonNull(jdbc.query("""
-                SELECT attname, atttypid IN ('timestamptz'::regtype,'timestamp'::regtype,'date'::regtype)
+                SELECT attname, atttypid IN ('timestamptz'::regtype,'timestamp'::regtype,'date'::regtype),
+                       atttypid IN ('smallint'::regtype,'integer'::regtype,'bigint'::regtype)
                 FROM pg_attribute WHERE attrelid=to_regclass(:table)
                   AND attnum>0 AND NOT attisdropped ORDER BY attnum
                 """, Map.of("table", table.table()), rs -> {
-                var names = new HashSet<String>();
+                var names = new HashMap<String, Boolean>();
                 while (rs.next()) {
                     String name = Objects.requireNonNull(rs.getString(1));
-                    names.add(name);
-                    if (rs.getBoolean(2) && kind != Kind.SECONDARY) fields.add(name);
+                    names.put(name, rs.getBoolean(3));
+                    if (rs.getBoolean(2) && kind != Kind.SECONDARY && !columns.contains(name)) fields.add(name);
                 }
                 return names;
             }));
-            if (fields.isEmpty() || !types.containsAll(fields))
+            if (fields.isEmpty() || !types.keySet().containsAll(fields))
                 throw new IllegalArgumentException("Unknown export fields in " + table.table());
             for (var field : fields) {
                 IntegrationTable.check(field);
@@ -165,7 +176,7 @@ public class IntegrationRows {
             String redact = delete()
                     ? ""
                     : columns.stream().map(c -> "\"" + c + "\"=NULL").collect(Collectors.joining(","))
-                            + (types.contains("version") ? ",version=version+1" : "");
+                            + (Boolean.TRUE.equals(types.get("version")) ? ",version=version+1" : "");
             String keys = table.owner() == IntegrationTable.Owner.CHILD ? "workspace_id,connection_id,id" : "id";
             return new SelectedRows(
                     jdbc, mapper, step, table.table(), predicate, String.join(",", fields), keys, redact);

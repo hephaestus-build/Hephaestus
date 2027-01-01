@@ -283,7 +283,7 @@ class GitLabNoteWebhookIntegrationTest extends GitLabTablesIntegrationTest {
 
     @Test
     void shouldAskForAReviewOfTheItemOfTheWorkspace() {
-        long itemId = item(ScmItemEvents.PULL_REQUEST, change).itemId();
+        long itemId = item(ScmItemEvents.MERGE_REQUEST, change).itemId();
         var payload = command();
         ((ObjectNode) payload.get("merge_request")).put("source_project_id", 999_999L);
 
@@ -299,7 +299,7 @@ class GitLabNoteWebhookIntegrationTest extends GitLabTablesIntegrationTest {
 
     @Test
     void shouldStoreTheNoteAndItsCommandTogetherWhenTheFirstAttemptFailsAtTheCommand() {
-        item(ScmItemEvents.PULL_REQUEST, change);
+        item(ScmItemEvents.MERGE_REQUEST, change);
         try (var _ = new RefusedPublication(BotCommandReceivedEvent.class)) {
             assertThatThrownBy(() -> receive(command())).hasStackTraceContaining("refused by a test");
         }
@@ -313,7 +313,7 @@ class GitLabNoteWebhookIntegrationTest extends GitLabTablesIntegrationTest {
 
     @Test
     void shouldNotAskForAReviewWhenALaterEditRemovedTheCommand() {
-        item(ScmItemEvents.PULL_REQUEST, change);
+        item(ScmItemEvents.MERGE_REQUEST, change);
         receive(edited(payload(On.MERGE_REQUEST), "Never mind", reviewer));
 
         receive(command());
@@ -324,7 +324,7 @@ class GitLabNoteWebhookIntegrationTest extends GitLabTablesIntegrationTest {
 
     @Test
     void shouldNotAskForAReviewWithANoteOfOtherWork() {
-        item(ScmItemEvents.PULL_REQUEST, change);
+        item(ScmItemEvents.MERGE_REQUEST, change);
         receive(edited(payload(On.ISSUE), "A note on the issue", reviewer));
 
         receive(command());
@@ -343,7 +343,7 @@ class GitLabNoteWebhookIntegrationTest extends GitLabTablesIntegrationTest {
         "object_attributes, project_id"
     })
     void shouldRefuseANoteThatContradictsItsParent(String object, String field) {
-        item(ScmItemEvents.PULL_REQUEST, change);
+        item(ScmItemEvents.MERGE_REQUEST, change);
         var other = command();
         ((ObjectNode) other.get(object)).put(field, 999_999L);
         var none = command();
@@ -378,7 +378,7 @@ class GitLabNoteWebhookIntegrationTest extends GitLabTablesIntegrationTest {
 
     @Test
     void shouldRecordTheReviewOfALineCommentOnceAtTheCommitItWasWrittenOn() {
-        item(ScmItemEvents.PULL_REQUEST, change);
+        item(ScmItemEvents.MERGE_REQUEST, change);
 
         receive(reviewed());
 
@@ -411,7 +411,7 @@ class GitLabNoteWebhookIntegrationTest extends GitLabTablesIntegrationTest {
                 "{\"head_sha\": \"main\"}"
             })
     void shouldGiveAReviewNoVersionWhenTheEventNamesNoFirstCommit(String originalPosition) {
-        item(ScmItemEvents.PULL_REQUEST, change);
+        item(ScmItemEvents.MERGE_REQUEST, change);
         var payload = reviewed();
         if (originalPosition.isEmpty()) attributes(payload).remove("original_position");
         else attributes(payload).set("original_position", mapper.readTree(originalPosition));
@@ -424,7 +424,7 @@ class GitLabNoteWebhookIntegrationTest extends GitLabTablesIntegrationTest {
 
     @Test
     void shouldGiveAReviewNoVersionWhileTheStoredHeadIsNotTheHeadOfItsEvent() {
-        item(ScmItemEvents.PULL_REQUEST, change);
+        item(ScmItemEvents.MERGE_REQUEST, change);
         setHead("d".repeat(40));
 
         receive(reviewed());
@@ -434,7 +434,7 @@ class GitLabNoteWebhookIntegrationTest extends GitLabTablesIntegrationTest {
 
     @Test
     void shouldRecordAReviewThatOnlyTheSyncReadOnceAndWithoutAVersion() {
-        item(ScmItemEvents.PULL_REQUEST, change);
+        item(ScmItemEvents.MERGE_REQUEST, change);
 
         read(noteId);
         read(noteId);

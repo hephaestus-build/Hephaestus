@@ -253,7 +253,7 @@ export function WorkItem({
 				const { place } = item.reference;
 				if (
 					kind === "PARENT" &&
-					peer.kind === "scm.repository" &&
+					(peer.kind === "github.repository" || peer.kind === "gitlab.project") &&
 					isVisibleReference(place) &&
 					refKey(place) === refKey(peer.reference)
 				) {
@@ -409,7 +409,7 @@ function subjectIn(
 
 /** The router decodes words in a fragment, but preserves escaped separators and percent signs. */
 function workTarget(hash: string): { part?: string; at?: Arrival } {
-	if (!/^(?:file|section|sticky|message|passage|at):/u.test(hash)) {
+	if (!/^(?:file|frame|section|sticky|message|passage|at):/u.test(hash)) {
 		return {};
 	}
 	let anchor;

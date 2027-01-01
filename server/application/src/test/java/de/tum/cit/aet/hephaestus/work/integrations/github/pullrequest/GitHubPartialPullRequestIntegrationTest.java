@@ -239,7 +239,7 @@ class GitHubPartialPullRequestIntegrationTest extends BaseIntegrationTest {
     private GitHubIssueProcessor issueProcessor;
 
     private OpeningAssertions openings() {
-        return new OpeningAssertions(jdbc, workspace.getId());
+        return new OpeningAssertions(jdbc, workspace.getId(), "github.pull_request", "github.issue");
     }
 
     private ObjectNode openWork(Instant created) throws IOException {
@@ -286,7 +286,7 @@ class GitHubPartialPullRequestIntegrationTest extends BaseIntegrationTest {
         readWork(work, true, false);
         assertThat(stored().getHeadRefOid())
                 .isEqualTo(work.path("head").path("sha").asString());
-        openings().assertReviewable("scm.pull_request.opened");
+        openings().assertReviewable("github.pull_request.opened");
         assertThat(opened().get("item_version")).isEqualTo(version());
         ObjectNode pushed = work.deepCopy().put("updated_at", Instant.now().toString());
         ((ObjectNode) pushed.get("head")).put("sha", "c".repeat(40));
@@ -295,7 +295,7 @@ class GitHubPartialPullRequestIntegrationTest extends BaseIntegrationTest {
                 stored().getHeadRefOid(),
                 ProcessingContext.forWebhook(
                         workspace.getId(), repository, "synchronize", IdentityProviderType.GITHUB));
-        openings().assertReviewable("scm.pull_request.synchronized");
+        openings().assertReviewable("github.pull_request.synchronized");
         readWork(work, true, false);
         openings().assertOpenings(true, 1);
     }
@@ -313,7 +313,7 @@ class GitHubPartialPullRequestIntegrationTest extends BaseIntegrationTest {
         readWork(work, true, false);
         openings().assertOpenings(true, 1);
         assertThat(stored().getHeadRefOid()).isEqualTo("a".repeat(40));
-        openings().assertReviewable("scm.pull_request.opened");
+        openings().assertReviewable("github.pull_request.opened");
     }
 
     @ParameterizedTest

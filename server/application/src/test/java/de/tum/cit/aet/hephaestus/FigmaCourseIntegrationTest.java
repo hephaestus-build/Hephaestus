@@ -30,11 +30,7 @@ import org.springframework.transaction.support.TransactionTemplate;
             "hephaestus.workspace.creation-policy=ADMIN_ONLY",
             "hephaestus.auth.login-providers.figma.base-url=https://www.figma.com",
             "hephaestus.auth.login-providers.figma.client-id=course",
-            "hephaestus.auth.login-providers.figma.client-secret=course-client-secret",
-            "HEPHAESTUS_EVIDENCE_BUCKET=evidence",
-            "HEPHAESTUS_EVIDENCE_REGION=us-east-1",
-            "HEPHAESTUS_EVIDENCE_ACCESS_KEY=stand-in",
-            "HEPHAESTUS_EVIDENCE_SECRET_KEY=stand-in"
+            "hephaestus.auth.login-providers.figma.client-secret=course-client-secret"
         })
 @ActiveProfiles("e2e")
 class FigmaCourseIntegrationTest {

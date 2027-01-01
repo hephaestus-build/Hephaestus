@@ -1,0 +1,39 @@
+query GetMergeRequestTestSuites($fullPath: ID!, $iid: String!, $after: String) {
+    project(fullPath: $fullPath) {
+        id
+        mergeRequest(iid: $iid) {
+            id
+            diffHeadSha
+            headPipeline {
+                id
+                sha
+                ref
+                status
+                source
+                path
+                updatedAt
+                mergeRequestEventType
+                testReportSummary {
+                    total {
+                        count
+                        failed
+                        error
+                        suiteError
+                    }
+                    testSuites(first: 50, after: $after) {
+                        pageInfo {
+                            hasNextPage
+                            endCursor
+                        }
+                        nodes {
+                            buildIds
+                            failedCount
+                            errorCount
+                            suiteError
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

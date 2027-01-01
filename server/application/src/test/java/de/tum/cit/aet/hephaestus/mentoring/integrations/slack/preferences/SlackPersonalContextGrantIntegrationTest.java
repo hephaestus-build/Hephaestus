@@ -425,7 +425,7 @@ class SlackPersonalContextGrantIntegrationTest extends AbstractWorkspaceIntegrat
     @WithMentorUser
     void shouldShowAndChangeOnlyTheCallersOwnGrant() {
         User other = persistUser("grant-other-" + System.nanoTime());
-        TestUserFactory.ensureAccountForUser(accountRepository, identities, other);
+        TestUserFactory.ensureAccountForUser(fixtureSql, accountRepository, identities, other);
         ensureMembership(workspace, other, Membership.WorkspaceRole.MEMBER);
         long otherAccount = accountId(other);
         link("UOTHERMEMBER", otherAccount);
@@ -569,7 +569,7 @@ class SlackPersonalContextGrantIntegrationTest extends AbstractWorkspaceIntegrat
     @Test
     void shouldAnswerAnInstanceAdminWhoIsNoMemberLikeAnyNonMemberOnBothRoutesAndWriteNothing() {
         User outsider = persistUser("grant-outsider-" + System.nanoTime());
-        TestUserFactory.ensureAccountForUser(accountRepository, identities, outsider);
+        TestUserFactory.ensureAccountForUser(fixtureSql, accountRepository, identities, outsider);
         long outsiderAccount = accountId(outsider);
         link("UOUTSIDER", outsiderAccount);
         String admin = "mock-jwt-admin-" + outsiderAccount;
@@ -586,7 +586,7 @@ class SlackPersonalContextGrantIntegrationTest extends AbstractWorkspaceIntegrat
     @Test
     void shouldRefuseAnAccountThatIsNoMemberAndWriteNothing() {
         User outsider = persistUser("grant-outsider-" + System.nanoTime());
-        TestUserFactory.ensureAccountForUser(accountRepository, identities, outsider);
+        TestUserFactory.ensureAccountForUser(fixtureSql, accountRepository, identities, outsider);
         long outsiderAccount = accountId(outsider);
         link("UOUTSIDER", outsiderAccount);
 
@@ -604,7 +604,7 @@ class SlackPersonalContextGrantIntegrationTest extends AbstractWorkspaceIntegrat
     @WithMentorUser
     void shouldNotChangeAnotherMembersGrantWhenTheCallerHoldsNone() {
         User other = persistUser("grant-other-" + System.nanoTime());
-        TestUserFactory.ensureAccountForUser(accountRepository, identities, other);
+        TestUserFactory.ensureAccountForUser(fixtureSql, accountRepository, identities, other);
         ensureMembership(workspace, other, Membership.WorkspaceRole.MEMBER);
         long otherAccount = accountId(other);
         link("UOTHERMEMBER", otherAccount);

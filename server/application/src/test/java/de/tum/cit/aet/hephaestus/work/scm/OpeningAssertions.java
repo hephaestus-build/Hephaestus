@@ -4,13 +4,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import org.springframework.jdbc.core.JdbcTemplate;
 
-public record OpeningAssertions(JdbcTemplate jdbc, long workspace) {
+public record OpeningAssertions(JdbcTemplate jdbc, long workspace, String change, String issue) {
     public void assertOpenings(boolean pull, int count) {
         assertThat(jdbc.queryForObject(
                         "SELECT count(*) FROM item_event WHERE workspace_id = ? AND name = ?",
                         Long.class,
                         workspace,
-                        pull ? "scm.pull_request.opened" : "scm.issue.opened"))
+                        (pull ? change : issue) + ".opened"))
                 .isEqualTo((long) count);
     }
 
@@ -23,9 +23,10 @@ public record OpeningAssertions(JdbcTemplate jdbc, long workspace) {
 
     public void assertLate() {
         assertThat(jdbc.queryForObject(
-                        "SELECT stop_reason FROM item_event WHERE workspace_id = ? AND name = 'scm.pull_request.opened'",
+                        "SELECT stop_reason FROM item_event WHERE workspace_id = ? AND name = ?",
                         String.class,
-                        workspace))
+                        workspace,
+                        change + ".opened"))
                 .isEqualTo("ARRIVED_LATE");
     }
 }
