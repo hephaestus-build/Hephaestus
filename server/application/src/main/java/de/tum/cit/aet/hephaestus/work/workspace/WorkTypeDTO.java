@@ -2,9 +2,9 @@ package de.tum.cit.aet.hephaestus.work.workspace;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 import de.tum.cit.aet.hephaestus.work.spi.CopyCapability;
+import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor.Words;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventName;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor.Words;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersionScheme;
 import de.tum.cit.aet.hephaestus.work.spi.WorkType;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;

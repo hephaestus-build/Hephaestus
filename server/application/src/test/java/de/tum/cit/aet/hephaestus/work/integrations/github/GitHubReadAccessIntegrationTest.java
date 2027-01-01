@@ -104,8 +104,10 @@ class GitHubReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var issue = StoredWorkFixtures.work(jdbc, pull.place(), false, 17, "The route", "The page is missing");
         StoredWorkFixtures.change(jdbc, pull, Map.of("node_id", "PR_node"));
         StoredWorkFixtures.change(jdbc, issue, Map.of("node_id", "I_node"));
-        jdbc.update("INSERT INTO github.pull_request_closing_issue(pull_request_id,issue_id) VALUES (?,?)",
-                pull.id(), issue.id());
+        jdbc.update(
+                "INSERT INTO github.pull_request_closing_issue(pull_request_id,issue_id) VALUES (?,?)",
+                pull.id(),
+                issue.id());
         long space = id(workspace);
         long source = WorkspaceTestFixtures.sourceId(space);
         var root = StoredWorkFixtures.selectPlace(space, source, id(repository));
@@ -123,7 +125,8 @@ class GitHubReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var search = new ItemParts.Search(description, "URL", page);
         assertThat(view.search(search).items()).containsExactly(description);
         var follow = new ItemParts.Follow(description, "closes", false, page);
-        assertThat(view.follow(follow).items()).extracting(ItemParts.Address::item)
+        assertThat(view.follow(follow).items())
+                .extracting(ItemParts.Address::item)
                 .containsExactly(Long.toString(linked.itemId()));
         listed(workspace, repository);
         assertThat(view.find(find).items()).isEmpty();

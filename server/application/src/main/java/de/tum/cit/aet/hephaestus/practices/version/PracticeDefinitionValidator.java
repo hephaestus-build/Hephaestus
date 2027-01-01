@@ -1,13 +1,13 @@
 package de.tum.cit.aet.hephaestus.practices.version;
 
-import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.practices.contract.ReadNeed;
 import de.tum.cit.aet.hephaestus.practices.contract.ReviewedByKind;
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeKind;
 import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
-import de.tum.cit.aet.hephaestus.practices.spi.PracticeKind;
+import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -29,8 +29,7 @@ public class PracticeDefinitionValidator {
     public void validate(PracticeKind kind, PracticeDefinition definition) {
         if (definition.script() != null) throw new InvalidInputException(SCRIPT_REFUSED);
         var descriptors = kind.descriptors(items.all());
-        if (descriptors.isEmpty())
-            throw new InvalidInputException("Choose a kind of work that Hephaestus can review.");
+        if (descriptors.isEmpty()) throw new InvalidInputException("Choose a kind of work that Hephaestus can review.");
         for (var descriptor : descriptors) validate(descriptor, definition);
     }
 
@@ -45,7 +44,10 @@ public class PracticeDefinitionValidator {
         if ((unoffered != null && !unoffered.events().isEmpty())
                 || descriptor.events().stream()
                         .anyMatch(option -> !option.bindableForAuthoring()
-                                && definition.reviewOn().events().contains(option.name().common()))) {
+                                && definition
+                                        .reviewOn()
+                                        .events()
+                                        .contains(option.name().common()))) {
             throw new InvalidInputException("Choose review events offered for this item kind.");
         }
         if (unoffered != null && unoffered.about() != null) {

@@ -30,7 +30,10 @@ class GitHubIntegration implements Integration.Connect {
 
     @Override
     public Set<Requests.Read<?, ?>> reads() {
-        return Set.of(GitHubWorkRequests.INSPECT, GitHubWorkRequests.REVISION,
-                GitHubWorkRequests.FILES, GitHubRequests.MESSAGES);
+        return Set.of(
+                GitHubWorkRequests.INSPECT,
+                GitHubWorkRequests.REVISION,
+                GitHubWorkRequests.FILES,
+                GitHubRequests.MESSAGES);
     }
 }

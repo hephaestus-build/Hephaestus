@@ -49,16 +49,25 @@ class GitHubTransport implements ProviderTransport {
     }
 
     @Override
-    public Transport bind(Receiver receiver, long server, URI origin, String team, ConnectionVersion version,
-            Set<Operation> allowed, Optional<CredentialBundle> credential) {
-        var access = calls.ofWorkspace(receiver.workspaceId(), new ConnectionFencingToken(
-                receiver.connectionId(), IntegrationKind.GITHUB, version.lifecycle(), version.credential()));
+    public Transport bind(
+            Receiver receiver,
+            long server,
+            URI origin,
+            String team,
+            ConnectionVersion version,
+            Set<Operation> allowed,
+            Optional<CredentialBundle> credential) {
+        var access = calls.ofWorkspace(
+                receiver.workspaceId(),
+                new ConnectionFencingToken(
+                        receiver.connectionId(), IntegrationKind.GITHUB, version.lifecycle(), version.credential()));
         var account = credential.orElse(null) instanceof CredentialBundle.BearerToken
                 ? access.read(TIMEOUT, Account.class, "/user").getBody()
-                : access.read(TIMEOUT, Account.class, "/users/{login}", installations.appLogin()).getBody();
+                : access.read(TIMEOUT, Account.class, "/users/{login}", installations.appLogin())
+                        .getBody();
         if (account == null || account.id() <= 0) throw new SecurityException("Unknown GitHub author");
-        var identity = new Principal(receiver.workspaceId(), receiver.connectionId(), server, provider(), team,
-                Long.toString(account.id()));
+        var identity = new Principal(
+                receiver.workspaceId(), receiver.connectionId(), server, provider(), team, Long.toString(account.id()));
         var rights = Set.copyOf(allowed);
         return new Transport() {
             @Override
@@ -72,12 +81,20 @@ class GitHubTransport implements ProviderTransport {
                 if (operation == GitHubWorkRequests.INSPECT && receiver.equals(request))
                     return (R) new Server(origin, Optional.empty(), identity.account(), Set.of(), rights);
                 if (operation == GitHubWorkRequests.REVISION && request instanceof Conversation at)
-                    return (R) Objects.requireNonNull(access.read(TIMEOUT, Revision.class,
-                            "/repos/" + at.repository() + (at.review() ? "/pulls/" : "/issues/") + at.number()).getBody());
+                    return (R) Objects.requireNonNull(access.read(
+                                    TIMEOUT,
+                                    Revision.class,
+                                    "/repos/" + at.repository() + (at.review() ? "/pulls/" : "/issues/") + at.number())
+                            .getBody());
                 if (operation == GitHubWorkRequests.FILES && request instanceof Files files)
-                    return (R) List.of(Objects.requireNonNull(access.read(TIMEOUT, File[].class,
-                            "/repos/" + files.pull().repository() + "/pulls/{number}/files?per_page=100&page={page}",
-                            files.pull().number(), files.page()).getBody()));
+                    return (R) List.of(Objects.requireNonNull(access.read(
+                                    TIMEOUT,
+                                    File[].class,
+                                    "/repos/" + files.pull().repository()
+                                            + "/pulls/{number}/files?per_page=100&page={page}",
+                                    files.pull().number(),
+                                    files.page())
+                            .getBody()));
                 return requests.read(access, operation, request);
             }
 

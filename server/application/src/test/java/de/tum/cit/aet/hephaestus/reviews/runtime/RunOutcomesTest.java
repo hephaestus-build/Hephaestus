@@ -256,7 +256,10 @@ class RunOutcomesTest {
             var parts = read.split(":", -1);
             var receipt = receipts.addObject().put("scope", parts[0]).put("status", parts[1]);
             receipt.putObject("pin").put("work", "7");
-            var query = receipt.putObject("query").put("op", "open").put("item", "7").put("part", parts[0]);
+            var query = receipt.putObject("query")
+                    .put("op", "open")
+                    .put("item", "7")
+                    .put("part", parts[0]);
             if (parts.length > 2) {
                 switch (parts[2]) {
                     case "other" -> query.put("item", "8");
