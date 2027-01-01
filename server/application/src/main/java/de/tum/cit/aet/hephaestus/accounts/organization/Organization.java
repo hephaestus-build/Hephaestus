@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.accounts.organization;
 
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
+import jakarta.persistence.CheckConstraint;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -15,15 +16,17 @@ import java.time.Instant;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
-import org.hibernate.annotations.Check;
 import org.hibernate.annotations.ColumnDefault;
 import org.jspecify.annotations.Nullable;
 
 @Entity(name = "CustomerOrganization")
-@Table(name = "organization")
-@Check(
-        constraints = "host = lower(host) AND (NOT first_organization OR state = 'ACTIVE') "
-                + "AND ((state = 'ERASING') = (erase_after IS NOT NULL))")
+@Table(
+        name = "organization",
+        check =
+                @CheckConstraint(
+                        name = "ck_organization",
+                        constraint = "host = lower(host) AND (NOT first_organization OR state = 'ACTIVE') "
+                                + "AND ((state = 'ERASING') = (erase_after IS NOT NULL))"))
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 class Organization {
