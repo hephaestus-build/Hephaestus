@@ -338,9 +338,9 @@
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/-review-detail.tsx",
-			"growthBytes": 175197,
+			"growthBytes": 217300,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
-			"reason": "The page of a review shows its run while it runs: results, workflow runs on one time axis, evidence and the comments on the work."
+			"reason": "The page of a review shows its run while it runs: results, workflow runs on one time axis, evidence and the comments on the work. It also shows the answer to each question of the review, with its evidence, disputes and decisions."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/-ThreadsWork.tsx",
@@ -482,9 +482,9 @@
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/runs.$reviewId.$run.tsx?tsr-split=component",
-			"growthBytes": 89584,
+			"growthBytes": 131990,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
-			"reason": "New page: one workflow run with its steps and evidence, for an admin. It also names the first failure and the longest wait of a review."
+			"reason": "New page: one workflow run with its steps and evidence, for an admin. It also names the first failure and the longest wait of a review. It also shows the answer to each question of the review, with its evidence, disputes and decisions."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/runs.index.tsx?tsr-split=component",
@@ -530,9 +530,9 @@
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/my-reviews_.$review.runs.$run.tsx?tsr-split=component",
-			"growthBytes": 89483,
+			"growthBytes": 131891,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
-			"reason": "New page: one workflow run with its steps and evidence, for the person that the review is about. It also names the first failure and the longest wait of a review."
+			"reason": "New page: one workflow run with its steps and evidence, for the person that the review is about. It also names the first failure and the longest wait of a review. It also shows the answer to each question of the review, with its evidence, disputes and decisions."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/my-reviews.tsx?tsr-split=component",
@@ -572,9 +572,9 @@
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/reviews.$reviewId.tsx?tsr-split=component",
-			"growthBytes": 178868,
+			"growthBytes": 220971,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
-			"reason": "The page of a review shows its run while it runs. It shares this code with the page of a person's own review."
+			"reason": "The page of a review shows its run while it runs. It shares this code with the page of a person's own review. It also shows the answer to each question of the review, with its evidence, disputes and decisions."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/route.tsx?tsr-split=component",
