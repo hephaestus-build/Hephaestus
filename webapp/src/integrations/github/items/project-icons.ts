@@ -1,7 +1,7 @@
 import { setupGlyph } from "@/domain/integrations/setup-glyph";
 import { Mark } from "@/integrations/github/components/Mark";
 
-const load = async () => import("./artwork");
+const load = async () => import("@/integrations/github/artwork");
 const icon = (kind: string) => setupGlyph(Mark, load, kind);
 
 /** The icons of GitHub for a page about a project there, without the icons of any other tool. */

@@ -4,8 +4,8 @@ import { ITEM_KIND } from "@/domain/items/item-kinds";
 import { isAvailableReference } from "@/domain/items/item-reference";
 import { address } from "@/lib/external-address";
 import { capitalise } from "@/lib/text";
+import { repository, pullRequest, team } from "./declaration/vocabulary";
 import { tool } from "./tool";
-import { repository, pullRequest, team } from "./vocabulary";
 
 const scm = {
 	changeKind: ITEM_KIND.pullRequest,

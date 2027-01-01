@@ -11,6 +11,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { CopyButton } from "@/components/ui/copy-button";
 import { InlineLink, OutboundMark } from "@/components/ui/inline-link";
+import { projectHost } from "@/domain/integrations/tool-navigation";
 import { SourceLabel } from "@/domain/items/SourceLabel";
 import {
 	BugIcon,
@@ -20,8 +21,7 @@ import {
 	LightbulbIcon,
 	MessagesSquareIcon,
 	TagIcon,
-} from "@/integrations/github/project-icons";
-import { tool as github } from "@/integrations/github/tool";
+} from "@/integrations/github/items/project-icons";
 import { docUrl } from "@/lib/docs-url";
 import { buildText, type RunningBuild } from "@/lib/running-build";
 import {
@@ -115,7 +115,7 @@ export function AboutPage({
 				title="Help and contributions"
 				actions={
 					<InlineLink tone="muted" size="sm" external href={REPOSITORY_URL}>
-						<SourceLabel source={github} />
+						<SourceLabel source={projectHost} />
 					</InlineLink>
 				}
 			>
@@ -138,11 +138,11 @@ export function AboutPage({
 					</LinkCard>
 				</LinkCards>
 				<p className="text-sm text-muted-foreground">
-					Questions, bug reports and ideas are public on GitHub.
+					Questions, bug reports and ideas are public on {projectHost.name}.
 					{reader !== "signed-out" && (
 						<>
 							{" "}
-							Without a GitHub account, you can{" "}
+							Without a {projectHost.name} account, you can{" "}
 							<InlineLink
 								tone="prose"
 								render={
