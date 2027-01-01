@@ -12,7 +12,9 @@ import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Follow;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Gap;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Matches;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Search;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -47,11 +49,38 @@ public interface WorkReads {
 
     record Unread(Gap reason) implements Result {}
 
+    @SuppressWarnings("ArrayRecordComponent") // Copy the bytes in and out and compare image contents.
+    record Image(String mimeType, byte[] data, String sha256) {
+        public Image {
+            data = data.clone();
+        }
+
+        @Override
+        public byte[] data() {
+            return data.clone();
+        }
+
+        @Override
+        public boolean equals(Object other) {
+            return other instanceof Image that
+                    && mimeType.equals(that.mimeType)
+                    && sha256.equals(that.sha256)
+                    && Arrays.equals(data, that.data);
+        }
+
+        @Override
+        public int hashCode() {
+            return Objects.hash(mimeType, sha256);
+        }
+    }
+
     record Opened(
             Reference reference,
             ItemContent content,
             Optional<Gap> gap,
-            @JsonIgnore List<PersonIdentity> writers) implements Result {
+            Optional<Image> image,
+            @JsonIgnore List<PersonIdentity> writers)
+            implements Result {
         public Opened {
             writers = List.copyOf(writers);
         }
@@ -61,6 +90,7 @@ public interface WorkReads {
                     && content.parts().stream()
                             .anyMatch(part -> part.place().equals(place)
                                     && part.kind() != ItemContent.Kind.UNREADABLE
+                                    && (part.kind() != ItemContent.Kind.IMAGE || image.isPresent())
                                     && part.content().contains(quote));
         }
     }

@@ -10,17 +10,12 @@ public record SourceContract(
         SourceKind kind,
         String displayName,
         String description,
-        String selectionScope,
         Set<String> itemKinds,
         boolean defaultRequirement,
         SourceAuthority authority,
         @JsonProperty("identity") IdentityPolicy identityPolicy,
         boolean supportsComplete,
         boolean supportsEmpty,
-        PrivacyClass privacyClass,
-        Set<SourceAbsenceState> supportedAbsenceStates,
-        RetentionPolicy retentionPolicy,
-        ErasurePolicy erasurePolicy,
         List<SourceUsePurpose> permittedUses,
         CitationCapabilities citation) {
     public SourceContract {
@@ -28,7 +23,6 @@ public record SourceContract(
         Objects.requireNonNull(citation, "citation");
         displayName = requireText(displayName, "displayName", kind);
         description = requireText(description, "description", kind);
-        selectionScope = requireText(selectionScope, "selectionScope", kind);
         itemKinds = Set.copyOf(Objects.requireNonNull(itemKinds, "itemKinds"));
         if (itemKinds.isEmpty() || itemKinds.stream().anyMatch(value -> value == null || value.isBlank())) {
             throw new IllegalArgumentException("itemKinds must contain non-blank values: " + kind);
@@ -50,13 +44,6 @@ public record SourceContract(
         if (authority == SourceAuthority.LOSSY_DERIVATION && supportsComplete) {
             throw new IllegalArgumentException("A lossy derivation cannot report COMPLETE: " + kind);
         }
-        Objects.requireNonNull(privacyClass, "privacyClass");
-        supportedAbsenceStates = Set.copyOf(Objects.requireNonNull(supportedAbsenceStates, "supportedAbsenceStates"));
-        if (supportedAbsenceStates.isEmpty()) {
-            throw new IllegalArgumentException("supportedAbsenceStates must not be empty: " + kind);
-        }
-        Objects.requireNonNull(retentionPolicy, "retentionPolicy");
-        Objects.requireNonNull(erasurePolicy, "erasurePolicy");
         permittedUses = List.copyOf(Objects.requireNonNull(permittedUses, "permittedUses"));
         if (permittedUses.isEmpty() || new HashSet<>(permittedUses).size() != permittedUses.size()) {
             throw new IllegalArgumentException("permittedUses must be nonempty and contain unique purposes: " + kind);

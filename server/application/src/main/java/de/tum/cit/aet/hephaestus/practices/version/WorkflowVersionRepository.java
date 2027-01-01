@@ -65,6 +65,8 @@ interface WorkflowVersionRepository extends JpaRepository<WorkflowVersion, Long>
     List<Head> heads(@Param("workspaceId") long workspaceId);
 
     interface PracticeLink {
+        String getKind();
+
         String getSlug();
 
         long getVersionId();
@@ -72,7 +74,7 @@ interface WorkflowVersionRepository extends JpaRepository<WorkflowVersion, Long>
 
     /** The current version of each practice that this key reviews. A practice with no package belongs to 'default'. */
     @Query(value = """
-        SELECT p.slug AS slug,p.current_version_id AS "versionId" FROM practice p JOIN practice_version v
+        SELECT p.kind AS kind,p.slug AS slug,p.current_version_id AS "versionId" FROM practice p JOIN practice_version v
           ON v.workspace_id=p.workspace_id AND v.id=p.current_version_id
         LEFT JOIN workflow_version w ON w.workspace_id=p.workspace_id AND w.id=v.workflow_version_id
         WHERE p.workspace_id=:workspaceId AND coalesce(w.workflow_key,'default')=:workflowKey ORDER BY p.id

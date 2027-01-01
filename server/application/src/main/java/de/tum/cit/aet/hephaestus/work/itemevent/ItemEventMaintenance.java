@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.work.itemevent;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJob;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventService;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventTiming;
@@ -25,6 +26,7 @@ public class ItemEventMaintenance {
     private final Clock clock;
     private final Environment environment;
 
+    @OrganizationJob(OrganizationJob.Scope.INCLUDING_SUSPENDED)
     @Scheduled(fixedDelay = 15, initialDelay = 5, timeUnit = TimeUnit.MINUTES)
     @SchedulerLock(name = "pending-item-event-reaper", lockAtMostFor = "PT10M", lockAtLeastFor = "PT1M")
     @WorkspaceAgnostic("Work retires old facts across workspaces and requests each version with its workspace.")

@@ -15,11 +15,13 @@ import de.tum.cit.aet.hephaestus.ai.runtime.RuntimePayments;
 import de.tum.cit.aet.hephaestus.ai.runtime.SessionCallbacks;
 import de.tum.cit.aet.hephaestus.ai.runtime.SessionCallbacks.Binding;
 import de.tum.cit.aet.hephaestus.ai.runtime.TextCallbacks;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -30,12 +32,32 @@ class RuntimeControllerTest {
     private final ReviewOperations operations = mock(ReviewOperations.class);
     private final SessionCallbacks personal = mock(SessionCallbacks.class);
     private final TextCallbacks texts = mock(TextCallbacks.class);
+    private final RuntimeOrganizations organizations = mock(RuntimeOrganizations.class);
+    private final OrganizationContext customer = new OrganizationContext(12, "second.example", false);
     private final RuntimeController controller = new RuntimeController(
             operations,
             new SessionOperations(
                     List.of(personal), mock(RuntimePayments.class), mock(ReviewRequestTransactions.class)),
-            new TextOperations(texts));
+            new TextOperations(texts),
+            organizations);
     private final UUID run = UUID.fromString("00000000-0000-0000-0000-000000000001");
+
+    @BeforeEach
+    void directory() {
+        when(organizations.workspace(7L)).thenReturn(customer);
+        when(organizations.report("draft:1")).thenReturn(customer);
+    }
+
+    @Test
+    void shouldRefuseAWorkspaceWithoutAnActiveOrganization() throws IOException {
+        when(organizations.workspace(7L)).thenThrow(new SecurityException("denied"));
+        assertThat(controller
+                        .invoke("record", request("7", run.toString(), "1"))
+                        .path("reason")
+                        .asString(""))
+                .isEqualTo("denied");
+        verifyNoInteractions(operations);
+    }
 
     private MockHttpServletRequest request(String workspace, String owner, String generation) {
         var request = new MockHttpServletRequest();
@@ -90,10 +112,13 @@ class RuntimeControllerTest {
     @Test
     void shouldPassTheExactBindingToTheOperation() throws IOException {
         var binding = new RuntimeBinding(7, run, "system", 1, "PERSONAL");
-        when(operations.invoke(eq(binding), eq("record"), any()))
-                .thenReturn(RuntimeProtocol.object().put("position", 1));
+        when(operations.invoke(eq(binding), eq("record"), any())).thenAnswer(invocation -> {
+            assertThat(OrganizationContext.current()).contains(customer);
+            return RuntimeProtocol.object().put("position", 1);
+        });
         var accepted = controller.invoke("record", request("7", run.toString(), "1"));
         assertThat(accepted.at("/value/position").intValue()).isEqualTo(1);
+        assertThat(OrganizationContext.current()).isEmpty();
     }
 
     private MockHttpServletRequest session(String owner, String audience, String principal) {

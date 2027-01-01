@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.ai.runtime.RuntimeClient;
 import de.tum.cit.aet.hephaestus.ai.runtime.RuntimePayments;
 import de.tum.cit.aet.hephaestus.ai.runtime.TextCallbacks;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJob;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.time.Duration;
 import java.util.Objects;
@@ -89,6 +90,7 @@ public class ReportDraftRuns implements ProductFeedbackDrafts.Queue, TextCallbac
     }
 
     /** Ends a draft that the runtime did not end in time, for example because the runtime was away. */
+    @OrganizationJob
     @Scheduled(fixedDelayString = "PT30S", initialDelayString = "PT30S")
     @SchedulerLock(name = "report-draft-expiry", lockAtMostFor = "PT2M", lockAtLeastFor = "PT5S")
     @WorkspaceAgnostic("A report draft has no workspace")
@@ -97,6 +99,7 @@ public class ReportDraftRuns implements ProductFeedbackDrafts.Queue, TextCallbac
     }
 
     @Override
+    @OrganizationJob(OrganizationJob.Scope.CURRENT)
     public JsonNode reserve(Call call, String role, int maxInput) {
         var subject = Subject.fromKey(call.run());
         try {
@@ -125,6 +128,7 @@ public class ReportDraftRuns implements ProductFeedbackDrafts.Queue, TextCallbac
     }
 
     @Override
+    @OrganizationJob(OrganizationJob.Scope.CURRENT)
     public JsonNode dispatch(Call call, String lease) {
         var subject = Subject.fromKey(call.run());
         return held(
@@ -136,6 +140,7 @@ public class ReportDraftRuns implements ProductFeedbackDrafts.Queue, TextCallbac
     }
 
     @Override
+    @OrganizationJob(OrganizationJob.Scope.CURRENT)
     public JsonNode settle(Call call, JsonNode body, String digest) {
         var subject = Subject.fromKey(call.run());
         return held(
@@ -151,6 +156,7 @@ public class ReportDraftRuns implements ProductFeedbackDrafts.Queue, TextCallbac
     }
 
     @Override
+    @OrganizationJob(OrganizationJob.Scope.CURRENT)
     public void ended(String run, @Nullable String answer, @Nullable String reason) {
         var subject = Subject.fromKey(run);
         String outcome = switch (reason) {

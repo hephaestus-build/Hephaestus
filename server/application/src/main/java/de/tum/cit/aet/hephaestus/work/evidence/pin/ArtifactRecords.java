@@ -146,6 +146,13 @@ public class ArtifactRecords implements ArtifactIndex, CopiedItems, EvidenceWrit
             @Nullable Long connectionId) {
         bind(workspaceId);
         if (!workspaces.holdActive(workspaceId) || rows.retain(workspaceId, object) != 1) throw new SecurityException();
+        var part = address.path("address");
+        if (part.isObject() && (kind.equals("TRACE") || kind.equals("CASE"))) {
+            if (!rows.lockReader(workspaceId, authority)) throw new SecurityException();
+            var prior = previous(workspaceId, authority, part);
+            if (prior.isPresent()
+                    && !object.toString().equals(prior.get().path("object").asString())) throw new SecurityException();
+        }
         if (rows.recordRead(
                         workspaceId, object, kind, owner, authority, mapper.writeValueAsString(address), connectionId)
                 != 1) throw new SecurityException();
@@ -158,6 +165,14 @@ public class ArtifactRecords implements ArtifactIndex, CopiedItems, EvidenceWrit
         if (ids.isEmpty()) return;
         rows.release(workspaceId, kind, owner, ids.toArray(UUID[]::new));
         rows.unreferenced(workspaceId, ids.toArray(UUID[]::new));
+    }
+
+    @Override
+    public Optional<JsonNode> previous(long workspaceId, String authority, JsonNode address) {
+        bind(workspaceId);
+        var matches = rows.previous(workspaceId, authority, mapper.writeValueAsString(address));
+        if (matches.size() > 1) throw new SecurityException();
+        return matches.stream().findFirst().map(mapper::readTree);
     }
 
     @Override

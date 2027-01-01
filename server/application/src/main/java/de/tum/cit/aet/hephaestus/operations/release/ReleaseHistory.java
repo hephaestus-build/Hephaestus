@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.operations.release;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.tenancy.InstallationJob;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.time.Instant;
 import java.util.List;
@@ -77,6 +78,7 @@ public class ReleaseHistory {
     }
 
     /** Starts the reports: a server that never became ready records nothing. */
+    @InstallationJob("The installation has one history of releases.")
     @EventListener(ApplicationReadyEvent.class)
     public void onApplicationReady() {
         ready.set(true);
@@ -89,6 +91,7 @@ public class ReleaseHistory {
      * starts before the server is ready, so it waits for {@link #onApplicationReady()}, and one report runs at a time:
      * two could each record the same server start.
      */
+    @InstallationJob("The installation has one history of releases.")
     @Scheduled(initialDelayString = "PT1M", fixedDelayString = "PT1M")
     @WorkspaceAgnostic("Release history is instance-wide; it names no tenant")
     public synchronized void report() {

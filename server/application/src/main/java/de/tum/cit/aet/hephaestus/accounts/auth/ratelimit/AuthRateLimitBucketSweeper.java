@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.accounts.auth.ratelimit;
 
+import de.tum.cit.aet.hephaestus.platform.tenancy.InstallationJob;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import io.github.bucket4j.distributed.proxy.ExpiredEntriesCleaner;
 import io.github.bucket4j.distributed.proxy.ProxyManager;
@@ -37,6 +38,7 @@ public class AuthRateLimitBucketSweeper {
         this.cleaner = (ExpiredEntriesCleaner) proxyManager;
     }
 
+    @InstallationJob("The installation holds rate buckets keyed by host and caller.")
     @Scheduled(cron = "0 30 * * * *")
     @SchedulerLock(name = "auth-rate-limit-bucket-sweep", lockAtMostFor = "PT5M", lockAtLeastFor = "PT30S")
     public void sweep() {

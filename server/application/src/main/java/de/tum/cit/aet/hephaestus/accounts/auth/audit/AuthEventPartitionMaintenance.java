@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics.Job;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics.Outcome;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.tenancy.InstallationJob;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.slf4j.Logger;
@@ -33,6 +34,7 @@ public class AuthEventPartitionMaintenance {
         this.metrics = metrics;
     }
 
+    @InstallationJob("The partitions hold the audit events of the installation.")
     @Scheduled(cron = "0 10 0 * * *")
     @SchedulerLock(name = "auth-event-partition-maintenance", lockAtMostFor = "PT5M", lockAtLeastFor = "PT30S")
     public void maintain() {

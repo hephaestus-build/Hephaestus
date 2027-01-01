@@ -32,7 +32,7 @@ public class WorkspaceAppLookup implements WorkspaceApps {
     private Optional<Registration> registration(long workspaceId, IntegrationKind kind, @Nullable UUID appId) {
         // Only an instance offer names an address. Local registrations and servers are joined by ID.
         var candidates = jdbc.sql("""
-                SELECT a.id, a.client_id, a.client_secret, a.scopes
+                SELECT DISTINCT a.id, a.client_id, a.client_secret, a.scopes, a.native_app_id, a.workspace_id IS NULL AS shared, a.organization_id IS NULL AS offered
                 FROM workspace w
                 JOIN integration_server s ON s.organization_id=w.organization_id AND s.type=:kind
                     AND (s.workspace_id IS NULL OR s.workspace_id=w.id)
@@ -42,7 +42,7 @@ public class WorkspaceAppLookup implements WorkspaceApps {
                     OR (a.organization_id IS NULL AND a.type=s.type AND a.server_url=s.server_url)
                 WHERE w.id=:workspaceId AND w.organization_id=current_organization() AND w.status='ACTIVE'
                     AND (CAST(:appId AS uuid) IS NULL OR a.id=:appId)
-                ORDER BY a.workspace_id IS NULL, a.organization_id IS NULL
+                ORDER BY shared, offered
                 FETCH FIRST 1 ROW WITH TIES
                 """)
                 .param("workspaceId", workspaceId)
@@ -56,8 +56,14 @@ public class WorkspaceAppLookup implements WorkspaceApps {
                 app.id(),
                 app.clientId(),
                 secrets.openText(app.clientSecret(), IntegrationApp.secretBinding(app.id())),
-                app.scopes()));
+                app.scopes(),
+                app.nativeAppId()));
     }
 
-    private record Candidate(UUID id, String clientId, String clientSecret, String scopes) {}
+    private record Candidate(
+            UUID id,
+            String clientId,
+            String clientSecret,
+            String scopes,
+            @Nullable String nativeAppId) {}
 }

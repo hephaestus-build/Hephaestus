@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionAccessRestored
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycleEvent;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemChangedEvent;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJob;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspaceResumedEvent;
 import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
@@ -54,6 +55,7 @@ class NoticeUpdates {
     record CheckDue() {}
 
     /** Fills the list at startup and repairs missed updates, including webhook problems that end without an event. */
+    @OrganizationJob
     @Scheduled(fixedDelayString = "PT1H", initialDelayString = "PT1M")
     @SchedulerLock(name = "workspace-notices", lockAtMostFor = "PT30M", lockAtLeastFor = "PT1M")
     @WorkspaceAgnostic("Requests a check of all active team workspaces")
