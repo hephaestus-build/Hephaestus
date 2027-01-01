@@ -59,6 +59,31 @@ class OrganizationJobsTest {
         });
     }
 
+    @Test
+    void shouldCarryTheWorkspaceAcrossAllTaskTypesAndRefuseAnotherScope() throws Exception {
+        try (var pool = Executors.newSingleThreadExecutor()) {
+            FIRST.bind()
+                    .call(() -> OrganizationJobs.workspace(21L).call(() -> {
+                        Runnable task = OrganizationJobs.capture(() ->
+                                assertThat(OrganizationJobs.currentWorkspace()).contains(21L));
+                        var call = OrganizationJobs.captureCall(OrganizationJobs::currentWorkspace);
+                        var credentials = OrganizationJobs.captureSupplier(OrganizationJobs::currentWorkspace);
+                        pool.submit(task).get();
+                        assertThat(pool.submit(call).get()).contains(21L);
+                        assertThat(pool.submit(credentials::get).get()).contains(21L);
+                        assertThat(pool.submit(OrganizationJobs::currentWorkspace)
+                                        .get())
+                                .isEmpty();
+                        return null;
+                    }));
+        }
+        var task = FIRST.bind()
+                .call(() -> OrganizationJobs.workspace(21L)
+                        .call(() -> OrganizationJobs.captureSupplier(OrganizationJobs::currentWorkspace)));
+        assertThatThrownBy(() -> OrganizationJobs.workspace(22L).call(task::get))
+                .isInstanceOf(IllegalStateException.class);
+    }
+
     private static Worker worker(List<Long> calls) {
         var jobs = mock(OrganizationJobs.class);
         when(jobs.active()).thenReturn(List.of(FIRST, SECOND));
