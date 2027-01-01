@@ -6,6 +6,7 @@ import type {
 	CatalogItem,
 	CatalogRef,
 	DraftContent,
+	EntryCriterion,
 	EntryVersion,
 	LearningRef,
 	ManagedEntry,
@@ -468,3 +469,36 @@ export const offeredCompetency = offeredLearning(reviewingOthers, {
 	page: "A review is a conversation about the change. The reviewer says what matters and why, and the author decides what to do with it.",
 	pictures: [],
 });
+
+const changeReview = { key: "change-review", name: "Change review" };
+
+/**
+ * Three questions of two Workflows that name "Keep the change reviewable". The first is based on the
+ * practice and also names it as relevant.
+ */
+export const entryCriteria: EntryCriterion[] = [
+	{
+		criterionId: 41,
+		question: "Can a reviewer read the whole change in one sitting?",
+		workflow: changeReview,
+		basis: "BASED_ON",
+	},
+	{
+		criterionId: 41,
+		question: "Can a reviewer read the whole change in one sitting?",
+		workflow: changeReview,
+		basis: "RELEVANT_TO",
+	},
+	{
+		criterionId: 42,
+		question: "Does the change do one thing?",
+		workflow: changeReview,
+		basis: "BASED_ON",
+	},
+	{
+		criterionId: 57,
+		question: "Does the description say what to read first?",
+		workflow: { key: "change-description", name: "Change description" },
+		basis: "RELEVANT_TO",
+	},
+];

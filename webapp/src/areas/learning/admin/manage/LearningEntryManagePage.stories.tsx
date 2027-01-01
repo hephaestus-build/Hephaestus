@@ -12,6 +12,7 @@ import type { DraftConflict, DraftContent, ManagedEntry } from "./learning-api";
 import {
 	competencyText,
 	entryByKey,
+	entryCriteria,
 	entryVersions,
 	managedEntries,
 	otherAdmin,
@@ -36,6 +37,8 @@ const meta = preview.meta({
 		back: <PageBackLink render={<a href="?page=learning" />}>Back to Learning</PageBackLink>,
 		state: { status: "ready", entry: withDraft, content: practiceText },
 		versions: { status: "ready", versions: entryVersions },
+		checkedBy: { status: "ready", criteria: [] },
+		workflowLink: ({ key }) => <a href={`?page=workflow&key=${key}`} />,
 		competencies,
 		pending: null,
 		pendingVersion: null,
@@ -78,10 +81,19 @@ export const Default = meta.story({
 	},
 });
 
-/** Without a draft and without a change there is nothing to save, publish or discard. */
+/**
+ * Without a draft and without a change there is nothing to save, publish or discard. Three questions
+ * name the practice: they stand between the text and the versions.
+ */
 export const PublishedText = meta.story({
-	args: { state: { status: "ready", entry: published, content: practiceText } },
+	args: {
+		state: { status: "ready", entry: published, content: practiceText },
+		checkedBy: { status: "ready", criteria: entryCriteria },
+	},
 	play: async ({ canvas }) => {
+		const checkedBy = within(canvas.getByRole("region", { name: "Checked by" }));
+		await expect(checkedBy.getAllByRole("listitem")).toHaveLength(3);
+		await expect(checkedBy.getByText(/so it cannot be deleted/u)).toBeVisible();
 		await expect(canvas.getByText("Members see this text.")).toBeVisible();
 		await expect(canvas.getByRole("button", { name: "Publish" })).toBeDisabled();
 		await expect(canvas.getByRole("button", { name: "Save draft" })).toBeDisabled();
@@ -469,6 +481,7 @@ export const NeverPublished = meta.story({
 		);
 		await expect(canvas.queryByRole("button", { name: "Discard draft" })).toBeNull();
 		await expect(canvas.queryByRole("heading", { name: "Versions" })).toBeNull();
+		await expect(canvas.queryByRole("heading", { name: "Checked by" })).toBeNull();
 
 		const menu = await openMenu(neverPublished.name);
 		await expect(menu.getAllByRole("menuitem")).toHaveLength(1);

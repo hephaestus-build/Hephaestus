@@ -142,3 +142,15 @@ export interface OfferedLearning extends Omit<CatalogRef, "name"> {
 	/** Of a competency: in order. */
 	material: CatalogRef[];
 }
+
+/**
+ * A question of a Workflow that names an entry. `BASED_ON`: the question rests on the text of the
+ * entry. `RELEVANT_TO`: the entry helps to understand the question. A question with both comes twice.
+ */
+export interface EntryCriterion {
+	criterionId: number;
+	/** The sentence that the criterion asks. */
+	question: string;
+	workflow: { key: string; name: string };
+	basis: "BASED_ON" | "RELEVANT_TO";
+}

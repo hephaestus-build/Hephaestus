@@ -26,6 +26,8 @@ function pageProps(overrides: Partial<Props> = {}): Props {
 		back: <Link to="/">Back to Learning</Link>,
 		state: ready(practiceText),
 		versions: { status: "ready", versions: [] },
+		checkedBy: { status: "ready", criteria: [] },
+		workflowLink: () => <Link to="/" />,
 		competencies: [],
 		pending: null,
 		pendingVersion: null,

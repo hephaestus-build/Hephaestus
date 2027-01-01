@@ -37,6 +37,7 @@ import { useFocusOnLeave } from "@/lib/hooks/use-focus-on-leave";
 import type { PanelState } from "@/lib/panel-state";
 import { andList, hasText } from "@/lib/text";
 
+import { EntryCheckedBy, type EntryCheckedByProps } from "./EntryCheckedBy";
 import {
 	type EntryPageView,
 	EntryTextEditor,
@@ -80,6 +81,9 @@ export interface LearningEntryManagePageProps {
 		content: DraftContent;
 	}>;
 	versions: EntryVersionListProps["state"];
+	/** Not read for an entry that was never published and that nothing names: its section does not show. */
+	checkedBy: EntryCheckedByProps["state"];
+	workflowLink: EntryCheckedByProps["workflowLink"];
 	/** Every competency of the workspace, for the choice of a practice. */
 	competencies: readonly LearningRef[];
 	pending: EntryWrite | null;
@@ -118,7 +122,8 @@ export interface LearningEntryManagePageProps {
 }
 
 /**
- * Learning > Manage, one competency or practice: its text, its competencies, and its versions.
+ * Learning > Manage, one competency or practice: its text, its competencies, the questions that
+ * name it, and its versions.
  *
  * An admin writes in a draft that members do not see, and publishes it as the next version. When a
  * second admin saved the same draft first, the page keeps the text and asks which one stays.
@@ -127,6 +132,8 @@ export function LearningEntryManagePage({
 	back,
 	state,
 	versions,
+	checkedBy,
+	workflowLink,
 	pendingVersion,
 	onUseVersion,
 	...page
@@ -165,6 +172,9 @@ export function LearningEntryManagePage({
 				versionPending={pendingVersion !== null}
 				{...page}
 			/>
+			{(entry.state !== "DRAFT" || entry.namedBy.length > 0) && (
+				<EntryCheckedBy entry={entry} state={checkedBy} workflowLink={workflowLink} />
+			)}
 			<EntryVersionList
 				state={versions}
 				pendingNumber={pendingVersion}
@@ -193,7 +203,10 @@ function EntryText({
 	onSetCompetencies,
 	onSetState,
 	onDelete,
-}: Omit<LearningEntryManagePageProps, "state" | "versions" | "pendingVersion" | "onUseVersion"> & {
+}: Omit<
+	LearningEntryManagePageProps,
+	"state" | "versions" | "checkedBy" | "workflowLink" | "pendingVersion" | "onUseVersion"
+> & {
 	entry: ManagedEntry;
 	content: DraftContent;
 	versionPending: boolean;
