@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.context.sync.inbox;
 
 import static de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.ConnectedRepositoryFixtures.connectedRepository;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProviderRepository;
@@ -317,11 +316,6 @@ class GitHubDeletionIntegrationTest extends BaseIntegrationTest {
     void shouldKeepEvidenceWhenAnotherRepositoryTakesTheName(boolean mirrorStays) throws IOException {
         int reached = storeEvidence(mirrorStays);
         assertThat(evidenceWithWords()).isOne();
-        // A new repository cannot take over the identity of this one.
-        assertThatThrownBy(() -> jdbc.update(
-                        "UPDATE item SET native_id = '4711' WHERE workspace_id = ? AND kind = 'github.repository'",
-                        workspaceId))
-                .hasMessageContaining("Item identity is immutable");
 
         var renamed = fixture("repository", "renamed");
         ((ObjectNode) renamed.path("repository")).put("id", REPOSITORY_NATIVE_ID);
@@ -334,6 +328,11 @@ class GitHubDeletionIntegrationTest extends BaseIntegrationTest {
             assertThat(count("SELECT count(*) FROM provider_event WHERE state = 'DONE' AND delivery_key = '" + delivery
                             + "'"))
                     .isEqualTo(reached);
+            assertThat(jdbc.queryForObject("""
+                    SELECT native_id FROM item
+                    WHERE workspace_id=? AND kind='github.repository' AND removed_at IS NULL
+                    """, String.class, workspaceId))
+                    .isEqualTo(Long.toString(REPOSITORY_NATIVE_ID));
             assertThat(evidenceWithWords()).isOne();
         }
     }
