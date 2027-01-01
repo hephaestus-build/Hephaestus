@@ -63,7 +63,7 @@ export interface WorkspaceOutlineConnectionProps extends Pick<
 		available: AddCollections["candidates"];
 		onInclude: AddCollections["onInclude"];
 	};
-	/** The permission to comment and the latest change, as `ConnectionReviews`. */
+	/** The latest change and the conversation switches, as `ConnectionReviews` and `ConnectionConversations`. */
 	reviews?: ReactNode;
 	/** Absent until the workspace stores a connection. */
 	history?: ComponentProps<typeof WorkspaceSyncHistory>;

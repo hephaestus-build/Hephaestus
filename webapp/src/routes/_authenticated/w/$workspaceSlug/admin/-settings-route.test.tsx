@@ -47,7 +47,16 @@ beforeAll(
 /** The settings page for an admin of acme, with the integrations the catalog lists. */
 // Installed before each test, not at render, so the connections that a test serves answer instead.
 beforeEach(() => {
-	server.use(http.get("*/workspaces/:workspaceSlug/connections", () => HttpResponse.json([])));
+	server.use(
+		http.get("*/workspaces/:workspaceSlug/connections", () => HttpResponse.json([])),
+		http.get("*/workspaces/:workspaceSlug/mentoring-settings", () =>
+			HttpResponse.json({
+				sharedConversations: true,
+				privateConversations: true,
+				offForOrganization: false,
+			}),
+		),
+	);
 });
 
 function renderSettingsRoute(
@@ -160,6 +169,39 @@ describe("workspace settings route", () => {
 		expect(capabilityLink(/Review settings/u).getAttribute("href")).toBe(
 			"/w/acme/admin/practices/review",
 		);
+	});
+
+	it("saves one conversation switch and keeps the other, while the organization has Mentoring off", async () => {
+		const writes: unknown[] = [];
+		const stored = {
+			sharedConversations: true,
+			privateConversations: true,
+			offForOrganization: true,
+		};
+		server.use(
+			http.get("*/workspaces/acme/mentoring-settings", () => HttpResponse.json(stored)),
+			http.patch("*/workspaces/acme/mentoring-settings", async ({ request }) => {
+				writes.push(await request.json());
+				stored.privateConversations = false;
+				return HttpResponse.json(stored);
+			}),
+		);
+		renderSettingsRoute(true);
+
+		const user = userEvent.setup();
+		const control = await screen.findByRole(
+			"switch",
+			{ name: "Private conversations" },
+			ROUTE_RENDER_WAIT,
+		);
+		expect(screen.getAllByText("Off for the organization")).toHaveLength(2);
+		await user.click(control);
+
+		await waitFor(() => expect(control.getAttribute("aria-checked")).toBe("false"));
+		expect(
+			screen.getByRole("switch", { name: "Shared conversations" }).getAttribute("aria-checked"),
+		).toBe("true");
+		expect(writes).toStrictEqual([{ privateConversations: false }]);
 	});
 
 	it("saves either value of the board reviews setting and waits for the server", async () => {

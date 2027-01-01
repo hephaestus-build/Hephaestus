@@ -11,7 +11,7 @@ import {
 import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
 
 import {
-	getFeedbackSettingsOptions,
+	getMentoringSettingsOptions,
 	getPracticeSettingsOptions,
 } from "@/api/@tanstack/react-query.gen";
 import { useReviewSelection } from "@/areas/reviews/hooks/use-review-selection";
@@ -150,17 +150,19 @@ function ReviewsLayoutRoute() {
 function SendingStatus({ workspaceSlug }: { workspaceSlug: string }) {
 	const path = { workspaceSlug };
 	const practices = useQuery(getPracticeSettingsOptions({ path }));
-	const feedback = useQuery(getFeedbackSettingsOptions({ path }));
-	const loaded = practices.data !== undefined && feedback.data !== undefined;
+	const mentoring = useQuery(getMentoringSettingsOptions({ path }));
+	const loaded = practices.data !== undefined && mentoring.data !== undefined;
 	// The list does not depend on this sentence, so a failed read only leaves it out.
-	if (!loaded && !practices.isPending && !feedback.isPending) {
+	if (!loaded && !practices.isPending && !mentoring.isPending) {
 		return null;
 	}
 	return (
 		<div className="min-h-10">
 			{loaded ? (
 				<FeedbackSendingStatus
-					deliveryStatus={feedback.data.deliveryStatus}
+					sharedConversations={
+						mentoring.data.sharedConversations && !mentoring.data.offForOrganization
+					}
 					settings={practices.data}
 					settingsLink={
 						<Link

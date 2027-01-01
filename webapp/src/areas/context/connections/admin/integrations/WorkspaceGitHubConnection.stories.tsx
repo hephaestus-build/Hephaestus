@@ -135,7 +135,7 @@ export const FirstSync = meta.story({
 		repositories: repositories(importing),
 		reviews: levelReviews("GitHub", {
 			reading: "waiting",
-			permission: { status: "ready", reviewsEnabled: false, enabled: false },
+			reviewsEnabled: false,
 			latest: { status: "ready" },
 		}),
 		history: historyProps([firstImport]),
@@ -143,9 +143,7 @@ export const FirstSync = meta.story({
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
 		await expect(panel.getByText("Waiting for the first sync.")).toBeVisible();
-		await expect(
-			panel.getByRole("group", { name: "May Hephaestus comment in these repositories?" }),
-		).toBeVisible();
+		await expect(panel.getByRole("button", { name: "Turn on Reviews" })).toBeVisible();
 	},
 });
 

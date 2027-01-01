@@ -1,16 +1,12 @@
 import type {
 	FeedbackModeAssignment,
 	FeedbackModeRollup,
-	FeedbackSettings,
 	Practice,
 	PracticeDefinition,
 	PracticeGroup,
 	PracticeSettings,
 } from "@/api/types.gen";
-import {
-	feedbackSettings,
-	practiceSettings,
-} from "@/areas/learning/catalog/adoption/admin/review/fixtures";
+import { practiceSettings } from "@/areas/learning/catalog/adoption/admin/review/fixtures";
 import type { FeedbackMode } from "@/domain/learning/practice-feedback-mode";
 import { mockPullRequestReviewedBy, mockPullRequestReviewFields } from "@/mocks/fixtures/practice";
 
@@ -34,7 +30,6 @@ export interface GroupSpec {
 
 export interface FeedbackModeFixture {
 	practiceSettings: PracticeSettings;
-	feedbackSettings: FeedbackSettings;
 	rollup: FeedbackModeRollup;
 	groups: PracticeGroup[];
 	practices: Practice[];
@@ -198,7 +193,6 @@ export function buildFeedbackModeFixture({
 			defaultFeedbackModeOverride: workspaceDefault ?? null,
 			workCopyEnabled: workCopy,
 		}),
-		feedbackSettings: feedbackSettings(),
 		rollup: {
 			off: counts.OFF,
 			onRequest: counts.ON_REQUEST,

@@ -18,7 +18,7 @@ export const BothOn = meta.story({
 		const reviews = canvas.getByRole("switch", { name: "Reviews" });
 		const mentoring = canvas.getByRole("switch", { name: "Mentoring" });
 		await expect(reviews).toBeChecked();
-		await expect(reviews).toHaveAccessibleDescription(/no new Reviews start in any workspace/u);
+		await expect(reviews).toHaveAccessibleDescription(/no Review starts in any workspace/u);
 		await expect(mentoring).toHaveAccessibleDescription(/writes and answers in no workspace/u);
 		await userEvent.click(mentoring);
 		await expect(args.onChange).toHaveBeenCalledOnce();

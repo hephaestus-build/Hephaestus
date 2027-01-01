@@ -14,15 +14,8 @@ import {
 } from "./fixtures";
 import { PracticeFeedbackModeSection } from "./PracticeFeedbackModeSection";
 
-const from = ({
+const from = ({ practiceSettings, rollup, groups, practices }: FeedbackModeFixture) => ({
 	practiceSettings,
-	feedbackSettings,
-	rollup,
-	groups,
-	practices,
-}: FeedbackModeFixture) => ({
-	practiceSettings,
-	feedbackSettings,
 	tree: { status: "ready" as const, rollup, groups, practices },
 });
 
@@ -172,7 +165,6 @@ const atScale = scaleFixture();
 
 const idle = {
 	workspaceDefault: false,
-	sending: false,
 	groupSlugs: new Set<string>(),
 	practiceSlugs: new Set<string>(),
 	bulk: null,
@@ -194,7 +186,6 @@ const meta = preview.meta({
 		onSetWorkspaceDefault: fn(),
 		onClearWorkspaceDefault: fn(),
 		onSetWorkspaceWorkCopy: fn(),
-		onSetSending: fn(),
 		onSetGroupFeedbackMode: fn(),
 		onClearGroupFeedbackMode: fn(),
 		onSetGroupWorkCopy: fn(),
@@ -221,19 +212,14 @@ const meta = preview.meta({
 	),
 });
 
-/** One tab answers when feedback reaches developers: the mode, then whether it is sent at all. */
 export const WorkspaceDefaultUnset = meta.story({
-	play: async ({ args, canvas, userEvent }) => {
+	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("heading", { name: "Workspace default" })).toBeVisible();
 		await expect(canvas.getByText("Not chosen yet, so Automatic applies.")).toBeVisible();
 		const ladder = canvas.getByRole("radiogroup", { name: "Workspace feedback mode" });
 		await expect(within(ladder).getByRole("radio", { name: "Off" })).toBeVisible();
 		await expect(canvas.getByText(/It does not decide what Hephaestus reviews\./u)).toBeVisible();
 		await expectNoPageOverflow();
-		const headings = canvas.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
-		await expect(headings.slice(0, 2)).toEqual(["Workspace default", "Sending feedback"]);
-		await userEvent.click(canvas.getByRole("switch", { name: "Send feedback" }));
-		await expect(args.onSetSending).toHaveBeenCalledWith({ deliveryStatus: "PAUSED" });
 	},
 });
 
@@ -562,17 +548,14 @@ export const BulkReviewedByPeopleAsksForAReason = meta.story({
 	},
 });
 
-/** The workspace default and sending are two saves, so one that is in flight leaves the other open. */
 export const WorkspaceDefaultInFlight = meta.story({
 	args: { pending: { ...idle, workspaceDefault: true } },
-	play: async ({ args, canvas, userEvent }) => {
+	play: async ({ canvas }) => {
 		const ladder = canvas.getByRole("radiogroup", { name: "Workspace feedback mode" });
 		await expect(within(ladder).getByRole("radio", { name: "Off" })).toHaveAttribute(
 			"aria-disabled",
 			"true",
 		);
-		await userEvent.click(canvas.getByRole("switch", { name: "Send feedback" }));
-		await expect(args.onSetSending).toHaveBeenCalledWith({ deliveryStatus: "PAUSED" });
 	},
 });
 
@@ -777,7 +760,6 @@ export const PracticesLoading = meta.story({
 	args: { tree: { status: "loading" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("radiogroup", { name: "Workspace feedback mode" })).toBeVisible();
-		await expect(canvas.getByRole("switch", { name: "Send feedback" })).toBeVisible();
 		await expect(
 			canvas.queryByRole("radiogroup", { name: "Filter practices" }),
 		).not.toBeInTheDocument();
@@ -786,15 +768,14 @@ export const PracticesLoading = meta.story({
 
 const retryPractices = fn();
 
-/** A failed practice list keeps the workspace settings: pause and resume never wait on it. */
+/** A failed practice list keeps the workspace default. */
 export const PracticesLoadFailed = meta.story({
 	args: {
 		tree: { pending: false, status: "error", error: { status: 503 }, onRetry: retryPractices },
 	},
-	play: async ({ args, canvas, userEvent }) => {
+	play: async ({ canvas, userEvent }) => {
 		await expect(canvas.getByText("We could not load the practices")).toBeVisible();
-		await userEvent.click(canvas.getByRole("switch", { name: "Send feedback" }));
-		await expect(args.onSetSending).toHaveBeenCalledWith({ deliveryStatus: "PAUSED" });
+		await expect(canvas.getByRole("radiogroup", { name: "Workspace feedback mode" })).toBeVisible();
 		await userEvent.click(canvas.getByRole("button", { name: "Retry" }));
 		await expect(retryPractices).toHaveBeenCalled();
 	},
@@ -805,7 +786,7 @@ export const Empty = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("No practices yet")).toBeVisible();
 		await expect(canvas.getByText("No practices yet.")).toBeVisible();
-		// Sending is a workspace setting, so it stays reachable before any practice exists.
-		await expect(canvas.getByRole("switch", { name: "Send feedback" })).toBeVisible();
+		// The default is a workspace setting, so it stays reachable before any practice exists.
+		await expect(canvas.getByRole("radiogroup", { name: "Workspace feedback mode" })).toBeVisible();
 	},
 });

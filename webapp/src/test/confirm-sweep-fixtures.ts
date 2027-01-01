@@ -45,7 +45,6 @@ import {
 	catalogPracticeDefinition,
 } from "@/areas/learning/catalog/admin/fixtures";
 import {
-	feedbackSettings,
 	practiceSettings,
 	reviewBatch,
 	reviewSchedule,
@@ -225,6 +224,8 @@ export const instanceHandlers = [
 	http.get("*/admin/settings/silent-mode", () =>
 		HttpResponse.json({ engaged: false, etag: '"1"' }),
 	),
+	http.get("*/admin/settings/reviews", () => HttpResponse.json({ enabled: true })),
+	http.get("*/admin/settings/mentoring", () => HttpResponse.json({ enabled: true })),
 	http.get("*/admin/settings/public-usage", () => HttpResponse.json({ allowed: true })),
 	http.get("*/admin/release", () => HttpResponse.json(release)),
 	http.get("*/admin/configuration-readiness", () => HttpResponse.json([])),
@@ -975,8 +976,8 @@ export function workspaceHandlers() {
 			"*/workspaces/:workspaceSlug/practices/reviews/connections/:connectionId/last-change",
 			() => HttpResponse.json({}),
 		),
-		http.get("*/workspaces/:workspaceSlug/connections/:connectionId/reviews", () =>
-			HttpResponse.json({ enabled: false }),
+		http.get("*/workspaces/:workspaceSlug/connections/:connectionId/conversations", () =>
+			HttpResponse.json({ sharedConversations: { enabled: false } }),
 		),
 		http.get("*/workspaces/:workspaceSlug/connections/:connectionId/repositories", () =>
 			HttpResponse.json({
@@ -1083,8 +1084,12 @@ export function workspaceHandlers() {
 		http.get("*/workspaces/:workspaceSlug/admin/review-settings", () =>
 			HttpResponse.json(reviewSettings()),
 		),
-		http.get("*/workspaces/:workspaceSlug/feedback-settings", () =>
-			HttpResponse.json(feedbackSettings()),
+		http.get("*/workspaces/:workspaceSlug/mentoring-settings", () =>
+			HttpResponse.json({
+				sharedConversations: true,
+				privateConversations: true,
+				offForOrganization: false,
+			}),
 		),
 		http.get("*/workspaces/:workspaceSlug/practice-settings", () =>
 			HttpResponse.json(practiceSettings()),

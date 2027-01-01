@@ -15,11 +15,14 @@ import {
 	Globe,
 	KeyRound,
 	Mail,
+	ToggleRight,
 } from "lucide-react";
 import { useState } from "react";
 import { usePasskeySettings } from "@/areas/accounts/account/hooks/use-passkey-settings";
+import { OrganizationReviewsAndMentoring } from "@/areas/organizations/organization/admin/OrganizationReviewsAndMentoring";
 import { OrganizationsCard } from "@/areas/organizations/organization/admin/OrganizationsCard";
 import { useOrganizationSettings } from "@/areas/organizations/organization/hooks/use-organization-settings";
+import { useReviewsAndMentoring } from "@/areas/organizations/organization/hooks/use-reviews-and-mentoring";
 import { SettingsSections } from "@/components/patterns/page/SettingsSections";
 import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
 import { filedUnder } from "@/lib/hooks/use-pending-mutation-ids";
@@ -148,6 +151,7 @@ function WorkspaceSettingsPage() {
 	// Some changes ask for a recent sign-in; the refusal opens that ask instead of a toast.
 	const [challenge, setChallenge] = useState<StepUpChallenge>();
 	const organizations = useOrganizationSettings(setChallenge);
+	const reviewsAndMentoring = useReviewsAndMentoring(setChallenge);
 	const confirmAccess = useConfirmAccess(challenge !== undefined);
 	const silentModeMutation = useMutation({
 		...adminUpdateSilentModeMutation(),
@@ -579,6 +583,12 @@ function WorkspaceSettingsPage() {
 						label: "Organizations",
 						icon: <Building2 aria-hidden />,
 						content: <OrganizationsCard {...organizations} />,
+					},
+					{
+						id: "reviews-and-mentoring",
+						label: "Reviews and Mentoring",
+						icon: <ToggleRight aria-hidden />,
+						content: <OrganizationReviewsAndMentoring {...reviewsAndMentoring} />,
 					},
 					{
 						id: "integration-apps",

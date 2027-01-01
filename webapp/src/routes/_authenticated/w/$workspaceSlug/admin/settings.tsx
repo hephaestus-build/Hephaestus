@@ -32,6 +32,8 @@ import { workspaceAdminHead } from "@/domain/navigation/page-title";
 import { hasText } from "@/lib/text";
 import { NoWorkspaceContainer } from "@/routes/-NoWorkspaceContainer";
 
+import { MentoringSetup } from "./-MentoringSetup";
+
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/settings")({
 	head: workspaceAdminHead(PAGE_LABELS["workspace-settings"]),
 	// A write keeps the workspace it was made in: its callbacks, its pending state and an open
@@ -150,6 +152,7 @@ function ActiveSettings() {
 			<WorkspaceSettingsPage
 				notices={<WorkspaceNotices workspaceSlug={workspaceSlug} state={notices} />}
 				setupSummary={<WorkspaceSetupSummary workspaceSlug={workspaceSlug} state={setup} />}
+				mentoring={<MentoringSetup workspaceSlug={workspaceSlug} />}
 				supportResources={
 					supportResources === undefined ? undefined : (
 						<WorkspaceSupportResourcesSection {...supportResources} removedFocusId={HEADING_ID} />

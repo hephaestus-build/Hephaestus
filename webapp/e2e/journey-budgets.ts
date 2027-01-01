@@ -44,8 +44,8 @@ export const budgets = {
 		reads: [
 			"GET /user",
 			"GET /user/restore-notice",
-			"GET /w/feedback-settings",
 			"GET /w/members/me",
+			"GET /w/mentoring-settings",
 			"GET /w/onboarding/me",
 			"GET /w/practice-groups",
 			"GET /w/practice-settings",

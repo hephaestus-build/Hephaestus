@@ -9,7 +9,7 @@ describe("audit events", () => {
 		["ORGANIZATION_CHANGED", "Organization changed"],
 		["ORGANIZATION_CREATED", "Organization created"],
 		["FIRST_ADMIN_ASSIGNED", "First administrator assigned"],
-		["CONNECTION_CONVERSATIONS", "Reviews setting change refused"],
+		["CONNECTION_CONVERSATIONS", "Conversations of a connection, change refused"],
 		["RESEARCH_DATASET_RELEASED", "Research dataset released"],
 		["RESEARCH_REMOVAL_RECORDED", "Research removal recorded"],
 		["RESEARCH_RESERVED_DAYS_CHANGED", "Reserved research days changed"],

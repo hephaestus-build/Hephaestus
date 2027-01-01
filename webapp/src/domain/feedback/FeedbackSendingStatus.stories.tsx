@@ -5,7 +5,7 @@ import { FeedbackSendingStatus } from "./FeedbackSendingStatus";
 const meta = preview.meta({
 	component: FeedbackSendingStatus,
 	args: {
-		deliveryStatus: "ACTIVE",
+		sharedConversations: true,
 		settings: { defaultFeedbackMode: "AUTOMATIC", workCopyEnabled: true },
 		settingsLink: <a href="#settings" />,
 	},
@@ -22,7 +22,7 @@ export const Off = meta.story({
 	args: { settings: { defaultFeedbackMode: "OFF", workCopyEnabled: true } },
 });
 
-export const Paused = meta.story({ args: { deliveryStatus: "PAUSED" } });
+export const SharedConversationsOff = meta.story({ args: { sharedConversations: false } });
 
 export const PracticeDoesNotSendYet = meta.story({
 	args: { practice: { effective: "OFF", workCopyInEffect: false }, sendingDecided: false },

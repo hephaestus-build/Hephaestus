@@ -83,7 +83,7 @@ export interface WorkspaceFigmaConnectionProps extends Pick<
 			includeOpen: boolean;
 			onIncludeOpenChange: (open: boolean) => void;
 		};
-	/** The permission to comment and the latest design, as `ConnectionReviews`. */
+	/** The latest design and the conversation switches, as `ConnectionReviews` and `ConnectionConversations`. */
 	reviews?: ReactNode;
 	/** Absent when the connection cannot be ended here. */
 	disconnect?: Omit<ComponentProps<typeof WorkspaceConnectionDisconnect>, "tool" | "focusAfterId">;

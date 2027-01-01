@@ -10,6 +10,7 @@ import { useSlackIntegration } from "@/areas/context/connections/hooks/use-slack
 import { toolSource } from "@/domain/integrations/tools";
 import type { RetainedReadState } from "@/runtime/tanstack-query/retained-read";
 
+import { ConversationSetup } from "./-ConversationSetup";
 import { MissingConnection } from "./-MissingConnection";
 import type { ConnectionLevelProps } from "./-RepositoryConnection";
 
@@ -70,6 +71,17 @@ export function SlackConnection({
 			app={manageable ? app : undefined}
 			channels={manageable && channels.enabled ? { ...channels, reviewModel } : undefined}
 			excludedSenders={manageable ? slack.optOutsProps : undefined}
+			conversations={
+				ready &&
+				slack.entry?.connectionId !== undefined && (
+					<ConversationSetup
+						key={slack.entry.connectionId}
+						workspaceSlug={slug}
+						connectionId={slack.entry.connectionId}
+						integration="Slack"
+					/>
+				)
+			}
 			history={hasConnection ? slack.jobHistoryProps : undefined}
 			cleanup={
 				typeof cleanupId === "number" && (

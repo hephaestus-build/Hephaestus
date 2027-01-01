@@ -5,7 +5,7 @@ import type { PanelState } from "@/lib/panel-state";
 
 type OrganizationSwitch = "reviews" | "mentoring";
 
-interface OrganizationReviewsAndMentoringProps {
+export interface OrganizationReviewsAndMentoringProps {
 	settings: PanelState<{ reviews: boolean; mentoring: boolean }>;
 	/** The switch whose change is on its way. Both switches wait for it. */
 	saving?: OrganizationSwitch;
@@ -17,10 +17,10 @@ const SWITCHES = [
 		which: "reviews",
 		label: "Reviews",
 		description:
-			"Hephaestus reviews work in the workspaces of this organization. When this is off, no new Reviews start in any workspace. A running Review finishes, and earlier Reviews stay readable.",
+			"Hephaestus reviews work in the workspaces of this organization. When this is off, no Review starts in any workspace, and a Review that waits or runs ends and keeps its results. Earlier Reviews stay readable.",
 		confirm: {
 			on: "Lets Reviews start again in the workspaces of this organization.",
-			off: "Stops new Reviews in every workspace of this organization.",
+			off: "Ends Reviews that wait or run and stops new ones, in every workspace of this organization.",
 		},
 	},
 	{

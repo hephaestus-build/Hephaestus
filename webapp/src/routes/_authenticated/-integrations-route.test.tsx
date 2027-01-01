@@ -1,11 +1,17 @@
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { HttpResponse, http } from "msw";
+import { HttpResponse, http, type PathParams } from "msw";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { exampleWireReference } from "@/stories/integrations/test-data";
 
 import { listConnectionsOptions } from "@/api/@tanstack/react-query.gen";
-import type { ConnectionSyncStatus, IntegrationCatalogEntry, Workspace } from "@/api/types.gen";
+import type {
+	ConnectionConversations,
+	ConnectionSyncStatus,
+	IntegrationCatalogEntry,
+	UpdateConversationsRequest,
+	Workspace,
+} from "@/api/types.gen";
 import type { Wire } from "@/lib/dates";
 import { problemType } from "@/lib/problem-detail";
 import { toast } from "@/lib/toast";
@@ -108,8 +114,8 @@ function mockIntegrationPage(entry = SLACK) {
 		http.get("*/workspaces/:workspaceSlug/practices/reviews/connections/7/last-change", () =>
 			HttpResponse.json({}),
 		),
-		http.get("*/workspaces/:workspaceSlug/connections/7/reviews", () =>
-			HttpResponse.json({ enabled: false }),
+		http.get("*/workspaces/:workspaceSlug/connections/7/conversations", () =>
+			HttpResponse.json({ sharedConversations: { enabled: false } }),
 		),
 		http.get("*/workspaces/:workspaceSlug/connections/7/repositories", () =>
 			HttpResponse.json({ chosenInGitHub: true, repositories: [] }),
@@ -133,6 +139,9 @@ function mockIntegrationPage(entry = SLACK) {
 	return workspace;
 }
 
+const CONNECTED_URL =
+	"/integrations?status=success&kind=GITHUB&workspaceSlug=intro-course&connectionId=7";
+
 function readyRepository() {
 	const workspace = mockIntegrationPage(CONNECTED_GITHUB);
 	server.use(
@@ -146,8 +155,30 @@ function readyRepository() {
 	return workspace;
 }
 
-function storedPermission(writes: unknown[]) {
-	return writes.at(-1) ?? { enabled: false };
+/** The stored switches of connection 7, which a change answers and the next read repeats. */
+function serveConversations(stored: ConnectionConversations) {
+	const writes: unknown[] = [];
+	let current = stored;
+	const url = "*/workspaces/intro-course/connections/7/conversations";
+	server.use(
+		http.get(url, () => HttpResponse.json(current)),
+		http.patch<PathParams, UpdateConversationsRequest>(url, async ({ request }) => {
+			const body = await request.json();
+			writes.push(body);
+			current = {
+				sharedConversations: current.sharedConversations && {
+					...current.sharedConversations,
+					enabled: body.sharedConversations ?? current.sharedConversations.enabled,
+				},
+				privateConversations: current.privateConversations && {
+					...current.privateConversations,
+					enabled: body.privateConversations ?? current.privateConversations.enabled,
+				},
+			};
+			return HttpResponse.json(current);
+		}),
+	);
+	return writes;
 }
 
 describe("integration connection outcome", () => {
@@ -180,74 +211,65 @@ describe("integration connection outcome", () => {
 		await waitFor(() => expect(router.state.location.search).not.toHaveProperty("status"));
 	});
 
-	it("lets an Outline admin allow comments after the first collection is read", async () => {
-		const workspace = mockIntegrationPage({
-			...CONNECTED_SLACK,
-			kind: "OUTLINE",
-			reference: exampleWireReference({
-				provider: "OUTLINE",
-				kind: "tool",
-				id: "7",
-				title: "Outline",
-			}),
-			displayName: "Outline",
-		});
+	it("turns Reviews on for the workspace from the page of a connection", async () => {
+		const workspace = readyRepository();
 		const writes: unknown[] = [];
 		server.use(
 			http.get("*/workspaces/intro-course", () =>
 				HttpResponse.json({ ...workspace, practicesEnabled: writes.length > 0 }),
 			),
-			http.get("*/workspaces/intro-course/connections/7/collections", () =>
-				HttpResponse.json({
-					collections: [
-						{
-							nativeId: "design",
-							collectionId: "21",
-							name: "Design",
-							state: "reading",
-							can: ["pause", "end"],
-							version: "1",
-						},
-					],
-				}),
-			),
-			http.get("*/workspaces/intro-course/practices/reviews/connections/7/last-change", () =>
-				HttpResponse.json({
-					change: {
-						itemId: 17,
-						event: "updated",
-						title: "Queue limits",
-						seenAt: "2026-07-12T10:43:10Z",
-					},
-				}),
-			),
-			http.get("*/workspaces/intro-course/connections/7/reviews", () =>
-				HttpResponse.json(storedPermission(writes)),
-			),
-			http.put("*/workspaces/intro-course/connections/7/reviews", async ({ request }) => {
-				const body = await request.json();
-				writes.push(body);
-				return HttpResponse.json(body);
+			http.patch("*/workspaces/intro-course/features", async ({ request }) => {
+				writes.push(await request.json());
+				return HttpResponse.json({ ...workspace, practicesEnabled: true });
 			}),
 		);
-		renderRouteAtWithRouter("/w/intro-course/admin/integrations?detail=connection:7");
-		await screen.findByText("Queue limits", undefined, ROUTE_RENDER_WAIT);
+		renderRouteAtWithRouter(CONNECTED_URL);
 		const user = userEvent.setup();
-		await user.click(await screen.findByRole("button", { name: "Yes, allow comments" }));
-		const toggle = await screen.findByRole("switch", {
-			name: "May Hephaestus comment in these collections?",
-		});
-		await waitFor(() => expect(toggle.getAttribute("aria-checked")).toBe("true"));
-		const description = screen.getByText(/resolve and reopen threads it started/u);
-		expect(toggle.getAttribute("aria-describedby")?.split(" ")).toContain(description.id);
-		expect(writes).toStrictEqual([{ enabled: true }]);
+
+		await user.click(
+			await screen.findByRole("button", { name: "Turn on Reviews" }, ROUTE_RENDER_WAIT),
+		);
+
+		await waitFor(() =>
+			expect(screen.queryByText("Reviews are off in this workspace.")).toBeNull(),
+		);
+		expect(writes).toStrictEqual([{ practicesEnabled: true }]);
 	});
 
-	it("asks for fresh sign-in before changing permission and leaves the first choice open after a refusal", async () => {
+	it("changes only the switch that the admin uses, and shows what the server stored", async () => {
+		mockIntegrationPage(CONNECTED_SLACK);
+		const writes = serveConversations({
+			sharedConversations: { enabled: false },
+			privateConversations: { enabled: true, offAbove: "WORKSPACE" },
+		});
+		renderRouteAtWithRouter("/w/intro-course/admin/integrations?detail=connection:7");
+		const user = userEvent.setup();
+		const shared = await screen.findByRole(
+			"switch",
+			{ name: "Shared conversations" },
+			ROUTE_RENDER_WAIT,
+		);
+		expect(shared.getAttribute("aria-checked")).toBe("false");
+		screen.getByText("Off for the workspace");
+
+		await user.click(shared);
+		await waitFor(() => expect(shared.getAttribute("aria-checked")).toBe("true"));
+		await waitFor(() => expect(shared.getAttribute("aria-busy")).not.toBe("true"));
+		await user.click(screen.getByRole("switch", { name: "Private conversations" }));
+
+		await waitFor(() =>
+			expect(writes).toStrictEqual([
+				{ sharedConversations: true },
+				{ privateConversations: false },
+			]),
+		);
+	});
+
+	it("asks for fresh sign-in before it changes a conversation switch, and keeps the stored value", async () => {
 		readyRepository();
 		let writes = 0;
 		server.use(
-			http.put("*/workspaces/intro-course/connections/7/reviews", () => {
+			http.patch("*/workspaces/intro-course/connections/7/conversations", () => {
 				writes += 1;
 				return HttpResponse.json(
 					{
@@ -260,84 +282,16 @@ describe("integration connection outcome", () => {
 				);
 			}),
 		);
-		renderRouteAtWithRouter(
-			"/integrations?status=success&kind=GITHUB&workspaceSlug=intro-course&connectionId=7",
-		);
+		renderRouteAtWithRouter(CONNECTED_URL);
 		const user = userEvent.setup();
-		const yes = { name: "Yes, allow comments" };
-		await user.click(await screen.findByRole("button", yes, ROUTE_RENDER_WAIT));
+		const shared = { name: "Shared conversations" };
+		await user.click(await screen.findByRole("switch", shared, ROUTE_RENDER_WAIT));
 		await screen.findByRole("dialog", { name: "Confirm access" });
 		await user.keyboard("{Escape}");
-		await screen.findByRole("button", yes);
+		const toggle = await screen.findByRole("switch", shared);
+		expect(toggle.getAttribute("aria-checked")).toBe("false");
 		expect(writes).toBe(1);
 	});
-
-	it.each([
-		{ allowed: true, name: "Yes, allow comments" },
-		{ allowed: false, name: "No, keep feedback private" },
-	])(
-		"turns on Reviews once with permission $allowed, then lets the admin reverse it",
-		async ({ allowed, name }) => {
-			const workspace = readyRepository();
-			const writes: unknown[] = [];
-			const user = userEvent.setup();
-			server.use(
-				http.get("*/workspaces/intro-course", () =>
-					HttpResponse.json({ ...workspace, practicesEnabled: writes.length > 0 }),
-				),
-				http.get("*/workspaces/intro-course/practices/reviews/connections/7/last-change", () =>
-					HttpResponse.json({
-						change: {
-							itemId: 7,
-							event: "opened",
-							title: "Keep the editor draft",
-							seenAt: "2026-07-12T10:43:10Z",
-							reason: "NO_MATCHING_PRACTICE",
-							explanation: {
-								code: "review.change.noMatchingPractice",
-								text: "No practice applies to this pull request.",
-							},
-						},
-					}),
-				),
-				http.get("*/workspaces/intro-course/connections/7/reviews", () =>
-					HttpResponse.json(storedPermission(writes)),
-				),
-				http.put("*/workspaces/intro-course/connections/7/reviews", async ({ request }) => {
-					const body = await request.json();
-					writes.push(body);
-					return HttpResponse.json(body);
-				}),
-			);
-			renderRouteAtWithRouter(
-				"/integrations?status=success&kind=GITHUB&workspaceSlug=intro-course&connectionId=7",
-			);
-			await screen.findByText(
-				"Hephaestus can read these repositories.",
-				undefined,
-				ROUTE_RENDER_WAIT,
-			);
-			await screen.findByText("Keep the editor draft");
-			await screen.findByText("No practice applies to this pull request.");
-			await user.click(
-				await screen.findByRole("button", {
-					name,
-				}),
-			);
-			const question = { name: "May Hephaestus comment in these repositories?" };
-			const toggle = await screen.findByRole("switch", question);
-			await waitFor(() => expect(toggle.hasAttribute("aria-busy")).toBe(false));
-			expect(toggle.getAttribute("aria-checked")).toBe(String(allowed));
-			expect(writes).toStrictEqual([{ enabled: allowed }]);
-			await user.click(toggle);
-			await waitFor(() =>
-				expect(screen.getByRole("switch", question).getAttribute("aria-checked")).toBe(
-					String(!allowed),
-				),
-			);
-			expect(writes).toStrictEqual([{ enabled: allowed }, { enabled: !allowed }]);
-		},
-	);
 
 	it("returns a GitHub admin to the integrations of their workspace", async () => {
 		mockIntegrationPage(CONNECTED_GITHUB);

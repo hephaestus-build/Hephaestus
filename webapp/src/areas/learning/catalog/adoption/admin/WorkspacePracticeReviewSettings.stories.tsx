@@ -99,8 +99,6 @@ export const Configured = meta.story({
 				/Slack threads.*monitored channels.*Outline documents.*selected collections/u,
 			),
 		).toBeVisible();
-		// Sending feedback lives in the Feedback mode tab.
-		await expect(canvas.queryByRole("switch", { name: "Send feedback" })).not.toBeInTheDocument();
 		await expectNoPageOverflow();
 	},
 });

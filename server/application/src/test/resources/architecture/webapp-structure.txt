@@ -24,8 +24,6 @@ areas/learning/hooks/practice-guidance-cache.ts has no area part | Move this fil
 areas/learning/hooks/refresh-practice-catalog.ts has no area part | Move this file into its feature when the area takes its route logic.
 areas/learning/hooks/use-bulk-reviewer-change.test.tsx has no area part | Move this file into its feature when the area takes its route logic.
 areas/learning/hooks/use-bulk-reviewer-change.ts has no area part | Move this file into its feature when the area takes its route logic.
-areas/learning/hooks/use-feedback-settings.test.tsx has no area part | Move this file into its feature when the area takes its route logic.
-areas/learning/hooks/use-feedback-settings.ts has no area part | Move this file into its feature when the area takes its route logic.
 areas/learning/hooks/use-practice-catalog-mutations.test.tsx has no area part | Move this file into its feature when the area takes its route logic.
 areas/learning/hooks/use-practice-catalog-mutations.ts has no area part | Move this file into its feature when the area takes its route logic.
 areas/learning/hooks/use-practice-catalog-reset.ts has no area part | Move this file into its feature when the area takes its route logic.
@@ -54,7 +52,6 @@ areas/learning/vocabulary/practice-trial-state-defs.ts has no area part | Move t
 areas/learning/vocabulary/profile-visibility-defs.ts has no area part | Move this file into its feature when the area takes its route logic.
 areas/learning/vocabulary/review-batch-status-defs.ts has no area part | Move this file into its feature when the area takes its route logic.
 areas/learning/vocabulary/status-registries.stories.tsx has no area part | Move this file into its feature when the area takes its route logic.
-areas/learning/vocabulary/workspace-delivery-status-defs.ts has no area part | Move this file into its feature when the area takes its route logic.
 areas/mentoring/admin/settings/MentoringSettings.stories.tsx has no area part | Move this file into its feature when the area takes its route logic.
 areas/mentoring/admin/settings/MentoringSettings.tsx has no area part | Move this file into its feature when the area takes its route logic.
 areas/mentoring/conversations/ConversationComposer.tsx imports app/shell/keyboard-shortcuts.ts | Pass the shell dependency from the route.

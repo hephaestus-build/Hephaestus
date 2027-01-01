@@ -16,8 +16,8 @@ interface ConnectionConversation {
 
 interface ConnectionConversationsProps {
 	integration: "GitHub" | "GitLab" | "Slack" | "Outline" | "Figma";
-	/** Only an integration with direct messages has `private`. */
-	conversations: PanelState<{ shared: ConnectionConversation; private?: ConnectionConversation }>;
+	/** An audience that the integration does not have is absent: only Slack has `private`. */
+	conversations: PanelState<{ shared?: ConnectionConversation; private?: ConnectionConversation }>;
 	/** The switch whose change is on its way. Both switches wait for it. */
 	saving?: Audience;
 	onChange: (audience: Audience, enabled: boolean) => void;
@@ -58,7 +58,7 @@ export function ConnectionConversations({
 			}
 		>
 			{conversations.status === "loading" && <SettingSkeleton />}
-			{conversations.status === "ready" && (
+			{conversations.status === "ready" && conversations.shared !== undefined && (
 				<ConversationSwitch
 					label="Shared conversations"
 					{...conversations.shared}

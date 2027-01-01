@@ -216,7 +216,7 @@ it("keeps Hephaestus out of the navigation for a reader who is not a member", as
 });
 
 // The server names one reason only, and the stop comes before the choice.
-it.each(["NO_AI", "PAUSED"] as const)(
+it.each(["NO_AI", "PAUSED", "OFF"] as const)(
 	"opens Mentoring on Feedback for a member who chose No AI (refusal: %s)",
 	async (conversationRefusal) => {
 		server.use(

@@ -313,7 +313,7 @@ export function stoppedSync(tool: ReturnType<typeof levelTool>, source: ReviewSo
 	} as const;
 }
 
-/** The permission to comment, with the last change that Hephaestus saw. */
+/** What Hephaestus reads, with the last change that it saw. */
 export function levelReviews(
 	source: ReviewSource,
 	changes: Partial<ComponentProps<typeof ConnectionReviews>> = {},
@@ -322,9 +322,9 @@ export function levelReviews(
 		<ConnectionReviews
 			source={source}
 			reading="ready"
-			permission={{ status: "ready", reviewsEnabled: true, enabled: true }}
+			reviewsEnabled
 			latest={{ status: "ready", change: LATEST_CHANGE }}
-			onChange={fn()}
+			onTurnOn={fn()}
 			{...changes}
 		/>
 	);
