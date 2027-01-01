@@ -17,20 +17,27 @@ public final class WorkReadTarget {
         return ScopedValue.where(BOUND, new Target(workspaceId, connectionId)).call(body::get);
     }
 
+    private static @Nullable Target current() {
+        if (BOUND.isBound()) return BOUND.get();
+        return SyncRunFence.current()
+                .map(run -> new Target(run.workspaceId(), run.connectionId()))
+                .orElse(null);
+    }
+
+    /** A delivery and a sync can each confirm only their own copy of a shared repository. */
+    public static boolean includes(long workspaceId, long connectionId) {
+        var target = current();
+        return target == null || (target.workspaceId() == workspaceId && target.connectionId() == connectionId);
+    }
+
     public static @Nullable Long connectionId(long workspaceId) {
-        if (BOUND.isBound()) {
-            var target = BOUND.get();
-            if (target.workspaceId() != workspaceId) throw new ConnectionEndedException(workspaceId);
-            return target.connectionId();
-        }
-        var run = SyncRunFence.current().orElse(null);
-        if (run == null) return null;
-        if (run.workspaceId() != workspaceId) throw new ConnectionEndedException(workspaceId);
-        return run.connectionId();
+        var target = current();
+        if (target == null) return null;
+        if (target.workspaceId() != workspaceId) throw new ConnectionEndedException(workspaceId);
+        return target.connectionId();
     }
 
     public static void requireTarget(long workspaceId, long connectionId) {
-        Long target = connectionId(workspaceId);
-        if (target != null && target != connectionId) throw new ConnectionEndedException(workspaceId);
+        if (!includes(workspaceId, connectionId)) throw new ConnectionEndedException(workspaceId);
     }
 }

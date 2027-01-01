@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.WorkspaceSyncStates;
 import de.tum.cit.aet.hephaestus.context.queries.workspace.metrics.MonitoredRepositoryMetrics;
 import de.tum.cit.aet.hephaestus.context.sync.SyncRunFence;
 import de.tum.cit.aet.hephaestus.context.sync.SyncRunWriteCheck;
+import de.tum.cit.aet.hephaestus.context.sync.WorkReadTarget;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ProofReason;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.SyncedWorkspaces;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.SyncedWorkspaces.SyncedWorkspace;
@@ -455,7 +456,7 @@ public class SyncTargetProvider implements RecentRepositoryReads {
                 .orElse(null);
         if (target == null) return;
         long workspaceId = target.scopeId();
-        SyncRunFence.requireTarget(workspaceId, target.connectionId());
+        WorkReadTarget.requireTarget(workspaceId, target.connectionId());
         if (!target.nativeId().equals(resolvedNativeId)) return;
         String name = target.repositoryNameWithOwner();
         if (resolvedNameWithOwner != null && !resolvedNameWithOwner.isBlank() && !resolvedNameWithOwner.equals(name)) {
@@ -484,10 +485,7 @@ public class SyncTargetProvider implements RecentRepositoryReads {
         monitorEvents.confirmed(workspaceId, target.connectionId(), monitors.repositoryIds(syncTargetId));
     }
 
-    /**
-     * The same for every monitor of this repository, after a webhook, which names no monitor and can concern several
-     * workspaces.
-     */
+    /** The inbox sends a separate delivery to each connection that monitors the repository. */
     @Transactional
     public void reconcileSyncTargetsForRepository(
             long serverId, @Nullable Long nativeId, @Nullable String newNameWithOwner) {
@@ -496,10 +494,9 @@ public class SyncTargetProvider implements RecentRepositoryReads {
             return;
         }
         // The body of the single target, so that a webhook and a sync give a moved repository its name in one way.
-        var run = SyncRunFence.current();
         tools.stream()
                 .flatMap(tool -> tool.ofRepository(serverId, nativeId).stream())
-                .filter(target -> run.isEmpty() || run.orElseThrow().connectionId() == target.connectionId())
+                .filter(target -> WorkReadTarget.includes(target.scopeId(), target.connectionId()))
                 .forEach(target -> reconcileSyncTargetInTransaction(target.id(), nativeId, newNameWithOwner));
     }
 
