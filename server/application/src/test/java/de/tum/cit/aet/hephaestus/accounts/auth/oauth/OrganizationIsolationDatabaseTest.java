@@ -283,8 +283,8 @@ class OrganizationIsolationDatabaseTest {
         return new Customer(id, account, workspace, server, app, project.repository());
     }
 
-    private static long insert(JdbcTemplate owner, String statement, Object value) {
-        return Objects.requireNonNull(owner.queryForObject(statement, Long.class, value));
+    private static long insert(JdbcTemplate owner, String statement, Object... values) {
+        return Objects.requireNonNull(owner.queryForObject(statement, Long.class, values));
     }
 
     private record Customer(long id, long account, long workspace, long server, UUID app, long repository) {}
