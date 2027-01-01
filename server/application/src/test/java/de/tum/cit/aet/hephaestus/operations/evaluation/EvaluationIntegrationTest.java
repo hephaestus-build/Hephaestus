@@ -26,12 +26,15 @@ import de.tum.cit.aet.hephaestus.platform.evaluation.EvaluationObservations;
 import de.tum.cit.aet.hephaestus.platform.time.ControlledClock;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewStarts;
 import de.tum.cit.aet.hephaestus.testconfig.ApiWebTestClient;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.OccasionHistory;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
+import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestAsyncConfiguration;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
 import de.tum.cit.aet.hephaestus.testconfig.TestSecurityConfig;
+import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventRecorded;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventService;
@@ -66,6 +69,7 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -82,7 +86,6 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.reactive.server.WebTestClient;
-import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.JsonNodeFactory;
@@ -99,6 +102,7 @@ import tools.jackson.databind.node.JsonNodeFactory;
     TestAsyncConfiguration.class
 })
 @Tag("integration")
+@ExtendWith(RealAuthIntegrationTest.FirstOrganization.class)
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 class EvaluationIntegrationTest {
 
@@ -114,10 +118,11 @@ class EvaluationIntegrationTest {
     private ApplicationContext context;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcClient jdbc;
 
     @Autowired
-    private TransactionTemplate transactions;
+    private FixtureSql fixtures;
 
     @Autowired
     private WorkspaceRepository workspaces;
@@ -192,22 +197,27 @@ class EvaluationIntegrationTest {
                 .isEqualTo("controlled_evaluation");
         var administrator = new Account("Evaluation administrator");
         administrator.setAppRole(Account.AppRole.APP_ADMIN);
-        adminId = Objects.requireNonNull(accounts.save(administrator).getId());
+        adminId = fixtures.read(
+                rows -> Objects.requireNonNull(accounts.save(administrator).getId()));
     }
 
     @Test
+    @UnboundEntryPoint
     void shouldNameTheProviderEventAtTheDeadlineAndSettleAfterItsRunEnds() throws Exception {
         long workspace = newWorkspace();
         long item = newItem(workspace);
         String delivery = UUID.randomUUID().toString();
-        assertThat(events.store(List.of(new InboxArrivals.Arrival(
-                        workspace,
-                        IntegrationKind.GITHUB,
-                        "github.evaluation.repo.scenario",
-                        delivery,
-                        false,
-                        ProviderEvents.details(),
-                        ("{\"workspace\":" + workspace + ",\"item\":" + item + "}").getBytes(StandardCharsets.UTF_8)))))
+        assertThat(fixtures.first()
+                        .bind()
+                        .call(() -> events.store(List.of(new InboxArrivals.Arrival(
+                                workspace,
+                                IntegrationKind.GITHUB,
+                                "github.evaluation.repo.scenario",
+                                delivery,
+                                false,
+                                ProviderEvents.details(),
+                                ("{\"workspace\":" + workspace + ",\"item\":" + item + "}")
+                                        .getBytes(StandardCharsets.UTF_8))))))
                 .isEqualTo(1);
         long id = jdbc.sql("SELECT id FROM provider_event WHERE delivery_key = :delivery")
                 .param("delivery", delivery)
@@ -488,15 +498,15 @@ class EvaluationIntegrationTest {
     private long newItem(long workspace) {
         var kind = new ItemKind(ItemKind.GITHUB_PULL_REQUEST);
         // The evaluation installation has its own database. Use its connection for both fixture writes.
-        return Objects.requireNonNull(transactions.execute(status -> WorkFixtures.supply(
+        return fixtures.read(rows -> WorkFixtures.supply(
                         workspace, WorkFixtures.active(workspace, kind), kind, Long.toString(workspace), null)
-                .itemId()));
+                .itemId());
     }
 
     private long newWorkspace() {
-        return workspaces
+        return fixtures.read(rows -> workspaces
                 .save(TestEntities.activeWorkspace("evaluation-" + UUID.randomUUID()))
-                .getId();
+                .getId());
     }
 
     private WebTestClient.ResponseSpec settle(long timeoutMillis) {

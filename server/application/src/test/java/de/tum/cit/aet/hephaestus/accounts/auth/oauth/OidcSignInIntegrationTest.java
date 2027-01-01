@@ -38,6 +38,7 @@ import de.tum.cit.aet.hephaestus.testconfig.ApiWebTestClient;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthDatasource;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.net.InetAddress;
@@ -176,6 +177,7 @@ class OidcSignInIntegrationTest extends RealAuthIntegrationTest {
     private ConsentService consent;
 
     @Test
+    @UnboundEntryPoint
     void shouldGiveTheFirstWorkspaceOnlyToTheAssignedSubjectOnThisHost() throws Exception {
         var first = fixtureSql.first();
         var admin = fixtureSql.read(ignored -> administrator());

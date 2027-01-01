@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.jwt.IssuedJwt;
 import de.tum.cit.aet.hephaestus.accounts.auth.jwt.TokenConstraints;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.testconfig.ErasureFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
 import java.sql.Timestamp;
 import java.time.Duration;
@@ -66,6 +67,7 @@ class ClientSessionConcurrencyIntegrationTest extends RealAuthIntegrationTest {
     private PlatformTransactionManager transactionManager;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     @Autowired

@@ -97,16 +97,12 @@ class PasskeyLifecycleIntegrationTest extends RealAuthIntegrationTest {
     private JdbcTemplate jdbc;
 
     @BeforeEach
-    void retainMigrationOnlyAuditConstraint() {
-        // Hibernate omits this constraint because AuthEvent stores a scalar account ID.
-        jdbc.execute("""
-                DO $$ BEGIN
-                    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'sfk_auth_event_account_id') THEN
-                        ALTER TABLE auth_event ADD CONSTRAINT sfk_auth_event_account_id
-                        FOREIGN KEY (account_id) REFERENCES account(id) ON DELETE SET NULL;
-                    END IF;
-                END $$
-                """);
+    void requireAuditAccountConstraint() {
+        assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM pg_constraint
+                WHERE conrelid = 'public.auth_event'::regclass AND confrelid = 'public.account'::regclass
+                  AND conname = 'sfk_auth_event_account_id' AND confdeltype = 'n'
+                """, Long.class)).isEqualTo(1L);
     }
 
     @Test
@@ -1114,13 +1110,17 @@ class PasskeyLifecycleIntegrationTest extends RealAuthIntegrationTest {
         var flow = new McpAuthorizationFlow(client, cookie);
         McpAuthorizationFlow.Tokens mcp = flow.connect(verified, slug);
         UUID grant = Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT id FROM mcp_client_grant WHERE client_session_id = ?",
+                "SELECT id FROM mcp_client_grant WHERE workspace_id = ? AND client_session_id = ?",
                 UUID.class,
+                workspace.getId(),
                 UUID.fromString(McpAuthorizationFlow.payload(mcp.accessToken())
                         .path("sid")
                         .asString())));
         assertThat(jdbc.queryForObject(
-                        "SELECT passkey_credential_id FROM mcp_client_grant WHERE id = ?", String.class, grant))
+                        "SELECT passkey_credential_id FROM mcp_client_grant WHERE workspace_id = ? AND id = ?",
+                        String.class,
+                        workspace.getId(),
+                        grant))
                 .isEqualTo(credentials.findByAccountId(accountId).getFirst().getId());
 
         patch("/user/passkeys/protection", verified, csrf)
@@ -1130,7 +1130,11 @@ class PasskeyLifecycleIntegrationTest extends RealAuthIntegrationTest {
                 .isOk()
                 .expectBody(Void.class);
 
-        assertThat(jdbc.queryForObject("SELECT status FROM mcp_client_grant WHERE id = ?", String.class, grant))
+        assertThat(jdbc.queryForObject(
+                        "SELECT status FROM mcp_client_grant WHERE workspace_id = ? AND id = ?",
+                        String.class,
+                        workspace.getId(),
+                        grant))
                 .isEqualTo("REVOKED");
         flow.callTool(mcp.accessToken(), slug, """
                         {"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {}}

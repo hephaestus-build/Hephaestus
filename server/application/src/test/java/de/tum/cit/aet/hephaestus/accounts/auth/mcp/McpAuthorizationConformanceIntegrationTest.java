@@ -13,7 +13,9 @@ import de.tum.cit.aet.hephaestus.accounts.auth.jwt.TokenConstraints;
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpOfferedScopes;
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpScope;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.ApiWebTestClient;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.StubClientMetadataSource;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -78,6 +80,7 @@ class McpAuthorizationConformanceIntegrationTest extends RealAuthIntegrationTest
     private McpAuthorizationService authorization;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     @Autowired
@@ -105,6 +108,7 @@ class McpAuthorizationConformanceIntegrationTest extends RealAuthIntegrationTest
     private String cookie;
     private long accountId;
     private String slug;
+    private long workspaceId;
 
     @BeforeEach
     void signInAsAWorkspaceAdmin() {
@@ -113,7 +117,9 @@ class McpAuthorizationConformanceIntegrationTest extends RealAuthIntegrationTest
         cookie = flow.signIn("mcp-admin-" + suffix);
         accountId = McpAuthorizationFlow.accountId(cookie);
         slug = "mcp-" + suffix;
-        join(workspace(slug), accountId, Membership.WorkspaceRole.ADMIN);
+        Workspace primary = workspace(slug);
+        workspaceId = primary.getId();
+        join(primary, accountId, Membership.WorkspaceRole.ADMIN);
     }
 
     @Test
@@ -385,8 +391,6 @@ class McpAuthorizationConformanceIntegrationTest extends RealAuthIntegrationTest
     /** Round 3, race 2: a console revoke and the code's exchange, in both orders. */
     @Test
     void shouldNeverReactivateARevokedGrantWhenItsExchangeRacesAConsoleRevoke() {
-        long workspaceId =
-                workspaceRepository.findByWorkspaceSlug(slug).orElseThrow().getId();
         McpAuthorizationFlow.Pkce pkce = McpAuthorizationFlow.newPkce();
         URI callback = flow.approve(
                 cookie,
@@ -432,27 +436,33 @@ class McpAuthorizationConformanceIntegrationTest extends RealAuthIntegrationTest
         CountDownLatch release = new CountDownLatch(1);
         ExecutorService pool = Executors.newFixedThreadPool(2);
         try {
-            Future<?> revoke = pool.submit(() -> transactions.executeWithoutResult(status -> {
-                jdbc.queryForObject("SELECT id FROM mcp_client_grant WHERE id = ? FOR UPDATE", UUID.class, grantId);
+            Future<?> revoke = pool.submit(OrganizationJobs.capture(() -> transactions.executeWithoutResult(status -> {
+                jdbc.queryForObject(
+                        "SELECT id FROM mcp_client_grant WHERE workspace_id = ? AND id = ? FOR UPDATE",
+                        UUID.class,
+                        workspaceId,
+                        grantId);
                 locked.countDown();
                 awaitRelease(release);
-            }));
+            })));
             assertThat(locked.await(20, TimeUnit.SECONDS)).isTrue();
             AtomicInteger backend = new AtomicInteger();
-            Future<McpAuthorizationService.TokenOutcome> exchange = pool.submit(() -> transactions.execute(status -> {
-                backend.set(Objects.requireNonNull(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class)));
-                return authorization.token(
-                        new McpAuthorizationService.TokenRequest(
-                                "authorization_code",
-                                code,
-                                McpAuthorizationFlow.LOOPBACK_REDIRECT,
-                                McpAuthorizationFlow.CLIENT_ID,
-                                pkce.verifier(),
-                                null,
-                                McpAuthorizationFlow.resource(slug),
-                                null),
-                        null);
-            }));
+            Future<McpAuthorizationService.TokenOutcome> exchange =
+                    pool.submit(OrganizationJobs.captureCall(() -> transactions.execute(status -> {
+                        backend.set(
+                                Objects.requireNonNull(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class)));
+                        return authorization.token(
+                                new McpAuthorizationService.TokenRequest(
+                                        "authorization_code",
+                                        code,
+                                        McpAuthorizationFlow.LOOPBACK_REDIRECT,
+                                        McpAuthorizationFlow.CLIENT_ID,
+                                        pkce.verifier(),
+                                        null,
+                                        McpAuthorizationFlow.resource(slug),
+                                        null),
+                                null);
+                    })));
             awaitLockWait(exchange, backend);
 
             assertThat(jdbc.queryForObject(
@@ -694,8 +704,6 @@ class McpAuthorizationConformanceIntegrationTest extends RealAuthIntegrationTest
         var published = flow.tokens(flow.token(flow.codeForm(
                 McpAuthorizationFlow.code(approved), pkce, slug, McpAuthorizationFlow.LOOPBACK_REDIRECT)));
         assertThat(published.scope()).isEqualTo("practices:publish");
-        long workspaceId =
-                workspaceRepository.findByWorkspaceSlug(slug).orElseThrow().getId();
         assertThat(authorization.revoke(workspaceId, publishing, accountId)).isTrue();
         assertThat(flow.tokenError(flow.token(flow.refreshForm(published.refreshToken()))))
                 .isEqualTo("invalid_grant");
@@ -885,8 +893,11 @@ class McpAuthorizationConformanceIntegrationTest extends RealAuthIntegrationTest
     }
 
     private String scopesOf(UUID grantId) {
-        return Objects.requireNonNull(
-                jdbc.queryForObject("SELECT scopes FROM mcp_client_grant WHERE id = ?", String.class, grantId));
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT scopes FROM mcp_client_grant WHERE workspace_id = ? AND id = ?",
+                String.class,
+                workspaceId,
+                grantId));
     }
 
     private String approvedCode(McpAuthorizationFlow.Pkce pkce, String redirectUri) {
@@ -919,30 +930,41 @@ class McpAuthorizationConformanceIntegrationTest extends RealAuthIntegrationTest
     }
 
     private long grantsOf(long account) {
-        return Objects.requireNonNull(
-                jdbc.queryForObject("SELECT count(*) FROM mcp_client_grant WHERE account_id = ?", Long.class, account));
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT count(*) FROM mcp_client_grant g JOIN workspace w ON w.id = g.workspace_id WHERE g.account_id = ?",
+                Long.class,
+                account));
     }
 
     private long openGrantsOf(long account) {
         return Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT count(*) FROM mcp_client_grant WHERE account_id = ? AND status IN ('PENDING', 'APPROVED', 'ACTIVE')",
+                "SELECT count(*) FROM mcp_client_grant g JOIN workspace w ON w.id = g.workspace_id WHERE g.account_id = ? AND g.status IN ('PENDING', 'APPROVED', 'ACTIVE')",
                 Long.class,
                 account));
     }
 
     private String grantStatus(UUID sessionId) {
         return Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT status FROM mcp_client_grant WHERE client_session_id = ?", String.class, sessionId));
+                "SELECT status FROM mcp_client_grant WHERE workspace_id = ? AND client_session_id = ?",
+                String.class,
+                workspaceId,
+                sessionId));
     }
 
     private String grantStatusById(UUID grantId) {
-        return Objects.requireNonNull(
-                jdbc.queryForObject("SELECT status FROM mcp_client_grant WHERE id = ?", String.class, grantId));
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT status FROM mcp_client_grant WHERE workspace_id = ? AND id = ?",
+                String.class,
+                workspaceId,
+                grantId));
     }
 
     private UUID grantIdOfSession(UUID sessionId) {
         return Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT id FROM mcp_client_grant WHERE client_session_id = ?", UUID.class, sessionId));
+                "SELECT id FROM mcp_client_grant WHERE workspace_id = ? AND client_session_id = ?",
+                UUID.class,
+                workspaceId,
+                sessionId));
     }
 
     private UUID grantOfCode(String code) {

@@ -36,7 +36,7 @@ class AuthAuditControllerIntegrationTest extends RealAuthIntegrationTest {
 
     @Test
     void plainUserIsForbidden() {
-        Account user = persist("Plain User", Account.AppRole.USER);
+        Account user = persist("Plain User", false);
 
         webTestClient
                 .get()
@@ -50,8 +50,8 @@ class AuthAuditControllerIntegrationTest extends RealAuthIntegrationTest {
 
     @Test
     void adminSeesEventsNewestFirstWithAttribution() {
-        Account admin = persist("Keeper Admin", Account.AppRole.APP_ADMIN);
-        Account target = persist("Target", Account.AppRole.USER);
+        Account admin = persist("Keeper Admin", true);
+        Account target = persist("Target", false);
         // Older login, then a newer role change (acted by the admin on the target).
         seed(1L, AuthEvent.EventType.LOGIN, Instant.parse("2026-06-01T10:00:00Z"), persistedId(target.getId()), null);
         seed(
@@ -84,7 +84,7 @@ class AuthAuditControllerIntegrationTest extends RealAuthIntegrationTest {
 
     @Test
     void eventTypeFilterNarrowsResults() {
-        Account admin = persist("Keeper Admin", Account.AppRole.APP_ADMIN);
+        Account admin = persist("Keeper Admin", true);
         seed(1L, AuthEvent.EventType.LOGIN, Instant.parse("2026-06-01T10:00:00Z"), persistedId(admin.getId()), null);
         seed(
                 2L,
@@ -111,7 +111,7 @@ class AuthAuditControllerIntegrationTest extends RealAuthIntegrationTest {
 
     @Test
     void eventTypeFilterAcceptsSeveralValuesAtOnce() {
-        Account admin = persist("Keeper Admin", Account.AppRole.APP_ADMIN);
+        Account admin = persist("Keeper Admin", true);
         seed(1L, AuthEvent.EventType.LOGIN, Instant.parse("2026-06-01T10:00:00Z"), persistedId(admin.getId()), null);
         seed(2L, AuthEvent.EventType.LOGOUT, Instant.parse("2026-06-02T10:00:00Z"), persistedId(admin.getId()), null);
         seed(
@@ -147,8 +147,8 @@ class AuthAuditControllerIntegrationTest extends RealAuthIntegrationTest {
 
     @Test
     void resolvesAccountAndActorToHumanIdentities() {
-        Account admin = persist("Keeper Admin", Account.AppRole.APP_ADMIN);
-        Account target = persist("Target User", Account.AppRole.USER);
+        Account admin = persist("Keeper Admin", true);
+        Account target = persist("Target User", false);
         seed(
                 1L,
                 AuthEvent.EventType.APP_ROLE_CHANGED,
@@ -172,7 +172,7 @@ class AuthAuditControllerIntegrationTest extends RealAuthIntegrationTest {
 
     @Test
     void resultFilterNarrowsToFailuresWithReason() {
-        Account admin = persist("Keeper Admin", Account.AppRole.APP_ADMIN);
+        Account admin = persist("Keeper Admin", true);
         seed(1L, AuthEvent.EventType.LOGIN, Instant.parse("2026-06-01T10:00:00Z"), persistedId(admin.getId()), null);
         seedFailure(2L, AuthEvent.EventType.LOGIN_FAILED, Instant.parse("2026-06-02T10:00:00Z"), "Email not verified");
 
@@ -196,7 +196,7 @@ class AuthAuditControllerIntegrationTest extends RealAuthIntegrationTest {
 
     @Test
     void timeRangeFilterNarrowsToWindow() {
-        Account admin = persist("Keeper Admin", Account.AppRole.APP_ADMIN);
+        Account admin = persist("Keeper Admin", true);
         seed(1L, AuthEvent.EventType.LOGIN, Instant.parse("2026-06-01T10:00:00Z"), persistedId(admin.getId()), null);
         seed(2L, AuthEvent.EventType.LOGIN, Instant.parse("2026-06-05T10:00:00Z"), persistedId(admin.getId()), null);
 
@@ -219,8 +219,8 @@ class AuthAuditControllerIntegrationTest extends RealAuthIntegrationTest {
 
     @Test
     void actorFilterReconstructsImpersonationSession() {
-        Account admin = persist("Keeper Admin", Account.AppRole.APP_ADMIN);
-        Account target = persist("Target", Account.AppRole.USER);
+        Account admin = persist("Keeper Admin", true);
+        Account target = persist("Target", false);
         // One self-login (no actor) + one acted-by-admin event.
         seed(1L, AuthEvent.EventType.LOGIN, Instant.parse("2026-06-01T10:00:00Z"), persistedId(target.getId()), null);
         seed(
@@ -248,7 +248,7 @@ class AuthAuditControllerIntegrationTest extends RealAuthIntegrationTest {
 
     @Test
     void adminExportsCsvWithHeaderAndRows() {
-        Account admin = persist("Keeper Admin", Account.AppRole.APP_ADMIN);
+        Account admin = persist("Keeper Admin", true);
         seed(1L, AuthEvent.EventType.LOGIN, Instant.parse("2026-06-01T10:00:00Z"), persistedId(admin.getId()), null);
 
         String csv = webTestClient
@@ -275,7 +275,7 @@ class AuthAuditControllerIntegrationTest extends RealAuthIntegrationTest {
 
     @Test
     void csvExportNeutralizesFormulaInjectionAndEscapesEmbeddedQuotes() {
-        Account admin = persist("Keeper Admin", Account.AppRole.APP_ADMIN);
+        Account admin = persist("Keeper Admin", true);
         // A failure reason that is BOTH a spreadsheet formula (leading '=') and carries an embedded
         // quote.
         seedFailure(
@@ -306,7 +306,7 @@ class AuthAuditControllerIntegrationTest extends RealAuthIntegrationTest {
     @Test
     void pageSizeIsClampedToTheMaximum() {
         // MAX_PAGE_SIZE caps a malicious/typo'd size so it can't scan a whole monthly partition.
-        Account admin = persist("Keeper Admin", Account.AppRole.APP_ADMIN);
+        Account admin = persist("Keeper Admin", true);
         Instant start = Instant.parse("2026-06-01T10:00:00Z");
         for (long id = 1; id <= 201; id++) {
             seed(id, AuthEvent.EventType.LOGIN, start.plusSeconds(id), persistedId(admin.getId()), null);
@@ -330,7 +330,7 @@ class AuthAuditControllerIntegrationTest extends RealAuthIntegrationTest {
 
     @Test
     void pagesWalkTheLogOnceWhileNewEventsArrive() {
-        Account admin = persist("Keeper Admin", Account.AppRole.APP_ADMIN);
+        Account admin = persist("Keeper Admin", true);
         Long actor = persistedId(admin.getId());
         Instant tied = Instant.parse("2026-06-02T10:00:00Z");
         seed(1L, AuthEvent.EventType.LOGIN, Instant.parse("2026-06-01T10:00:00Z"), actor, null);
@@ -357,7 +357,7 @@ class AuthAuditControllerIntegrationTest extends RealAuthIntegrationTest {
 
     @Test
     void countAnswersForTheFilterAndAMalformedCursorIsRefused() {
-        Account admin = persist("Keeper Admin", Account.AppRole.APP_ADMIN);
+        Account admin = persist("Keeper Admin", true);
         Long actor = persistedId(admin.getId());
         seed(1L, AuthEvent.EventType.LOGIN, Instant.parse("2026-06-01T10:00:00Z"), actor, null);
         seed(2L, AuthEvent.EventType.LOGOUT, Instant.parse("2026-06-02T10:00:00Z"), actor, null);
@@ -405,7 +405,7 @@ class AuthAuditControllerIntegrationTest extends RealAuthIntegrationTest {
 
     @Test
     void plainUserCannotExport() {
-        Account user = persist("Plain User", Account.AppRole.USER);
+        Account user = persist("Plain User", false);
 
         webTestClient
                 .get()
@@ -434,9 +434,9 @@ class AuthAuditControllerIntegrationTest extends RealAuthIntegrationTest {
         authEventRepository.save(AuthEvent.create(data, id, occurredAt, "127.0.0.1", "test-agent"));
     }
 
-    private Account persist(String displayName, Account.AppRole role) {
+    private Account persist(String displayName, boolean organizationAdmin) {
         Account account = new Account(displayName);
-        account.setAppRole(role);
+        account.setOrganizationAdmin(organizationAdmin);
         return accountRepository.save(account);
     }
 

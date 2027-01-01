@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthDatasource;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -39,7 +40,6 @@ import java.util.concurrent.atomic.AtomicLong;
 import org.assertj.core.api.Assertions;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -104,6 +104,7 @@ class AccountProvisioningIntegrationTest extends RealAuthIntegrationTest {
     private WorkspaceRepository workspaces;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     @Autowired
@@ -1028,7 +1029,6 @@ class AccountProvisioningIntegrationTest extends RealAuthIntegrationTest {
     }
 
     @Test
-    @ExtendWith(RealAuthIntegrationTest.FirstOrganization.class)
     void shouldKeepTheRefusalsOfAnUnclaimedAccountWhenItsIdentityIsLinked() {
         seedProvider("github-link-target", LoginProvider.ProviderType.GITHUB);
         seedProvider("github-link-source", LoginProvider.ProviderType.GITHUB);

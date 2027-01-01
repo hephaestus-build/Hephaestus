@@ -93,13 +93,21 @@ class CookieAuthenticationIntegrationTest extends RealAuthIntegrationTest {
     }
 
     @Test
-    void shouldFollowTheCanonicalExportLocationFromAnotherHost() {
+    void shouldRejectAnUnknownHostAndFollowTheCanonicalExportLocation() {
         IssuedAccount issued = issueRealTokenForNewAccount("Export Location");
+        webTestClient
+                .post()
+                .uri("/user/exports")
+                .header(HttpHeaders.HOST, "server.cluster.internal")
+                .headers(headers -> headers.setBearerAuth(issued.token()))
+                .exchange()
+                .expectStatus()
+                .isNotFound()
+                .expectBody(Void.class);
         var response = webTestClient
                 .post()
                 .uri("/user/exports")
-                // A host that is not the instance host.
-                .header(HttpHeaders.HOST, "server.cluster.internal")
+                .header(HttpHeaders.HOST, "hephaestus.build:8080")
                 .headers(headers -> headers.setBearerAuth(issued.token()))
                 .exchange()
                 .expectStatus()
