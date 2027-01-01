@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.CheckSort;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewListSort;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.QueryPlans;
 import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
@@ -79,6 +80,10 @@ class ReviewPracticeFiltersIntegrationTest extends BaseIntegrationTest {
     JdbcTemplate jdbc;
 
     @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
+
+    @Autowired
     ReviewLookupData lookup;
 
     @Autowired
@@ -111,7 +116,7 @@ class ReviewPracticeFiltersIntegrationTest extends BaseIntegrationTest {
     /** A check whose review captured the pull request as it is stored now. */
     private ReviewCheck capturedCheck(ReviewIntegrationData.Scenario target, Instant at) {
         var recorded = reviews.operationalCheck(target, CheckOutcome.NOT_MET, at);
-        jdbc.update(
+        fixtureRows.update(
                 "UPDATE review_practice SET capture_decision=?::jsonb WHERE workspace_id=? AND review_id=?",
                 reviews.capturedSources(target, Set.of(new SourceKind("scm.pull-request.core")))
                         .toString(),
@@ -300,7 +305,7 @@ class ReviewPracticeFiltersIntegrationTest extends BaseIntegrationTest {
             var absent = new SqlParameterValue(Types.VARCHAR, null);
             var args = List.of(ws, practice, practice, absent, absent);
             String query = sql(reviewsPage, lookup);
-            var matches = jdbc.queryForList(query, Long.class, args.toArray());
+            var matches = fixtureRows.queryForList(query, Long.class, args.toArray());
             assertThat(matches).containsExactly(check.getPracticeId());
             assertIndexed(query);
         } else {
@@ -319,7 +324,7 @@ class ReviewPracticeFiltersIntegrationTest extends BaseIntegrationTest {
     }
 
     private List<Long> pins(SqlStatementCounter.Measurement<?> read, List<?> args) {
-        return jdbc.queryForList(sql(read, PINS), Long.class, args.toArray()).stream()
+        return fixtureRows.queryForList(sql(read, PINS), Long.class, args.toArray()).stream()
                 .map(Objects::requireNonNull)
                 .toList();
     }

@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.work.integrations.scm;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures.Place;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
@@ -34,6 +35,10 @@ public abstract class RepositoryWorkContract extends ToolWorkContract {
     @Autowired
     private JdbcTemplate jdbc;
 
+    @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
+
     protected abstract IdentityProvider provider();
 
     @Override
@@ -49,7 +54,7 @@ public abstract class RepositoryWorkContract extends ToolWorkContract {
         long source = WorkspaceTestFixtures.sourceId(space);
 
         var place = StoredWorkFixtures.place(jdbc, provider, "acme/api", 420_003L, "PRIVATE");
-        if (!place.gitHub()) jdbc.update("""
+        if (!place.gitHub()) fixtureRows.update("""
                     UPDATE gitlab.project SET issues_access = 'PRIVATE', merge_requests_access = 'PRIVATE',
                         repository_access = 'PRIVATE', feature_access_read_at = now() - interval '1 minute' WHERE id = ?
                     """, place.id());

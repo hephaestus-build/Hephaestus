@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.connections.webhook.WebhookMetricNames;
 import de.tum.cit.aet.hephaestus.platform.web.RequestReference;
 import de.tum.cit.aet.hephaestus.testconfig.ApiWebTestClient;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.SqlRequestTrace;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -100,6 +101,7 @@ abstract class InboundDeliveryContract extends BaseIntegrationTest {
     protected MeterRegistry meters;
 
     @Autowired
+    @FixtureSql.Rows
     protected JdbcTemplate jdbc;
 
     @Autowired

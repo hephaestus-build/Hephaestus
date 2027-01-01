@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.ai.adapter.AgentPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.ai.runtime.RuntimePayments;
 import de.tum.cit.aet.hephaestus.ai.runtime.SessionCallbacks.Binding;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
@@ -51,6 +52,7 @@ class SessionCallErasureIntegrationTest extends AbstractWorkspaceIntegrationTest
     private PlatformTransactionManager transactionManager;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     @Autowired

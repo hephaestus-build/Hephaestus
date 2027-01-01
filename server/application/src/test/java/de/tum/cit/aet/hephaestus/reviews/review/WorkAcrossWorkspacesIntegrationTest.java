@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.SqlRequestTrace;
 import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
@@ -74,6 +75,7 @@ class WorkAcrossWorkspacesIntegrationTest extends BaseIntegrationTest {
     MemberWorkspaces memberWorkspaces;
 
     @Autowired
+    @FixtureSql.Rows
     JdbcTemplate jdbc;
 
     @Autowired

@@ -36,6 +36,7 @@ import de.tum.cit.aet.hephaestus.mentoring.together.News;
 import de.tum.cit.aet.hephaestus.mentoring.together.People;
 import de.tum.cit.aet.hephaestus.mentoring.together.Place;
 import de.tum.cit.aet.hephaestus.mentoring.together.Sessions;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
@@ -115,6 +116,10 @@ class WorkDoorJourneyIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private JdbcTemplate jdbc;
 
     @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
+
+    @Autowired
     private StampTool tool;
 
     @Autowired
@@ -175,7 +180,7 @@ class WorkDoorJourneyIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        SilentModeRows.turnOff(jdbc);
+        SilentModeRows.turnOff(fixtureSql);
         tool.reset();
         when(points.hold(anyLong(), any())).thenReturn(new Points(Map.of(), Map.of()));
         when(points.read(anyLong(), any())).thenReturn(new Points(Map.of(), Map.of()));
@@ -284,8 +289,8 @@ class WorkDoorJourneyIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     private void hold(boolean emergencyStop, boolean on) {
-        if (!emergencyStop) SilentModeRows.set(jdbc, on);
-        else jdbc.update("""
+        if (!emergencyStop) SilentModeRows.set(fixtureSql, on);
+        else fixtureRows.update("""
                     INSERT INTO emergency_stop (id, engaged, stopped_at) VALUES (1, ?, CASE WHEN ? THEN now() END)
                     ON CONFLICT (id) DO UPDATE SET engaged = EXCLUDED.engaged, stopped_at = EXCLUDED.stopped_at
                     """, on, on);
@@ -453,7 +458,7 @@ class WorkDoorJourneyIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     private long actionsLeft() {
-        return Objects.requireNonNull(jdbc.queryForObject(
+        return Objects.requireNonNull(fixtureRows.queryForObject(
                 "SELECT (SELECT count(*) FROM agent_action WHERE workspace_id=?)"
                         + " + (SELECT count(*) FROM tool_action WHERE workspace_id=?)",
                 Long.class,
@@ -466,12 +471,13 @@ class WorkDoorJourneyIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @ValueSource(booleans = {true, false})
     void shouldStartNoWriteAfterARestartWhenTheDeletionOfTheWorkspaceIsStored(boolean claimed) {
         say("w1");
-        if (claimed) assertThat(jdbc.update("""
+        if (claimed)
+            assertThat(fixtureRows.update("""
                     UPDATE agent_action SET state = 'EXECUTING', lease_epoch = lease_epoch + 1, attempts = attempts + 1,
                         leased_until = now() - interval '1 minute'
                     WHERE workspace_id = ? AND idempotency_key = ?
                     """, ws, "act:" + ws + ":w1")).isOne();
-        jdbc.update("UPDATE workspace SET status = 'SUSPENDED', deletion_requested_at = now() WHERE id = ?", ws);
+        fixtureRows.update("UPDATE workspace SET status = 'SUSPENDED', deletion_requested_at = now() WHERE id = ?", ws);
         String lane = "act:" + connection + ":" + StampIntegration.WIDGET + ":widget-1";
         ActionTestSupport.due(jdbc, lane);
 

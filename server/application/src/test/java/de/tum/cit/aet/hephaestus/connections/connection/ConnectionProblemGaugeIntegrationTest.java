@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.platform.metrics.StoredGauges;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -37,6 +38,10 @@ class ConnectionProblemGaugeIntegrationTest extends AbstractWorkspaceIntegration
     @Autowired
     private JdbcTemplate jdbc;
 
+    @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
+
     @Test
     @DisplayName("a refused credential counts until it is accepted again")
     void shouldCountARefusedCredentialUntilItRecovers() {
@@ -67,7 +72,7 @@ class ConnectionProblemGaugeIntegrationTest extends AbstractWorkspaceIntegration
         connections.save(current);
         assertThat(refused()).isEqualTo(before + 1);
 
-        jdbc.update("UPDATE workspace SET status = 'SUSPENDED' WHERE id = ?", suspended.getWorkspaceId());
+        fixtureRows.update("UPDATE workspace SET status = 'SUSPENDED' WHERE id = ?", suspended.getWorkspaceId());
         assertThat(refused()).isEqualTo(before);
     }
 

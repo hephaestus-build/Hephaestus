@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.jayway.jsonpath.JsonPath;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.ToolRows;
@@ -43,6 +44,10 @@ class WorkOfTeamsIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
 
     private final AtomicLong nativeIds = new AtomicLong(430_000);
 
@@ -125,7 +130,7 @@ class WorkOfTeamsIntegrationTest extends AbstractWorkspaceIntegrationTest {
                     "group=" + github.organization)) likeNoTeam(github.account, base + nothing);
         }
 
-        jdbc.update("DELETE FROM github.team_member WHERE user_id = ?", github.reader.getId());
+        fixtureRows.update("DELETE FROM github.team_member WHERE user_id = ?", github.reader.getId());
         for (String base : BOTH) likeNoTeam(github.account, base + "team=" + github.course);
     }
 
@@ -230,7 +235,7 @@ class WorkOfTeamsIntegrationTest extends AbstractWorkspaceIntegrationTest {
             for (String base : BOTH) if (hidden) likeNoTeam(github.account, base + "team=" + github.secret);
         }
 
-        jdbc.update("DELETE FROM github.team_member WHERE user_id = ?", github.reader.getId());
+        fixtureRows.update("DELETE FROM github.team_member WHERE user_id = ?", github.reader.getId());
         assertThat(titles(github.account, ASKS_MY_TEAMS))
                 .as("who left the team is no longer asked")
                 .isEmpty();
@@ -243,17 +248,17 @@ class WorkOfTeamsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         rows.gitHubAsks(github.ofOutsider, github.course);
         assertThat(titles(github.account, ASKS_MY_TEAMS)).containsExactly("Outsider");
 
-        jdbc.update(
+        fixtureRows.update(
                 "INSERT INTO github.requested_reviewer (pull_request_id, user_id) VALUES (?, ?)",
                 github.ofOutsider,
                 github.reader.getId());
         index(space, github.connection, github.app, github.ofOutsider);
         assertThat(titles(github.account, ASKS_MY_TEAMS)).as("asked by name").isEmpty();
-        jdbc.update("DELETE FROM github.requested_reviewer WHERE pull_request_id = ?", github.ofOutsider);
+        fixtureRows.update("DELETE FROM github.requested_reviewer WHERE pull_request_id = ?", github.ofOutsider);
         index(space, github.connection, github.app, github.ofOutsider);
         assertThat(titles(github.account, ASKS_MY_TEAMS)).containsExactly("Outsider");
 
-        jdbc.update("""
+        fixtureRows.update("""
                 INSERT INTO github.review (native_id, provider_id, pull_request_id, author_id, state, is_dismissed,
                     submitted_at)
                 VALUES (?, ?, ?, ?, 'APPROVED', false, now())

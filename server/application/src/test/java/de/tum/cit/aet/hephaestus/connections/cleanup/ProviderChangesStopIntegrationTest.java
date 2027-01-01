@@ -25,6 +25,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.platform.errors.PublicAddressNotConfirmedException;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.PublicAddressRows;
 import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -85,6 +86,10 @@ class ProviderChangesStopIntegrationTest extends AbstractWorkspaceIntegrationTes
     private JdbcTemplate jdbc;
 
     @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
+
+    @Autowired
     private Clock clock;
 
     @Autowired
@@ -113,7 +118,7 @@ class ProviderChangesStopIntegrationTest extends AbstractWorkspaceIntegrationTes
         admin = "mock-jwt-admin-"
                 + persistInstanceAdmin("Address admin " + UUID.randomUUID()).getId();
         // Silent mode is off, so nothing but the address stops these changes.
-        SilentModeRows.turnOff(jdbc);
+        SilentModeRows.turnOff(fixtureSql);
         PublicAddressRows.store(jdbc, "https://old.example.org");
     }
 
@@ -155,7 +160,8 @@ class ProviderChangesStopIntegrationTest extends AbstractWorkspaceIntegrationTes
         confirm();
         UUID registration = beginRegistration(owner, registration());
         hold();
-        jdbc.update("UPDATE provider_resource_operation SET next_attempt_at = created_at WHERE id = ?", registration);
+        fixtureRows.update(
+                "UPDATE provider_resource_operation SET next_attempt_at = created_at WHERE id = ?", registration);
         provider.found = List.of(subscription("late-subscription"));
 
         dispatcher(providerChanges).dispatch(registration);
@@ -289,7 +295,7 @@ class ProviderChangesStopIntegrationTest extends AbstractWorkspaceIntegrationTes
     }
 
     private List<UUID> operationsOf(Connection owner) {
-        return jdbc
+        return fixtureRows
                 .queryForList(
                         "SELECT operation_id FROM provider_resource_operation_owner WHERE connection_id = ?",
                         UUID.class,

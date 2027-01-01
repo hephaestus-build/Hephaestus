@@ -133,7 +133,7 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
     }
 
     private void supportOnWorkFeedback(ReviewCheck check) {
-        SilentModeRows.turnOff(jdbc);
+        SilentModeRows.turnOff(fixtureSql);
         supportedFeedback = piece(FeedbackDestination.ON_WORK, FeedbackState.READY, null);
         bind(supportedFeedback, check);
         supportedPracticeId = check.getPracticeId();
@@ -273,7 +273,7 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
 
     @AfterEach
     void restoreInstanceDeliveryBrake() {
-        SilentModeRows.turnOn(jdbc);
+        SilentModeRows.turnOn(fixtureSql);
     }
 
     private FeedbackCheck gateDecision() {
@@ -1072,7 +1072,7 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
     @Test
     void shouldSendAfterAResumeOnlyFeedbackOfReviewsFromAfterThePause() {
         Set<UUID> permitted = new HashSet<>();
-        SilentModeRows.turnOff(jdbc);
+        SilentModeRows.turnOff(fixtureSql);
         jdbc.update("UPDATE account SET feedback_delivery_enabled=true WHERE id=?", developerId);
         when(source.supports(supportedItem)).thenReturn(true);
         when(source.pin(supportedItem, null)).thenReturn(snapshot(supportedItem, "open", "v1"));

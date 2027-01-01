@@ -30,6 +30,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.webhook.GitLabW
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.webhook.GitLabWebhookClient.WebhookInfo;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.PublicAddressRows;
 import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -95,6 +96,10 @@ class GitLabDisconnectWebhookIntegrationTest extends BaseIntegrationTest {
     private JdbcTemplate jdbc;
 
     @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
+
+    @Autowired
     private PublicApiUrls urls;
 
     /** GitLab's group webhooks, each a map from webhook id to URL. */
@@ -108,7 +113,7 @@ class GitLabDisconnectWebhookIntegrationTest extends BaseIntegrationTest {
     @BeforeEach
     void rememberSilentMode() {
         PublicAddressRows.belongTo(jdbc, publicApiUrls);
-        silentModeBefore = SilentModeRows.isOn(jdbc);
+        silentModeBefore = SilentModeRows.isOn(fixtureSql);
     }
 
     @BeforeEach
@@ -259,7 +264,7 @@ class GitLabDisconnectWebhookIntegrationTest extends BaseIntegrationTest {
     }
 
     private void setSilentMode(boolean engaged) {
-        SilentModeRows.set(jdbc, engaged);
+        SilentModeRows.set(fixtureSql, engaged);
     }
 
     private void disconnect(Connection connection) {
@@ -315,7 +320,7 @@ class GitLabDisconnectWebhookIntegrationTest extends BaseIntegrationTest {
     }
 
     private long attempts(Connection connection) {
-        return Objects.requireNonNull(jdbc.queryForObject(
+        return Objects.requireNonNull(fixtureRows.queryForObject(
                 "SELECT sum(r.attempt_epoch) FROM provider_resource_operation r JOIN provider_resource_operation_owner c ON c.operation_id = r.id"
                         + " WHERE c.workspace_id = ? AND c.connection_id = ?",
                 Long.class,
@@ -324,7 +329,7 @@ class GitLabDisconnectWebhookIntegrationTest extends BaseIntegrationTest {
     }
 
     private List<@Nullable String> operationStates(Connection connection) {
-        return jdbc.queryForList(
+        return fixtureRows.queryForList(
                 "SELECT r.state FROM provider_resource_operation r JOIN provider_resource_operation_owner c ON c.operation_id = r.id"
                         + " WHERE c.workspace_id = ? AND c.connection_id = ?",
                 String.class,

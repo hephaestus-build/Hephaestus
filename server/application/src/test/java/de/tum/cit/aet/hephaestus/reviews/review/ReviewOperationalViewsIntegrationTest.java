@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewTimingSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewTimingStage;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewTimingSums;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
@@ -40,6 +41,7 @@ class ReviewOperationalViewsIntegrationTest extends BaseIntegrationTest {
     ReviewIntegrationData data;
 
     @Autowired
+    @FixtureSql.Rows
     JdbcClient jdbc;
 
     @Autowired

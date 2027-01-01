@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures.Place;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures.Work;
@@ -60,6 +61,10 @@ class ConversationReadAccessIntegrationTest extends AbstractWorkspaceIntegration
     private JdbcTemplate jdbc;
 
     @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
+
+    @Autowired
     private TransactionTemplate transaction;
 
     private final AtomicLong nativeIds = new AtomicLong(260_000);
@@ -81,7 +86,7 @@ class ConversationReadAccessIntegrationTest extends AbstractWorkspaceIntegration
         all.forEach((name, repository) -> {
             assigned.put(name, assignedIssue(repository));
             Work asking = change(repository, teammate);
-            jdbc.update(
+            fixtureRows.update(
                     repository.gitHub()
                             ? "INSERT INTO github.requested_reviewer (pull_request_id, user_id) VALUES (?, ?)"
                             : "INSERT INTO gitlab.reviewer (merge_request_id, user_id) VALUES (?, ?)",
@@ -263,7 +268,7 @@ class ConversationReadAccessIntegrationTest extends AbstractWorkspaceIntegration
     /** One monitored repository for each thing the stored copy can prove about the developer, by name. */
     private Map<String, Place> everyProof() {
         Place open = monitored("team/public", "PUBLIC");
-        jdbc.update(
+        fixtureRows.update(
                 "UPDATE " + open.connectedTable() + " SET repository_visibility_confirmed_at = now(),"
                         + " public_observation_at = now(), " + withCurrentAccess(open.connectedTable())
                         + " WHERE native_id = ?",
@@ -298,9 +303,9 @@ class ConversationReadAccessIntegrationTest extends AbstractWorkspaceIntegration
         var repo = in(everyProof(), "team/public");
         change(repo, developer);
         issue(repo, developer);
-        jdbc.update("UPDATE gitlab.project SET issues_access = 'DISABLED' WHERE id = ?", repo.id());
+        fixtureRows.update("UPDATE gitlab.project SET issues_access = 'DISABLED' WHERE id = ?", repo.id());
         assertThat(ownWork()).containsExactly(List.of("team/public"), List.of("team/public"), List.of("team/public"));
-        jdbc.update("UPDATE gitlab.project SET repository_access = 'DISABLED' WHERE id = ?", repo.id());
+        fixtureRows.update("UPDATE gitlab.project SET repository_access = 'DISABLED' WHERE id = ?", repo.id());
         assertThat(ownWork()).containsExactly(List.of("team/public"), List.of("team/public"), List.of());
     }
 
@@ -342,7 +347,7 @@ class ConversationReadAccessIntegrationTest extends AbstractWorkspaceIntegration
     }
 
     private void assign(Work issue) {
-        jdbc.update(
+        fixtureRows.update(
                 "INSERT INTO " + schema(issue) + ".issue_assignee (issue_id, user_id) VALUES (?, ?)",
                 issue.id(),
                 developer.getId());
@@ -378,7 +383,7 @@ class ConversationReadAccessIntegrationTest extends AbstractWorkspaceIntegration
     }
 
     private void blocks(Work blocker, Work blocked) {
-        jdbc.update(
+        fixtureRows.update(
                 "INSERT INTO " + schema(blocker)
                         + ".issue_blocking (blocked_issue_id, blocking_issue_id) VALUES (?, ?)",
                 blocked.id(),
@@ -386,7 +391,7 @@ class ConversationReadAccessIntegrationTest extends AbstractWorkspaceIntegration
     }
 
     private void closes(Work change, Work issue) {
-        jdbc.update(
+        fixtureRows.update(
                 change.place().gitHub()
                         ? "INSERT INTO github.pull_request_closing_issue (pull_request_id, issue_id) VALUES (?, ?)"
                         : "INSERT INTO gitlab.merge_request_closing_issue (merge_request_id, issue_id) VALUES (?, ?)",
@@ -410,7 +415,8 @@ class ConversationReadAccessIntegrationTest extends AbstractWorkspaceIntegration
                     INSERT INTO gitlab.discussion (provider_id, native_id, merge_request_id, resolved, created_at)
                     VALUES (?, ?, ?, false, ?) RETURNING id
                     """, providerId, "discussion-" + nativeIds.incrementAndGet(), change.id(), at);
-            jdbc.update("""
+            fixtureRows.update(
+                    """
                     INSERT INTO gitlab.note (provider_id, native_id, merge_request_id, discussion_id, author_id, body,
                         new_path, new_line, created_at)
                     VALUES (?, ?, ?, ?, ?, 'An inline reply.', 'src/Main.java', 12, ?)
@@ -421,7 +427,7 @@ class ConversationReadAccessIntegrationTest extends AbstractWorkspaceIntegration
                 INSERT INTO github.review_thread (provider_id, native_id, pull_request_id, state, path, line, created_at)
                 VALUES (?, ?, ?, 'UNRESOLVED', 'src/Main.java', 12, ?) RETURNING id
                 """, providerId, nativeIds.incrementAndGet(), change.id(), at);
-        jdbc.update(
+        fixtureRows.update(
                 """
                 INSERT INTO github.review_comment (provider_id, native_id, pull_request_id, review_id, thread_id, author_id,
                     body, path, line, original_line, created_at)
@@ -450,6 +456,6 @@ class ConversationReadAccessIntegrationTest extends AbstractWorkspaceIntegration
     }
 
     private long inserted(String sql, @Nullable Object... values) {
-        return Objects.requireNonNull(jdbc.queryForObject(sql, Long.class, values));
+        return Objects.requireNonNull(fixtureRows.queryForObject(sql, Long.class, values));
     }
 }

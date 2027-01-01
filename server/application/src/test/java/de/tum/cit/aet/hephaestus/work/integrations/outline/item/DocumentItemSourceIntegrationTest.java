@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentContentSource;
@@ -93,6 +94,10 @@ class DocumentItemSourceIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
 
     @Autowired
     private OutlineDocumentRepository documents;
@@ -372,16 +377,16 @@ class DocumentItemSourceIntegrationTest extends BaseIntegrationTest {
         Objects.requireNonNull(entities).flush();
         switch (given) {
             case NO_CHOICE -> {}
-            case NO_ACCOUNT -> jdbc.update("DELETE FROM identity WHERE account_id=?", writer);
+            case NO_ACCOUNT -> fixtureRows.update("DELETE FROM identity WHERE account_id=?", writer);
             case UNCLAIMED_ACCOUNT -> {
-                jdbc.update("DELETE FROM identity WHERE account_id=?", writer);
+                fixtureRows.update("DELETE FROM identity WHERE account_id=?", writer);
                 link(Account.unclaimed("Writer"), provider, "collaborator", team);
             }
             case ANOTHER_CHOICE -> choose(writer, AiChoice.CLOUD);
             case NO_AI -> choose(writer, AiChoice.NO_AI);
             case NO_AI_BEHIND_A_DISABLED_LINK -> {
                 choose(writer, AiChoice.NO_AI);
-                jdbc.update("UPDATE identity SET disabled_at=now() WHERE account_id=?", writer);
+                fixtureRows.update("UPDATE identity SET disabled_at=now() WHERE account_id=?", writer);
             }
             case NO_AI_AT_ANOTHER_ADDRESS_OF_THE_TEAM ->
                 choose(anotherAccount(outline("https://docs.example.com"), team), AiChoice.NO_AI);
@@ -389,7 +394,7 @@ class DocumentItemSourceIntegrationTest extends BaseIntegrationTest {
             case JOINED_AN_ACCOUNT_WITH_AN_OLDER_NO_AI -> {
                 var older = accounts.saveAndFlush(new Account("Older"));
                 choose(Objects.requireNonNull(older.getId()), AiChoice.NO_AI);
-                jdbc.update("UPDATE identity SET account_id=? WHERE account_id=?", older.getId(), writer);
+                fixtureRows.update("UPDATE identity SET account_id=? WHERE account_id=?", older.getId(), writer);
             }
             case LINKED_TO_TWO_ACCOUNTS -> anotherAccount(outline("https://WIKI.example.com:443/"), team);
             case BLOCKED_WITH_NO_AI -> {
@@ -435,11 +440,11 @@ class DocumentItemSourceIntegrationTest extends BaseIntegrationTest {
     }
 
     private void choose(long accountId, AiChoice choice) {
-        jdbc.update("UPDATE account SET ai_choice=?,ai_choice_at=now() WHERE id=?", choice.name(), accountId);
+        fixtureRows.update("UPDATE account SET ai_choice=?,ai_choice_at=now() WHERE id=?", choice.name(), accountId);
     }
 
     private void status(long accountId, Account.Status status) {
-        jdbc.update("UPDATE account SET status=? WHERE id=?", status.name(), accountId);
+        fixtureRows.update("UPDATE account SET status=? WHERE id=?", status.name(), accountId);
     }
 
     private void restrict(long provider, String subject, String team) {
@@ -489,7 +494,7 @@ class DocumentItemSourceIntegrationTest extends BaseIntegrationTest {
             Objects.requireNonNull(entities).clear();
             assertThat(resolver.currentState(fixture.item())).as("%s", choice).isEqualTo(Map.of("state", "ACTIVE"));
         }
-        jdbc.update(
+        fixtureRows.update(
                 "UPDATE outline.document SET archived_at=now() WHERE workspace_id=? AND id=?",
                 fixture.item().workspaceId(),
                 documents.mirrorId(fixture.item()));
@@ -505,7 +510,7 @@ class DocumentItemSourceIntegrationTest extends BaseIntegrationTest {
         Objects.requireNonNull(entities).flush();
         if (!content) dropContent(fixture);
         if (disconnected) {
-            jdbc.update(
+            fixtureRows.update(
                     "UPDATE connection SET state='DISCONNECTED' WHERE workspace_id=?",
                     fixture.item().workspaceId());
         } else {
@@ -522,7 +527,7 @@ class DocumentItemSourceIntegrationTest extends BaseIntegrationTest {
     }
 
     private void dropContent(ReadableDocument fixture) {
-        jdbc.update(
+        fixtureRows.update(
                 "UPDATE outline.document SET body_markdown=NULL,content_hash=NULL WHERE workspace_id=? AND id=?",
                 fixture.item().workspaceId(),
                 documents.mirrorId(fixture.item()));

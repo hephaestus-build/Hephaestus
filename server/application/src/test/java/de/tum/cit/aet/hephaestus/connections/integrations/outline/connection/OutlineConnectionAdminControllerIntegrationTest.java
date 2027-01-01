@@ -55,6 +55,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.testconfig.ApiWebTestClient;
 import de.tum.cit.aet.hephaestus.testconfig.AuditedRequestCheck;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.PublicAddressRows;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
@@ -186,6 +187,10 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
     private JdbcTemplate jdbc;
 
     @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
+
+    @Autowired
     private ConnectedRepositoryRepository monitors;
 
     @Autowired
@@ -286,7 +291,7 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
         assertThat(stored.getConfig()).isEqualTo(new OutlineConfig(SERVER_URL, "team-1"));
         assertThat(connectionWebhooks.find(workspace.getId(), connection.getId()))
                 .isEqualTo(held);
-        assertThat(jdbc.queryForList(
+        assertThat(fixtureRows.queryForList(
                         "SELECT new_value::json ->> 'providerKind' FROM config_audit_event"
                                 + " WHERE workspace_id = ? AND entity_type = 'WORKSPACE_TOKEN'",
                         String.class,
@@ -513,7 +518,7 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
         verify(outlineContentClient, never()).catalog(at(SERVER_URL), any(OutlineContent.CatalogMode.class));
         verify(outlineWebhookClient, never()).listWebhookSubscriptions(SERVER_URL, "team-1-key");
         verify(outlineWebhookClient, never()).listWebhookSubscriptions(NEW_SERVER_URL, "outline-token");
-        assertThat(jdbc.queryForList(
+        assertThat(fixtureRows.queryForList(
                         "SELECT event_type FROM connection_audit WHERE workspace_id = ? AND connection_id = ? ORDER BY"
                                 + " id",
                         String.class,
@@ -905,7 +910,8 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
         // One row names the request of the owner, and one the end of the deletion.
         AuditedRequestCheck.acceptBulk(WorkspaceController.class, "purgeWorkspace", 2);
 
-        assertThat(jdbc.queryForObject("SELECT status FROM workspace WHERE id = ?", String.class, workspace.getId()))
+        assertThat(fixtureRows.queryForObject(
+                        "SELECT status FROM workspace WHERE id = ?", String.class, workspace.getId()))
                 .isEqualTo("PURGED");
         assertThat(documentsOf(workspace)).isZero();
         assertThat(connectionRepository.findByWorkspaceId(workspace.getId())).noneMatch(Connection::hasCredentials);
@@ -942,7 +948,7 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
     }
 
     private List<String> storedEvents() {
-        return jdbc
+        return fixtureRows
                 .queryForList(
                         "SELECT convert_from(payload, 'UTF8')::jsonb ->> 'id' FROM provider_event WHERE workspace_id ="
                                 + " ?",
@@ -997,7 +1003,7 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
     }
 
     private List<String> removalsAtTheOldAddress() {
-        return jdbc.queryForList("""
+        return fixtureRows.queryForList("""
             SELECT operation.resource_id || ' ' || operation.state
             FROM provider_resource_operation operation
             JOIN provider_resource_operation_owner reference ON reference.operation_id = operation.id
@@ -1009,7 +1015,7 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
 
     /** Does what the scheduled retry does, without the wait. */
     private void retryRemovalsAtTheOldAddress() {
-        jdbc.update("""
+        fixtureRows.update("""
             UPDATE provider_resource_operation operation SET next_attempt_at = clock_timestamp() - interval '1 minute'
             FROM provider_resource_operation_owner reference
             WHERE reference.operation_id = operation.id AND reference.connection_id = ? AND operation.origin = ?

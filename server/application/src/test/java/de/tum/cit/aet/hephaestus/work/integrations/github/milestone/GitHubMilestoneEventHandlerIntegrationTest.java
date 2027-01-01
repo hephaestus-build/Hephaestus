@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventDispatch;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEventHandling;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubWork;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.Issue;
@@ -84,6 +85,10 @@ class GitHubMilestoneEventHandlerIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private JdbcTemplate jdbc;
 
+    @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
+
     private long workspaceId;
     private Repository testRepository;
     private IdentityProvider gitProvider;
@@ -148,7 +153,7 @@ class GitHubMilestoneEventHandlerIntegrationTest extends BaseIntegrationTest {
         String subject = "github.HephaestusTest.TestRepository.milestone";
         var body = new ClassPathResource("github/milestone.created.json").getContentAsString(StandardCharsets.UTF_8);
         long event = StoredEventHandling.leased(inboxStore, jdbc, workspaceId, subject);
-        jdbc.update(
+        fixtureRows.update(
                 "INSERT INTO provider_event_step (event_id, step_name, processed_at) "
                         + "VALUES (?, 'handler.GITHUB.repository.milestone', now())",
                 event);

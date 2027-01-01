@@ -31,6 +31,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewSettingsFixtures;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewSettingsService;
 import de.tum.cit.aet.hephaestus.reviews.review.WorkspaceReviewScope;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspacePortFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.contract.MemberLocks;
@@ -114,6 +115,7 @@ class AccountMembershipQueryIntegrationTest extends BaseIntegrationTest {
     private EntityManager entityManager;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     @Test
@@ -652,7 +654,7 @@ class AccountMembershipQueryIntegrationTest extends BaseIntegrationTest {
         workspace.setDisplayName(slug);
         workspace.setAccountLogin(slug);
         workspace.setAccountType(AccountType.ORG);
-        workspace = WorkspaceTestFixtures.saveWithSettings(workspaces, jdbc, workspace);
+        workspace = WorkspaceTestFixtures.saveWithSettings(workspaces, fixtureSql, workspace);
         var member = new Membership();
         member.setWorkspace(workspace);
         member.setId(new Membership.Id(workspace.getId(), account.getId()));

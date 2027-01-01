@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -37,6 +38,10 @@ class IntegrationRowsIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
 
     @Autowired
     private OwnerScope owners;
@@ -148,7 +153,7 @@ class IntegrationRowsIntegrationTest extends BaseIntegrationTest {
     }
 
     private List<Long> visible() {
-        return jdbc.query(
+        return fixtureRows.query(
                 "SELECT id FROM privacy_fixture.comment WHERE id BETWEEN 1 AND 5 ORDER BY id",
                 (rs, row) -> rs.getLong(1));
     }
@@ -158,13 +163,13 @@ class IntegrationRowsIntegrationTest extends BaseIntegrationTest {
         tx.executeWithoutResult(status -> {
             owners.ofJob(42);
             assertThat(visible()).isEmpty();
-            assertThat(jdbc.queryForObject("""
+            assertThat(fixtureRows.queryForObject("""
                 SELECT has_function_privilege(current_user,
                     'public.install_tool_person_policies(regnamespace,text)','EXECUTE')
                 """, Boolean.class)).isFalse();
             owners.ofPerson(42L, List.of(new PersonIdentity(provider, subject, team)));
             assertThat(visible()).containsExactly(1L, 2L);
-            assertThat(jdbc.update("""
+            assertThat(fixtureRows.update("""
                 UPDATE privacy_fixture.comment SET author_subject=NULL,body=NULL WHERE id=1
                 """)).isOne();
             assertThat(visible()).containsExactly(2L);
@@ -270,8 +275,8 @@ class IntegrationRowsIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldLimitTheDefinerToKeysOfRegisteredTablesAndRoles() {
         String keys = "SELECT * FROM public.tool_person_rows('privacy_fixture.comment','author_subject','OUTLINE')";
-        assertThat(jdbc.queryForList(keys)).isEmpty();
-        assertThat(jdbc.queryForObject("""
+        assertThat(fixtureRows.queryForList(keys)).isEmpty();
+        assertThat(fixtureRows.queryForObject("""
             SELECT p.prosecdef AND 'search_path=pg_catalog, pg_temp'=ANY(p.proconfig)
               AND pg_get_userbyid(p.proowner)='hephaestus_owner'
               AND NOT EXISTS (SELECT FROM aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a
@@ -280,14 +285,14 @@ class IntegrationRowsIntegrationTest extends BaseIntegrationTest {
             """, Boolean.class)).isTrue();
         tx.executeWithoutResult(status -> {
             owners.ofPerson(null, List.of(new PersonIdentity(provider, subject, team)));
-            assertThat(jdbc.queryForList(keys))
+            assertThat(fixtureRows.queryForList(keys))
                     .hasSize(2)
                     .allSatisfy(key -> assertThat(key).containsOnlyKeys("workspace_id", "connection_id", "id"));
         });
         for (String invalid : List.of("public.account", "privacy_fixture.member")) {
             assertThatThrownBy(() -> tx.executeWithoutResult(status -> {
                         owners.ofPerson(null, List.of(new PersonIdentity(provider, subject, team)));
-                        jdbc.queryForList(
+                        fixtureRows.queryForList(
                                 "SELECT * FROM public.tool_person_rows(?::regclass,'author_subject','OUTLINE')",
                                 invalid);
                     }))
@@ -341,16 +346,16 @@ class IntegrationRowsIntegrationTest extends BaseIntegrationTest {
         var unlink = new LinkedIntegrationRows(jdbc, List.of(catalog));
         tx.executeWithoutResult(status -> {
             owners.ofPerson(account.getId(), List.of(new PersonIdentity(provider, subject, team)));
-            assertThat(jdbc.queryForList("SELECT id FROM privacy_fixture.member"))
+            assertThat(fixtureRows.queryForList("SELECT id FROM privacy_fixture.member"))
                     .hasSize(2);
         });
         tx.executeWithoutResult(status -> {
             owners.ofJob(Objects.requireNonNull(account.getId()));
-            jdbc.update("UPDATE public.identity SET disabled_at=now() WHERE id=?", id);
+            fixtureRows.update("UPDATE public.identity SET disabled_at=now() WHERE id=?", id);
             unlink.delete(id);
             unlink.delete(id);
             owners.ofPerson(account.getId(), List.of(new PersonIdentity(provider, subject, team)));
-            assertThat(jdbc.queryForList("SELECT id FROM privacy_fixture.member"))
+            assertThat(fixtureRows.queryForList("SELECT id FROM privacy_fixture.member"))
                     .isEmpty();
             status.setRollbackOnly();
         });

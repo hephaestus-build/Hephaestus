@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEventHandling;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.testconfig.TestEventAttempt;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.group.Group;
@@ -106,6 +107,10 @@ class GitLabPushEventHandlerIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private JdbcTemplate eventJdbc;
+
+    @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
 
     @Autowired
     private SharedEventRecorder events;
@@ -206,7 +211,7 @@ class GitLabPushEventHandlerIntegrationTest extends BaseIntegrationTest {
         var actor = new CommitObservation.Actor(null, null);
         new CommitObservation(repositoryId, sha, "Captured", null, null, Instant.EPOCH, Instant.EPOCH, actor, actor)
                 .storeProviderCommit(commits, 0, 0, 0);
-        assertThat(eventJdbc.update(
+        assertThat(fixtureRows.update(
                         "UPDATE git_commit SET git_details_captured_at=now() WHERE repository_id=? AND sha=?",
                         repositoryId,
                         sha))
@@ -245,7 +250,7 @@ class GitLabPushEventHandlerIntegrationTest extends BaseIntegrationTest {
         var actor = new CommitObservation.Actor(null, null);
         new CommitObservation(repositoryId, sha, "Stored", null, null, Instant.EPOCH, Instant.EPOCH, actor, actor)
                 .storeProviderCommit(commits, 0, 0, 0);
-        assertThat(eventJdbc.update(
+        assertThat(fixtureRows.update(
                         "UPDATE git_commit SET author_erased=true WHERE repository_id=? AND sha=?", repositoryId, sha))
                 .isOne();
 

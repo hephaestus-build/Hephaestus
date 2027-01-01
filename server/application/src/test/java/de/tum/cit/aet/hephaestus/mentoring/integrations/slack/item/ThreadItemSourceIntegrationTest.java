@@ -58,6 +58,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewVersionKind;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.OccasionHistory;
@@ -574,6 +575,7 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
     private ReviewRepository reviews;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     @MockitoBean
@@ -1089,13 +1091,14 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
             assertThat(jdbc.queryForObject(
                             "SELECT count(*) FROM item WHERE workspace_id=? AND removed_at IS NULL", Long.class, ws))
                     .isZero();
-            assertThat(jdbc.queryForObject("SELECT count(*) FROM item_connection WHERE workspace_id=?", Long.class, ws))
+            assertThat(jdbc.queryForObject(
+                            "SELECT count(*) FROM item_connection WHERE workspace_id=?", Long.class, ws))
                     .isZero();
         }
 
         private long count(String table, long ws) {
-            return Objects.requireNonNull(
-                    jdbc.queryForObject("SELECT count(*) FROM " + table + " WHERE workspace_id=?", Long.class, ws));
+            return Objects.requireNonNull(jdbc.queryForObject(
+                    "SELECT count(*) FROM " + table + " WHERE workspace_id=?", Long.class, ws));
         }
     }
 
@@ -1107,7 +1110,7 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
 
     private Fixture fixture(boolean eligibleForSweep) {
         var workspace = WorkspaceTestFixtures.saveWithSettings(
-                workspaces, jdbc, WorkspaceTestFixtures.activeWorkspace("thread-source-" + UUID.randomUUID()));
+                workspaces, fixtureSql, WorkspaceTestFixtures.activeWorkspace("thread-source-" + UUID.randomUUID()));
         long workspaceId = workspace.getId();
         String teamId = "T" + UUID.randomUUID().toString().replace("-", "").substring(0, 20);
         var connection = new Connection(workspace.getId(), IntegrationKind.SLACK, new SlackConfig(teamId, null, null));

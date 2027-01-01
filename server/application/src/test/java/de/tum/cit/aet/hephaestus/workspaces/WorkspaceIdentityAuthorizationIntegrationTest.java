@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.PeopleRegistry;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -33,6 +34,10 @@ class WorkspaceIdentityAuthorizationIntegrationTest extends AbstractWorkspaceInt
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
 
     @Autowired
     private AccountRepository accounts;
@@ -274,7 +279,7 @@ class WorkspaceIdentityAuthorizationIntegrationTest extends AbstractWorkspaceInt
         var place = StoredWorkFixtures.place(jdbc, provider, "profile/issues-" + number, 77_000L + number, "PUBLIC");
         if (!place.gitHub()) WorkspaceTestFixtures.enabledGitLabFeatures(jdbc, place.id());
         long connectedId = StoredWorkFixtures.connect(jdbc, workspaceId, connectionId, place);
-        jdbc.update(
+        fixtureRows.update(
                 "UPDATE " + place.connectedTable()
                         + " SET repository_visibility_confirmed_at = now(), public_observation_at = now(), "
                         + WorkspaceTestFixtures.withCurrentAccess(place.connectedTable()) + " WHERE id = ?",

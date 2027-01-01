@@ -81,7 +81,7 @@ class ClosedWorkspaceEmailsIntegrationTest extends AbstractWorkspaceIntegrationT
 
     @BeforeEach
     void releaseSilentMode() {
-        SilentModeRows.turnOff(jdbc);
+        SilentModeRows.turnOff(fixtureSql);
     }
 
     @Test
