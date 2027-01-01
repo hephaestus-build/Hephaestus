@@ -84,7 +84,7 @@ const serverInputsOfTheWebapp = [
 	/^server\/application\/src\/main\/resources\/contracts\/source-use\//u,
 	/^server\/application\/src\/main\/resources\/templates\/email\/html\//u,
 	/^server\/application\/src\/test\/resources\/agent\/internal-feedback-terms\.json$/u,
-	/^server\/application\/src\/main\/java\/de\/tum\/cit\/aet\/hephaestus\/learning\/version\/PracticeGuidanceRules\.java$/u,
+	/^server\/application\/src\/main\/java\/de\/tum\/cit\/aet\/hephaestus\/learning\/material\/PracticeGuidanceRules\.java$/u,
 ];
 
 /** The pages that server tests read. */
