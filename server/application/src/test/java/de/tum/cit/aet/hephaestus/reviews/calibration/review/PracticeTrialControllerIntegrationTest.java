@@ -121,7 +121,7 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
     @BeforeEach
     void setUp() {
         databaseTestUtils.cleanDatabase();
-        scenario = data.scenario();
+        scenario = fixtureSql.first().bind().call(data::scenario);
     }
 
     @AfterEach
@@ -226,8 +226,9 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldClearTheReportOfATrialThatEndedBeforeItsRetention(@Autowired Retention periods) {
         var cutoff = periods.historyCutoff(Instant.now());
-        var expired = endedTrial(cutoff.minus(Duration.ofDays(1)));
-        var recent = endedTrial(cutoff.plus(Duration.ofDays(1)));
+        var organization = fixtureSql.first().bind();
+        var expired = organization.call(() -> endedTrial(cutoff.minus(Duration.ofDays(1))));
+        var recent = organization.call(() -> endedTrial(cutoff.plus(Duration.ofDays(1))));
 
         ScheduledLocks.free(jdbc, CheckRetentionService.class, "purge");
         retention.purge();
@@ -242,15 +243,19 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldKeepTheAnswerAfterTheReportExpired(@Autowired Retention periods) {
         long version = currentVersion();
-        var trial = trialEnded("COMPLETE", "DONE", periods.historyCutoff(Instant.now()).minusSeconds(1));
+        var organization = fixtureSql.first().bind();
+        var trial = organization.call(() -> trialEnded(
+                "COMPLETE", "DONE", periods.historyCutoff(Instant.now()).minusSeconds(1)));
 
         ScheduledLocks.free(jdbc, CheckRetentionService.class, "purge");
         retention.purge();
 
         assertThat(reportCleared(trial)).isTrue();
-        assertThat(tried(version)).isEqualTo(new Tried(PracticeTrialState.ANSWERED, trial));
-        long other = data.inAnotherWorkspace(scenario).workspace().getId();
-        assertThat(history.tried(other, Set.of(version))).isEmpty();
+        organization.run(() -> {
+            assertThat(tried(version)).isEqualTo(new Tried(PracticeTrialState.ANSWERED, trial));
+            long other = data.inAnotherWorkspace(scenario).workspace().getId();
+            assertThat(history.tried(other, Set.of(version))).isEmpty();
+        });
     }
 
     /** The two parts of the rule that only the database can show: which rows are trials, and which digests are equal. */
@@ -342,9 +347,10 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
     private UUID trialEnded(String status, String practiceStatus, Instant at) {
         var trial = endedTrial(status, at, pending -> "{\"schemaVersion\":1,\"candidates\":[]}");
         fixtureRows.update(
-                "UPDATE review_practice SET status=?,reason=? WHERE review_id=?",
+                "UPDATE review_practice SET status=?,reason=? WHERE workspace_id=? AND review_id=?",
                 practiceStatus,
                 practiceStatus.equals("DONE") ? null : ReviewStopReason.EXECUTION_INCOMPLETE.name(),
+                scenario.workspace().getId(),
                 trial);
         return trial;
     }
@@ -361,13 +367,17 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
         var trial = admissions.pending(
                 scenario, Instant.now(), null, "item-version-" + UUID.randomUUID(), ReviewOrigin.TRIAL);
         UUID id = trial.review().getId();
-        fixtureRows.update("UPDATE review_item SET state='TRIED' WHERE review_id=?", id);
         fixtureRows.update(
-                "UPDATE review SET status=?,stop_reason=?,completed_at=?,report=CAST(? AS jsonb) WHERE id=?",
+                "UPDATE review_item SET state='TRIED' WHERE workspace_id=? AND review_id=?",
+                scenario.workspace().getId(),
+                id);
+        fixtureRows.update(
+                "UPDATE review SET status=?,stop_reason=?,completed_at=?,report=CAST(? AS jsonb) WHERE workspace_id=? AND id=?",
                 status,
                 status.equals("COMPLETE") ? null : ReviewStopReason.EXECUTION_INCOMPLETE.name(),
                 Timestamp.from(endedAt),
                 report.apply(trial),
+                scenario.workspace().getId(),
                 id);
         return id;
     }
