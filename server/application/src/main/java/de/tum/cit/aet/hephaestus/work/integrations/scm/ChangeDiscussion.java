@@ -45,7 +45,7 @@ import org.springframework.stereotype.Component;
 public class ChangeDiscussion {
     private final StoredWorkReader stored;
     private final DeliveredPullRequestCommentLookup deliveries;
-    private final ItemIndexService index;
+    private final de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemQueryRepository selected;
     private final ScmItemSourceAccess access;
     private final ScmCaptureConsent consent;
     private final ClasspathSourceCatalogRegistry catalog;
@@ -302,23 +302,17 @@ public class ChangeDiscussion {
     public Map<Long, ItemRef> admitted(
             ItemRef owner, ItemKind kind, long parent, List<Long> sources, SourceUsePurpose purpose) {
         if (sources.isEmpty()) return Map.of();
-        var requested = sources.stream()
-                .map(id -> new ItemIndexService.Source(kind.value(), id, Objects.requireNonNull(owner.connectionId())))
-                .toList();
-        var ids = index.idsOfSources(owner.workspaceId(), requested);
-        var refs = index.findAllIndexed(owner.workspaceId(), ids.keySet()).values().stream()
-                .filter(row -> !row.removed())
-                .map(ItemIndexService.IndexedItem::ref)
-                .filter(ref -> Objects.equals(ref.parentId(), parent)
-                        && Objects.equals(ref.connectionId(), owner.connectionId())
-                        && Objects.equals(ref.sourceTool(), owner.sourceTool())
-                        && kind.equals(ref.kind()))
-                .toList();
+        var connection=owner.connectionId();
+        if(connection==null) return Map.of();
+        var rows=selected.children(owner.workspaceId(),connection,parent,kind.value(),sources.toArray(Long[]::new));
+        var ids = new HashMap<ItemRef,Long>();
+        for(var row:rows) ids.put(new ItemRef(owner.workspaceId(),row.itemId(),kind,connection),row.rowId());
+        var refs = List.copyOf(ids.keySet());
         Map<Long, ItemRef> allowed = new HashMap<>();
         var checks = access.prepareChecks(refs, purpose, SourceReadAudience.PROCESSING);
         for (var ref : refs) {
             var check = checks.get(ref);
-            if (check != null && check.getAsBoolean()) allowed.put(Objects.requireNonNull(ref.sourceId()), ref);
+            if (check != null && check.getAsBoolean()) allowed.put(Objects.requireNonNull(ids.get(ref)), ref);
         }
         return allowed;
     }

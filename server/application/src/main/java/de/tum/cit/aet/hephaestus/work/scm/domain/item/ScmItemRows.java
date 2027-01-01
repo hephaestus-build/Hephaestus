@@ -114,7 +114,7 @@ public class ScmItemRows {
                     .filter(item -> item.getKind().equals(address.kind().value())
                             && tool.equals(item.getTool())
                             && item.getConnectionId() != null
-                            && item.getRootSourceId() == repository.id()
+                            && item.getRepositoryId() == repository.id()
                             && !item.getRootRemoved())
                     .forEach(found::add);
         }
@@ -128,7 +128,7 @@ public class ScmItemRows {
         if (nodes.isEmpty()) return List.of();
         var repositories = stored
                 .repositories(
-                        nodes.stream().map(Node::getRootSourceId).distinct().toList())
+                        nodes.stream().map(Node::getRepositoryId).distinct().toList())
                 .stream()
                 .collect(Collectors.toMap(StoredRepository::id, Function.identity()));
         var servers = providers.requireByIds(
@@ -137,18 +137,18 @@ public class ScmItemRows {
                 stored
                         .sources(nodes.stream()
                                 .filter(node -> !isRepository(node))
-                                .map(Node::getSourceId)
+                                .map(Node::getRowId)
                                 .toList())
                         .stream()
                         .collect(Collectors.toMap(
                                 work -> new Source(work.kind().value(), work.id()), Function.identity()));
         var rows = new ArrayList<Row>();
         for (var node : nodes) {
-            var repository = repositories.get(node.getRootSourceId());
+            var repository = repositories.get(node.getRepositoryId());
             if (repository == null) continue;
             var provider = Objects.requireNonNull(servers.get(repository.providerId()));
             if (!provider.type().name().equals(node.getTool())) continue;
-            var work = isRepository(node) ? null : works.get(new Source(node.getKind(), node.getSourceId()));
+            var work = isRepository(node) ? null : works.get(new Source(node.getKind(), node.getRowId()));
             if (isRepository(node) || (work != null && matches(node, work)))
                 rows.add(new Row(node, repository, provider, work));
         }
@@ -156,13 +156,13 @@ public class ScmItemRows {
     }
 
     private static boolean matches(Node node, StoredSource work) {
-        if (work.repositoryId() != node.getRootSourceId()) return false;
+        if (work.repositoryId() != node.getRepositoryId()) return false;
         return !work.kind().equals(ScmItemEvents.PULL_REQUEST_REVIEW)
                 || (ScmItemEvents.PULL_REQUEST.value().equals(node.getHolderKind())
-                        && Objects.equals(work.changeId(), node.getHolderSourceId()));
+                        && Objects.equals(work.changeId(), node.getHolderRowId()));
     }
 
     private static boolean isRepository(Node node) {
-        return ScmItemEvents.REPOSITORY.value().equals(node.getKind());
+        return new de.tum.cit.aet.hephaestus.work.spi.ItemKind(node.getKind()).isRepository();
     }
 }

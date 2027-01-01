@@ -173,9 +173,9 @@ public interface ItemEventRepository extends JpaRepository<ItemEvent, UUID> {
         UPDATE item_event e SET evidence = jsonb_build_object('unretained', CAST(:reason AS text))
         FROM item i WHERE e.workspace_id = :workspaceId AND i.workspace_id = e.workspace_id AND i.id = e.item_id
           AND (CAST(:connectionId AS bigint) IS NULL OR (
-            EXISTS (SELECT FROM item_reader r WHERE r.item_id = i.id AND r.connection_id = :connectionId)
-            AND NOT EXISTS (SELECT FROM item_reader r WHERE r.item_id = i.id AND r.connection_id <> :connectionId AND r.ended_at IS NULL)))
-          AND e.name LIKE 'scm.%' AND e.evidence IS NOT NULL AND e.evidence->'unretained' IS NULL
+            EXISTS (SELECT FROM item_connection r WHERE r.workspace_id=i.workspace_id AND r.item_id = i.id AND r.connection_id = :connectionId)
+            AND NOT EXISTS (SELECT FROM item_connection r WHERE r.workspace_id=i.workspace_id AND r.item_id = i.id AND r.connection_id <> :connectionId)))
+          AND i.source_tool IN ('GITHUB','GITLAB') AND e.evidence IS NOT NULL AND e.evidence->'unretained' IS NULL
         """, nativeQuery = true)
     int forgetScmEvidence(long workspaceId, @Nullable Long connectionId, String reason);
 

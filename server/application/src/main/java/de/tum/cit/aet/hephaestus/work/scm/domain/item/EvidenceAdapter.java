@@ -83,7 +83,7 @@ class EvidenceAdapter implements Evidence, ActionTargets {
                     found.serverUrl(),
                     found.work().repository().path(),
                     item.kind().equals(ScmItemEvents.PULL_REQUEST_REVIEW)
-                            ? Objects.requireNonNull(item.parentId())
+                            ? items.parent(item,ScmItemEvents.PULL_REQUEST).itemId()
                             : item.itemId(),
                     author == null ? null : author.getId(),
                     found.work().createdAt());
@@ -142,7 +142,7 @@ class EvidenceAdapter implements Evidence, ActionTargets {
     }
 
     private Optional<StoredWork> stored(ItemRef item) {
-        Long sourceId = item.sourceId();
+        Long sourceId = items.selectedRow(item).orElse(null);
         if (sourceId == null) return Optional.empty();
         if (item.kind().equals(ScmItemEvents.ISSUE))
             return stored.issue(sourceId).map(StoredIssue::work);
@@ -152,7 +152,7 @@ class EvidenceAdapter implements Evidence, ActionTargets {
             var parent = items.findParent(item, ScmItemEvents.PULL_REQUEST).orElse(null);
             if (parent == null) return Optional.empty();
             return stored.review(sourceId)
-                    .filter(review -> Objects.equals(parent.sourceId(), review.changeId()))
+                    .filter(review -> items.rowId(parent)==review.changeId())
                     .flatMap(review -> stored.change(review.changeId()))
                     .map(StoredChange::work);
         }

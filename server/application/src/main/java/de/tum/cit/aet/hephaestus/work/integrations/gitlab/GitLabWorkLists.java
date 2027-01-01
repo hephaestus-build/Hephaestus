@@ -42,10 +42,10 @@ class GitLabWorkLists {
                 Map.of(),
                 Map.of("label", """
                 EXISTS (SELECT 1 FROM gitlab.%1$s_label tag JOIN gitlab.label own ON own.id=tag.label_id
-                  WHERE tag.%1$s_id=i.source_id AND own.name=ANY(CAST(:label AS text[])))
+                  WHERE tag.%1$s_id=w.id AND own.name=ANY(CAST(:label AS text[])))
                 """.formatted(table), "milestone", """
                 EXISTS (SELECT 1 FROM gitlab.%s held JOIN gitlab.milestone own ON own.id=held.milestone_id
-                  WHERE held.id=i.source_id AND NOT own.authored_text_erased
+                  WHERE held.id=w.id AND NOT own.authored_text_erased
                     AND own.title=ANY(CAST(:milestone AS text[])))
                 """.formatted(table)));
     }

@@ -15,7 +15,7 @@ import tools.jackson.databind.ObjectMapper;
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-@PersonDataStores({"item_event", "item_event_evidence", "item_event_requester", "item_person"})
+@PersonDataStores({"item_event", "item_event_evidence", "item_event_requester"})
 public class ItemEventPersonDataCatalog implements PersonDataCatalog.WorkStores {
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper mapper;
@@ -62,15 +62,6 @@ public class ItemEventPersonDataCatalog implements PersonDataCatalog.WorkStores 
                         "t.requested_by_id = :account",
                         "id,workspace_id,item_id,name,occurred_at,requested_by_id",
                         "id",
-                        "requested_by_id=NULL"),
-                new StillMatchingJdbcPersonDataStore(
-                        jdbc,
-                        mapper,
-                        "item_person",
-                        "item_person",
-                        "t.user_id = ANY(:users)",
-                        "id,workspace_id,item_id,user_id,role,since",
-                        "id",
-                        ""));
+                        "requested_by_id=NULL"));
     }
 }
