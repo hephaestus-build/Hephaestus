@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.learning.material.dto;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
-import de.tum.cit.aet.hephaestus.learning.version.ClosedPracticeInput;
+import de.tum.cit.aet.hephaestus.platform.web.ClosedInput;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
@@ -30,4 +30,4 @@ public record SaveLearningDraftRequestDTO(
         Integer currentVersion,
 
         @JsonProperty(required = true) @NotNull @Valid LearningContentDTO content)
-        implements ClosedPracticeInput {}
+        implements ClosedInput {}

@@ -5,12 +5,12 @@ import de.tum.cit.aet.hephaestus.learning.practice.PracticeChangeRefusedExceptio
 import de.tum.cit.aet.hephaestus.learning.practice.PracticeGroupSlugConflictException;
 import de.tum.cit.aet.hephaestus.learning.practice.PracticeSlugConflictException;
 import de.tum.cit.aet.hephaestus.learning.practice.StalePracticesException;
-import de.tum.cit.aet.hephaestus.learning.version.ClosedPracticeInput;
 import de.tum.cit.aet.hephaestus.learning.version.PracticeFiles;
 import de.tum.cit.aet.hephaestus.learning.version.PracticeTooLargeException;
 import de.tum.cit.aet.hephaestus.learning.version.StalePracticeVersionException;
 import de.tum.cit.aet.hephaestus.learning.version.WorkflowFileProblem;
 import de.tum.cit.aet.hephaestus.platform.telemetry.logging.LoggingUtils;
+import de.tum.cit.aet.hephaestus.platform.web.ClosedInput;
 import de.tum.cit.aet.hephaestus.platform.web.LabelDTO;
 import de.tum.cit.aet.hephaestus.platform.web.errors.ProblemType;
 import java.util.List;
@@ -33,7 +33,7 @@ public class PracticesControllerAdvice {
 
     @ExceptionHandler(HttpMessageNotReadableException.class)
     ProblemDetail handleUnreadableRequest(HttpMessageNotReadableException exception) {
-        if (exception.getMostSpecificCause() instanceof ClosedPracticeInput.UnknownField unknown)
+        if (exception.getMostSpecificCause() instanceof ClosedInput.UnknownField unknown)
             return problem(HttpStatus.BAD_REQUEST, "Invalid request", unknown.getMessage());
         return problem(HttpStatus.BAD_REQUEST, "Bad Request", "Failed to read request");
     }

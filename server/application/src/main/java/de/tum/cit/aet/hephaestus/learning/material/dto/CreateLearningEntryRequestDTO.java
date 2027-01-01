@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.learning.material.dto;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import de.tum.cit.aet.hephaestus.learning.material.contract.LearningKind;
-import de.tum.cit.aet.hephaestus.learning.version.ClosedPracticeInput;
+import de.tum.cit.aet.hephaestus.platform.web.ClosedInput;
 import de.tum.cit.aet.hephaestus.platform.web.Storable;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
@@ -38,7 +38,7 @@ public record CreateLearningEntryRequestDTO(
         List<@NotNull @ValidLearningKey String> competencies,
 
         @JsonProperty(required = true) @NotNull @Valid LearningContentDTO content)
-        implements ClosedPracticeInput {
+        implements ClosedInput {
     public CreateLearningEntryRequestDTO {
         competencies = List.copyOf(competencies);
     }
