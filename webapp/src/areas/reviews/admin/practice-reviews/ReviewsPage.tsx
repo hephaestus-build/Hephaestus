@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { ItemScope } from "@/integrations/items/ItemReference";
 import { describeText, referenceScope } from "@/integrations/items/ladder";
 import { isAvailableReference } from "@/lib/item-reference";
-import { ReviewListRefresh } from "./ReviewListRefresh";
+import { ReviewListRefresh, ReviewListRows } from "./ReviewListRefresh";
 
 import type { ItemRef, ReviewSummary } from "@/api/types.gen";
 import type { FacetSource } from "@/areas/reviews/admin/practice-reviews/facet-source";
@@ -134,50 +134,52 @@ export function ReviewsPage({
 		checks = (
 			<>
 				<ReviewListRefresh failure={reviews.refreshFailure} noun="reviews" />
-				<ItemScope items={references}>
-					<ReviewDayTable
-						aria-label={label}
-						timeLabel={TIME_LABEL}
-						columns={REVIEW_SUMMARY_COLUMNS}
-						reviews={rows}
-						dateOf={reviewListedDate}
-						reviewKey={(review) => review.id}
-						loadingMore={reviews.isLoadingMore ? LOADING_MORE_ROWS : undefined}
-						renderRow={(review) => {
-							const workName = describeText(review.item.reference, "short", undefined, scope);
-							return (
-								<ReviewSummaryRow
-									workspaceSlug={workspaceSlug}
-									workName={workName}
-									review={review}
-									open={review.id === openReviewId}
-									request={
-										requestReview && rowReviewRequest(requestReview, review.item, activeItems)
+				<ReviewListRows stale={reviews.isStale}>
+					<ItemScope items={references}>
+						<ReviewDayTable
+							aria-label={label}
+							timeLabel={TIME_LABEL}
+							columns={REVIEW_SUMMARY_COLUMNS}
+							reviews={rows}
+							dateOf={reviewListedDate}
+							reviewKey={(review) => review.id}
+							loadingMore={reviews.isLoadingMore ? LOADING_MORE_ROWS : undefined}
+							renderRow={(review) => {
+								const workName = describeText(review.item.reference, "short", undefined, scope);
+								return (
+									<ReviewSummaryRow
+										workspaceSlug={workspaceSlug}
+										workName={workName}
+										review={review}
+										open={review.id === openReviewId}
+										request={
+											requestReview && rowReviewRequest(requestReview, review.item, activeItems)
+										}
+									/>
+								);
+							}}
+							empty={
+								<EmptyState
+									variant="plain"
+									icon={<ReviewIcon />}
+									title={hasFilter ? "No reviews match these filters" : "No reviews yet"}
+									description={
+										hasFilter
+											? "Change or clear the filters to see more."
+											: "Reviews appear when an event on the work starts one, when a recurring check runs, or when someone requests one."
+									}
+									action={
+										hasFilter && (
+											<Button variant="outline" size="sm" onClick={reset}>
+												Clear all filters
+											</Button>
+										)
 									}
 								/>
-							);
-						}}
-						empty={
-							<EmptyState
-								variant="plain"
-								icon={<ReviewIcon />}
-								title={hasFilter ? "No reviews match these filters" : "No reviews yet"}
-								description={
-									hasFilter
-										? "Change or clear the filters to see more."
-										: "Reviews appear when an event on the work starts one, when a recurring check runs, or when someone requests one."
-								}
-								action={
-									hasFilter && (
-										<Button variant="outline" size="sm" onClick={reset}>
-											Clear all filters
-										</Button>
-									)
-								}
-							/>
-						}
-					/>
-				</ItemScope>
+							}
+						/>
+					</ItemScope>
+				</ReviewListRows>
 				{rows.length > 0 && <LoadMore {...reviews} items="more reviews" />}
 			</>
 		);
@@ -193,7 +195,7 @@ export function ReviewsPage({
 				onClearScope={() => onSearchChange(clearedScope())}
 				groups={groups}
 				practices={practices}
-				total={reviews.status === "ready" ? reviews.total : undefined}
+				total={reviews.status === "ready" && reviews.isStale !== true ? reviews.total : undefined}
 			/>
 			{requestOutcome}
 			{checks}

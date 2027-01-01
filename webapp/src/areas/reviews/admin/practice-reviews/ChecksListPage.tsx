@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { ReviewListRefresh } from "./ReviewListRefresh";
+import { ReviewListRefresh, ReviewListRows } from "./ReviewListRefresh";
 
 import type { ReviewCheck } from "@/api/types.gen";
 import type { FacetSource } from "@/areas/reviews/admin/practice-reviews/facet-source";
@@ -68,7 +68,7 @@ export function ChecksListPage({
 				}
 				groups={groups}
 				practices={practices}
-				total={checks.status === "ready" ? checks.total : undefined}
+				total={checks.status === "ready" && checks.isStale !== true ? checks.total : undefined}
 				record={record}
 			/>
 			{summary}
@@ -76,11 +76,13 @@ export function ChecksListPage({
 			{checks.status === "ready" && (
 				<>
 					<ReviewListRefresh failure={checks.refreshFailure} noun="checks" />
-					<CheckRows
-						state={resultsState(rows, hasFilter ? reset : undefined)}
-						byDay={byDay}
-						loadingMore={checks.isLoadingMore ? LOADING_MORE_ROWS : undefined}
-					/>
+					<ReviewListRows stale={checks.isStale}>
+						<CheckRows
+							state={resultsState(rows, hasFilter ? reset : undefined)}
+							byDay={byDay}
+							loadingMore={checks.isLoadingMore ? LOADING_MORE_ROWS : undefined}
+						/>
+					</ReviewListRows>
 					{rows.length > 0 && <LoadMore {...checks} items="more checks" />}
 				</>
 			)}

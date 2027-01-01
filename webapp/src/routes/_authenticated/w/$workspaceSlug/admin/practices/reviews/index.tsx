@@ -22,6 +22,7 @@ import { useScopeRecordFilter } from "@/areas/reviews/hooks/use-scope-record-fil
 import { isActiveReview } from "@/components/practice-vocabulary/review-status-defs";
 import { useSearchState } from "@/lib/search-params";
 import { pagedListState, usePausedNextPage } from "@/runtime/tanstack-query/infinite-list";
+import { keepSameWorkspace } from "@/runtime/tanstack-query/keep-same-subject";
 import { loadedPages, offsetPageParams } from "@/runtime/tanstack-query/list-pages";
 import { BACKGROUND_POLL_MS } from "@/runtime/tanstack-query/query-defaults";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
@@ -49,6 +50,7 @@ function ReviewsRoute() {
 	const reviewsResult = useInfiniteQuery({
 		...listOptions,
 		...offsetPageParams,
+		placeholderData: keepSameWorkspace(workspaceSlug),
 		// A review can start while the list is open, also when none of its reviews is active.
 		refetchInterval: (query) =>
 			loadedPages(query.state.data).some((page) =>

@@ -11,6 +11,7 @@ import {
 } from "@/areas/reviews/admin/practice-reviews/fixtures";
 import { server } from "@/mocks/server";
 import { reviewHandlers } from "@/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/-reviews-server";
+import { deferred } from "@/test/async";
 import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAtWithRouter } from "@/test/router-harness";
 
 beforeAll(
@@ -34,8 +35,11 @@ const ITEM = "42";
 
 const fixtureReview = reviews.find((review) => review.id === FIXTURE_REVIEW);
 
-/** Every list request, recorded, over the review fixture served under the ids above. */
-function recordRequests() {
+/**
+ * Every list request, recorded, over the review fixture served under the ids above. The list that a
+ * review narrows waits for `narrowed`.
+ */
+function recordRequests(narrowed?: Promise<void>) {
 	const urls = { reviews: [] as URL[], feedback: [] as URL[] };
 	const emptyPage = {
 		content: [],
@@ -45,8 +49,12 @@ function recordRequests() {
 		totalPages: 0,
 	};
 	server.use(
-		http.get("*/workspaces/:workspaceSlug/practices/reviews", ({ request }) => {
-			urls.reviews.push(new URL(request.url));
+		http.get("*/workspaces/:workspaceSlug/practices/reviews", async ({ request }) => {
+			const url = new URL(request.url);
+			urls.reviews.push(url);
+			if (url.searchParams.has("reviewId")) {
+				await narrowed;
+			}
 			return HttpResponse.json({
 				...emptyPage,
 				content: [{ ...fixtureReview, id: REVIEW }],
@@ -114,6 +122,37 @@ describe("the selection across practice review tabs", () => {
 				carriedSearch(within(navigation).getByRole("link", { name: new RegExp(`^${tab}`, "u") })),
 			).toStrictEqual({ reviewId: REVIEW, selected: true });
 		}
+	});
+
+	/**
+	 * The list reads again when the tracked review narrows it. The rows stay meanwhile, marked stale,
+	 * so the menu that gave the command keeps the focus.
+	 */
+	it("keeps the focus on the menu of the row when Track comes from the keyboard", async () => {
+		const narrowed = deferred();
+		const urls = recordRequests(narrowed.promise);
+		renderRouteAtWithRouter(REVIEWS_TAB);
+
+		const menu = await screen.findByRole(
+			"button",
+			{ name: /^Actions for review of Hephaestus#1423, .+\d:\d{2}/u },
+			ROUTE_RENDER_WAIT,
+		);
+		menu.focus();
+		await userEvent.keyboard("{Enter}");
+		const track = await screen.findByRole("menuitem", { name: /^Track/u });
+		track.focus();
+		await userEvent.keyboard("{Enter}");
+
+		await waitFor(() =>
+			expect(urls.reviews.some((url) => url.searchParams.get("reviewId") === REVIEW)).toBe(true),
+		);
+		await waitFor(() => expect(menu.closest('[aria-busy="true"]')).not.toBeNull());
+		expect(document.activeElement).toBe(menu);
+
+		narrowed.resolve();
+		await waitFor(() => expect(menu.closest('[aria-busy="true"]')).toBeNull());
+		expect(document.activeElement).toBe(menu);
 	});
 
 	/**

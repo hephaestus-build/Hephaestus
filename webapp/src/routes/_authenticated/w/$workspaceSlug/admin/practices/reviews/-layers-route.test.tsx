@@ -380,19 +380,14 @@ describe("a row's own record and its menu", () => {
 			ROUTE_RENDER_WAIT,
 		);
 		assert(menu);
-		const name = menu.getAttribute("aria-label");
 		menu.focus();
 		// The menu opens on Track; Show trace is its second action.
 		await userEvent.keyboard("{Enter}{ArrowDown}{Enter}");
 		await traceSheet();
 		pressEscape();
 		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull(), ROUTE_RENDER_WAIT);
-		// While the trace was open, the list was narrowed to its review and drew the row again.
-		expect(menu.isConnected).toBe(false);
-		await waitFor(
-			() => expect(document.activeElement?.getAttribute("aria-label")).toBe(name),
-			ROUTE_RENDER_WAIT,
-		);
+		// While the trace was open, the list was narrowed to its review. It kept the row meanwhile.
+		await waitFor(() => expect(document.activeElement).toBe(menu), ROUTE_RENDER_WAIT);
 	});
 
 	it("gives focus to the heading of the page when a trace that the address opened closes", async () => {

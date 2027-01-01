@@ -33,6 +33,18 @@ function query(
 }
 
 describe("pagedListState", () => {
+	it("marks the rows of the earlier filters stale while the new list is on its way", () => {
+		const earlier = pagedListState(
+			query({ isFetching: true, isPlaceholderData: true }),
+			(row) => row.id,
+			false,
+		);
+		expect(earlier).toMatchObject({ status: "ready", rows: [{ id: "a" }], isStale: true });
+
+		const poll = pagedListState(query({ isFetching: true }), (row) => row.id, false);
+		expect(poll).toMatchObject({ status: "ready", isRefreshing: true, isStale: false });
+	});
+
 	it("keeps the loaded rows when reading them again fails", () => {
 		const state = pagedListState(
 			query({ isError: true, isRefetchError: true, error: new TypeError("Failed to fetch") }),

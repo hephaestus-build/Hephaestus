@@ -12,7 +12,7 @@ import {
 import { FeedbackReviewChecks, type FeedbackReviewChecksState } from "./FeedbackReviewChecks";
 import { clearedScope } from "./review-scope";
 import { type FeedbackSearch, scopeQuery } from "./review-search";
-import { ReviewListRefresh } from "./ReviewListRefresh";
+import { ReviewListRefresh, ReviewListRows } from "./ReviewListRefresh";
 import type { ScopeRecordFilter } from "./ReviewScopeFilters";
 
 export interface FeedbackListPageProps {
@@ -69,7 +69,9 @@ export function FeedbackListPage({
 				onClearScope={() => onSearchChange(clearedScope())}
 				groups={groups}
 				practices={practices}
-				total={feedback.status === "ready" ? feedback.total : undefined}
+				total={
+					feedback.status === "ready" && feedback.isStale !== true ? feedback.total : undefined
+				}
 				record={record}
 			/>
 			{narrowsByPractice(search) && (
@@ -79,10 +81,12 @@ export function FeedbackListPage({
 			{feedback.status === "ready" && (
 				<>
 					<ReviewListRefresh failure={feedback.refreshFailure} noun="feedback" />
-					<FeedbackReviewChecks
-						state={resultsState(rows, hasFilter ? reset : undefined)}
-						loadingMore={feedback.isLoadingMore ? LOADING_MORE_ROWS : undefined}
-					/>
+					<ReviewListRows stale={feedback.isStale}>
+						<FeedbackReviewChecks
+							state={resultsState(rows, hasFilter ? reset : undefined)}
+							loadingMore={feedback.isLoadingMore ? LOADING_MORE_ROWS : undefined}
+						/>
+					</ReviewListRows>
 					{rows.length > 0 && <LoadMore {...feedback} items="more feedback" />}
 				</>
 			)}

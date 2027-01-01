@@ -23,7 +23,7 @@ import { PAGE_LABELS } from "@/lib/navigation-labels";
 import { panelState } from "@/lib/panel-state";
 import { useSearchState } from "@/lib/search-params";
 import { pagedListState, usePausedNextPage } from "@/runtime/tanstack-query/infinite-list";
-import { keepSameSubject } from "@/runtime/tanstack-query/keep-same-subject";
+import { keepSameSubject, keepSameWorkspace } from "@/runtime/tanstack-query/keep-same-subject";
 import { offsetPageParams } from "@/runtime/tanstack-query/list-pages";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
@@ -50,6 +50,7 @@ function ResultsListRoute() {
 	const checksQueryResult = useInfiniteQuery({
 		...listOptions,
 		...offsetPageParams,
+		placeholderData: keepSameWorkspace(workspaceSlug),
 	});
 	const pausedNextPage = usePausedNextPage(listOptions.queryKey, checksQueryResult.fetchStatus);
 	useQueryReadRefusal(listOptions.queryKey, checksQueryResult.isError, checksQueryResult.error);

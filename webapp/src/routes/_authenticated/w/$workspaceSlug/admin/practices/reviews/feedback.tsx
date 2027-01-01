@@ -15,6 +15,7 @@ import { useScopeRecordFilter } from "@/areas/reviews/hooks/use-scope-record-fil
 import { PAGE_LABELS } from "@/lib/navigation-labels";
 import { useSearchState } from "@/lib/search-params";
 import { pagedListState, usePausedNextPage } from "@/runtime/tanstack-query/infinite-list";
+import { keepSameWorkspace } from "@/runtime/tanstack-query/keep-same-subject";
 import { offsetPageParams } from "@/runtime/tanstack-query/list-pages";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
@@ -41,6 +42,7 @@ function FeedbackListRoute() {
 	const feedbackQueryResult = useInfiniteQuery({
 		...listOptions,
 		...offsetPageParams,
+		placeholderData: keepSameWorkspace(workspaceSlug),
 	});
 	const pausedNextPage = usePausedNextPage(listOptions.queryKey, feedbackQueryResult.fetchStatus);
 	useQueryReadRefusal(listOptions.queryKey, feedbackQueryResult.isError, feedbackQueryResult.error);

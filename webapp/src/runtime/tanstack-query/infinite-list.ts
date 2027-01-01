@@ -22,6 +22,8 @@ export interface MorePages {
 	 * made meanwhile is dropped, so the end of the list waits for this to finish.
 	 */
 	isRefreshing?: boolean;
+	/** The rows belong to the filters before the last change. The list for the new ones is on its way. */
+	isStale?: boolean;
 	/**
 	 * Why the last request for another page failed. The error stays during Retry, along with
 	 * the pages already loaded.
@@ -37,6 +39,7 @@ export interface InfiniteQueryLike<TPage> {
 	isFetchNextPageError: boolean;
 	isRefetchError: boolean;
 	isFetching: boolean;
+	isPlaceholderData?: boolean;
 	fetchStatus?: "idle" | "fetching" | "paused";
 	error: unknown;
 	data: InfiniteData<TPage> | undefined;
@@ -89,6 +92,7 @@ export function infiniteListState<TPage, TReady extends object>(
 		hasMore: query.hasNextPage,
 		isLoadingMore: query.isFetchingNextPage || pausedNextPage,
 		isRefreshing: query.isFetching && !query.isFetchingNextPage,
+		isStale: query.isPlaceholderData === true,
 		// A press while the list is already fetching — a poll's refetch, or the last press — does
 		// nothing, rather than cancel that read.
 		onLoadMore: () => {

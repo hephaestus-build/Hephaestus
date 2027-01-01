@@ -256,6 +256,19 @@ export const LoadsMoreAtTheEnd = meta.story({
 	},
 });
 
+/**
+ * The filters changed and the list for them is on its way. The earlier rows stay, marked stale, so
+ * the row that gave the command keeps the focus. The count of the new list is not known yet.
+ */
+export const ReadingAgain = meta.story({
+	args: { reviews: loadedList(reviews, { isStale: true }) },
+	play: async ({ canvas }) => {
+		const table = canvas.getByRole("table", LIST);
+		await expect(table.closest('[aria-busy="true"]')).toHaveAttribute("data-stale", "true");
+		await expect(within(table).getAllByRole("row").length).toBeGreaterThan(1);
+	},
+});
+
 /** The next page's placeholder rows continue the table in its own columns while it is busy. */
 export const LoadingMore = meta.story({
 	args: { reviews: loadedList(reviews, { hasMore: true, isLoadingMore: true }) },
