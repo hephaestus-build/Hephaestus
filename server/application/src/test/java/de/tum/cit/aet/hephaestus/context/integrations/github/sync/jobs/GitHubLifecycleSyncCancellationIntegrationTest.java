@@ -33,7 +33,6 @@ import de.tum.cit.aet.hephaestus.context.entities.items.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.common.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.common.exception.RepositoryNotFoundOnGitProviderException;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ErasedScmPeople;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.workspace.WorkspaceRepositoryMonitorService;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RecentRepositoryReads;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RecentSyncResult;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryReaders.ReaderListing;
@@ -60,6 +59,7 @@ import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.comm
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.common.listing.GitHubReads;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.graphql.GitHubGraphQlConfig;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.graphql.GitHubGraphQlTestResponses;
+import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.installation.InstallationRepositoryMonitors;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.issue.GitHubIssuePages;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.issue.GitHubIssueSyncService;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.issue.IssueRepository;
@@ -202,7 +202,7 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
     @Autowired
     private GitHubExceptionClassifier exceptionClassifier;
 
-    private final WorkspaceRepositoryMonitorService monitors = mock(WorkspaceRepositoryMonitorService.class);
+    private final InstallationRepositoryMonitors monitors = mock(InstallationRepositoryMonitors.class);
     private final GitHubRepositorySyncService metadata = mock(GitHubRepositorySyncService.class);
     private final CommitRepository commits = mock(CommitRepository.class);
     private final GitHubIssueSyncService issues = mock(GitHubIssueSyncService.class);

@@ -8,7 +8,6 @@ import de.tum.cit.aet.hephaestus.context.connections.contract.InstalledAccount;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ErasedScmPeople;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUserRepository;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.workspace.InstalledRepositories;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.workspace.WorkspaceRepositoryMonitorService;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.installation.InstallationRepositoryListing.InstallationRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.organization.OrganizationService;
 import de.tum.cit.aet.hephaestus.context.queries.workspace.WorkspaceScopeFilter;
@@ -36,7 +35,7 @@ public class GitHubInstalledRepositories implements InstalledRepositories {
     private final OrganizationService organizations;
     private final ProviderUserRepository users;
     private final ErasedScmPeople erased;
-    private final WorkspaceRepositoryMonitorService monitors;
+    private final InstallationRepositoryMonitors monitors;
     private final WorkspaceScopeFilter scopeFilter;
 
     @Override

@@ -25,13 +25,13 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionFencin
 import de.tum.cit.aet.hephaestus.context.connections.integrations.SyncExecutionHandle;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.SyncProgress;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.common.SourceWritesFixture;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.workspace.WorkspaceRepositoryMonitorService;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SyncContextProvider;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SyncContextProvider.SyncContext;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SyncTargetTestBuilder;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.WorkspaceSyncStates;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.check.GitHubHeadCheckRunsReread;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.common.GitHubGraphQlClientProvider;
+import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.installation.InstallationRepositoryMonitors;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.issuedependency.GitHubIssueDependencySyncService;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.issuetype.GitHubIssueTypeSyncService;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.subissue.GitHubSubIssueSyncService;
@@ -69,7 +69,7 @@ class GitHubScopeSyncTest extends BaseUnitTest {
     private SyncContextProvider syncContextProvider;
 
     @Mock
-    private WorkspaceRepositoryMonitorService repositoryMonitors;
+    private InstallationRepositoryMonitors repositoryMonitors;
 
     @Mock
     private GitHubDataSyncService dataSyncService;

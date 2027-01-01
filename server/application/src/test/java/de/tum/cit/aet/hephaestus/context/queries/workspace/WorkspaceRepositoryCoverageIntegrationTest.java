@@ -48,6 +48,7 @@ import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.comm
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.graphql.GitHubGraphQlFragments;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.installation.InstallationRepositoryListing;
+import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.installation.InstallationRepositoryMonitors;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repository.ConnectedRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repository.ConnectedRepositoryRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repository.Repository;
@@ -143,6 +144,9 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private WorkspaceRepositoryMonitorService workspaceRepositoryMonitorService;
+
+    @Autowired
+    private InstallationRepositoryMonitors installationMonitors;
 
     @Autowired
     private WorkspaceRepository workspaceRepository;
@@ -253,7 +257,7 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
         var project = snapshot(92L, "HephaestusTest/added", "added", true);
 
         assertThat(OrganizationJobs.currentWorkspace()).isEmpty();
-        workspaceRepositoryMonitorService.ensureRepositoryAndMonitorFromSnapshot(
+        installationMonitors.ensureRepositoryAndMonitorFromSnapshot(
                 workspace.getId(),
                 WorkspaceTestFixtures.sourceId(workspace.getId()),
                 INSTALLATION_ID,
@@ -263,7 +267,7 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
         assertThat(monitor).extracting(ConnectedRepository::getNativeId).containsExactly(92L);
 
         repositoryEnumerator.returns(List.of(project));
-        workspaceRepositoryMonitorService.ensureAllInstallationRepositoriesCovered(
+        installationMonitors.ensureAllInstallationRepositoriesCovered(
                 workspace.getId(), WorkspaceTestFixtures.sourceId(workspace.getId()), INSTALLATION_ID, null, true);
         assertThat(repositoryToMonitorRepository.findByWorkspaceId(workspace.getId()))
                 .extracting(ConnectedRepository::getId)
@@ -279,7 +283,7 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
             return List.of(snapshot(92L, "HephaestusTest/outside-transaction", "outside-transaction", true));
         });
 
-        workspaceRepositoryMonitorService.ensureAllInstallationRepositoriesCovered(
+        installationMonitors.ensureAllInstallationRepositoriesCovered(
                 workspace.getId(), WorkspaceTestFixtures.sourceId(workspace.getId()), INSTALLATION_ID, null, true);
 
         assertThat(repositoryToMonitorRepository.findByWorkspaceId(workspace.getId()))
@@ -301,7 +305,7 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
             return List.of(snapshot(92L, "HephaestusTest/during-setup", "during-setup", true));
         });
 
-        assertThat(workspaceRepositoryMonitorService.ensureAllInstallationRepositoriesCovered(
+        assertThat(installationMonitors.ensureAllInstallationRepositoriesCovered(
                         workspace.getId(),
                         WorkspaceTestFixtures.sourceId(workspace.getId()),
                         INSTALLATION_ID,
@@ -338,7 +342,7 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
                     snapshot(96L, "HephaestusTest/stale-add", "stale-add", false));
         });
 
-        workspaceRepositoryMonitorService.ensureAllInstallationRepositoriesCovered(
+        installationMonitors.ensureAllInstallationRepositoriesCovered(
                 workspace.getId(), WorkspaceTestFixtures.sourceId(workspace.getId()), INSTALLATION_ID, null, true);
 
         assertThat(repositoryToMonitorRepository.findByWorkspaceId(workspace.getId()))
@@ -364,7 +368,7 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
                     snapshot(97L, retained.getNameWithOwner(), retained.getName(), true),
                     snapshot(98L, "HephaestusTest/revoked-before-discovery", "revoked-before-discovery", true));
         });
-        assertThat(workspaceRepositoryMonitorService.ensureAllInstallationRepositoriesCovered(
+        assertThat(installationMonitors.ensureAllInstallationRepositoriesCovered(
                         workspace.getId(),
                         WorkspaceTestFixtures.sourceId(workspace.getId()),
                         INSTALLATION_ID,
@@ -384,7 +388,7 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
         Repository retained = persistGitHubRepository(99L, "HephaestusTest/existing-before-event");
         monitorWithScope(workspace, retained.getNameWithOwner(), retained.getNativeId());
         repositoryEnumerator.answers(id -> {
-            workspaceRepositoryMonitorService.ensureRepositoryAndMonitorFromSnapshot(
+            installationMonitors.ensureRepositoryAndMonitorFromSnapshot(
                     workspace.getId(),
                     WorkspaceTestFixtures.sourceId(workspace.getId()),
                     INSTALLATION_ID,
@@ -392,7 +396,7 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
                     databaseTime());
             return List.of(snapshot(99L, retained.getNameWithOwner(), retained.getName(), true));
         });
-        assertThat(workspaceRepositoryMonitorService.ensureAllInstallationRepositoriesCovered(
+        assertThat(installationMonitors.ensureAllInstallationRepositoriesCovered(
                         workspace.getId(),
                         WorkspaceTestFixtures.sourceId(workspace.getId()),
                         INSTALLATION_ID,
@@ -414,7 +418,7 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
             return List.of();
         });
 
-        assertThat(workspaceRepositoryMonitorService.ensureAllInstallationRepositoriesCovered(
+        assertThat(installationMonitors.ensureAllInstallationRepositoriesCovered(
                         workspace.getId(),
                         WorkspaceTestFixtures.sourceId(workspace.getId()),
                         INSTALLATION_ID,
@@ -431,7 +435,7 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
             lifecycle.suspendWorkspace(workspace.getWorkspaceSlug());
             return List.of(snapshot(101L, "HephaestusTest/after-workspace-pause", "after-workspace-pause", true));
         });
-        assertThat(workspaceRepositoryMonitorService.ensureAllInstallationRepositoriesCovered(
+        assertThat(installationMonitors.ensureAllInstallationRepositoriesCovered(
                         workspace.getId(),
                         WorkspaceTestFixtures.sourceId(workspace.getId()),
                         INSTALLATION_ID,
@@ -464,7 +468,7 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
             connectionRepository.deleteById(connection.getId());
             return List.of(snapshot(102L, "HephaestusTest/after-connection-erasure", "after-connection-erasure", true));
         });
-        assertThat(workspaceRepositoryMonitorService.ensureAllInstallationRepositoriesCovered(
+        assertThat(installationMonitors.ensureAllInstallationRepositoriesCovered(
                         workspace.getId(),
                         WorkspaceTestFixtures.sourceId(workspace.getId()),
                         INSTALLATION_ID,
@@ -549,7 +553,7 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
         ConnectedRepository monitor = monitorWithScope(workspace, mirror.getNameWithOwner(), mirror.getNativeId());
         var requests = answerInstallationRepositoryPages(listing(2, REPOSITORY_A), listing(2, REPOSITORY_B));
 
-        assertThat(workspaceRepositoryMonitorService.ensureAllInstallationRepositoriesCovered(
+        assertThat(installationMonitors.ensureAllInstallationRepositoriesCovered(
                         workspace.getId(),
                         WorkspaceTestFixtures.sourceId(workspace.getId()),
                         INSTALLATION_ID,
@@ -568,7 +572,7 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
         ConnectedRepository monitor = monitorWithScope(workspace, mirror.getNameWithOwner(), mirror.getNativeId());
         var requests = answerInstallationRepositoryPages(listing(1, REPOSITORY_A), null);
 
-        assertThat(workspaceRepositoryMonitorService.ensureAllInstallationRepositoriesCovered(
+        assertThat(installationMonitors.ensureAllInstallationRepositoriesCovered(
                         workspace.getId(),
                         WorkspaceTestFixtures.sourceId(workspace.getId()),
                         INSTALLATION_ID,
@@ -672,7 +676,7 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
         });
 
         transactionTemplate.executeWithoutResult(status -> assertThatThrownBy(
-                        () -> workspaceRepositoryMonitorService.ensureAllInstallationRepositoriesCovered(
+                        () -> installationMonitors.ensureAllInstallationRepositoriesCovered(
                                 workspace.getId(),
                                 WorkspaceTestFixtures.sourceId(workspace.getId()),
                                 INSTALLATION_ID,
@@ -701,8 +705,8 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
             return List.of(snapshot(94L, "HephaestusTest/obsolete-response", "obsolete-response", false));
         });
         try (var replica = Executors.newSingleThreadExecutor()) {
-            var enumeration = replica.submit(OrganizationJobs.captureCall(
-                    () -> workspaceRepositoryMonitorService.ensureAllInstallationRepositoriesCovered(
+            var enumeration = replica.submit(
+                    OrganizationJobs.captureCall(() -> installationMonitors.ensureAllInstallationRepositoriesCovered(
                             workspace.getId(),
                             WorkspaceTestFixtures.sourceId(workspace.getId()),
                             INSTALLATION_ID,
@@ -755,7 +759,7 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
                 snapshot(2L, "HephaestusTest/payload-fixture-repo-renamed", "payload-fixture-repo-renamed", false)));
 
         // Use deferSync=true to prevent async syncs from running during test
-        workspaceRepositoryMonitorService.ensureAllInstallationRepositoriesCovered(
+        installationMonitors.ensureAllInstallationRepositoriesCovered(
                 workspace.getId(), WorkspaceTestFixtures.sourceId(workspace.getId()), INSTALLATION_ID, null, true);
 
         List<ConnectedRepository> monitors = repositoryToMonitorRepository.findByWorkspaceId(workspace.getId());
@@ -772,7 +776,7 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
         assertThat(monitoringChanges(workspace)).isNotEmpty();
         events.clear();
 
-        workspaceRepositoryMonitorService.ensureAllInstallationRepositoriesCovered(
+        installationMonitors.ensureAllInstallationRepositoriesCovered(
                 workspace.getId(), WorkspaceTestFixtures.sourceId(workspace.getId()), INSTALLATION_ID, null, true);
 
         assertThat(monitoringChanges(workspace))
@@ -799,7 +803,7 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
         repositoryEnumerator.returns(List.of(snapshot(3L, "HephaestusTest/HelloWorld", "HelloWorld", true)));
 
         // Use deferSync=true to prevent async syncs from running during test
-        workspaceRepositoryMonitorService.ensureAllInstallationRepositoriesCovered(
+        installationMonitors.ensureAllInstallationRepositoriesCovered(
                 workspace.getId(), WorkspaceTestFixtures.sourceId(workspace.getId()), INSTALLATION_ID, null, true);
 
         List<ConnectedRepository> monitors = repositoryToMonitorRepository.findByWorkspaceId(workspace.getId());
@@ -815,9 +819,9 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
         ConnectedRepository monitor = monitorWithScope(workspace, "HephaestusTest/explainer", 77L);
         repositoryEnumerator.returns(List.of(snapshot(77L, "HephaestusTest/explAIner", "explAIner", false)));
 
-        workspaceRepositoryMonitorService.ensureAllInstallationRepositoriesCovered(
+        installationMonitors.ensureAllInstallationRepositoriesCovered(
                 workspace.getId(), WorkspaceTestFixtures.sourceId(workspace.getId()), INSTALLATION_ID, null, true);
-        workspaceRepositoryMonitorService.ensureAllInstallationRepositoriesCovered(
+        installationMonitors.ensureAllInstallationRepositoriesCovered(
                 workspace.getId(), WorkspaceTestFixtures.sourceId(workspace.getId()), INSTALLATION_ID, null, true);
 
         assertRenamedInPlace(workspace, monitor, mirror, "HephaestusTest/explAIner");
@@ -830,7 +834,7 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
         ConnectedRepository monitor = monitorWithScope(workspace, "HephaestusTest/old-name", 78L);
         repositoryEnumerator.returns(List.of(snapshot(78L, "HephaestusTest/new-name", "new-name", false)));
 
-        workspaceRepositoryMonitorService.ensureAllInstallationRepositoriesCovered(
+        installationMonitors.ensureAllInstallationRepositoriesCovered(
                 workspace.getId(), WorkspaceTestFixtures.sourceId(workspace.getId()), INSTALLATION_ID, null, true);
 
         assertRenamedInPlace(workspace, monitor, mirror, "HephaestusTest/new-name");
@@ -849,9 +853,9 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
         repositoryEnumerator.returns(
                 List.of(snapshot(79L, outside, "moved", true), snapshot(80L, neverMonitored, "never-monitored", true)));
 
-        workspaceRepositoryMonitorService.ensureAllInstallationRepositoriesCovered(
+        installationMonitors.ensureAllInstallationRepositoriesCovered(
                 workspace.getId(), WorkspaceTestFixtures.sourceId(workspace.getId()), INSTALLATION_ID, null, true);
-        workspaceRepositoryMonitorService.ensureAllInstallationRepositoriesCovered(
+        installationMonitors.ensureAllInstallationRepositoriesCovered(
                 workspace.getId(), WorkspaceTestFixtures.sourceId(workspace.getId()), INSTALLATION_ID, null, true);
 
         assertRenamedInPlace(workspace, monitor, mirror, outside);
@@ -877,7 +881,7 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
         doReturn(false).when(scopeFilter).isRepositoryAllowed(mirror.getNameWithOwner());
         repositoryEnumerator.returns(List.of(snapshot(81L, "HephaestusTest/other", "other", true)));
 
-        workspaceRepositoryMonitorService.ensureAllInstallationRepositoriesCovered(
+        installationMonitors.ensureAllInstallationRepositoriesCovered(
                 workspace.getId(), WorkspaceTestFixtures.sourceId(workspace.getId()), INSTALLATION_ID, null, true);
 
         assertThat(repositoryToMonitorRepository.findById(monitor.getId())).isEmpty();
@@ -899,7 +903,7 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
         assertThat(loss.getUnavailableSince()).isAfter(captured.requestedAt());
         assertThat(loss.getUnavailableRetryAt()).isNotNull();
 
-        workspaceRepositoryMonitorService.ensureRepositoryAndMonitorFromSnapshot(
+        installationMonitors.ensureRepositoryAndMonitorFromSnapshot(
                 workspace.getId(),
                 WorkspaceTestFixtures.sourceId(workspace.getId()),
                 INSTALLATION_ID,
@@ -924,7 +928,7 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
                 snapshot(86L, "HephaestusTest/taken", "taken", false),
                 snapshot(87L, "HephaestusTest/free", "free", false)));
 
-        workspaceRepositoryMonitorService.ensureAllInstallationRepositoriesCovered(
+        installationMonitors.ensureAllInstallationRepositoriesCovered(
                 workspace.getId(), WorkspaceTestFixtures.sourceId(workspace.getId()), INSTALLATION_ID, null, true);
 
         assertThat(repositoryToMonitorRepository.findByWorkspaceId(workspace.getId()))
@@ -948,7 +952,7 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
         previous = repositoryToMonitorRepository.saveAndFlush(previous);
         repositoryEnumerator.returns(List.of(snapshot(81L, "HephaestusTest/reused", "reused", false)));
 
-        workspaceRepositoryMonitorService.ensureAllInstallationRepositoriesCovered(
+        installationMonitors.ensureAllInstallationRepositoriesCovered(
                 workspace.getId(), WorkspaceTestFixtures.sourceId(workspace.getId()), INSTALLATION_ID, null, true);
 
         assertThat(repositoryToMonitorRepository.findById(previous.getId())).isEmpty();
@@ -1007,7 +1011,7 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
         connectionRepository.saveAndFlush(next);
         repositoryEnumerator.answers(id -> List.of(snapshot(86L, "HephaestusTest/covered", "covered", true)));
 
-        assertThat(workspaceRepositoryMonitorService.ensureAllInstallationRepositoriesCovered(
+        assertThat(installationMonitors.ensureAllInstallationRepositoriesCovered(
                         workspace.getId(), next.getId(), nextInstallationId, null, true))
                 .isTrue();
 
@@ -1095,13 +1099,13 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
         holder.setRepositorySyncedAt(checkpoint);
         holder = repositoryToMonitorRepository.saveAndFlush(holder);
 
-        workspaceRepositoryMonitorService.ensureRepositoryAndMonitorFromSnapshot(
+        installationMonitors.ensureRepositoryAndMonitorFromSnapshot(
                 workspace.getId(),
                 WorkspaceTestFixtures.sourceId(workspace.getId()),
                 INSTALLATION_ID,
                 snapshot(9001L, SHARED_NAME, "shared", true),
                 databaseTime());
-        workspaceRepositoryMonitorService.ensureRepositoryAndMonitorFromSnapshot(
+        installationMonitors.ensureRepositoryAndMonitorFromSnapshot(
                 workspace.getId(),
                 WorkspaceTestFixtures.sourceId(workspace.getId()),
                 INSTALLATION_ID,
@@ -1123,7 +1127,7 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
         long previous = WorkspaceTestFixtures.sourceId(workspace.getId());
         purge(workspace);
 
-        workspaceRepositoryMonitorService.ensureRepositoryAndMonitorFromSnapshot(
+        installationMonitors.ensureRepositoryAndMonitorFromSnapshot(
                 workspace.getId(),
                 previous,
                 INSTALLATION_ID,

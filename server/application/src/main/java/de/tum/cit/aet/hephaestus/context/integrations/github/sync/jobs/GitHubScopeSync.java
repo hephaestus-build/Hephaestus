@@ -8,11 +8,11 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.SyncExecutionH
 import de.tum.cit.aet.hephaestus.context.connections.integrations.SyncPhase;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.SyncProgress;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.common.SourceWrites;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.workspace.WorkspaceRepositoryMonitorService;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SyncContextProvider;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.WorkspaceSyncStates;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.check.GitHubHeadCheckRunsReread;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.common.GitHubGraphQlClientProvider;
+import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.installation.InstallationRepositoryMonitors;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.issuedependency.GitHubIssueDependencySyncService;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.issuetype.GitHubIssueTypeSyncService;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.subissue.GitHubSubIssueSyncService;
@@ -44,7 +44,7 @@ public class GitHubScopeSync {
 
     private final SyncTargetProvider syncTargetProvider;
     private final SyncContextProvider syncContextProvider;
-    private final WorkspaceRepositoryMonitorService repositoryMonitors;
+    private final InstallationRepositoryMonitors repositoryMonitors;
     private final GitHubDataSyncService dataSyncService;
     private final GitHubDeletionSweepService deletionSweepService;
     private final GitHubSubIssueSyncService subIssueSyncService;
@@ -58,7 +58,7 @@ public class GitHubScopeSync {
     public GitHubScopeSync(
             SyncTargetProvider syncTargetProvider,
             SyncContextProvider syncContextProvider,
-            WorkspaceRepositoryMonitorService repositoryMonitors,
+            InstallationRepositoryMonitors repositoryMonitors,
             GitHubDataSyncService dataSyncService,
             GitHubDeletionSweepService deletionSweepService,
             GitHubSubIssueSyncService subIssueSyncService,

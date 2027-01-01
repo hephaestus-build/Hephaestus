@@ -31,6 +31,7 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.MonitoredRepositoryQ
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryMonitoringChangedEvent;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.installation.InstallationRepositoryListing.InstallationRepository;
+import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.installation.InstallationRepositoryMonitors;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.monitoring.GitLabStoppedProjectService;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.workspace.ActiveGitLabStops;
@@ -90,6 +91,9 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private WorkspaceRepositoryMonitorService monitorService;
+
+    @Autowired
+    private InstallationRepositoryMonitors installationMonitors;
 
     @Autowired
     private MonitoredRepositoryQuery scope;
@@ -978,7 +982,7 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
 
     private void bindToInstallation(Fixture fixture, Instant receivedAt) {
         var repository = fixture.repository();
-        monitorService.ensureRepositoryAndMonitorFromSnapshot(
+        installationMonitors.ensureRepositoryAndMonitorFromSnapshot(
                 fixture.workspace().getId(),
                 WorkspaceTestFixtures.sourceId(fixture.workspace().getId()),
                 installationId(fixture.workspace()),
