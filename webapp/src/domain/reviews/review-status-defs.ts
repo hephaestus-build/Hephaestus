@@ -165,8 +165,7 @@ export const REVIEW_STOP_REASON_SENTENCES = {
 	NOT_RUN: "Hephaestus did not get to every practice, so it measures the rest again.",
 	AUTHORITY_CHANGED:
 		"Something changed while it ran, so it stopped. A later review can measure the rest.",
-	PRACTICES_DISABLED:
-		"Practice reviews were turned off while it ran, so it stopped. A later review can measure the rest.",
+	PRACTICES_DISABLED: "Reviews were turned off before it finished, so it stopped.",
 	CHECK_WITHHELD: "Its candidate checks were withheld.",
 	READINESS_REFUSED: "Something the review needs was not ready.",
 	BUDGET: "The review’s budget was used up.",
@@ -250,6 +249,8 @@ const REVIEW_WITHHELD_REASON_SENTENCES: Readonly<Record<string, string>> = {
 	NO_CHECKS_REPORTED:
 		"Not reviewed: this practice needs the checks of this commit, and none were reported.",
 	PRACTICE_STOPPED: "Not reviewed: an admin stopped this practice before the review started.",
+	PRACTICES_DISABLED:
+		"Not reviewed: reviews were turned off before the review reached this practice. It says nothing about the work.",
 	MODEL_UNAVAILABLE: "This practice could not run because no review model was available.",
 	MODEL_PURPOSE_UNKNOWN:
 		"Not reviewed: this practice needs a kind of model that this version of Hephaestus does not know. It says nothing about the work.",

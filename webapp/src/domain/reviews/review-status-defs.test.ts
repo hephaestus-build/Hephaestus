@@ -81,6 +81,10 @@ describe("reasons for withholding a review", () => {
 			"duplicate_problem_key",
 			"The candidate check failed one of Hephaestus’s checks, so it was not recorded.",
 		],
+		[
+			"PRACTICES_DISABLED",
+			"Not reviewed: reviews were turned off before the review reached this practice. It says nothing about the work.",
+		],
 	])("describes the withholding reason %s", (code, sentence) => {
 		expect(reviewReasonSentence(code)).toBe(sentence);
 	});
