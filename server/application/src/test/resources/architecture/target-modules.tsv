@@ -19,7 +19,9 @@ accounts	Accounts
 accounts.identities.spi.IntegrationFamily	Workspaces
 accounts.identities.spi.IntegrationKind	Workspaces
 ai	AI
-connections	Connections
+context.connections	Connections
+context.sync.inbox	Connections
+context.sync.webhook	Connections
 context.connections.connection.ActiveConnection	Connections	published
 context.connections.connection.ActiveConnections	Connections	published
 context.connections.connection.ConnectionAccessRestoredEvent	Connections	published
@@ -65,12 +67,12 @@ context.connections.integrations.WorkspaceConnectionRef	Connections	published
 context.integrations.github.connections.AppInstallations	Connections	published
 context.integrations.github.connections.GitHubCalls	Connections	published
 context.integrations.github.connections.GitHubGraphQlModel	Connections	published
-context.integrations.github.connections.InstallationHistory	Connections	published
 context.integrations.gitlab.connections.GitLabCalls	Connections	published
 context.integrations.gitlab.connections.GitLabGraphQlModel	Connections	published
 context.integrations.gitlab.connections.GitLabGroupProjects	Connections	published
 context.integrations.slack.connections.SlackCalls	Connections	published
-actions	Actions
+context.commands	Actions
+notifications	Actions
 context.commands.scm.feedback	Actions
 context.commands.spi.FeedbackCopyKind	Mentoring
 context.commands.spi.FeedbackCopyState	Mentoring
@@ -80,6 +82,7 @@ context.commands.spi.FeedbackSendState	Mentoring
 context.commands.spi.NoteThreadState	Mentoring
 context.commands.spi.WorkCopyGenerations	Mentoring
 mentoring	Mentoring
+profile	Mentoring
 mentoring.integrations.slack.capture	Work
 mentoring.integrations.slack.channel	Work
 mentoring.integrations.slack.domain	Work
