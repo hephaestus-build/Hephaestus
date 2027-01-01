@@ -24,11 +24,9 @@ import de.tum.cit.aet.hephaestus.connections.integrations.AuthMode;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceAdmissions;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceDependencies;
-import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations.Access;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations.Entry;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations.Section;
-import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations.Tree;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureContribution;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.MergeRequest;
@@ -39,12 +37,10 @@ import de.tum.cit.aet.hephaestus.work.integrations.scm.CommentErasure;
 import de.tum.cit.aet.hephaestus.work.integrations.scm.IssueDetails;
 import de.tum.cit.aet.hephaestus.work.integrations.scm.LinkedIssues;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
-import de.tum.cit.aet.hephaestus.work.scm.domain.capture.RepositoryTreeContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemAccess;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemSourceAccess;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmSavedFiles;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.HeadPipelineDetails;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredChange;
@@ -77,7 +73,7 @@ import tools.jackson.databind.node.ObjectNode;
 class GitLabSourceReaderTest extends BaseUnitTest {
     private static final Instant NOW = Instant.parse("2026-03-01T10:00:00Z");
     private static final ItemRef ITEM = new ItemRef(1, 2, ScmItemEvents.MERGE_REQUEST, 5L);
-    private static final Access ACCESS = new Access(1, 6, "mentor", "conversation", 1, "PERSONAL");
+    private static final Access ACCESS = new Access(1, 6, "personal", "conversation", 1, "PERSONAL");
     private static final String HOST = "https://gitlab.example.test";
     private final GitLabWorkRepository work = mock(GitLabWorkRepository.class);
     private final ActiveConnections connections = mock(ActiveConnections.class);
@@ -111,9 +107,8 @@ class GitLabSourceReaderTest extends BaseUnitTest {
             Clock.fixed(NOW, ZoneOffset.UTC),
             new GitLabChanges(
                     mergeRequests, stored, discussions, issueDetails, linked, items, permissions, catalog, mapper));
-    private final ScmSavedFiles savedFiles = mock();
-    private final GitLabSourceReader reader = new GitLabSourceReader(
-            activity, items, savedFiles, new ChangeSections(items, mapper), mock(), inventory, mapper);
+    private final GitLabSourceReader reader =
+            new GitLabSourceReader(activity, items, new ChangeSections(items, mapper), mock(), inventory, mapper);
 
     private void connect(String host) {
         connect(host, 5, 1);
@@ -256,41 +251,33 @@ class GitLabSourceReaderTest extends BaseUnitTest {
                 .isNotEqualTo(proof.dependencies());
         revision("c".repeat(40), "work/rename", "Description");
         assertThat(reader.read(ACCESS, pinned)).isEmpty();
-        var calibration = new Access(1, 6, "calibration", "case", 1, "OPERATIONAL");
+        var savedCase = new Access(1, 6, "case", "case", 1, "OPERATIONAL");
         when(permissions.permits(ITEM, SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW))
                 .thenReturn(true);
-        var original = reader.authorize(calibration, ITEM, version.value()).orElseThrow();
+        var original = reader.authorize(savedCase, ITEM, version.value()).orElseThrow();
         // A setting or a problem of the connection does not change who may read.
         connect(HOST, 5, 1, 2);
-        assertThat(reader.authorize(calibration, ITEM, version.value())
+        assertThat(reader.authorize(savedCase, ITEM, version.value())
                         .orElseThrow()
                         .dependencies())
                 .isEqualTo(original.dependencies());
         assertThat(reader.authorize(new Access(1, 6, "run", "trial", 1, "OPERATIONAL"), ITEM, version.value()))
                 .contains(original);
-        var standing = reader.standing(calibration, ITEM).orElseThrow();
+        var standing = reader.standing(savedCase, ITEM).orElseThrow();
         var newer = ScmVersion.pullRequest("a".repeat(40), "c".repeat(40), "A title", "Description");
         when(items.currentVersion(ITEM)).thenReturn(Optional.of(newer));
-        assertThat(reader.authorize(calibration, ITEM, version.value())).isEmpty();
-        assertThat(reader.standing(calibration, ITEM)).contains(standing);
-        var files = mock(SourceOperations.Files.class);
-        when(savedFiles.at(ITEM, "b".repeat(40))).thenReturn(files);
-        assertThat(reader.files(
-                        calibration, ITEM, version.value(), new Tree(RepositoryTreeContentSource.KIND, "b".repeat(40))))
-                .contains(files);
-        assertThat(reader.files(
-                        calibration, ITEM, version.value(), new Tree(RepositoryTreeContentSource.KIND, "c".repeat(40))))
-                .isEmpty();
+        assertThat(reader.authorize(savedCase, ITEM, version.value())).isEmpty();
+        assertThat(reader.standing(savedCase, ITEM)).contains(standing);
         when(items.currentVersion(ITEM)).thenReturn(Optional.of(version));
         connect(HOST, 5, 2);
         // GitLab renews the token of a connection every few hours.
-        assertThat(reader.standing(calibration, ITEM)).contains(standing);
-        assertThat(reader.authorize(calibration, ITEM, version.value())
+        assertThat(reader.standing(savedCase, ITEM)).contains(standing);
+        assertThat(reader.authorize(savedCase, ITEM, version.value())
                         .orElseThrow()
                         .dependencies())
                 .isNotEqualTo(original.dependencies());
         when(removals.isRemoved(8, "55", null)).thenReturn(true);
-        assertThat(reader.standing(calibration, ITEM)).isEmpty();
+        assertThat(reader.standing(savedCase, ITEM)).isEmpty();
         assertThat(reader.read(ACCESS, pinned)).isEmpty();
         assertThat(reader.authorize(ACCESS, ITEM, version.value())).isEmpty();
     }
@@ -352,7 +339,6 @@ class GitLabSourceReaderTest extends BaseUnitTest {
         when(items.pin(ITEM, new ItemVersion(version.value(), null))).thenReturn(pinned);
         when(items.changeAuthors(pinned)).thenReturn(Optional.of(Set.of(committer)));
         when(items.captureChange(any(), any())).thenReturn(CaptureContribution.empty());
-        when(items.reviewedFiles(pinned)).thenReturn(mock());
         when(items.readCommits(eq(pinned), any())).thenAnswer(call -> {
             call.<Consumer<ObjectNode>>getArgument(1)
                     .accept(mapper.createObjectNode().put("sha", head).put("message", "Read the file once"));
@@ -414,20 +400,19 @@ class GitLabSourceReaderTest extends BaseUnitTest {
                         .asInt())
                 .isEqualTo(404);
         assertThat(issues.status()).isEqualTo("partial");
-        assertThat(SourceAdmissions.ofChange(IntegrationKind.GITLAB, List.of(issues)))
-                .contains(List.of(issues));
+        assertThat(SourceAdmissions.ofChange(ITEM.kind(), List.of(issues))).contains(List.of(issues));
         when(inventory.confirms(eq(1L), any(), any())).thenReturn(true);
         assertThat(reader.read(review, pinned))
                 .filteredOn(section -> section.scope().equals("issues"))
                 .singleElement()
                 .satisfies(section -> {
                     assertThat(section.status()).isEqualTo("complete");
-                    assertThat(SourceAdmissions.ofChange(IntegrationKind.GITLAB, List.of(section)))
+                    assertThat(SourceAdmissions.ofChange(ITEM.kind(), List.of(section)))
                             .contains(List.of(section));
                 });
         var repository = sections.apply("repository");
-        assertThat(repository.status()).isEqualTo("complete");
-        assertThat(repository.tree()).isEqualTo(new Tree(RepositoryTreeContentSource.KIND, head));
+        assertThat(repository.status()).isEqualTo("unavailable");
+        assertThat(repository.omissions()).containsExactly("The repository at commit " + head);
 
         var whole = reader.standing(review, ITEM).orElseThrow();
 
@@ -436,7 +421,6 @@ class GitLabSourceReaderTest extends BaseUnitTest {
         when(people.findAll(Set.of(10L, 11L))).thenReturn(Map.of(10L, sam, 11L, kim));
         var withoutCode = reader.read(review, pinned);
         assertThat(reader.standing(review, ITEM).orElseThrow().key()).isNotEqualTo(whole.key());
-        assertThat(withoutCode).filteredOn(section -> section.tree() != null).isEmpty();
         assertThat(withoutCode)
                 .filteredOn(section ->
                         Set.of("tests", "commits", "change", "repository").contains(section.scope()))
