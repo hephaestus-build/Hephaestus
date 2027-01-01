@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.privacy;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasureRequestRows;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataRows;
@@ -79,6 +80,7 @@ import tools.jackson.databind.JsonNode;
 @Component
 @ConditionalOnServerRole
 @WorkspaceAgnostic("Erasure restrictions are instance-wide: the sweep repairs every workspace's mirror rows")
+@OwnerScope.StoredOwnerOperation
 public class ScmRestrictedIdentitySweep implements RestrictedRowRepair, ScmPersonWriteListener {
     private static final Logger log = LoggerFactory.getLogger(ScmRestrictedIdentitySweep.class);
     private static final String PROFILE = "user";
@@ -99,6 +101,7 @@ public class ScmRestrictedIdentitySweep implements RestrictedRowRepair, ScmPerso
     private final List<ToolPersonRows> tools;
     private final Map<String, PersonDataContributor> stores = new LinkedHashMap<>();
     private final PersonDataRows rows;
+    private final OwnerScope owners;
     private final ErasureRequestRows requests;
     private final TransactionTemplate transactions;
     private final RetryTemplate retries = new RetryTemplate(CONFLICTS);
@@ -116,6 +119,7 @@ public class ScmRestrictedIdentitySweep implements RestrictedRowRepair, ScmPerso
             ItemEventPersonDataCatalog itemEventCatalog,
             List<ToolPersonRows> tools,
             PersonDataRows rows,
+            OwnerScope owners,
             ErasureRequestRows requests,
             PlatformTransactionManager transactions,
             MeterRegistry meters,
@@ -123,6 +127,7 @@ public class ScmRestrictedIdentitySweep implements RestrictedRowRepair, ScmPerso
         this.jdbc = jdbc;
         this.tools = tools;
         this.rows = rows;
+        this.owners = owners;
         this.requests = requests;
         this.transactions = new TransactionTemplate(transactions);
         this.clock = clock;
@@ -253,16 +258,19 @@ public class ScmRestrictedIdentitySweep implements RestrictedRowRepair, ScmPerso
     private List<Candidate> candidates(AtomicInteger deferred) {
         var providers = new ArrayList<Long>();
         var nativeIds = new ArrayList<Long>();
+        var people = new ArrayList<PersonIdentity>();
         for (PersonIdentity identity : requests.erasedWithoutTeam()) {
             if (!NATIVE_ID.matcher(identity.subject()).matches()) continue;
             try {
                 nativeIds.add(Long.parseLong(identity.subject()));
                 providers.add(identity.serverId());
+                people.add(identity);
             } catch (NumberFormatException beyondBigint) {
                 // A subject longer than any bigint names no mirror row.
             }
         }
         if (providers.isEmpty()) return List.of();
+        owners.ofPerson(null, people);
         List<Candidate> erased = jdbc.query(
                 """
                 SELECT DISTINCT u.id, u.server_id, u.native_id,
@@ -350,6 +358,7 @@ public class ScmRestrictedIdentitySweep implements RestrictedRowRepair, ScmPerso
         try {
             long erased = retries.invoke(() -> Objects.requireNonNull(transactions.execute(status -> {
                 if (storeName.equals(PROFILE) && !profileShowsData(userId)) return 0L;
+                owners.ofPerson(scope.accountId(), scope.identities());
                 Set<PersonDataSelection.RowKey> held = Set.of();
                 if (frozenFor != null) {
                     // A request's step holds its row only while it erases one store.

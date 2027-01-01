@@ -13440,6 +13440,10 @@ CREATE POLICY artifact_reference_owner ON public.artifact_reference TO hephaestu
 ALTER TABLE gitlab."group" ENABLE ROW LEVEL SECURITY;
 CREATE POLICY group_owner ON gitlab."group" TO hephaestus_app
     USING (workspace_id = public.required_workspace()) WITH CHECK (workspace_id = public.required_workspace());
+-- An export or an erasure binds a person and no workspace. A membership is visible only with its group.
+CREATE POLICY group_person ON gitlab."group" FOR SELECT TO hephaestus_app
+    USING (public.current_owner_workspace() IS NULL
+        AND nullif(current_setting('hephaestus.owner_person', true), '') IS NOT NULL);
 
 -- Ordinary account and workspace requests bind no verified person. A restore can bind identities without an account.
 CREATE FUNCTION public.tool_person_subjects(tool text)

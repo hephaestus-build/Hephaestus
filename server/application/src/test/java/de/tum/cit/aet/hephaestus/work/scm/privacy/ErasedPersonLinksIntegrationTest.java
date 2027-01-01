@@ -12,11 +12,13 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasureRequestRows;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataRows;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.StillMatchingErasure;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
@@ -148,6 +150,9 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
     private PersonDataRows personRows;
 
     @Autowired
+    private OwnerScope owners;
+
+    @Autowired
     private PlatformTransactionManager transactionManager;
 
     @Autowired
@@ -207,6 +212,7 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
         workspace.setAccountLogin("erasure-org");
         workspace.setAccountType(AccountType.ORG);
         workspace = workspaces.save(workspace);
+        WorkFixtures.active(workspace.getId(), new ItemKind(ItemKind.GITHUB_REPOSITORY));
         WorkspaceTestFixtures.linkOrganization(workspace, organization.getId());
     }
 
@@ -647,11 +653,12 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
         restrict(ERASED_ID);
 
         var refreshPid = new AtomicInteger();
-        var refresh = CompletableFuture.runAsync(() -> transactions.executeWithoutResult(status -> {
-            refreshPid.set(
-                    Objects.requireNonNull(fixtureRows.queryForObject("SELECT pg_backend_pid()", Integer.class)));
-            pullRequests.process(pullRequest(AFTER_ERASURE), context());
-        }));
+        var refresh =
+                CompletableFuture.runAsync(OrganizationJobs.capture(() -> transactions.executeWithoutResult(status -> {
+                    refreshPid.set(Objects.requireNonNull(
+                            fixtureRows.queryForObject("SELECT pg_backend_pid()", Integer.class)));
+                    pullRequests.process(pullRequest(AFTER_ERASURE), context());
+                })));
         // The refresh itself must wait for the holder, directly or behind a sweep pass that reached the row first.
         // Either way its delete then finds the row gone.
         await().atMost(Duration.ofSeconds(20))
@@ -695,8 +702,10 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
             List<PersonDataContributor> stores = stores().filter(store -> LINK_STORES.contains(store.store()))
                     .toList();
             assertThat(stores).hasSize(LINK_STORES.size());
+            owners.ofPerson(scope.accountId(), scope.identities());
             for (PersonDataContributor store : stores) {
-                store.erase(store.select(scope), scope);
+                personRows.eraseStillMatching(
+                        StillMatchingErasure.class.cast(store), personRows.select(store, scope), scope);
             }
         });
     }
@@ -823,6 +832,7 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
                 new ItemEventPersonDataCatalog(itemEventReads, mapper),
                 tools,
                 personRows,
+                owners,
                 requestRows,
                 transactionManager,
                 new SimpleMeterRegistry(),
@@ -854,6 +864,8 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
                         Map.of(
                                 "id",
                                 UUID.randomUUID(),
+                                "workspace_id",
+                                workspace.getId(),
                                 "name",
                                 "github.pull_request.merged",
                                 "found_by",
@@ -883,12 +895,13 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
 
         long erasedRows = Objects.requireNonNull(transactions.execute(status -> {
             restrict(ERASED_ID);
-            var selected = merger.select(scope);
+            owners.ofPerson(scope.accountId(), scope.identities());
+            var selected = personRows.select(merger, scope);
             assertThat(selected.rows())
                     .as("the erased person's merger row is selected")
                     .hasSize(1);
             fixtureRows.update("UPDATE github.pull_request SET merged_by_id = ? WHERE merged_by_id = ?", other, erased);
-            return ((StillMatchingErasure) merger).eraseStillMatching(selected, scope);
+            return personRows.eraseStillMatching(StillMatchingErasure.class.cast(merger), selected, scope);
         }));
 
         assertThat(erasedRows).isZero();
@@ -968,12 +981,42 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
         });
     }
 
-    /** One row per link table for each person, under the replica role so foreign keys are not checked. */
+    /** One row per link table for each person. The replica role stops the triggers that derive other rows. */
     private void seedLinks(long item, List<Long> people) {
         transactions.executeWithoutResult(status -> {
             fixtureRows.execute("SET LOCAL session_replication_role = 'replica'");
             var rows = new SchemaRowSeeder(fixtureRows);
+            long server = Objects.requireNonNull(gitHub.getId());
+            // Row security admits a link only if it can read both ends.
+            for (String parent : List.of("github.issue", "github.pull_request"))
+                rows.insert(
+                        parent,
+                        Map.of(
+                                "id",
+                                item,
+                                "state",
+                                "OPEN",
+                                "number",
+                                (int) (item % 100_000),
+                                "native_id",
+                                item,
+                                "server_id",
+                                server,
+                                "repository_id",
+                                Objects.requireNonNull(repository.getId())));
             for (long person : people) {
+                rows.insert(
+                        "github.team",
+                        Map.of(
+                                "id",
+                                person,
+                                "native_id",
+                                person,
+                                "server_id",
+                                server,
+                                "organization_id",
+                                Objects.requireNonNull(repository.getOrganization())
+                                        .getId()));
                 rows.insert("github.issue_assignee", Map.of("issue_id", item, "user_id", person));
                 rows.insert("github.pull_request_assignee", Map.of("pull_request_id", item, "user_id", person));
                 // An issue that the person closed. Its ID and number are apart from those of the pull request.
@@ -1023,6 +1066,8 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
                         Map.of(
                                 "id",
                                 UUID.randomUUID(),
+                                "workspace_id",
+                                workspace.getId(),
                                 "name",
                                 "github.pull_request.merged",
                                 "found_by",

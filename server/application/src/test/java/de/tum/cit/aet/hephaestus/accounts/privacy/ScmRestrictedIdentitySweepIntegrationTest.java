@@ -7,6 +7,7 @@ import static org.awaitility.Awaitility.await;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasureRequestRows;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataRows;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -85,6 +86,9 @@ class ScmRestrictedIdentitySweepIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private PersonDataRows personRows;
+
+    @Autowired
+    private OwnerScope owners;
 
     @Autowired
     private ObjectMapper mapper;
@@ -351,7 +355,7 @@ class ScmRestrictedIdentitySweepIntegrationTest extends BaseIntegrationTest {
         var clock = MutableClock.atFixedInstant();
         var meters = new SimpleMeterRegistry();
         var counted = new ScmRestrictedIdentitySweep(
-                jdbc, catalog, itemEventCatalog, tools, personRows, requestRows, transactions, meters, clock);
+                jdbc, catalog, itemEventCatalog, tools, personRows, owners, requestRows, transactions, meters, clock);
         assertThat(age(meters)).isZero();
         clock.advance(Duration.ofMinutes(20));
         assertThat(age(meters)).isEqualTo(1200.0);
@@ -373,7 +377,7 @@ class ScmRestrictedIdentitySweepIntegrationTest extends BaseIntegrationTest {
         var clock = MutableClock.atFixedInstant();
         var meters = new SimpleMeterRegistry();
         var counted = new ScmRestrictedIdentitySweep(
-                jdbc, catalog, itemEventCatalog, tools, personRows, requestRows, transactions, meters, clock);
+                jdbc, catalog, itemEventCatalog, tools, personRows, owners, requestRows, transactions, meters, clock);
         long nativeId = nativeId();
         long userId = restoredUser(nativeId);
         long organization = organization();

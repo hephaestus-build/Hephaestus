@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnedStores;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataRows;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -115,14 +116,15 @@ class GitLabPersonDataIntegrationTest extends BaseIntegrationTest {
             @Autowired TransactionTemplate transactions, @Autowired PersonDataRows operations) {
         var stores = OwnedStores.of(operations, personData);
         var erased = Objects.requireNonNull(transactions.execute(status -> {
-            owners.ofWorkspaceJob(workspace.getId());
+            // As in production: a person and no workspace.
+            owners.ofPerson(null, List.of(identityOf(person), identityOf(other)));
             assertThat(personData.named(List.of(person, other))).containsExactlyInAnyOrder(person, other);
             var selected = ProviderErasure.select(stores, person);
             selected.erase("gitlab.merge_request", "work-" + person);
             return selected;
         }));
         var kept = Objects.requireNonNull(transactions.execute(status -> {
-            owners.ofWorkspaceJob(workspace.getId());
+            owners.ofPerson(null, List.of(identityOf(person), identityOf(other)));
             assertThat(personData.named(List.of(person, other))).containsExactly(other);
             erased.assertGone();
             return ProviderErasure.select(stores, other);
@@ -149,6 +151,12 @@ class GitLabPersonDataIntegrationTest extends BaseIntegrationTest {
         assertThat(jdbc.queryForObject(
                         "SELECT source_branch FROM gitlab.merge_request t WHERE t.id = ?", String.class, otherChange))
                 .isEqualTo("work-" + other);
+    }
+
+    private PersonIdentity identityOf(long user) {
+        long nativeId = Objects.requireNonNull(
+                jdbc.queryForObject("SELECT native_id FROM \"user\" WHERE id = ?", Long.class, user));
+        return new PersonIdentity(serverId, Long.toString(nativeId), null);
     }
 
     private void assertRedacted() {
