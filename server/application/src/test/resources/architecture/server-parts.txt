@@ -468,7 +468,6 @@ learning.catalog.PracticesControllerAdvice -> learning.practice.PracticeGroupSlu
 learning.catalog.PracticesControllerAdvice -> learning.practice.PracticeSlugConflictException | Learning
 learning.catalog.PracticesControllerAdvice -> learning.practice.StalePracticesException | Learning
 learning.catalog.PracticesControllerAdvice -> learning.practice.dto.PracticeConflictDTO | Learning
-learning.catalog.PracticesControllerAdvice -> learning.version.ClosedPracticeInput | Learning
 learning.catalog.PracticesControllerAdvice -> learning.version.PracticeFiles | Learning
 learning.catalog.PracticesControllerAdvice -> learning.version.PracticeTooLargeException | Learning
 learning.catalog.PracticesControllerAdvice -> learning.version.StalePracticeVersionException | Learning
@@ -510,7 +509,6 @@ learning.catalog.adoption.CatalogPracticePreviewDTO -> learning.contract.Feedbac
 learning.catalog.adoption.CatalogPracticePreviewDTO -> learning.version.PracticeDefinition | Learning
 learning.catalog.adoption.CatalogPracticePreviewDTO -> learning.version.dto.WorkflowPackageDTO | Learning
 learning.catalog.adoption.CatalogPracticeSummaryDTO -> learning.version.ReviewedBy | Learning
-learning.catalog.adoption.dto.LearningReleaseDecisionDTO -> learning.version.ClosedPracticeInput | Learning
 learning.catalog.dto.AcceptCatalogPracticeReleaseRequestDTO -> learning.version.ClosedPracticeInput | Learning
 learning.catalog.dto.AcceptCatalogPracticeReleaseRequestDTO -> learning.version.PracticeDefinitionField | Learning
 learning.catalog.dto.AcceptCatalogPracticeReleaseRequestDTO -> learning.version.PracticeReleaseChoice | Learning
@@ -555,7 +553,6 @@ learning.catalog.dto.PreviewPracticeReleaseRequestDTO -> learning.version.Practi
 learning.catalog.dto.PreviewPracticeReleaseRequestDTO -> learning.version.PracticeReleaseChoice | Learning
 learning.catalog.dto.ResetPracticeRequestDTO -> learning.version.ClosedPracticeInput | Learning
 learning.catalog.dto.ResetPracticeRequestDTO -> learning.version.Publication | Learning
-learning.catalog.dto.SaveLearningCatalogEntryRequestDTO -> learning.version.ClosedPracticeInput | Learning
 learning.catalog.dto.SetCatalogOfferedRequestDTO -> learning.version.ClosedPracticeInput | Learning
 learning.catalog.dto.SetCatalogStatusRequestDTO -> learning.version.ClosedPracticeInput | Learning
 learning.catalog.mcp.AcceptPracticeReleaseTool -> learning.practice.CatalogOriginPresenter | Learning
@@ -590,14 +587,8 @@ learning.competencies.CompetencyController -> learning.material.dto.CompetencyDT
 learning.competencies.CompetencyService -> learning.material.LearningEntryRepository | Learning
 learning.competencies.CompetencyService -> learning.material.LearningEntryService | Learning
 learning.competencies.CompetencyService -> learning.material.contract.LearningKind | Learning
-learning.competencies.dto.UpdateCompetencyLookRequestDTO -> learning.version.ClosedPracticeInput | Learning
 learning.material.PracticeGuidanceRules -> learning.version.PracticeGuide | Learning
 learning.material.PracticeGuidanceRules -> learning.version.PracticeVisual | Learning
-learning.material.dto.ChangeKeysRequestDTO -> learning.version.ClosedPracticeInput | Learning
-learning.material.dto.CreateLearningEntryRequestDTO -> learning.version.ClosedPracticeInput | Learning
-learning.material.dto.PublishLearningDraftRequestDTO -> learning.version.ClosedPracticeInput | Learning
-learning.material.dto.SaveLearningDraftRequestDTO -> learning.version.ClosedPracticeInput | Learning
-learning.material.dto.SetLearningStateRequestDTO -> learning.version.ClosedPracticeInput | Learning
 learning.practice.CatalogOriginPresenter -> learning.catalog.CatalogEntryState | Learning
 learning.practice.CatalogOriginPresenter -> learning.catalog.CatalogOffer | Learning
 learning.practice.CatalogOriginPresenter -> learning.catalog.CatalogService | Learning

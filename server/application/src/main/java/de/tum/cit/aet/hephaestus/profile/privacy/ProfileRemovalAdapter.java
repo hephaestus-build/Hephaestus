@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.profile.privacy;
 
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ErasesColumns;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.ExportSources;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournalKind;
@@ -35,7 +34,6 @@ public class ProfileRemovalAdapter implements RestoredRecordDeletions {
     private final LearningGoalRepository goals;
     private final FeedbackPreferenceRepository preferences;
     private final OwnNoteRepository notes;
-    private final ExportSources exports;
     private final OwnerScope owners;
     private final PrivacyJournal journal;
 
@@ -67,7 +65,6 @@ public class ProfileRemovalAdapter implements RestoredRecordDeletions {
     public void eraseAccount(long accountId) {
         owners.ofJob(accountId);
         goals.lockOwner(accountId);
-        exports.changed(accountId);
         goals.deleteAll(goals.findByAccountIdOrderByCreatedAtAscIdAsc(accountId));
         preferences.deleteAll(preferences.findByAccountIdOrderById(accountId));
         notes.findByAccountId(accountId).ifPresent(notes::delete);
@@ -78,7 +75,6 @@ public class ProfileRemovalAdapter implements RestoredRecordDeletions {
     public void deleteAgain(long accountId, Set<UUID> recordIds) {
         owners.ofJob(accountId);
         goals.lockOwner(accountId);
-        exports.changed(accountId);
         goals.deleteAll(goals.findByAccountIdOrderByCreatedAtAscIdAsc(accountId).stream()
                 .filter(one -> recordIds.contains(one.getId()))
                 .toList());

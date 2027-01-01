@@ -102,6 +102,7 @@ public class LearningAdoptionService {
                 content.icon(),
                 content.color(),
                 shown(content.text()),
+                tag(entry, offered),
                 material(entry, offered, here));
     }
 
@@ -126,25 +127,37 @@ public class LearningAdoptionService {
     }
 
     private static CatalogRefDTO ref(LearningCatalog.Entry entry, @Nullable Entry here) {
-        boolean taken = here != null && here.catalogKey() != null;
+        boolean taken = isTaken(entry, here);
         return new CatalogRefDTO(
                 entry.key(), entry.kind(), entry.content().text().name(), taken, here != null && !taken);
     }
 
-    /** Takes an entry. A competency brings its material that the workspace does not have yet. */
+    /** An own entry with the key of the catalog is about something else, and so is one of another kind. */
+    private static boolean isTaken(LearningCatalog.Entry entry, @Nullable Entry here) {
+        return here != null && here.catalogKey() != null && here.kind() == entry.kind();
+    }
+
+    /**
+     * Takes an entry. A competency brings its material that the workspace does not have yet.
+     *
+     * @param offeredTag the texts that the admin read, because people read them as soon as the entry is taken
+     */
     @Transactional
-    public void take(WorkspaceContext ctx, String key) {
+    public void take(WorkspaceContext ctx, String key, String offeredTag) {
         changes.lock(ctx);
         var offered = catalog.offered();
         var wanted = offered.get(key);
         if (wanted == null) throw new EntityNotFoundException("Catalog entry", key);
         var here = entries.find(ctx.id(), key).orElse(null);
-        if (here != null && here.catalogKey() != null) return;
+        if (isTaken(wanted, here)) return;
         if (here != null)
             throw ProblemType.LEARNING_KEY_IN_USE.conflict(
                     "This workspace has an entry of its own with the key " + key
                             + ". Delete it before you take the entry of the catalog.",
                     null);
+        if (!tag(wanted, offered).equals(offeredTag))
+            throw ProblemType.CHANGED_SINCE_SHOWN.conflict(
+                    "The text of the catalog changed after you opened it. Read it again.", null);
         for (var added : copy(ctx.id(), wanted, offered))
             audit.record(ConfigAuditEntry.created(
                     ConfigAuditEntityType.LEARNING_ENTRY, added, ctx.id(), entries.snapshot(ctx.id(), added)));
@@ -157,9 +170,8 @@ public class LearningAdoptionService {
         if (wanted.kind() != LearningKind.COMPETENCY) {
             var competencies = offered.values().stream()
                     .filter(entry -> entry.content().material().contains(wanted.key()))
-                    .filter(entry -> entries.find(workspace, entry.key())
-                            .filter(here -> here.catalogKey() != null)
-                            .isPresent())
+                    .filter(entry ->
+                            isTaken(entry, entries.find(workspace, entry.key()).orElse(null)))
                     .map(LearningCatalog.Entry::key)
                     .toList();
             entries.explain(workspace, require(workspace, wanted.key()), competencies);
@@ -170,8 +182,7 @@ public class LearningAdoptionService {
             if (material == null) continue;
             if (entries.find(workspace, key).isEmpty()) added.add(add(workspace, material));
             var here = require(workspace, key);
-            // An entry of the workspace with the same key is about something else.
-            if (here.catalogKey() != null) entries.explain(workspace, here, Set.of(wanted.key()));
+            if (isTaken(material, here)) entries.explain(workspace, here, Set.of(wanted.key()));
         }
         return added;
     }
@@ -209,6 +220,7 @@ public class LearningAdoptionService {
                 .filter(entry -> entry.state() != LearningState.ARCHIVED)
                 .toList();
         var versions = versions(ctx, here);
+        var drafts = entries.withDraft(ctx.id());
         return here.stream()
                 .map(entry -> waiting(entry, offered, versions))
                 .filter(Objects::nonNull)
@@ -221,7 +233,7 @@ public class LearningAdoptionService {
                         !Objects.equals(
                                 waiting.entry().currentVersionId(),
                                 waiting.entry().catalogVersionId()),
-                        entries.draft(ctx.id(), waiting.entry().id()).isPresent(),
+                        drafts.contains(waiting.entry().id()),
                         waiting.current().number(),
                         tag(waiting.offered())))
                 .toList();
@@ -241,11 +253,11 @@ public class LearningAdoptionService {
     }
 
     private static @Nullable Waiting waiting(
-            Entry entry, Map<String, LearningContentDTO> offered, Map<Long, Version> versions) {
+            Entry entry, Map<OfferedTexts.Ref, LearningContentDTO> offered, Map<Long, Version> versions) {
         var decided = entry.catalogVersionId();
         var used = entry.currentVersionId();
         if (decided == null || used == null) return null;
-        var words = offered.get(Objects.requireNonNull(entry.catalogKey()));
+        var words = OfferedTexts.of(entry, offered);
         var base = Objects.requireNonNull(versions.get(decided)).content();
         if (words == null || !OfferedTexts.changed(words, base)) return null;
         return new Waiting(entry, Objects.requireNonNull(versions.get(used)), base, words);
@@ -265,11 +277,13 @@ public class LearningAdoptionService {
 
     private void decide(WorkspaceContext ctx, String key, LearningReleaseDecisionDTO decision, boolean take) {
         changes.change(ctx, key, entry -> {
-            var waiting = waiting(entry, catalog.words(), versions(ctx, List.of(entry)));
+            var versions = versions(ctx, List.of(entry));
+            var waiting = waiting(entry, catalog.words(), versions);
             if (waiting == null) {
                 // A client that lost the answer sends the same decision again.
+                var decided = entry.catalogVersionId() == null ? null : versions.get(entry.catalogVersionId());
                 boolean taken = Objects.equals(entry.currentVersionId(), entry.catalogVersionId());
-                if (entry.catalogKey() != null && taken == take) return;
+                if (decided != null && taken == take && tag(decided.content()).equals(decision.offeredTag())) return;
                 throw changed();
             }
             if (waiting.current().number() != decision.currentVersion()
@@ -287,6 +301,16 @@ public class LearningAdoptionService {
 
     private String tag(LearningContentDTO words) {
         return CanonicalDigest.sha256Hex(json.writeValueAsString(words));
+    }
+
+    /** What people get to read when a workspace takes the entry. */
+    private String tag(LearningCatalog.Entry entry, Map<String, LearningCatalog.Entry> offered) {
+        var material = entry.content().material().stream()
+                .map(offered::get)
+                .filter(Objects::nonNull)
+                .map(LearningCatalog.Entry::content)
+                .toList();
+        return CanonicalDigest.sha256Hex(json.writeValueAsString(List.of(entry.content(), material)));
     }
 
     private Map<String, Entry> here(WorkspaceContext ctx) {

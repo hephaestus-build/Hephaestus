@@ -30,6 +30,7 @@ class ScmMemberSearchRepository implements MembershipSearch {
         FROM member_view m JOIN account_view a ON a.account_id=m.account_id
         LEFT JOIN standing_link_view i ON i.account_id=m.account_id AND i.provider_team_id='' AND i.server_id=:serverId
         LEFT JOIN provider_user u ON u.server_id=i.server_id AND u.type='USER' AND u.provider_user_key=i.provider_user_key
+          AND u.provider_team_id=i.provider_team_id
         WHERE m.workspace_id=:workspaceId AND m.has_joined
           AND (NOT :activeOnly OR (m.is_current AND a.status='ACTIVE'))
           AND (:query IS NULL OR (a.status NOT IN ('DELETING','DELETED')

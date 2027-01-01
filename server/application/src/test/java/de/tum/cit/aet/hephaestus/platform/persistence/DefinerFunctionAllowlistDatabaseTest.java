@@ -108,7 +108,7 @@ class DefinerFunctionAllowlistDatabaseTest {
             "public.erase_person_learning_versions()",
             "public.erase_person_mentoring_plans()",
             "public.maintain_auth_event_partitions()",
-            "public.own_goal_competencies()",
+            "public.competency_names(ids bigint[])",
             "public.own_mentoring_plans(p_workspace bigint, p_held uuid)",
             "public.person_mentoring_plans()",
             "public.erase_person_practice_publications()",
@@ -120,8 +120,6 @@ class DefinerFunctionAllowlistDatabaseTest {
     private static final Set<String> ROW_TRIGGERS = Set.of(
             "public.clear_work_description", // Clear copies under the server ID on the changed issue or request.
             "public.delete_board_feedback_of_source",
-            "public.delete_goals_without_words", // The goal belongs to an account, and the admin who deletes never sees
-            // it.
             "public.end_mentoring_plan_names",
             "slack.invalidate_members",
             "public.llm_adjust_charges",
@@ -215,6 +213,10 @@ class DefinerFunctionAllowlistDatabaseTest {
                                 "home.id=public.current_organization()",
                                 "o.id=public.current_organization()",
                                 "g.instance_admin_id=p_actor");
+                    // A version names two people, so the guard compares the owner with both.
+                    case "public.erase_person_learning_versions" ->
+                        guard.contains(
+                                "where public.current_owner_account() in (created_by_id, updated_by_id) returning");
                     // The owner helpers check the organization before returning a key.
                     default ->
                         guard.doesNotContain("public.current_organization() is null or")

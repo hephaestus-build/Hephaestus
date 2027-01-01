@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ToolWorkHistory;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ToolWorkRows;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.pullrequest.HeadCheckRuns;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.GitHubWorkRowsRepository.AccountRow;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.GitHubWorkRowsRepository.AskedByRow;
@@ -48,11 +49,16 @@ class GitHubWorkRows implements ToolWorkRows {
     public Optional<Work> work(ItemKind kind, long sourceId) {
         if (!rows.isShown(type(kind), sourceId)) return Optional.empty();
         return isChange(kind)
-                ? pullRequests.findStored(sourceId).map(pull -> work(pull, pull))
-                : issues.findStored(sourceId).map(issue -> work(issue, null));
+                ? pullRequests
+                        .findStored(sourceId)
+                        .map(pull -> work(
+                                pull,
+                                pull,
+                                pullRequests.findHeadCheckRuns(sourceId).orElse(null)))
+                : issues.findStored(sourceId).map(issue -> work(issue, null, null));
     }
 
-    static Work work(GitHubWork work, @Nullable PullRequest pull) {
+    static Work work(GitHubWork work, @Nullable PullRequest pull, @Nullable HeadCheckRuns runs) {
         var repository = work.getRepository();
         var milestone =
                 work.getMilestone() == null || work.getMilestone().isAuthoredTextErased() ? null : work.getMilestone();
@@ -73,7 +79,7 @@ class GitHubWorkRows implements ToolWorkRows {
                 pull == null ? null : pull.getBaseRefOid(),
                 pull == null ? null : pull.getHeadCheckSha(),
                 pull == null ? null : pull.getHeadCheckState(),
-                pull == null ? null : pull.getHeadCheckRuns(),
+                runs,
                 null,
                 pull == null ? null : pull.getHeadCheckObservedAt(),
                 pull != null && pull.countsKnown() ? pull.getChangedFiles() : null,

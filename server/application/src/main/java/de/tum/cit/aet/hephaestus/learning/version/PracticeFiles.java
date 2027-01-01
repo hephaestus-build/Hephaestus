@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.learning.material.PracticeGuidanceRules;
 import de.tum.cit.aet.hephaestus.learning.spi.PracticeKind;
 import de.tum.cit.aet.hephaestus.learning.version.dto.DefinitionSlugs;
 import de.tum.cit.aet.hephaestus.learning.version.dto.PracticeFileProblemDTO;
+import de.tum.cit.aet.hephaestus.platform.web.ClosedInput;
 import de.tum.cit.aet.hephaestus.platform.web.errors.InvalidInputException;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -409,8 +410,8 @@ public class PracticeFiles {
                 return new Read(List.of(locations.at(
                         pointer,
                         PracticeFileProblemDTO.UNKNOWN_KEY,
-                        ClosedPracticeInput.UnknownField.messageFor(unknown.getPropertyName()))));
-            if (cause instanceof ClosedPracticeInput.UnknownField unknown)
+                        ClosedPracticeInput.messageFor(unknown.getPropertyName()))));
+            if (cause instanceof ClosedInput.UnknownField unknown)
                 return new Read(
                         List.of(locations.at(pointer, PracticeFileProblemDTO.UNKNOWN_KEY, unknown.getMessage())));
             var reason = cause instanceof IllegalArgumentException invalid ? invalid.getMessage() : null;

@@ -49,6 +49,7 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.context.evidence.SourceAdmissions;
 import de.tum.cit.aet.hephaestus.context.evidence.SourceDependencies;
+import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.mergerequest.HeadPipeline;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.mergerequest.MergeRequest;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.mergerequest.MergeRequestRepository;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
@@ -308,15 +309,16 @@ class GitLabSourceReaderTest extends BaseUnitTest {
         revision(head, null, null);
         var pull = new MergeRequest();
         pull.setHeadSha(head);
-        pull.observeHeadPipeline(head, "running", NOW);
-        pull.setHeadPipeline(new HeadPipelineDetails(
+        var pipeline = new HeadPipelineDetails(
                 head,
                 "/acme/service/-/pipelines/1",
                 List.of(
                         new HeadPipelineDetails.Job(1, "unit", "test", "SUCCESS", NOW, NOW, "/acme/service/-/jobs/1"),
                         new HeadPipelineDetails.Job(2, "e2e", "test", "RUNNING", NOW, null, "/acme/service/-/jobs/2")),
                 true,
-                null));
+                null);
+        when(mergeRequests.findHeadPipeline(3L))
+                .thenReturn(Optional.of(new HeadPipeline(head, "running", NOW, pipeline)));
         var author = user(55);
         var change = hold(pull, StoredWork.State.MERGED, NOW, author);
         var comment = new ChangeDiscussion.Comment(9, "kim", false, NOW, null, "Please add a test.", writer);
@@ -458,14 +460,12 @@ class GitLabSourceReaderTest extends BaseUnitTest {
 
     @Test
     void doesNotCallThePipelineOfAnEarlierCommitTheChecksOfTheHead() {
-        var pull = new MergeRequest();
-        pull.setHeadSha("b".repeat(40));
-        pull.observeHeadPipeline("a".repeat(40), "success", NOW);
-        pull.setHeadPipeline(new HeadPipelineDetails("a".repeat(40), "/p", List.of(), true, null));
-        assertThat(GitLabChanges.checks(pull, HOST)).isNull();
-        pull.observeHeadPipeline("b".repeat(40), null, NOW.plusSeconds(1));
-        pull.setHeadPipeline(null);
-        var none = GitLabChanges.checks(pull, HOST);
+        String earlier = "a".repeat(40);
+        String head = "b".repeat(40);
+        var details = new HeadPipelineDetails(earlier, "/p", List.of(), true, null);
+        assertThat(GitLabChanges.checks(head, new HeadPipeline(earlier, "success", NOW, details), HOST))
+                .isNull();
+        var none = GitLabChanges.checks(head, new HeadPipeline(head, null, NOW, null), HOST);
         assertThat(none).isNotNull();
         assertThat(none.complete()).isTrue();
     }

@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.learning.catalog.dto;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import de.tum.cit.aet.hephaestus.learning.material.contract.LearningKind;
-import de.tum.cit.aet.hephaestus.learning.version.ClosedPracticeInput;
+import de.tum.cit.aet.hephaestus.platform.web.ClosedInput;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
@@ -24,4 +24,4 @@ public record SaveLearningCatalogEntryRequestDTO(
         String tag,
 
         @JsonProperty(required = true) @NotNull @Valid CatalogContentDTO content)
-        implements ClosedPracticeInput {}
+        implements ClosedInput {}

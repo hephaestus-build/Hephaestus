@@ -700,8 +700,11 @@ class ExactPersonIdentityResolverIntegrationTest extends BaseIntegrationTest {
     }
 
     private long person(IdentityProvider provider, String subject, String teamId) {
-        return Objects.requireNonNull(new TransactionTemplate(transactions)
-                .execute(status -> users.idOf(identity(provider, subject, teamId), "Ada")));
+        var row = new ProviderUser();
+        row.setServerId(Objects.requireNonNull(provider.getId()));
+        row.setProviderUserKey(subject);
+        row.setProviderTeamId(teamId);
+        return Objects.requireNonNull(users.saveAndFlush(row).getId());
     }
 
     private static PersonIdentity identity(IdentityProvider provider, String subject, @Nullable String teamId) {

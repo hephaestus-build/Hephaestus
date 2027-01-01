@@ -168,6 +168,7 @@ Add it when a transaction takes it together with a lock that is.
 
 | Place | Lock | How | Who takes it |
 | --- | --- | --- | --- |
+| 0 | The row of a competency (`learning_entry`), before the keys and the account of the person who puts it in a goal | `FOR KEY SHARE`. The deletion of the competency or of its workspace takes the row exclusively after the workspace (5), and then the goals that name it. This is safe: a goal takes the row as its first lock and never takes the workspace row. | A person who adds or changes a goal with a competency (`Profiles`) |
 | 1 | The copy fence (`PersonDataCopyFence`) | Shared. The admission and the pass of a person erasure hold it exclusively, one at a time in all runtimes. | Each write that copies a person's data, each registration of a provider namespace, a mentor run, the start and each model call of a review, an erasure |
 | 2 | The keys of the people: native keys, then ownership keys (`ProviderSyncLocks`) | Native keys: shared, or exclusive by an erasure admission. Ownership keys: always exclusive. | A provider sync, a member event, a sign-in, a connect, a claim. An erasure admission takes only native keys. |
 | 3 | The practice catalog (`CatalogLock`) | Exclusive | Each change of the catalog, the adoption of a practice, the save of a workflow package, alone or with its practices, and a new workspace |
@@ -542,8 +543,8 @@ The source sweep takes these row locks after it finishes writing sources.
 Erasure holds the account lock before it locks export rows.
 The time-based retention sweep skips rows that another transaction locks.
 
-For a Profile change, `AccountExportWriter.changed` takes the shared export source lock in the owner transaction.
-A separate statement then expires the ready copies and clears their payloads.
+A change of a goal, a feedback preference or the own note uses the source sweep. Its trigger takes the shared export source lock.
+At the commit, a separate statement expires the ready copies and clears their payloads.
 It sees a publication that committed while the source change waited.
 The publisher holds the exclusive lock while it reads the sources and writes the export.
 

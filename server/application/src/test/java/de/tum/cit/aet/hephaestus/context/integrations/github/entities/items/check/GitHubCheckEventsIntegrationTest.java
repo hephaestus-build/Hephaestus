@@ -365,8 +365,7 @@ class GitHubCheckEventsIntegrationTest extends BaseIntegrationTest {
     }
 
     private @Nullable HeadCheckRuns storedRuns(PullRequest pull) {
-        return transactionTemplate.execute(status ->
-                pullRequestRepository.findById(pull.getId()).orElseThrow().getHeadCheckRuns());
+        return pullRequestRepository.findHeadCheckRuns(pull.getId()).orElse(null);
     }
 
     private GitHubCommitCheckRuns answering(HeadCheckRuns runs) {

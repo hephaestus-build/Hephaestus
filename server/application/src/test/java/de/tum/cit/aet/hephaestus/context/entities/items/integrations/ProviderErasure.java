@@ -2,12 +2,15 @@ package de.tum.cit.aet.hephaestus.context.entities.items.integrations;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.platform.privacy.TestDataOwner;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnedStores;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import org.jspecify.annotations.NullMarked;
 
@@ -35,16 +38,22 @@ public record ProviderErasure(OwnedStores stores, DataOwner.Frozen frozen) {
         return Long.parseLong(Objects.requireNonNull(key.columns().get("id")));
     }
 
-    public void erase(String change, String... words) {
+    public void erase(Map<String, String> words) {
+        var expected = new HashMap<>(words);
         for (var section : stores.records(frozen)) {
             var selected = Objects.requireNonNull(frozen.selections().get(section.name()));
             assertThat(section.value().size())
                     .as(section.name())
                     .isEqualTo(selected.rows().size());
-            if (section.name().equals(change))
-                assertThat(section.value().toString()).contains(words);
+            var word = expected.remove(section.name());
+            if (word != null)
+                assertThat(section.value().toString()).as(section.name()).contains(word);
         }
-        for (String name : frozen.selections().keySet()) {
+        assertThat(expected).as("missing export sections").isEmpty();
+        // Erasing a change first would also delete its checks, before their own erasure can count them.
+        for (String name : frozen.selections().keySet().stream()
+                .sorted(Comparator.comparingInt(TestDataOwner::position))
+                .toList()) {
             var selected = Objects.requireNonNull(frozen.selections().get(name));
             if (selected.rows().isEmpty()) continue;
             var done = stores.erase(new DataOwner.EraseRows(name, selected, frozen.scope()));

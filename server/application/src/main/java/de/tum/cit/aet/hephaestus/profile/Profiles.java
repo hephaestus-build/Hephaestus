@@ -4,7 +4,6 @@ import de.tum.cit.aet.hephaestus.learning.material.contract.LearningEntries;
 import de.tum.cit.aet.hephaestus.learning.material.contract.LearningState;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner.PortableField;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner.Section;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.ExportSources;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataErasureAudit;
@@ -19,7 +18,6 @@ import de.tum.cit.aet.hephaestus.profile.ProfileDTO.FeedbackPreferenceDTO;
 import de.tum.cit.aet.hephaestus.profile.ProfileDTO.LearningGoalCompetencyDTO;
 import de.tum.cit.aet.hephaestus.profile.ProfileDTO.LearningGoalDTO;
 import de.tum.cit.aet.hephaestus.profile.ProfileDTO.OwnNoteDTO;
-import de.tum.cit.aet.hephaestus.profile.goals.GoalCompetency;
 import de.tum.cit.aet.hephaestus.profile.goals.LearningGoal;
 import de.tum.cit.aet.hephaestus.profile.goals.LearningGoalRepository;
 import de.tum.cit.aet.hephaestus.profile.preferences.FeedbackPreference;
@@ -37,7 +35,6 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Predicate;
-import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
@@ -57,7 +54,6 @@ public class Profiles {
     private final FeedbackPreferenceRepository preferences;
     private final OwnNoteRepository notes;
     private final LearningEntries learning;
-    private final ExportSources exports;
     private final OwnerScope owners;
     private final Removals removals;
     private final ProfileRemovalAdapter removed;
@@ -70,19 +66,18 @@ public class Profiles {
     }
 
     /**
-     * What the personal session of this account reads. The session's door has checked that it is theirs. An ended goal stays on the
-     * person's page, and no model gets it. Nor does a goal without words: a session does not know competencies.
+     * What the personal session of this account reads in this workspace. The session's door has checked that it is theirs.
+     * An ended goal stays on the person's page, and no model gets it. Nor does a goal without words: a session does not
+     * know competencies. A goal with a competency of another workspace is not for the models of this one.
      */
     @Transactional(readOnly = true)
-    public ProfileDTO forSession(long account) {
+    public ProfileDTO forSession(long workspace, long account) {
         owners.ofJob(account);
-        var all = view(account);
-        return new ProfileDTO(
-                all.goals().stream()
-                        .filter(goal -> goal.state() != LearningGoal.State.ENDED && goal.words() != null)
-                        .toList(),
-                all.preferences(),
-                all.note());
+        return view(
+                account,
+                goal -> isIn(workspace, goal)
+                        && goal.getState() != LearningGoal.State.ENDED
+                        && goal.getWords() != null);
     }
 
     /**
@@ -100,29 +95,42 @@ public class Profiles {
     @Transactional(readOnly = true)
     public List<LearningGoalDTO> goalsIn(long workspace) {
         long account = owners.fromPrincipal(PersonAct.fromPrincipal());
-        return goals(account, goal -> goal.getWorkspaceId() == null || goal.getWorkspaceId() == workspace);
+        return goals(account, goal -> isIn(workspace, goal));
+    }
+
+    private static boolean isIn(long workspace, LearningGoal goal) {
+        var named = goal.getWorkspaceId();
+        return named == null || named == workspace;
     }
 
     private List<LearningGoalDTO> goals(long account, Predicate<LearningGoal> wanted) {
-        var named = goals.ownCompetencies().stream()
-                .collect(Collectors.toMap(
-                        GoalCompetency::getGoalId,
-                        one -> new LearningGoalCompetencyDTO(one.getWorkspaceSlug(), one.getKey(), one.getName())));
-        return goals.findByAccountIdOrderByCreatedAtAscIdAsc(account).stream()
+        var stored = goals.findByAccountIdOrderByCreatedAtAscIdAsc(account).stream()
                 .filter(wanted)
+                .toList();
+        var names = learning.competencyNames(stored.stream()
+                .flatMap(goal -> Optional.ofNullable(goal.getCompetencyId()).stream())
+                .toList());
+        return stored.stream()
                 .map(goal -> new LearningGoalDTO(
                         goal.getId(),
                         goal.getRevision(),
                         goal.getStartedBy(),
                         goal.getState(),
                         goal.getWords(),
-                        named.get(goal.getId())))
+                        Optional.ofNullable(goal.getCompetencyId())
+                                .map(names::get)
+                                .map(one -> new LearningGoalCompetencyDTO(one.workspaceSlug(), one.key(), one.name()))
+                                .orElse(null)))
                 .toList();
     }
 
     private ProfileDTO view(long account) {
+        return view(account, _ -> true);
+    }
+
+    private ProfileDTO view(long account, Predicate<LearningGoal> wanted) {
         return new ProfileDTO(
-                goals(account, _ -> true),
+                goals(account, wanted),
                 preferences.findByAccountIdOrderById(account).stream()
                         .map(one ->
                                 new FeedbackPreferenceDTO(one.getId(), one.getOnKind(), one.getOnId(), one.getWords()))
@@ -132,12 +140,15 @@ public class Profiles {
                         .orElse(null));
     }
 
-    /** The write fence of the account, then the key of the profile, in the order of the other person-owned writes. */
+    /**
+     * The write fence of the account, then the key of the profile, in the order of the other person-owned writes. The
+     * database withdraws the ready exports at the commit, after the rows of the profile. A deletion of a competency
+     * takes them in this order too.
+     */
     private void lock(long account) {
         if (!removals.holdForAccount(account, Removals.AccountWrite.RECORD))
             throw new ResponseStatusException(HttpStatus.FORBIDDEN);
         goals.lockOwner(account);
-        exports.changed(account);
     }
 
     private long lockOwn() {
@@ -185,9 +196,7 @@ public class Profiles {
         var competency = competency(workspace, value.competency());
         long account = lockOwn();
         var goal = goals.findByIdAndAccountId(id, account)
-                .filter(one -> workspace == null
-                        || one.getWorkspaceId() == null
-                        || one.getWorkspaceId().equals(workspace))
+                .filter(one -> workspace == null || isIn(workspace, one))
                 .orElseThrow(Profiles::changed);
         if (goal.getRevision() != value.revision()) throw changed();
         var words = value.words() == null ? goal.getWords() : given(value.words());
@@ -363,9 +372,11 @@ public class Profiles {
 
     /**
      * A goal that Hephaestus writes after the person asked for it or agreed. Without an ID it starts a new goal. A goal
-     * that the person removed stays removed, so the call can change nothing.
+     * that the person removed stays removed, so the call can change nothing. Nor does it change a goal that
+     * {@link #forSession} does not show in this workspace.
      */
-    public void saveGoalFromSession(long account, @Nullable UUID id, String key, String words, String stateName) {
+    public void saveGoalFromSession(
+            long workspace, long account, @Nullable UUID id, String key, String words, String stateName) {
         var state = LearningGoal.State.valueOf(stateName.toUpperCase(Locale.ROOT));
         owners.ofJob(account);
         lock(account);
@@ -375,12 +386,15 @@ public class Profiles {
             goals.saveAndFlush(newGoal(made, account, LearningGoal.StartedBy.HEPHAESTUS, words, null, null, state));
             return;
         }
-        goals.findByIdAndAccountId(id, account).ifPresent(goal -> {
-            // A session does not know competencies. It changes the words and the state, and the competency stays.
-            requireOneActive(account, id, goal.getCompetencyId(), state);
-            goal.change(words, goal.getWorkspaceId(), goal.getCompetencyId(), state);
-            goals.saveAndFlush(goal);
-        });
+        goals.findByIdAndAccountId(id, account)
+                .filter(goal -> isIn(workspace, goal))
+                .ifPresent(goal -> {
+                    // A session does not know competencies. It changes the words and the state, and the competency
+                    // stays.
+                    requireOneActive(account, id, goal.getCompetencyId(), state);
+                    goal.change(words, goal.getWorkspaceId(), goal.getCompetencyId(), state);
+                    goals.saveAndFlush(goal);
+                });
     }
 
     public void savePreferenceFromSession(

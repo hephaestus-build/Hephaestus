@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.Recei
 import de.tum.cit.aet.hephaestus.context.entities.items.ItemMembers;
 import de.tum.cit.aet.hephaestus.context.entities.items.ItemMembers.Member;
 import de.tum.cit.aet.hephaestus.context.entities.items.integrations.scm.git.GitChanges;
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.pullrequest.HeadCheckRuns;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.DiscussionEntries;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.evidence.capture.CapturedReferences;
@@ -257,12 +258,14 @@ class GitHubSelection implements AccessRule<GitHubSelection.Scope> {
                         Long.parseLong(work.id()),
                         work.row(),
                         work.version())
-                .map(GitHubSelection::checks);
+                .map(pull -> checks(
+                        pull,
+                        pulls.findHeadCheckRuns(Objects.requireNonNull(pull.getId()))
+                                .orElse(null)));
     }
 
-    static ItemMembers checks(PullRequest pull) {
+    static ItemMembers checks(PullRequest pull, @Nullable HeadCheckRuns runs) {
         String head = Objects.requireNonNull(pull.getHeadRefOid());
-        var runs = pull.getHeadCheckRuns();
         if (runs != null && !head.equals(runs.sha())) runs = null;
         var fields = new ArrayList<ItemContent.Part>();
         Member.field(fields, "sha", head);

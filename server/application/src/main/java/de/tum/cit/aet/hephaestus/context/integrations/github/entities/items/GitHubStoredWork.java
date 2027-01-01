@@ -57,12 +57,14 @@ class GitHubStoredWork implements ToolStoredWork, ToolStoredRepositories {
 
     @Override
     public Optional<StoredChange> change(long id) {
-        return pullRequests.findStored(id).map(GitHubStoredWork::stored);
+        return pullRequests
+                .findStored(id)
+                .map(pull -> stored(pull, pullRequests.findHeadCheckRuns(id).orElse(null)));
     }
 
     @Override
     public Optional<HeadCheckRuns> checks(long changeId) {
-        return pullRequests.findById(changeId).map(PullRequest::getHeadCheckRuns);
+        return pullRequests.findHeadCheckRuns(changeId);
     }
 
     @Override
@@ -180,7 +182,7 @@ class GitHubStoredWork implements ToolStoredWork, ToolStoredRepositories {
                 : new StoredIssue.Children(stored.getTotal(), stored.getCompleted(), "children");
     }
 
-    private static StoredChange stored(PullRequest pull) {
+    private static StoredChange stored(PullRequest pull, @Nullable HeadCheckRuns runs) {
         return new StoredChange(
                 work(pull),
                 pull.getBaseRefOid(),
@@ -199,11 +201,10 @@ class GitHubStoredWork implements ToolStoredWork, ToolStoredRepositories {
                         : pull.getReviewDecision().name(),
                 // GitHubClosingInventory asks GitHub for the list.
                 null,
-                checks(pull));
+                checks(pull, runs));
     }
 
-    private static List<ObjectNode> checks(PullRequest pull) {
-        var runs = pull.getHeadCheckRuns();
+    private static List<ObjectNode> checks(PullRequest pull, @Nullable HeadCheckRuns runs) {
         return Stream.of(pull.getHeadRefOid(), pull.getHeadCheckSha(), runs == null ? null : runs.sha())
                 .filter(Objects::nonNull)
                 .distinct()

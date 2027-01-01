@@ -68,8 +68,8 @@ class GitHubReadTest extends BaseUnitTest {
                 new ItemParts.Address(ItemKind.GITHUB_PULL_REQUEST, "44", "checks", Optional.empty(), Optional.empty());
         var first = check("run1", 1L, "success");
         var second = check("run2", 2L, "failure");
-        pull.observeHeadCheckRuns(new HeadCheckRuns(head, List.of(first, second), false, Instant.EPOCH, null));
-        var runs = GitHubSelection.checks(pull);
+        var runs = GitHubSelection.checks(
+                pull, new HeadCheckRuns(head, List.of(first, second), false, Instant.EPOCH, null));
         var hits = runs.search(new ItemParts.Search(root, "Build", new ItemParts.Page(0, 10)));
         assertThat(hits.items())
                 .extracting(address -> address.member().orElseThrow())
@@ -80,16 +80,16 @@ class GitHubReadTest extends BaseUnitTest {
         assertThat(report.value().parts()).extracting(part -> part.content()).contains("failure", "2", head);
 
         var retry = check("run3", 2L, "success");
-        pull.observeHeadCheckRuns(new HeadCheckRuns(head, List.of(first, retry), true, Instant.EPOCH, null));
+        var later = new HeadCheckRuns(head, List.of(first, retry), true, Instant.EPOCH, null);
         pull.setHeadCheckSha(head);
         pull.setHeadCheckState(CheckState.SUCCESS);
-        var passing = GitHubSelection.checks(pull);
+        var passing = GitHubSelection.checks(pull, later);
         assertThat(passing.open(failure)).isEqualTo(ItemParts.Gap.UNAVAILABLE);
         var passed = (ItemParts.Content) passing.open(root);
         assertThat(passed.gap()).isEmpty();
         assertThat(passed.value().parts()).extracting(part -> part.content()).contains("SUCCESS");
         pull.setHeadRefOid("c".repeat(40));
-        var changed = GitHubSelection.checks(pull);
+        var changed = GitHubSelection.checks(pull, later);
         assertThat(changed.open(root.at(passed.value().version()))).isEqualTo(ItemParts.Gap.UNAVAILABLE);
         var pending = (ItemParts.Content) changed.open(root);
         assertThat(pending.gap()).contains(ItemParts.Gap.INCOMPLETE);
