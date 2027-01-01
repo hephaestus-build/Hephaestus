@@ -327,8 +327,8 @@ export function PeopleDirectory({
 					{invalid ? (
 						<EmptyState
 							variant="plain"
-							title="Nothing at this address"
-							description="No team, group or organization of this workspace has this address. It was removed or renamed in its tool, or the address is wrong."
+							title="Nothing to show at this address"
+							description="This workspace has no team, group or organization with this address, or you cannot see it."
 							action={
 								<Button variant="outline" size="sm" onClick={() => choose()}>
 									Show all people
@@ -542,7 +542,7 @@ function NoPeople({ query, selected }: { query: string; selected?: Structure }) 
 			<EmptyState
 				variant="plain"
 				title="No people here"
-				description={`Hephaestus found no members of ${selected.name} in ${selected.tool.name}.`}
+				description={`There is nobody to show in ${selected.name}.`}
 			/>
 		);
 	}

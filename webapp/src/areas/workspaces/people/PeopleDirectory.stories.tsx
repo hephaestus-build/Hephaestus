@@ -391,9 +391,7 @@ export const EmptyStructure = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("No people here")).toBeVisible();
-		await expect(
-			canvas.getByText(/^Hephaestus found no members of .+ in GitHub\.$/u),
-		).toBeVisible();
+		await expect(canvas.getByText(/^There is nobody to show in .+\.$/u)).toBeVisible();
 	},
 });
 export const UnnamedMember = meta.story({
@@ -418,11 +416,11 @@ export const NoMatches = meta.story({
 		);
 	},
 });
-/** The address names a team or group that the workspace does not have. */
+/** The address names a team or group that is not in the workspace, or that the reader cannot see. */
 export const UnavailableStructure = meta.story({
 	args: { view: { structure: "missing" } },
 	play: async ({ args, canvas }) => {
-		await expect(canvas.getByText("Nothing at this address")).toBeVisible();
+		await expect(canvas.getByText("Nothing to show at this address")).toBeVisible();
 		await expect(canvas.queryByText("Unavailable")).not.toBeInTheDocument();
 		await userEvent.click(canvas.getByRole("button", { name: "Show all people" }));
 		await expect(args.onChange).toHaveBeenCalledWith({ structure: undefined, person: undefined });
