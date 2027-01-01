@@ -3,6 +3,7 @@ import type { RunDetail, RunEvent, RunUnread } from "@/api/types.gen";
 import { Select, SelectTrigger, SelectValue, SelectContent } from "@/components/ui/select";
 import { durationText } from "@/lib/dates";
 import { formatCostUsd } from "@/lib/money";
+import { hasText } from "@/lib/text";
 import { blockedBy } from "./run-evidence";
 import { refusalReason, runReason, runState } from "./run-history";
 import { StepRecord } from "./StepRecord";
@@ -158,9 +159,14 @@ export function RunStep({ events, selection, loading, detail, practice, title }:
 						{practice === true && events.length > 1 && (
 							<>{records.find((item) => item.value === event.detailId)?.label ?? "Answer"} · </>
 						)}
-						{round(event)} {runState(event.state ?? "")}{" "}
-						{practice !== true && !failure && runReason(event.reason)}{" "}
-						{event.at?.toLocaleTimeString()}
+						{[
+							round(event),
+							runState(event.state ?? ""),
+							practice !== true && !failure ? runReason(event.reason) : undefined,
+							event.at?.toLocaleTimeString(),
+						]
+							.filter(hasText)
+							.join(" · ")}
 						{event.attempts.map((call, index) => (
 							<p key={call.id}>
 								{event.attempts.length > 1 && `Answer ${index + 1} of ${event.attempts.length} · `}

@@ -104,8 +104,9 @@ export const Failed = meta.story({
 		selection: { id: undefined, records: [], choose: fn() },
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText(/Round 2/u)).toBeVisible();
-		await expect(canvas.getByText(/The answer did not meet the requirements/u)).toBeVisible();
+		await expect(
+			canvas.getByText(/Round 2 · Failed · The answer did not meet the requirements\./u),
+		).toBeVisible();
 		await expect(canvas.getByText(/Example model · Failed · \$0.03/u)).toBeVisible();
 	},
 });
