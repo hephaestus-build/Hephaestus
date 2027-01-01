@@ -7,6 +7,8 @@ import de.tum.cit.aet.hephaestus.testconfig.OccasionHistory;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ReadyExportFence;
 import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.time.Instant;
@@ -36,7 +38,6 @@ final class PersonErasureAllStoresFixture {
             "review_target",
             "run_event",
             "comment_placement",
-            "item_person",
             "account_export",
             "card_command",
             "github.repository_access",
@@ -436,11 +437,6 @@ final class PersonErasureAllStoresFixture {
                 "evidence",
                 "{\"participants\":[{\"userId\":" + person.user() + "}],\"text\":\"" + CANARY + "\"}");
         OccasionHistory.decide(event, "STARTED", null, null);
-        owner.update(
-                "UPDATE item SET listed=true,title='Work' WHERE id=? OR id=(SELECT parent_id FROM item WHERE id=?)",
-                item,
-                item);
-        row("item_person", "item_id", item, "workspace_id", workspace, "user_id", person.user(), "role", "AUTHOR");
         row(
                 "llm_usage_event",
                 "workspace_id",
@@ -859,7 +855,7 @@ final class PersonErasureAllStoresFixture {
                 "expires_at",
                 later);
         long item = Objects.requireNonNull(jdbc.queryForObject(
-                "INSERT INTO item(workspace_id, kind, source_id) VALUES (?, 'design.board', ?) RETURNING id",
+                "INSERT INTO item(workspace_id, kind, submission_id) VALUES (?, 'design.board', ?) RETURNING id",
                 Long.class,
                 workspace,
                 work));
@@ -1657,14 +1653,18 @@ final class PersonErasureAllStoresFixture {
                 subject,
                 "sync_status",
                 "COMPLETE");
+        String documentId = UUID.randomUUID().toString();
+        var document = WorkFixtures.supply(workspace, connection, new ItemKind(ItemKind.DOCUMENT), documentId, null);
         row(
                 "outline.document",
+                "item_id",
+                document.itemId(),
                 "workspace_id",
                 workspace,
                 "connection_id",
                 connection,
                 "document_id",
-                UUID.randomUUID().toString(),
+                documentId,
                 "collection_id",
                 nativeCollection,
                 "outline_comments",
@@ -1880,15 +1880,14 @@ final class PersonErasureAllStoresFixture {
 
     /** A saved case with one file, about work that no erased person takes part in. */
     UUID seedCaseOf(long account, long workspace, PersonIdentity author, ObjectMapper mapper) {
-        long item = Objects.requireNonNull(owner.queryForObject(
-                "INSERT INTO item(workspace_id,kind,source_tool,source_id) VALUES (?,'scm.pull_request','GITHUB',?) RETURNING id",
-                Long.class,
-                workspace,
-                System.nanoTime()));
+        var kind = new ItemKind(ItemKind.GITHUB_PULL_REQUEST);
+        long item = WorkFixtures.supply(
+                        workspace, WorkFixtures.active(workspace, kind), kind, Long.toString(System.nanoTime()), null)
+                .itemId();
         var none = List.of();
         var dependencies = Map.of(
                 "kind",
-                "scm.pull_request",
+                kind.value(),
                 "roles",
                 List.of(author),
                 "identities",

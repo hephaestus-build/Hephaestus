@@ -461,7 +461,6 @@ class CascadeTableTest extends BaseUnitTest {
             "item_event",
             "item_event_evidence",
             "item_event_requester",
-            "item_person",
             "llm_usage_event",
             "mcp_client_grant",
             "membership",

@@ -28,9 +28,11 @@ import de.tum.cit.aet.hephaestus.connections.integrations.outline.connection.Out
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocument;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumentRepository;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.spi.MembershipRoster;
 import java.nio.charset.StandardCharsets;
@@ -550,6 +552,13 @@ class PersonAtTwoTeamAddressesIntegrationTest extends BaseIntegrationTest {
         document.setWorkspaceId(connection.getWorkspaceId());
         document.setConnectionId(Objects.requireNonNull(connection.getId()));
         document.setDocumentId(UUID.randomUUID().toString());
+        document.setItemId(WorkFixtures.supply(
+                        document.getWorkspaceId(),
+                        document.getConnectionId(),
+                        new ItemKind(ItemKind.DOCUMENT),
+                        document.getDocumentId(),
+                        null)
+                .itemId());
         document.setCollectionId(UUID.randomUUID().toString());
         document.setTitle("Document of the team");
         document.setBodyMarkdown(words);

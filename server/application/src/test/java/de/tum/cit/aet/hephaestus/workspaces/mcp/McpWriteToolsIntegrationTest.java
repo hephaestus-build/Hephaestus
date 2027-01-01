@@ -48,6 +48,7 @@ import de.tum.cit.aet.hephaestus.testconfig.AuditedRequestCheck;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
@@ -322,11 +323,10 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
     }
 
     private UUID insertTrial(String versionId, boolean running, long requester) {
-        var item = jdbc.queryForObject(
-                "INSERT INTO item(workspace_id,kind,source_tool,source_id) VALUES (?,'scm.pull_request','GITHUB',43) RETURNING id",
-                Long.class,
-                workspace.getId());
-        return insertTrial(versionId, running, requester, Objects.requireNonNull(item));
+        var kind = new ItemKind(ItemKind.GITHUB_PULL_REQUEST);
+        long connection = WorkFixtures.active(workspace.getId(), kind);
+        var item = WorkFixtures.supply(workspace.getId(), connection, kind, "43", null);
+        return insertTrial(versionId, running, requester, item.itemId());
     }
 
     private UUID insertTrial(String versionId, boolean running, long requester, long item) {
