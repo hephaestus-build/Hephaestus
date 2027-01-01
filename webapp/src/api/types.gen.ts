@@ -525,6 +525,8 @@ export type AuthEventEventType =
 	| "APP_ROLE_CHANGED"
 	| "ORGANIZATION_ROLE_CHANGED"
 	| "ORGANIZATION_CREATED"
+	| "ORGANIZATION_CHANGED"
+	| "EMERGENCY_ACCESS_CHANGED"
 	| "FIRST_ADMIN_ASSIGNED"
 	| "ACCOUNT_STATUS_CHANGED"
 	| "RESEARCH_CONSENT_REVOKED"
@@ -584,6 +586,7 @@ export type AuthEventView = {
 	actor?: AuthAuditAccount;
 	details?: string;
 	elevatedViaInstanceAdmin: boolean;
+	emergencyAccessId?: number;
 	eventType: string;
 	failureReason?: string;
 	id: number;
@@ -1034,6 +1037,12 @@ export type CatalogPracticeUpdate = {
 	workflow: FolderWorkflow | null;
 };
 
+export type ChangeOrganizationRequest = {
+	action: OrganizationAdminOrganizationAction;
+	name?: string;
+	version: number;
+};
+
 /**
  * The state to move a draft practice to. Only <code>ACTIVE</code> is a change a draft can make.
  */
@@ -1421,6 +1430,7 @@ export type ConfigAuditEntryView = {
 	 * whether the actor reached this workspace by instance-admin elevation
 	 */
 	elevatedViaInstanceAdmin: boolean;
+	emergencyAccessId?: number;
 	entityId?: string;
 	entityType?: ConfigAuditEntityType;
 	id?: number;
@@ -2949,6 +2959,7 @@ export type CurrentUserView = {
 	id?: number;
 	identityProvider?: string;
 	linkedProviders?: Array<LinkedProvider>;
+	organizationSuspended?: boolean;
 	primaryEmail?: string;
 	profileUrl?: string;
 	roles?: Array<string>;
@@ -3272,6 +3283,17 @@ export type CursorPageDtoSlackThreadRow = {
 /**
  * One page of a list that a client reads forward with a cursor
  */
+export type CursorPageDtoSourceOccurrence = {
+	content: Array<SourceOccurrence>;
+	/**
+	 * Pass as cursor to read the next page; absent on the last page
+	 */
+	nextCursor?: string;
+};
+
+/**
+ * One page of a list that a client reads forward with a cursor
+ */
 export type CursorPageDtoTestCase = {
 	content: Array<TestCase>;
 	/**
@@ -3455,6 +3477,16 @@ export type EmailTestResponse = {
 	to?: string;
 };
 
+export type EmergencyGrant = {
+	actorId: number;
+	endedAt?: Date;
+	expiresAt: Date;
+	id: number;
+	reason: string;
+	startedAt: Date;
+	workspaceId: number;
+};
+
 export type EmergencyStop = {
 	engaged: boolean;
 	/**
@@ -3465,6 +3497,13 @@ export type EmergencyStop = {
 	 * When an admin stopped the instance last, also after the release
 	 */
 	stoppedAt?: Date;
+};
+
+export type EmergencyVisit = {
+	expiresAt: Date;
+	grantId: number;
+	organizationId: number;
+	organizationName: string;
 };
 
 export type ErasedNamespace = {
@@ -4216,7 +4255,6 @@ export type FeedbackStopReason =
 	| "REPEATS_DELIVERED_NOTE"
 	| "REACTED_DISAGREE"
 	| "REACTED_NOT_APPLICABLE"
-	| "CONVERSATION_EXPIRED"
 	| "DELIVERY_UNCONFIRMED"
 	| "ITEM_GONE"
 	| "ITEM_NOT_VISIBLE"
@@ -7556,6 +7594,13 @@ export type OperatorStatementSettings = {
 	supportResources?: string;
 };
 
+export type OrganizationAdminOrganizationAction =
+	| "RENAME"
+	| "SUSPEND"
+	| "RESUME"
+	| "REQUEST_ERASURE"
+	| "CANCEL_ERASURE";
+
 export type OrganizationAdminRequest = {
 	granted: boolean;
 };
@@ -7570,11 +7615,13 @@ export type OrganizationUsage = {
 };
 
 export type OrganizationView = {
+	eraseAfter?: Date;
 	first: boolean;
 	host: string;
 	id: number;
 	name: string;
 	state: OrganizationState;
+	version: number;
 };
 
 export type OutcomeVector = {
@@ -11094,10 +11141,6 @@ export type ReviewTimeSharesUnavailable = "WITHHELD" | "RETRIED" | "NO_MEASURED_
 
 export type ReviewTiming = {
 	asked: ReviewTimingStage;
-	/**
-	 * Null when the feedback comes from 1 to 4 reviews
-	 */
-	feedbackWithheldAsMerged: null | number;
 	finished: ReviewTimingStage;
 	/**
 	 * Null when the total or a part counts 1 to 4 reviews, or when a merge count contains a timing cohort with a withheld remainder
@@ -11117,7 +11160,6 @@ export type ReviewTiming = {
 	posted: ReviewTimingStage;
 	preparation: ReviewTimingStage;
 	queue: ReviewTimingStage;
-	read: ReviewTimingStage;
 	to: Date;
 	total: ReviewTimingStage;
 	totalShares: ReviewTimeShares | null;
@@ -12087,6 +12129,10 @@ export type StandingBasis =
 	| "EARLIER_REVIEWS"
 	| "EARLIER_REVIEWS_CRITERIA_UNKNOWN";
 
+export type StartEmergencyAccess = {
+	reason: string;
+};
+
 /**
  * A request to try one practice on one item: name the item by its id or by its address, not both.
  */
@@ -12376,6 +12422,12 @@ export type SyncResourceState = {
 };
 
 export type SyncResourceStateType = "REPOSITORY" | "CHANNEL" | "COLLECTION";
+
+export type Target = {
+	id: number;
+	name: string;
+	slug: string;
+};
 
 /**
  * A team, by name
@@ -14346,6 +14398,7 @@ export type Workspace = {
 	 * Human-readable name of the workspace
 	 */
 	displayName: string;
+	emergencyAccess?: EmergencyVisit;
 	/**
 	 * When the closed workspace is erased unless the app is installed again first. An owner sets it 30 days ahead and can cancel it. Null while no erasure is set
 	 */
@@ -17406,6 +17459,38 @@ export type LookupFirstAdminResponses = {
 
 export type LookupFirstAdminResponse = LookupFirstAdminResponses[keyof LookupFirstAdminResponses];
 
+export type ChangeOrganizationData = {
+	body: ChangeOrganizationRequest;
+	path: {
+		id: number;
+	};
+	query?: never;
+	url: "/admin/organizations/{id}";
+};
+
+export type ChangeOrganizationErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ChangeOrganizationError = ChangeOrganizationErrors[keyof ChangeOrganizationErrors];
+
+export type ChangeOrganizationResponses = {
+	/**
+	 * OK
+	 */
+	200: OrganizationView;
+};
+
+export type ChangeOrganizationResponse =
+	ChangeOrganizationResponses[keyof ChangeOrganizationResponses];
+
 export type PendingFirstAdminData = {
 	body?: never;
 	path: {
@@ -17466,6 +17551,107 @@ export type AssignFirstAdminResponses = {
 	 */
 	200: unknown;
 };
+
+export type ListEmergencyWorkspacesData = {
+	body?: never;
+	path: {
+		organizationId: number;
+	};
+	query?: never;
+	url: "/admin/organizations/{organizationId}/emergency-access";
+};
+
+export type ListEmergencyWorkspacesErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListEmergencyWorkspacesError =
+	ListEmergencyWorkspacesErrors[keyof ListEmergencyWorkspacesErrors];
+
+export type ListEmergencyWorkspacesResponses = {
+	/**
+	 * OK
+	 */
+	200: Array<Target>;
+};
+
+export type ListEmergencyWorkspacesResponse =
+	ListEmergencyWorkspacesResponses[keyof ListEmergencyWorkspacesResponses];
+
+export type StartEmergencyAccessData = {
+	body: StartEmergencyAccess;
+	path: {
+		organizationId: number;
+		workspaceId: number;
+	};
+	query?: never;
+	url: "/admin/organizations/{organizationId}/emergency-access/{workspaceId}";
+};
+
+export type StartEmergencyAccessErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type StartEmergencyAccessError =
+	StartEmergencyAccessErrors[keyof StartEmergencyAccessErrors];
+
+export type StartEmergencyAccessResponses = {
+	/**
+	 * OK
+	 */
+	200: EmergencyGrant;
+};
+
+export type StartEmergencyAccessResponse =
+	StartEmergencyAccessResponses[keyof StartEmergencyAccessResponses];
+
+export type EndEmergencyAccessData = {
+	body?: never;
+	path: {
+		organizationId: number;
+		workspaceId: number;
+		grantId: number;
+	};
+	query?: never;
+	url: "/admin/organizations/{organizationId}/emergency-access/{workspaceId}/{grantId}";
+};
+
+export type EndEmergencyAccessErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type EndEmergencyAccessError = EndEmergencyAccessErrors[keyof EndEmergencyAccessErrors];
+
+export type EndEmergencyAccessResponses = {
+	/**
+	 * OK
+	 */
+	200: EmergencyGrant;
+};
+
+export type EndEmergencyAccessResponse =
+	EndEmergencyAccessResponses[keyof EndEmergencyAccessResponses];
 
 export type AdminEraseNamespaceData = {
 	body: ErasedNamespace;
@@ -19804,6 +19990,38 @@ export type AdminListWorkspacesResponses = {
 
 export type AdminListWorkspacesResponse =
 	AdminListWorkspacesResponses[keyof AdminListWorkspacesResponses];
+
+export type ListEmergencyAccessData = {
+	body?: never;
+	path: {
+		workspaceId: number;
+	};
+	query?: never;
+	url: "/admin/workspaces/{workspaceId}/emergency-access";
+};
+
+export type ListEmergencyAccessErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListEmergencyAccessError = ListEmergencyAccessErrors[keyof ListEmergencyAccessErrors];
+
+export type ListEmergencyAccessResponses = {
+	/**
+	 * OK
+	 */
+	200: Array<EmergencyGrant>;
+};
+
+export type ListEmergencyAccessResponse =
+	ListEmergencyAccessResponses[keyof ListEmergencyAccessResponses];
 
 export type AdminUpdateWorkspaceLlmBudgetData = {
 	body: UpdateLlmBudgetRequest;
@@ -22871,6 +23089,10 @@ export type ListWorkspacesData = {
 
 export type ListWorkspacesErrors = {
 	/**
+	 * The organization is unavailable at this address
+	 */
+	404: Array<WorkspaceListItem>;
+	/**
 	 * A problem. Its type names the kind.
 	 */
 	"4XX": ProblemDetail;
@@ -25807,6 +26029,14 @@ export type RevokeFigmaAccessData = {
 
 export type RevokeFigmaAccessErrors = {
 	/**
+	 * The account link, authorization or file confirmation is invalid
+	 */
+	400: ProblemDetail;
+	/**
+	 * The member or connection no longer has access
+	 */
+	403: ProblemDetail;
+	/**
 	 * A problem. Its type names the kind.
 	 */
 	"4XX": ProblemDetail;
@@ -25820,7 +26050,7 @@ export type RevokeFigmaAccessError = RevokeFigmaAccessErrors[keyof RevokeFigmaAc
 
 export type RevokeFigmaAccessResponses = {
 	/**
-	 * No Content
+	 * The member removed access
 	 */
 	204: void;
 };
@@ -25843,6 +26073,14 @@ export type StartFigmaAccessData = {
 
 export type StartFigmaAccessErrors = {
 	/**
+	 * The account link, authorization or file confirmation is invalid
+	 */
+	400: ProblemDetail;
+	/**
+	 * The member or connection no longer has access
+	 */
+	403: ProblemDetail;
+	/**
 	 * A problem. Its type names the kind.
 	 */
 	"4XX": ProblemDetail;
@@ -25856,7 +26094,7 @@ export type StartFigmaAccessError = StartFigmaAccessErrors[keyof StartFigmaAcces
 
 export type StartFigmaAccessResponses = {
 	/**
-	 * OK
+	 * The authorization URL
 	 */
 	200: FigmaAuthorization;
 };
@@ -25878,6 +26116,14 @@ export type ConfirmFigmaFileData = {
 
 export type ConfirmFigmaFileErrors = {
 	/**
+	 * The account link, authorization or file confirmation is invalid
+	 */
+	400: ProblemDetail;
+	/**
+	 * The member or connection no longer has access
+	 */
+	403: ProblemDetail;
+	/**
 	 * A problem. Its type names the kind.
 	 */
 	"4XX": ProblemDetail;
@@ -25891,7 +26137,7 @@ export type ConfirmFigmaFileError = ConfirmFigmaFileErrors[keyof ConfirmFigmaFil
 
 export type ConfirmFigmaFileResponses = {
 	/**
-	 * No Content
+	 * Figma confirmed access to the file
 	 */
 	204: void;
 };
@@ -25913,6 +26159,14 @@ export type FinishFigmaAccessData = {
 
 export type FinishFigmaAccessErrors = {
 	/**
+	 * The account link, authorization or file confirmation is invalid
+	 */
+	400: ProblemDetail;
+	/**
+	 * The member or connection no longer has access
+	 */
+	403: ProblemDetail;
+	/**
 	 * A problem. Its type names the kind.
 	 */
 	"4XX": ProblemDetail;
@@ -25926,7 +26180,7 @@ export type FinishFigmaAccessError = FinishFigmaAccessErrors[keyof FinishFigmaAc
 
 export type FinishFigmaAccessResponses = {
 	/**
-	 * No Content
+	 * The linked account granted access
 	 */
 	204: void;
 };
@@ -25951,6 +26205,22 @@ export type CheckFigmaSelectionData = {
 
 export type CheckFigmaSelectionErrors = {
 	/**
+	 * The file or folder identifier is invalid
+	 */
+	400: ProblemDetail;
+	/**
+	 * The account cannot manage this connection or the grant changed
+	 */
+	403: ProblemDetail;
+	/**
+	 * The connection is unavailable
+	 */
+	404: ProblemDetail;
+	/**
+	 * The selection is too large or Figma did not allow access
+	 */
+	422: ProblemDetail;
+	/**
 	 * A problem. Its type names the kind.
 	 */
 	"4XX": ProblemDetail;
@@ -25964,7 +26234,7 @@ export type CheckFigmaSelectionError = CheckFigmaSelectionErrors[keyof CheckFigm
 
 export type CheckFigmaSelectionResponses = {
 	/**
-	 * OK
+	 * The selection name and file count
 	 */
 	200: FigmaCheck;
 };
@@ -25987,6 +26257,14 @@ export type ListFigmaSelectionsData = {
 
 export type ListFigmaSelectionsErrors = {
 	/**
+	 * The account cannot manage this connection or the grant changed
+	 */
+	403: ProblemDetail;
+	/**
+	 * The connection is unavailable
+	 */
+	404: ProblemDetail;
+	/**
 	 * A problem. Its type names the kind.
 	 */
 	"4XX": ProblemDetail;
@@ -26000,7 +26278,7 @@ export type ListFigmaSelectionsError = ListFigmaSelectionsErrors[keyof ListFigma
 
 export type ListFigmaSelectionsResponses = {
 	/**
-	 * OK
+	 * The included files and folders
 	 */
 	200: Array<FigmaSelection>;
 };
@@ -26023,6 +26301,22 @@ export type SelectFigmaFilesData = {
 
 export type SelectFigmaFilesErrors = {
 	/**
+	 * The selection is invalid or already included
+	 */
+	400: ProblemDetail;
+	/**
+	 * The account cannot manage this connection or the grant changed
+	 */
+	403: ProblemDetail;
+	/**
+	 * The connection is unavailable
+	 */
+	404: ProblemDetail;
+	/**
+	 * The selection is too large or Figma did not allow access
+	 */
+	422: ProblemDetail;
+	/**
 	 * A problem. Its type names the kind.
 	 */
 	"4XX": ProblemDetail;
@@ -26036,7 +26330,7 @@ export type SelectFigmaFilesError = SelectFigmaFilesErrors[keyof SelectFigmaFile
 
 export type SelectFigmaFilesResponses = {
 	/**
-	 * OK
+	 * The new selection
 	 */
 	200: FigmaSelection;
 };
@@ -26059,6 +26353,14 @@ export type RemoveFigmaSelectionData = {
 
 export type RemoveFigmaSelectionErrors = {
 	/**
+	 * The account cannot manage this connection or the grant changed
+	 */
+	403: ProblemDetail;
+	/**
+	 * The connection is unavailable
+	 */
+	404: ProblemDetail;
+	/**
 	 * A problem. Its type names the kind.
 	 */
 	"4XX": ProblemDetail;
@@ -26073,7 +26375,7 @@ export type RemoveFigmaSelectionError =
 
 export type RemoveFigmaSelectionResponses = {
 	/**
-	 * No Content
+	 * The selection was removed
 	 */
 	204: void;
 };
@@ -34380,119 +34682,6 @@ export type GetReviewFeedbackResponses = {
 export type GetReviewFeedbackResponse =
 	GetReviewFeedbackResponses[keyof GetReviewFeedbackResponses];
 
-export type ListFeedbackDecisionsData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-		feedbackId: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/practices/reviews/feedback/{feedbackId}/decisions";
-};
-
-export type ListFeedbackDecisionsErrors = {
-	/**
-	 * Evidence no longer available
-	 */
-	410: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type ListFeedbackDecisionsError =
-	ListFeedbackDecisionsErrors[keyof ListFeedbackDecisionsErrors];
-
-export type ListFeedbackDecisionsResponses = {
-	/**
-	 * The feedback's decision history
-	 */
-	200: Array<FeedbackDecision>;
-};
-
-export type ListFeedbackDecisionsResponse =
-	ListFeedbackDecisionsResponses[keyof ListFeedbackDecisionsResponses];
-
-export type RecheckFeedbackDeliveryData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-		feedbackId: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/practices/reviews/feedback/{feedbackId}/recheck";
-};
-
-export type RecheckFeedbackDeliveryErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type RecheckFeedbackDeliveryError =
-	RecheckFeedbackDeliveryErrors[keyof RecheckFeedbackDeliveryErrors];
-
-export type RecheckFeedbackDeliveryResponses = {
-	/**
-	 * Feedback delivery recheck accepted
-	 */
-	202: ReviewFeedbackDetail;
-};
-
-export type RecheckFeedbackDeliveryResponse =
-	RecheckFeedbackDeliveryResponses[keyof RecheckFeedbackDeliveryResponses];
-
-export type RetryFeedbackData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-		feedbackId: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/practices/reviews/feedback/{feedbackId}/retry";
-};
-
-export type RetryFeedbackErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type RetryFeedbackError = RetryFeedbackErrors[keyof RetryFeedbackErrors];
-
-export type RetryFeedbackResponses = {
-	/**
-	 * Feedback retry accepted
-	 */
-	202: ReviewFeedbackDetail;
-};
-
-export type RetryFeedbackResponse = RetryFeedbackResponses[keyof RetryFeedbackResponses];
-
 export type GetReviewHealthData = {
 	body?: never;
 	path: {
@@ -34998,47 +35187,6 @@ export type CancelReviewResponses = {
 };
 
 export type CancelReviewResponse = CancelReviewResponses[keyof CancelReviewResponses];
-
-export type ListReviewFeedbackChecksData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-		reviewId: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/practices/reviews/{reviewId}/feedback-checks";
-};
-
-export type ListReviewFeedbackChecksErrors = {
-	/**
-	 * Evidence no longer available
-	 */
-	410: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type ListReviewFeedbackChecksError =
-	ListReviewFeedbackChecksErrors[keyof ListReviewFeedbackChecksErrors];
-
-export type ListReviewFeedbackChecksResponses = {
-	/**
-	 * The review's feedback checks
-	 */
-	200: Array<FeedbackCheck>;
-};
-
-export type ListReviewFeedbackChecksResponse =
-	ListReviewFeedbackChecksResponses[keyof ListReviewFeedbackChecksResponses];
 
 export type GetReviewTraceData = {
 	body?: never;
@@ -36587,6 +36735,18 @@ export type ListFigmaFilesData = {
 
 export type ListFigmaFilesErrors = {
 	/**
+	 * The requested page or file part is invalid
+	 */
+	400: ProblemDetail;
+	/**
+	 * Access to the connection changed
+	 */
+	403: ProblemDetail;
+	/**
+	 * The list is temporarily unavailable
+	 */
+	503: ProblemDetail;
+	/**
 	 * A problem. Its type names the kind.
 	 */
 	"4XX": ProblemDetail;
@@ -36600,7 +36760,7 @@ export type ListFigmaFilesError = ListFigmaFilesErrors[keyof ListFigmaFilesError
 
 export type ListFigmaFilesResponses = {
 	/**
-	 * OK
+	 * The files available to this member
 	 */
 	200: CursorPageDtoAdmittedWorkItem;
 };
@@ -36626,6 +36786,18 @@ export type GetFigmaFileData = {
 
 export type GetFigmaFileErrors = {
 	/**
+	 * The requested page or file part is invalid
+	 */
+	400: ProblemDetail;
+	/**
+	 * Access to the connection changed
+	 */
+	403: ProblemDetail;
+	/**
+	 * The file or part is unavailable to this member
+	 */
+	404: ProblemDetail;
+	/**
 	 * A problem. Its type names the kind.
 	 */
 	"4XX": ProblemDetail;
@@ -36639,7 +36811,7 @@ export type GetFigmaFileError = GetFigmaFileErrors[keyof GetFigmaFileErrors];
 
 export type GetFigmaFileResponses = {
 	/**
-	 * OK
+	 * The selected part of the design
 	 */
 	200: FigmaFilePage;
 };
@@ -38070,6 +38242,43 @@ export type GetWorkItemResponses = {
 
 export type GetWorkItemResponse = GetWorkItemResponses[keyof GetWorkItemResponses];
 
+export type GetWorkHistoryData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		itemId: string;
+	};
+	query?: {
+		cursor?: string;
+	};
+	url: "/workspaces/{workspaceSlug}/work/items/{itemId}/history";
+};
+
+export type GetWorkHistoryErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetWorkHistoryError = GetWorkHistoryErrors[keyof GetWorkHistoryErrors];
+
+export type GetWorkHistoryResponses = {
+	/**
+	 * OK
+	 */
+	200: CursorPageDtoSourceOccurrence;
+};
+
+export type GetWorkHistoryResponse = GetWorkHistoryResponses[keyof GetWorkHistoryResponses];
+
 export type ResolveWorkLinkData = {
 	body?: never;
 	path: {
@@ -38086,6 +38295,14 @@ export type ResolveWorkLinkData = {
 
 export type ResolveWorkLinkErrors = {
 	/**
+	 * The link is invalid
+	 */
+	400: ProblemDetail;
+	/**
+	 * The link does not identify one accessible item
+	 */
+	404: ProblemDetail;
+	/**
 	 * A problem. Its type names the kind.
 	 */
 	"4XX": ProblemDetail;
@@ -38099,7 +38316,7 @@ export type ResolveWorkLinkError = ResolveWorkLinkErrors[keyof ResolveWorkLinkEr
 
 export type ResolveWorkLinkResponses = {
 	/**
-	 * OK
+	 * The accessible item and place
 	 */
 	200: WorkLinkTarget;
 };
