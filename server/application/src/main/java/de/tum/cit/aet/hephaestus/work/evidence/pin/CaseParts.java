@@ -146,7 +146,7 @@ record CaseParts(WorkReads work, ItemReaders readers, SharedParts receipts) {
                 .recordRead(
                         workspace,
                         row.id(),
-                        read.owner().name(),
+                        read.referenceKind(),
                         read.cause(),
                         identity,
                         EvidenceService.JSON.createObjectNode().put("address", identity),

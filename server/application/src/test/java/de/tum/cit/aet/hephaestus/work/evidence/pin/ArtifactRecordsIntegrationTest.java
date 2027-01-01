@@ -339,8 +339,23 @@ class ArtifactRecordsIntegrationTest extends BaseIntegrationTest {
             assertThat(records.page(workspace, after, new String[] {"someone-else"}, false))
                     .hasSize(1);
             assertThat(records.version(workspace, "note-v1")).isEmpty();
+            var interrupted = UUID.randomUUID();
+            records.recordRead(workspace, object, "SAVING", interrupted, "interrupted", address, null);
+            assertThat(records.version(workspace, "note-v1")).isEmpty();
+            records.releaseAbandonedCases(workspace, 20);
+            assertThat(records.reads(workspace, "interrupted")).isEmpty();
+            assertThatThrownBy(() -> records.commitCase(workspace, interrupted)).isInstanceOf(SecurityException.class);
+            records.recordRead(workspace, object, "SAVING", owner, "CASE", address, null);
+            transactions.executeWithoutResult(status -> {
+                records.commitCase(workspace, owner);
+                status.setRollbackOnly();
+            });
+            assertThat(records.opened(workspace, "CASE", owner)).isEmpty();
+            records.commitCase(workspace, owner);
+            records.releaseAbandonedCases(workspace, 20);
+            assertThat(records.opened(workspace, "CASE", owner)).containsExactly(object);
+            records.recordRead(workspace, object, "TRACE", owner, "TRACE", address, null);
             for (String kind : List.of("TRACE", "CASE")) {
-                records.recordRead(workspace, object, kind, owner, kind, address, null);
                 assertThat(records.version(workspace, "note-v1")).contains(object);
                 assertThat(records.reads(workspace, kind))
                         .singleElement()

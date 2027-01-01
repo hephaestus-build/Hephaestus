@@ -119,7 +119,7 @@ record ChangeInventory(WorkReads work, SharedParts store) {
         index.recordRead(
                 workspace,
                 id,
-                read.owner().name(),
+                read.referenceKind(),
                 read.cause(),
                 new CanonicalDigest()
                         .add("files")

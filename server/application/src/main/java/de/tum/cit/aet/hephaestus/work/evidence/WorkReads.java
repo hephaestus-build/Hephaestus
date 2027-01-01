@@ -43,6 +43,14 @@ public interface WorkReads {
             this(reader, cause, owner, false);
         }
 
+        public Read {
+            if (saving && owner != Owner.CASE) throw new IllegalArgumentException();
+        }
+
+        public String referenceKind() {
+            return saving ? "SAVING" : owner.name();
+        }
+
         public boolean saved() {
             return owner == Owner.CASE && !saving;
         }

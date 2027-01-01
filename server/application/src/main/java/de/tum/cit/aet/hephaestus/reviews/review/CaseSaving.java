@@ -105,6 +105,7 @@ class CaseSaving {
                                 "The work or the practice changed. Save the case again.");
                     rows.insert(capture, note);
                     rows.attach(capture, new CaseRows.Material(pinned, pin));
+                    evidence.commitCase(ws, id);
                     return cases.saved(capture).orElseThrow(CaseHold::unknown);
                 });
             } catch (RuntimeException failure) {

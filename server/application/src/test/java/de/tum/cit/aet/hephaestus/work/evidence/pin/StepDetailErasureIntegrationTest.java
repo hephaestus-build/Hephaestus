@@ -413,6 +413,7 @@ class StepDetailErasureIntegrationTest extends BaseIntegrationTest {
         var evidence = new EvidenceService(sources, records, objects, fence, Clock.systemUTC(), mock());
         var copy = UUID.fromString(
                 evidence.saveCase(access, saved, 4, "a").at("/manifest/id").asString());
+        records.commitCase(workspace, saved);
         erased(SourceDependencies.item(workspace, 6));
         sweep(objects);
         assertThat(objects.recover(workspace, copy)).isPresent();

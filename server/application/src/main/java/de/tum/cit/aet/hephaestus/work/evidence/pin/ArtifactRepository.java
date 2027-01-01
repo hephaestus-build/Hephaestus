@@ -119,7 +119,8 @@ interface ArtifactRepository extends Repository<Artifact, Artifact.Key> {
             SELECT a.id FROM artifact a
             WHERE a.workspace_id=:workspaceId AND a.metadata->'pin'->>'identity'=:identity
               AND a.state='ready' AND EXISTS (
-                SELECT FROM artifact_reference r WHERE r.workspace_id=a.workspace_id AND r.artifact_id=a.id)
+                SELECT FROM artifact_reference r WHERE r.workspace_id=a.workspace_id AND r.artifact_id=a.id
+                  AND r.owner_kind<>'SAVING')
             LIMIT 2
             """)
     List<UUID> version(long workspaceId, String identity);
@@ -202,6 +203,20 @@ interface ArtifactRepository extends Repository<Artifact, Artifact.Key> {
             """)
     int releaseEndedTraces(
             @Param("workspaceId") long workspaceId, @Param("cutoff") Instant cutoff, @Param("limit") int limit);
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    @Modifying
+    @NativeQuery("""
+            UPDATE artifact_reference SET owner_kind='CASE'
+            WHERE workspace_id=:workspaceId AND owner_kind='SAVING' AND owner_id=:owner
+            """)
+    int commitCase(long workspaceId, UUID owner);
+
+    @NativeQuery("""
+            SELECT DISTINCT owner_id FROM artifact_reference
+            WHERE workspace_id=:workspaceId AND owner_kind='SAVING' ORDER BY owner_id LIMIT :limit
+            """)
+    List<UUID> abandonedCases(long workspaceId, int limit);
 
     /** Copy only the references of the verified inputs, never the text or the trace deadline. */
     @Transactional(propagation = Propagation.MANDATORY)

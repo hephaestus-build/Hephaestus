@@ -254,14 +254,15 @@ class ItemEvidence implements WorkReads {
         if (!address.item().equals(body.content().item())
                 || !address.version().equals(Optional.of(body.content().version()))
                 || !visibility.equals(reader.visibility(address))) return new Unread(Gap.REFUSED);
-        index.recordRead(
-                workspace,
-                reference.object(),
-                read.owner().name(),
-                read.cause(),
-                authority(read),
-                JSON.valueToTree(new Occurrence(reader.connectionId(), address)),
-                read.owner() == Owner.WORK ? reader.connectionId() : null);
+        if (!read.saved())
+            index.recordRead(
+                    workspace,
+                    reference.object(),
+                    read.referenceKind(),
+                    read.cause(),
+                    authority(read),
+                    JSON.valueToTree(new Occurrence(reader.connectionId(), address)),
+                    read.owner() == Owner.WORK ? reader.connectionId() : null);
         if (read.saving()) body.writers().forEach(CapturedReferences::writer);
         return new Opened(reference, body.content(), body.gap(), body.image(), body.writers());
     }

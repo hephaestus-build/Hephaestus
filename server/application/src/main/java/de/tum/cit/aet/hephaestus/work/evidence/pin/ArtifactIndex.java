@@ -63,6 +63,8 @@ interface ArtifactIndex {
 
     boolean begin(long workspaceId, String request, UUID id, @Nullable Instant expires, Metadata metadata);
 
+    void commitCase(long workspaceId, UUID owner);
+
     /** After publication, retain every part of this manifest in one transaction. */
     void retainCapture(long workspaceId, UUID manifest, String kind, UUID owner, String authority);
 
