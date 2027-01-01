@@ -13380,7 +13380,7 @@ BEGIN
     IF TG_TABLE_NAME='integration_server' THEN
         IF NEW.installation_app_id IS NOT NULL AND (NEW.workspace_id IS NOT NULL OR NOT EXISTS (
             SELECT FROM public.integration_app a WHERE a.id=NEW.installation_app_id
-                AND a.organization_id IS NULL AND a.type=NEW.type AND a.server_url=NEW.server_url FOR SHARE
+                AND a.organization_id IS NULL AND a.type=NEW.type AND a.server_url=NEW.server_url
         )) THEN RAISE EXCEPTION 'Choose an installation app for this organization server.' USING ERRCODE='23503'; END IF;
         RETURN NEW;
     END IF;
