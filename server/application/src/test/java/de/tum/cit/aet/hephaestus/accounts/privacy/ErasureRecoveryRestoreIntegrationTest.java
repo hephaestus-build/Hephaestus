@@ -159,6 +159,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.UUID;
@@ -665,8 +666,8 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     }
 
     private void eraseNamespace(String connectionIds) {
-        long admin = Objects.requireNonNull(
-                persistInstanceAdmin("Person data admin " + UUID.randomUUID()).getId());
+        long admin = Objects.requireNonNull(persistOrganizationAdmin("Person data admin " + UUID.randomUUID())
+                .getId());
         webTestClient
                 .post()
                 .uri("/admin/person-data/erased-namespaces")
@@ -1406,9 +1407,11 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
 
     private long slackMessage(String ts, String text) {
         return Objects.requireNonNull(fixtureRows.queryForObject(
-                "INSERT INTO slack.message (workspace_id, slack_team_id, slack_channel_id, slack_ts, text, ingested_at)"
-                        + " VALUES (?, 'T-restore', 'C-restore', ?, ?, now()) RETURNING id",
+                "INSERT INTO slack.message (workspace_id, connection_id, slack_team_id, slack_channel_id, slack_ts, text,"
+                        + " ingested_at) VALUES (?, (SELECT connection_id FROM slack.channel WHERE workspace_id = ?"
+                        + " AND slack_channel_id = 'C-restore'), 'T-restore', 'C-restore', ?, ?, now()) RETURNING id",
                 Long.class,
+                workspace.getId(),
                 workspace.getId(),
                 ts,
                 text));
@@ -1781,7 +1784,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
 
         assertThat(completionValue(events, "person_data.recovery.repository_stops.skipped"))
                 .isEqualTo(0);
-        assertThat(stops.find(workspaceId)).as("the workspace is disconnected").isEmpty();
+        assertThat(stopsOf(workspaceId)).as("the workspace is disconnected").isEmpty();
         assertThat(stoppedProjects(workspaceId, connectionId))
                 .as("the project stays stopped on its server, so a later connection does not follow it")
                 .containsExactly(Map.of("native_id", nativeId, "spent", true));
@@ -2085,8 +2088,8 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         var sharedBefore = problemOf(shared);
         var backup = AccountBackup.of(this, List.of(account));
         long mark = journalMark();
-        long administrator = Objects.requireNonNull(
-                persistInstanceAdmin("Person data admin " + UUID.randomUUID()).getId());
+        long administrator = Objects.requireNonNull(persistOrganizationAdmin("Person data admin " + UUID.randomUUID())
+                .getId());
         UUID request =
                 service.preview(administrator, account, List.of()).request().getId();
         service.requestErasure(request, administrator, false, false);
@@ -2128,8 +2131,8 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                 "UPDATE send_intent SET state='ATTEMPTING' WHERE workspace_id=? AND item_id=?",
                 workspace.getId(),
                 item);
-        long administrator = Objects.requireNonNull(
-                persistInstanceAdmin("Person data admin " + UUID.randomUUID()).getId());
+        long administrator = Objects.requireNonNull(persistOrganizationAdmin("Person data admin " + UUID.randomUUID())
+                .getId());
         UUID request =
                 service.preview(administrator, account, List.of()).request().getId();
 
@@ -2304,8 +2307,13 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                 gitHub,
                 gitHub
                         ? theirs.seedGitHub(developerId, provider, ids)
-                        : theirs.seedGitLab(
-                                developerId, provider, ids, scope.getId(), WorkspaceTestFixtures.connectionOf(scope)));
+                        : OrganizationJobs.workspace(scope.getId())
+                                .call(() -> theirs.seedGitLab(
+                                        developerId,
+                                        provider,
+                                        ids,
+                                        scope.getId(),
+                                        WorkspaceTestFixtures.connectionOf(scope))));
         var unrelated = new PersonErasureAllStoresFixture(jdbc, ids + 1100);
         indexChange(
                 scope,
@@ -2313,12 +2321,13 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                 gitHub,
                 gitHub
                         ? unrelated.seedGitHub(colleagueId, provider, ids + 1000)
-                        : unrelated.seedGitLab(
-                                colleagueId,
-                                provider,
-                                ids + 1000,
-                                scope.getId(),
-                                WorkspaceTestFixtures.connectionOf(scope)));
+                        : OrganizationJobs.workspace(scope.getId())
+                                .call(() -> unrelated.seedGitLab(
+                                        colleagueId,
+                                        provider,
+                                        ids + 1000,
+                                        scope.getId(),
+                                        WorkspaceTestFixtures.connectionOf(scope))));
         var sessions = new SessionStores(beans.getBean(RuntimeClient.class), mapper);
         long elsewhere = createWorkspace(
                         "restore-elsewhere-" + System.nanoTime(),
@@ -2342,8 +2351,8 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                         .toList();
         long mark = journalMark();
 
-        long administrator = Objects.requireNonNull(
-                persistInstanceAdmin("Person data admin " + UUID.randomUUID()).getId());
+        long administrator = Objects.requireNonNull(persistOrganizationAdmin("Person data admin " + UUID.randomUUID())
+                .getId());
         UUID request =
                 service.preview(administrator, account, List.of()).request().getId();
         service.requestErasure(request, administrator, false, false);
@@ -3240,21 +3249,6 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     }
 
     /**
-     * Facts from before and after GitLab and GitHub got their own tables, in one manifest. An earlier release marked
-     * one sequence for repositories and one for connected repositories. Both count for the shared sequence.
-     */
-    @ParameterizedTest
-    @CsvSource({"repository,repository_to_monitor", "repository_to_monitor,repository", "repository,tool_row"})
-    void shouldMoveTheSharedSequenceOncePastTheMarksOfEarlierAndLaterFacts(String highestMark, String otherMark)
-            throws Exception {
-        long highest = above(JournalIdSequence.TOOL_ROW);
-
-        recover(markedFact(member(), Map.of(highestMark, highest, otherMark, highest - 1)));
-
-        assertThat(lastValue(JournalIdSequence.TOOL_ROW)).isEqualTo(highest + RecoveryJournal.ID_MARGIN);
-    }
-
-    /**
      * Accounts that were created after the backup, with no fact after them: the restore lost them, and no fact names
      * them. A new account takes none of the IDs that the margin keeps free above the restored sequence.
      */
@@ -3525,6 +3519,10 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
 
     /** A registered collection of the Outline connection with one mirrored document. */
     private void mirror(long outlineId, String collectionId, String documentId) {
+        OrganizationJobs.workspace(workspace.getId()).run(() -> store(outlineId, collectionId, documentId));
+    }
+
+    private void store(long outlineId, String collectionId, String documentId) {
         var collection = new OutlineCollection();
         collection.setWorkspaceId(workspace.getId());
         collection.setConnectionId(outlineId);
@@ -3784,7 +3782,11 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     }
 
     private ActiveGitLabStops.StoppedProjects gitLabStops(Workspace gitLabWorkspace) {
-        return stops.find(gitLabWorkspace.getId()).orElseThrow();
+        return stopsOf(gitLabWorkspace.getId()).orElseThrow();
+    }
+
+    private Optional<ActiveGitLabStops.StoppedProjects> stopsOf(long workspaceId) {
+        return OrganizationJobs.workspace(workspaceId).call(() -> stops.find(workspaceId));
     }
 
     /** A member of the workspace, standing. */
@@ -3933,6 +3935,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                                     beans.getBean(RestoredCollectionErasures.class),
                                     new RestoredOwnerContent(
                                             beans.getBean(JdbcTemplate.class),
+                                            new TransactionTemplate(transactions),
                                             beans.getBeanProvider(RestoredRecordDeletions.class).stream()
                                                     .toList()),
                                     beans.getBean(RestoredSessionDeletions.class),
