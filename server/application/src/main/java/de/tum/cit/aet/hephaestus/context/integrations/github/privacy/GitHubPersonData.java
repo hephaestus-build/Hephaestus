@@ -187,7 +187,7 @@ class GitHubPersonData implements IntegrationTables, ToolPersonRows {
                         "author_id",
                         "id,server_id,native_id,repository_id,number,title,body,html_url,state,is_locked,author_id,merged_by_id,milestone_id,comments_count,draft,merged,merge_commit_sha,head_ref_name,head_sha,base_ref_name,base_sha,additions,deletions,changed_files,commits,merge_state_status,mergeable,review_decision,checks_sha,checks_state,checks_observed_at,rollup_sha,rollup_complete,rollup_observed_at,rollup_awaiting_approval,reviewers_observed_at,discussions_observed_at,commits_read_head,commits_unlisted_head,created_at,updated_at,closed_at,merged_at,read_whole_at,last_sync_at,deleted_at",
                         "id",
-                        "author_id=NULL,title='Erased work',body=NULL,html_url=NULL,head_ref_name=NULL,authored_text_erased=TRUE",
+                        "author_id=NULL,title='Erased work',body=NULL,html_url=NULL,head_ref_name=NULL,rollup_sha=NULL,rollup_complete=NULL,rollup_observed_at=NULL,rollup_awaiting_approval=NULL,authored_text_erased=TRUE",
                         true));
     }
 

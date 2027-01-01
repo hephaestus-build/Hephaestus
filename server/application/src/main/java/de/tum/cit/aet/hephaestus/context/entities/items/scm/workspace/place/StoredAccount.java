@@ -14,7 +14,7 @@ public interface StoredAccount {
             (u.type = 'BOT' OR EXISTS (SELECT 1 FROM public.activity_automation machine
                 WHERE machine.workspace_id = :workspaceId AND machine.user_id = u.id)) AS automated,
             (SELECT i.account_id FROM public.standing_link_view i WHERE i.server_id = u.server_id AND i.provider_team_id = ''
-                AND i.provider_user_key = u.provider_user_key) AS accountId
+                AND i.provider_user_key = u.provider_user_key AND i.provider_team_id = u.provider_team_id) AS accountId
         """;
 
     /** The accounts that one current member of the workspace linked, as {@code reader (id)}. */
@@ -23,7 +23,7 @@ public interface StoredAccount {
             SELECT u.id FROM public.standing_link_view link
             JOIN public.member_view m ON m.account_id = link.account_id AND m.workspace_id = :workspaceId AND m.is_current
             JOIN public.provider_user u ON u.server_id = link.server_id AND u.type = 'USER'
-                AND u.provider_user_key = link.provider_user_key
+                AND u.provider_user_key = link.provider_user_key AND u.provider_team_id = link.provider_team_id
             WHERE link.provider_team_id = '' AND link.account_id = :accountId
         )
         """;

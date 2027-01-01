@@ -145,6 +145,22 @@ class StatusCheckRollupContextIntegrationTest extends BaseIntegrationTest {
                 .hasMessageContaining(constraint);
     }
 
+    @Test
+    void shouldNotMoveACheckToAPullRequestWithoutARollup() {
+        observe(new HeadCheckRuns(SHA, List.of(status("SC_1", "success", AT)), true, AT, null));
+        long other = Objects.requireNonNull(jdbc.queryForObject("""
+                INSERT INTO github.pull_request (server_id, native_id, repository_id, number, title, state)
+                SELECT server_id, 2, repository_id, 2, title, state FROM github.pull_request WHERE id = ? RETURNING id
+                """, Long.class, pull));
+
+        assertThatThrownBy(() -> jdbc.update(
+                        "UPDATE github.status_check_rollup_context SET pull_request_id = ? WHERE pull_request_id = ?",
+                        other,
+                        pull))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("rollup");
+    }
+
     private static HeadCheckRuns.Run status(String nodeId, String word, Instant at) {
         boolean ended = !word.equals("pending");
         return new HeadCheckRuns.Run(

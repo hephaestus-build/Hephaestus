@@ -3,6 +3,8 @@ package de.tum.cit.aet.hephaestus.context.integrations.github.privacy;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.privacy.ItemTextErasureParity;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
+import java.sql.Timestamp;
+import java.time.Instant;
 import java.util.HashMap;
 import java.util.Map;
 import org.junit.jupiter.api.Tag;
@@ -29,7 +31,33 @@ class GitHubItemTextErasureParityDatabaseTest extends ItemTextErasureParity {
     protected void seed(SchemaRowSeeder rows) {
         var words = Map.of(
                 "title", "The author's title", "body", "The author's body", "html_url", "https://tool.p6208/o/r/1");
-        rows.insert("github.pull_request", row(997_701, words, Map.of("number", 1, "author_id", AUTHOR)));
+        rows.insert(
+                "github.pull_request",
+                row(
+                        997_701,
+                        words,
+                        Map.of(
+                                "number",
+                                1,
+                                "author_id",
+                                AUTHOR,
+                                "rollup_sha",
+                                "a".repeat(40),
+                                "rollup_complete",
+                                true,
+                                "rollup_observed_at",
+                                Timestamp.from(Instant.EPOCH),
+                                "rollup_awaiting_approval",
+                                false)));
+        rows.insert(
+                "github.status_check_rollup_context",
+                Map.of(
+                        "pull_request_id", 997_701L,
+                        "position", 0,
+                        "kind", "StatusContext",
+                        "node_id", "SC_1",
+                        "context", "ci/build",
+                        "state", "success"));
         rows.insert(
                 "github.pull_request",
                 row(MERGED, Map.of("title", "Merged by the person"), Map.of("number", 2, "merged_by_id", AUTHOR)));

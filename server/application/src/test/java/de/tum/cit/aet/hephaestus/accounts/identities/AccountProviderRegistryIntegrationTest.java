@@ -130,6 +130,11 @@ class AccountProviderRegistryIntegrationTest extends BaseIntegrationTest {
         var firstUser = users.saveAndFlush(TestUserFactory.createUser(7, "batch-first-" + suffix, first));
         var secondUser = users.saveAndFlush(TestUserFactory.createUser(8, "batch-second-" + suffix, second));
         users.saveAndFlush(TestUserFactory.createUser(8, "batch-unrequested-" + suffix, first));
+        for (int number : List.of(7, 99)) {
+            var ofTeam = TestUserFactory.createUser(number, "batch-team-" + number + suffix, first);
+            ofTeam.setProviderTeamId("team");
+            users.saveAndFlush(ofTeam);
+        }
         var firstKey = new GitProviderRegistry.IdentityKey(Objects.requireNonNull(first.getId()), "7", "");
         var secondKey = new GitProviderRegistry.IdentityKey(Objects.requireNonNull(second.getId()), "8", "");
         var profiles = resolver.profiles(List.of(
