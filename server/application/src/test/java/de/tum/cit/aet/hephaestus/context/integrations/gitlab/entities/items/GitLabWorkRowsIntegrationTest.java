@@ -140,6 +140,7 @@ class GitLabWorkRowsIntegrationTest extends GitLabTablesIntegrationTest {
         reviewer(change, erased, "APPROVED");
         approve(change, approver);
         note(change, discussion(change), approver, "One more thing.");
+        // A note on a line is a comment, so its author is no reviewer.
         note(change, discussion(change), reviewer, "This name says nothing.");
         note(change, discussion(change), author, "A note to myself.");
         erase(erased);
@@ -149,8 +150,7 @@ class GitLabWorkRowsIntegrationTest extends GitLabTablesIntegrationTest {
                 .containsExactlyInAnyOrder(
                         tuple(asked.getId(), ToolWorkRows.Standing.REQUESTED),
                         tuple(approver.getId(), ToolWorkRows.Standing.APPROVED),
-                        tuple(refuses.getId(), ToolWorkRows.Standing.CHANGES_REQUESTED),
-                        tuple(reviewer.getId(), ToolWorkRows.Standing.COMMENTED));
+                        tuple(refuses.getId(), ToolWorkRows.Standing.CHANGES_REQUESTED));
         assertThat(rows.requestedTeams(change.getId(), List.of(1L))).isEmpty();
     }
 
@@ -178,7 +178,6 @@ class GitLabWorkRowsIntegrationTest extends GitLabTablesIntegrationTest {
                         tuple("PULL_REQUEST_OPENED", null, null),
                         tuple("COMMENTED", "Please look at the names.", null),
                         tuple("CODE_COMMENTED", "This name says nothing.", null),
-                        tuple("REVIEW_COMMENTED", null, "COMMENTED"),
                         tuple("REVIEW_APPROVED", null, null),
                         tuple("REVIEW_CHANGES_REQUESTED", null, "CHANGES_REQUESTED"));
         assertThat(history)

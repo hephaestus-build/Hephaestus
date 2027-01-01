@@ -629,7 +629,8 @@ class ItemTextStaysErasedIntegrationTest extends BaseIntegrationTest {
                 .as("the columns that hold a value")
                 .filteredOn(column -> column.getValue() != null && !"".equals(column.getValue()))
                 .extracting(Map.Entry::getKey)
-                .containsExactlyInAnyOrder("id", "native_id", "server_id", "login", "type");
+                // The database derives native_number from the key.
+                .containsExactlyInAnyOrder("id", "provider_user_key", "native_number", "server_id", "login", "type");
     }
 
     /** A comment, review or review comment row that keeps its live author and their text, without the mark. */
