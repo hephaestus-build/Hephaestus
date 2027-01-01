@@ -523,9 +523,11 @@ export class Journal {
 	}
 	// A personal session holds a plan entry only while it speaks. Java learns the end from a call that is owed.
 	// Without a text the answer never came.
-	private settle(turn: Turn, text?: string) {
+	private settle(turn: Turn, text?: string, receipt?: string) {
 		const outcome =
-			text === undefined ? { outcome: "free" as const } : { outcome: "said" as const, text };
+			text === undefined
+				? { outcome: "free" as const }
+				: { outcome: "said" as const, text, ...(receipt === undefined ? {} : { receipt }) };
 		for (const call of turn.calls) {
 			if (call.op === "take" && call.item !== undefined) {
 				this.owe({
@@ -575,7 +577,8 @@ export class Journal {
 		const reason = "reason" in end ? end.reason : undefined;
 		this.timeline.end(turn, this.next(), end.state, reason);
 		const stands = end.state === "confirmed" || end.state === "pending";
-		this.settle(turn, stands ? text : undefined);
+		const entry = stands ? this.spoke(turn, end, text, links) : undefined;
+		this.settle(turn, stands ? text : undefined, entry);
 		const decided = stands || end.state === "quiet";
 		this.report(turn, end, !decided && this.release(turn, end));
 		if (decided) {
@@ -593,7 +596,6 @@ export class Journal {
 			this.kv.delete("cost");
 		}
 		if (stands) {
-			this.spoke(turn, text, links);
 			return;
 		}
 		const act = end.state === "quiet" ? "quiet" : "failed";
@@ -622,10 +624,11 @@ export class Journal {
 			},
 		});
 	}
-	private spoke(turn: Turn, text: string | undefined, links?: Link[]) {
+	private spoke(turn: Turn, end: End, text: string | undefined, links?: Link[]) {
 		const copy = replyId(turn);
+		let entry;
 		if (text !== undefined) {
-			this.post(
+			entry = this.post(
 				{
 					conversation: turn.room,
 					surface: turn.asked?.surface ?? { kind: "app" },
@@ -653,6 +656,11 @@ export class Journal {
 			this.kv.delete(`settled:${turn.id}`);
 			this.timeline.settle(turn.id, this.next(), settled.state);
 		}
+		return end.state === "confirmed" &&
+			end.nativeId === copy &&
+			toolOf(turn.asked?.surface) === undefined
+			? entry
+			: undefined;
 	}
 	// What an answer rests on: its question and what the model could read. A transcript that
 	// goes on holds everything before it, and the answer before this one already rests on that.
@@ -686,16 +694,18 @@ export class Journal {
 	}
 	post(message: Said & Pick<Posted, "links">, uses?: number[], turn?: Turn) {
 		const position = this.next();
+		const id = crypto.randomUUID();
 		this.kv.put(key("message:", position), {
 			...message,
 			position,
-			id: crypto.randomUUID(),
+			id,
 			turnId: turn?.id,
 			copied: message.sender === self && turn ? this.copied(turn) : undefined,
 		});
 		if (uses) {
 			this.kv.put(key("uses:", position), uses);
 		}
+		return id;
 	}
 	messages(room: string) {
 		return this.rows<Posted>("message:").filter((m) => m.conversation === room);
@@ -1068,16 +1078,23 @@ export class Journal {
 	}
 	// The rows of the database that name this message as a source go too.
 	private removed({
+		id,
 		conversation,
 		nativeId: message,
 		sender,
 		surface,
-	}: Pick<Posted, "conversation" | "nativeId" | "sender" | "surface">) {
+	}: Pick<Posted, "conversation" | "nativeId" | "sender" | "surface"> & { id?: string }) {
 		const tool = sender === self && toolOf(surface) !== undefined;
 		this.owe({
 			op: "removed",
 			key: JSON.stringify([this.address, "removed", conversation, message]),
-			body: { session: this.address, conversation, message, ...(tool ? { tool } : {}) },
+			body: {
+				session: this.address,
+				conversation,
+				message,
+				...(tool ? { tool } : {}),
+				...(sender === self && !tool && id !== undefined ? { receipt: id } : {}),
+			},
 		});
 	}
 	// The words of a message go. Its row stays, so the conversation keeps its order. What rests on

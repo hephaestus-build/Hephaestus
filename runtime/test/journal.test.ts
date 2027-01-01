@@ -1,7 +1,16 @@
 import assert from "node:assert/strict";
 import test, { mock } from "node:test";
-import type { Envelope, Note } from "#src/contract/session.ts";
-import { failures, Journal, longest, steps, undecided, type Turn } from "#src/session/journal.ts";
+import type { Envelope, Note, Surface } from "#src/contract/session.ts";
+import {
+	failures,
+	Journal,
+	longest,
+	steps,
+	undecided,
+	replyId,
+	type End,
+	type Turn,
+} from "#src/session/journal.ts";
 import { Memory } from "#src/session/memory.ts";
 import { opens } from "#src/session/readers.ts";
 import { interruptions } from "#src/session/timeline.ts";
@@ -259,6 +268,64 @@ await test("a stop of the process takes no try, and a turn that brings it down e
 	}
 	journal.again(now(), "It stopped", true);
 	assert.deepEqual(journal.pending(), []);
+});
+function takenAnswer(surface: Surface, delivery: (nativeId: string) => End) {
+	const kv = store();
+	const personal = "personal:17/7";
+	const journal = new Journal(kv, personal, standing);
+	const at = new Date().toISOString();
+	const cause = { source: "person", id: "7", at } as const;
+	const message = {
+		conversation: "main",
+		surface,
+		sender: "7",
+		nativeId: "asked",
+		revision: "1",
+		at,
+		text: "Why?",
+		attachments: [],
+	};
+	journal.apply({ at, cause, body: { kind: "said", message } }, "asked");
+	const [turn] = journal.pending();
+	assert.ok(turn);
+	journal.call(turn, "take", "first", {}, "pr1");
+	journal.call(turn, "take", "second", {}, "pr2");
+	journal.finish(turn, delivery(replyId(turn)), "Try the change.");
+	const reopened = new Journal(kv, personal, standing);
+	const spoken = reopened.owed().flatMap((row) => (row.op === "spoken" ? [row.body] : []));
+	assert.equal(spoken.length, 2);
+	return { reopened, spoken, nativeId: replyId(turn) };
+}
+const app = { kind: "app" } as const;
+const confirmed = (nativeId: string) => ({ state: "confirmed", nativeId }) as const;
+await test("only a confirmed app answer identifies its transcript entry on spoken and removal", () => {
+	const { reopened, spoken, nativeId } = takenAnswer(app, confirmed);
+	const answer = reopened.messages("main").find((row) => row.nativeId === nativeId);
+	assert.ok(answer);
+	assert.deepEqual(
+		spoken.map((row) => ("receipt" in row ? row.receipt : undefined)),
+		[answer.id, answer.id],
+	);
+	assert.match(
+		JSON.stringify(reopened.inspect({ op: "timeline", section: "entry", id: answer.id })),
+		/Try the change/u,
+	);
+	reopened.redact("main", nativeId);
+	assert.equal(reopened.inspect({ op: "timeline", section: "entry", id: answer.id }), null);
+	assert.deepEqual(
+		reopened.owed().flatMap((row) => (row.op === "removed" ? [row.body] : [])),
+		[{ session: "personal:17/7", conversation: "main", message: nativeId, receipt: answer.id }],
+	);
+	for (const attempt of [
+		takenAnswer(app, () => confirmed("other")),
+		takenAnswer(app, () => ({ state: "pending", reason: "waiting" })),
+		takenAnswer(app, () => ({ state: "failed", reason: "failed" })),
+		takenAnswer({ kind: "tool", connection: "T", channel: "dm" }, confirmed),
+	]) {
+		for (const body of attempt.spoken) {
+			assert.ok(!("receipt" in body));
+		}
+	}
 });
 await test("a turn that never decides ends after three tries and gives back what it holds", () => {
 	const journal = new Journal(store(), "personal:17/7", standing);
