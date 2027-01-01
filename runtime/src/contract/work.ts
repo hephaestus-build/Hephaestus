@@ -31,7 +31,7 @@ export const readSchemas = {
 		}),
 		cursor,
 	}),
-	open: obj(part),
+	open: obj({ ...part, cursor }),
 	search: obj({ ...part, text: name("Search for this text in the part."), cursor }),
 	follow: obj({
 		...part,

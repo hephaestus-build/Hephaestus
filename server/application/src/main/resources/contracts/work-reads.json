@@ -59,6 +59,13 @@
 					"minLength": 1,
 					"maxLength": 1024,
 					"pattern": "\\S"
+				},
+				"cursor": {
+					"type": "string",
+					"description": "Continue the same query with its returned cursor.",
+					"minLength": 1,
+					"maxLength": 1024,
+					"pattern": "\\S"
 				}
 			},
 			"required": [
