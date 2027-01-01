@@ -302,8 +302,8 @@ final class PersonDataRunner {
                         if (store.store().equals(SlackReplyDeletion.STORE)) {
                             var frozenReplies = Objects.requireNonNull(frozen.get(store.store()));
                             var gate = replies.gate(id, frozenReplies, recovery);
-                            // Only a running outbox ends a send, so a recovery leaves it to the administrator's
-                            // Resume.
+                            // A recovery cannot determine the outcome of an interrupted send. The administrator checks
+                            // it.
                             if (sending)
                                 gate = recovery == null
                                         ? PersonDataReplyDeletions.Gate.WAITING

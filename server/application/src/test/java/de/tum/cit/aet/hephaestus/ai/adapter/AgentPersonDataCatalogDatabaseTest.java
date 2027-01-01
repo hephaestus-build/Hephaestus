@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipWorkspaces;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataBundles;
@@ -15,7 +16,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RunningActions;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackDeliveries;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SourceItems;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SourceItems.Match;
@@ -124,10 +125,7 @@ class AgentPersonDataCatalogDatabaseTest {
         var lateFeedback = mock(FeedbackCheckErasure.class);
         var products = products(jdbc, mapper, lateFeedback);
         var runtime = new AgentPersonDataCatalog(
-                jdbc,
-                mapper,
-                new ReviewPersonalSources(jdbc, sources(jdbc)),
-                new ReportPersonalSources(jdbc));
+                jdbc, mapper, new ReviewPersonalSources(jdbc, sources(jdbc)), new ReportPersonalSources(jdbc));
         var stores = new ArrayList<PersonDataContributor>(runtime.contributors());
         stores.addAll(products.contributors());
         var frozen = stores.stream()
@@ -372,10 +370,7 @@ class AgentPersonDataCatalogDatabaseTest {
     private static AgentPersonDataCatalog catalog(NamedParameterJdbcTemplate jdbc, SourceItems sources) {
         var mapper = JsonMapper.builder().findAndAddModules().build();
         return new AgentPersonDataCatalog(
-                jdbc,
-                mapper,
-                new ReviewPersonalSources(jdbc, sources),
-                new ReportPersonalSources(jdbc));
+                jdbc, mapper, new ReviewPersonalSources(jdbc, sources), new ReportPersonalSources(jdbc));
     }
 
     private static List<UUID> reviewIds(Integer... numbers) {
@@ -386,6 +381,8 @@ class AgentPersonDataCatalogDatabaseTest {
 
     private static PracticesPersonDataCatalog products(
             NamedParameterJdbcTemplate jdbc, ObjectMapper mapper, FeedbackCheckErasure lateFeedback) {
+        var deliveries = mock(SlackDeliveries.class);
+        when(deliveries.forAccount(992106L)).thenReturn(new SlackDeliveries.Status(false, List.of()));
         return new PracticesPersonDataCatalog(
                 jdbc,
                 mapper,
@@ -398,7 +395,7 @@ class AgentPersonDataCatalogDatabaseTest {
                         mock(BoardReviewRequesters.class),
                         mock(RecordedScmWork.class)),
                 lateFeedback,
-                mock(RunningActions.class),
+                deliveries,
                 new StaticListableBeanFactory().getBeanProvider(SlackReplyDeletion.class),
                 mock(ConversationContextLocks.class),
                 mock(OwnerScope.class),

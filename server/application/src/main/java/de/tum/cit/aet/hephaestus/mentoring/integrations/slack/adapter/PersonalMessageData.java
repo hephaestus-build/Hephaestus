@@ -3,17 +3,27 @@ package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.adapter;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.PortableField;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Section;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasesColumns;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ExternalDelivery;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.LiveJdbcPersonDataStore;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataStores;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackDeliveries;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion;
 import de.tum.cit.aet.hephaestus.mentoring.export.ConversationAccountErasure;
 import de.tum.cit.aet.hephaestus.mentoring.export.ConversationContent;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspacePurgeGuard;
+import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.concurrent.atomic.AtomicBoolean;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
@@ -25,6 +35,7 @@ import tools.jackson.databind.ObjectMapper;
 @Repository
 @WorkspaceAgnostic("Export and erase the account’s own message addresses across its organization")
 @ConditionalOnServerRole
+@OwnerScope.StoredOwnerOperation
 @RequiredArgsConstructor
 @PersonDataStores({"personal_message_delivery", "personal_message_place"})
 @ErasesColumns({
@@ -33,9 +44,87 @@ import tools.jackson.databind.ObjectMapper;
     "personal_message_delivery.account_id"
 })
 public class PersonalMessageData
-        implements PersonDataCatalog.ConversationStores, ConversationContent, ConversationAccountErasure {
+        implements PersonDataCatalog.ConversationStores,
+                ConversationContent,
+                ConversationAccountErasure,
+                SlackDeliveries,
+                WorkspacePurgeGuard {
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper mapper;
+    private final Workspaces workspaces;
+    private final OwnerScope owners;
+
+    private static final String PENDING =
+            "d.state='sending' AND d.updated_at+make_interval(secs=>:seconds)>clock_timestamp()";
+
+    @Override
+    @Transactional(readOnly = true)
+    public SlackDeliveries.Status forAccount(long accountId) {
+        owners.ofJob(accountId);
+        return Objects.requireNonNull(jdbc.query(
+                """
+                SELECT d.workspace_id, c.provider_team_id, d.channel, p.native_id AS question, d.native_id AS reply,
+                       d.message_id, (%s) AS sending
+                FROM personal_message_delivery d
+                JOIN personal_message_place p ON p.organization_id=d.organization_id AND p.workspace_id=d.workspace_id
+                    AND p.account_id=d.account_id AND p.id=d.place_id
+                JOIN active_connection c ON c.workspace_id=d.workspace_id AND c.connection_id=d.connection_id
+                    AND c.kind='SLACK'
+                WHERE d.organization_id=current_organization() AND d.account_id=:account
+                    AND (d.state='sending' OR (d.native_id IS NOT NULL AND d.state<>'removed'))
+                ORDER BY d.workspace_id,d.channel,p.native_id,d.message_id
+                """.formatted(PENDING), Map.of("account", accountId, "seconds", SEND_LIMIT.toSeconds()), rs -> {
+                    var replies = new ArrayList<ExternalDelivery>();
+                    boolean sending = false;
+                    while (rs.next()) {
+                        if (rs.getBoolean("sending")) {
+                            sending = true;
+                            continue;
+                        }
+                        String team = Objects.requireNonNull(rs.getString("provider_team_id"));
+                        String channel = Objects.requireNonNull(rs.getString("channel"));
+                        String reply = rs.getString("reply");
+                        String locator = reply == null
+                                ? SlackReplyDeletion.possible(
+                                        team, channel, Objects.requireNonNull(rs.getString("question")))
+                                : SlackReplyDeletion.locator(
+                                        team, channel, reply, Objects.requireNonNull(rs.getString("message_id")));
+                        replies.add(new ExternalDelivery(rs.getLong("workspace_id"), locator));
+                    }
+                    return new SlackDeliveries.Status(sending, List.copyOf(replies));
+                }));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public boolean sendingInWorkspace(long workspaceId) {
+        var sending = new AtomicBoolean();
+        owners.inWorkspaceJob(
+                workspaceId,
+                () -> sending.set(Boolean.TRUE.equals(jdbc.queryForObject(
+                        """
+                SELECT EXISTS(SELECT 1 FROM personal_message_delivery d
+                WHERE d.organization_id=current_organization() AND d.workspace_id=:workspace AND (%s))
+                """.formatted(PENDING),
+                        Map.of("workspace", workspaceId, "seconds", SEND_LIMIT.toSeconds()),
+                        Boolean.class))));
+        return sending.get();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public boolean sendingInOrganization() {
+        return workspaces.allIds().stream().anyMatch(this::sendingInWorkspace);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<String> reasonToWait(long workspaceId) {
+        return sendingInWorkspace(workspaceId)
+                ? Optional.of(
+                        "Slack has not confirmed a direct message yet. Wait for the reply before you delete this workspace.")
+                : Optional.empty();
+    }
 
     @Override
     public List<PersonDataContributor> contributors() {
