@@ -1,5 +1,8 @@
 package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.item;
 
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipQuery;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent.Target;
@@ -35,8 +38,10 @@ class SlackIntegration implements Integration.Connect, Integration.Read<Void, Vo
     private final SlackParts threads;
 
     @Bean
-    Integration<Void, Void, SlackMessageEvents.Delivery, Scope> slackIntegrationProvider(SlackReplies replies) {
-        return new Integration<>(this, this, Scope::new, new SlackMessageEvents(), replies.declarations());
+    Integration<Void, Void, SlackMessageEvents.Delivery, Scope> slackIntegrationProvider(
+            SlackReplies replies, MessageTeams teams, AccountIdentityQuery identities, AccountMembershipQuery members) {
+        return new Integration<>(
+                this, this, Scope::new, new SlackMessageEvents(teams, identities, members), replies.declarations());
     }
 
     @Override

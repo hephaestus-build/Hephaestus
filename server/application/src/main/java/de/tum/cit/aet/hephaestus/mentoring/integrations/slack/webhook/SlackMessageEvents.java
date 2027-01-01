@@ -1,22 +1,85 @@
 package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.webhook;
 
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipQuery;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
+import de.tum.cit.aet.hephaestus.connections.integrations.DirectReplies;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration;
 import de.tum.cit.aet.hephaestus.connections.integrations.Observation;
 import de.tum.cit.aet.hephaestus.connections.integrations.Observation.Actor;
 import de.tum.cit.aet.hephaestus.connections.integrations.Observation.Address;
 import de.tum.cit.aet.hephaestus.connections.integrations.Observation.Kind;
+import de.tum.cit.aet.hephaestus.connections.integrations.Requests.ActionClient;
+import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Change;
+import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Principal;
+import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackRequests;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.EarlierConnection;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackTs;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.events.SlackChannelEvents;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.item.SlackParts;
+import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
+import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.JsonNode;
 
 /** Only the receiving installation knows which mention is an address to Hephaestus. */
-public final class SlackMessageEvents implements Integration.Listen<SlackMessageEvents.Delivery> {
+@RequiredArgsConstructor
+public final class SlackMessageEvents implements Integration.Listen<SlackMessageEvents.Delivery>, DirectReplies {
+    private final MessageTeams teams;
+    private final AccountIdentityQuery identities;
+    private final AccountMembershipQuery members;
+
+    @Override
+    public Set<Change<?, ?>> writes() {
+        return Set.of(SlackRequests.POST, SlackRequests.EDIT, SlackRequests.DELETE);
+    }
+
+    @Override
+    public boolean permits(Principal owner, long account, String channel, String answers) {
+        if (!"slack".equals(owner.integration()) || !channel.matches("D[A-Z0-9]{1,31}") || !validTimestamp(answers))
+            return false;
+        var team =
+                teams.findUse(owner.workspace(), owner.connection()).allowed().orElse(null);
+        if (team == null
+                || !owner.team().equals(team.teamId())
+                || !owner.account().equals(team.botUserId())
+                || (team.since() != null && EarlierConnection.owns(answers, team.since()))
+                || !members.isActiveMember(owner.workspace(), account)) return false;
+        return identities.activeLinksForAccount(account).stream()
+                .anyMatch(link -> owner.server() == link.providerId()
+                        && owner.team().equals(link.providerTeamId())
+                        && !link.providerUserKey().isBlank()
+                        && !owner.account().equals(link.providerUserKey()));
+    }
+
+    @Override
+    public Optional<String> send(ActionClient client, DirectReplies.Delivery delivery) {
+        var address =
+                new SlackRequests.Direct(delivery.channel(), delivery.thread().orElse(null));
+        if (!validTimestamp(delivery.answers())
+                || delivery.thread()
+                        .filter(root -> root.compareTo(delivery.answers()) > 0)
+                        .isPresent()
+                || delivery.nativeId()
+                        .filter(id -> !validTimestamp(id) || id.compareTo(delivery.answers()) <= 0)
+                        .isPresent()) throw new IllegalArgumentException("Invalid Slack answer address");
+        var operation = delivery.nativeId().isEmpty()
+                ? SlackRequests.POST
+                : delivery.text().isPresent() ? SlackRequests.EDIT : SlackRequests.DELETE;
+        var marker = new CanonicalDigest().add(delivery.key()).hex();
+        var result = client.sendAtTransport(
+                operation,
+                guard -> new SlackRequests.Write(
+                        address, delivery.nativeId().orElse(""), delivery.text().orElse(""), marker, guard));
+        if (!result.accepted()) return Optional.empty();
+        if (!validTimestamp(result.stamp())) throw new IllegalStateException("Slack did not identify its reply");
+        return Optional.of(result.stamp());
+    }
+
     static final Pattern ID = Pattern.compile("[A-Za-z0-9]{1,64}");
     private static final Pattern TIMESTAMP = Pattern.compile("[0-9]{10}\\.[0-9]{6}");
 
@@ -73,8 +136,13 @@ public final class SlackMessageEvents implements Integration.Listen<SlackMessage
             throw new IllegalArgumentException("The delivery does not contain this direct message");
         if (message.kind() == Kind.MESSAGE_REMOVED) return new Observation.DirectInput("", false);
         var source = SlackChannelEvents.message(direct.event());
-        return new Observation.DirectInput(
-                source.path("text").asString(""), source.path("has_files").asBoolean(false));
+        return new Observation.DirectInput(source.path("text").asString(""), hasFile(source));
+    }
+
+    static boolean hasFile(JsonNode source) {
+        return "file_share".equals(source.path("subtype").asString(""))
+                || source.path("has_files").asBoolean(false)
+                || !source.path("files").isEmpty();
     }
 
     @Override
@@ -84,6 +152,10 @@ public final class SlackMessageEvents implements Integration.Listen<SlackMessage
 
     @Override
     public List<Observation> translate(Delivery delivery) {
+        return observations(delivery);
+    }
+
+    static List<Observation> observations(Delivery delivery) {
         JsonNode event = delivery.event();
         if (!"message".equals(event.path("type").asString(""))) return List.of();
         String subtype = event.path("subtype").asString("");

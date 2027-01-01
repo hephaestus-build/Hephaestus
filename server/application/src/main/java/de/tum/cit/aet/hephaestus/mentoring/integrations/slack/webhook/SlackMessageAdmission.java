@@ -49,7 +49,6 @@ class SlackMessageAdmission implements EventAdmission {
      */
     private static final Duration LOCK_WAIT = Duration.ofMillis(100);
 
-    private static final SlackMessageEvents EVENTS = new SlackMessageEvents();
     private static final Pattern ANSWER_KEY = Pattern.compile("slack:v1:[0-9a-f]{40}");
 
     private static final Answer AS_IT_CAME = new Answer.Later(null);
@@ -185,7 +184,7 @@ class SlackMessageAdmission implements EventAdmission {
             if (!"message_deleted".equals(text(body, "subtype"))
                     && (bot == null
                             || bot.isBlank()
-                            || EVENTS.translate(new SlackMessageEvents.Direct(body, bot))
+                            || SlackMessageEvents.observations(new SlackMessageEvents.Direct(body, bot))
                                     .isEmpty())) return new Answer.StoreNothing();
         }
         return AS_IT_CAME;

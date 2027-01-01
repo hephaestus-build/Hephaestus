@@ -66,6 +66,7 @@ class SlackCourseIntegrationTest {
                     ClientRegistration login = (ClientRegistration) call.callRealMethod();
                     if (login == null) return null;
                     return ClientRegistration.withClientRegistration(login)
+                            .tokenUri(COURSE.recordingUrl() + "/api/openid.connect.token")
                             .jwkSetUri(COURSE.recordingUrl() + "/openid/connect/keys")
                             .userInfoUri(COURSE.recordingUrl() + "/api/openid.connect.userInfo")
                             .build();

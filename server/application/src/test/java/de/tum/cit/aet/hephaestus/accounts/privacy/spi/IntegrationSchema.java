@@ -92,9 +92,12 @@ public record IntegrationSchema(JdbcTemplate jdbc) {
         assertThat(table.erasedColumns()).as("Person references in " + name).containsAll(person);
         checkOwner(table.physical());
         if (table.owner() == IntegrationTable.Owner.LINK
-                || table.owner() == IntegrationTable.Owner.CHILD
-                        && table.parts().stream().anyMatch(IntegrationRows.Role.class::isInstance))
-            assertThat(jdbc.queryForObject("""
+                || (table.owner() == IntegrationTable.Owner.CHILD
+                        && table.physical()
+                                .ownerColumns()
+                                .equals(ProviderTable.connection(name).ownerColumns())))
+            assertThat(jdbc.queryForObject(
+                            """
                 SELECT EXISTS (SELECT FROM pg_constraint k JOIN pg_class p ON p.oid=k.confrelid
                     JOIN pg_class c ON c.oid=k.conrelid WHERE k.conrelid=to_regclass(?) AND k.contype='f'
                       AND k.confdeltype='c'
@@ -103,8 +106,12 @@ public record IntegrationSchema(JdbcTemplate jdbc) {
                           SELECT FROM pg_constraint n JOIN pg_class native ON native.oid=n.confrelid
                           WHERE n.conrelid=c.oid AND n.contype='f' AND native.relnamespace=c.relnamespace)))
                       AND (SELECT array_agg(a.attname::text) FROM pg_attribute a
-                        WHERE a.attrelid=c.oid AND a.attnum=ANY(k.conkey)) @> ARRAY['workspace_id','connection_id'])
-                """, Boolean.class, name, table.owner() == IntegrationTable.Owner.LINK))
+                        WHERE a.attrelid=c.oid AND a.attnum=ANY(k.conkey)) @> string_to_array(?, ','))
+                """,
+                            Boolean.class,
+                            name,
+                            table.owner() == IntegrationTable.Owner.LINK,
+                            String.join(",", table.physical().ownerColumns())))
                     .as("Parent cascade for " + name)
                     .isTrue();
         if (table.owner() == IntegrationTable.Owner.LINK)

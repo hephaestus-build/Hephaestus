@@ -4,7 +4,7 @@ import { once } from "node:events";
 import { recordedSession } from "../runtime/test/course-model.ts";
 import { startCourseRuntime } from "../runtime/test/course-runtime.ts";
 import { configureCourseModel } from "./lib/application-course.ts";
-import { asArray, asRecord, asString } from "./lib/json.ts";
+import { asArray, asRecord, asString, parseJson } from "./lib/json.ts";
 import { registerSlackApp, receivedCalls, slackSignature, slackTs } from "./lib/slack-turn.ts";
 import { Person, SERVER_URL, eventually } from "./promises/server.ts";
 import {
@@ -53,9 +53,18 @@ export class SlackCourseModel {
 				assert.ok(item !== undefined);
 				return { name: "open", args: { item, part: "messages" } };
 			}
-			assert.ok(prompt.includes(decision) && prompt.includes(omitted));
-			const stamp = /"place":"(?<root>\d+\.\d{6})"[^}]*We agreed/u.exec(prompt)?.groups?.root;
-			assert.ok(stamp !== undefined);
+			const opened = asRecord(parseJson(prompt.trimEnd().split("\n").at(-1) ?? ""), "open result");
+			assert.equal(opened.state, "opened");
+			const entries = asArray(opened.content, "messages").map((entry) =>
+				asRecord(entry, "message"),
+			);
+			const source = entries.find(
+				({ content }) =>
+					typeof content === "string" && content.includes(decision) && content.includes(omitted),
+			);
+			assert.ok(source, "The decision and its qualification must come from the same message");
+			const stamp = asString(source.place, "decision timestamp");
+			assert.match(stamp, /^\d+\.\d{6}$/u);
 			const link = `https://turnroll.slack.com/archives/${FAKE_CHANNEL}/p${stamp.replace(".", "")}`;
 			if (this.stage === "personal") {
 				this.stage = "done";

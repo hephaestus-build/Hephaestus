@@ -14,10 +14,12 @@ void test("the model opens the decision for each question and finds it again in 
 		}).body;
 	}
 	const root = JSON.stringify({
+		state: "opened",
 		item: "item:123",
 		content: [
 			{
 				place: "1760000000.000100",
+				byline: { name: "Lee", version: "1" },
 				content:
 					"We agreed to ship the smaller package. Leave the example images out of the package.",
 			},
@@ -25,6 +27,7 @@ void test("the model opens the decision for each question and finds it again in 
 	});
 	assert.match(answer("item:123 What size did we agree to ship?"), /"name":"open"/u);
 	assert.throws(() => answer("No access"));
+	assert.throws(() => answer(`${root}\n${JSON.stringify({ state: "refused" })}`));
 	assert.match(answer(root), /smaller package.*archives\/C0TURNROLL\/p1760000000000100/u);
 	assert.match(answer("item:123 What did we decide to leave out?"), /"name":"open"/u);
 	assert.match(answer(root), /example images/u);

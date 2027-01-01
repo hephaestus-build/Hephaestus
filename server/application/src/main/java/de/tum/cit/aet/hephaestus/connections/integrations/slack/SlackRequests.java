@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Read;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
 import java.util.List;
 import java.util.Set;
+import org.jspecify.annotations.Nullable;
 
 public final class SlackRequests {
     private SlackRequests() {}
@@ -21,14 +22,29 @@ public final class SlackRequests {
     public static final Change<Write, Result> REACT = new Change<>("reactions.add");
     public static final Change<Write, Result> UNREACT = new Change<>("reactions.remove");
 
-    public record ChannelThread(String channel, String root) {
+    public sealed interface Destination permits ChannelThread, Direct {
+        String channel();
+
+        @Nullable
+        String root();
+    }
+
+    /** A direct message stays at the top level unless the person wrote in a thread. */
+    public record Direct(String channel, @Nullable String root) implements Destination {
+        public Direct {
+            if (!channel.matches("D[A-Z0-9]{1,31}") || (root != null && !root.matches("[0-9]{10}[.][0-9]{6}")))
+                throw new IllegalArgumentException("Invalid Slack direct message");
+        }
+    }
+
+    public record ChannelThread(String channel, String root) implements Destination {
         public ChannelThread {
             if (!channel.matches("[CG][A-Z0-9]{1,31}") || !root.matches("[0-9]{10}[.][0-9]{6}"))
                 throw new IllegalArgumentException("Invalid Slack thread");
         }
     }
 
-    public record Write(ChannelThread thread, String stamp, String value, String marker, ProviderWriteGuard guard) {
+    public record Write(Destination thread, String stamp, String value, String marker, ProviderWriteGuard guard) {
         @Override
         public String toString() {
             return "Slack write";

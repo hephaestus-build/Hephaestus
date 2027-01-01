@@ -8,7 +8,9 @@ import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.testconfig.WithUser;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
@@ -35,12 +37,8 @@ class AppRegistrationsIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .exchange();
     }
 
-    @Test
-    @WithAdminUser
-    void shouldKeepSecretsAndChangesInsideTheWorkspaceThatRegisteredTheApp() {
-        var first = workspace();
-        var other = workspace();
-        var draft = Map.of(
+    private static Map<String, String> registration() {
+        return Map.of(
                 "kind",
                 "SLACK",
                 "serverUrl",
@@ -48,11 +46,51 @@ class AppRegistrationsIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 "clientId",
                 "app-client",
                 "nativeAppId",
-                "A" + UUID.randomUUID().toString().replace("-", ""),
+                "A" + UUID.randomUUID().toString().replace("-", "").toUpperCase(Locale.ROOT),
                 "clientSecret",
                 "secret-marker",
                 "signingSecret",
                 "signing-marker");
+    }
+
+    @Test
+    @WithAdminUser
+    void refusesMissingSigningCredentialsAndUnapprovedServersAndScopes() {
+        var path = workspace();
+        for (String required : List.of("nativeAppId", "signingSecret", "clientSecret")) {
+            var body = new HashMap<>(registration());
+            body.remove(required);
+            http.post()
+                    .uri(path)
+                    .headers(TestAuthUtils.withCurrentUser())
+                    .bodyValue(body)
+                    .exchange()
+                    .expectStatus()
+                    .isBadRequest();
+        }
+        for (var invalid : List.of(
+                Map.of("serverUrl", "https://other.invalid"),
+                Map.of("optionalScopes", List.of("admin")),
+                Map.of("signingSecret", "invalid\nsecret"),
+                Map.of("clientSecret", "s".repeat(4097)))) {
+            var body = new HashMap<String, Object>(registration());
+            body.putAll(invalid);
+            http.post()
+                    .uri(path)
+                    .headers(TestAuthUtils.withCurrentUser())
+                    .bodyValue(body)
+                    .exchange()
+                    .expectStatus()
+                    .isBadRequest();
+        }
+    }
+
+    @Test
+    @WithAdminUser
+    void shouldKeepSecretsAndChangesInsideTheWorkspaceThatRegisteredTheApp() {
+        var first = workspace();
+        var other = workspace();
+        var draft = registration();
         var app = Objects.requireNonNull(http.post()
                 .uri(first)
                 .headers(TestAuthUtils.withCurrentUser())
