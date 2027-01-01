@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitDetailsPe
 import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitDetailsPersister.Outcome;
 import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.git.commit.util.CommitUtils;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CoAuthor;
 import de.tum.cit.aet.hephaestus.context.integrations.git.workdir.GitRepositoryManager;
 import de.tum.cit.aet.hephaestus.context.integrations.git.workdir.RepositoryFetchException;
 import de.tum.cit.aet.hephaestus.context.integrations.git.workdir.RepositoryKey;
@@ -22,15 +23,9 @@ import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.proj
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.context.queries.workspace.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.context.sync.SyncRunLostException;
-import java.util.ArrayList;
 import java.util.EnumMap;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -47,14 +42,6 @@ public class GitLabCommitBackfillService {
     private final GitLabProjectAdmission admission;
 
     private static final Logger log = LoggerFactory.getLogger(GitLabCommitBackfillService.class);
-
-    /**
-     * Matches a {@code Co-authored-by: Name <email>} trailer line. Case-insensitive
-     * to tolerate both {@code Co-authored-by:} and {@code Co-Authored-By:} variants
-     * that different clients emit.
-     */
-    private static final Pattern CO_AUTHORED_BY_PATTERN =
-            Pattern.compile("(?im)^\\s*co-authored-by:\\s*([^<]+?)\\s*<([^>]+)>\\s*$");
 
     private final SyncTargetProvider syncTargetProvider;
     private final GitRepositoryManager gitRepositoryManager;
@@ -207,7 +194,7 @@ public class GitLabCommitBackfillService {
                     0);
         }
 
-        List<CoAuthor> coAuthors = parseCoAuthors(info.messageBody(), info.authorEmail());
+        List<CoAuthor> coAuthors = CoAuthor.from(info.messageBody(), info.authorEmail());
         for (int i = 0; i < coAuthors.size(); i++) {
             CoAuthor ca = coAuthors.get(i);
             Long coAuthorUserId = authorResolver.resolveByEmail(ca.email(), serverId, IdentityProviderType.GITLAB);
@@ -215,39 +202,4 @@ public class GitLabCommitBackfillService {
                     commitId, coAuthorUserId, CommitContributor.Role.CO_AUTHOR.name(), ca.name(), ca.email(), i + 1);
         }
     }
-
-    /**
-     * Parse {@code Co-authored-by:} trailers out of a commit message body,
-     * lower-casing the email and deduplicating against the primary author's
-     * email so the primary author is never double-counted as a co-author.
-     */
-    private List<CoAuthor> parseCoAuthors(@Nullable String messageBody, @Nullable String primaryAuthorEmail) {
-        if (messageBody == null || messageBody.isBlank()) {
-            return List.of();
-        }
-
-        String primaryLower = primaryAuthorEmail != null ? primaryAuthorEmail.toLowerCase(Locale.ROOT) : null;
-        Set<String> seenEmails = new HashSet<>();
-        if (primaryLower != null) {
-            seenEmails.add(primaryLower);
-        }
-
-        List<CoAuthor> result = new ArrayList<>();
-        Matcher matcher = CO_AUTHORED_BY_PATTERN.matcher(messageBody);
-        while (matcher.find()) {
-            String name = matcher.group(1).trim();
-            String email = matcher.group(2).trim();
-            if (email.isEmpty()) {
-                continue;
-            }
-            String emailLower = email.toLowerCase(Locale.ROOT);
-            if (!seenEmails.add(emailLower)) {
-                continue;
-            }
-            result.add(new CoAuthor(name.isEmpty() ? null : name, email));
-        }
-        return result;
-    }
-
-    private record CoAuthor(@Nullable String name, String email) {}
 }

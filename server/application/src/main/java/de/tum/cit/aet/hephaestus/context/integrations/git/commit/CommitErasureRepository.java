@@ -72,6 +72,10 @@ interface CommitErasureRepository extends Repository<Commit, Long> {
         """, nativeQuery = true)
     boolean heldBySomeoneNotErased(@Param("serverId") long serverId, @Param("address") String address);
 
+    @WorkspaceAgnostic("A commit belongs to one shared repository and its host")
+    @Query(value = "SELECT server_id FROM git_repository WHERE id = :repositoryId", nativeQuery = true)
+    long serverOf(@Param("repositoryId") long repositoryId);
+
     /** The addresses, in lower case, of the places on the provider's commits that link nobody. */
     @WorkspaceAgnostic("An erasure looks for its addresses in the shared commits of one provider")
     @Query(value = """

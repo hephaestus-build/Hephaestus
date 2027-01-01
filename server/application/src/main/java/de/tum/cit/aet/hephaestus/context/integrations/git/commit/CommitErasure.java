@@ -48,9 +48,7 @@ public class CommitErasure {
      * own account is gone.
      */
     public boolean erasedAddress(long serverId, String email) {
-        Long subject = CommitAuthorResolver.extractNativeIdFromNoreply(email);
-        if (subject != null) return erased(serverId, subject);
-        return erasedAddresses.isErased(serverId, email) && addresses.isNobodyElses(serverId, email);
+        return addresses.erased(serverId, email);
     }
 
     /**

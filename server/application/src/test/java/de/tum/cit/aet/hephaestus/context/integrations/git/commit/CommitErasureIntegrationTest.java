@@ -54,6 +54,15 @@ class CommitErasureIntegrationTest extends BaseIntegrationTest {
         COMMITTER,
         CO_AUTHOR;
 
+        private String digit(int offset) {
+            return Integer.toString(offset
+                    + switch (this) {
+                        case AUTHOR -> 0;
+                        case COMMITTER -> 1;
+                        case CO_AUTHOR -> 2;
+                    });
+        }
+
         private boolean wrote() {
             return this != COMMITTER;
         }
@@ -214,8 +223,11 @@ class CommitErasureIntegrationTest extends BaseIntegrationTest {
     void shouldLeaveTheCommitsOfANewOwnerOfTheAddress(Place place) {
         commit(repository, "a", Place.AUTHOR);
         erasure.removeEmail(provider, ERASED);
+        // A raw replay alone cannot establish that the address changed hands.
+        fixtureRows.update("UPDATE provider_user SET email = ? WHERE id = ?", ERASED, other);
         long theirs = commit(repository, "b", place);
         link(theirs, place, other);
+        fixtureRows.update("UPDATE provider_user SET email = NULL WHERE id = ?", other);
         long unlinked = commit(repository, "c", Place.AUTHOR);
 
         assertThat(erasure.removeIfErased(provider, null, ERASED)).isFalse();
@@ -440,18 +452,66 @@ class CommitErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(marksOf(commit)).isEqualTo("true true false");
     }
 
-    /** A new commit holds the email until the provider names the account again, and then loses it too. */
-    @Test
-    void shouldRemoveTheEmailFromACommitThatAFreshCloneBroughtLater() {
-        commit(repository, "a", Place.AUTHOR);
-        erasure.removeIfErased(provider, ERASED_NATIVE_ID, ERASED);
-        long later = commit(repository, "b", Place.AUTHOR);
-        assertThat(emailsOf(later)).contains(ERASED);
+    @ParameterizedTest
+    @EnumSource(
+            value = IdentityProviderType.class,
+            names = {"GITHUB", "GITLAB"})
+    void shouldKeepAllRolesErasedBeforeTheHostAnswersAfterCaptureResyncAndPush(IdentityProviderType type) {
+        var host = providers.saveAndFlush(new IdentityProvider(type, "https://" + UUID.randomUUID() + ".example.test"));
+        provider = Objects.requireNonNull(host.getId());
+        var original = StoredWorkFixtures.place(jdbc, host, "git/replay", 42, "PRIVATE");
+        for (Place place : Place.values()) commit(original.id(), place.digit(0), place);
+        var person = scope(profile(provider, ERASED_NATIVE_ID));
+        var request = suppress(person);
+        emails.removeUnlinked(person);
+        release(request);
 
-        erasure.removeIfErased(provider, ERASED_NATIVE_ID, ERASED);
+        for (Place place : Place.values()) {
+            var fresh = replay(original.id(), place, 3);
+            fresh.storeGitCapture(commits, 1, 1, 1);
+            assertErased(fresh, place);
+        }
 
-        assertThat(emailsOf(later)).containsOnly(OTHER);
-        assertThat(textOf(later)).isEqualTo(" null");
+        fixtureRows.update("DELETE FROM " + original.table() + " WHERE id = ?", original.id());
+        long restored = StoredWorkFixtures.place(jdbc, host, "git/replay", 42, "PRIVATE")
+                .id();
+        for (Place place : Place.values()) {
+            var sync = replay(restored, place, 0);
+            if (type == IdentityProviderType.GITHUB) sync.storeProviderCommit(commits, 1, 1, 1);
+            else sync.storeEmailResolvedCommit(commits);
+            assertErased(sync, place);
+
+            var push = replay(restored, place, 6);
+            push.storePush(commits, false, 1);
+            assertErased(push, place);
+        }
+    }
+
+    private CommitObservation replay(long id, Place place, int offset) {
+        String email = ERASED.toUpperCase(Locale.ROOT);
+        return new CommitObservation(
+                id,
+                place.digit(offset).repeat(40),
+                "Headline",
+                place == Place.CO_AUTHOR ? "Body\nCo-authored-by: Gone <" + email + ">" : "Body",
+                null,
+                AT,
+                AT,
+                new CommitObservation.Actor(null, place == Place.AUTHOR ? email : OTHER),
+                new CommitObservation.Actor(null, place == Place.COMMITTER ? email : OTHER));
+    }
+
+    private void assertErased(CommitObservation observation, Place place) {
+        var stored = commits.findByShaAndRepositoryId(observation.sha(), observation.repositoryId())
+                .orElseThrow();
+        long id = Objects.requireNonNull(stored.getId());
+        contributors.upsertContributor(id, null, place.name(), "Gone", ERASED, 0);
+        assertThat(emailsOf(id)).as(place.name()).containsOnly(OTHER);
+        assertThat(textOf(id)).isEqualTo(place.wrote() ? " null" : "Headline Body");
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            var read = commits.findById(id).orElseThrow();
+            assertThat(read.getContributors()).noneMatch(actor -> "Gone".equals(actor.getName()));
+        });
     }
 
     /** More commits than one transaction takes, and the one that a caller keeps for its own transaction. */
@@ -491,8 +551,8 @@ class CommitErasureIntegrationTest extends BaseIntegrationTest {
         if (place == Place.COMMITTER)
             fixtureRows.update("UPDATE git_commit SET committer_id = ? WHERE id = ?", person, linked);
         restrict();
-        keepForARunningErasure();
         long unlinked = commit(secondRepository, "b", place);
+        keepForARunningErasure();
         long unrelated = commit(repository, "c", null);
 
         emails.removeUnlinked(scope(person));
@@ -508,13 +568,13 @@ class CommitErasureIntegrationTest extends BaseIntegrationTest {
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void shouldLeaveTheAddressThatAnotherErasureKept(boolean running) {
+        long unlinked = commit(repository, "a", Place.AUTHOR);
         keepForARunningErasure();
         UUID another = request();
         fixtureRows.update(
                 "UPDATE identity_restriction SET active_request_id = ? WHERE server_id = ? AND kind = 'ERASED_ADDRESS'",
                 running ? another : null,
                 provider);
-        long unlinked = commit(repository, "a", Place.AUTHOR);
 
         // The other erasure owns this identity, which the scope of an erasure can hold for the same person of a team.
         fixtureRows.update(
@@ -625,8 +685,8 @@ class CommitErasureIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldLeaveAnUnlinkedAddressThatAnotherPersonHasToo() {
-        keepForARunningErasure();
         long unlinked = commit(repository, "a", Place.AUTHOR);
+        keepForARunningErasure();
         fixtureRows.update("UPDATE provider_user SET email = ? WHERE id = ?", ERASED, other);
 
         emails.removeUnlinked(scope(user(provider, ERASED_NATIVE_ID, "erased")));

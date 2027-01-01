@@ -1,7 +1,9 @@
 package de.tum.cit.aet.hephaestus.context.integrations.git.commit;
 
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.ErasedAddresses;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonAddresses;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.Removals;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -16,6 +18,15 @@ import org.springframework.stereotype.Component;
 class CommitPersonAddresses implements PersonAddresses {
     private final CommitErasureRepository erasures;
     private final List<CommitAddressRules> rules;
+
+    private final ErasedAddresses erasedAddresses;
+    private final Removals removals;
+
+    boolean erased(long serverId, String email) {
+        Long subject = CommitAuthorResolver.extractNativeIdFromNoreply(email);
+        if (subject != null) return removals.isRemoved(serverId, subject.toString(), null);
+        return erasedAddresses.isErased(serverId, email) && isNobodyElses(serverId, email);
+    }
 
     @Override
     public Map<Long, Set<String>> onlyOf(PersonScope person) {

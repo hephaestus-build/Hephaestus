@@ -23,7 +23,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Repository
 @WorkspaceAgnostic("SCM mirror rows are shared across workspaces; callers validate the provider or monitored scope")
 @Transactional(readOnly = true)
-public interface CommitRepository extends JpaRepository<Commit, Long> {
+public interface CommitRepository extends JpaRepository<Commit, Long>, CommitAdmission {
     Optional<Commit> findByShaAndRepositoryId(String sha, Long repositoryId);
 
     boolean existsByShaAndRepositoryId(String sha, Long repositoryId);
@@ -161,17 +161,59 @@ public interface CommitRepository extends JpaRepository<Commit, Long> {
      * So read the message from the parameters on update: a commit that takes no mark needs it, and a capture brings it
      * only once.
      */
+    @Transactional
+    default void upsertCommit(
+            String sha,
+            String message,
+            @Nullable String messageBody,
+            @Nullable String htmlUrl,
+            @Nullable Instant authoredAt,
+            @Nullable Instant committedAt,
+            @Nullable Integer additions,
+            @Nullable Integer deletions,
+            @Nullable Integer changedFiles,
+            Instant lastSyncAt,
+            Long repositoryId,
+            @Nullable Long authorId,
+            @Nullable Long committerId,
+            @Nullable String authorEmail,
+            @Nullable String committerEmail,
+            @Nullable Instant gitDetailsCapturedAt,
+            boolean fromStoredEmail) {
+        writeCommit(
+                sha,
+                message,
+                messageBody,
+                htmlUrl,
+                authoredAt,
+                committedAt,
+                additions,
+                deletions,
+                changedFiles,
+                lastSyncAt,
+                repositoryId,
+                authorId,
+                committerId,
+                authorEmail,
+                committerEmail,
+                gitDetailsCapturedAt,
+                fromStoredEmail,
+                marks(repositoryId, authorEmail, committerEmail, message, messageBody));
+    }
+
     @Modifying
     @Transactional
     @Query(value = """
-        INSERT INTO git_commit (sha, message, message_body, html_url, authored_at, committed_at,
+        INSERT INTO git_commit (author_erased, committer_erased, authored_text_erased, sha, message, message_body, html_url, authored_at, committed_at,
             additions, deletions, changed_files, last_sync_at, created_at, updated_at,
             repository_id, author_id, committer_id, author_email, committer_email, git_details_captured_at)
-        VALUES (:sha, :message, :messageBody, :htmlUrl, :authoredAt, :committedAt,
+        VALUES (:#{#marks.author()}, :#{#marks.committer()}, :#{#marks.coAuthor()},
+            :sha, :message, :messageBody, :htmlUrl, :authoredAt, :committedAt,
             COALESCE(:additions, 0), COALESCE(:deletions, 0), COALESCE(:changedFiles, 0),
             :lastSyncAt, NOW(), NOW(),
             :repositoryId, :authorId, :committerId, :authorEmail, :committerEmail, :gitDetailsCapturedAt)
         ON CONFLICT (sha, repository_id) DO UPDATE SET
+            authored_text_erased = git_commit.authored_text_erased OR :#{#marks.coAuthor()},
             message = CASE WHEN git_commit.git_details_captured_at IS NOT NULL THEN git_commit.message
                 ELSE :message END,
             message_body = COALESCE(:messageBody, git_commit.message_body),
@@ -200,7 +242,7 @@ public interface CommitRepository extends JpaRepository<Commit, Long> {
             committer_erased = git_commit.committer_erased OR (EXCLUDED.committer_erased
                 AND (NOT :fromStoredEmail OR git_commit.committer_id IS NULL))
         """, nativeQuery = true)
-    void upsertCommit(
+    void writeCommit(
             @Param("sha") String sha,
             @Param("message") String message,
             @Param("messageBody") @Nullable String messageBody,
@@ -217,26 +259,43 @@ public interface CommitRepository extends JpaRepository<Commit, Long> {
             @Param("authorEmail") @Nullable String authorEmail,
             @Param("committerEmail") @Nullable String committerEmail,
             @Param("gitDetailsCapturedAt") @Nullable Instant gitDetailsCapturedAt,
-            @Param("fromStoredEmail") boolean fromStoredEmail);
+            @Param("fromStoredEmail") boolean fromStoredEmail,
+            @Param("marks") CommitAdmission.Marks marks);
 
     /**
      * Stores a commit as a push delivery describes it. A push can arrive after the sync or the Git capture of the same
      * commit, and it carries less, so on a conflict it fills empty values and replaces none. The exception is an actor
      * link: the push names the actor's login, which is better evidence than the stored email match.
      */
+    @Transactional
+    default void upsertPushedCommit(CommitObservation commit, int changedFiles, Instant now) {
+        writePushedCommit(
+                commit,
+                changedFiles,
+                now,
+                marks(
+                        commit.repositoryId(),
+                        commit.author().email(),
+                        commit.committer().email(),
+                        commit.message(),
+                        commit.messageBody()));
+    }
+
     @Modifying
     @Transactional
     @Query(value = """
-        INSERT INTO git_commit (sha, message, message_body, html_url, authored_at, committed_at,
+        INSERT INTO git_commit (author_erased, committer_erased, authored_text_erased, sha, message, message_body, html_url, authored_at, committed_at,
             additions, deletions, changed_files, last_sync_at, created_at, updated_at,
             repository_id, author_id, committer_id, author_email, committer_email)
-        VALUES (:#{#commit.sha()}, COALESCE(CAST(:#{#commit.message()} AS text), ''),
+        VALUES (:#{#marks.author()}, :#{#marks.committer()}, :#{#marks.coAuthor()},
+            :#{#commit.sha()}, COALESCE(CAST(:#{#commit.message()} AS text), ''),
             CAST(:#{#commit.messageBody()} AS text), CAST(:#{#commit.htmlUrl()} AS text),
             CAST(:#{#commit.authoredAt()} AS timestamptz), CAST(:#{#commit.committedAt()} AS timestamptz),
             0, 0, :changedFiles, :now, NOW(), NOW(), :#{#commit.repositoryId()},
             CAST(:#{#commit.author().userId()} AS bigint), CAST(:#{#commit.committer().userId()} AS bigint),
             CAST(:#{#commit.author().email()} AS text), CAST(:#{#commit.committer().email()} AS text))
         ON CONFLICT (sha, repository_id) DO UPDATE SET
+            authored_text_erased = git_commit.authored_text_erased OR :#{#marks.coAuthor()},
             message = CASE WHEN git_commit.message = '' AND git_commit.git_details_captured_at IS NULL
                 THEN EXCLUDED.message ELSE git_commit.message END,
             message_body = COALESCE(git_commit.message_body, EXCLUDED.message_body),
@@ -252,10 +311,11 @@ public interface CommitRepository extends JpaRepository<Commit, Long> {
             author_erased = git_commit.author_erased OR EXCLUDED.author_erased,
             committer_erased = git_commit.committer_erased OR EXCLUDED.committer_erased
         """, nativeQuery = true)
-    void upsertPushedCommit(
+    void writePushedCommit(
             @Param("commit") CommitObservation commit,
             @Param("changedFiles") int changedFiles,
-            @Param("now") Instant now);
+            @Param("now") Instant now,
+            @Param("marks") CommitAdmission.Marks marks);
 
     default List<String> findShasForMetadata(Long repositoryId) {
         var shas = new ArrayList<>(findPendingAndFailedShas(repositoryId));
