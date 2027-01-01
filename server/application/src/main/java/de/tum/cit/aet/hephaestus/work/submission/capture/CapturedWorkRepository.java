@@ -10,11 +10,14 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.NativeQuery;
 import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * The boards of a workspace, and the versions that one member sent. The owner row policy of a version shows a transaction
  * only the rows of the account that it binds, and each statement on versions names the account too.
  */
+@Transactional(readOnly = true)
 interface CapturedWorkRepository extends Repository<CapturedWork, Long> {
 
     String LIVE_SUBMISSIONS = """
@@ -88,6 +91,7 @@ interface CapturedWorkRepository extends Repository<CapturedWork, Long> {
             boolean available) {}
 
     /** Two captures of one source at once make one row: the second waits for the first and then inserts nothing. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @NativeQuery("""
             INSERT INTO captured_work (workspace_id, kind, source_key, created_at)
@@ -207,6 +211,7 @@ interface CapturedWorkRepository extends Repository<CapturedWork, Long> {
     /**
      * Deletes every version of the board that the account sent. The order of its locks is that of a workspace purge, which locks by id too.
      */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @NativeQuery("""
             WITH mine AS MATERIALIZED (
@@ -240,6 +245,7 @@ interface CapturedWorkRepository extends Repository<CapturedWork, Long> {
     record Times(Instant capturedAt, Instant expiresAt) {}
 
     /** Empty when another capture of the account took the request key while this one ran. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @NativeQuery("""
             INSERT INTO captured_version (id, workspace_id, account_id, work_id, sequence_number, request_key, title,
                 content, content_sha256, normalizer_id, normalizer_version, extent, captured_at, expires_at)

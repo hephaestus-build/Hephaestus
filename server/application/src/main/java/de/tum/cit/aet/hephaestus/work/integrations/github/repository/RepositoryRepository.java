@@ -30,6 +30,7 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @org.springframework.stereotype.Repository
 @WorkspaceAgnostic("SCM mirror rows are shared across workspaces; callers validate the provider or monitored scope")
+@Transactional(readOnly = true)
 public interface RepositoryRepository extends JpaRepository<Repository, Long> {
     /** Every workspace's repositories. Only tests call it, to check what sync stored; production code reads by scope. */
     @Override
@@ -37,6 +38,7 @@ public interface RepositoryRepository extends JpaRepository<Repository, Long> {
     long count();
 
     /** Deletes every workspace's repositories. Only tests call it, to start from an empty mirror. */
+    @Transactional
     @Override
     @WorkspaceAgnostic("Deletes every workspace's mirror rows; only tests call it, to start from an empty mirror")
     void deleteAll();
@@ -62,6 +64,7 @@ public interface RepositoryRepository extends JpaRepository<Repository, Long> {
     @Transactional(propagation = Propagation.MANDATORY)
     Optional<Long> acquireDeletionClaim(@Param("repositoryId") long repositoryId);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = "DELETE FROM github.repository WHERE id = :id", nativeQuery = true)
     void deleteClaimed(@Param("id") long id);

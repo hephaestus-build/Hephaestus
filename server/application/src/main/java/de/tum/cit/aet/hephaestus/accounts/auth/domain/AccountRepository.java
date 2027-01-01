@@ -24,12 +24,14 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.jpa.repository.QueryHints;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /** Cross-module handle on {@link Account}. The auth module owns account mutations. */
 @Repository
 @WorkspaceAgnostic(
         "Account is the Hephaestus-native principal; it spans workspaces (membership lives on" + " Membership)")
+@Transactional(readOnly = true)
 public interface AccountRepository extends JpaRepository<Account, Long>, AuditAccounts, AccountRestoreNotices {
     @Override
     default Map<Long, ConfigAuditActorRefDTO> auditIdentities(Set<Long> ids) {
@@ -80,6 +82,7 @@ public interface AccountRepository extends JpaRepository<Account, Long>, AuditAc
         """)
     Optional<RestoreNoticeState> findRestoreNoticeState(@Param("accountId") long accountId);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Override
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("""
@@ -122,7 +125,6 @@ public interface AccountRepository extends JpaRepository<Account, Long>, AuditAc
            AND a.id > :afterId
          ORDER BY a.id
         """)
-    @Transactional(readOnly = true)
     List<Long> findDeleting(@Param("afterId") long afterId, Pageable pageable);
 
     /**
@@ -171,6 +173,7 @@ public interface AccountRepository extends JpaRepository<Account, Long>, AuditAc
      * An administrator's erasure: {@code DELETING} at the transaction time unless the account is deleted. The statement
      * does not flush, so the privacy caller's pending writes keep their place in its lock order.
      */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @QueryHints(@QueryHint(name = HibernateHints.HINT_FLUSH_MODE, value = "COMMIT"))
     @Query(value = """
@@ -183,6 +186,7 @@ public interface AccountRepository extends JpaRepository<Account, Long>, AuditAc
      * A direct purge or a restored erasure: {@code DELETING} unless the account is deleting or deleted, with an earlier
      * deletion time kept. It does not flush, as {@link #startErasure} does not.
      */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @QueryHints(@QueryHint(name = HibernateHints.HINT_FLUSH_MODE, value = "COMMIT"))
     @Query(value = """
@@ -337,6 +341,7 @@ public interface AccountRepository extends JpaRepository<Account, Long>, AuditAc
     List<Long> lockTargetAndActiveAdmins(@Param("targetId") long targetId);
 
     /** The caller holds the bootstrap lock. Only the first installation setup grants both roles. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("""
         UPDATE Account a

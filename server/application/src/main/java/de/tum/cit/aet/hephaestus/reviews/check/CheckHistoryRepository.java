@@ -8,7 +8,9 @@ import java.util.UUID;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
+@Transactional(readOnly = true)
 public interface CheckHistoryRepository extends Repository<ReviewCheck, UUID> {
     String HISTORY = "SELECT r.* FROM review_check r"
             + " JOIN review q ON q.id=r.review_id AND q.workspace_id=r.workspace_id"

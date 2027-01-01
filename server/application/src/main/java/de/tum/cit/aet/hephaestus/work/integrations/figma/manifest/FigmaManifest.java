@@ -59,6 +59,6 @@ public class FigmaManifest implements SourceOperationManifest {
 
     @Override
     public ReviewContribution reviewContribution() {
-        return new ReviewContribution(Set.of(FigmaFileDescriptor.FILE), Set.of(), Map.of());
+        return new ReviewContribution(Set.of(FigmaFileDescriptor.FILE), Set.of(FigmaFileDescriptor.UPDATED), Map.of());
     }
 }

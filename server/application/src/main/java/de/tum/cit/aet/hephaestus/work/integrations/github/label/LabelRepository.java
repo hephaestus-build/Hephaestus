@@ -9,6 +9,7 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -19,6 +20,7 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Repository
 @WorkspaceAgnostic("SCM mirror rows are shared across workspaces; callers validate the provider or monitored scope")
+@Transactional(readOnly = true)
 public interface LabelRepository extends JpaRepository<Label, Long> {
     /** Every workspace's mirror rows. Only tests call it, to check what sync stored; production code reads by scope. */
     @Override
@@ -61,6 +63,7 @@ public interface LabelRepository extends JpaRepository<Label, Long> {
             @Param("repositoryId") Long repositoryId);
 
     /** Takes a label off every issue and pull request. The database refuses to delete a label that work still has. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @WorkspaceAgnostic("Sync removes one shared label under its source grant")
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(value = """

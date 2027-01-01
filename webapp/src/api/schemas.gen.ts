@@ -959,6 +959,7 @@ export const AuthEventEventTypeSchema = {
 		"PERSON_DATA_ERASURE_REQUESTED",
 		"APP_ROLE_CHANGED",
 		"ORGANIZATION_ROLE_CHANGED",
+		"ORGANIZATION_CREATED",
 		"ACCOUNT_STATUS_CHANGED",
 		"RESEARCH_CONSENT_REVOKED",
 		"WORKSPACE_ELEVATION",
@@ -971,6 +972,7 @@ export const AuthEventEventTypeSchema = {
 		"WORKSPACE_LLM_CONNECTION_CHANGE",
 		"WORKSPACE_TOKEN_REPLACEMENT",
 		"WORKSPACE_TOKEN_CONNECTION",
+		"WORKSPACE_REVIEW_PERMISSION",
 		"WORKSPACE_CREATION_WITH_TOKEN",
 		"LLM_CONNECTION_CREATED",
 		"LLM_CONNECTION_UPDATED",
@@ -1876,7 +1878,6 @@ export const CatalogPracticeInputSchema = {
 		},
 		kind: {
 			type: "string",
-			pattern: "[a-z][a-z0-9_]*\\.[a-z][a-z0-9_]*",
 		},
 		position: {
 			type: ["null", "integer"],
@@ -2082,7 +2083,6 @@ export const CatalogPracticeUpdateSchema = {
 		},
 		kind: {
 			type: "string",
-			pattern: "[a-z][a-z0-9_]*\\.[a-z][a-z0-9_]*",
 		},
 		position: {
 			type: ["null", "integer"],
@@ -3153,6 +3153,18 @@ export const ConfigurationStatusSchema = {
 	examples: ["SATISFIED", "ACTION_REQUIRED", "NOT_CONFIGURED", "NOT_APPLICABLE"],
 } as const;
 
+export const ConfirmFigmaFileSchema = {
+	type: "object",
+	properties: {
+		fileKey: {
+			type: "string",
+			minLength: 1,
+			pattern: "[A-Za-z0-9_-]{1,128}",
+		},
+	},
+	required: ["fileKey"],
+} as const;
+
 export const ConfirmPublicAddressRequestSchema = {
 	type: "object",
 	properties: {
@@ -3164,6 +3176,21 @@ export const ConfirmPublicAddressRequestSchema = {
 		},
 	},
 	required: ["address"],
+} as const;
+
+export const ConnectFigmaRequestSchema = {
+	type: "object",
+	description: "Connect Figma. Open the returned address to approve the workspace app.",
+	example: {
+		kind: "FIGMA",
+	},
+	properties: {
+		kind: {
+			type: "string",
+			enum: ["FIGMA"],
+		},
+	},
+	required: ["kind"],
 } as const;
 
 export const ConnectGitHubRequestSchema = {
@@ -4930,6 +4957,7 @@ export const CreateCheckMarkRequestSchema = {
 export const CreateConnectionRequestSchema = {
 	discriminator: {
 		mapping: {
+			FIGMA: "#/components/schemas/ConnectFigmaRequest",
 			GITHUB: "#/components/schemas/ConnectGitHubRequest",
 			GITLAB: "#/components/schemas/ReconnectGitLabRequest",
 			OUTLINE: "#/components/schemas/ConnectOutlineRequest",
@@ -4949,6 +4977,9 @@ export const CreateConnectionRequestSchema = {
 		},
 		{
 			$ref: "#/components/schemas/ConnectOutlineRequest",
+		},
+		{
+			$ref: "#/components/schemas/ConnectFigmaRequest",
 		},
 	],
 } as const;
@@ -5164,6 +5195,23 @@ export const CreateMentoringPlanRequestSchema = {
 	required: ["draft"],
 } as const;
 
+export const CreateOrganizationRequestSchema = {
+	type: "object",
+	properties: {
+		host: {
+			type: "string",
+			maxLength: 253,
+			minLength: 0,
+		},
+		name: {
+			type: "string",
+			maxLength: 255,
+			minLength: 0,
+		},
+	},
+	required: ["host", "name"],
+} as const;
+
 export const CreatePracticeGroupRequestSchema = {
 	type: "object",
 	properties: {
@@ -5216,7 +5264,6 @@ export const CreatePracticeRequestSchema = {
 		},
 		kind: {
 			type: "string",
-			pattern: "[a-z][a-z0-9_]*\\.[a-z][a-z0-9_]*",
 		},
 		position: {
 			type: ["null", "integer"],
@@ -8856,6 +8903,139 @@ export const FigJamTableNodeSchema = {
 	required: ["cells", "columns", "headerColumn", "headerRow", "id", "kind", "rows"],
 } as const;
 
+export const FigmaAuthorizationSchema = {
+	type: "object",
+	properties: {
+		url: {
+			type: "string",
+			format: "uri",
+		},
+	},
+	required: ["url"],
+} as const;
+
+export const FigmaCheckSchema = {
+	type: "object",
+	properties: {
+		files: {
+			type: "integer",
+			format: "int32",
+		},
+		name: {
+			type: "string",
+		},
+	},
+	required: ["name"],
+} as const;
+
+export const FigmaFileListSchema = {
+	type: "object",
+	properties: {
+		files: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/AdmittedWorkItem",
+			},
+		},
+		incomplete: {
+			type: "boolean",
+		},
+		nextOffset: {
+			type: "integer",
+			format: "int32",
+		},
+	},
+	required: ["files"],
+} as const;
+
+export const FigmaFilePageSchema = {
+	type: "object",
+	properties: {
+		gap: {
+			$ref: "#/components/schemas/ItemPartsGap",
+		},
+		image: {
+			$ref: "#/components/schemas/FigmaImage",
+		},
+		parts: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/FigmaPart",
+			},
+		},
+		work: {
+			$ref: "#/components/schemas/WorkItemPage",
+		},
+	},
+	required: ["parts", "work"],
+} as const;
+
+export const FigmaImageSchema = {
+	type: "object",
+	properties: {
+		data: {
+			type: "string",
+		},
+		mimeType: {
+			type: "string",
+		},
+		sha256: {
+			type: "string",
+		},
+	},
+	required: ["data", "mimeType", "sha256"],
+} as const;
+
+export const FigmaPartSchema = {
+	type: "object",
+	properties: {
+		content: {
+			type: "string",
+		},
+		kind: {
+			$ref: "#/components/schemas/ItemContentKind",
+		},
+		place: {
+			type: "string",
+		},
+	},
+	required: ["content", "kind", "place"],
+} as const;
+
+export const FigmaReturnSchema = {
+	type: "object",
+	properties: {
+		code: {
+			type: "string",
+			maxLength: 4096,
+			minLength: 0,
+		},
+		state: {
+			type: "string",
+			maxLength: 64,
+			minLength: 0,
+		},
+	},
+	required: ["code", "state"],
+} as const;
+
+export const FigmaSelectionSchema = {
+	type: "object",
+	properties: {
+		id: {
+			type: "string",
+			format: "uuid",
+		},
+		scope: {
+			type: "string",
+		},
+		workspaceVisible: {
+			type: "boolean",
+		},
+	},
+	required: ["id", "scope"],
+} as const;
+
 export const FileNoteSchema = {
 	type: "object",
 	properties: {
@@ -11426,6 +11606,11 @@ export const IssueStateSchema = {
 	enum: ["OPEN", "CLOSED", "MERGED"],
 } as const;
 
+export const ItemContentKindSchema = {
+	type: "string",
+	enum: ["TEXT", "CODE", "TABLE", "IMAGE", "FILE", "FRAME", "UNREADABLE"],
+} as const;
+
 export const ItemEventSchema = {
 	type: "object",
 	properties: {
@@ -11550,6 +11735,11 @@ export const ItemFactsSchema = {
 		},
 	},
 	required: ["facts", "item"],
+} as const;
+
+export const ItemPartsGapSchema = {
+	type: "string",
+	enum: ["UNAVAILABLE", "REFUSED", "TOO_LARGE", "UNSUPPORTED", "INCOMPLETE"],
 } as const;
 
 export const ItemRefSchema = {
@@ -13640,6 +13830,40 @@ export const OffsetPageDTOLlmModelPriceSchema = {
 	required: ["content", "page", "size", "totalElements", "totalPages"],
 } as const;
 
+export const OffsetPageDTOOrganizationViewSchema = {
+	type: "object",
+	description: "One numbered page of a list",
+	properties: {
+		content: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/OrganizationView",
+			},
+		},
+		page: {
+			type: "integer",
+			format: "int32",
+			description: "This page's number, from 0",
+		},
+		size: {
+			type: "integer",
+			format: "int32",
+			description: "The most rows a page holds",
+		},
+		totalElements: {
+			type: "integer",
+			format: "int64",
+			description: "Rows in the whole list",
+		},
+		totalPages: {
+			type: "integer",
+			format: "int32",
+			description: "Pages in the whole list",
+		},
+	},
+	required: ["content", "page", "size", "totalElements", "totalPages"],
+} as const;
+
 export const OffsetPageDTOProfileReviewSchema = {
 	type: "object",
 	description: "One numbered page of a list",
@@ -14079,6 +14303,34 @@ export const OrganizationAdminRequestSchema = {
 		},
 	},
 	required: ["granted"],
+} as const;
+
+export const OrganizationStateSchema = {
+	type: "string",
+	enum: ["ACTIVE", "SUSPENDED", "ERASING"],
+} as const;
+
+export const OrganizationViewSchema = {
+	type: "object",
+	properties: {
+		first: {
+			type: "boolean",
+		},
+		host: {
+			type: "string",
+		},
+		id: {
+			type: "integer",
+			format: "int64",
+		},
+		name: {
+			type: "string",
+		},
+		state: {
+			$ref: "#/components/schemas/OrganizationState",
+		},
+	},
+	required: ["first", "host", "id", "name", "state"],
 } as const;
 
 export const OutcomeVectorSchema = {
@@ -24655,6 +24907,21 @@ export const SearchWarrantSchema = {
 	},
 } as const;
 
+export const SelectFigmaFilesSchema = {
+	type: "object",
+	properties: {
+		scope: {
+			type: "string",
+			minLength: 1,
+			pattern: "(file|folder):[A-Za-z0-9_-]{1,128}",
+		},
+		workspaceVisible: {
+			type: "boolean",
+		},
+	},
+	required: ["scope", "workspaceVisible"],
+} as const;
+
 export const SessionSchema = {
 	type: "object",
 	properties: {
@@ -28808,6 +29075,28 @@ export const WorkLatestSchema = {
 		},
 	},
 	required: ["at", "id", "reference", "type"],
+} as const;
+
+export const WorkLinkTargetSchema = {
+	type: "object",
+	properties: {
+		itemId: {
+			type: "string",
+		},
+		kind: {
+			type: "string",
+		},
+		part: {
+			type: "string",
+		},
+		place: {
+			type: "string",
+		},
+		version: {
+			type: "string",
+		},
+	},
+	required: ["itemId", "kind", "part"],
 } as const;
 
 export const WorkMessageSchema = {

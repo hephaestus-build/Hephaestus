@@ -122,15 +122,27 @@ final class FigmaEvents extends IntegrationEvents<FigmaEvent> {
         var version = Optional.of(file.version());
         if (notice.comment().isEmpty()) {
             if (notice.event().equals("FILE_DELETE")) return Optional.empty();
+            var history = client.send(FigmaApi.VERSIONS, file.key()).path("versions");
+            if (!history.isArray()) throw new FigmaApi.Failure(FigmaApi.Reason.UNAVAILABLE);
+            var authors = history.valueStream()
+                    .filter(entry -> file.version().equals(text(entry, "id")))
+                    .map(entry -> text(entry.path("user"), "id"))
+                    .filter(id -> !id.isBlank() && id.length() <= 255)
+                    .distinct()
+                    .toList();
+            // Version history may lag metadata. Leave the revision outstanding for recovery.
+            if (authors.size() != 1) return Optional.empty();
+            String author = authors.getFirst();
             // FILE_UPDATE names no version. A delayed webhook and a sync can discover the same revision.
             String step = "version." + file.version();
             if (!Boolean.TRUE.equals(transactions.execute(status -> {
                 if (steps.completed(step)) return true;
                 int changed = jdbc.sql("""
-                        UPDATE figma.file SET reported_version=version
+                        UPDATE figma.file SET reported_version=version,version_author_subject=?
                         WHERE workspace_id=? AND connection_id=? AND selection_id=? AND item_id=? AND version=? AND reported_version<>version
                         """)
                         .params(
+                                author,
                                 receiver.workspaceId(),
                                 receiver.connectionId(),
                                 notice.selection(),
@@ -147,8 +159,8 @@ final class FigmaEvents extends IntegrationEvents<FigmaEvent> {
                     Optional.empty(),
                     Optional.empty(),
                     Optional.empty(),
-                    Actor.UNKNOWN,
-                    Optional.empty(),
+                    author.equals(client.principal().account()) ? Actor.SELF : Actor.PERSON,
+                    Optional.of(author),
                     Optional.of(notice.at()),
                     Address.SHARED);
             return Optional.of(new FigmaEvent(notice, List.of(update)));

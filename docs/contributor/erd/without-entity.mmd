@@ -50,6 +50,19 @@ erDiagram
         BIGINT native_id UK "NOT NULL"
     }
 
+    PersonalMessageDelivery {
+        BIGINT organization_id PK,FK
+        BIGINT account_id PK,FK
+        UUID message_id PK
+        BIGINT connection_id PK,FK
+        TEXT channel PK
+        BIGINT workspace_id FK "NOT NULL"
+        TEXT delivery_key "NOT NULL"
+        TEXT state "NOT NULL"
+        TEXT native_id
+        TIMESTAMPTZ updated_at "NOT NULL"
+    }
+
     RestoreBarrier {
         SMALLINT id PK
         TIMESTAMPTZ held_since
@@ -184,6 +197,14 @@ erDiagram
         VARCHAR(32) slack_user_id PK
     }
 
+    SlackTeamMember {
+        BIGINT workspace_id PK,FK
+        BIGINT connection_id PK,FK
+        VARCHAR(32) slack_team_id PK,FK
+        VARCHAR(32) slack_user_id PK
+        BOOLEAN guest "NOT NULL"
+    }
+
     Account["Account · Accounts"]
     Connection["Connection · Connections"]
     Feedback["Feedback · Mentoring"]
@@ -209,6 +230,9 @@ erDiagram
     Workspace ||--o{ CardCommand : has
     Organization ||--o{ EventPublication : has
     IntegrationServer ||--o{ GitRepository : references
+    Connection ||--o{ PersonalMessageDelivery : has
+    Account ||--o{ PersonalMessageDelivery : references
+    Workspace ||--o{ PersonalMessageDelivery : references
     Connection ||--o{ GithubStoppedRepository : has
     IntegrationServer ||--o{ GithubStoppedRepository : references
     Workspace ||--o{ GithubStoppedRepository : has
@@ -224,6 +248,7 @@ erDiagram
     OutlineGroup ||--o{ OutlineGroupMembership : belongs_to
     OutlineDocument ||--o{ OutlineRevision : references
     SlackChannel ||--o{ SlackChannelMember : belongs_to
+    Connection ||--o{ SlackTeamMember : belongs_to
 
     %% Many-to-Many relationships
     Account }o--o{ ReviewPerson : reviewed
@@ -254,3 +279,4 @@ erDiagram
     class SlackChannel referenceEntity
     class Workspace referenceEntity
     class OutlineGroup primaryEntity
+    class SlackTeamMember associationEntity

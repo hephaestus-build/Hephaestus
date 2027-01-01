@@ -6,7 +6,9 @@ import java.util.List;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
+@Transactional(readOnly = true)
 interface ReviewMemberRepository extends Repository<Review, UUID> {
     @Query(
             value = "SELECT account_id FROM membership WHERE workspace_id=:ws AND account_id IN (:ids)"

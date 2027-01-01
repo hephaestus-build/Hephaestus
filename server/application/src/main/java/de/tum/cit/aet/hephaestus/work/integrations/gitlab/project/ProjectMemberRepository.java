@@ -7,12 +7,16 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 /** The members of the projects of one GitLab server. A caller proves its connection before it asks. */
 @WorkspaceAgnostic("Members are shared by the workspaces of one GitLab server; a caller proves its connection first")
+@Transactional(readOnly = true)
 public interface ProjectMemberRepository extends JpaRepository<ProjectMember, ProjectMember.Id> {
 
     /** Stores one way a person has into the project. The database leaves out an erased person. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """
             INSERT INTO gitlab.project_member (project_id, user_id, origin, access_level, from_group_native_id, expires_at)
@@ -34,6 +38,7 @@ public interface ProjectMemberRepository extends JpaRepository<ProjectMember, Pr
      *
      * @param kept one text for each listed row: the user's id, a colon, the origin
      */
+    @Transactional(propagation = Propagation.MANDATORY)
     @WorkspaceAgnostic(
             "A sync or event of one project, whose connection it proved, names the project or one of its rows")
     @Modifying(flushAutomatically = true, clearAutomatically = true)
@@ -44,6 +49,7 @@ public interface ProjectMemberRepository extends JpaRepository<ProjectMember, Pr
     int deleteUnlisted(@Param("projectId") long projectId, @Param("kept") String[] kept);
 
     /** Removes one person from the project, in every way that gave the access. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @WorkspaceAgnostic(
             "A sync or event of one project, whose connection it proved, names the project or one of its rows")
     @Modifying(flushAutomatically = true, clearAutomatically = true)
@@ -53,6 +59,7 @@ public interface ProjectMemberRepository extends JpaRepository<ProjectMember, Pr
     int deleteMember(@Param("projectId") long projectId, @Param("userId") long userId);
 
     /** Removes one person from every project below the group where no list has said yet what gave the access. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @WorkspaceAgnostic("Group sync names groups at or below the root of the connection that it proved")
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(value = """

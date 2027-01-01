@@ -27,14 +27,15 @@ class FigmaManifestContractTest extends IntegrationManifestContractTest {
     }
 
     @Test
-    void shouldReviewOnlyWhatAPersonSubmitsFromFigma() {
+    void shouldKeepDesignVersionsSeparateFromSubmittedBoards() {
         var registry = new IntegrationManifestRegistry(List.of(manifest()));
         var figma = registry.manifestFor(IntegrationKind.FIGMA).orElseThrow();
         assertThat(figma.kind().family()).isEqualTo(IntegrationFamily.SUBMISSION);
         assertThat(IntegrationKind.of(IdentityProviderType.FIGMA)).isEqualTo(figma.kind());
         assertThat(figma.reviewContribution().observes()).containsExactly(FigmaFileDescriptor.FILE);
-        assertThat(figma.reviewContribution().raises()).isEmpty();
-        assertThat(new FigmaFileDescriptor().reviewable()).isFalse();
+        assertThat(figma.reviewContribution().raises()).containsExactly(FigmaFileDescriptor.UPDATED);
+        assertThat(FigmaFileDescriptor.UPDATED.common()).isEqualTo("new_version");
+        assertThat(new FigmaFileDescriptor().reviewable()).isTrue();
         assertThat(figma.submittedKinds()).containsExactly(CapturedBoardDescriptor.BOARD);
     }
 }

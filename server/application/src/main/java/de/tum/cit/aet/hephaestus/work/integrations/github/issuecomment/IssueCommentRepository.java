@@ -12,9 +12,12 @@ import org.springframework.data.jpa.repository.NativeQuery;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 @Repository
 @WorkspaceAgnostic("SCM mirror rows are shared across workspaces; callers validate the provider or monitored scope")
+@Transactional(readOnly = true)
 public interface IssueCommentRepository extends JpaRepository<IssueComment, Long> {
     /** Every workspace's mirror rows. Only tests call it, to check what sync stored; production code reads by scope. */
     @Override
@@ -27,6 +30,7 @@ public interface IssueCommentRepository extends JpaRepository<IssueComment, Long
     List<IssueComment> findAll();
 
     /** Deletes every workspace's mirror rows. Only tests call it, to start from an empty mirror. */
+    @Transactional
     @Override
     @WorkspaceAgnostic("Deletes every workspace's mirror rows; only tests call it, to start from an empty mirror")
     void deleteAll();
@@ -39,6 +43,7 @@ public interface IssueCommentRepository extends JpaRepository<IssueComment, Long
      *
      * @return 1 when the note still had an author or words, else 0
      */
+    @Transactional(propagation = Propagation.MANDATORY)
     @WorkspaceAgnostic(
             "Blanks one shared mirror row by its ID, which the caller found and locked by its provider and the provider's ID")
     @Modifying(flushAutomatically = true)

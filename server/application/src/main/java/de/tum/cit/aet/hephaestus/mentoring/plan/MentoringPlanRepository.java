@@ -8,8 +8,10 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Transactional;
 
 /** Each call needs the workspace bound ({@code OwnerScope.ofWorkspaceJob}). Without it, the tables show no row. */
+@Transactional(readOnly = true)
 interface MentoringPlanRepository extends JpaRepository<MentoringPlan, UUID> {
     List<MentoringPlan> findByWorkspaceIdOrderByUpdatedAtDescIdAsc(long workspaceId);
 

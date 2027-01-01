@@ -22,11 +22,13 @@ import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.NativeQuery;
 import org.springframework.data.repository.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * The queries of {@link GitLabOwnWorkDetails}. {@code users} are the developer's users on the server {@code provider},
  * and {@code projects} those that give the developer the features that the query shows.
  */
+@Transactional(readOnly = true)
 interface GitLabOwnWorkDetailRepository extends Repository<MergeRequest, Long> {
     String WRITTEN_NOTE = """
         SELECT n.native_id,n.body,n.created_at,n.web_url,a.id AS author_id,a.login AS author,a.type AS author_type

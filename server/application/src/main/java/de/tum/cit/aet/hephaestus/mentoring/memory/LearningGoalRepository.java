@@ -7,8 +7,10 @@ import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Transactional;
 
 @WorkspaceAgnostic("The owner row policy scopes the goals to their account")
+@Transactional(readOnly = true)
 interface LearningGoalRepository extends JpaRepository<LearningGoal, UUID> {
     List<LearningGoal> findByAccountIdOrderByCreatedAtAscIdAsc(long accountId);
 

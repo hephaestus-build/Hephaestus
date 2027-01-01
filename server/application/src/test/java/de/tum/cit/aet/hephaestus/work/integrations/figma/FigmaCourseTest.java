@@ -252,7 +252,7 @@ class FigmaCourseTest {
         var post = action(
                 dispatcher,
                 client,
-                "figma.comment",
+                "comment",
                 new ActionInput.Comment(
                         new ActionInput.Address("9", Optional.empty()),
                         Optional.of("6:7"),
@@ -267,7 +267,12 @@ class FigmaCourseTest {
         assertThat(pin.has("comment_id")).isFalse();
         String conversation = "{\"comments\":[" + QUESTION + "," + ROOT + "]}";
         answer(conversation);
-        var thread = FigmaFileComments.read(client, "abc123").thread("100").content("9");
+        var comments = FigmaFileComments.read(client, "abc123");
+        var thread = comments.thread("100").content("9");
+        var objection = comments.discussion("9", "101");
+        assertThat(objection.value().parts()).extracting(part -> part.place()).containsExactly("101");
+        assertThat(objection.value().parts().getFirst().content()).contains("Frame 6:7");
+        assertThat(objection.writers()).hasSize(1);
         assertThat(thread.writers()).hasSize(2);
         assertThat(thread.value().parts()).extracting(part -> part.place()).containsExactly("100", "101");
         var question = thread.value().parts().getLast();
@@ -283,7 +288,7 @@ class FigmaCourseTest {
         var reply = action(
                 dispatcher,
                 client,
-                "figma.reply",
+                "reply",
                 new ActionInput.Reply(new ActionInput.Address("9", Optional.of("100")), "Continue."));
         answer(conversation);
         answer(QUESTION.replace("101", "102").replace("author", "writer").replace("Which button?", "Continue."));
@@ -310,7 +315,7 @@ class FigmaCourseTest {
             var post = action(
                     dispatcher,
                     client,
-                    "figma.comment",
+                    "comment",
                     new ActionInput.Comment(
                             new ActionInput.Address(id, Optional.empty()), Optional.of("6:7"), "Check this frame."));
             assertThat(dispatcher.perform(post, client, writes::add)).isEqualTo(ActionHandler.Failure.REFUSED);
@@ -330,7 +335,7 @@ class FigmaCourseTest {
         var react = action(
                 dispatcher,
                 client,
-                "figma.react",
+                "react",
                 new ActionInput.React(address, new ActionHandler.Location("101", "100"), ":+1::skin-tone-2:"));
         var writes = new ArrayList<String>();
         answer("{\"comments\":[" + ROOT + "," + QUESTION + "]}");
@@ -342,7 +347,7 @@ class FigmaCourseTest {
         receipt.set(new ActionDispatcher.Recorded(
                 client.principal(), react.kind(), react.deliveryId(), "9", address.thread(), (ActionHandler.Performed)
                         result));
-        var remove = action(dispatcher, client, "figma.react", new ActionInput.Remove(address, react.deliveryId()));
+        var remove = action(dispatcher, client, "react", new ActionInput.Remove(address, react.deliveryId()));
         answer("{}");
         assertThat(dispatcher.undo(remove, client, writes::add)).isEqualTo(ActionHandler.UndoResult.UNDONE);
         var deletion = calls.getLast();

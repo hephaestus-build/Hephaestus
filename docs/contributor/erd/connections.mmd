@@ -10,6 +10,9 @@ erDiagram
     direction LR
 
     Connection {
+        BIGINT repository_selection_generation "NOT NULL"
+        UUID app_id FK
+        BOOLEAN slack_team_members_complete "NOT NULL"
         BIGINT server_id FK,UK
         JSONB allowed_actions "NOT NULL"
         BIGINT id PK,UK
@@ -79,6 +82,7 @@ erDiagram
     }
 
     ConnectionWebhook {
+        VARCHAR(255) subscription UK
         UUID id PK
         UUID registration_id FK,UK "NOT NULL"
         BIGINT workspace_id FK,UK "NOT NULL"
@@ -177,6 +181,21 @@ erDiagram
         TIMESTAMPTZ created_at "NOT NULL"
     }
 
+    FigmaMemberGrant {
+        UUID id PK
+        BIGINT workspace_id FK,UK "NOT NULL"
+        BIGINT connection_id FK,UK "NOT NULL"
+        BIGINT identity_id FK,UK "NOT NULL"
+        UUID app_id FK "NOT NULL"
+        BIGINT lifecycle "NOT NULL"
+        BIGINT revision "NOT NULL"
+        VARCHAR(64) state_hash
+        TIMESTAMPTZ state_expires_at
+        BYTEA credentials_encrypted
+        INTEGER key_version
+        TIMESTAMPTZ renewing_until
+    }
+
     GithubInstallation {
         BIGINT installation_id PK
         BIGINT account_id
@@ -195,6 +214,8 @@ erDiagram
     }
 
     Account["Account · Accounts"]
+    Identity["Identity · Accounts"]
+    IntegrationApp["IntegrationApp · Accounts"]
     IntegrationServer["IntegrationServer · Accounts"]
     Organization["Organization · Accounts"]
     Workspace["Workspace · Workspaces"]
@@ -204,6 +225,7 @@ erDiagram
     Connection ||--|| ConnectionWebhookRegistration : has
 
     %% One-to-Many relationships
+    IntegrationApp ||--o{ Connection : has
     IntegrationServer ||--o{ Connection : has
     Workspace ||--o{ Connection : has
     Account ||--o{ ConnectionAudit : has
@@ -218,6 +240,9 @@ erDiagram
     Connection ||--o{ ProviderResourceOperationOwner : has
     Workspace ||--o{ ProviderResourceOperationOwner : has
     Workspace ||--o{ WorkspaceNamespaceErasureConnection : has
+    IntegrationApp ||--o{ FigmaMemberGrant : belongs_to
+    Identity ||--o{ FigmaMemberGrant : belongs_to
+    Connection ||--o{ FigmaMemberGrant : belongs_to
     Account ||--o{ GithubInstallation : has
     Workspace ||--o{ GithubInstallation : has
 
@@ -228,6 +253,8 @@ erDiagram
     classDef referenceEntity stroke-dasharray:5 5
 
     class Account referenceEntity
+    class Identity referenceEntity
+    class IntegrationApp referenceEntity
     class IntegrationServer referenceEntity
     class Organization referenceEntity
     class Workspace referenceEntity

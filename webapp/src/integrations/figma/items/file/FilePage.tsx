@@ -12,12 +12,14 @@ interface Props extends ItemParts {
 	path: { workspaceSlug: string; itemId: string };
 	file: FigmaFilePage;
 	node?: string;
+	version?: string;
 }
 
 export function FilePage({
 	file,
 	path,
 	node,
+	version,
 	partLink,
 	reference,
 	open,
@@ -33,15 +35,18 @@ export function FilePage({
 		query: {
 			part,
 			member: part === "frame" ? node : undefined,
-			version: part === "frame" ? file.work.revision : undefined,
+			version: part === "frame" ? (version ?? file.work.revision) : undefined,
 		},
 	});
 	const query = useQuery({ ...options, enabled: !initial, gcTime: 0, staleTime: 0 });
 	useQueryReadRefusal(options.queryKey, query.isError, query.error);
 	const Heading = level === 2 ? "h1" : "h2";
-	const label = node
-		? (file.parts.find((entry) => entry.place === node)?.content.trim() ?? `Frame ${node}`)
-		: reference.title;
+	const label =
+		node && version && version !== file.work.revision
+			? (query.data?.parts.find((entry) => entry.place === node)?.content.trim() ?? "Frame " + node)
+			: node
+				? (file.parts.find((entry) => entry.place === node)?.content.trim() ?? `Frame ${node}`)
+				: reference.title;
 	return (
 		<article className="grid min-w-0 gap-5">
 			<header className="grid min-w-0 gap-2">
@@ -69,7 +74,9 @@ export function FilePage({
 				))}
 			</div>
 			<FileContent
-				partLink={partLink}
+				partLink={
+					partLink && ((place) => partLink("frame:" + place + (version ? "@" + version : "")))
+				}
 				state={
 					initial
 						? { status: "ready", parts: file.parts, gap: file.gap }

@@ -8,7 +8,12 @@ export async function configureCourse(
 	owner: Person,
 	place: string,
 	port: number,
-	example: { kind: "document" | "change"; event: string; sources: string[]; criteria: string },
+	example: {
+		kind: "document" | "change" | "design";
+		event: string;
+		sources: string[];
+		criteria: string;
+	},
 ) {
 	const model = await provisionLlmModel(
 		async (method, path, body) => owner.json(method, path, body),
@@ -38,6 +43,15 @@ export async function configureCourse(
 		});
 	}
 	await owner.json("PUT", "/user/ai-choice", { choice: "CLOUD" });
+	// An active practice still runs with feedback off. Only the recorded practice has a model answer.
+	for (const row of asArray(await owner.json("GET", `${place}/practices`), "practices")) {
+		const current = asRecord(row, "practice");
+		if (current.kind !== example.kind || current.state !== "ACTIVE") {
+			continue;
+		}
+		const slug = asString(current.slug, "practice slug");
+		await owner.json("PATCH", `${place}/practices/${slug}/state`, { state: "STOPPED" });
+	}
 	await owner.json("POST", `${place}/practices`, {
 		slug: practice,
 		kind: example.kind,
@@ -57,7 +71,7 @@ export async function configureCourse(
 			reviewedBy: { by: "HEPHAESTUS", humanReason: null, limits: [] },
 			criteria: example.criteria,
 			script: null,
-			lineNotes: true,
+			lineNotes: example.kind !== "design",
 			guidance: {
 				whyItMatters: null,
 				whatGoodLooksLike: null,
@@ -67,7 +81,9 @@ export async function configureCourse(
 			},
 		},
 	});
-	await owner.change(`${place}/practice-settings`, { workCopyEnabled: true });
+	await owner.change(`${place}/practice-settings`, {
+		workCopyEnabled: true,
+	});
 	await owner.json("PATCH", `${place}/practices/${practice}/feedback-mode`, {
 		feedbackMode: "AUTOMATIC",
 	});

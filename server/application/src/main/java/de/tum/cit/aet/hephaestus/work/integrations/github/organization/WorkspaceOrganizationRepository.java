@@ -7,8 +7,11 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 /** The installation can resolve an organization before binding a workspace. Only its workspace can change it. */
+@Transactional(readOnly = true)
 interface WorkspaceOrganizationRepository extends Repository<WorkspaceOrganization, Long> {
     @WorkspaceAgnostic("An installation needs the exclusive owner before it can lock its workspace")
     @Query(
@@ -32,6 +35,7 @@ interface WorkspaceOrganizationRepository extends Repository<WorkspaceOrganizati
     List<Link> linked(Long[] workspaceIds, Long[] connectionIds);
 
     /** Changes nothing for an organization that GitHub does not have. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """
         INSERT INTO github.workspace_organization AS stored(workspace_id,connection_id,organization_id)
@@ -41,12 +45,14 @@ interface WorkspaceOrganizationRepository extends Repository<WorkspaceOrganizati
         """, nativeQuery = true)
     int link(long workspaceId, long connectionId, long organizationId);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """
         DELETE FROM github.workspace_organization WHERE workspace_id = :workspaceId AND connection_id = :connectionId
         """, nativeQuery = true)
     void unlink(long workspaceId, long connectionId);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Query(value = """
         WITH released AS (
             DELETE FROM github.workspace_organization WHERE workspace_id = :workspaceId
@@ -57,6 +63,7 @@ interface WorkspaceOrganizationRepository extends Repository<WorkspaceOrganizati
         """, nativeQuery = true)
     List<Long> release(long workspaceId, @Nullable Long connectionId);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query("DELETE FROM WorkspaceOrganization link WHERE link.workspaceId = :workspaceId")
     void deleteAllByWorkspaceId(long workspaceId);

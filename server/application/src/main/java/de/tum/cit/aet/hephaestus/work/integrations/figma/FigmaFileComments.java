@@ -54,6 +54,12 @@ record FigmaFileComments(long server, List<JsonNode> messages) {
                         .toList());
     }
 
+    ItemParts.Content discussion(String item, String member) {
+        var message = get(member).orElseThrow(() -> new Failure(FigmaApi.Reason.MISSING));
+        if (text(message, "parent_id").isEmpty()) return thread(member).content(item);
+        return content(item, List.of(message));
+    }
+
     String revision() {
         var digest = new CanonicalDigest();
         messages.forEach(message -> digest.add(message.toString()));
@@ -98,9 +104,13 @@ record FigmaFileComments(long server, List<JsonNode> messages) {
     }
 
     ItemParts.Content content(String item) {
+        return content(item, messages);
+    }
+
+    private ItemParts.Content content(String item, List<JsonNode> selected) {
         var parts = new ArrayList<ItemContent.Part>();
         var writers = new HashSet<PersonIdentity>();
-        for (var message : messages) {
+        for (var message : selected) {
             String id = required(message, "id");
             String parent = text(message, "parent_id");
             var root = parent.isEmpty() ? message : get(parent).orElseThrow(() -> new Failure(FigmaApi.Reason.MISSING));

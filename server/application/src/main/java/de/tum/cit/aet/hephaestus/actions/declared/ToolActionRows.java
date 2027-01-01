@@ -10,7 +10,10 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
+@Transactional(readOnly = true)
 interface ToolActionRows extends Repository<ToolAction, ToolAction.Key> {
     /** One stored action, as a read gives it. */
     record Stored(
@@ -34,6 +37,7 @@ interface ToolActionRows extends Repository<ToolAction, ToolAction.Key> {
               from ToolAction a
             """;
 
+    @Transactional
     ToolAction save(ToolAction action);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
@@ -61,12 +65,14 @@ interface ToolActionRows extends Repository<ToolAction, ToolAction.Key> {
             """, nativeQuery = true)
     boolean anyWriteUnderWay(long workspaceId, String prefix);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(
             value = "DELETE FROM tool_action WHERE workspace_id = :workspaceId AND action_key = ANY(:keys)",
             nativeQuery = true)
     int erase(long workspaceId, String[] keys);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(value = "DELETE FROM tool_action WHERE workspace_id = :workspaceId", nativeQuery = true)
     int eraseWorkspace(long workspaceId);

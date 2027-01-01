@@ -14,6 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /** The rows of GitLab behind the items of the index. */
 @WorkspaceAgnostic("The stored rows of GitLab have no workspace. The caller found their ids through its own items")
+@Transactional(readOnly = true)
 interface GitLabStoredSourceRepository extends StoredSourceRows {
     @WorkspaceAgnostic("Reads the stored rows of an indexed item; its project is authorized before use")
     @NativeQuery("""

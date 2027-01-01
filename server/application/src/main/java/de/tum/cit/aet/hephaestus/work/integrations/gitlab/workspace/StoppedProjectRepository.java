@@ -8,9 +8,12 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 /** The transaction must have bound the workspace, or row security hides every row and refuses every write. */
 @Repository
+@Transactional(readOnly = true)
 interface StoppedProjectRepository extends JpaRepository<StoppedProject, Long> {
     record StoppedRow(long nativeId, @Nullable UUID receipt) {}
 
@@ -29,6 +32,7 @@ interface StoppedProjectRepository extends JpaRepository<StoppedProject, Long> {
             @Param("providerId") long providerId,
             @Param("connectionId") long connectionId);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """
             INSERT INTO gitlab.stopped_project (workspace_id, connection_id, provider_id, native_id, receipt)
@@ -42,6 +46,7 @@ interface StoppedProjectRepository extends JpaRepository<StoppedProject, Long> {
             @Param("nativeId") long nativeId,
             @Param("receipt") @Nullable UUID receipt);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query("""
             DELETE FROM StoppedProject s
@@ -55,6 +60,7 @@ interface StoppedProjectRepository extends JpaRepository<StoppedProject, Long> {
             @Param("nativeId") long nativeId);
 
     // A legacy stop still applies to every other possible owner, including a disconnected one.
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """
             INSERT INTO gitlab.stopped_project (workspace_id, connection_id, provider_id, native_id, included)
@@ -64,6 +70,7 @@ interface StoppedProjectRepository extends JpaRepository<StoppedProject, Long> {
             """, nativeQuery = true)
     void overrideUnassigned(long workspaceId, long providerId, long connectionId, long nativeId);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query("DELETE FROM StoppedProject s WHERE s.workspaceId = :workspaceId")
     void deleteAllByWorkspaceId(@Param("workspaceId") long workspaceId);

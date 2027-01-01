@@ -19,11 +19,13 @@ import java.util.List;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.NativeQuery;
 import org.springframework.data.repository.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * The lists of {@link GitLabOwnWork}. {@code users} are the developer's users on the server {@code provider}, and
  * {@code projects} those that give the developer the features that the query shows.
  */
+@Transactional(readOnly = true)
 interface GitLabOwnWorkRepository extends Repository<MergeRequest, Long> {
     String LATEST = " ORDER BY coalesce(w.updated_at,w.created_at) DESC NULLS LAST,w.id DESC LIMIT :limit";
 

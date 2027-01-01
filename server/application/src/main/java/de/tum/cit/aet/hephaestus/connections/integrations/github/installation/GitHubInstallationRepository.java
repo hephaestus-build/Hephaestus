@@ -12,9 +12,11 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @WorkspaceAgnostic("Instance-level GitHub App installations that an instance admin decides before a workspace exists")
+@Transactional(readOnly = true)
 public interface GitHubInstallationRepository extends JpaRepository<GitHubInstallation, Long> {
 
     /**
@@ -46,11 +48,11 @@ public interface GitHubInstallationRepository extends JpaRepository<GitHubInstal
     List<GitHubInstallation> findBoundByAccount(
             @Param("accountId") long accountId, @Param("accountType") GitHubAccountType accountType, Limit limit);
 
-    @Transactional(readOnly = true)
     @Query(value = "SELECT public.github_installation_organization(:installationId)", nativeQuery = true)
     Optional<Long> organization(@Param("installationId") long installationId);
 
     /** Records an installation once. A redelivered or replayed installation event changes nothing. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """
             INSERT INTO github.installation
@@ -93,6 +95,7 @@ public interface GitHubInstallationRepository extends JpaRepository<GitHubInstal
      * An installation that got a workspace keeps its record. It stops a replayed event from creating a workspace, and
      * it names the account of a workspace that an admin disconnected.
      */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query("""
             DELETE FROM GitHubInstallation r
@@ -135,6 +138,7 @@ public interface GitHubInstallationRepository extends JpaRepository<GitHubInstal
      * The workspace purge keeps the workspace row, so its foreign key alone would never clear the pointer. The record
      * still stops a replayed event; for that it needs only its id and status, so a personal account's login and id go.
      */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """
             UPDATE github.installation

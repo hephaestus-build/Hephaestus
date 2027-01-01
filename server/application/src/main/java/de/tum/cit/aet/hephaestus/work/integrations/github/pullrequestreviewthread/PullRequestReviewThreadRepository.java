@@ -10,9 +10,12 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 /** Review threads are shared mirror rows: a workspace reaches them through its monitored scope (ADR 0077). */
 @WorkspaceAgnostic("SCM mirror rows are shared across workspaces; callers validate the provider or monitored scope")
+@Transactional(readOnly = true)
 public interface PullRequestReviewThreadRepository extends JpaRepository<PullRequestReviewThread, Long> {
     Optional<PullRequestReviewThread> findByNativeIdAndProviderId(Long nativeId, Long providerId);
 
@@ -62,12 +65,14 @@ public interface PullRequestReviewThreadRepository extends JpaRepository<PullReq
      * Records the thread's node id when it has none. It writes only that column, so a resolution that a webhook
      * commits meanwhile stays as written.
      */
+    @Transactional(propagation = Propagation.MANDATORY)
     @WorkspaceAgnostic("Sync completes the identity of one shared mirror row that it read by its provider id")
     @Modifying(flushAutomatically = true)
     @Query("UPDATE PullRequestReviewThread t SET t.nodeId = :nodeId WHERE t.id = :id AND t.nodeId IS NULL")
     int completeNodeId(@Param("id") long id, @Param("nodeId") String nodeId);
 
     /** Records the thread's root comment when it has none, in that column alone, like {@link #completeNodeId}. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @WorkspaceAgnostic("Sync completes the root comment of one shared mirror row that it read by its provider id")
     @Modifying(flushAutomatically = true)
     @Query("UPDATE PullRequestReviewThread t SET t.rootComment = :root WHERE t.id = :id AND t.rootComment IS NULL")

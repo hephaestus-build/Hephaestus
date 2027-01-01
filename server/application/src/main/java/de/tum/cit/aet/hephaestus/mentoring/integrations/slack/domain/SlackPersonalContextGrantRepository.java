@@ -8,7 +8,10 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
+@Transactional(readOnly = true)
 public interface SlackPersonalContextGrantRepository extends Repository<SlackPersonalContextGrant, Long> {
 
     /** The active grant's generation, share-locked; a row that a writer holds is skipped, not waited for. */
@@ -51,6 +54,7 @@ public interface SlackPersonalContextGrantRepository extends Repository<SlackPer
      * Grants again, with a new generation; a grant that is already active under these terms stays as it is. The update
      * takes its generation after it holds the row, so it is above every revocation that committed before it.
      */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """
             INSERT INTO slack.personal_context_grant
@@ -72,6 +76,7 @@ public interface SlackPersonalContextGrantRepository extends Repository<SlackPer
     int grant(@Param("g") NewGrant g, @Param("terms") int terms, @Param("now") Instant now);
 
     /** Revokes one binding's grant and advances its generation in the same statement. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """
             UPDATE slack.personal_context_grant
@@ -86,6 +91,7 @@ public interface SlackPersonalContextGrantRepository extends Repository<SlackPer
             @Param("now") Instant now);
 
     /** Revokes every grant that a member holds in the workspace they leave. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """
             UPDATE slack.personal_context_grant
@@ -98,6 +104,7 @@ public interface SlackPersonalContextGrantRepository extends Repository<SlackPer
     @WorkspaceAgnostic("A person's Slack link spans the workspaces of its team; unlinking ends each grant")
     List<SlackPersonalContextGrant> findByAccountIdAndRevokedAtIsNull(long accountId);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @WorkspaceAgnostic("A database restore can bring back a revoked grant in any workspace")
     @Modifying
     @Query(value = """
@@ -110,11 +117,13 @@ public interface SlackPersonalContextGrantRepository extends Repository<SlackPer
     @WorkspaceAgnostic("A person's own export holds their grants in every workspace")
     List<SlackPersonalContextGrant> findByAccountId(long accountId);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @WorkspaceAgnostic("Account erasure and absorption remove one account's records in every workspace")
     @Modifying
     @Query("DELETE FROM SlackPersonalContextGrant g WHERE g.accountId = :accountId")
     int deleteByAccountId(@Param("accountId") long accountId);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query("DELETE FROM SlackPersonalContextGrant g WHERE g.workspaceId = :workspaceId")
     int deleteByWorkspaceId(@Param("workspaceId") long workspaceId);

@@ -10,6 +10,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /** Event retention runs on a server even when it starts no reviews. */
+@Transactional(readOnly = true)
 interface ReviewEventReferences extends Repository<Review, UUID>, ReferencedEvents {
     @Override
     @Transactional(propagation = Propagation.MANDATORY)

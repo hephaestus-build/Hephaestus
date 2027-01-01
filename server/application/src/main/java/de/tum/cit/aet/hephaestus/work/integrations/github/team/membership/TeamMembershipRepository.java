@@ -7,6 +7,8 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Repository for team membership records.
@@ -14,6 +16,7 @@ import org.springframework.stereotype.Repository;
  * <p>Memberships are shared mirror rows with no {@code workspace_id} (ADR 0077). They are reached through their team.
  */
 @Repository
+@Transactional(readOnly = true)
 public interface TeamMembershipRepository extends JpaRepository<TeamMembership, TeamMembership.Id> {
     /**
      * Delete a membership by team and user IDs.
@@ -21,6 +24,7 @@ public interface TeamMembershipRepository extends JpaRepository<TeamMembership, 
      * @param teamId the team ID
      * @param userId the user ID
      */
+    @Transactional(propagation = Propagation.MANDATORY)
     void deleteByTeam_IdAndUser_Id(Long teamId, Long userId);
 
     /**

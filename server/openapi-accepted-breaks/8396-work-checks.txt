@@ -1,0 +1,2 @@
+# #8396 The review trace now lists checks.
+in API GET /user/work removed the required property `workspaces/items/trace/results` from the response with the `200` status

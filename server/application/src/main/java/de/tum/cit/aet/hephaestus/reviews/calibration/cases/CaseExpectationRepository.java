@@ -11,8 +11,11 @@ import org.springframework.data.jpa.repository.NativeQuery;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 /** Each statement binds the workspace beside the row policy. */
+@Transactional(readOnly = true)
 interface CaseExpectationRepository extends Repository<CaseExpectation, UUID> {
     String SAME_ABOUT = """
              AND about_account_id IS NOT DISTINCT FROM CAST(:aboutAccount AS bigint)
@@ -49,6 +52,7 @@ interface CaseExpectationRepository extends Repository<CaseExpectation, UUID> {
             Instant at) {}
 
     /** Adds the first expectation of its key. It changes nothing when another admin added one before. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @NativeQuery("""
             INSERT INTO case_expectation(id,workspace_id,case_id,practice_id,about_account_id,about_role,
@@ -62,6 +66,7 @@ interface CaseExpectationRepository extends Repository<CaseExpectation, UUID> {
     int insert(@Param("id") UUID id, @Param("c") Change change);
 
     /** Changes the expectation only while it has the revision that the admin read. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @NativeQuery("""
             UPDATE case_expectation SET decided_at_version_id=:#{#c.version()},

@@ -20,13 +20,16 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.jpa.repository.QueryHints;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Repository
 @WorkspaceAgnostic("Workspace is the tenant root - queries manage workspaces themselves")
+@Transactional(readOnly = true)
 public interface WorkspaceRepository extends JpaRepository<Workspace, Long> {
 
     // A replay can repeat after a failed recovery. Union preserves earlier reservations in either replay order.
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """
         UPDATE workspace SET recovered_research_periods = CAST(
@@ -39,6 +42,7 @@ public interface WorkspaceRepository extends JpaRepository<Workspace, Long> {
             @Param("first") @Nullable LocalDate first,
             @Param("until") LocalDate until);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """
         UPDATE workspace SET recovered_research_periods = CAST(
@@ -188,7 +192,6 @@ public interface WorkspaceRepository extends JpaRepository<Workspace, Long> {
      */
     @Query("SELECT w FROM Workspace w WHERE w.workspaceSlug = :slug AND w.kind ="
             + " de.tum.cit.aet.hephaestus.workspaces.WorkspaceKind.TEAM")
-    @Transactional(readOnly = true)
     Optional<Workspace> findByWorkspaceSlug(@Param("slug") String workspaceSlug);
 
     /**
@@ -196,7 +199,6 @@ public interface WorkspaceRepository extends JpaRepository<Workspace, Long> {
      * space. {@code WorkspaceKindArchitectureTest} keeps every other caller away.
      */
     @Query("SELECT w FROM Workspace w WHERE w.workspaceSlug = :slug")
-    @Transactional(readOnly = true)
     Optional<Workspace> findAnyKindByWorkspaceSlug(@Param("slug") String workspaceSlug);
 
     boolean existsByWorkspaceSlug(String workspaceSlug);
@@ -300,6 +302,7 @@ public interface WorkspaceRepository extends JpaRepository<Workspace, Long> {
     Optional<PersonalSpaceRow> lockPersonalSpace(@Param("accountId") long accountId);
 
     /** Suspends a personal space: the request filter and the run claim admit only an active workspace. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(
             value = "UPDATE workspace SET status = 'SUSPENDED' WHERE id = :id AND kind = 'PERSONAL' AND status ="
@@ -308,6 +311,7 @@ public interface WorkspaceRepository extends JpaRepository<Workspace, Long> {
     int suspendPersonalSpace(@Param("id") long id);
 
     /** Ends a personal space once its cleanup owners removed what lives in it. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(value = "DELETE FROM workspace WHERE id = :id AND kind = 'PERSONAL'", nativeQuery = true)
     int deletePersonalSpace(@Param("id") long id);

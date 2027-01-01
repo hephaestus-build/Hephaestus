@@ -9,11 +9,13 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.NativeQuery;
 import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * One person's own changes, and the plans that this person sees. Each call needs the person bound ({@code
  * OwnerScope.ofJob}). Without it, both show no row.
  */
+@Transactional(readOnly = true)
 interface MentoringPlanPersonMilestoneRepository
         extends Repository<MentoringPlanPersonMilestone, MentoringPlanPersonMilestone.Id> {
 
@@ -58,6 +60,7 @@ interface MentoringPlanPersonMilestoneRepository
     List<Changed> findOwnEverywhere(@Param("accountId") long accountId);
 
     /** A milestone that was already done keeps the time at which it became done. */
+    @Transactional
     @Modifying
     @NativeQuery("""
             INSERT INTO mentoring_plan_person_milestone AS own
@@ -71,6 +74,7 @@ interface MentoringPlanPersonMilestoneRepository
             """)
     int save(@Param("accountId") long accountId, @Param("change") Changed change);
 
+    @Transactional
     @Modifying
     @NativeQuery("""
             DELETE FROM mentoring_plan_person_milestone
