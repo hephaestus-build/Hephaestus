@@ -131,11 +131,10 @@ class GitLabSyncOfErasedAuthorIntegrationTest extends BaseIntegrationTest {
                 Instant.parse(CREATED),
                 Instant.parse(CREATED),
                 null,
-                null,
                 null);
         var author = new GitLabUserLookup(AUTHOR_GID, "sam", "Sam Example", null, null, null, false);
         var result = transactions.execute(
-                status -> notes.storeRead(data, parent, author, false, context().event(), CommentRead.UNCONFIRMED));
+                status -> notes.storeRead(data, parent, author, context().event(), CommentRead.UNCONFIRMED));
 
         assertThat(result).isEqualTo(new GitLabNoteProcessor.Result(GitLabNoteProcessor.Outcome.WITHHELD, null));
         assertThat(jdbc.queryForObject("SELECT count(*) FROM gitlab.note WHERE issue_id=?", Long.class, parent.getId()))

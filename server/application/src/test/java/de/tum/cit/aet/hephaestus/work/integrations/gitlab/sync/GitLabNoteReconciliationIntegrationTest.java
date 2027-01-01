@@ -161,10 +161,10 @@ class GitLabNoteReconciliationIntegrationTest extends GitLabTablesIntegrationTes
     private GitLabNoteProcessor.Result syncNote(GitLabWork parent, int number) {
         var at = Instant.parse("2026-01-31T18:27:14Z");
         var data = new GitLabNoteProcessor.NoteData(
-                note(number), "Words", "https://gitlab.com/note/" + number, null, at, at, null, null, null);
+                note(number), "Words", "https://gitlab.com/note/" + number, null, at, at, null, null);
         var context = EventContext.forSync(workspaceId, project.ref(), IdentityProviderType.GITLAB, Instant.now());
         return Objects.requireNonNull(transactions.execute(
-                status -> noteWriter.storeRead(data, parent, null, true, context, CommentRead.UNCONFIRMED)));
+                status -> noteWriter.storeRead(data, parent, null, context, CommentRead.UNCONFIRMED)));
     }
 
     /** A GitLab replica that is behind neither lists the new note nor finds it. */

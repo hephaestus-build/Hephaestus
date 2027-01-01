@@ -87,8 +87,7 @@ public class ScmItemEventRecorder {
                     null,
                     name,
                     event,
-                    actedAt(event),
-                    false);
+                    actedAt(event));
     }
 
     @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
@@ -109,7 +108,7 @@ public class ScmItemEventRecorder {
                 && !Collections.disjoint(update.changedFields(), ScmItemEvents.LINKED_ISSUE_MATERIAL_FIELDS);
         if (name == null && !linkedChange) return;
         var audience = audience(issue.repository().id());
-        if (name != null) record(audience, issue.id(), ScmItemEvents.ISSUE, null, name, event, actedAt(event), false);
+        if (name != null) record(audience, issue.id(), ScmItemEvents.ISSUE, null, name, event, actedAt(event));
         if (event instanceof ScmDomainEvent.IssueClosed
                 || event instanceof ScmDomainEvent.IssueReopened
                 || (event instanceof ScmDomainEvent.IssueUpdated updated
@@ -127,8 +126,7 @@ public class ScmItemEventRecorder {
                         null,
                         ScmItemEvents.ISSUE_UPDATED,
                         event,
-                        actedAt(event),
-                        false);
+                        actedAt(event));
         }
         if (!linkedChange) return;
         var closing = closing(issue.id());
@@ -151,8 +149,7 @@ public class ScmItemEventRecorder {
                         null,
                         ScmItemEvents.PULL_REQUEST_LINKED_ISSUE_UPDATED,
                         event,
-                        actedAt(event),
-                        false);
+                        actedAt(event));
             }
         }
     }
@@ -188,19 +185,10 @@ public class ScmItemEventRecorder {
         }
     }
 
-    /** Only an issue has an event for its deletion. The items of the reviews go with {@link #onReviewDeleted}. */
     @EventListener
     @Transactional
     public void onPullRequestDeleted(ScmDomainEvent.PullRequestDeleted event) {
         for (var item : indexed.selected(CHANGES, new Long[] {event.pullRequestId()})) {
-            imports.withdraw(item.source(), item.itemId());
-        }
-    }
-
-    /** A review that the mirror removed is no item in any workspace, as an issue that its provider deleted is not. */
-    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
-    public void onReviewDeleted(ScmDomainEvent.ReviewDeleted event) {
-        for (var item : indexed.selected(REVIEWS, new Long[] {event.reviewId()})) {
             imports.withdraw(item.source(), item.itemId());
         }
     }
@@ -216,8 +204,7 @@ public class ScmItemEventRecorder {
                     review.pullRequestId(),
                     ScmItemEvents.PULL_REQUEST_REVIEW_SUBMITTED,
                     event,
-                    review.submittedAt(),
-                    event.repeated());
+                    review.submittedAt());
     }
 
     private record Audience(StoredRepository repository, List<ToolStoredRepositories.Reader> imports) {}
@@ -239,8 +226,7 @@ public class ScmItemEventRecorder {
             @Nullable Long parentSourceId,
             ItemEventName name,
             ScmDomainEvent.ContextualEvent event,
-            @Nullable Instant actedAt,
-            boolean repeated) {
+            @Nullable Instant actedAt) {
         EventContext context = event.context();
         String sourceKey = ScmEventIdentity.of(event);
         var repository = audience.repository();
@@ -284,12 +270,6 @@ public class ScmItemEventRecorder {
             // The inbox knows how late the event is that a webhook reports. For any other, the time of the act at the
             // provider says it.
             var providerTime = context.isReported() ? null : new ItemEventInput.ProviderTime(actedAt);
-            if (repeated) {
-                // The event of the first report can be past its retention, or older than the workspace's monitor.
-                events.recordWithheld(
-                        item, occurrence, context.occurredAt(), foundBy, context.actorUserId(), sourceKey);
-                continue;
-            }
             try {
                 version = items.pin(item, null).version();
             } catch (ItemCaptureException unavailable) {

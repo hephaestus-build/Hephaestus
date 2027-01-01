@@ -1,12 +1,9 @@
 package de.tum.cit.aet.hephaestus.work.integrations.gitlab;
 
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.discussion.Note;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.discussion.NoteRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssue;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssueRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.label.GitLabLabel;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.Approval;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.ApprovalRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.GitLabGeneralWords;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.MergeRequest;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.MergeRequestRepository;
@@ -37,14 +34,12 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.node.ObjectNode;
 
-/** The issues, merge requests and reviews that evidence reads of GitLab. */
+/** GitLab issues and merge requests. Decisions belong to the merge request. */
 @Component
 @RequiredArgsConstructor
 class GitLabStoredWork implements ToolStoredWork, ToolStoredRepositories {
     private final GitLabIssueRepository issues;
     private final MergeRequestRepository mergeRequests;
-    private final ApprovalRepository approvals;
-    private final NoteRepository notes;
     private final ProjectRepository projects;
     private final ConnectedProjectRepository connected;
     private final GitLabStoredSourceRepository sources;
@@ -84,10 +79,7 @@ class GitLabStoredWork implements ToolStoredWork, ToolStoredRepositories {
 
     @Override
     public List<StoredReview> reviews(Collection<Long> ids) {
-        return Stream.concat(
-                        approvals.findForEvidence(ids).stream().map(GitLabStoredWork::approval),
-                        notes.findStarting(ids).stream().map(GitLabStoredWork::remark))
-                .toList();
+        return List.of();
     }
 
     @Override
@@ -180,29 +172,6 @@ class GitLabStoredWork implements ToolStoredWork, ToolStoredRepositories {
                 false,
                 reviewer.getStateChangedAt(),
                 reviewer.getStateChangedAt());
-    }
-
-    /**
-     * The review that a person began with {@code start}, the first note of a discussion on the changes. Its words are in
-     * the line comments, so the review does not repeat them.
-     */
-    static StoredReview remark(Note start) {
-        var change = Objects.requireNonNull(start.getMergeRequest());
-        return new StoredReview(
-                Objects.requireNonNull(start.getDiscussion()).getId(),
-                start.getNativeId(),
-                change.getId(),
-                change.getAuthor(),
-                start.getAuthor(),
-                StoredReview.State.COMMENTED,
-                StoredReview.State.COMMENTED,
-                false,
-                null,
-                start.getCommitSha(),
-                start.getWebUrl(),
-                start.isAuthoredTextErased(),
-                start.getCreatedAt(),
-                start.getUpdatedAt());
     }
 
     private StoredIssue stored(GitLabIssue issue) {

@@ -56,7 +56,7 @@ class GitLabMergeRequestErasureIntegrationTest extends GitLabTablesIntegrationTe
     private TransactionTemplate transactions;
 
     @Test
-    void shouldEraseADeletedMergeRequestWithItsReviewsAndLineComments() {
+    void shouldEraseADeletedMergeRequestWithItsApprovalsAndNotes() {
         var issue = issue(NUMBER, 0);
         note(issue, null, reviewer, "a note on the issue");
         var mergeRequest = mergeRequest(NUMBER, true);
@@ -70,9 +70,8 @@ class GitLabMergeRequestErasureIntegrationTest extends GitLabTablesIntegrationTe
         approval.setMergeRequest(mergeRequest);
         approval.setUser(reviewer);
         approval.setApprovedAt(AT);
-        approval = approvals.saveAndFlush(approval);
+        approvals.saveAndFlush(approval);
 
-        var reviews = List.of(approval.getId(), discussion.getId());
         var kept = new ArrayList<Long>();
         var erased = new ArrayList<Long>();
         for (long workspace : List.of(workspaceId, otherWorkspace())) {
@@ -83,7 +82,6 @@ class GitLabMergeRequestErasureIntegrationTest extends GitLabTablesIntegrationTe
             kept.add(item(workspace, issue.getId(), projectItem));
             long mergeRequestItem = item(workspace, mergeRequest.getId(), projectItem);
             erased.add(mergeRequestItem);
-            for (long review : reviews) erased.add(item(workspace, review, mergeRequestItem));
         }
 
         assertThat(eraseEveryMergeRequest().numbers()).containsExactly(NUMBER);
@@ -145,8 +143,6 @@ class GitLabMergeRequestErasureIntegrationTest extends GitLabTablesIntegrationTe
                 new GitLabSyncProperties(Duration.ofSeconds(5), Duration.ofSeconds(5), Duration.ZERO),
                 issues,
                 mergeRequests,
-                approvals,
-                discussions,
                 deletedItems,
                 publisher,
                 admission,

@@ -30,16 +30,6 @@ interface GitLabWorkRowsRepository extends Repository<MergeRequest, Long> {
         )
         """;
 
-    /** The first note of a discussion on the changes that somebody other than the author of the merge request began. */
-    String REMARK = """
-        SELECT d.id, d.merge_request_id, first.author_id, first.created_at, first.web_url
-        FROM gitlab.discussion d JOIN gitlab.merge_request m ON m.id = d.merge_request_id
-        JOIN LATERAL (SELECT n.* FROM gitlab.note n WHERE n.discussion_id = d.id
-            ORDER BY n.created_at, n.native_id LIMIT 1) first ON first.new_path IS NOT NULL OR first.old_path IS NOT NULL
-        WHERE d.merge_request_id IN (:sourceIds) AND NOT first.authored_text_erased AND first.author_id IS NOT NULL
-          AND first.author_id IS DISTINCT FROM m.author_id
-        """;
-
     @WorkspaceAgnostic("ToolWorkRows is asked only for work that the reader may open")
     @Query("""
         SELECT w FROM GitLabIssue w JOIN FETCH w.project LEFT JOIN FETCH w.milestone LEFT JOIN w.author a
@@ -134,16 +124,10 @@ interface GitLabWorkRowsRepository extends Repository<MergeRequest, Long> {
             @Nullable String byUrl) {}
 
     @WorkspaceAgnostic("ToolWorkRows is asked only for work that the reader may open")
-    // GitLab keeps each reviewer listed and says where the review stands. Where it said nothing, an approval counts,
-    // and
-    // then a discussion on the changes.
-    @NativeQuery("WITH remark AS (" + REMARK + """
-        ), verdict AS (
-          SELECT work_id, user_id, CASE WHEN bool_or(approved) THEN 'APPROVED' ELSE 'COMMENTED' END AS state
-          FROM (SELECT merge_request_id AS work_id, user_id, true AS approved FROM gitlab.approval
-              WHERE merge_request_id IN (:sourceIds) AND withdrawn_at IS NULL
-            UNION ALL SELECT merge_request_id, author_id, false FROM remark) said
-          GROUP BY work_id, user_id
+    @NativeQuery("""
+        WITH verdict AS (
+          SELECT merge_request_id AS work_id, user_id, 'APPROVED' AS state FROM gitlab.approval
+          WHERE merge_request_id IN (:sourceIds) AND withdrawn_at IS NULL
         ), asked AS (
           SELECT merge_request_id AS work_id, user_id, state AS review_state, requested_at, requested_by_id
           FROM gitlab.reviewer WHERE merge_request_id IN (:sourceIds)
@@ -209,8 +193,8 @@ interface GitLabWorkRowsRepository extends Repository<MergeRequest, Long> {
     // A close and a merge are the ones that the work has now, so reopened work has none. A withdrawn approval happened,
     // but it no longer counts. GitLab keeps a request for changes only as the state of the reviewer, until they take it
     // back.
-    @NativeQuery(WORK + ", remark AS (" + REMARK + """
-        ), event AS (
+    @NativeQuery(WORK + """
+        , event AS (
           SELECT w.target, w.id, w.type || '_OPENED' AS kind, w.created_at AS at, w.author_id AS actor_id,
             CAST(NULL AS text) AS body, CAST(NULL AS text) AS path, CAST(NULL AS integer) AS line, CAST(NULL AS text) AS thread,
             CAST(NULL AS text) AS decision, CAST(NULL AS text) AS url FROM work w
@@ -238,9 +222,6 @@ interface GitLabWorkRowsRepository extends Repository<MergeRequest, Long> {
             NULL, 'CHANGES_REQUESTED', w.web_url
           FROM work w JOIN gitlab.reviewer asked ON asked.merge_request_id = w.id
           WHERE asked.state = 'REQUESTED_CHANGES' AND asked.user_id IS DISTINCT FROM w.author_id
-          UNION ALL
-          SELECT 'review', r.id, 'REVIEW_COMMENTED', r.created_at, r.author_id, NULL, NULL, NULL, NULL, 'COMMENTED', r.web_url
-          FROM work w JOIN remark r ON r.merge_request_id = w.id
         )
         SELECT e.target || ':' || e.id, e.kind, e.at, a.id, a.login, a.name, a.avatar_url, a.html_url, e.body, e.path, e.line,
           e.thread, e.decision, e.url

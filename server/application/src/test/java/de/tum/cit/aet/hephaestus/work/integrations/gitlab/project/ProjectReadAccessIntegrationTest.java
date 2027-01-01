@@ -343,6 +343,7 @@ class ProjectReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest 
 
         var shown = read(opened, HEAD);
 
+        assertThat(shown.history()).extracting(SourceOccurrenceDTO::kind).doesNotContain("REVIEW_COMMENTED");
         assertThat(shown.history())
                 .filteredOn(event -> event.kind().equals("CODE_COMMENTED"))
                 .extracting(SourceOccurrenceDTO::text)

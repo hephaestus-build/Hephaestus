@@ -55,23 +55,13 @@ final class GitLabOwnWorkRows {
             LEFT JOIN "user" a ON a.id=w.author_id
             """;
 
-    /**
-     * What a person did to review a merge request: approved it, requested changes, or started a discussion on the
-     * changes of somebody else.
-     */
+    /** Approvals and requests for changes are decisions on the merge request. */
     static final String REVIEWS = """
             (SELECT a.id,a.merge_request_id AS change_id,a.user_id AS reviewer_id,'APPROVED' AS verdict,
                 a.withdrawn_at IS NOT NULL AS dismissed,a.approved_at AS reviewed_at,NULL AS url,NULL AS commit_sha
             FROM gitlab.approval a
             UNION ALL SELECT 0,r.merge_request_id,r.user_id,'CHANGES_REQUESTED',false,r.state_changed_at,NULL,NULL
-            FROM gitlab.reviewer r WHERE r.state='REQUESTED_CHANGES'
-            UNION ALL SELECT n.discussion_id,n.merge_request_id,n.author_id,'COMMENTED',false,n.created_at,n.web_url,
-                n.commit_sha
-            FROM gitlab.note n JOIN gitlab.merge_request m ON m.id=n.merge_request_id
-            WHERE n.discussion_id IS NOT NULL AND (n.new_path IS NOT NULL OR n.old_path IS NOT NULL)
-                AND n.author_id IS DISTINCT FROM m.author_id
-                AND NOT EXISTS (SELECT 1 FROM gitlab.note earlier WHERE earlier.discussion_id=n.discussion_id
-                    AND (earlier.created_at,earlier.native_id)<(n.created_at,n.native_id))) review
+            FROM gitlab.reviewer r WHERE r.state='REQUESTED_CHANGES') review
             """;
 
     /** The reviewer {@code r} still owes a verdict. A row without a state waits until the reviewer approved. */

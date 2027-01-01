@@ -38,7 +38,6 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.user.GitLabUserService
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabEventPreparation;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewCommandStored;
-import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Instant;
 import java.util.Map;
 import java.util.Optional;
@@ -94,7 +93,6 @@ class GitLabNoteEventHandlerTest extends BaseUnitTest {
                 contextResolver,
                 userService,
                 eventPublisher,
-                new SimpleMeterRegistry(),
                 mock(GitLabDeliveries.class));
         lenient().when(notes.storeDelivered(any(), any(), any(), any())).thenReturn(stored("Test note body"));
 
@@ -205,7 +203,6 @@ class GitLabNoteEventHandlerTest extends BaseUnitTest {
             assertThat(stored.position())
                     .isEqualTo(new NotePosition("src/auth.ts", "src/auth.ts", null, 12, null, null));
             // Nothing proves the head that the note was written on.
-            assertThat(stored.reviewedCommit()).isNull();
         }
 
         @Test

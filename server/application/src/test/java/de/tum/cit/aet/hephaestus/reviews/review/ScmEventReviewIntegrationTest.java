@@ -5831,8 +5831,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                     createdAt,
                     updatedAt,
                     "gid://gitlab/Discussion/abc123",
-                    position,
-                    null);
+                    position);
             var check = context.getBean(GitLabNoteProcessor.class)
                     .storeRead(
                             note,
@@ -5844,7 +5843,6 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                                     null,
                                     null,
                                     null),
-                            false,
                             de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.ProcessingContext.forSync(
                                             prepared.item().workspaceId(), change.getProject())
                                     .event(),

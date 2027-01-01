@@ -218,14 +218,14 @@ interface GitLabOwnWorkDetailRepository extends Repository<MergeRequest, Long> {
         String getCommitSha();
     }
 
-    /** The standing verdicts come first: a comment that is newer than an approval does not take it back. */
+    /** Standing decisions precede withdrawn approvals. */
     @WorkspaceAgnostic("The caller read the merge request with the access of the developer")
     @NativeQuery("""
         SELECT review.verdict,review.dismissed,review.reviewed_at,review.url,review.commit_sha,
             u.id AS author_id,u.login AS author,u.type AS author_type FROM
         """ + REVIEWS + """
         LEFT JOIN "user" u ON u.id=review.reviewer_id WHERE review.change_id=:changeId
-        ORDER BY review.verdict='COMMENTED' OR review.dismissed,review.reviewed_at DESC NULLS LAST,review.id DESC
+        ORDER BY review.dismissed,review.reviewed_at DESC NULLS LAST,review.id DESC
         LIMIT :limit
         """)
     List<ReviewRow> findReviews(long changeId, int limit);

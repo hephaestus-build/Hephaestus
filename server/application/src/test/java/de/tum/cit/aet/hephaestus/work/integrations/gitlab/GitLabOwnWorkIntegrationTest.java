@@ -92,7 +92,7 @@ class GitLabOwnWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     @Test
-    void shouldPutAStandingApprovalAheadOfALaterCommentAndAWithdrawnOneBehindIt() {
+    void shouldKeepAnApprovalAndItsWithdrawalSeparateFromComments() {
         var change = change(project);
         var approval = new Approval();
         approval.setMergeRequest(change);
@@ -103,15 +103,14 @@ class GitLabOwnWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         assertThat(own.latestReviews(reader(project), change.getId(), 5))
                 .extracting(review -> review.state() + " " + review.dismissed())
-                .containsExactly("APPROVED false", "COMMENTED false");
+                .containsExactly("APPROVED false");
 
         approval.setWithdrawnAt(TEN.plusSeconds(180));
         approvals.saveAndFlush(approval);
 
-        assertThat(own.latestReviews(reader(project), change.getId(), 5)
-                        .getFirst()
-                        .state())
-                .isEqualTo("COMMENTED");
+        assertThat(own.latestReviews(reader(project), change.getId(), 5))
+                .extracting(review -> review.state() + " " + review.dismissed())
+                .containsExactly("APPROVED true");
     }
 
     @Test

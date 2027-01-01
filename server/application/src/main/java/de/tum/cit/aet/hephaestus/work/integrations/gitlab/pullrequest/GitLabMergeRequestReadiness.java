@@ -15,7 +15,6 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest.GitLabMergeRequestProcessor.SyncReviewerData;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.user.GitLabUserService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.PostgresStringUtils;
-import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredReview;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import java.time.Instant;
@@ -403,7 +402,7 @@ public class GitLabMergeRequestReadiness {
      * stands again. A person who is no longer on it has withdrawn. An erased person is left out on both sides.
      *
      * @param syncApprovers the whole list, or null when it is unknown. The approvals then stay.
-     * @param context null for a caller that must report nothing
+     * @param context supplies the observation time of a withdrawal when available
      */
     void reconcileApprovals(
             @Nullable List<GitLabUserLookup> syncApprovers,
@@ -453,8 +452,7 @@ public class GitLabMergeRequestReadiness {
             } else if (nativeDates != null || !mergeRequest.isMerged()) {
                 approval.setApprovedAt(date);
             }
-            approval = approvals.save(approval);
-            if (given && context != null) eventPublisher.publishEvent(submitted(approval, mergeRequest, user, context));
+            approvals.save(approval);
         }
 
         for (Approval approval : stored.values()) {
@@ -463,35 +461,7 @@ public class GitLabMergeRequestReadiness {
             if (approval.getWithdrawnAt() != null || listed.contains(userId) || erased(providerId, userId)) continue;
             approval.setWithdrawnAt(now);
             log.debug("Approval withdrawn: mergeRequestId={}, approvalId={}", mergeRequest.getId(), approval.getId());
-            if (context != null) {
-                eventPublisher.publishEvent(new ScmDomainEvent.ReviewDismissed(
-                        GitLabPayloads.review(
-                                approval.getId(),
-                                StoredReview.State.DISMISSED,
-                                mergeRequest,
-                                user,
-                                approvalsUrl(mergeRequest),
-                                approval.getApprovedAt()),
-                        context.event()));
-            }
         }
-    }
-
-    private static ScmDomainEvent.ReviewSubmitted submitted(
-            Approval approval, MergeRequest mergeRequest, User user, ProcessingContext context) {
-        return new ScmDomainEvent.ReviewSubmitted(
-                GitLabPayloads.review(
-                        approval.getId(),
-                        StoredReview.State.APPROVED,
-                        mergeRequest,
-                        user,
-                        approvalsUrl(mergeRequest),
-                        approval.getApprovedAt()),
-                context.event());
-    }
-
-    private static @Nullable String approvalsUrl(MergeRequest mergeRequest) {
-        return mergeRequest.getWebUrl() == null ? null : mergeRequest.getWebUrl() + "#approvals";
     }
 
     /**

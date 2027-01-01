@@ -7,7 +7,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionSettings;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventProof;
 import de.tum.cit.aet.hephaestus.reviews.events.BotCommandReceivedEvent;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
-import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.RefusedPublication;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.testconfig.TestEventAttempt;
@@ -47,7 +46,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
-/** GitLab's events about notes, from the recorded payload to GitLab's own tables and the reviews they start. */
+/** GitLab's events about notes, from the recorded payload to GitLab's own tables and the commands they carry. */
 class GitLabNoteWebhookIntegrationTest extends GitLabTablesIntegrationTest {
     private static final Instant AT = Instant.parse("2026-01-31T18:03:56Z");
     /** The last commit of the merge request in the recorded event. */
@@ -191,8 +190,7 @@ class GitLabNoteWebhookIntegrationTest extends GitLabTablesIntegrationTest {
         write.get(20, TimeUnit.SECONDS);
 
         assertWithheld();
-        assertThat(events.inRepository(ScmDomainEvent.ReviewDeleted.class, project.getId()))
-                .isEmpty();
+        assertNoReview();
     }
 
     /** GitLab can deliver the event of a note after somebody deleted the note. */
@@ -377,28 +375,21 @@ class GitLabNoteWebhookIntegrationTest extends GitLabTablesIntegrationTest {
     }
 
     @Test
-    void shouldRecordTheReviewOfALineCommentOnceAtTheCommitItWasWrittenOn() {
+    void shouldKeepTheOriginalPositionWithoutSubmittingAReviewOnEditsOrSync() {
         item(ScmItemEvents.MERGE_REQUEST, change);
-
         receive(reviewed());
+        assertThat(stored()).containsEntry("commit_sha", REVIEWED);
 
-        var recorded = reviews();
-        assertThat(recorded)
-                .singleElement()
-                .satisfies(review -> assertThat((String) review.get("item_version"))
-                        .startsWith("scm.pull_request_review:v1:" + "b".repeat(40) + ":" + HOOK_HEAD + ":" + REVIEWED
-                                + ":"));
-
-        // The note is edited and read again after a push. It is still the review of its first commit.
         setHead("d".repeat(40));
         receive(edited(reviewed(), "Other words", reviewer));
         read(noteId);
         read(noteId);
 
-        assertThat(reviews()).isEqualTo(recorded);
+        assertThat(rows()).isOne();
+        assertThat(stored()).containsEntry("commit_sha", REVIEWED);
+        assertNoReview();
     }
 
-    /** Only the event of a new note that names its first commit proves what was reviewed. An empty value is no field. */
     @ParameterizedTest
     @ValueSource(
             strings = {
@@ -410,7 +401,7 @@ class GitLabNoteWebhookIntegrationTest extends GitLabTablesIntegrationTest {
                 "{\"head_sha\": {\"id\": \"11499a581bf88090fa5e0abbf6d73e10e6fb56a7\"}}",
                 "{\"head_sha\": \"main\"}"
             })
-    void shouldGiveAReviewNoVersionWhenTheEventNamesNoFirstCommit(String originalPosition) {
+    void shouldStoreTheNoteWithoutAReviewWhenTheEventNamesNoFirstCommit(String originalPosition) {
         item(ScmItemEvents.MERGE_REQUEST, change);
         var payload = reviewed();
         if (originalPosition.isEmpty()) attributes(payload).remove("original_position");
@@ -419,43 +410,32 @@ class GitLabNoteWebhookIntegrationTest extends GitLabTablesIntegrationTest {
         receive(payload);
 
         assertThat(rows()).isOne();
-        assertWithheldOnce();
+        assertNoReview();
     }
 
     @Test
-    void shouldGiveAReviewNoVersionWhileTheStoredHeadIsNotTheHeadOfItsEvent() {
+    void shouldKeepALineNoteSeparateFromAReviewWhenHeadsDiffer() {
         item(ScmItemEvents.MERGE_REQUEST, change);
         setHead("d".repeat(40));
 
         receive(reviewed());
 
-        assertWithheldOnce();
+        assertNoReview();
     }
 
     @Test
-    void shouldRecordAReviewThatOnlyTheSyncReadOnceAndWithoutAVersion() {
+    void shouldStoreANoteOnceWithoutAReviewOnRepeatedSync() {
         item(ScmItemEvents.MERGE_REQUEST, change);
 
         read(noteId);
         read(noteId);
 
-        assertWithheldOnce();
+        assertThat(rows()).isOne();
+        assertNoReview();
     }
 
-    private void assertWithheldOnce() {
-        assertThat(reviews()).singleElement().satisfies(review -> {
-            assertThat(review.get("item_version")).isNull();
-            assertThat(review.get("state")).isEqualTo("WITHHELD");
-            assertThat(review.get("reason")).isEqualTo("OCCASION_EVIDENCE_UNAVAILABLE");
-        });
-    }
-
-    private List<Map<String, @Nullable Object>> reviews() {
-        return PostgreSQLTestContainer.ownerJdbc()
-                .queryForList(
-                        "SELECT id, item_version, state, reason FROM review_occasion"
-                                + " WHERE name = 'scm.pull_request_review.submitted' AND workspace_id = ?",
-                        workspaceId);
+    private void assertNoReview() {
+        assertThat(events.inRepository(ScmDomainEvent.ReviewSubmitted.class, project.getId())).isEmpty();
     }
 
     private List<BotCommandReceivedEvent> commands() {
@@ -612,7 +592,7 @@ class GitLabNoteWebhookIntegrationTest extends GitLabTablesIntegrationTest {
 
     private Map<String, @Nullable Object> stored() {
         return jdbc.queryForMap(
-                "SELECT id, author_id, body, issue_id, merge_request_id, new_path FROM gitlab.note"
+                "SELECT id, author_id, body, issue_id, merge_request_id, new_path, commit_sha FROM gitlab.note"
                         + " WHERE provider_id = ? AND native_id = ?",
                 providerId,
                 noteId);
