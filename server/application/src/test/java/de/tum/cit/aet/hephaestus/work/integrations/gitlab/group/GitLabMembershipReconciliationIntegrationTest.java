@@ -44,6 +44,7 @@ import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventProof;
 import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.webhook.GitLabProofFixture;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewCoverageService;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepositoryTarget;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewScopeMode;
@@ -317,7 +318,8 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
 
         workspace = WorkspaceTestFixtures.persistGitLabWorkspace(
                 workspaces, connections, WorkspaceTestFixtures.gitLabPatWorkspace(COURSE), GITLAB_URL, COURSE_ID);
-        course = storeGroup(COURSE_ID, COURSE, null);
+        bindServer(workspace, serverId);
+        course = OrganizationJobs.workspace(workspace.getId()).call(() -> storeGroup(COURSE_ID, COURSE, null));
         WorkspaceTestFixtures.linkGroup(workspace, course.getId());
         workspace = WorkspaceTestFixtures.saveWithSettings(workspaces, fixtureSql, workspace);
         owner = storeUser(OWNER_ID, "owner");
@@ -364,6 +366,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
                 WorkspaceTestFixtures.gitLabPatWorkspace(COURSE).withSlug("other-course"),
                 "https://gitlab.groups.example.test",
                 COURSE_ID);
+        bindServer(other, otherId);
         long otherConnection = WorkspaceTestFixtures.sourceId(other.getId());
         var otherCourse = groups.store(otherConnection, otherId, seen(COURSE_ID, COURSE, null, "Second root"));
         var otherTeam = groups.store(otherConnection, otherId, seen(TEAM_1, TEAM_1_PATH, COURSE_ID, "Second child"));
@@ -454,6 +457,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
                 WorkspaceTestFixtures.gitLabPatWorkspace(COURSE + "/held"),
                 GITLAB_URL,
                 TEAM_2 + 200);
+        bindServer(other, serverId);
         var held = groups.store(
                 WorkspaceTestFixtures.connectionOf(other),
                 serverId,
@@ -476,29 +480,35 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
     @ParameterizedTest(name = "still in the group as a developer: {0}")
     @ValueSource(booleans = {false, true})
     void shouldLowerAMaintainerInEachWorkspaceThatConnectsTheSameGroup(boolean stillDeveloper) {
-        var second = WorkspaceTestFixtures.persistGitLabWorkspace(
+        var created = WorkspaceTestFixtures.persistGitLabWorkspace(
                 workspaces,
                 connections,
                 WorkspaceTestFixtures.gitLabPatWorkspace(COURSE).withSlug("second-of-the-course"),
                 GITLAB_URL,
                 COURSE_ID);
-        second = WorkspaceTestFixtures.saveWithSettings(workspaces, fixtureSql, second);
+        bindServer(created, serverId);
+        var second = WorkspaceTestFixtures.saveWithSettings(workspaces, fixtureSql, created);
         var both = List.of(workspace, second);
         gitLab.members(COURSE, member(ASSISTANT, "assistant", 40), member(STUDENT, "student", 30));
         for (var syncing : both)
-            assertThat(groupSync.sync(syncing.getId()).complete()).isTrue();
-        var secondRoot = groups.find(WorkspaceTestFixtures.connectionOf(second), serverId, COURSE_ID)
-                .orElseThrow();
+            assertThat(OrganizationJobs.workspace(syncing.getId())
+                            .call(() -> groupSync.sync(syncing.getId()))
+                            .complete())
+                    .isTrue();
+        var secondRoot = OrganizationJobs.workspace(second.getId())
+                .call(() -> groups.find(WorkspaceTestFixtures.connectionOf(second), serverId, COURSE_ID)
+                        .orElseThrow());
         assertThat(secondRoot.getId()).isNotEqualTo(course.getId());
         WorkspaceTestFixtures.linkGroup(second, secondRoot.getId());
         // A member event of GitLab gives the role too, in each workspace that gets the event.
-        ProviderSyncs.grant(
-                transactionTemplate,
-                providerSyncLocks,
-                providerMembers,
-                second,
-                userId(ASSISTANT),
-                ProviderMembers.Role.ADMIN);
+        OrganizationJobs.workspace(second.getId())
+                .run(() -> ProviderSyncs.grant(
+                        transactionTemplate,
+                        providerSyncLocks,
+                        providerMembers,
+                        second,
+                        userId(ASSISTANT),
+                        ProviderMembers.Role.ADMIN));
         for (var synced : both) {
             assertThat(workspaceRoleOf(synced, ASSISTANT)).contains(WorkspaceRole.ADMIN);
         }
@@ -508,10 +518,11 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
         } else {
             gitLab.members(COURSE, member(STUDENT, "student", 30));
         }
-        groupSync.sync(workspace.getId());
+        OrganizationJobs.workspace(workspace.getId()).run(() -> groupSync.sync(workspace.getId()));
         assertThat(workspaceRoleOf(second, ASSISTANT)).contains(WorkspaceRole.ADMIN);
-        assertThat(ways(secondRoot, ASSISTANT)).containsExactly("DIRECT MAINTAINER");
-        groupSync.sync(second.getId());
+        assertThat(OrganizationJobs.workspace(second.getId()).call(() -> ways(secondRoot, ASSISTANT)))
+                .containsExactly("DIRECT MAINTAINER");
+        OrganizationJobs.workspace(second.getId()).run(() -> groupSync.sync(second.getId()));
 
         var expected = stillDeveloper ? Optional.of(WorkspaceRole.MEMBER) : Optional.<WorkspaceRole>empty();
         assertThat(both).allSatisfy(synced -> {
@@ -1842,6 +1853,14 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
     /** The workspace follows only the projects it connects, as an admin stores it. */
     private void selectProjectsOnly() {
         WorkspaceTestFixtures.selectRepositories(workspace, RepositorySelection.SELECTED);
+    }
+
+    private void bindServer(Workspace target, long id) {
+        var connection = connections
+                .findByIdAndWorkspaceId(WorkspaceTestFixtures.connectionOf(target), target.getId())
+                .orElseThrow();
+        ConnectionFixtures.bindServer(connection, id);
+        connections.saveAndFlush(connection);
     }
 
     private long provider(String serverUrl) {
