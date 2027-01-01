@@ -195,6 +195,7 @@ class GitLabIssueEventHandlerIntegrationTest extends BaseIntegrationTest impleme
         Map<String, @Nullable Object> row = fixtureRows.queryForMap(
                 "SELECT * FROM provider_user WHERE native_number=? AND server_id=?", NATIVE_USER_ID, serverId);
         assertThat(row)
+                .containsEntry("provider_user_key", Long.toString(NATIVE_USER_ID))
                 .containsEntry("login", "erased:" + row.get("id"))
                 .containsEntry("type", "USER")
                 .containsEntry("avatar_url", "")
@@ -203,7 +204,7 @@ class GitLabIssueEventHandlerIntegrationTest extends BaseIntegrationTest impleme
                 .as("the columns that hold a value")
                 .filteredOn(column -> column.getValue() != null && !"".equals(column.getValue()))
                 .extracting(Map.Entry::getKey)
-                .containsExactlyInAnyOrder("id", "native_id", "server_id", "login", "type");
+                .containsExactlyInAnyOrder("id", "provider_user_key", "native_number", "server_id", "login", "type");
         assertThat(fixtureRows.queryForMap(
                         "SELECT author_id,title,description,web_url,authored_text_erased FROM gitlab.issue"
                                 + " WHERE project_id=? AND iid=?",
