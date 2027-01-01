@@ -50,3 +50,14 @@ export const PracticeReviewsOff = meta.story({
 		await expect(canvas.getByText("Off")).toBeVisible();
 	},
 });
+
+/** On a phone, each sentence keeps the width of the row and its link stands below it. */
+export const Phone = meta.story({
+	globals: { viewport: { value: "phone390" } },
+	play: async ({ canvas }) => {
+		const sentence = canvas.getByText(/^Set up a conversation model/u);
+		await expect(
+			canvas.getByRole("link", { name: "AI models" }).getBoundingClientRect().top,
+		).toBeGreaterThanOrEqual(sentence.getBoundingClientRect().bottom);
+	},
+});

@@ -143,7 +143,7 @@ function Capability({
 			<ItemMedia variant="icon" className="text-muted-foreground" aria-hidden>
 				{icon}
 			</ItemMedia>
-			<ItemContent>
+			<ItemContent measure="sentence">
 				<ItemTitle>
 					{title}
 					{status}
