@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.integrations.outline.item;
 
+import java.util.stream.Collectors;
+
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline;
@@ -114,7 +116,7 @@ public class DocumentItemSource implements ItemWriterSource, ItemSourceAccess {
         var ids = new HashMap<Document, Long>();
         var selected = items.stream()
                 .filter(item -> item.workspaceId() == workspaceId && supports(item))
-                .collect(java.util.stream.Collectors.toSet());
+                .collect(Collectors.toSet());
         if (selected.isEmpty()) return Map.of();
         for (var row : documents.bindings(
                 workspaceId, selected.stream().map(ItemRef::itemId).toArray(Long[]::new))) {

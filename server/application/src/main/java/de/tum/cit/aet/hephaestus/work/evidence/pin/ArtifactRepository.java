@@ -26,9 +26,6 @@ interface ArtifactRepository extends Repository<Artifact, Artifact.Key> {
         @Nullable
         String getMetadata();
 
-        @Nullable
-        UUID getReviewId();
-
         byte @Nullable [] getObjectKey();
 
         String[] getSources();
@@ -83,6 +80,15 @@ interface ArtifactRepository extends Repository<Artifact, Artifact.Key> {
 
     @NativeQuery(STORED + " AND a.request_key=:requestKey")
     Optional<StoredRow> find(@Param("workspaceId") long workspaceId, @Param("requestKey") String requestKey);
+
+    @NativeQuery("""
+            SELECT a.id FROM artifact a
+            WHERE a.workspace_id=:workspaceId AND a.metadata->'pin'->>'identity'=:identity
+              AND a.state='ready' AND EXISTS (
+                SELECT FROM artifact_reference r WHERE r.workspace_id=a.workspace_id AND r.artifact_id=a.id)
+            LIMIT 2
+            """)
+    List<UUID> version(long workspaceId, String identity);
 
     @NativeQuery("SELECT request_key FROM artifact WHERE workspace_id=:workspaceId AND id=:id")
     Optional<String> requestKey(@Param("workspaceId") long workspaceId, @Param("id") UUID id);
@@ -306,12 +312,11 @@ interface ArtifactRepository extends Repository<Artifact, Artifact.Key> {
                 OR (state='ready' AND expires_at IS NULL AND unreferenced_at<=now()-interval '1 day'
                     AND NOT EXISTS (SELECT 1 FROM artifact_reference r
                         WHERE r.workspace_id=artifact.workspace_id AND r.artifact_id=artifact.id))
-                OR (state='pending' AND created_at<now()-interval '5 minutes'
-                  AND metadata->>'authority' IS DISTINCT FROM :detail))
+                OR (state='pending' AND created_at<now()-interval '5 minutes'))
             ORDER BY expires_at,id LIMIT :limit
             """)
     List<CandidateRow> due(
-            @Param("workspaceId") long workspaceId, @Param("detail") String detail, @Param("limit") int limit);
+            @Param("workspaceId") long workspaceId, @Param("limit") int limit);
 
     @Modifying
     @NativeQuery("""

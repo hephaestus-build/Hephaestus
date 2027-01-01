@@ -30,8 +30,10 @@ import de.tum.cit.aet.hephaestus.testconfig.SqlReadMeasurement;
 import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
@@ -544,7 +546,7 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
                 .id(UUID.randomUUID())
                 .workspaceId(workspace.getId())
                 .reviewId(reviewId)
-                .itemKind("scm.pull_request")
+                .itemKind("github.pull_request")
                 .itemId(itemId)
                 .developerId(developerId)
                 .destination(FeedbackDestination.ON_WORK)
@@ -869,7 +871,7 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
                 .id(UUID.randomUUID())
                 .workspaceId(workspace.getId())
                 .reviewId(reviewId)
-                .itemKind("scm.pull_request")
+                .itemKind("github.pull_request")
                 .itemId(itemId)
                 .developerId(developerId)
                 .destination(FeedbackDestination.ON_WORK)
@@ -987,13 +989,14 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
      * the one copy, and only one of them reads it.
      */
     private UUID replacedThenStaged() {
-        createReviewOn(Objects.requireNonNull(jdbc.queryForObject(
-                "INSERT INTO item(workspace_id,kind,source_tool,source_id,created_at) VALUES (?,'scm.pull_request','GITHUB',?,?)"
-                        + " RETURNING id",
-                Long.class,
-                workspace.getId(),
-                nextSourceId++,
-                Timestamp.from(AT))));
+        var selectedKind = new ItemKind(ItemKind.GITHUB_PULL_REQUEST);
+        createReviewOn(WorkFixtures.supply(
+                        workspace.getId(),
+                        WorkFixtures.active(workspace.getId(), selectedKind),
+                        selectedKind,
+                        Long.toString(nextSourceId++),
+                        null)
+                .itemId());
         var page = page(reviewId, FeedbackState.DELIVERED, AT);
         var replaced = onWork(reviewId, FeedbackState.REPLACED, null, null);
         copy(replaced, FeedbackCopyKind.SUMMARY, 0, FeedbackCopyState.WITHHELD);
@@ -1095,7 +1098,7 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
                 .id(id)
                 .workspaceId(workspace.getId())
                 .reviewId(review)
-                .itemKind(destination == FeedbackDestination.PRACTICE_PAGE ? null : "scm.pull_request")
+                .itemKind(destination == FeedbackDestination.PRACTICE_PAGE ? null : "github.pull_request")
                 .itemId(destination == FeedbackDestination.PRACTICE_PAGE ? null : itemId)
                 .developerId(developerId)
                 .destination(destination)

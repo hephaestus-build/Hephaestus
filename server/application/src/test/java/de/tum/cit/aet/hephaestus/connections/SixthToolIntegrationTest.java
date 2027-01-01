@@ -54,9 +54,8 @@ import de.tum.cit.aet.hephaestus.testconfig.PublicAddressRows;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.testconfig.WithUser;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
-import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
 import de.tum.cit.aet.hephaestus.work.integrations.quillroom.QuillroomController;
 import de.tum.cit.aet.hephaestus.work.integrations.quillroom.QuillroomPages;
 import de.tum.cit.aet.hephaestus.work.integrations.quillroom.QuillroomStore;
@@ -64,8 +63,8 @@ import de.tum.cit.aet.hephaestus.work.integrations.quillroom.QuillroomStore.Docu
 import de.tum.cit.aet.hephaestus.work.integrations.quillroom.QuillroomStore.Shelved;
 import de.tum.cit.aet.hephaestus.work.integrations.quillroom.QuillroomWork;
 import de.tum.cit.aet.hephaestus.work.spi.IntegrationManifest;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
-import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
@@ -156,9 +155,6 @@ class SixthToolIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbc;
-
-    @Autowired
-    private ItemIndexService items;
 
     @Autowired
     private QuillroomStore store;
@@ -401,10 +397,10 @@ class SixthToolIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     private String shelve(Library library, long source, String title, String shelf, Set<Long> readers) {
-        ItemRef item = items.importRoot(
-                new ItemRegistration(
-                        Objects.requireNonNull(library.workspace().getId()), DocumentEvents.DOCUMENT, source, null),
-                Objects.requireNonNull(library.connection().getId()));
+        long workspace = Objects.requireNonNull(library.workspace().getId());
+        long connection = Objects.requireNonNull(library.connection().getId());
+        ItemRef item = WorkFixtures.supply(
+                workspace, connection, new ItemKind("quillroom.document"), Long.toString(source), null);
         store.shelve(
                 item, new Document(title, "Text of " + title), new Shelved(shelf, INKED.plusSeconds(source), readers));
         return Long.toString(item.itemId());

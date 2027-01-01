@@ -28,6 +28,7 @@
             UPDATE partman.part_config SET retention = '12 months', retention_keep_table = false,
                 retention_keep_index = false, infinite_time_partitions = true
             WHERE parent_table = 'public.auth_event';
+            SELECT public.protect_auth_event_partitions();
         ]]></sql>
         <!--
             No role of Hephaestus creates temporary relations. A role can SET ROLE to each role that a chain of SET

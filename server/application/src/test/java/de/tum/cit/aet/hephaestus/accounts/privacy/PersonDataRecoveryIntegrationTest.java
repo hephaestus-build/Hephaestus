@@ -68,10 +68,12 @@ import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.RecordingPrivacyJournal;
 import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocument;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -2083,6 +2085,13 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         restored.setWorkspaceId(workspace.getId());
         restored.setConnectionId(connectionId);
         restored.setDocumentId(UUID.randomUUID().toString());
+        restored.setItemId(WorkFixtures.supply(
+                        restored.getWorkspaceId(),
+                        restored.getConnectionId(),
+                        new ItemKind(ItemKind.DOCUMENT),
+                        restored.getDocumentId(),
+                        null)
+                .itemId());
         restored.setCollectionId("collection");
         restored.setTitle("Onboarding guide");
         restored.setSlug("onboarding-guide");

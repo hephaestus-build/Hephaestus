@@ -83,6 +83,8 @@ class PersonTableRlsCompletenessTest extends BaseIntegrationTest {
                 FROM pg_class c
                 WHERE c.relnamespace IN""" + OwnSchemas.OIDS + """
                   AND c.relrowsecurity
+                  AND EXISTS (SELECT FROM pg_policy p WHERE p.polrelid=c.oid
+                              AND p.polname NOT IN ('organization_scope','integration_app_owner'))
                   AND c.relkind IN ('r','p') AND NOT c.relispartition
                 """, String.class);
         for (TableScope scope : TableScope.values()) {

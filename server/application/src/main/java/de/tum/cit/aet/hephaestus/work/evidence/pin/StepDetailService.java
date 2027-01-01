@@ -54,16 +54,17 @@ class StepDetailService implements StepDetails {
                 metadata = existing.orElseThrow().metadata();
                 if (metadata == null) throw new IllegalArgumentException("gone");
                 if (!input.equals(metadata.requestDigest())) throw new IllegalArgumentException("conflict");
-                if (existing.orElseThrow().state().equals("ready")) return;
+                if (existing.orElseThrow().state().equals("ready")) {
+                    retain(workspace, reviewId, id, input);
+                    return;
+                }
             } else {
                 var accounts = new HashSet<>(origin.accounts());
                 var dependencies = new TreeSet<>(origin.dependencies());
-                var expires = source.expiresAt();
                 for (var text : continued(workspace, continued)) {
                     var earlier = Objects.requireNonNull(text.metadata());
                     accounts.addAll(earlier.accounts());
                     dependencies.addAll(earlier.dependencies());
-                    if (text.expiresAt() != null && (expires == null || text.expiresAt().isBefore(expires))) expires = text.expiresAt();
                 }
                 if (access.accountId() > 0) accounts.add(access.accountId());
                 var reference = EvidenceService.JSON
@@ -79,7 +80,7 @@ class StepDetailService implements StepDetails {
                         accounts.stream().sorted().toList(),
                         List.copyOf(dependencies),
                         reviewId);
-                if (!index.begin(workspace, key, id, expires, metadata))
+                if (!index.begin(workspace, key, id, null, metadata))
                     throw new IllegalStateException("Detail pending");
             }
             var origins = new ArrayList<>(List.of(source.id()));
@@ -102,7 +103,13 @@ class StepDetailService implements StepDetails {
             // meanwhile.
             if (!index.publish(workspace, id, version) && !published(workspace, key, input))
                 throw new SecurityException();
+            retain(workspace, reviewId, id, input);
         }
+    }
+
+    private void retain(long workspace, UUID review, UUID id, String input) {
+        index.recordRead(workspace, id, "TRACE", review, input,
+                EvidenceService.JSON.createObjectNode().put("address", id.toString()), null);
     }
 
     private boolean published(long workspace, String key, String input) {
@@ -113,7 +120,7 @@ class StepDetailService implements StepDetails {
                 .isPresent();
     }
 
-    /** The first part of each text. All parts of a text carry the same people, sources and expiry. */
+    /** The first part of each text. All parts of a text carry the same people and sources. */
     private List<ArtifactIndex.Stored> continued(long workspace, List<KeptDetail> texts) {
         return texts.stream()
                 .map(text -> index.find(workspace, EvidenceKeys.detailKey(text.runId(), text.id(), 1))

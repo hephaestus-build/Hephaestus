@@ -106,6 +106,7 @@ import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures.Place;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.chat.item.ThreadEvents;
@@ -119,9 +120,8 @@ import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumen
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumentErasure;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmCaptureConsent;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
-import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJob;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobRepository;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobTrigger;
@@ -356,21 +356,16 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         monitors.save(monitor);
     }
 
-    private long indexPullRequest(long sourceId) {
-        return Objects.requireNonNull(PostgreSQLTestContainer.ownerJdbc()
-                .queryForObject("""
-                WITH added AS (
-                    INSERT INTO item(workspace_id,kind,source_id,source_tool)
-                    SELECT workspace_id,'scm.pull_request',?,kind FROM connection WHERE id=? RETURNING id,workspace_id,source_tool)
-                INSERT INTO item_connection(item_id,workspace_id,connection_id,source_tool)
-                SELECT id,workspace_id,?,source_tool FROM added RETURNING item_id
-                """, Long.class, sourceId, connection.getId(), connection.getId()));
+    private long indexChange(Workspace scope, long connectionId, boolean github, long nativeId) {
+        var kind = new ItemKind(github ? ItemKind.GITHUB_PULL_REQUEST : ItemKind.GITLAB_MERGE_REQUEST);
+        return WorkFixtures.supply(scope.getId(), connectionId, kind, Long.toString(nativeId), null)
+                .itemId();
     }
 
     /** The backup still has the work and the note. The recovered facts identify the copies to remove. */
     private UUID restoredCase(List<PersonIdentity> roles) {
         var owner = PostgreSQLTestContainer.ownerJdbc();
-        long item = indexPullRequest(System.nanoTime());
+        long item = indexChange(workspace, connection.getId(), true, System.nanoTime());
         var id = UUID.randomUUID();
         owner.update(
                 """
@@ -383,7 +378,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                 item,
                 mapper.writeValueAsString(Map.of(
                         "kind",
-                        "scm.pull_request",
+                        "github.pull_request",
                         "roles",
                         roles,
                         "identities",
@@ -1071,17 +1066,16 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         String root = "1700000010.000100";
         String reply = "1700000011.000100";
         jdbc.update(
-                "INSERT INTO slack.channel (workspace_id, slack_team_id, slack_channel_id, consent_state,"
+                "INSERT INTO slack.channel (workspace_id, connection_id, slack_team_id, slack_channel_id, consent_state,"
                         + " consent_announced_at, created_at)"
-                        + " VALUES (?, 'T-restore', 'C-restore', 'ACTIVE', '2023-11-01T00:00:00Z', '2023-11-01T00:00:00Z')",
-                ws);
+                        + " VALUES (?, ?, 'T-restore', 'C-restore', 'ACTIVE', '2023-11-01T00:00:00Z', '2023-11-01T00:00:00Z')",
+                ws,
+                slack.getId());
         long first = slackMessage(root, "Words of the first message");
         long stored = slackMessage(reply, "Words of a reply");
         jdbc.update("UPDATE slack.message SET slack_thread_ts = ? WHERE id = ?", root, stored);
-        new SlackThreadTestSupport(jdbc).seedThread(ws, "C-restore", root, reply, 2, "{}");
-        long thread = Objects.requireNonNull(
-                jdbc.queryForObject("SELECT id FROM slack.thread WHERE slack_thread_ts = ?", Long.class, root));
-        long item = items.upsert(new ItemRegistration(ws, ThreadEvents.THREAD, thread, null))
+        long item = new SlackThreadTestSupport(jdbc, slack.getId())
+                .seedThread(ws, "C-restore", root, reply, 2, "{}")
                 .itemId();
         var told = tellTheOwnersSession();
 
@@ -1142,9 +1136,10 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     @Test
     void shouldEraseAgainASlackChannelThatARestoreBroughtBack() throws Exception {
         jdbc.update(
-                "INSERT INTO slack.channel (workspace_id, slack_team_id, slack_channel_id, consent_state, created_at)"
-                        + " VALUES (?, 'T-restore', 'C-erased', 'ACTIVE', '2025-12-31T00:00:00Z')",
-                workspace.getId());
+                "INSERT INTO slack.channel (workspace_id, connection_id, slack_team_id, slack_channel_id, consent_state, created_at)"
+                        + " VALUES (?, ?, 'T-restore', 'C-erased', 'ACTIVE', '2025-12-31T00:00:00Z')",
+                workspace.getId(),
+                WorkFixtures.active(workspace.getId(), ThreadEvents.THREAD));
         // A session could look at a channel that had consent, so the erasure also covers the looks still open after it.
         jdbc.update(
                 "INSERT INTO slack.channel_consent_event (workspace_id, slack_channel_id, to_state, created_at)"
@@ -1190,9 +1185,10 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     @Test
     void shouldEndAgainWhatASessionSaidAfterSlackDeletedTheChannel() throws Exception {
         jdbc.update(
-                "INSERT INTO slack.channel (workspace_id, slack_team_id, slack_channel_id, consent_state, created_at)"
-                        + " VALUES (?, 'T-restore', 'C-erased', 'ACTIVE', '2025-12-31T00:00:00Z')",
-                workspace.getId());
+                "INSERT INTO slack.channel (workspace_id, connection_id, slack_team_id, slack_channel_id, consent_state, created_at)"
+                        + " VALUES (?, ?, 'T-restore', 'C-erased', 'ACTIVE', '2025-12-31T00:00:00Z')",
+                workspace.getId(),
+                WorkFixtures.active(workspace.getId(), ThreadEvents.THREAD));
         jdbc.update(
                 "INSERT INTO slack.channel_consent_event (workspace_id, slack_channel_id, to_state, created_at)"
                         + " VALUES (?, 'C-erased', 'ACTIVE', '2025-12-31T00:00:00Z')",
@@ -1239,9 +1235,9 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     void shouldPreserveTheNewConsentPeriodWhenTheSameChannelErasureReplays() throws Exception {
         jdbc.update("""
                 INSERT INTO slack.channel
-                    (workspace_id, slack_team_id, slack_channel_id, consent_state, created_at)
-                VALUES (?, 'T-restore', 'C-erased', 'ACTIVE', '2025-12-31T00:00:00Z')
-                """, workspace.getId());
+                    (workspace_id, connection_id, slack_team_id, slack_channel_id, consent_state, created_at)
+                VALUES (?, ?, 'T-restore', 'C-erased', 'ACTIVE', '2025-12-31T00:00:00Z')
+                """, workspace.getId(), WorkFixtures.active(workspace.getId(), ThreadEvents.THREAD));
         long earlier = slackMessage("1700000003.000300", "Earlier consent");
         jdbc.update("UPDATE slack.message SET slack_channel_id = 'C-erased' WHERE id = ?", earlier);
         String manifest = """
@@ -1485,7 +1481,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                 reviews,
                 assignments,
                 reviewItems,
-                items,
+                jdbc,
                 checks,
                 feedbacks,
                 feedbackBases,
@@ -1571,7 +1567,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                 reviews,
                 assignments,
                 reviewItems,
-                items,
+                jdbc,
                 checks,
                 feedbacks,
                 feedbackBases,
@@ -1671,17 +1667,19 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         var restored = gitLabWorkspace();
         long workspaceId = restored.getId();
         long owner = gitLabStops(restored).connectionId();
-        var ended = new Connection(workspaceId, IntegrationKind.GITLAB, new GitLabConfig(GITLAB_URL, 73L, null));
-        ConnectionFixtures.reachState(ended, ConnectionState.DISCONNECTED);
-        long peer = connections.saveAndFlush(ended).getId();
+        var other = new Connection(workspaceId, IntegrationKind.GITLAB, new GitLabConfig(GITLAB_URL, 73L, null));
+        ConnectionFixtures.reachState(other, ConnectionState.ACTIVE);
+        long peer = connections.saveAndFlush(other).getId();
         var project = gitLabProject(restored.getAccountLogin() + "/shared-project");
-        long monitor = monitorAndIndex(restored, project);
-        long item = items.findOnConnection(workspaceId, owner, ScmItemEvents.REPOSITORY.value(), project.id())
-                .orElseThrow()
-                .itemId();
-        assertThat(items.importRoot(
-                                new ItemRegistration(workspaceId, ScmItemEvents.REPOSITORY, project.id(), null), peer)
-                        .itemId())
+        long monitor = StoredWorkFixtures.connect(jdbc, workspaceId, owner, project);
+        syncTargets.reconcileSyncTargetIdentity(monitor, project.nativeId(), project.path());
+        long item = items.findNative(
+                        workspaceId,
+                        project.providerId(),
+                        new ItemKind(ItemKind.GITLAB_PROJECT),
+                        Long.toString(project.nativeId()))
+                .orElseThrow();
+        assertThat(project.select(workspaceId, peer).itemId())
                 .as("one item for the project, and two connections that read it")
                 .isEqualTo(item);
         UUID receipt = UUID.randomUUID();
@@ -1692,7 +1690,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
             String ambiguous = stoppedProjectRemoved(receipt, restored, project.id(), project.nativeId(), named);
             assertThatThrownBy(() -> recover(ambiguous)).hasStackTraceContaining("ERASURE_INCOMPLETE");
             assertThat(connectedProjects.findById(monitor)).isPresent();
-            assertThat(readersOf(item)).containsExactlyInAnyOrder(owner, peer);
+            assertThat(readersOf(workspaceId, item)).containsExactlyInAnyOrder(owner, peer);
         }
 
         String manifest = """
@@ -1707,7 +1705,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
             assertThat(connectedProjects.findById(monitor)).isEmpty();
             assertThat(gitLabStops(restored).excludes(project.nativeId())).isTrue();
             assertThat(items.find(workspaceId, item).orElseThrow().removed()).isFalse();
-            assertThat(readersOf(item)).containsExactly(peer);
+            assertThat(readersOf(workspaceId, item)).containsExactly(peer);
             assertThat(stoppedProjects(workspaceId, peer)).isEmpty();
         }
     }
@@ -2141,7 +2139,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     private long plannedItem() {
         return Objects.requireNonNull(PostgreSQLTestContainer.ownerJdbc()
                 .queryForObject(
-                        "INSERT INTO item(workspace_id,kind,source_id) VALUES (?,'design.board',?) RETURNING id",
+                        "INSERT INTO item(workspace_id,kind,submission_id) VALUES (?,'design.board',?) RETURNING id",
                         Long.class,
                         workspace.getId(),
                         System.nanoTime()));
@@ -2232,13 +2230,19 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         long ids = gitHub ? 971000L : 973000L;
         var scope = gitHub ? workspace : gitLabWorkspace();
         var theirs = new PersonErasureAllStoresFixture(jdbc, ids + 100);
-        indexPullRequest(
+        indexChange(
+                scope,
+                gitHub ? connection.getId() : WorkspaceTestFixtures.connectionOf(scope),
+                gitHub,
                 gitHub
                         ? theirs.seedGitHub(developerId, provider, ids)
                         : theirs.seedGitLab(
                                 developerId, provider, ids, scope.getId(), WorkspaceTestFixtures.connectionOf(scope)));
         var unrelated = new PersonErasureAllStoresFixture(jdbc, ids + 1100);
-        indexPullRequest(
+        indexChange(
+                scope,
+                gitHub ? connection.getId() : WorkspaceTestFixtures.connectionOf(scope),
+                gitHub,
                 gitHub
                         ? unrelated.seedGitHub(colleagueId, provider, ids + 1000)
                         : unrelated.seedGitLab(
@@ -3380,9 +3384,10 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         long edited = slackMessage("1700000001.000100", "Words before the edit");
         long deleted = slackMessage("1700000002.000200", "Words before the delete");
         jdbc.update(
-                "INSERT INTO slack.channel (workspace_id, slack_team_id, slack_channel_id, consent_state, created_at)"
-                        + " VALUES (?, 'T-restore', 'C-erased', 'ACTIVE', '2025-12-31T00:00:00Z')",
-                workspace.getId());
+                "INSERT INTO slack.channel (workspace_id, connection_id, slack_team_id, slack_channel_id, consent_state, created_at)"
+                        + " VALUES (?, ?, 'T-restore', 'C-erased', 'ACTIVE', '2025-12-31T00:00:00Z')",
+                workspace.getId(),
+                WorkFixtures.active(workspace.getId(), ThreadEvents.THREAD));
         long inChannel = slackMessage("1700000003.000300", "Words in a channel that is later erased");
         jdbc.update("UPDATE slack.message SET slack_channel_id = 'C-erased' WHERE id = ?", inChannel);
         new SlackThreadTestSupport(jdbc)
@@ -3458,6 +3463,9 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         document.setConnectionId(outlineId);
         document.setCollectionId(collectionId);
         document.setDocumentId(documentId);
+        document.setItemId(
+                WorkFixtures.supply(workspace.getId(), outlineId, new ItemKind(ItemKind.DOCUMENT), documentId, null)
+                        .itemId());
         document.setTitle(documentId);
         document.setBodyMarkdown("# Words of " + documentId);
         outlineDocuments.save(document);
@@ -3608,11 +3616,11 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                 GITLAB_URL);
     }
 
-    /** The connections that read the import now. */
-    private List<Long> readersOf(long item) {
-        return jdbc.query(
-                "SELECT connection_id FROM item_connection WHERE item_id = ? AND ended_at IS NULL",
-                (row, number) -> row.getLong(1),
+    private List<Long> readersOf(long workspaceId, long item) {
+        return jdbc.queryForList(
+                "SELECT connection_id FROM item_connection WHERE workspace_id=? AND item_id=?",
+                Long.class,
+                workspaceId,
                 item);
     }
 
@@ -3639,12 +3647,14 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     }
 
     private boolean repositoryItemActive(Workspace gitLabWorkspace, Place project) {
-        return Boolean.TRUE.equals(jdbc.queryForObject(
-                "SELECT removed_at IS NULL FROM item WHERE workspace_id = ? AND kind = 'scm.repository'"
-                        + " AND source_id = ?",
-                Boolean.class,
-                gitLabWorkspace.getId(),
-                project.id()));
+        return items.findNative(
+                        gitLabWorkspace.getId(),
+                        project.providerId(),
+                        new ItemKind(ItemKind.GITLAB_PROJECT),
+                        Long.toString(project.nativeId()))
+                .flatMap(item -> items.find(gitLabWorkspace.getId(), item))
+                .map(item -> !item.removed())
+                .orElse(false);
     }
 
     /** An account that the restored identity link ties to the Slack user in the test's Slack team. */
@@ -3674,7 +3684,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     }
 
     private long slackThread(String threadTs, long participant) {
-        var slack = new SlackThreadTestSupport(jdbc);
+        var slack = new SlackThreadTestSupport(jdbc, WorkFixtures.active(workspace.getId(), ThreadEvents.THREAD));
         slack.seedChannel(workspace.getId(), "T-restore", "C-restore", "ACTIVE");
         slack.seedThread(workspace.getId(), "C-restore", threadTs, threadTs, 1, "{" + participant + "}");
         return Objects.requireNonNull(jdbc.queryForObject(

@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.ai.adapter;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -30,9 +29,10 @@ import de.tum.cit.aet.hephaestus.operations.productfeedback.adapter.ReportPerson
 import de.tum.cit.aet.hephaestus.platform.persistence.PracticeDatabase;
 import de.tum.cit.aet.hephaestus.reviews.adapter.ReviewPersonalSources;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoardReviewRequesters;
-import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.adapter.OutlineDocumentImportsAdapter;
 import de.tum.cit.aet.hephaestus.work.item.SourceItemsAdapter;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.RecordedScmWork;
 import java.math.BigDecimal;
 import java.util.ArrayList;
@@ -59,64 +59,39 @@ class AgentPersonDataCatalogDatabaseTest {
     }
 
     @Test
-    void shouldFindTheReviewedSourceAndItsRemovedChildButNotASecondGeneration() throws Exception {
+    void shouldMatchWorkspaceItemsAndTheirImmediateSelectedChildrenOnly() throws Exception {
         var database = PracticeDatabase.withHistory("prod");
-        var jdbc = new NamedParameterJdbcTemplate(
-                new DriverManagerDataSource(database.jdbcUrl(), database.username(), database.password()));
+        var dataSource = PracticeDatabase.dataSource(database);
+        var jdbc = new NamedParameterJdbcTemplate(dataSource);
         var sources = sources(jdbc);
-        var ids = List.of(992109L);
         var reviews = new ReviewPersonalSources(jdbc, sources);
-        // The review mirror is gone. Its removed item still identifies its parent for erasure.
-        assertThat(jdbc.getJdbcTemplate().queryForList("""
-                SELECT s.connection_id FROM item c
-                JOIN item_source s ON (s.workspace_id,s.item_id)=(c.workspace_id,c.parent_id)
-                WHERE c.workspace_id=992101 AND c.id=5 AND c.removed_at IS NOT NULL
-                  AND c.source_tool IS NULL
-                """, Long.class)).containsExactly(992700L);
-        assertThat(reviews.reviewIds(null, ids, List.of(), List.of()))
+        var reviewed = List.of(4L, 5L);
+        assertThat(reviews.reviewIds(null, reviewed, List.of(), List.of()))
                 .containsExactlyInAnyOrderElementsOf(reviewIds(111, 112, 113, 601, 602, 603, 604, 605, 606, 621));
-        assertThat(reviews.reviewIds(null, List.of(), ids, ids)).isEmpty();
+        assertThat(reviews.reviewIds(null, List.of(992109L), List.of(), List.of()))
+                .as("a provider row ID is not a workspace item")
+                .isEmpty();
+        assertThat(reviews.reviewIds(null, List.of(), reviewed, reviewed)).isEmpty();
 
-        jdbc.getJdbcTemplate().update("""
-                INSERT INTO item(id,workspace_id,kind,source_id,parent_id,created_at,removed_at,source_tool)
-                SELECT 993701,workspace_id,'chat.thread',992110,id,now(),now(),source_tool
-                FROM item WHERE workspace_id=992101 AND id=4
-                """);
-        jdbc.getJdbcTemplate().update("""
-                INSERT INTO item(id,workspace_id,kind,source_id,parent_id,created_at,source_tool)
-                SELECT 993702,workspace_id,'chat.thread',992109,id,now(),source_tool
-                FROM item WHERE workspace_id=992101 AND id=993701
-                """);
-        jdbc.getJdbcTemplate().update("""
-                INSERT INTO item(id,workspace_id,kind,source_id,created_at,source_tool) VALUES
-                    (993703,992201,'chat.thread',992109,now(),NULL),
-                    (993704,992101,'docs.document',992109,now(),'OUTLINE')
-                """);
-        jdbc.getJdbcTemplate().update("""
-                INSERT INTO item(id,workspace_id,kind,source_id,parent_id,created_at,removed_at)
-                VALUES (993705,992101,'chat.thread',992111,5,now(),now())
-                """);
-        assertThat(sources.find(ids, List.of(), List.of()))
-                .containsExactlyInAnyOrder(
-                        new Match(992101, 3, true),
-                        new Match(992101, 4, true),
-                        new Match(992101, 5, false),
-                        new Match(992101, 993701, false));
-        assertThat(sources.find(List.of(), List.of(), ids)).isEmpty();
-        assertThat(sources.find(ids, List.of(992110L), ids))
-                .containsExactlyInAnyOrder(
-                        new Match(992101, 3, true),
-                        new Match(992101, 4, true),
-                        new Match(992101, 5, false),
-                        new Match(992101, 993701, true),
-                        new Match(992101, 993702, false));
-        assertThat(sources.find(List.of(), ids, List.of()))
-                .containsExactlyInAnyOrder(new Match(992101, 993702, true), new Match(992201, 993703, true));
-
-        // Work without a tool is retired. Nothing brings it back, so it never counts as live work of its parent.
-        assertThatThrownBy(() -> jdbc.getJdbcTemplate()
-                        .update("UPDATE item SET removed_at=NULL WHERE workspace_id=992101 AND id=5"))
-                .hasMessageContaining("ck_item_retired");
+        new TransactionTemplate(new DataSourceTransactionManager(dataSource)).executeWithoutResult(tx -> {
+            var issue = new ItemKind(ItemKind.GITHUB_ISSUE);
+            var parent = WorkFixtures.supply(992101, 992700, issue, "993700", null);
+            var child = WorkFixtures.supply(992101, 992700, issue, "993701", parent.itemId());
+            var grandchild = WorkFixtures.supply(992101, 992700, issue, "993702", child.itemId());
+            var direct = new Match(992101, parent.itemId(), true);
+            assertThat(sources.find(List.of(parent.itemId()), List.of(), List.of()))
+                    .containsExactlyInAnyOrder(direct, new Match(992101, child.itemId(), false));
+            assertThat(sources.find(List.of(parent.itemId(), child.itemId()), List.of(), List.of()))
+                    .containsExactlyInAnyOrder(
+                            direct,
+                            new Match(992101, child.itemId(), true),
+                            new Match(992101, grandchild.itemId(), false));
+            assertThat(WorkFixtures.withdraw(992101, 992700, child.itemId())).isTrue();
+            assertThat(sources.find(List.of(parent.itemId()), List.of(), List.of()))
+                    .containsExactly(direct);
+            assertThat(sources.find(List.of(child.itemId()), List.of(), List.of()))
+                    .containsExactly(new Match(992101, child.itemId(), true));
+        });
     }
 
     @Test
@@ -169,7 +144,7 @@ class AgentPersonDataCatalogDatabaseTest {
                 new DriverManagerDataSource(database.jdbcUrl(), database.username(), database.password()));
         var plain = jdbc.getJdbcTemplate();
         var catalog = catalog(jdbc, sources(jdbc));
-        var person = new PersonScope(992106L, List.of(), List.of(), List.of(), List.of(), List.of(992109L));
+        var person = new PersonScope(992106L, List.of(), List.of(), List.of(), List.of(), List.of(4L, 5L));
         UUID report = UUID.randomUUID();
         UUID settled = UUID.randomUUID();
         UUID unused = UUID.randomUUID();
@@ -403,8 +378,7 @@ class AgentPersonDataCatalogDatabaseTest {
                 new PersonBindings(
                         mock(PersonIdentityResolver.class),
                         mock(AccountMembershipWorkspaces.class),
-                        mock(ItemIndexService.class),
-                        List.of(),
+                        sources(jdbc),
                         mock(BoardReviewRequesters.class),
                         mock(RecordedScmWork.class)),
                 lateFeedback,

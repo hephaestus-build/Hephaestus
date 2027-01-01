@@ -69,6 +69,7 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMessag
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackThread;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackThreadRepository;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.thread.SlackThreadRemoval;
 import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
@@ -88,11 +89,14 @@ import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
 import de.tum.cit.aet.hephaestus.testconfig.SharedTestDoubles;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.work.chat.item.ThreadEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.scm.privacy.ScmRestrictedIdentitySweep;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.SourceSuppressions;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
@@ -319,8 +323,8 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                 new IdentityProvider(IdentityProviderType.GITLAB, "https://withdrawal-erasure.example.test"));
         users.saveAndFlush(TestUserFactory.createUser(42L, "erasure-subject", provider));
         var workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("withdrawal-erasure"));
-        var affected = modelFixtures.work(workspace, "affected", "scm.pull_request", 71L);
-        var kept = modelFixtures.work(workspace, "kept", "scm.pull_request", 72L);
+        var affected = modelFixtures.work(workspace, "affected", "github.pull_request", 71L);
+        var kept = modelFixtures.work(workspace, "kept", "github.pull_request", 72L);
         String withdrawnWords = "Feedback withdrawn before erasure.";
         String keptWords = "Unrelated feedback for the same recipient.";
         var affectedCheck = modelFixtures.check(affected, developer, "Affected check");
@@ -865,7 +869,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         account.setAiChoiceAt(Instant.now());
         accounts.saveAndFlush(account);
         var workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("self-erasure"));
-        var work = modelFixtures.work(workspace, "self-erasure-practice", "scm.pull_request", 42L);
+        var work = modelFixtures.work(workspace, "self-erasure-practice", "github.pull_request", 42L);
         var check = modelFixtures.check(work, accountId, "Personal check");
         var feedback = modelFixtures.feedback(
                 check, FeedbackDestination.PRACTICE_PAGE, FeedbackState.READY, "Personal feedback");
@@ -1768,7 +1772,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
     }
 
     private long authoredVersion(Workspace workspace, String slug, long accountId) {
-        var kind = new ItemKind("scm.pull_request");
+        var kind = new ItemKind("github.pull_request");
         var definition = DefinitionTestFixtures.withLineNotes(
                 DefinitionTestFixtures.withReviewOn(
                         DefinitionTestFixtures.definition(kind, slug, "Check the authored practice.", null),
@@ -1790,10 +1794,10 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         long otherId = Objects.requireNonNull(
                 accounts.saveAndFlush(new Account("Other")).getId());
         var workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("privacy-not-met"));
-        var targetWork = modelFixtures.work(workspace, "not-met-erased", "scm.pull_request", 42L);
+        var targetWork = modelFixtures.work(workspace, "not-met-erased", "github.pull_request", 42L);
         var targetCheck =
                 modelFixtures.checkWithProblem(targetWork, targetId, "Result title", "erasure-profile-canary");
-        var otherWork = modelFixtures.work(workspace, "not-met-retained", "scm.pull_request", 84L);
+        var otherWork = modelFixtures.work(workspace, "not-met-retained", "github.pull_request", 84L);
         var otherCheck = modelFixtures.checkWithProblem(otherWork, otherId, "Result title", "preserved-profile-canary");
 
         UUID requestId = personData
@@ -1841,7 +1845,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                 accounts.saveAndFlush(new Account("Developer")).getId());
         var workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("decision-history"));
         var check = modelFixtures.check(
-                modelFixtures.work(workspace, "decided-practice", "scm.pull_request", 71L),
+                modelFixtures.work(workspace, "decided-practice", "github.pull_request", 71L),
                 developerId,
                 "Developer check");
         var feedback = modelFixtures.feedback(
@@ -2236,7 +2240,8 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         administrator.setOrganizationAdmin(true);
         administrator = accounts.saveAndFlush(administrator);
         var workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("external-inspection"));
-        var work = modelFixtures.work(workspace, "external-inspection-" + workspace.getId(), "scm.pull_request", 42L);
+        var work =
+                modelFixtures.work(workspace, "external-inspection-" + workspace.getId(), "github.pull_request", 42L);
         var check = modelFixtures.check(
                 work, Objects.requireNonNull(accountFor(target).getId()), "Inspection check");
         var feedback =
@@ -2385,8 +2390,9 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         for (int index = 1; index <= 2; index++) {
             String team = "T" + index;
             Workspace workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("privacy-" + index));
-            connections.saveAndFlush(
-                    new Connection(workspace.getId(), IntegrationKind.SLACK, new SlackConfig(team, null, null)));
+            var reader = new Connection(workspace.getId(), IntegrationKind.SLACK, new SlackConfig(team, null, null));
+            ConnectionFixtures.reachState(reader, ConnectionState.ACTIVE);
+            long connection = connections.saveAndFlush(reader).getId();
             link(targetAccount, slack, "UTARGET", team);
             link(otherAccount, slack, "UOTHER", team);
             membership(workspace, target);
@@ -2420,14 +2426,22 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                     workspace.getId(),
                     administrator.getId(),
                     Objects.requireNonNull(target.getId()).toString());
-            SlackThread shared = slackThread(workspace, team, "100.1", target, other);
+            SlackThread shared = slackThread(workspace, connection, team, "100.1", target, other);
             sharedThreads.add(shared.getId());
             message(workspace, team, "100.1", "100.1", "UTARGET", target, "Target's collected work");
             message(workspace, team, "100.1", "200.1", "UOTHER", other, "Other person's shared reply");
-            SlackThread unrelated = slackThread(workspace, team, "300.1", other);
+            SlackThread unrelated = slackThread(workspace, connection, team, "300.1", other);
             message(workspace, team, "300.1", "300.1", "UOTHER", other, "Unrelated conversation");
-            targetDerived.add(seedDerivedConversation(workspace, shared.getId(), target, index == 1));
-            otherDerived.add(seedDerivedConversation(workspace, unrelated.getId(), other));
+            targetDerived.add(seedDerivedConversation(
+                    workspace,
+                    new ItemRef(workspace.getId(), shared.getItemId(), ThreadEvents.THREAD, connection),
+                    target,
+                    index == 1));
+            otherDerived.add(seedDerivedConversation(
+                    workspace,
+                    new ItemRef(workspace.getId(), unrelated.getItemId(), ThreadEvents.THREAD, connection),
+                    other,
+                    false));
         }
         Stream.concat(targetDerived.stream(), otherDerived.stream()).forEach(derived -> {});
 
@@ -2653,7 +2667,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                 Map.of("workspaceId", recoveryWorkspaceId, "accountId", targetId, "endedBy", "ADMIN")));
         // An admin's request about the person: its address and browser are the admin's.
         jdbc.update(
-                "INSERT INTO auth_event(id,account_id,acting_account_id,event_type,check,ip_inet,user_agent,occurred_at)"
+                "INSERT INTO auth_event(id,account_id,acting_account_id,event_type,result,ip_inet,user_agent,occurred_at)"
                         + " VALUES (996099,?,?,'ACCOUNT_STATUS_CHANGED','SUCCESS','192.0.2.7'::inet,?,now())",
                 targetId,
                 administratorId,
@@ -2680,6 +2694,16 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         var export = PersonDataBundles.of(
                 exportRunner, personData, Objects.requireNonNull(transactions.getTransactionManager()), requestId);
         Map<String, Long> counts = mapper.readValue(preview.request().getCountsJson(), new TypeReference<>() {});
+        assertThat(counts)
+                .containsKeys(
+                        "github.pull_request",
+                        "github.pull_request_assignee",
+                        "github.review",
+                        "github.comment",
+                        "gitlab.merge_request",
+                        "gitlab.merge_request_assignee",
+                        "gitlab.reviewer",
+                        "gitlab.note");
         var outlineStores = export.path("stores");
         assertThat(outlineStores
                         .path("outline_collection")
@@ -3270,9 +3294,18 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         memberships.saveAndFlush(membership);
     }
 
-    private SlackThread slackThread(Workspace workspace, String team, String root, User... participants) {
+    private SlackThread slackThread(
+            Workspace workspace, long connection, String team, String root, User... participants) {
         SlackThread thread = new SlackThread();
         thread.setWorkspaceId(workspace.getId());
+        thread.setConnectionId(connection);
+        thread.setItemId(WorkFixtures.supply(
+                        workspace.getId(),
+                        connection,
+                        ThreadEvents.THREAD,
+                        SlackThreadRemoval.place(team, "C1", root),
+                        null)
+                .itemId());
         thread.setSlackTeamId(team);
         thread.setSlackChannelId("C1");
         thread.setSlackThreadTs(root);
@@ -3307,13 +3340,18 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
             List<UUID> practiceCheckIds, UUID preparedId, UUID deliveredId, UUID jobId, long workspaceId) {}
 
     private DerivedConversation seedDerivedConversation(Workspace workspace, long threadId, User owner) {
-        return seedDerivedConversation(workspace, threadId, owner, false);
+        var item = WorkFixtures.supply(
+                workspace.getId(),
+                WorkFixtures.active(workspace.getId(), ThreadEvents.THREAD),
+                ThreadEvents.THREAD,
+                Long.toString(threadId),
+                null);
+        return seedDerivedConversation(workspace, item, owner, false);
     }
 
     private DerivedConversation seedDerivedConversation(
-            Workspace workspace, long threadId, User owner, boolean withProblem) {
-        var work = modelFixtures.work(
-                workspace, "conv-practice-" + workspace.getId() + "-" + owner.getId(), "chat.thread", threadId);
+            Workspace workspace, ItemRef item, User owner, boolean withProblem) {
+        var work = modelFixtures.work(workspace, "conv-practice-" + workspace.getId() + "-" + owner.getId(), item);
         var first = withProblem
                 ? modelFixtures.checkWithProblem(
                         work,

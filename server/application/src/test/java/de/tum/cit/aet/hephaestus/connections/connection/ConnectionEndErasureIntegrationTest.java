@@ -23,12 +23,11 @@ import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures.Place;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectedProjectRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ProjectRepository;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import java.time.Duration;
 import java.time.Instant;
@@ -100,9 +99,6 @@ class ConnectionEndErasureIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private RestoredDisconnects restored;
 
-    @Autowired
-    private ItemIndexService items;
-
     private Scenario scenario;
     private Workspace workspace;
     private Place project;
@@ -124,11 +120,7 @@ class ConnectionEndErasureIntegrationTest extends BaseIntegrationTest {
 
     /** Work of its own: a workspace holds one item for one piece of work, and the scenario already has an item. */
     private Scenario importedWork(Connection source) {
-        return data.onOtherWork(
-                scenario,
-                scenario.item().getKind(),
-                Objects.requireNonNull(scenario.item().getSourceId()) + 1,
-                source.getId());
+        return data.onOtherWork(scenario, new ItemKind(ItemKind.GITLAB_MERGE_REQUEST), 8422L, source.getId());
     }
 
     /** Two connections read one repository. The end of one takes only what it stored itself. */
@@ -141,12 +133,13 @@ class ConnectionEndErasureIntegrationTest extends BaseIntegrationTest {
         ConnectionFixtures.reachState(peer, ConnectionState.ACTIVE);
         connections.saveAndFlush(peer);
         StoredWorkFixtures.connect(jdbc, ws, peer.getId(), project);
-        var registration = new ItemRegistration(ws, new ItemKind("scm.repository"), project.id(), null);
-        long root = items.importRoot(registration, first.getId()).itemId();
-        assertThat(items.importRoot(registration, peer.getId()).itemId()).isEqualTo(root);
-        var underRoot = data.onWorkUnder(
-                scenario, root, Objects.requireNonNull(scenario.item().getSourceId()) + 1);
+        long root = project.select(ws, first.getId()).itemId();
+        assertThat(project.select(ws, peer.getId()).itemId()).isEqualTo(root);
+        var underRoot = data.onWorkUnder(scenario, root, 8423L);
         long work = Objects.requireNonNull(underRoot.item().getId());
+        assertThat(WorkFixtures.supply(ws, peer.getId(), underRoot.item().getKind(), "8423", root)
+                        .itemId())
+                .isEqualTo(work);
         var kept = data.check(underRoot, CheckOutcome.NOT_MET, Instant.now().minus(Duration.ofHours(1)))
                 .getId();
         var keptFeedback = feedbackOn(kept);
@@ -154,7 +147,7 @@ class ConnectionEndErasureIntegrationTest extends BaseIntegrationTest {
             assertThat(readersOf(shared)).containsExactlyInAnyOrder(first.getId(), peer.getId());
         jdbc.update("""
                 INSERT INTO item_event(id,workspace_id,item_id,name,item_version,occurred_at,found_by,evidence,evidence_expires_at)
-                VALUES (gen_random_uuid(),?,?,'scm.pull_request.opened','v1',now(),'WEBHOOK','{"title":"review"}',now()+interval '1 day')
+                VALUES (gen_random_uuid(),?,?,'gitlab.merge_request.opened','v1',now(),'WEBHOOK','{"title":"review"}',now()+interval '1 day')
                 """, ws, work);
 
         if (restore) {
@@ -391,9 +384,9 @@ class ConnectionEndErasureIntegrationTest extends BaseIntegrationTest {
         jdbc.update("""
                 INSERT INTO feedback (id, workspace_id, review_id, item_id,item_kind, person_account_id, destination, state, body,
                     created_at)
-                SELECT ?, workspace_id, review_id, item_id,(SELECT i.kind FROM item i WHERE i.id=check.item_id AND i.workspace_id=check.workspace_id), about_account_id, 'PRACTICE_PAGE', 'READY',
+                SELECT ?, workspace_id, review_id, item_id,(SELECT i.kind FROM item i WHERE i.id=check_row.item_id AND i.workspace_id=check_row.workspace_id), about_account_id, 'PRACTICE_PAGE', 'READY',
                     'Name the failing case in the test.', now()
-                FROM review_check WHERE id = ?
+                FROM review_check AS check_row WHERE id = ?
                 """, id, basis);
         jdbc.update("""
                 INSERT INTO text_source (id, workspace_id, feedback_id, check_id, person_account_id, ordinal)
@@ -405,7 +398,7 @@ class ConnectionEndErasureIntegrationTest extends BaseIntegrationTest {
     /** The connections that read the import now, or the import above this work. */
     private List<Long> readersOf(long item) {
         return jdbc.query(
-                "SELECT connection_id FROM item_reader WHERE workspace_id=? AND item_id=? AND ended_at IS NULL",
+                "SELECT connection_id FROM item_connection WHERE workspace_id=? AND item_id=?",
                 (row, number) -> row.getLong(1),
                 workspace.getId(),
                 item);
