@@ -75,6 +75,11 @@ class OutlineParts implements ItemParts<Scope> {
     }
 
     @Override
+    public Optional<String> sharedPart(String kind) {
+        return DOCUMENT.equals(kind) ? Optional.of("body") : Optional.empty();
+    }
+
+    @Override
     public boolean shareWithMembers() {
         return true;
     }
@@ -94,8 +99,6 @@ class OutlineParts implements ItemParts<Scope> {
         if (reader.accountId() == 0) {
             if (!"SHARED".equals(access.parameters().request().purpose())
                     || address == null
-                    || (address.version().isEmpty()
-                            && !KINDS.get(DOCUMENT).independentVersions().contains(address.part()))
                     || restricted(access, address)) return Optional.empty();
             candidates = reading.servers(reader.workspaceId())
                     .filter(server -> server.connectionId() == reader.connectionId())
@@ -176,6 +179,13 @@ class OutlineParts implements ItemParts<Scope> {
 
     @Override
     public Answer open(ItemAccess<Scope> access, Address address) {
+        if (access.parameters().reader().accountId() == 0
+                && address.version().isEmpty()
+                && !KINDS.get(DOCUMENT).independentVersions().contains(address.part())) return Gap.REFUSED;
+        return selected(access, address);
+    }
+
+    private Answer selected(ItemAccess<Scope> access, Address address) {
         var grant = grant(access, address).orElse(null);
         if (grant == null) return Gap.REFUSED;
         var entry = one(access, grant, address).orElse(null);
@@ -210,7 +220,10 @@ class OutlineParts implements ItemParts<Scope> {
 
     Optional<ItemContent> document(ItemAccess<Scope> access, String id) {
         var address = new Address(DOCUMENT, id, "body", Optional.empty(), Optional.empty());
-        return open(access, address) instanceof Content content ? Optional.of(content.value()) : Optional.empty();
+        // The shared destination binds this revision before PartReads can open any part of it.
+        if (access.parameters().reader().accountId() == 0
+                && !access.parameters().request().fields().equals(Set.of("body"))) return Optional.empty();
+        return selected(access, address) instanceof Content content ? Optional.of(content.value()) : Optional.empty();
     }
 
     List<ItemContent> list(ItemAccess<Scope> access, int offset, int limit) {
