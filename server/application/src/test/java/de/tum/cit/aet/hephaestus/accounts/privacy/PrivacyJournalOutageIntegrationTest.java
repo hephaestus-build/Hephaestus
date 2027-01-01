@@ -223,7 +223,7 @@ class PrivacyJournalOutageIntegrationTest extends AbstractWorkspaceIntegrationTe
     @Test
     void keepsErasureOnHoldWhileAFactFromAnErasureStepWaitsForTheBucket() {
         var administrator = new Account("Recovery operator");
-        administrator.setAppRole(Account.AppRole.APP_ADMIN);
+        administrator.setOrganizationAdmin(true);
         var administratorId =
                 Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
         var accountId = Objects.requireNonNull(
@@ -254,7 +254,7 @@ class PrivacyJournalOutageIntegrationTest extends AbstractWorkspaceIntegrationTe
     @Test
     void keepsNativeErasureOnHoldWhileExternalCopyConfirmationWaitsForTheBucket() {
         var administrator = new Account("Recovery operator");
-        administrator.setAppRole(Account.AppRole.APP_ADMIN);
+        administrator.setOrganizationAdmin(true);
         var administratorId =
                 Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
         var providerId = Objects.requireNonNull(providers
@@ -422,7 +422,7 @@ class PrivacyJournalOutageIntegrationTest extends AbstractWorkspaceIntegrationTe
     @Test
     void shouldHoldThePersonAndWaitForTheJournalBeforeErasingTheirData() {
         var administrator = new Account("Recovery operator");
-        administrator.setAppRole(Account.AppRole.APP_ADMIN);
+        administrator.setOrganizationAdmin(true);
         var administratorId =
                 Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
         var accountId = Objects.requireNonNull(

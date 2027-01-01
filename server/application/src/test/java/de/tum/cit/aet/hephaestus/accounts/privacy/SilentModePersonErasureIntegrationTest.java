@@ -136,7 +136,7 @@ class SilentModePersonErasureIntegrationTest extends BaseIntegrationTest {
 
     private long admin(String name) {
         var account = new Account(name);
-        account.setAppRole(Account.AppRole.APP_ADMIN);
+        account.setOrganizationAdmin(true);
         return Objects.requireNonNull(accounts.saveAndFlush(account).getId());
     }
 }

@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.accounts.auth.web;
 
 import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
 import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
-import de.tum.cit.aet.hephaestus.accounts.access.RequireInstanceAdmin;
+import de.tum.cit.aet.hephaestus.accounts.access.RequireOrganizationAdmin;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditActorRefDTO;
 import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthAuditService;
 import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEvent;
@@ -37,7 +37,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/admin/audit")
 @Tag(name = "Admin")
-@RequireInstanceAdmin
+@RequireOrganizationAdmin
 public class AuthAuditController {
 
     /** Hard cap on page size so a malicious/typo'd {@code size} can't scan a whole partition. */

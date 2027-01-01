@@ -1442,7 +1442,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     @Test
     void shouldKeepTheOtherTeamsRefusalWhenReplayingASlackIdentityErasureTwice() throws Exception {
         var administrator = persistAccount("Recovery administrator");
-        administrator.setAppRole(Account.AppRole.APP_ADMIN);
+        administrator.setOrganizationAdmin(true);
         accounts.saveAndFlush(administrator);
         identityProviders.saveAndFlush(new IdentityProvider(IdentityProviderType.SLACK, "https://slack.com"));
         long workspaceId = workspace.getId();
@@ -2690,7 +2690,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         assertThat(namespace(provider)).isPositive();
         // No restored account links the erased identity, so an administrator authorizes its erasure.
         var administrator = persistAccount("Recovery administrator");
-        administrator.setAppRole(Account.AppRole.APP_ADMIN);
+        administrator.setOrganizationAdmin(true);
         accounts.saveAndFlush(administrator);
         long erased = above(JournalIdSequence.ACCOUNT);
         long back = erased + 1;
@@ -2726,7 +2726,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         var provider = loginProvider("erased-elsewhere-" + System.nanoTime());
         var identity = new PersonIdentity(namespace(provider), "119", null);
         var administrator = persistAccount("Recovery administrator");
-        administrator.setAppRole(Account.AppRole.APP_ADMIN);
+        administrator.setOrganizationAdmin(true);
         accounts.saveAndFlush(administrator);
         long erased = above(JournalIdSequence.ACCOUNT);
         String identities = identitiesOf(provider, "119");

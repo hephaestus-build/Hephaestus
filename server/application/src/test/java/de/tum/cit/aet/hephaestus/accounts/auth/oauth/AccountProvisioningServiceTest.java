@@ -91,6 +91,7 @@ class AccountProvisioningServiceTest extends BaseUnitTest {
         loginProviderRepository = mock(LoginProviderRepository.class);
         var githubProvider = new LoginProvider();
         githubProvider.setRegistrationId("github");
+        githubProvider.setSeededFromEnv(true);
         githubProvider.setType(LoginProvider.ProviderType.GITHUB);
         githubProvider.setBaseUrl("https://github.com");
         githubProvider.setServerId(PROVIDER_ID);
@@ -208,6 +209,22 @@ class AccountProvisioningServiceTest extends BaseUnitTest {
         assertThat(saved.getValue().getLinkedVia()).isEqualTo(Identity.LinkedVia.MANUAL);
     }
 
+    @Test
+    void shouldNeverConsiderAnOrganizationMethodForInstancePromotion() {
+        var provider = new LoginProvider();
+        provider.setRegistrationId("github");
+        provider.setType(LoginProvider.ProviderType.GITHUB);
+        provider.setBaseUrl("https://github.com");
+        provider.setServerId(PROVIDER_ID);
+        when(loginProviderRepository.findByRegistrationId("github")).thenReturn(Optional.of(provider));
+        when(identityRepository.findActiveByProviderSubject(eq(PROVIDER_ID), eq("sub-1"), any()))
+                .thenReturn(Optional.empty());
+        var result =
+                service.resolveOrProvision("github", "sub-1", principal(), AuthIntentCookie.Intent.login(null, null));
+        assertThat(result.account().getAppRole()).isEqualTo(Account.AppRole.USER);
+        verify(adminBootstrapPolicy, never()).shouldPromote(any(), any(), any());
+    }
+
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void jitCreate_whenOnBootstrapAllowlist_promotesToAppAdmin(boolean hadAdministrator) {
@@ -223,6 +240,7 @@ class AccountProvisioningServiceTest extends BaseUnitTest {
                 service.resolveOrProvision("github", "sub-1", principal(), AuthIntentCookie.Intent.login(null, null));
 
         assertThat(result.account().getAppRole()).isEqualTo(Account.AppRole.APP_ADMIN);
+        assertThat(result.account().isOrganizationAdmin()).isEqualTo(!hadAdministrator);
         assertThat(result.identityLinked())
                 .as("a JIT login is not an identity-link")
                 .isFalse();

@@ -250,6 +250,21 @@ public interface AccountRepository extends JpaRepository<Account, Long>, AuditAc
             nativeQuery = true)
     Optional<IssuanceAuthority> lockAuthorityForShare(@Param("id") Long id);
 
+    @Query(
+            value = "SELECT organization_admin FROM account WHERE id = :id AND status = 'ACTIVE' FOR SHARE",
+            nativeQuery = true)
+    Optional<Boolean> lockOrganizationAdminForShare(@Param("id") long id);
+
+    /** Lock both participants and all current administrators in the order used for status changes and erasure. */
+    @Query(value = """
+        SELECT id FROM account
+        WHERE id IN (:target, :actor) OR (organization_admin AND status = 'ACTIVE')
+        ORDER BY id FOR NO KEY UPDATE
+        """, nativeQuery = true)
+    List<Long> lockOrganizationAdministrators(@Param("target") long target, @Param("actor") long actor);
+
+    boolean existsByOrganizationAdminTrueAndStatusAndIdNot(Account.Status status, long id);
+
     /** The instance role of an active account, share-locked. The row of any other account stays unlocked. */
     @Query(value = "SELECT app_role FROM account WHERE id = :id AND status = 'ACTIVE' FOR SHARE", nativeQuery = true)
     Optional<String> lockActiveRoleForShare(@Param("id") long id);

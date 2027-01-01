@@ -128,7 +128,7 @@ class LeftoverOutlineErasureIntegrationTest extends BaseIntegrationTest {
 
         // The earlier erasure completed: its request keeps no scope, and the restriction has no active request.
         var administrator = new Account("Erasure administrator");
-        administrator.setAppRole(Account.AppRole.APP_ADMIN);
+        administrator.setOrganizationAdmin(true);
         long admin = Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
         UUID earlier = UUID.randomUUID();
         jdbc.sql("INSERT INTO person_data_request(id,administrator_account_id,state,counts_json,completed_json,"

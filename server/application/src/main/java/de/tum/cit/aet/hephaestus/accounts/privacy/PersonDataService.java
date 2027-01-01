@@ -150,7 +150,7 @@ public class PersonDataService implements AccountErasure {
 
     /**
      * The preview's frozen records, in the caller's transaction, for the store tests. No route returns them: an
-     * instance admin never downloads a person's data (ADR 0164).
+     * organization admin never downloads a person's data (ADR 0164).
      */
     Frozen previewRecords(UUID id) {
         PersonDataRequest r = require(id);
@@ -161,7 +161,7 @@ public class PersonDataService implements AccountErasure {
     }
 
     /**
-     * Only an active instance admin can approve a preview or resume a failed erasure. Later steps keep that approval
+     * Only an active organization admin can approve a preview or resume a failed erasure. Later steps keep that approval
      * even if the administrator loses the role or the account. The administrator resolves the listed external copies:
      * all removed, or at least one not confirmed gone. The journal records which, so that recovery replays what really
      * happened. A resolution is one of the two, never both.
@@ -218,11 +218,12 @@ public class PersonDataService implements AccountErasure {
         PersonScope person = mapper.readValue(Objects.requireNonNull(initial.scopeJson()), PersonScope.class);
         if (Objects.equals(person.accountId(), administratorId))
             throw new ResponseStatusException(
-                    HttpStatus.CONFLICT, "Another instance admin must authorize this erasure.");
+                    HttpStatus.CONFLICT, "Another organization admin must authorize this erasure.");
         hold.acquire(TeamPersonAddresses.heldForErasure(jdbc, person));
         if (!runner.lockAccountsAndReadEligibility(
                 administratorId, person.accountId(), TeamPersonAddresses.unclaimedAccounts(jdbc, person)))
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "An active instance admin must authorize erasure.");
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN, "An active organization admin must authorize erasure.");
         PersonDataRequest r = requests.lock(id).orElseThrow(() -> notFound());
         if (r.getState() == PersonDataRequest.State.COMPLETE || r.getState() == PersonDataRequest.State.ERASING) {
             shipping.pendingErasureReply(id);

@@ -172,7 +172,7 @@ class ExactPersonIdentityResolverIntegrationTest extends BaseIntegrationTest {
         var provider = provider(IdentityProviderType.GITLAB);
         var user = user(provider, 42);
         Account administrator = new Account("Administrator");
-        administrator.setAppRole(Account.AppRole.APP_ADMIN);
+        administrator.setOrganizationAdmin(true);
         long administratorId =
                 Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
         var snapshot = personData.preview(administratorId, null, List.of(identity(provider, "42", null)));
@@ -438,7 +438,7 @@ class ExactPersonIdentityResolverIntegrationTest extends BaseIntegrationTest {
                 995204L);
 
         Account administrator = new Account("Administrator");
-        administrator.setAppRole(Account.AppRole.APP_ADMIN);
+        administrator.setOrganizationAdmin(true);
         long administratorId =
                 Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
         var request = personData.preview(administratorId, null, List.of(identity(provider, "42", null)));

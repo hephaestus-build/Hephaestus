@@ -422,7 +422,7 @@ class PrivacyJournalIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldRecordTheAcceptedErasureOnceWithItsRequestId() {
         var administrator = new Account("Recovery operator");
-        administrator.setAppRole(Account.AppRole.APP_ADMIN);
+        administrator.setOrganizationAdmin(true);
         var operatorId =
                 Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
         var accountId = Objects.requireNonNull(

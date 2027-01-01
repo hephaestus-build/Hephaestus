@@ -144,7 +144,7 @@ class PersonDataRunnerIntegrationTest extends BaseIntegrationTest {
         link.setProviderUserKey("42");
         links.saveAndFlush(link);
         var administrator = new Account("Administrator");
-        administrator.setAppRole(Account.AppRole.APP_ADMIN);
+        administrator.setOrganizationAdmin(true);
         adminId = Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
     }
 

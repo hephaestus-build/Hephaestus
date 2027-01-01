@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.accounts.privacy;
 
-import de.tum.cit.aet.hephaestus.accounts.access.RequireInstanceAdmin;
+import de.tum.cit.aet.hephaestus.accounts.access.RequireOrganizationAdmin;
 import de.tum.cit.aet.hephaestus.accounts.access.RequiresRecentSignIn;
 import de.tum.cit.aet.hephaestus.accounts.audited.AuditLedger;
 import de.tum.cit.aet.hephaestus.accounts.audited.Audited;
@@ -42,7 +42,7 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 @ConditionalOnServerRole
 @RequestMapping("/admin/person-data")
-@RequireInstanceAdmin
+@RequireOrganizationAdmin
 @Tag(name = "Person Data", description = "Instance-administrator access and erasure requests")
 @RequiredArgsConstructor
 public class PersonDataAdminController {

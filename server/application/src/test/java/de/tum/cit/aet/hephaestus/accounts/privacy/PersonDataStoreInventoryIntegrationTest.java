@@ -125,7 +125,7 @@ class PersonDataStoreInventoryIntegrationTest extends BaseIntegrationTest {
                 "UPDATE \"user\" SET name='Target profile', avatar_url='https://avatar.example.test/42' WHERE id=?",
                 target.getId());
         var administrator = new Account("Administrator");
-        administrator.setAppRole(Account.AppRole.APP_ADMIN);
+        administrator.setOrganizationAdmin(true);
         adminId = Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
         var profile = new JdbcPersonDataStore(
                 namedJdbc,

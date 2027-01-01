@@ -185,8 +185,7 @@ public class AccountProvisioningService {
                 throw new OAuth2AuthenticationException("no_account");
             identityRepository.touchLastLogin(existing.getId(), clock.instant());
         }
-        return new ProvisionResult(
-                promoteIfBootstrapAdmin(account, provider.getRegistrationId(), key.subject(), null), null);
+        return new ProvisionResult(promoteIfBootstrapAdmin(account, provider, key.subject(), null), null);
     }
 
     /** Ownership is locked. Serialize competing links on the same account too. */
@@ -285,7 +284,7 @@ public class AccountProvisioningService {
             boolean linkedAuthority = absorbed || (linkingAccountId != null && reactivated);
             if (linkedAuthority) publishIdentityLinked(accountId);
             return new ProvisionResult(
-                    promoteIfBootstrapAdmin(account, registrationId, subject, bootstrapLogin),
+                    promoteIfBootstrapAdmin(account, provider, subject, bootstrapLogin),
                     linkedAuthority ? link.getId() : null);
         }
 
@@ -327,7 +326,7 @@ public class AccountProvisioningService {
                 created.getId(),
                 registrationId,
                 created.getPrimaryEmailVerifiedAt() != null);
-        Account result = promoteIfBootstrapAdmin(created, registrationId, subject, bootstrapLogin);
+        Account result = promoteIfBootstrapAdmin(created, provider, subject, bootstrapLogin);
         if (result.getAppRole() != Account.AppRole.APP_ADMIN && adminBootstrapPolicy.isConfigured()) {
             log.info(
                     "auth.bootstrap: new accountId={} did not match bootstrap-admins (provider={})",
@@ -392,8 +391,11 @@ public class AccountProvisioningService {
 
     // Bootstrap promotion precedes JWT issuance. Demotion requires an explicit admin action.
     private Account promoteIfBootstrapAdmin(
-            Account account, String registrationId, String subject, @Nullable String login) {
-        if (account.getAppRole() != Account.AppRole.APP_ADMIN
+            Account account, LoginProvider provider, String subject, @Nullable String login) {
+        String registrationId = provider.getRegistrationId();
+        if (provider.isSeededFromEnv()
+                && provider.getType().signsIn()
+                && account.getAppRole() != Account.AppRole.APP_ADMIN
                 && adminBootstrapPolicy.shouldPromote(registrationId, subject, login)) {
             boolean hadAdministrator = accountRepository.lockBootstrapAndCheckAdministratorHistory();
             account.setAppRole(Account.AppRole.APP_ADMIN);

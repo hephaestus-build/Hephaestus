@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.accounts.operator;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
-import de.tum.cit.aet.hephaestus.accounts.access.RequireInstanceAdmin;
+import de.tum.cit.aet.hephaestus.accounts.access.RequireOrganizationAdmin;
 import de.tum.cit.aet.hephaestus.accounts.access.RequiresRecentSignIn;
 import de.tum.cit.aet.hephaestus.accounts.audited.AuditLedger;
 import de.tum.cit.aet.hephaestus.accounts.audited.Audited;
@@ -37,7 +37,7 @@ import org.springframework.web.bind.annotation.RestController;
 @ConditionalOnServerRole
 @RequestMapping("/admin/settings/operator")
 @Tag(name = "Instance Settings")
-@RequireInstanceAdmin
+@RequireOrganizationAdmin
 @RequiredArgsConstructor
 public class OperatorStatementAdminController {
     private final OperatorStatementService statements;

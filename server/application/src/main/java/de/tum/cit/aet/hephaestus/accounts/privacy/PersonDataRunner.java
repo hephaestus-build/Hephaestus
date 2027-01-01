@@ -167,7 +167,7 @@ final class PersonDataRunner {
                                         : retry
                                                 ? "Person data erasure will retry once after a temporary store failure"
                                                 : failed
-                                                        ? "Person data erasure stopped; an instance admin must resume"
+                                                        ? "Person data erasure stopped; an organization admin must resume"
                                                                 + " it"
                                                         : "Person data erasure pass cleanup failed; check the request"
                                                                 + " state");
@@ -454,7 +454,7 @@ final class PersonDataRunner {
         if (personAccountId != null) ids.add(personAccountId);
         TeamPersonAddresses.lockAccounts(jdbc, ids);
         return Boolean.TRUE.equals(jdbc.queryForObject(
-                "SELECT EXISTS(SELECT 1 FROM account WHERE id=? AND status='ACTIVE' AND app_role='APP_ADMIN')",
+                "SELECT EXISTS(SELECT 1 FROM account WHERE id=? AND status='ACTIVE' AND organization_admin)",
                 Boolean.class,
                 administratorId));
     }

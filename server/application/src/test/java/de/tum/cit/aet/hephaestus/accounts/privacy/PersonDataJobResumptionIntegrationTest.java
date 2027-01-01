@@ -90,7 +90,7 @@ class PersonDataJobResumptionIntegrationTest extends BaseIntegrationTest {
         jdbc.update("UPDATE \"user\" SET name='Other profile' WHERE id=?", other.getId());
 
         var administrator = new Account("Administrator");
-        administrator.setAppRole(Account.AppRole.APP_ADMIN);
+        administrator.setOrganizationAdmin(true);
         long adminId =
                 Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
         var preparationCalls = new AtomicInteger();
@@ -184,7 +184,7 @@ class PersonDataJobResumptionIntegrationTest extends BaseIntegrationTest {
         assertThat(preferenceCount(other.getId())).isEqualTo(1L);
         assertThat(profileName(other.getId())).isEqualTo("Other profile");
 
-        jdbc.update("UPDATE account SET app_role='USER' WHERE id=?", adminId);
+        jdbc.update("UPDATE account SET organization_admin=false WHERE id=?", adminId);
         assertThatThrownBy(() ->
                         tx.executeWithoutResult(status -> service.requestErasure(requestId, adminId, true, false)))
                 .isInstanceOf(ResponseStatusException.class)
@@ -193,7 +193,7 @@ class PersonDataJobResumptionIntegrationTest extends BaseIntegrationTest {
         assertThat(preparationCalls.get()).isEqualTo(1);
         assertThat(secondCalls.get()).isEqualTo(1);
         var resumingAdministrator = new Account("Resuming administrator");
-        resumingAdministrator.setAppRole(Account.AppRole.APP_ADMIN);
+        resumingAdministrator.setOrganizationAdmin(true);
         long resumingId = Objects.requireNonNull(
                 accounts.saveAndFlush(resumingAdministrator).getId());
         tx.executeWithoutResult(status -> service.requestErasure(requestId, resumingId, true, false));

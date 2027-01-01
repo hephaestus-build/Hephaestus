@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.accounts.auth.web;
 
 import de.tum.cit.aet.hephaestus.accounts.access.RequireInstanceAdmin;
+import de.tum.cit.aet.hephaestus.accounts.access.RequireOrganizationAdmin;
 import de.tum.cit.aet.hephaestus.accounts.access.RequiresRecentSignIn;
 import de.tum.cit.aet.hephaestus.accounts.audited.AuditLedger;
 import de.tum.cit.aet.hephaestus.accounts.audited.Audited;
@@ -29,12 +30,12 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-/** Instance-admin account management. */
+/** Account management within the current organization. */
 @ConditionalOnServerRole
 @RestController
 @RequestMapping("/admin/users")
 @Tag(name = "Admin")
-@RequireInstanceAdmin
+@RequireOrganizationAdmin
 public class AccountAdminController {
 
     private final AccountService accountService;
@@ -48,6 +49,7 @@ public class AccountAdminController {
             String displayName,
             @Nullable String primaryEmail,
             @NonNull AppRole appRole,
+            @Schema(requiredMode = RequiredMode.REQUIRED) boolean organizationAdmin,
             @NonNull Status status) {}
 
     public record UpdateAccountRequestDTO(@Nullable String appRole) {}
@@ -71,6 +73,20 @@ public class AccountAdminController {
                 OffsetPageDTO.from(accountService.adminList(page, size).map(AccountAdminController::toView)));
     }
 
+    public record OrganizationAdminRequestDTO(@NotNull Boolean granted) {}
+
+    @PatchMapping("/{id}/organization-admin")
+    @RequireInstanceAdmin
+    @RequiresRecentSignIn
+    @Operation(summary = "Appoint or remove an organization admin", operationId = "setOrganizationAdmin")
+    @Audited(ledger = AuditLedger.AUTH_EVENT, type = "ORGANIZATION_ROLE_CHANGED")
+    public ResponseEntity<Void> setOrganizationAdmin(
+            @PathVariable long id, @Valid @RequestBody OrganizationAdminRequestDTO request) {
+        accountService.setOrganizationAdmin(id, request.granted(), CurrentAccount.requireId());
+        return ResponseEntity.noContent().build();
+    }
+
+    @RequireInstanceAdmin
     @PatchMapping("/{id}")
     @Operation(summary = "Update an account's app role", operationId = "adminUpdateUser")
     @RequiresRecentSignIn
@@ -114,6 +130,7 @@ public class AccountAdminController {
                 a.getDisplayName(),
                 a.getPrimaryEmail(),
                 a.getAppRole(),
+                a.isOrganizationAdmin(),
                 a.getStatus());
     }
 }
