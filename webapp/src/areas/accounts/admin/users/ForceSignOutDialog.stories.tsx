@@ -19,6 +19,7 @@ const ada: AdminAccountView = {
 	displayName: "Ada Lovelace",
 	primaryEmail: "ada@example.com",
 	appRole: "USER",
+	organizationAdmin: false,
 	status: "ACTIVE",
 };
 
