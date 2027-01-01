@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.context.evidence.fabric.FabricLayout;
 import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitDetails;
 import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitFileChange.ChangeType;
 import de.tum.cit.aet.hephaestus.context.integrations.git.queries.GitCommitAuthors;
+import de.tum.cit.aet.hephaestus.context.integrations.git.queries.GitDiff;
 import de.tum.cit.aet.hephaestus.context.integrations.git.queries.GitHistory;
 import de.tum.cit.aet.hephaestus.context.integrations.git.queries.GitTreeSnapshots;
 import de.tum.cit.aet.hephaestus.context.integrations.git.sync.GitRepositoryManager.CommitSignature;
@@ -306,6 +307,70 @@ class GitRepositoryManagerTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldDistinguishTheLinesOfEachCommitFromTheWholeChangeAndMissingObjects() throws Exception {
+        var diff = new GitDiff(manager);
+        try (Git git = repository()) {
+            String root = head(git);
+            Files.writeString(source.resolve("README.md"), "First\n");
+            String first = commit(git, "First");
+            Files.writeString(source.resolve("README.md"), "Second\n");
+            Files.write(source.resolve("data"), new byte[] {1, 0, 3});
+            String second = commit(git, "Second");
+            prepare();
+
+            var initial = (GitDiff.Changes) diff.read(KEY, null, root, "README.md");
+            assertThat(initial.merge()).isFalse();
+            var added = initial.files().getFirst();
+            assertThat(added.path()).isEqualTo("README.md");
+            assertThat(added.status()).isEqualTo("ADD");
+            assertThat(added.additions()).isOne();
+            assertThat(added.patch()).contains("+Repository");
+            var change = (GitDiff.Changes) diff.read(KEY, root, second, null);
+            assertThat(change.files()).hasSize(2);
+            assertThat(change.files().getFirst().patch()).isNull();
+            var whole = (GitDiff.Changes) diff.read(KEY, root, second, "README.md");
+            assertThat(whole.files().getFirst().patch())
+                    .contains("-Repository", "+Second")
+                    .doesNotContain("First");
+            var binary = change.files().getLast();
+            assertThat(binary.binary()).isTrue();
+            assertThat(binary.patch()).isNull();
+            var single = (GitDiff.Changes) diff.read(KEY, first, second, "README.md");
+            assertThat(single.files()).hasSize(1);
+            var modified = single.files().getFirst();
+            assertThat(modified.status()).isEqualTo("MODIFY");
+            assertThat(modified.deletions()).isOne();
+            assertThat(modified.patch()).contains("-First", "+Second").doesNotContain("Repository");
+            assertThat(diff.read(KEY, null, first, null)).isEqualTo(GitDiff.Gap.UNAVAILABLE);
+            assertThat(diff.read(KEY, first, second, "missing")).isEqualTo(GitDiff.Gap.UNAVAILABLE);
+            assertThat(diff.read(KEY, "abc", second, null)).isEqualTo(GitDiff.Gap.UNAVAILABLE);
+            assertThat(diff.read(KEY, root, "e".repeat(40), null)).isEqualTo(GitDiff.Gap.UNAVAILABLE);
+        }
+    }
+
+    @Test
+    void shouldReturnRenamesAtTheNewPathAndReportTooLargeWithoutAPartialPatch() throws Exception {
+        var diff = new GitDiff(manager);
+        try (Git git = repository()) {
+            String root = head(git);
+            Files.move(source.resolve("README.md"), source.resolve("guide.md"));
+            git.rm().addFilepattern("README.md").call();
+            String renamed = commit(git, "Move");
+            Files.writeString(source.resolve("log"), "entry\n".repeat(180_000));
+            String big = commit(git, "Log");
+            prepare();
+            var moved = (GitDiff.Changes) diff.read(KEY, root, renamed, "guide.md");
+            assertThat(moved.files().getFirst().previousPath()).isEqualTo("README.md");
+            assertThat(moved.files().getFirst().status()).isEqualTo("RENAME");
+            var inventory = (GitDiff.Changes) diff.read(KEY, root, big, null);
+            assertThat(inventory.files()).hasSize(2).allMatch(file -> file.patch() == null);
+            assertThat(diff.read(KEY, renamed, big, "log")).isEqualTo(GitDiff.Gap.TOO_LARGE);
+            var only = (GitDiff.Changes) diff.read(KEY, root, big, "guide.md");
+            assertThat(only.files()).isEqualTo(moved.files());
+        }
+    }
+
+    @Test
     void shouldMirrorBranchesAndTagsAndFollowTheUpstream() throws Exception {
         try (Git git = repository()) {
             prepare();
@@ -355,6 +420,8 @@ class GitRepositoryManagerTest extends BaseUnitTest {
             when(authors.readable(eq(KEY), anyList())).thenReturn(true);
             var result = Objects.requireNonNull(history.commit(KEY, merge));
             assertThat(result.parentShas()).containsExactly(own, merged);
+            var mergeDiff = (GitDiff.Changes) new GitDiff(manager).read(KEY, own, merge, null);
+            assertThat(mergeDiff.merge()).isTrue();
             assertThat(history.nonMergeCommits(KEY, shared, merge, 1)).isNull();
             assertThat(history.nonMergeCommits(KEY, shared, merge, 2))
                     .extracting(GitHistory.Entry::sha)

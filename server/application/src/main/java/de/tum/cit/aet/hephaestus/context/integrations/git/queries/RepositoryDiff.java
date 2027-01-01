@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.context.integrations.git.queries;
 
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitDetails.FileChange;
+import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitFileChange.ChangeType;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
@@ -10,10 +12,12 @@ import java.util.TreeSet;
 import org.eclipse.jgit.diff.DiffAlgorithm;
 import org.eclipse.jgit.diff.DiffEntry;
 import org.eclipse.jgit.diff.DiffFormatter;
+import org.eclipse.jgit.diff.Edit;
 import org.eclipse.jgit.diff.RawTextComparator;
 import org.eclipse.jgit.lib.ObjectId;
 import org.eclipse.jgit.lib.ObjectReader;
 import org.eclipse.jgit.lib.Repository;
+import org.eclipse.jgit.patch.FileHeader;
 import org.eclipse.jgit.revwalk.RevCommit;
 import org.eclipse.jgit.revwalk.RevWalk;
 import org.eclipse.jgit.revwalk.filter.RevFilter;
@@ -101,6 +105,10 @@ public final class RepositoryDiff {
             formatter.format(entry);
             formatter.flush();
         }
+        return patchText(out);
+    }
+
+    static @Nullable String patchText(ByteArrayOutputStream out) {
         var text = out.toString(StandardCharsets.UTF_8);
         if (text.indexOf('\uFFFD') >= 0 || text.contains("\nBinary files ")) return null;
         int hunk = text.indexOf("\n@@ ");
@@ -115,7 +123,31 @@ public final class RepositoryDiff {
         }
     }
 
-    private static DiffFormatter formatter(Repository repo, OutputStream out) {
+    static FileChange fileChange(DiffEntry entry, FileHeader header) {
+        int added = 0;
+        int deleted = 0;
+        for (Edit edit : header.toEditList()) {
+            deleted += edit.getEndA() - edit.getBeginA();
+            added += edit.getEndB() - edit.getBeginB();
+        }
+        boolean renamedOrCopied = entry.getChangeType() == DiffEntry.ChangeType.RENAME
+                || entry.getChangeType() == DiffEntry.ChangeType.COPY;
+        return new FileChange(
+                entry.getChangeType() == DiffEntry.ChangeType.DELETE ? entry.getOldPath() : entry.getNewPath(),
+                switch (entry.getChangeType()) {
+                    case ADD -> ChangeType.ADDED;
+                    case MODIFY -> ChangeType.MODIFIED;
+                    case DELETE -> ChangeType.REMOVED;
+                    case RENAME -> ChangeType.RENAMED;
+                    case COPY -> ChangeType.COPIED;
+                },
+                added,
+                deleted,
+                Math.addExact(added, deleted),
+                renamedOrCopied ? entry.getOldPath() : null);
+    }
+
+    static DiffFormatter formatter(Repository repo, OutputStream out) {
         DiffFormatter formatter = new DiffFormatter(out);
         formatter.setRepository(repo);
         formatter.setDiffAlgorithm(DiffAlgorithm.getAlgorithm(DiffAlgorithm.SupportedAlgorithm.HISTOGRAM));

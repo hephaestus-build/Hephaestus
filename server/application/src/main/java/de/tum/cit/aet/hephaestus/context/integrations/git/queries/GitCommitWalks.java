@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.context.integrations.git.queries;
 
 import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitDetails;
 import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitDetails.FileChange;
-import de.tum.cit.aet.hephaestus.context.integrations.git.entities.CommitFileChange.ChangeType;
 import de.tum.cit.aet.hephaestus.context.integrations.git.sync.GitRepositoryManager;
 import de.tum.cit.aet.hephaestus.context.integrations.git.sync.GitRepositoryManager.CommitSignature;
 import de.tum.cit.aet.hephaestus.context.integrations.git.sync.GitRepositoryManager.GitOperationException;
@@ -16,7 +15,6 @@ import java.util.function.Function;
 import java.util.stream.Stream;
 import org.eclipse.jgit.diff.DiffEntry;
 import org.eclipse.jgit.diff.DiffFormatter;
-import org.eclipse.jgit.diff.Edit;
 import org.eclipse.jgit.diff.RawTextComparator;
 import org.eclipse.jgit.errors.CorruptObjectException;
 import org.eclipse.jgit.lib.ObjectId;
@@ -257,27 +255,7 @@ public final class GitCommitWalks {
                 entries = formatter.scan(new EmptyTreeIterator(), newTree);
             }
             for (DiffEntry entry : entries) {
-                int added = 0;
-                int deleted = 0;
-                for (Edit edit : formatter.toFileHeader(entry).toEditList()) {
-                    deleted += edit.getEndA() - edit.getBeginA();
-                    added += edit.getEndB() - edit.getBeginB();
-                }
-                boolean renamedOrCopied = entry.getChangeType() == DiffEntry.ChangeType.RENAME
-                        || entry.getChangeType() == DiffEntry.ChangeType.COPY;
-                changes.add(new FileChange(
-                        entry.getChangeType() == DiffEntry.ChangeType.DELETE ? entry.getOldPath() : entry.getNewPath(),
-                        switch (entry.getChangeType()) {
-                            case ADD -> ChangeType.ADDED;
-                            case MODIFY -> ChangeType.MODIFIED;
-                            case DELETE -> ChangeType.REMOVED;
-                            case RENAME -> ChangeType.RENAMED;
-                            case COPY -> ChangeType.COPIED;
-                        },
-                        added,
-                        deleted,
-                        Math.addExact(added, deleted),
-                        renamedOrCopied ? entry.getOldPath() : null));
+                changes.add(RepositoryDiff.fileChange(entry, formatter.toFileHeader(entry)));
             }
         }
         return List.copyOf(changes);
