@@ -41,6 +41,7 @@ class DefinerFunctionAllowlistDatabaseTest {
             "public.record_stop_after_restore()",
             "public.restore_stop_events(p_actor bigint)",
             "public.app_connection_count(p_app uuid)",
+            "public.provider_resource_has_owner(p_operation uuid)",
             "public.audit_first_admin(p_created boolean)",
             "public.emergency_route(p_workspace bigint, p_actor bigint)",
             "public.finish_organization_erasure()",
@@ -119,6 +120,7 @@ class DefinerFunctionAllowlistDatabaseTest {
     private static final Set<String> INSTALLATION = Set.of(
             "public.maintain_auth_event_partitions", // Schema maintenance across the partition tree.
             "public.connection_webhook_recorded", // One bit prevents changing the installation's registered address.
+            "public.provider_resource_has_owner", // One bit tells a removal of another organization from an orphan.
             "public.mark_restored_actions", // One barrier covers all sends after a restore.
             "public.lift_restore_barrier", // Every organization must finish its checks before the lift.
             "public.record_stop_after_restore", // No organization is bound when a restore turns the stop on.

@@ -62,7 +62,7 @@ public class ProviderResourceCleanupAdminService {
 
     @Transactional(readOnly = true)
     @RequireInstanceAdmin
-    @WorkspaceAgnostic("Instance admins can see every unresolved fence, including orphan identities")
+    @WorkspaceAgnostic("Instance admins see each unresolved fence of their organization, and each orphan identity")
     public Page<WithOwners> ofInstance(int page, int size) {
         var removals = operations.readPage(PageRequest.of(page, size, Sort.by("createdAt", "id")));
         var owners = references
@@ -96,7 +96,7 @@ public class ProviderResourceCleanupAdminService {
         coordination.coordinate(List.of(operation.resource()));
         Objects.requireNonNull(entityManager).clear();
         operation = operations.findById(operationId).orElseThrow(() -> notFound(operationId));
-        if (!references.findByOperation_Id(operationId).isEmpty()) {
+        if (operations.hasOwner(operationId)) {
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT, "Release this fence from the connection's administration page.");
         }

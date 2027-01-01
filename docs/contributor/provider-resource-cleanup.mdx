@@ -13,6 +13,10 @@ This operation removes upstream resources. It does not replace that admission ch
 `ConnectionLifecycle` captures immutable provider targets before it clears credentials or changes state.
 `provider_resource_operation` keeps the pseudonymous identity without a workspace or person pointer.
 `provider_resource_operation_owner` holds the ID of each connection that requested the removal, and cascades on workspace deletion.
+All organizations of an installation share the operations, so no organization adopts a resource that another one removes.
+An organization reads only the owners in its own workspaces.
+Its scheduled pass and its admin list take the operations that it owns and the operations without an owner.
+The function `provider_resource_has_owner` tells an operation of another organization from one without an owner.
 The same transaction deletes the webhook rows of a connection that ends, because the removal has their identity.
 A connection that an earlier version disconnected can still have its webhook rows.
 A reconnect, a purge or `ConnectionProviderResourceCleanup#expire` deletes them. `expire` waits 24 hours after the disconnect.

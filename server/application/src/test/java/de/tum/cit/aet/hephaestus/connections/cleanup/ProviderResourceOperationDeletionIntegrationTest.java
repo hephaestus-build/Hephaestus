@@ -25,6 +25,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.outline.connection.Out
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.connection.SlackHeldResources;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.MockSecurityContextUtils;
@@ -350,6 +351,33 @@ class ProviderResourceOperationDeletionIntegrationTest extends AbstractWorkspace
                         Long.class,
                         id.toString()))
                 .isEqualTo(member);
+    }
+
+    @Test
+    @WithMockUser(authorities = "app_admin")
+    void shouldLeaveTheRemovalOfAnotherOrganizationToItAndTakeOnlyAnOrphan() {
+        UUID id = pending();
+        var before = rows.findById(id).orElseThrow();
+        var another = new OrganizationContext(Long.MAX_VALUE, "another.example.test", false);
+
+        another.fromFirstHost().run(() -> {
+            dispatcher.reconcile();
+            assertThat(rows.findById(id).orElseThrow().getAttemptEpoch())
+                    .as("the pass of another organization cannot authorize the removal, so it takes no attempt")
+                    .isEqualTo(before.getAttemptEpoch());
+            assertThat(admin.ofInstance(0, 100).getContent())
+                    .extracting(shown -> shown.removal().id())
+                    .doesNotContain(id);
+            assertThatThrownBy(() -> admin.releaseOrphan(id, true, before.getIdentityHash()))
+                    .isInstanceOf(ResponseStatusException.class);
+        });
+        assertThat(rows.existsById(id)).isTrue();
+
+        transactions.executeWithoutResult(status -> references.deleteAll(references.findByOperation_Id(id)));
+        another.fromFirstHost()
+                .run(() -> assertThat(admin.ofInstance(0, 100).getContent())
+                        .extracting(shown -> shown.removal().id())
+                        .contains(id));
     }
 
     @Test

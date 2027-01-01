@@ -13372,6 +13372,15 @@ $$;
 REVOKE ALL ON FUNCTION public.app_connection_count(uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.app_connection_count(uuid) TO hephaestus_app;
 
+-- All organizations share the unresolved removals, and each sees only its own owners of them. Without this one bit, the
+-- removal of another organization looks like one whose owner is gone.
+CREATE FUNCTION public.provider_resource_has_owner(p_operation uuid) RETURNS boolean
+    LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+    SELECT EXISTS (SELECT 1 FROM public.provider_resource_operation_owner o WHERE o.operation_id=p_operation)
+$$;
+REVOKE ALL ON FUNCTION public.provider_resource_has_owner(uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.provider_resource_has_owner(uuid) TO hephaestus_app;
+
 ALTER TABLE public.account ADD CONSTRAINT fk_account_organization FOREIGN KEY (organization_id) REFERENCES public.organization(id);
 
 ALTER TABLE public.membership ADD CONSTRAINT fk_membership_organization FOREIGN KEY (organization_id) REFERENCES public.organization(id);

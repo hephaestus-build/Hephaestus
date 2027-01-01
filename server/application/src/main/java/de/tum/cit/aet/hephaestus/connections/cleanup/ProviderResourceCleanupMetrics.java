@@ -29,7 +29,8 @@ public final class ProviderResourceCleanupMetrics {
             MeterRegistry meters,
             List<ConnectableTool> tools) {
         this.meters = meters;
-        var read = gauges.rows(ProviderResourceCleanupMetricNames.OPEN, operations::countOpenByKindAndState);
+        // All organizations share the table, so one read counts each removal once.
+        var read = gauges.read(ProviderResourceCleanupMetricNames.OPEN, operations::countOpenByKindAndState);
         for (IntegrationKind kind : tools.stream().map(ConnectableTool::kind).toList()) {
             for (ProviderResourceOperationState state : ProviderResourceOperationState.values()) {
                 read.gauge(

@@ -41,6 +41,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.webhook.GitLabW
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.webhook.GitLabWebhookClient.WebhookInfo;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.webhook.GitLabWebhookSetupFixture;
 import de.tum.cit.aet.hephaestus.platform.errors.MaintenanceInProgressException;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.InstanceWebhooksFixture;
@@ -90,10 +91,8 @@ import org.springframework.web.reactive.function.client.WebClientResponseExcepti
  */
 class GitLabProjectHookRemovalIntegrationTest extends BaseIntegrationTest {
     private static final String ORIGIN = "https://gitlab.example.test";
-    private static final String URL = "https://receiver.example.test/webhooks/gitlab/connections/1/key/route";
-    private static final String HASH = ProviderResource.fingerprint(URL);
-    private static final String NEXT_URL = "https://receiver.example.test/webhooks/gitlab/connections/1/key/next";
-    private static final String NEXT_HASH = ProviderResource.fingerprint(NEXT_URL);
+    private static final PublicApiUrls RECEIVER =
+            new PublicApiUrls(AuthPropertiesFixture.withIssuer(URI.create("https://receiver.example.test")));
 
     @Autowired
     private ProviderResourceOperationRepository rows;
@@ -137,10 +136,16 @@ class GitLabProjectHookRemovalIntegrationTest extends BaseIntegrationTest {
     @PersistenceContext
     private @Nullable EntityManager entities;
 
-    /** GitLab's webhooks by project, each a map from webhook id to URL. */
+    /** GitLab's webhooks by project, each a map from webhook id to url. */
     private final Map<Long, Map<Long, String>> gitlab = new ConcurrentHashMap<>();
 
     private final List<UUID> created = new ArrayList<>();
+    /** The webhooks post to the address of the organization. */
+    private String url;
+
+    private String hash;
+    private String nextUrl;
+    private String nextHash;
     private GitLabWebhookClient client;
     private ProviderResourceRegistrations registrations;
     private ProviderResourceCleanups cleanups;
@@ -151,6 +156,10 @@ class GitLabProjectHookRemovalIntegrationTest extends BaseIntegrationTest {
 
     @BeforeEach
     void setUp() {
+        url = RECEIVER.originUri("/webhooks/gitlab/connections/1/key/route").toString();
+        hash = ProviderResource.fingerprint(url);
+        nextUrl = RECEIVER.originUri("/webhooks/gitlab/connections/1/key/next").toString();
+        nextHash = ProviderResource.fingerprint(nextUrl);
         groupId = Math.floorMod(UUID.randomUUID().getMostSignificantBits(), 1_000_000_000L) + 1;
         client = mock(GitLabWebhookClient.class);
         when(client.listProjectWebhooksWithCredentials(anyString(), anyString(), anyLong()))
@@ -173,8 +182,7 @@ class GitLabProjectHookRemovalIntegrationTest extends BaseIntegrationTest {
                         clients.getBeanProvider(GitLabWebhookClient.class),
                         clients.getBeanProvider(GitLabTokenRotationClient.class),
                         resources,
-                        new InstanceWebhooksFixture(new PublicApiUrls(
-                                AuthPropertiesFixture.withIssuer(URI.create("https://receiver.example.test"))))),
+                        new InstanceWebhooksFixture(RECEIVER)),
                 changesWhen(() -> true),
                 Clock.systemUTC());
         registrations = services.registrations;
@@ -199,9 +207,9 @@ class GitLabProjectHookRemovalIntegrationTest extends BaseIntegrationTest {
         UUID registration = UUID.randomUUID();
         var stored = new ArrayList<Hook>();
         for (var hook : projectHooks.entrySet()) {
-            stored.add(hook(hook.getKey(), hook.getValue(), HASH));
+            stored.add(hook(hook.getKey(), hook.getValue(), hash));
             gitlab.computeIfAbsent(hook.getKey(), ignored -> new ConcurrentHashMap<>())
-                    .put(hook.getValue(), URL);
+                    .put(hook.getValue(), url);
         }
         store(owner, ConnectionWebhookFixtures.projects(registration, stored));
         return reload(owner);
@@ -275,7 +283,7 @@ class GitLabProjectHookRemovalIntegrationTest extends BaseIntegrationTest {
     }
 
     private ProviderResource projectHook(long projectId, long hookId) {
-        return projectHook(projectId, hookId, HASH);
+        return projectHook(projectId, hookId, hash);
     }
 
     private ProviderResource projectHook(long projectId, long hookId, String ownershipHash) {
@@ -316,8 +324,8 @@ class GitLabProjectHookRemovalIntegrationTest extends BaseIntegrationTest {
 
     /** Creates the webhook of a replacement set at GitLab and records its registration. */
     private UUID createNext(Connection owner, long projectId, long hookId) {
-        UUID intent = begin(owner, registration(projectId, NEXT_HASH));
-        gitlab.computeIfAbsent(projectId, ignored -> new ConcurrentHashMap<>()).put(hookId, NEXT_URL);
+        UUID intent = begin(owner, registration(projectId, nextHash));
+        gitlab.computeIfAbsent(projectId, ignored -> new ConcurrentHashMap<>()).put(hookId, nextUrl);
         return intent;
     }
 
@@ -327,10 +335,10 @@ class GitLabProjectHookRemovalIntegrationTest extends BaseIntegrationTest {
                 owner.getWorkspaceId(),
                 owner.getId(),
                 Map.of(
-                        intents.get(0), projectHook(7L, 50L, NEXT_HASH),
-                        intents.get(1), projectHook(8L, 51L, NEXT_HASH)),
+                        intents.get(0), projectHook(7L, 50L, nextHash),
+                        intents.get(1), projectHook(8L, 51L, nextHash)),
                 ignored -> ConnectionWebhookFixtures.projects(
-                        UUID.randomUUID(), List.of(hook(7L, 50L, NEXT_HASH), hook(8L, 51L, NEXT_HASH))));
+                        UUID.randomUUID(), List.of(hook(7L, 50L, nextHash), hook(8L, 51L, nextHash))));
     }
 
     /** A concurrent change to the connection, which supersedes its open registrations. */
@@ -430,7 +438,7 @@ class GitLabProjectHookRemovalIntegrationTest extends BaseIntegrationTest {
         String elsewhere = "https://other-gitlab.example.test";
         Connection owner = owner(Map.of(7L, 40L, 8L, 40L));
         Connection neighbour = connect("project-hooks-", elsewhere);
-        store(neighbour, ConnectionWebhookFixtures.projects(UUID.randomUUID(), List.of(hook(7L, 40L, HASH))));
+        store(neighbour, ConnectionWebhookFixtures.projects(UUID.randomUUID(), List.of(hook(7L, 40L, hash))));
         transactions.executeWithoutResult(status -> {
             Connection stored = reload(owner);
             registrations.requestRemoval(stored);
@@ -445,13 +453,13 @@ class GitLabProjectHookRemovalIntegrationTest extends BaseIntegrationTest {
 
         // The neighbour can store the same number while the removal waits, because it names another webhook.
         ProviderResource theirs = onOrigin(elsewhere, projectHook(8L, 40L));
-        UUID intent = begin(neighbour, onOrigin(elsewhere, registration(8L, HASH)));
+        UUID intent = begin(neighbour, onOrigin(elsewhere, registration(8L, hash)));
         assertThat(registrations.completeRegistration(
                         neighbour.toRef().workspaceId(),
                         neighbour.getId(),
                         intent,
                         theirs,
-                        held -> held.withProjectHook(Objects.requireNonNull(held.registration()), hook(8L, 40L, HASH))))
+                        held -> held.withProjectHook(Objects.requireNonNull(held.registration()), hook(8L, 40L, hash))))
                 .isTrue();
         pending.stream()
                 .filter(operation -> operation.resource().equals(projectHook(7L, 40L)))
@@ -484,7 +492,7 @@ class GitLabProjectHookRemovalIntegrationTest extends BaseIntegrationTest {
     void shouldKeepANewerHookOfTheSameProjectWhenAStaleReconcileReleasesTheOldOne() {
         Connection owner = owner(Map.of(7L, 40L, 8L, 41L));
         WebhookSet read = hooksOf(owner);
-        store(owner, read.withProjectHook(Objects.requireNonNull(read.registration()), hook(7L, 60L, HASH)));
+        store(owner, read.withProjectHook(Objects.requireNonNull(read.registration()), hook(7L, 60L, hash)));
 
         assertThatThrownBy(() -> release(owner, read, Set.of(7L)))
                 .isInstanceOf(ObjectOptimisticLockingFailureException.class);
@@ -518,16 +526,16 @@ class GitLabProjectHookRemovalIntegrationTest extends BaseIntegrationTest {
     void shouldBeginNoRegistrationWhenAnotherReconcileChangedTheSet() {
         Connection owner = owner(Map.of(7L, 40L));
         WebhookSet read = hooksOf(owner);
-        store(owner, read.withProjectHook(Objects.requireNonNull(read.registration()), hook(8L, 41L, HASH)));
+        store(owner, read.withProjectHook(Objects.requireNonNull(read.registration()), hook(8L, 41L, hash)));
         Connection sameHookInANewRegistration = owner(Map.of(9L, 42L));
         WebhookSet readFirst = hooksOf(sameHookInANewRegistration);
         store(
                 sameHookInANewRegistration,
-                ConnectionWebhookFixtures.projects(UUID.randomUUID(), List.of(hook(9L, 42L, HASH))));
+                ConnectionWebhookFixtures.projects(UUID.randomUUID(), List.of(hook(9L, 42L, hash))));
 
-        assertThatThrownBy(() -> begin(owner, read, registration(10L, HASH)))
+        assertThatThrownBy(() -> begin(owner, read, registration(10L, hash)))
                 .isInstanceOf(ObjectOptimisticLockingFailureException.class);
-        assertThatThrownBy(() -> begin(sameHookInANewRegistration, readFirst, registration(10L, HASH)))
+        assertThatThrownBy(() -> begin(sameHookInANewRegistration, readFirst, registration(10L, hash)))
                 .isInstanceOf(ObjectOptimisticLockingFailureException.class);
 
         assertThat(operationsOf(owner)).isEmpty();
@@ -539,7 +547,7 @@ class GitLabProjectHookRemovalIntegrationTest extends BaseIntegrationTest {
     void shouldNotAdoptASetWhenDiscoveryAlreadyReadOneOfItsRegistrations(boolean removed) {
         Connection owner = owner(Map.of(7L, 40L, 8L, 41L));
         List<UUID> intents = List.of(createNext(owner, 7L, 50L), createNext(owner, 8L, 51L));
-        cleanups.recordDiscovered(intents.getFirst(), List.of(projectHook(7L, 50L, NEXT_HASH)));
+        cleanups.recordDiscovered(intents.getFirst(), List.of(projectHook(7L, 50L, nextHash)));
         if (removed) {
             operationsOf(owner).stream()
                     .filter(operation -> operation.resource().type() == ResourceType.PROJECT_HOOK)
@@ -553,7 +561,7 @@ class GitLabProjectHookRemovalIntegrationTest extends BaseIntegrationTest {
         List<Captured> pending = operationsOf(owner);
         assertThat(pending)
                 .extracting(Captured::resource)
-                .containsExactlyInAnyOrder(projectHook(7L, 50L, NEXT_HASH), projectHook(8L, 51L, NEXT_HASH));
+                .containsExactlyInAnyOrder(projectHook(7L, 50L, nextHash), projectHook(8L, 51L, nextHash));
         pending.forEach(operation -> dispatcher.dispatch(operation.id()));
         assertThat(gitlab.get(7L)).containsOnlyKeys(40L);
         assertThat(gitlab.get(8L)).containsOnlyKeys(41L);
@@ -570,14 +578,14 @@ class GitLabProjectHookRemovalIntegrationTest extends BaseIntegrationTest {
         assertThat(projectHooksOf(owner)).containsExactly("7:40", "8:41");
         assertThat(operationsOf(owner))
                 .extracting(Captured::resource)
-                .containsExactlyInAnyOrder(projectHook(7L, 50L, NEXT_HASH), projectHook(8L, 51L, NEXT_HASH));
+                .containsExactlyInAnyOrder(projectHook(7L, 50L, nextHash), projectHook(8L, 51L, nextHash));
     }
 
     @Test
     void shouldCaptureALateHookUnderTheGroupThatRequestedIt() {
         Connection owner = owner(Map.of(7L, 40L));
         UUID intent = createNext(owner, 7L, 50L);
-        ProviderResource late = projectHook(7L, 50L, NEXT_HASH);
+        ProviderResource late = projectHook(7L, 50L, nextHash);
         // Another group now; a removal under it would look for the webhook in the wrong place.
         configure(owner, config -> new GitLabConfig(ORIGIN, groupId + 1, null));
 
@@ -587,7 +595,7 @@ class GitLabProjectHookRemovalIntegrationTest extends BaseIntegrationTest {
                         intent,
                         late,
                         ignored -> ConnectionWebhookFixtures.projects(
-                                UUID.randomUUID(), List.of(hook(7L, 50L, NEXT_HASH)))))
+                                UUID.randomUUID(), List.of(hook(7L, 50L, nextHash)))))
                 .isFalse();
 
         assertThat(operationsOf(owner)).extracting(Captured::resource).containsExactly(late);
@@ -599,7 +607,7 @@ class GitLabProjectHookRemovalIntegrationTest extends BaseIntegrationTest {
         UUID intent = createNext(owner, 7L, 50L);
 
         assertThatThrownBy(() -> registrations.discardRegistration(
-                        owner.getWorkspaceId(), owner.getId(), intent, projectHook(8L, 50L, NEXT_HASH)))
+                        owner.getWorkspaceId(), owner.getId(), intent, projectHook(8L, 50L, nextHash)))
                 .isInstanceOf(IllegalArgumentException.class);
 
         assertThat(operationsOf(owner)).extracting(Captured::id).containsExactly(intent);
@@ -609,7 +617,7 @@ class GitLabProjectHookRemovalIntegrationTest extends BaseIntegrationTest {
     void shouldKeepALateHookForAnInstanceAdminWhenItsConnectionWasErased() {
         Connection owner = owner(Map.of(7L, 40L));
         UUID intent = createNext(owner, 7L, 50L);
-        ProviderResource late = projectHook(7L, 50L, NEXT_HASH);
+        ProviderResource late = projectHook(7L, 50L, nextHash);
         transactions.executeWithoutResult(status -> Objects.requireNonNull(entities)
                 .createNativeQuery("DELETE FROM connection WHERE id = :id AND workspace_id = :workspaceId")
                 .setParameter("id", owner.getId())
@@ -664,7 +672,10 @@ class GitLabProjectHookRemovalIntegrationTest extends BaseIntegrationTest {
                 });
         assertThat(check(workspace.getId())).isEqualTo(WebhookRegistrar.Outcome.COMPLETE);
 
-        assertThat(stops.find(owner.getWorkspaceId()).orElseThrow().excludes(8L))
+        assertThat(OrganizationJobs.workspace(owner.getWorkspaceId())
+                        .call(() -> stops.find(owner.getWorkspaceId()))
+                        .orElseThrow()
+                        .excludes(8L))
                 .as("the Stop committed")
                 .isTrue();
         assertThat(projectHooksOf(owner)).containsExactly("7:40", "8:41");
@@ -678,16 +689,14 @@ class GitLabProjectHookRemovalIntegrationTest extends BaseIntegrationTest {
     }
 
     private WebhookRegistrar.Outcome check(long workspaceId) {
-        WebhookSetup setup = GitLabWebhookSetupFixture.setup(
-                client,
-                new PublicApiUrls(AuthPropertiesFixture.withIssuer(URI.create("https://receiver.example.test"))));
+        WebhookSetup setup = GitLabWebhookSetupFixture.setup(client, RECEIVER);
         return registrar.check(workspaceId, setup, false, Duration.ZERO);
     }
 
     @Test
     void shouldRegisterNoHookWhileAMigrationRuns() throws Exception {
         Connection owner = owner(Map.of(7L, 40L));
-        ProviderResource registration = registration(8L, HASH);
+        ProviderResource registration = registration(8L, hash);
         long operations = rows.count();
 
         try (var _ = RunningMigration.start(dataSource)) {
@@ -701,8 +710,8 @@ class GitLabProjectHookRemovalIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldKeepTheHooksAnActiveConnectionHoldsWhenARegistrationIsSuperseded() {
         Connection owner = owner(Map.of(7L, 40L));
-        UUID intent = begin(owner, registration(8L, HASH));
-        gitlab.computeIfAbsent(8L, ignored -> new ConcurrentHashMap<>()).put(51L, URL);
+        UUID intent = begin(owner, registration(8L, hash));
+        gitlab.computeIfAbsent(8L, ignored -> new ConcurrentHashMap<>()).put(51L, url);
         change(owner);
 
         boolean adopted = registrations.completeRegistration(
@@ -710,7 +719,7 @@ class GitLabProjectHookRemovalIntegrationTest extends BaseIntegrationTest {
                 owner.getId(),
                 intent,
                 projectHook(8L, 51L),
-                held -> held.withProjectHook(Objects.requireNonNull(held.registration()), hook(8L, 51L, HASH)));
+                held -> held.withProjectHook(Objects.requireNonNull(held.registration()), hook(8L, 51L, hash)));
 
         assertThat(adopted).isFalse();
         assertThat(operationsOf(owner))
@@ -748,7 +757,7 @@ class GitLabProjectHookRemovalIntegrationTest extends BaseIntegrationTest {
         List<Captured> pending = operationsOf(owner);
         assertThat(pending)
                 .extracting(Captured::resource)
-                .containsExactlyInAnyOrder(projectHook(7L, 50L, NEXT_HASH), projectHook(8L, 51L, NEXT_HASH));
+                .containsExactlyInAnyOrder(projectHook(7L, 50L, nextHash), projectHook(8L, 51L, nextHash));
         pending.forEach(operation -> dispatcher.dispatch(operation.id()));
         assertThat(gitlab.get(7L)).containsOnlyKeys(40L);
         assertThat(gitlab.get(8L)).containsOnlyKeys(41L);
@@ -763,11 +772,11 @@ class GitLabProjectHookRemovalIntegrationTest extends BaseIntegrationTest {
         // The second call finds the registration closed.
         for (int call = 0; call < 2; call++) {
             registrations.discardRegistration(
-                    owner.getWorkspaceId(), owner.getId(), intent, projectHook(7L, 50L, NEXT_HASH));
+                    owner.getWorkspaceId(), owner.getId(), intent, projectHook(7L, 50L, nextHash));
         }
 
         List<Captured> pending = operationsOf(owner);
-        assertThat(pending).extracting(Captured::resource).containsExactly(projectHook(7L, 50L, NEXT_HASH));
+        assertThat(pending).extracting(Captured::resource).containsExactly(projectHook(7L, 50L, nextHash));
         pending.forEach(operation -> dispatcher.dispatch(operation.id()));
         assertThat(gitlab.get(7L)).containsOnlyKeys(40L);
         assertThat(projectHooksOf(owner)).containsExactly("7:40");
@@ -779,7 +788,7 @@ class GitLabProjectHookRemovalIntegrationTest extends BaseIntegrationTest {
         List<UUID> intents = List.of(createNext(owner, 7L, 50L), createNext(owner, 8L, 51L));
         assertThat(adoptNext(owner, intents)).isTrue();
 
-        cleanups.recordDiscovered(intents.getFirst(), List.of(projectHook(7L, 50L, NEXT_HASH)));
+        cleanups.recordDiscovered(intents.getFirst(), List.of(projectHook(7L, 50L, nextHash)));
 
         assertThat(projectHooksOf(owner)).containsExactly("7:50", "8:51");
         assertThat(operationsOf(owner))
@@ -792,14 +801,14 @@ class GitLabProjectHookRemovalIntegrationTest extends BaseIntegrationTest {
         Connection owner = releaseCandidateGroupHook();
         Hook hook = groupHookOf(owner);
 
-        assertThat(recordOwnership(owner, hook.id(), HASH)).isTrue();
+        assertThat(recordOwnership(owner, hook.id(), hash)).isTrue();
 
-        assertThat(groupHookOf(owner)).isEqualTo(new Hook(hook.id(), null, "77", HASH));
+        assertThat(groupHookOf(owner)).isEqualTo(new Hook(hook.id(), null, "77", hash));
         assertThat(operationsOf(owner)).isEmpty();
         // A reconcile that read the connection before the first one recorded it records nothing.
-        assertThat(recordOwnership(owner, hook.id(), NEXT_HASH)).isFalse();
-        assertThat(recordOwnership(reload(owner), hook.id(), NEXT_HASH)).isFalse();
-        assertThat(groupHookOf(owner).ownershipHash()).isEqualTo(HASH);
+        assertThat(recordOwnership(owner, hook.id(), nextHash)).isFalse();
+        assertThat(recordOwnership(reload(owner), hook.id(), nextHash)).isFalse();
+        assertThat(groupHookOf(owner).ownershipHash()).isEqualTo(hash);
     }
 
     @Test
@@ -813,7 +822,7 @@ class GitLabProjectHookRemovalIntegrationTest extends BaseIntegrationTest {
             connections.saveAndFlush(stored);
         });
 
-        assertThat(recordOwnership(reload(owner), groupHookOf(owner).id(), HASH))
+        assertThat(recordOwnership(reload(owner), groupHookOf(owner).id(), hash))
                 .isFalse();
         assertThat(groupHookOf(owner).ownershipHash()).isNull();
     }
@@ -822,7 +831,7 @@ class GitLabProjectHookRemovalIntegrationTest extends BaseIntegrationTest {
     void shouldRecordNoOwnershipForAHookThatTheConnectionDoesNotHold() {
         Connection owner = releaseCandidateGroupHook();
 
-        assertThat(recordOwnership(owner, UUID.randomUUID(), HASH)).isFalse();
+        assertThat(recordOwnership(owner, UUID.randomUUID(), hash)).isFalse();
 
         assertThat(groupHookOf(owner).ownershipHash()).isNull();
     }

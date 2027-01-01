@@ -24,6 +24,7 @@ import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.core.NestedExceptionUtils;
+import org.springframework.data.domain.Limit;
 import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
@@ -316,11 +317,9 @@ public class ProviderResourceCleanupDispatcher {
     @Scheduled(fixedDelayString = "PT1M", initialDelayString = "PT1M")
     @SchedulerLock(name = "provider-resource-cleanup", lockAtMostFor = "PT30M", lockAtLeastFor = "PT10S")
     public void reconcile() {
-        for (ProviderResourceOperation operation :
-                operations.findFirst100ByStateNotAndNextAttemptAtLessThanEqualOrderByNextAttemptAtAsc(
-                        ProviderResourceOperationState.CONFIRMATION_REQUIRED, clock.instant())) {
-            dispatch(operation.getId());
-        }
+        operations
+                .findDue(ProviderResourceOperationState.CONFIRMATION_REQUIRED, clock.instant(), Limit.of(100))
+                .forEach(this::dispatch);
     }
 
     private record Attempt(
