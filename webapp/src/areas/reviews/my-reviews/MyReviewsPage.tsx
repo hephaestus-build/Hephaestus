@@ -1,6 +1,6 @@
 import { ClipboardList } from "lucide-react";
 import type { ReactNode } from "react";
-import type { FollowedItemTrace, MyReview } from "@/api/types.gen";
+import type { FollowedItemTrace, MyReview, ReviewLive } from "@/api/types.gen";
 import {
 	feedbackSentence,
 	feedbackSentenceAfterEarlyEnd,
@@ -47,6 +47,20 @@ interface Props {
 	runs?: ReactNode;
 }
 
+/**
+ * What the review did, in one sentence. A review that ran to the end says how many checks it
+ * recorded, because the checks stand under the sentence.
+ */
+function statusSentence(status: ReviewLive["status"], checks: number) {
+	if (status === "RUNNING") {
+		return "The review is running.";
+	}
+	if (status === "COMPLETE" && checks > 0) {
+		return `The review ran to the end and recorded ${checks === 1 ? "1 check" : `${checks} checks`}.`;
+	}
+	return definitionFor(OWN_REVIEW_STATUS_DEFS, status).description;
+}
+
 function progress({ detail, runs, profile }: Pick<Props, "detail" | "profile" | "runs">) {
 	if (detail.status === "loading") {
 		return <p role="status">Loading review…</p>;
@@ -69,10 +83,7 @@ function progress({ detail, runs, profile }: Pick<Props, "detail" | "profile" | 
 	const sentence = endedEarly(live.status) ? feedbackSentenceAfterEarlyEnd : feedbackSentence;
 	const work = sentence(feedback, "work");
 	const personal = sentence(feedback, "personal");
-	const description =
-		live.status === "RUNNING"
-			? "The review is running."
-			: definitionFor(OWN_REVIEW_STATUS_DEFS, live.status).description;
+	const description = statusSentence(live.status, checks.length);
 	const done = running ? "The review is still running." : "There is no check to show.";
 	return (
 		<div className="space-y-3">
@@ -99,10 +110,23 @@ function progress({ detail, runs, profile }: Pick<Props, "detail" | "profile" | 
 							</li>
 						);
 					})}
-				{checks.map((result) => (
-					<li key={result.id} className="flex flex-wrap items-center gap-2 py-3">
-						<h3 className="font-medium">{result.practiceName}</h3>
-						<StatusBadge def={definitionFor(OUTCOME_DEFS, result.outcome)} />
+				{checks.map((check) => (
+					<li key={check.id} className="space-y-1 py-3">
+						<div className="flex flex-wrap items-center gap-2">
+							<h3 className="font-medium">{check.practiceName}</h3>
+							<StatusBadge def={definitionFor(OUTCOME_DEFS, check.outcome)} />
+						</div>
+						{check.summary !== undefined && <p>{check.summary}</p>}
+						{check.problems.length > 0 && (
+							<ul
+								aria-label={`Findings of ${check.practiceName}`}
+								className="list-disc space-y-0.5 ps-5 text-muted-foreground"
+							>
+								{check.problems.map((finding) => (
+									<li key={finding.id}>{finding.summary}</li>
+								))}
+							</ul>
+						)}
 					</li>
 				))}
 			</ul>

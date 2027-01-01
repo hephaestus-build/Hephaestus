@@ -1,8 +1,9 @@
-import { expect, fn } from "storybook/test";
+import { expect, fn, within } from "storybook/test";
 import preview from "#.storybook/preview";
 import type { FollowedItemTrace, MyReview } from "@/api/types.gen";
 import { ownItemTrace } from "@/areas/reviews/practice-trace/fixtures";
 import { PageBackLink } from "@/components/patterns/details/PageBack";
+import { expectNoPageOverflow } from "@/stories/reflow";
 import { MyReviewsPage } from "./MyReviewsPage";
 
 const { item, review } = ownItemTrace;
@@ -38,10 +39,56 @@ const meta = preview.meta({
 		detail: { status: "ready", data: trace },
 	},
 });
+/**
+ * A review that ran to the end says what it found: how many checks it recorded, the sentence of
+ * each check, and the findings of a check that has some.
+ */
 export const Completed = meta.story({
-	args: { runs: <a href="/runs">Open Run</a> },
+	args: { runs: <a href="/runs">See how the review ran</a> },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("link", { name: "Open Run" })).toBeVisible();
+		await expect(
+			canvas.getByText("The review ran to the end and recorded 3 checks."),
+		).toBeVisible();
+		await expect(canvas.getByText("Two controllers query the database directly")).toBeVisible();
+		const findings = canvas.getByRole("list", { name: "Findings of Thin controllers" });
+		await expect(within(findings).getAllByRole("listitem")).toHaveLength(2);
+		await expect(within(findings).getByText("OrderController builds its own SQL")).toBeVisible();
+		// A check without a finding has no empty list.
+		await expect(canvas.getAllByRole("list", { name: /^Findings of/u })).toHaveLength(1);
+		await expect(canvas.getByRole("link", { name: "See how the review ran" })).toBeVisible();
+	},
+});
+
+/** One check: the sentence counts one. */
+export const OneCheck = meta.story({
+	args: { detail: { status: "ready", data: { ...trace, checks: trace.checks.slice(0, 1) } } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("The review ran to the end and recorded 1 check.")).toBeVisible();
+	},
+});
+
+const LONG_SENTENCE =
+	"The controllers of orders, invoices and refunds each build their own query, format the rows for the export and decide which columns a role may read, so one rule about access now has three homes";
+
+/** Long sentences of a check and its findings wrap on a phone, and the page does not scroll sideways. */
+export const LongSentencesOnAPhone = meta.story({
+	globals: { viewport: { value: "reflow" } },
+	args: {
+		detail: {
+			status: "ready",
+			data: {
+				...trace,
+				checks: trace.checks.map((check) => ({
+					...check,
+					summary: LONG_SENTENCE,
+					problems: check.problems.map((finding) => ({ ...finding, summary: LONG_SENTENCE })),
+				})),
+			},
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getAllByText(LONG_SENTENCE).length).toBeGreaterThan(3);
+		await expectNoPageOverflow();
 	},
 });
 /** The title takes the width beside the state, so a usual title keeps to one line. */

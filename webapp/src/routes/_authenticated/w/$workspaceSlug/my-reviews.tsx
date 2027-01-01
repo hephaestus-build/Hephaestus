@@ -103,7 +103,7 @@ function MyReviewsRoute() {
 						to="/w/$workspaceSlug/my-reviews/$review/runs/$run"
 						params={{ workspaceSlug, review: trace.review.id, run: run.run }}
 					>
-						{trace.runs.length === 1 ? "Open Run" : `Open Run ${index + 1}`}
+						{trace.runs.length === 1 ? "See how the review ran" : `See how run ${index + 1} went`}
 					</Link>
 				))}
 				profile={
