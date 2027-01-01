@@ -36,7 +36,7 @@ class ScmRetainedOccasionEvidenceTest extends BaseUnitTest {
 
     @Test
     void shouldRefuseAPinnedRecordThatCannotBeReadAsAnInvalidStoredRecordNamedByItsEvent() {
-        var item = new ItemRef(7L, 11L, new ItemKind("scm.pull_request"), null);
+        var item = new ItemRef(7L, 11L, new ItemKind("github.pull_request"), null);
         var eventId = UUID.randomUUID();
         when(events.evidence(7L, 11L, eventId))
                 .thenReturn(new ItemEventService.RetainedEvidence(PRIVATE_WORDS, null, "a".repeat(40)));
@@ -51,7 +51,7 @@ class ScmRetainedOccasionEvidenceTest extends BaseUnitTest {
 
     @Test
     void shouldRetryAPendingRecordOfANewerSchemaThatANewerServerWrote() {
-        var newer = "{\"schema\": " + (ScmOccasionEvidence.SCHEMA + 1) + ", \"kind\": \"scm.pull_request\"}";
+        var newer = "{\"schema\": " + (ScmOccasionEvidence.SCHEMA + 1) + ", \"kind\": \"github.pull_request\"}";
 
         assertThatThrownBy(() -> evidence.complete(newer, new ItemVersion("a".repeat(40), "b".repeat(40))))
                 .isInstanceOfSatisfying(
@@ -61,7 +61,7 @@ class ScmRetainedOccasionEvidenceTest extends BaseUnitTest {
 
     @Test
     void shouldRetryAPinnedRecordOfANewerSchemaThatANewerServerWrote() {
-        var item = new ItemRef(7L, 11L, new ItemKind("scm.pull_request"), null);
+        var item = new ItemRef(7L, 11L, new ItemKind("github.pull_request"), null);
         var eventId = UUID.randomUUID();
         when(events.evidence(7L, 11L, eventId))
                 .thenReturn(new ItemEventService.RetainedEvidence(

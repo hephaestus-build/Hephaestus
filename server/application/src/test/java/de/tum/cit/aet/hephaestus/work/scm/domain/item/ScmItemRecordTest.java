@@ -51,7 +51,7 @@ class ScmItemRecordTest extends BaseUnitTest {
             Clock.systemUTC());
 
     @ParameterizedTest
-    @ValueSource(strings = {"scm.issue", "scm.pull_request", "scm.pull_request_review"})
+    @ValueSource(strings = {"github.issue", "github.pull_request", "github.pull_request_review"})
     void shouldReadTheGovernedRecordBytesWithoutCallingMirrors(String value) {
         var pinned = snapshot(value);
         var record = mapper.createObjectNode();
@@ -70,7 +70,7 @@ class ScmItemRecordTest extends BaseUnitTest {
      */
     @Test
     void shouldRefuseARequestOfAnotherCaptureContractAsADefect() {
-        var pinned = snapshot("scm.pull_request");
+        var pinned = snapshot("github.pull_request");
         var request = new CaptureRequest(
                 UUID.randomUUID(), UUID.randomUUID(), 0, Set.of(RepositoryTreeContentSource.KIND), "2.0.0", 3);
 
@@ -81,7 +81,7 @@ class ScmItemRecordTest extends BaseUnitTest {
 
     @Test
     void shouldRefuseMissingOrMalformedGovernedBytesWithoutFallingBackToCurrentState() {
-        var pinned = snapshot("scm.issue");
+        var pinned = snapshot("github.issue");
         var source = service;
         for (var files : List.<Map<String, byte[]>>of(
                 Map.of(),
@@ -105,7 +105,7 @@ class ScmItemRecordTest extends BaseUnitTest {
         when(brokenMapper.reader()).thenThrow(failure);
         ReflectionTestUtils.setField(service, "mapper", brokenMapper);
 
-        assertThatThrownBy(() -> service.record(snapshot("scm.issue"), Map.of("context/metadata.json", new byte[0])))
+        assertThatThrownBy(() -> service.record(snapshot("github.issue"), Map.of("context/metadata.json", new byte[0])))
                 .isSameAs(failure);
     }
 
@@ -113,8 +113,8 @@ class ScmItemRecordTest extends BaseUnitTest {
         ItemKind kind = new ItemKind(value);
         ItemRef item = new ItemRef(1, 2, kind, 1L);
         ItemVersion version = switch (value) {
-            case "scm.pull_request" -> ScmVersion.pullRequest(BASE, HEAD, "Title", null);
-            case "scm.pull_request_review" ->
+            case "github.pull_request" -> ScmVersion.pullRequest(BASE, HEAD, "Title", null);
+            case "github.pull_request_review" ->
                 ScmVersion.pullRequestReview(
                         BASE, HEAD, "Title", null, new ScmVersion.ReviewContent(HEAD, "Review", "COMMENTED"));
             default -> new ItemVersion("opaque", null);

@@ -3,6 +3,8 @@ package de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest;
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
 
 import de.tum.cit.aet.hephaestus.connections.contract.Event;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabDeliveries;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabEventAction;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabWebhookContextResolver;
@@ -41,6 +43,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * push instead.
  */
 @Component
+@ConditionalOnServerRole
 @ConditionalOnProperty(name = "hephaestus.integration.gitlab.enabled", havingValue = "true", matchIfMissing = false)
 public class GitLabMergeRequestEventHandler extends GitLabEventHandling<GitLabMergeRequestEventDTO> {
 
@@ -67,6 +70,7 @@ public class GitLabMergeRequestEventHandler extends GitLabEventHandling<GitLabMe
     private final GitLabMergeRequestReadinessReader readinessReader;
     private final GitLabDiscussionSyncService discussionSyncService;
     private final TransactionTemplate transactionTemplate;
+    private final GitLabDeliveries deliveries;
 
     GitLabMergeRequestEventHandler(
             GitLabMergeRequestProcessor mergeRequestProcessor,
@@ -75,7 +79,8 @@ public class GitLabMergeRequestEventHandler extends GitLabEventHandling<GitLabMe
             GitLabClosingIssueClient closingIssueClient,
             GitLabMergeRequestReadinessReader readinessReader,
             GitLabDiscussionSyncService discussionSyncService,
-            TransactionTemplate transactionTemplate) {
+            TransactionTemplate transactionTemplate, GitLabDeliveries deliveries) {
+        this.deliveries = deliveries;
         this.mergeRequestProcessor = mergeRequestProcessor;
         this.readiness = readiness;
         this.contextResolver = contextResolver;
@@ -143,8 +148,9 @@ public class GitLabMergeRequestEventHandler extends GitLabEventHandling<GitLabMe
                     .orElse(null);
         });
         GitLabEventAction action = event.actionType();
-        if (stored == null
-                || !READS_READINESS.contains(action)
+        if (stored == null) return;
+        deliveries.merge(delivery, event, stored.version(), attempt);
+        if (!READS_READINESS.contains(action)
                 || attributes == null
                 || attributes.iid() == null
                 || attributes.id() == null) {
