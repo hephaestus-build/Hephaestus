@@ -662,8 +662,13 @@ class GitLabMergeRequestWebhookIntegrationTest extends GitLabTablesIntegrationTe
         void shouldCompareWithTheListThatASyncCommitsWhileTheEventWaits() throws Exception {
             Instant at = Instant.now().minusSeconds(600);
             sync(listed(reviewer, "APPROVED"), at.minusSeconds(60));
-            var syncing = HeldTransaction.holdIn(
-                    transactions, jdbc, () -> sync(listed(reviewer, "UNREVIEWED"), at.plusSeconds(60)));
+            var syncing = HeldTransaction.holdIn(transactions, jdbc, () -> {
+                // Each write of a sync shares the connection first, so the event waits there and not for the request.
+                assertThat(admission.hold(
+                                admission.capture(workspaceId, project).orElseThrow()))
+                        .isTrue();
+                sync(listed(reviewer, "UNREVIEWED"), at.plusSeconds(60));
+            });
 
             var event = CompletableFuture.runAsync(OrganizationJobs.capture(
                     () -> receive(reviewers(AT, Map.of(second, "reviewed")), at)));

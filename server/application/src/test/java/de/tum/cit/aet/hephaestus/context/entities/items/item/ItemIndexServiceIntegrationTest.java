@@ -121,8 +121,8 @@ class ItemIndexServiceIntegrationTest extends BaseIntegrationTest {
         long workspace = workspace();
         var first = connected(workspace, IdentityProviderType.GITHUB, 42);
         var second = connected(workspace, IdentityProviderType.GITHUB, 43);
-        var root = open(first, new ItemKind(ItemKind.GITHUB_REPOSITORY), "root", null);
-        var copy = open(second, root.kind(), "root", null);
+        var root = open(first, new ItemKind(ItemKind.GITHUB_REPOSITORY), "9001", null);
+        var copy = open(second, root.kind(), "9001", null);
         var change = open(first, new ItemKind(ItemKind.GITHUB_PULL_REQUEST), "123", root);
         open(second, change.kind(), "123", copy);
         var review = open(first, new ItemKind(ItemKind.GITHUB_PULL_REQUEST_REVIEW), "456", change);
@@ -172,14 +172,14 @@ class ItemIndexServiceIntegrationTest extends BaseIntegrationTest {
                 new ItemKind(tool == IdentityProviderType.GITHUB ? ItemKind.GITHUB_ISSUE : ItemKind.GITLAB_WORK_ITEM);
         var change = new ItemKind(
                 tool == IdentityProviderType.GITHUB ? ItemKind.GITHUB_PULL_REQUEST : ItemKind.GITLAB_MERGE_REQUEST);
-        var a = open(first, root, "root", null);
-        var b = open(second, root, "root", null);
-        var other = open(elsewhere, root, "root", null);
+        var a = open(first, root, "9001", null);
+        var b = open(second, root, "9001", null);
+        var other = open(elsewhere, root, "9001", null);
         assertThat(a.itemId()).isEqualTo(b.itemId()).isNotEqualTo(other.itemId());
         assertThat(a.connectionId()).isNotEqualTo(b.connectionId());
         assertThat(writer.find(workspace, a.itemId()).orElseThrow().ref()).isEqualTo(a);
         assertThat(writer.imports(first.toRef())).doesNotContain(a.itemId());
-        var another = open(first, root, "another", null);
+        var another = open(first, root, "9002", null);
         long previous = 0;
         for (var kind : List.of(issue, change)) {
             var left = open(first, kind, "123", a);
@@ -219,7 +219,7 @@ class ItemIndexServiceIntegrationTest extends BaseIntegrationTest {
                         first.toRef(),
                         new ConnectionVersion(first.getLifecycleGeneration() + 1, first.getCredentialsGeneration()),
                         root,
-                        "root",
+                        "9001",
                         null)))
                 .hasRootCauseInstanceOf(IllegalStateException.class);
     }
@@ -227,7 +227,7 @@ class ItemIndexServiceIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldNeverSendAnActionThatWaitedWhenTheRepositoryWasDeselectedAndSelectedAgain() {
         var source = connected(workspace(), IdentityProviderType.GITHUB, 42);
-        var repository = open(source, new ItemKind(ItemKind.GITHUB_REPOSITORY), "root", null);
+        var repository = open(source, new ItemKind(ItemKind.GITHUB_REPOSITORY), "9001", null);
         var issue = open(source, new ItemKind(ItemKind.GITHUB_ISSUE), "123", repository);
         var payload = JsonNodeFactory.instance.objectNode();
         var address = payload.putObject("source")
@@ -257,7 +257,7 @@ class ItemIndexServiceIntegrationTest extends BaseIntegrationTest {
                         .orElseThrow()
                         .removed())
                 .isTrue();
-        var reopened = open(source, repository.kind(), "root", null);
+        var reopened = open(source, repository.kind(), "9001", null);
         assertThat(open(source, issue.kind(), "123", reopened)).isEqualTo(issue);
         var outcomes = actions.byKeys(issue.workspaceId(), List.of(key, started));
         var withdrawn = Objects.requireNonNull(outcomes.get(key));
@@ -271,7 +271,7 @@ class ItemIndexServiceIntegrationTest extends BaseIntegrationTest {
     void completeListsAndSingleHooksAgreeOnBothDirections(@Autowired ItemRelations writer) {
         long ws = workspace();
         var github = connected(ws, IdentityProviderType.GITHUB, 56);
-        var repository = open(github, new ItemKind(ItemKind.GITHUB_REPOSITORY), "repo", null);
+        var repository = open(github, new ItemKind(ItemKind.GITHUB_REPOSITORY), "9003", null);
         var kind = new ItemKind(ItemKind.GITHUB_ISSUE);
         var issues = List.of("10", "20", "30").stream()
                 .map(key -> open(github, kind, key, repository))
@@ -325,8 +325,8 @@ class ItemIndexServiceIntegrationTest extends BaseIntegrationTest {
         var other = connected(ws, IdentityProviderType.GITHUB, 58);
         var repository = new ItemKind(ItemKind.GITHUB_REPOSITORY);
         var issue = new ItemKind(ItemKind.GITHUB_ISSUE);
-        var a = open(source, issue, "123", open(source, repository, "root", null));
-        var b = open(other, issue, "123", open(other, repository, "root", null));
+        var a = open(source, issue, "123", open(source, repository, "9001", null));
+        var b = open(other, issue, "123", open(other, repository, "9001", null));
         assertThat(a.itemId()).isEqualTo(b.itemId());
         var jdbc = new JdbcTemplate(dataSource);
         String find = "SELECT public.matching_items(?,?,?)";
@@ -387,7 +387,7 @@ class ItemIndexServiceIntegrationTest extends BaseIntegrationTest {
         long ws = workspace();
         var github = connected(ws, IdentityProviderType.GITHUB, 52);
         long connection = github.getId();
-        var repository = open(github, new ItemKind(ItemKind.GITHUB_REPOSITORY), "repo", null);
+        var repository = open(github, new ItemKind(ItemKind.GITHUB_REPOSITORY), "9003", null);
         var change = open(github, new ItemKind(ItemKind.GITHUB_PULL_REQUEST), "21", repository);
         var issue = open(github, new ItemKind(ItemKind.GITHUB_ISSUE), "22", repository);
         var own = List.of(URI.create("https://github.com/Test/repo/pull/21"));
@@ -430,7 +430,7 @@ class ItemIndexServiceIntegrationTest extends BaseIntegrationTest {
     void resolvesOnlyThePendingMentionsOfThisWorkspaceAndDiscardsAnEditedLink(@Autowired RelationRows rows) {
         long ws = workspace();
         var github = connected(ws, IdentityProviderType.GITHUB, 51);
-        var repository = open(github, new ItemKind(ItemKind.GITHUB_REPOSITORY), "repo", null);
+        var repository = open(github, new ItemKind(ItemKind.GITHUB_REPOSITORY), "9003", null);
         var change = open(github, new ItemKind(ItemKind.GITHUB_PULL_REQUEST), "1", repository);
         var source = new Address(
                 change.kind().value(),
@@ -484,7 +484,7 @@ class ItemIndexServiceIntegrationTest extends BaseIntegrationTest {
     void movingAnIssueCannotCreateAHierarchyCycle(@Autowired ItemRelations writer) {
         long ws = workspace();
         var github = connected(ws, IdentityProviderType.GITHUB, 55);
-        var repository = open(github, new ItemKind(ItemKind.GITHUB_REPOSITORY), "repo", null);
+        var repository = open(github, new ItemKind(ItemKind.GITHUB_REPOSITORY), "9003", null);
         var kind = new ItemKind(ItemKind.GITHUB_ISSUE);
         var issues = List.of("1", "2", "3").stream()
                 .map(key -> open(github, kind, key, repository))
@@ -522,8 +522,8 @@ class ItemIndexServiceIntegrationTest extends BaseIntegrationTest {
         long ws = workspace();
         var github = connected(ws, IdentityProviderType.GITHUB, 51);
         var gitlab = connected(ws, IdentityProviderType.GITLAB, 52);
-        var repository = open(github, new ItemKind(ItemKind.GITHUB_REPOSITORY), "repo", null);
-        var project = open(gitlab, new ItemKind(ItemKind.GITLAB_PROJECT), "project", null);
+        var repository = open(github, new ItemKind(ItemKind.GITHUB_REPOSITORY), "9003", null);
+        var project = open(gitlab, new ItemKind(ItemKind.GITLAB_PROJECT), "9004", null);
         var change = open(github, new ItemKind(ItemKind.GITHUB_PULL_REQUEST), "1", repository);
         var issue = open(gitlab, new ItemKind(ItemKind.GITLAB_WORK_ITEM), "2", project);
         var source = new Address(
@@ -539,7 +539,7 @@ class ItemIndexServiceIntegrationTest extends BaseIntegrationTest {
         long from = github.getId();
         long to = gitlab.getId();
         var foreign = connected(workspace(), IdentityProviderType.GITLAB, 54);
-        var elsewhere = open(foreign, new ItemKind(ItemKind.GITLAB_PROJECT), "project", null);
+        var elsewhere = open(foreign, new ItemKind(ItemKind.GITLAB_PROJECT), "9004", null);
         var outside = new Address(
                 elsewhere.kind().value(),
                 Long.toString(elsewhere.itemId()),
@@ -682,7 +682,7 @@ class ItemIndexServiceIntegrationTest extends BaseIntegrationTest {
         long workspace = workspace();
         long foreign = workspace();
         var source = connected(workspace, IdentityProviderType.GITHUB, 42);
-        var parent = open(source, new ItemKind(ItemKind.GITHUB_REPOSITORY), "root", null);
+        var parent = open(source, new ItemKind(ItemKind.GITHUB_REPOSITORY), "9001", null);
         var kind = new ItemKind(ItemKind.GITHUB_ISSUE);
         var kept = open(source, kind, "101", parent);
         var removed = open(source, kind, "102", parent);
@@ -764,7 +764,7 @@ class ItemIndexServiceIntegrationTest extends BaseIntegrationTest {
         return open(
                 connected(workspace, IdentityProviderType.GITHUB, 42),
                 new ItemKind(ItemKind.GITHUB_REPOSITORY),
-                "root",
+                "9001",
                 null);
     }
 
