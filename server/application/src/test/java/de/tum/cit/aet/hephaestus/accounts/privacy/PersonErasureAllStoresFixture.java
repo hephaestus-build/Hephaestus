@@ -1800,7 +1800,7 @@ final class PersonErasureAllStoresFixture {
 
     private List<String> read(SeededRow row) {
         // The unbound application role cannot see protected rows.
-        boolean hidden = row.table().startsWith("mentor_") || OWNER_READ.contains(row.table());
+        boolean hidden = OWNER_READ.contains(row.table());
         JdbcTemplate reader = hidden ? owner : jdbc;
         return reader.query(
                 "SELECT to_jsonb(t)::text FROM \"" + row.table().replace(".", "\".\"") + "\" t WHERE "
