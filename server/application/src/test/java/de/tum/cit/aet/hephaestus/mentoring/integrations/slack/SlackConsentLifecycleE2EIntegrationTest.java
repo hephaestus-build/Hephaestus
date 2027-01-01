@@ -252,13 +252,13 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest {
         memberships.createMembership(workspace, u1MemberId, Membership.WorkspaceRole.MEMBER);
         u2MemberId = SlackThreadTestSupport.accountWithIdentity(accounts, identities, provider, 200L, "e2e-u2");
         memberships.createMembership(workspace, u2MemberId, Membership.WorkspaceRole.MEMBER);
-        practice = savePractice(workspace);
 
         MessageTeams teams = mock(MessageTeams.class);
         MessageHistory history = mock(MessageHistory.class);
         var grant = SlackThreadTestSupport.connect(connectionRepository, workspaceId, TEAM)
                 .connection();
         connectionId = grant.connectionId();
+        practice = savePractice(workspace);
         when(history.findStored(workspaceId))
                 .thenReturn(List.of(new StoredTeam(workspaceId, connectionId, TEAM, null, false)));
         when(teams.findActive(workspaceId))

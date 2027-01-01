@@ -260,13 +260,13 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
         memberId =
                 SlackThreadTestSupport.accountWithIdentity(accounts, identities, provider, 300L, "slack-erase-member");
         memberships.createMembership(workspace, memberId, Membership.WorkspaceRole.ADMIN);
-        practice = SlackThreadTestSupport.newPractice(practiceVersions, workspace, "disconnect-erase");
         Connection slack = ConnectionFixtures.slack(workspace.getId(), new SlackConfig(TEAM, null, null));
         app = WorkFixtures.slackApp(workspace.getId());
         app.signWith(signingKeys, signingSecret);
         ConnectionFixtures.reachState(slack, ConnectionState.ACTIVE);
         slack.setCredentials(new BearerToken("xoxb-erase", null), credentialConverter);
         connection = connectionRepository.saveAndFlush(slack);
+        practice = SlackThreadTestSupport.newPractice(practiceVersions, workspace, "disconnect-erase");
         when(slackOAuthClient.check(any(), any())).thenReturn(says(SlackTokenAnswer.ENDED));
     }
 
