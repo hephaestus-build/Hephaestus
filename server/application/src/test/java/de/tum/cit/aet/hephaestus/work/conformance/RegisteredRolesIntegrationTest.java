@@ -25,7 +25,6 @@ import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map.Entry;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -133,23 +132,18 @@ class RegisteredRolesIntegrationTest extends BaseIntegrationTest {
                 .as("parts that a Review can open without a source")
                 .isEmpty();
 
-        // GitHub and GitLab share the sources of a change. A source needs one of them that reads it.
-        var reads = parts.stream()
-                .flatMap(source -> source.kinds().entrySet().stream())
-                .toList();
         var unreadable = new TreeSet<String>();
-        for (var read : reads) {
-            var descriptor = descriptors.require(new ItemKind(read.getKey()));
-            for (var declared : descriptor.reviewParts()) {
-                boolean relation = declared.followFrom().isPresent();
-                if (reads.stream()
-                        .map(Entry::getValue)
-                        .filter(kind -> kind.common().equals(read.getValue().common()))
-                        .noneMatch(kind -> (relation ? kind.relations() : kind.parts()).containsKey(declared.part())))
-                    unreadable.add(read.getKey() + " " + declared.part());
+        for (var source : parts) {
+            for (var read : source.kinds().entrySet()) {
+                var descriptor = descriptors.require(new ItemKind(read.getKey()));
+                for (var declared : descriptor.reviewParts()) {
+                    var kind = read.getValue();
+                    var names = declared.followFrom().isPresent() ? kind.relations() : kind.parts();
+                    if (!names.containsKey(declared.part())) unreadable.add(read.getKey() + " " + declared.part());
+                }
             }
         }
-        assertThat(unreadable).as("sources that no tool can read").isEmpty();
+        assertThat(unreadable).as("sources the declaring tool cannot read").isEmpty();
     }
 
     private <A extends AccessParameters> List<String> undeclared(ItemParts<A> source) {
