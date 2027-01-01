@@ -57,16 +57,22 @@ interface GitLabWorkRowsRepository extends Repository<MergeRequest, Long> {
     @Query("""
         SELECT w FROM GitLabIssue w JOIN FETCH w.project LEFT JOIN FETCH w.milestone
         WHERE w.id IN :ids AND w.deletedAt IS NULL AND NOT w.authoredTextErased AND NOT w.confidential
-          AND EXISTS (SELECT 1 FROM Item admitted WHERE admitted.workspaceId=:workspaceId AND admitted.listed
-            AND admitted.sourceTool='GITLAB' AND admitted.kind=:kind AND admitted.sourceId=w.id)
+          AND EXISTS (SELECT 1 FROM Item admitted JOIN ItemConnection copy
+            ON copy.id.workspaceId=admitted.workspaceId AND copy.id.itemId=admitted.id
+            WHERE admitted.workspaceId=:workspaceId AND admitted.removedAt IS NULL
+            AND admitted.sourceTool='GITLAB' AND admitted.kind=:kind AND admitted.serverId=w.providerId
+            AND admitted.nativeId=CAST(w.nativeId AS String))
         """)
     List<GitLabIssue> findListedIssues(long workspaceId, ItemKind kind, Collection<Long> ids);
 
     @Query("""
         SELECT w FROM MergeRequest w JOIN FETCH w.project LEFT JOIN FETCH w.milestone
         WHERE w.id IN :ids AND w.deletedAt IS NULL AND NOT w.authoredTextErased
-          AND EXISTS (SELECT 1 FROM Item admitted WHERE admitted.workspaceId=:workspaceId AND admitted.listed
-            AND admitted.sourceTool='GITLAB' AND admitted.kind=:kind AND admitted.sourceId=w.id)
+          AND EXISTS (SELECT 1 FROM Item admitted JOIN ItemConnection copy
+            ON copy.id.workspaceId=admitted.workspaceId AND copy.id.itemId=admitted.id
+            WHERE admitted.workspaceId=:workspaceId AND admitted.removedAt IS NULL
+            AND admitted.sourceTool='GITLAB' AND admitted.kind=:kind AND admitted.serverId=w.providerId
+            AND admitted.nativeId=CAST(w.nativeId AS String))
         """)
     List<MergeRequest> findListedChanges(long workspaceId, ItemKind kind, Collection<Long> ids);
 

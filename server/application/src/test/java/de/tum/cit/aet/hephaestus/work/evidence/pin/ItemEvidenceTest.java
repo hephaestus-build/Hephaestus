@@ -35,7 +35,6 @@ import de.tum.cit.aet.hephaestus.connections.integrations.ItemReads;
 import de.tum.cit.aet.hephaestus.connections.integrations.PartReads;
 import de.tum.cit.aet.hephaestus.connections.integrations.notebook.Note;
 import de.tum.cit.aet.hephaestus.connections.integrations.notebook.NotebookProvider;
-import de.tum.cit.aet.hephaestus.connections.integrations.notebook.NotebookTables;
 import de.tum.cit.aet.hephaestus.work.evidence.WorkReads.Opened;
 import de.tum.cit.aet.hephaestus.work.evidence.WorkReads.Read;
 import de.tum.cit.aet.hephaestus.work.evidence.WorkReads.Reference;
@@ -70,7 +69,7 @@ class ItemEvidenceTest {
     private final ItemReaders bindings = mock(ItemReaders.class);
     private final ItemEvidence evidence = new ItemEvidence(bindings, index, fence, Clock.fixed(Instant.EPOCH, ZoneOffset.UTC), objects);
     private final NotebookProvider provider = spy(new NotebookProvider(new HashMap<>(Map.of("3", new Note(
-            "3", "book", "author", "The @chosen words" + " ".repeat(1100), Instant.EPOCH, "v1", true))), mock(NotebookTables.class)));
+            "3", "book", "author", "The @chosen words" + " ".repeat(1100), Instant.EPOCH, "v1", true)))));
     private long blocked = -1;
     private boolean crash;
 
@@ -256,7 +255,7 @@ class ItemEvidenceTest {
 
     private Read bound(long connection, String item, String body) {
         var notes = new NotebookProvider(Map.of(item,
-                new Note(item, "book", "author", body, Instant.EPOCH, "v1", true)), mock(NotebookTables.class));
+                new Note(item, "book", "author", body, Instant.EPOCH, "v1", true)));
         var grants = new ItemReads.Grants() {
             @Override
             public Reader check(Request request) {

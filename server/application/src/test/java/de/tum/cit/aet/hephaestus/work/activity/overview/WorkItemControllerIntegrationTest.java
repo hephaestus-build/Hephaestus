@@ -23,7 +23,6 @@ import de.tum.cit.aet.hephaestus.testconfig.ToolRows;
 import de.tum.cit.aet.hephaestus.testconfig.WithUser;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.activity.PersonSettings;
-import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReaders.ReaderListing;
@@ -76,9 +75,6 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
 
     @Autowired
     private ConnectionRepository connections;
-
-    @Autowired
-    private ItemIndexService index;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -685,9 +681,9 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 .isEqualTo(two);
 
         // The work is deleted in the tool, so no connection shows it.
-        jdbc.update("UPDATE github.pull_request SET deleted_at=now() WHERE id=?", work);
+        jdbc.update("UPDATE github.pull_request SET deleted_at=now() WHERE provider_id=? AND native_id=?", shared.providerId(), Long.parseLong(nativeId));
         assertThat(ids(workspace)).isEmpty();
-        jdbc.update("UPDATE github.pull_request SET deleted_at=NULL WHERE id=?", work);
+        jdbc.update("UPDATE github.pull_request SET deleted_at=NULL WHERE provider_id=? AND native_id=?", shared.providerId(), Long.parseLong(nativeId));
         assertThat(ids(workspace)).containsExactly(first);
 
         listed(workspace, two, shared);
