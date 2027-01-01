@@ -343,7 +343,10 @@ public class ActionExecutor implements SmartLifecycle {
                 ? null
                 : evaluation.beginCall(
                         EvaluationObservations.CallKind.OUTBOX, claim.id().toString())) {
-            return attempt(claim, adapter);
+            Long workspace = claim.workspaceId();
+            return workspace == null
+                    ? attempt(claim, adapter)
+                    : OrganizationJobs.workspace(workspace).call(() -> attempt(claim, adapter));
         } finally {
             if (caller == null) MDC.clear();
             else MDC.setContextMap(caller);
