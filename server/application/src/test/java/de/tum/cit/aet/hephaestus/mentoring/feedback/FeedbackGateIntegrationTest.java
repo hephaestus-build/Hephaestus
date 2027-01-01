@@ -120,7 +120,7 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
         FeedbackSettingsFixtures.pauses(workspace.getId(), 4);
         fixtureRows.update("UPDATE review SET rollout_revision=4 WHERE workspace_id=? AND id=?", workspace.getId(), reviewId);
         piece = proposal(FeedbackDestination.PRACTICE_PAGE);
-        supportedItem = new ItemRef(workspace.getId(), itemId, new ItemKind("github.pull_request"), null);
+        supportedItem = productItems.find(workspace.getId(), itemId).orElseThrow();
         var selected = declaration(supportedItem.kind());
         when(declarations.commentsOn(supportedItem.kind())).thenReturn(true);
         when(declarations.selected(eq(workspace.getId()), any())).thenReturn(Map.of(itemId, selected));
