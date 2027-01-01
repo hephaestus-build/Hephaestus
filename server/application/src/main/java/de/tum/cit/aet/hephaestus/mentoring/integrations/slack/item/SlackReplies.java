@@ -26,9 +26,11 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
+@Slf4j
 @Component
 @ConditionalOnServerRole
 @ConditionalOnProperty(name = "hephaestus.integration.slack.enabled", havingValue = "true")
@@ -224,14 +226,21 @@ public class SlackReplies {
         /** Slack tells Hephaestus nothing of its own words, so they are kept when they are known to stand there. */
         private Performed posted(ReadClient client, Post post, String ts, String root) {
             var principal = client.principal();
-            threads.keepOwn(
-                    principal.workspace(),
-                    principal.connection(),
-                    Long.parseLong(post.item()),
-                    ts,
-                    root,
-                    post.reach() != Reach.THREAD,
-                    post.text());
+            try {
+                threads.keepOwn(
+                        principal.workspace(),
+                        principal.connection(),
+                        Long.parseLong(post.item()),
+                        ts,
+                        root,
+                        post.reach() != Reach.THREAD,
+                        post.text());
+            } catch (RuntimeException failure) {
+                // The message stands in Slack. A failure here must not send it again.
+                log.warn(
+                        "Could not keep an own Slack message: error={}",
+                        failure.getClass().getSimpleName());
+            }
             return receipt(ts, root);
         }
 

@@ -3,6 +3,9 @@ package de.tum.cit.aet.hephaestus.connections.integrations.slack.client;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -281,6 +284,10 @@ class SlackClientTest extends BaseUnitTest {
                 "answer",
                 "receipt",
                 new SlackReplies.Post("14", Optional.of(root), "The release is out.", reach));
+        // The answer stands in Slack, also when Hephaestus cannot keep its words.
+        doThrow(new IllegalStateException())
+                .when(threads)
+                .keepOwn(anyLong(), anyLong(), anyLong(), any(), any(), anyBoolean(), any());
         api.enqueue(answer("{\"ok\":true,\"channel\":\"C1\",\"ts\":\"" + stamp + "\"}"));
         assertThat(dispatcher.perform(reply, client, _ -> {})).isEqualTo(posted);
         verify(threads)

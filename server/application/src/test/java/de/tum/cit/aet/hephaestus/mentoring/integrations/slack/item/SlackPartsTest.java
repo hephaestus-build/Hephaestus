@@ -180,7 +180,7 @@ class SlackPartsTest extends BaseUnitTest {
         when(access.parameters()).thenReturn(new SlackAccess.Scope(reader, new AccessRule.Request("SHARED", Set.of())));
         when(access.permitted()).thenReturn(Optional.of(Set.of("41", "42", "44")));
         var unknownBot = messageUse(new WorkspaceConnectionRef(IntegrationKind.SLACK, 7, "T1", 21));
-        var team = unknownBot.team();
+        var team = unknownBot.allowed().orElseThrow();
         when(teams.findUse(7, 21))
                 .thenReturn(new MessageUse(
                         new MessageTeam(7, team.teamId(), "UBOT", team.connection(), team.since()), false));
