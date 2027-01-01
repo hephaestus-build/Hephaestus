@@ -33,6 +33,8 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.VerifiedEvent.
 import de.tum.cit.aet.hephaestus.context.connections.integrations.WebhookSignatureVerifier;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.IntegrationManifest;
+import de.tum.cit.aet.hephaestus.context.sync.inbox.EventTypeKey;
+import de.tum.cit.aet.hephaestus.context.sync.inbox.SubjectParser;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
@@ -366,6 +368,22 @@ class SixthToolIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 public ErasureProgress erase(WorkspaceConnectionRef ref) {
                     erase.accept(ref);
                     return ErasureProgress.DONE;
+                }
+            };
+        }
+
+        /** The server does not start with a verifier that has no parser for the subjects of its tool. */
+        @Bean
+        SubjectParser sixthParser() {
+            return new SubjectParser() {
+                @Override
+                public IntegrationKind kind() {
+                    return TOOL;
+                }
+
+                @Override
+                public EventTypeKey parse(String fullSubject) {
+                    return new EventTypeKey(TOOL, fullSubject.substring(fullSubject.lastIndexOf('.') + 1));
                 }
             };
         }

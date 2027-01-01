@@ -37,6 +37,7 @@ import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -198,8 +199,10 @@ class WithdrawnToolIntegrationTest extends BaseIntegrationTest {
         WorkFixtures.supply(ws, id, new ItemKind("figma.part"), "1", item.itemId());
         var exported = new SourceItems.Match(ws, peer.item().getId(), true);
         var part = new SourceItems.Match(ws, child.itemId(), false);
-        assertThat(personalReviews.reviewIds(null, List.of(), List.of(), List.of(source)))
-                .containsExactly(check.getReviewId());
+        Set<UUID> reviews = OrganizationJobs.workspace(ws)
+                .call(() -> fixtureSql.read(
+                        jdbc -> personalReviews.reviewIds(null, List.of(), List.of(), List.of(source))));
+        assertThat(reviews).containsExactly(check.getReviewId());
         assertThat(copiesOf(ws, source)).containsExactlyInAnyOrder(exported, part);
         select(item);
         assertThat(files(ws, id)).containsExactly(item.itemId());

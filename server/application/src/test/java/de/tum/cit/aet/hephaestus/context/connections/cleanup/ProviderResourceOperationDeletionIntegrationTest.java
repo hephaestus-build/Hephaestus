@@ -35,6 +35,7 @@ import de.tum.cit.aet.hephaestus.testconfig.MockSecurityContextUtils;
 import de.tum.cit.aet.hephaestus.testconfig.RunningMigration;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.testconfig.SecurityRetentionDeletionProof;
+import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import de.tum.cit.aet.hephaestus.testconfig.WithMockUser;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -355,10 +356,12 @@ class ProviderResourceOperationDeletionIntegrationTest extends AbstractWorkspace
                 .isEqualTo(member);
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldLeaveTheRemovalOfAnotherOrganizationToItAndTakeOnlyAnOrphan() {
-        UUID id = pending();
-        var before = rows.findById(id).orElseThrow();
+        var own = fixtureSql.first().bind();
+        UUID id = own.call(this::pending);
+        var before = own.call(() -> rows.findById(id)).orElseThrow();
         var another = new OrganizationContext(Long.MAX_VALUE, "another.example.test", false);
 
         another.fromFirstHost().run(() -> {
@@ -373,9 +376,10 @@ class ProviderResourceOperationDeletionIntegrationTest extends AbstractWorkspace
                     .as("the owner blocks the release as an orphan, also where its row is hidden")
                     .isTrue();
         });
-        assertThat(rows.existsById(id)).isTrue();
+        assertThat(own.call(() -> rows.existsById(id))).isTrue();
 
-        transactions.executeWithoutResult(status -> references.deleteAll(references.findByOperation_Id(id)));
+        own.run(() ->
+                transactions.executeWithoutResult(status -> references.deleteAll(references.findByOperation_Id(id))));
         another.fromFirstHost().run(() -> {
             assertThat(listed()).contains(id);
             assertThat(rows.hasOwner(id)).isFalse();

@@ -19,7 +19,6 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionSummar
 import de.tum.cit.aet.hephaestus.context.connections.connection.ErasureProgress;
 import de.tum.cit.aet.hephaestus.context.connections.contract.ConnectedRepositories;
 import de.tum.cit.aet.hephaestus.context.connections.contract.ConnectionProgress;
-import de.tum.cit.aet.hephaestus.context.connections.contract.EventAdmission;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectableTool;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.CredentialBundle.BearerToken;
@@ -28,9 +27,9 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.DisconnectEffe
 import de.tum.cit.aet.hephaestus.context.connections.integrations.DisconnectEffects.ProviderStep;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.OpenProviderEvents;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.WorkspaceConnectionRef;
-import de.tum.cit.aet.hephaestus.context.integrations.github.connections.GitHubGraphQlModel;
-import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.GitLabGraphQlModel;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.MembershipSearch;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.instance.PublicUsageLink;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.instance.WebAppRelease;
@@ -39,7 +38,6 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.MemberReviewScope;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceActivity;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceAiAvailability;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceRoots;
-import de.tum.cit.aet.hephaestus.platform.egress.RestoreBarrierHistory;
 import de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery;
 import de.tum.cit.aet.hephaestus.platform.privacy.TestDataOwner;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ConversationContextLocks;
@@ -52,6 +50,7 @@ import de.tum.cit.aet.hephaestus.platform.privacy.spi.PurgedWorkspaceObjects;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.RunningActions;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.SlackDeliveries;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.TextErasure;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.DatabaseTestUtils;
@@ -90,8 +89,6 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.util.ClassUtils;
-import reactor.core.publisher.Mono;
-import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Connections starts with the modules below it, connects a tool and ends that connection, while no module above it and
@@ -120,11 +117,7 @@ class ConnectionsStartsAloneIntegrationTest {
             ConnectedRepositories.class,
             ConnectionProgress.class,
             ConversationContextLocks.class,
-            EventAdmission.class,
-            GitHubGraphQlModel.class,
-            GitLabGraphQlModel.class,
             OpenProviderEvents.class,
-            RestoreBarrierHistory.class,
             SilentModeQuery.class);
 
     private static final List<Class<?>> ASKED_BY_WORKSPACES = List.of(
@@ -162,6 +155,9 @@ class ConnectionsStartsAloneIntegrationTest {
 
     @Autowired
     private WorkspaceRepository workspaces;
+
+    @Autowired
+    private MembershipService memberships;
 
     @Autowired
     private ConnectionAdminService admin;
@@ -240,9 +236,10 @@ class ConnectionsStartsAloneIntegrationTest {
     void shouldConnectAToolAndEraseItsDataWhenTheConnectionEnds() {
         long accountId = Objects.requireNonNull(
                 accounts.save(AccountFixtures.instanceAdmin("Admin")).getId());
-        long workspaceId = Objects.requireNonNull(workspaces
-                .save(WorkspaceTestFixtures.activeWorkspace("starts-alone"))
-                .getId());
+        var workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("starts-alone"));
+        long workspaceId = Objects.requireNonNull(workspace.getId());
+        OrganizationJobs.workspace(workspaceId)
+                .run(() -> memberships.createMembership(workspace, accountId, WorkspaceRole.ADMIN));
 
         var connection = admin.createInlineConnection(
                         workspaceId,
@@ -333,17 +330,7 @@ class ConnectionsStartsAloneIntegrationTest {
         }
 
         private static <T> T standIn(Class<T> type) {
-            T standIn = Mockito.mock(type);
-            if (standIn instanceof EventAdmission admission)
-                Mockito.when(admission.tool()).thenReturn("slack");
-            // Each GraphQL client is built from the answers of its model, so these cannot be empty.
-            if (standIn instanceof GitHubGraphQlModel model) {
-                Mockito.when(model.documents()).thenReturn(name -> Mono.empty());
-                Mockito.when(model.mapper()).thenReturn(new JsonMapper());
-            }
-            if (standIn instanceof GitLabGraphQlModel model)
-                Mockito.when(model.documents()).thenReturn(name -> Mono.empty());
-            return standIn;
+            return Mockito.mock(type);
         }
 
         @Bean
