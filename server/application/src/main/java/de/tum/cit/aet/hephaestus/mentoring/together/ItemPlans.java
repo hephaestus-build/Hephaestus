@@ -193,6 +193,27 @@ public class ItemPlans {
                 id, PlanLock.COMPLETED_REVIEW, touches, touches.isEmpty() ? Stops.NEVER : Stops.ALWAYS, null);
     }
 
+    /** The provider confirmed deletion. Keep the receipt as history without offering a second post. */
+    @Transactional
+    public void removed(long workspaceId, long itemId, List<String> references) {
+        if (references.isEmpty()) return;
+        var step = locks.lockExisting(workspaceId, itemId).orElse(null);
+        if (step == null) return;
+        for (String reference : Set.copyOf(references)) {
+            var affected = step.entries.values().stream()
+                    .filter(entry -> entry.place() == Place.WORK && !entry.isTookBack()
+                            && reference.equals(entry.getReceipt()))
+                    .toList();
+            if (affected.isEmpty()) continue;
+            var touches = affected.stream().map(entry -> Touch.problem(entry.problemId())).distinct().toList();
+            step.arrive("removed:" + reference, "comment removed", touches, Stops.ALWAYS, null);
+            for (var entry : affected) {
+                entry.tookBack();
+                entry.owes(false);
+            }
+        }
+    }
+
     /** A mark concerns only the messages that used these Findings, even if a later Check reports the same problem. */
     @Transactional
     public void reconsider(long workspaceId, long itemId, UUID markId, boolean removed, Set<UUID> findings) {

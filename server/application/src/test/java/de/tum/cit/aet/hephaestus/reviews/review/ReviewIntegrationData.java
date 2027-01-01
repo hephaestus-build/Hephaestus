@@ -138,17 +138,22 @@ public class ReviewIntegrationData {
         long ws = check.getWorkspaceId();
         long item = check.getItemId();
         var person = Objects.requireNonNull(check.getAboutAccountId()).toString();
-        var entry = new EntryKey(finding.requireProblemId(), person, Place.WORK);
-        var seen = plans.reviewCompleted(ws, item, "review:" + check.getReviewId(),
-                Objects.requireNonNull(check.getRevision()), List.of(
+        comment(plans, sends, ws, item, check.getReviewId(), Objects.requireNonNull(check.getRevision()),
+                person, finding.requireProblemId(), finding.getId(), "comment:" + finding.getId());
+    }
+
+    public static void comment(ItemPlans plans, ItemSends sends, long ws, long item, UUID review, String revision,
+            String person, UUID problem, UUID finding, String receipt) {
+        var entry = new EntryKey(problem, person, Place.WORK);
+        var seen = plans.reviewCompleted(ws, item, "review:" + review, revision, List.of(
                         new ItemPlans.ProblemUpdate(entry.problem(), List.of(person), true, false, false, null, null)));
         var words = "Check this branch before the next release.";
-        var key = "comment:" + finding.getId();
+        var key = "comment:" + finding;
         var send = new ItemSends.Send(key, Sessions.shared(item), Intent.Kind.TELL,
                 List.of(entry), List.of(), seen, words, List.of(), Map.of(entry, words));
-        if (!(sends.send(ws, item, send, Map.of(entry, finding.getId())) instanceof Answer.Done<?>))
+        if (!(sends.send(ws, item, send, Map.of(entry, finding)) instanceof Answer.Done<?>))
             throw new IllegalStateException("The shared session could not claim the Finding");
-        sends.receipt(ws, item, key, key, List.of());
+        sends.receipt(ws, item, key, receipt, List.of());
     }
 
     public record Scenario(Workspace workspace, Account account, Practice practice, Item item) {}

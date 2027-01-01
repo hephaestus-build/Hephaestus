@@ -279,6 +279,24 @@ class ItemPlansIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     @Test
+    void shouldWithdrawOnlyTheExactDeletedReceiptAndHandleRepeatedNotificationsOnce() {
+        review("review-1", "A", open(P1, maya));
+        sends.send(ws, item, tell("w1", n(), List.of(), key(P1, maya, Place.WORK)));
+        sends.receipt(ws, item, "w1", "issue:9", List.of());
+        long before = n();
+        plans.removed(ws, item, List.of("review:9"));
+        assertThat(n()).isEqualTo(before);
+        assertThat(entry(P1, maya, Place.WORK).tookBack()).isFalse();
+        plans.removed(ws, item, List.of("issue:9", "issue:9"));
+        plans.removed(ws, item, List.of("issue:9"));
+        assertThat(n()).isEqualTo(before + 1);
+        assertThat(entry(P1, maya, Place.WORK))
+                .extracting(Entry::state, Entry::receipt, Entry::tookBack, Entry::owes)
+                .containsExactly(Entry.State.SAID, "issue:9", true, false);
+        assertThat(entry(P1, maya, Place.PRIVATE).tookBack()).isFalse();
+    }
+
+    @Test
     void shouldNotStartASendThatARevisionMadeUnwantedAndFreeItsEntryWhenItEnds() {
         review("review-1", "A", open(P1, maya));
         sends.send(ws, item, tell("w1", n(), List.of(), key(P1, maya, Place.WORK)));
