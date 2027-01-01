@@ -109,7 +109,7 @@ class ItemTraceControllerIntegrationTest extends BaseIntegrationTest {
         var item = scenario.item().getId();
         var event = UUID.randomUUID();
         jdbc.update(
-                "INSERT INTO item_event(id,workspace_id,item_id,name,item_version,occurred_at,found_by) VALUES (?,?,?,'scm.pull_request.updated','trace-v1',now(),'WEBHOOK')",
+                "INSERT INTO item_event(id,workspace_id,item_id,name,item_version,occurred_at,found_by) VALUES (?,?,?,'github.pull_request.updated','trace-v1',now(),'WEBHOOK')",
                 event,
                 workspace,
                 item);

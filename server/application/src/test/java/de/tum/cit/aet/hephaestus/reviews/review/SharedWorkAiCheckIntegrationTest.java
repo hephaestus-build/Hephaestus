@@ -76,7 +76,7 @@ class SharedWorkAiCheckIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldNotAskTheRuleAboutPersonalOrOperationalReviews() {
         UUID personal = running(course).getId();
-        UUID operational = review(item("scm.pull_request"), "ITEM", "ITEM_REVISION", "OPERATIONAL");
+        UUID operational = review(item("github.pull_request"), "ITEM", "ITEM_REVISION", "OPERATIONAL");
 
         for (UUID review : List.of(personal, operational)) {
             assertThat(listing().permits(workspace, review)).isTrue();

@@ -9,7 +9,7 @@ import org.junit.jupiter.api.Test;
 class ItemKindsAgreementTest extends BaseUnitTest {
     @Test
     void itemKindsAreOpenDomainNames() {
-        assertThat(new ItemKind("scm.pull_request").value()).isEqualTo("scm.pull_request");
+        assertThat(new ItemKind("github.pull_request").value()).isEqualTo("github.pull_request");
         assertThat(new ItemKind("example.change").value()).isEqualTo("example.change");
     }
 }

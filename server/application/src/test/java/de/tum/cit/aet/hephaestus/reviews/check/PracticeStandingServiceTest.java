@@ -461,7 +461,7 @@ class PracticeStandingServiceTest {
 
     private CheckView onWorkOf(CheckView prior, long day, CheckOutcome outcome) {
         return ReviewTestData.view(
-                prior.check().itemId(), UUID.randomUUID(), onDay(day), new ItemKind("scm.pull_request"), outcome);
+                prior.check().itemId(), UUID.randomUUID(), onDay(day), new ItemKind("github.pull_request"), outcome);
     }
 
     private Instant onDay(long day) {
@@ -496,6 +496,6 @@ class PracticeStandingServiceTest {
     }
 
     private void add(long id, CheckOutcome outcome) {
-        data.add(ReviewTestData.view(id, UUID.randomUUID(), onDay(id), new ItemKind("scm.pull_request"), outcome));
+        data.add(ReviewTestData.view(id, UUID.randomUUID(), onDay(id), new ItemKind("github.pull_request"), outcome));
     }
 }

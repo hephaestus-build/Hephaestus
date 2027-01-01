@@ -288,7 +288,7 @@ class CardOfReplacedFeedbackIntegrationTest extends AbstractFeedbackCardIntegrat
                 .id(FeedbackIds.onWork(workspace.getId(), again, developerId))
                 .workspaceId(workspace.getId())
                 .reviewId(again)
-                .itemKind("scm.pull_request")
+                .itemKind("github.pull_request")
                 .itemId(itemId)
                 .developerId(developerId)
                 .destination(FeedbackDestination.ON_WORK)
@@ -380,7 +380,7 @@ class CardOfReplacedFeedbackIntegrationTest extends AbstractFeedbackCardIntegrat
                 .id(FeedbackIds.onWork(workspace.getId(), later, developerId))
                 .workspaceId(workspace.getId())
                 .reviewId(later)
-                .itemKind("scm.pull_request")
+                .itemKind("github.pull_request")
                 .itemId(itemId)
                 .developerId(developerId)
                 .destination(FeedbackDestination.ON_WORK)
@@ -773,7 +773,7 @@ class CardOfReplacedFeedbackIntegrationTest extends AbstractFeedbackCardIntegrat
                 .id(FeedbackIds.onWork(workspace.getId(), review, developer))
                 .workspaceId(workspace.getId())
                 .reviewId(review)
-                .itemKind("scm.pull_request")
+                .itemKind("github.pull_request")
                 .itemId(itemId)
                 .developerId(developer)
                 .destination(FeedbackDestination.ON_WORK)
@@ -905,7 +905,7 @@ class CardOfReplacedFeedbackIntegrationTest extends AbstractFeedbackCardIntegrat
                 .id(FeedbackIds.onWork(workspace.getId(), review, developerId))
                 .workspaceId(workspace.getId())
                 .reviewId(review)
-                .itemKind("scm.pull_request")
+                .itemKind("github.pull_request")
                 .itemId(item)
                 .developerId(developerId)
                 .destination(FeedbackDestination.ON_WORK)
@@ -967,7 +967,7 @@ class CardOfReplacedFeedbackIntegrationTest extends AbstractFeedbackCardIntegrat
 
     private long otherItem() {
         return Objects.requireNonNull(jdbc.queryForObject(
-                "INSERT INTO item(workspace_id,kind,source_tool,source_id,created_at) VALUES (?,'scm.pull_request','GITHUB',?,?)"
+                "INSERT INTO item(workspace_id,kind,source_tool,source_id,created_at) VALUES (?,'github.pull_request','GITHUB',?,?)"
                         + " RETURNING id",
                 Long.class,
                 workspace.getId(),

@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.profile;
 
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.check.CheckPresentation;
@@ -79,8 +80,7 @@ public class PracticeProfileReviewService {
         var rows = checks.forDevelopersSince(
                 ws.id(), List.of(account.get()), since == null ? Instant.EPOCH : since, false);
         boolean includeReviewChildren = itemId != null
-                && "scm.pull_request"
-                        .equals(items.kinds(ws.id(), Set.of(itemId)).get(itemId));
+                && items.kinds(ws.id(), Set.of(itemId)).values().stream().map(ItemKind::new).anyMatch(ItemKind::isChange);
         var byReview = new LinkedHashMap<UUID, List<CheckView>>();
         // Narrowing and paging read no source freshness, so only the page's views read it, below.
         views.viewsOnDemand(ws.id(), rows).stream()
@@ -90,7 +90,7 @@ public class PracticeProfileReviewService {
                 .filter(v -> itemId == null
                         || v.check().itemId() == itemId
                         || (includeReviewChildren
-                                && v.item().kind().equals("scm.pull_request_review")
+                                && new ItemKind(v.item().kind()).common().equals("review")
                                 && Long.toString(itemId).equals(v.item().parentId())))
                 .filter(v -> groupSlug == null
                         || (v.practice().group() != null

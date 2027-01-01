@@ -185,7 +185,7 @@ class ItemEvidenceCaptureTest extends BaseUnitTest {
         var clock = Clock.fixed(Instant.parse("2026-10-14T00:00:00Z"), ZoneOffset.UTC);
         var registry = new ClasspathSourceCatalogRegistry(mapper);
         var snapshot = mock(ItemSnapshot.class);
-        var item = new ItemRef(1, 2, new ItemKind("scm.pull_request"), null);
+        var item = new ItemRef(1, 2, new ItemKind("github.pull_request"), null);
         when(snapshot.item()).thenReturn(item);
         var owner = mock(ItemSource.class);
         when(owner.supports(item)).thenReturn(true);
@@ -258,7 +258,7 @@ class ItemEvidenceCaptureTest extends BaseUnitTest {
         var mapper = new JsonMapper();
         var registry = new ClasspathSourceCatalogRegistry(mapper);
         var snapshot = mock(ItemSnapshot.class);
-        var item = new ItemRef(1, 2, new ItemKind("scm.pull_request"), null);
+        var item = new ItemRef(1, 2, new ItemKind("github.pull_request"), null);
         when(snapshot.item()).thenReturn(item);
         var owner = mock(ItemSource.class);
         when(owner.supports(item)).thenReturn(true);

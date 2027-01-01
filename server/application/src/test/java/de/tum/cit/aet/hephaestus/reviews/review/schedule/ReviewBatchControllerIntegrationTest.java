@@ -484,7 +484,7 @@ class ReviewBatchControllerIntegrationTest extends BaseIntegrationTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue(Map.of(
                         "itemKind",
-                        "scm.repository",
+                        "github.repository",
                         "from",
                         to.minus(1, ChronoUnit.DAYS).toString(),
                         "to",

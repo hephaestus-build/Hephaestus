@@ -35,7 +35,7 @@ class PracticeItemEventCoverageTest {
 
     @Test
     void refusesAnAuthorableIngestedEventThatNoCompiledIntegrationProduces() {
-        var name = new ItemEventName("scm.pull_request.opened");
+        var name = new ItemEventName("github.pull_request.opened");
         var definition = mock(ItemEventDefinition.class);
         when(definition.name()).thenReturn(name);
         when(definition.bindableForAuthoring()).thenReturn(true);
@@ -61,7 +61,7 @@ class PracticeItemEventCoverageTest {
     @Test
     void reportsADormantBindingOfAnActivePracticeAndNoneOfAStoppedOne() {
         var definition = mock(ItemEventDefinition.class);
-        when(definition.name()).thenReturn(new ItemEventName("scm.pull_request.opened"));
+        when(definition.name()).thenReturn(new ItemEventName("github.pull_request.opened"));
         when(definition.trigger()).thenReturn(ItemEventDefinition.Trigger.PROVIDER);
         when(descriptor.events()).thenReturn(List.of(definition));
         when(coverage.connectedCoverage(1)).thenReturn(Set.of());

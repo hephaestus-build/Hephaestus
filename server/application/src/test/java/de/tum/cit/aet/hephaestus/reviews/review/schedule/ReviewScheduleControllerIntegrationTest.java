@@ -54,7 +54,7 @@ class ReviewScheduleControllerIntegrationTest extends BaseIntegrationTest {
                 .uri(root() + "/practices/review-schedules")
                 .headers(h -> h.setBearerAuth(ReviewIntegrationData.memberToken(scenario)))
                 .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(Map.of("itemKind", "scm.repository", "cadence", "DAILY", "enabled", true, "lookbackDays", 1))
+                .bodyValue(Map.of("itemKind", "github.repository", "cadence", "DAILY", "enabled", true, "lookbackDays", 1))
                 .exchange()
                 .expectStatus()
                 .isBadRequest()
@@ -63,7 +63,7 @@ class ReviewScheduleControllerIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldReturnConflictWhenAScheduleAlreadyExistsForTheKind() {
-        var input = Map.of("itemKind", "scm.pull_request", "cadence", "DAILY", "enabled", false, "lookbackDays", 1);
+        var input = Map.of("itemKind", "github.pull_request", "cadence", "DAILY", "enabled", false, "lookbackDays", 1);
         http.post()
                 .uri(root() + "/practices/review-schedules")
                 .headers(h -> h.setBearerAuth(ReviewIntegrationData.memberToken(scenario)))

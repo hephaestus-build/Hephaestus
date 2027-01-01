@@ -139,7 +139,7 @@ class CatalogAdminControllerIntegrationTest extends AbstractWorkspaceIntegration
                 .expectBody(PracticeDefinitionOptionsDTO.class)
                 .value(options -> {
                     assertThat(options.itemTypes())
-                            .filteredOn(item -> item.kind().equals("scm.pull_request"))
+                            .filteredOn(item -> item.kind().equals("change"))
                             .singleElement()
                             .satisfies(item -> assertThat(item.applicabilitySources())
                                     .extracting(ReadSourceOptionDTO::source, ReadSourceOptionDTO::label)
@@ -149,7 +149,7 @@ class CatalogAdminControllerIntegrationTest extends AbstractWorkspaceIntegration
                                             tuple("scm.inline-review-comments", "Inline review comments"),
                                             tuple("scm.general-review-comments", "General review comments")));
                     assertThat(options.itemTypes())
-                            .filteredOn(item -> item.kind().equals("scm.issue"))
+                            .filteredOn(item -> item.kind().equals("issue"))
                             .singleElement()
                             .satisfies(item -> {
                                 assertThat(item.applicabilitySources()).isEmpty();
@@ -173,7 +173,7 @@ class CatalogAdminControllerIntegrationTest extends AbstractWorkspaceIntegration
         customization.createPractice(new CatalogPracticeInputDTO(
                 practice,
                 new CatalogPracticeUpdateDTO(
-                        "scm.pull_request",
+                        "change",
                         first,
                         DefinitionTestFixtures.authoring(DefinitionTestFixtures.definition()),
                         7)));
@@ -235,7 +235,7 @@ class CatalogAdminControllerIntegrationTest extends AbstractWorkspaceIntegration
         customization.createPractice(new CatalogPracticeInputDTO(
                 practiceSlug,
                 new CatalogPracticeUpdateDTO(
-                        "scm.pull_request",
+                        "change",
                         null,
                         DefinitionTestFixtures.authoring(DefinitionTestFixtures.definition()),
                         null)));
@@ -266,7 +266,7 @@ class CatalogAdminControllerIntegrationTest extends AbstractWorkspaceIntegration
         var created = customization.createPractice(new CatalogPracticeInputDTO(
                 slug,
                 new CatalogPracticeUpdateDTO(
-                        "scm.pull_request",
+                        "change",
                         null,
                         DefinitionTestFixtures.authoring(DefinitionTestFixtures.definition()),
                         null)));
@@ -302,7 +302,7 @@ class CatalogAdminControllerIntegrationTest extends AbstractWorkspaceIntegration
                 .bodyValue(new CatalogPracticeInputDTO(
                         slug,
                         new CatalogPracticeUpdateDTO(
-                                "scm.pull_request",
+                                "change",
                                 null,
                                 DefinitionTestFixtures.authoring(DefinitionTestFixtures.definition()),
                                 null)))
@@ -313,7 +313,7 @@ class CatalogAdminControllerIntegrationTest extends AbstractWorkspaceIntegration
                 .valueEquals("Location", authProperties.apiBaseUrl() + "/admin/practice-catalog/practices/" + slug)
                 .expectBody()
                 .jsonPath("$.kind")
-                .isEqualTo("scm.pull_request")
+                .isEqualTo("change")
                 .jsonPath("$.definition.name")
                 .isEqualTo(DefinitionTestFixtures.definition().name())
                 .jsonPath("$.state")
@@ -340,7 +340,7 @@ class CatalogAdminControllerIntegrationTest extends AbstractWorkspaceIntegration
                 .headers(TestAuthUtils.withCurrentUser())
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue(new CatalogPracticeUpdateDTO(
-                        "scm.pull_request",
+                        "change",
                         null,
                         DefinitionTestFixtures.authoring(DefinitionTestFixtures.definition()),
                         null))
@@ -355,7 +355,7 @@ class CatalogAdminControllerIntegrationTest extends AbstractWorkspaceIntegration
                 .bodyValue(new CatalogPracticeInputDTO(
                         "unauthorized",
                         new CatalogPracticeUpdateDTO(
-                                "scm.pull_request",
+                                "change",
                                 null,
                                 DefinitionTestFixtures.authoring(DefinitionTestFixtures.definition()),
                                 null)))
@@ -371,19 +371,19 @@ class CatalogAdminControllerIntegrationTest extends AbstractWorkspaceIntegration
                 new CatalogPracticeInputDTO(
                         "reviews",
                         new CatalogPracticeUpdateDTO(
-                                "scm.pull_request", null, DefinitionTestFixtures.authoring(definition), null)),
+                                "change", null, DefinitionTestFixtures.authoring(definition), null)),
                 new CatalogPracticeInputDTO(
                         "Uppercase",
                         new CatalogPracticeUpdateDTO(
-                                "scm.pull_request", null, DefinitionTestFixtures.authoring(definition), null)),
+                                "change", null, DefinitionTestFixtures.authoring(definition), null)),
                 new CatalogPracticeInputDTO(
                         "bad--slug",
                         new CatalogPracticeUpdateDTO(
-                                "scm.pull_request", null, DefinitionTestFixtures.authoring(definition), null)),
+                                "change", null, DefinitionTestFixtures.authoring(definition), null)),
                 new CatalogPracticeInputDTO(
                         "with-a-script",
                         new CatalogPracticeUpdateDTO(
-                                "scm.pull_request",
+                                "change",
                                 null,
                                 DefinitionTestFixtures.authoring(
                                         DefinitionTestFixtures.withScript(definition, "export default {};")),
@@ -391,7 +391,7 @@ class CatalogAdminControllerIntegrationTest extends AbstractWorkspaceIntegration
                 new CatalogPracticeInputDTO(
                         "invalid-position",
                         new CatalogPracticeUpdateDTO(
-                                "scm.pull_request", null, DefinitionTestFixtures.authoring(definition), -1)));
+                                "change", null, DefinitionTestFixtures.authoring(definition), -1)));
     }
 
     @ParameterizedTest
@@ -546,7 +546,7 @@ class CatalogAdminControllerIntegrationTest extends AbstractWorkspaceIntegration
         var created = customization.createPractice(new CatalogPracticeInputDTO(
                 slug,
                 new CatalogPracticeUpdateDTO(
-                        "scm.pull_request",
+                        "change",
                         null,
                         DefinitionTestFixtures.authoring(DefinitionTestFixtures.definition()),
                         0)));
@@ -557,7 +557,7 @@ class CatalogAdminControllerIntegrationTest extends AbstractWorkspaceIntegration
                 .header("If-Match", EntityTagPrecondition.format(created.etag()))
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue(new CatalogPracticeUpdateDTO(
-                        "scm.pull_request", null, DefinitionTestFixtures.authoring(definition), 0))
+                        "change", null, DefinitionTestFixtures.authoring(definition), 0))
                 .exchange()
                 .expectStatus()
                 .isOk()
@@ -577,7 +577,7 @@ class CatalogAdminControllerIntegrationTest extends AbstractWorkspaceIntegration
         var body = (ObjectNode) mapper.valueToTree(new CatalogPracticeInputDTO(
                 slug,
                 new CatalogPracticeUpdateDTO(
-                        "scm.pull_request",
+                        "change",
                         null,
                         DefinitionTestFixtures.authoring(DefinitionTestFixtures.definition()),
                         0)));

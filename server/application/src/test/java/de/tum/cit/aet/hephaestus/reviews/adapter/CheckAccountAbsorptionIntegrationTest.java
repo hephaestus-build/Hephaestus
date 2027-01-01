@@ -160,19 +160,19 @@ class CheckAccountAbsorptionIntegrationTest extends BaseIntegrationTest {
         var owner = PostgreSQLTestContainer.ownerJdbc();
         // An unclaimed account cannot sign in. Plant an old row to check the foreign key before deletion.
         long item = Objects.requireNonNull(jdbc.queryForObject("""
-            INSERT INTO item(workspace_id,kind,source_tool,source_id) VALUES (?,'scm.pull_request','GITHUB',1) RETURNING id
+            INSERT INTO item(workspace_id,kind,source_tool,source_id) VALUES (?,'github.pull_request','GITHUB',1) RETURNING id
             """, Long.class, link.workspace()));
         for (long account : new long[] {link.source(), link.target()})
             owner.update("""
                 INSERT INTO calibration_capture(id,workspace_id,account_id,item_id,item_version,captured_at,digest,dependencies)
                 VALUES(gen_random_uuid(),?,?,?,'1',now(),repeat('a',64),
-                '{"kind":"scm.pull_request","identities":[],"repositories":[],"roles":[],"writers":[],"discussion":[],"sourceRepositories":[],"limitations":[]}')
+                '{"kind":"github.pull_request","identities":[],"repositories":[],"roles":[],"writers":[],"discussion":[],"sourceRepositories":[],"limitations":[]}')
                 """, link.workspace(), account, item);
         var trial = UUID.randomUUID();
         owner.update("""
             INSERT INTO review(id,workspace_id,item_id,item_kind,kind,item_version,origin,requested_by_id,status,
                                ordered_at,version_kind,audience,saved_case_id)
-            SELECT ?,workspace_id,item_id,'scm.pull_request','TRIAL','1','TRIAL',account_id,'RUNNING',now(),
+            SELECT ?,workspace_id,item_id,'github.pull_request','TRIAL','1','TRIAL',account_id,'RUNNING',now(),
                    'ITEM_REVISION','OPERATIONAL',id
             FROM calibration_capture WHERE workspace_id=? AND account_id=?
             """, trial, link.workspace(), link.source());

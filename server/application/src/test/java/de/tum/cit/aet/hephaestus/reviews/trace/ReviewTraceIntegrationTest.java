@@ -89,7 +89,7 @@ class ReviewTraceIntegrationTest extends BaseIntegrationTest {
     void shouldFollowOnePieceOfWorkFromItsEventToThePublishedComment() {
         var check = data.operationalCheck(scenario, CheckOutcome.NOT_MET, AT);
         permit(check);
-        var event = startedByAnEvent(check, "scm.pull_request.opened");
+        var event = startedByAnEvent(check, "github.pull_request.opened");
         var feedback = feedback(check, "ON_WORK", "Say why the change is needed.");
         comment(feedback);
 
@@ -101,7 +101,7 @@ class ReviewTraceIntegrationTest extends BaseIntegrationTest {
         assertThat(content.path("itemVersion").asString()).isEqualTo(check.getRevision());
         assertThat(content.path("origin").asString()).isEqualTo("EVENT");
         assertThat(content.path("startedBy").path("id").asString()).isEqualTo(event.toString());
-        assertThat(content.path("startedBy").path("name").asString()).isEqualTo("scm.pull_request.opened");
+        assertThat(content.path("startedBy").path("name").asString()).isEqualTo("github.pull_request.opened");
         assertThat(content.path("practices")).singleElement().satisfies(practice -> {
             assertThat(practice.path("practiceSlug").asString())
                     .isEqualTo(scenario.practice().getSlug());
@@ -189,7 +189,7 @@ class ReviewTraceIntegrationTest extends BaseIntegrationTest {
             if (reason.equals(ReviewStopReason.LINKED_WORK_NOT_ACCESSIBLE.name()))
                 assertThat(detail.toString()).doesNotContain("unreadIssues");
         }
-        var event = startedByAnEvent(check, "scm.pull_request.opened");
+        var event = startedByAnEvent(check, "github.pull_request.opened");
         for (var reason : ReviewRequestReason.values()) {
             if (reason == ReviewRequestReason.SOURCE_UNAVAILABLE) continue;
             OccasionHistory.decide(event, "WITHHELD", reason.name(), null);

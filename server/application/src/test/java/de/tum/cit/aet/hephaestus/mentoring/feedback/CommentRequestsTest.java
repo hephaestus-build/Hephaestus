@@ -46,9 +46,9 @@ class CommentRequestsTest extends BaseUnitTest {
     private final UUID review = UUID.randomUUID();
 
     CommentRequestsTest() {
-        lenient().when(origins.origin(11L, 22L)).thenReturn(new ItemOrigins.Origin("scm.pull_request", "GITLAB"));
+        lenient().when(origins.origin(11L, 22L)).thenReturn(new ItemOrigins.Origin("github.pull_request", "GITLAB"));
         lenient()
-                .when(words.name("GITLAB", "scm.pull_request"))
+                .when(words.name("GITLAB", "github.pull_request"))
                 .thenReturn(new ItemOrigins.Name("merge request", "merge requests"));
     }
 

@@ -126,7 +126,7 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
         jdbc.update("UPDATE review SET rollout_revision=4 WHERE workspace_id=? AND id=?", workspace.getId(), reviewId);
         piece = piece(FeedbackDestination.PRACTICE_PAGE, FeedbackState.READY, null);
         supportedItem =
-                new ItemRef(workspace.getId(), itemId, new ItemKind("scm.pull_request"), null);
+                new ItemRef(workspace.getId(), itemId, new ItemKind("github.pull_request"), null);
     }
 
     private void supportOnWorkFeedback() {
@@ -633,9 +633,9 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
     @Test
     void shouldAdmitThePrivateFeedbackOfAnIssueReviewWhenCommentsOnTheWorkAreOff() {
         // An item's kind is immutable, so the issue is its own item with its own review.
-        itemKind = "scm.issue";
+        itemKind = "github.issue";
         createReviewOn(Objects.requireNonNull(jdbc.queryForObject(
-                "INSERT INTO item(workspace_id,kind,source_tool,source_id,created_at) VALUES (?,'scm.issue','GITHUB',42,?) RETURNING id",
+                "INSERT INTO item(workspace_id,kind,source_tool,source_id,created_at) VALUES (?,'github.issue','GITHUB',42,?) RETURNING id",
                 Long.class,
                 workspace.getId(),
                 Timestamp.from(AT))));
@@ -782,7 +782,7 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
         var elsewhere = createWorkspace(
                 "feedback-elsewhere", "Feedback elsewhere", "feedback-elsewhere-org", AccountType.ORG, elsewhereOwner);
         var foreignItem = jdbc.queryForObject(
-                "INSERT INTO item(workspace_id,kind,source_tool,source_id,created_at) VALUES (?,'scm.pull_request','GITHUB',43,?) RETURNING id",
+                "INSERT INTO item(workspace_id,kind,source_tool,source_id,created_at) VALUES (?,'github.pull_request','GITHUB',43,?) RETURNING id",
                 Long.class,
                 elsewhere.getId(),
                 Timestamp.from(AT));
@@ -943,7 +943,7 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
             jdbc.execute("SET LOCAL session_replication_role = 'replica'");
             jdbc.update("""
                 WITH repository AS (INSERT INTO item(workspace_id,kind,source_tool,source_id,created_at)
-                  VALUES (?,'scm.repository','GITHUB',4242,now()) RETURNING id)
+                  VALUES (?,'github.repository','GITHUB',4242,now()) RETURNING id)
                 UPDATE item SET parent_id=(SELECT id FROM repository) WHERE workspace_id=? AND id=?
                 """, workspace.getId(), workspace.getId(), itemId);
         });

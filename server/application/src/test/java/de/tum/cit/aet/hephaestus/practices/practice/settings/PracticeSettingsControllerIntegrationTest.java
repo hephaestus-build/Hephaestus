@@ -285,7 +285,7 @@ class PracticeSettingsControllerIntegrationTest extends BaseIntegrationTest {
 
     private Practice installedPullRequestPractice(Workspace workspace) {
         return practices.findByWorkspaceId(workspace.getId()).stream()
-                .filter(practice -> practice.getKind().value().equals("scm.pull_request"))
+                .filter(practice -> practice.getKind().value().equals("change"))
                 .findFirst()
                 .orElseThrow();
     }

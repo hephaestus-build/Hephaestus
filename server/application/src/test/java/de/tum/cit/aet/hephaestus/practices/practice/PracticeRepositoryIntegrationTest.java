@@ -277,7 +277,7 @@ class PracticeRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest
         assertThat(practices.findMaxPosition(workspace, groupId)).isEqualTo(-1);
         assertThat(practices.findMaxPositionWithDrafts(workspace, groupId)).isEqualTo(5);
         assertThat(queries.inUse(workspace)).extracting(PracticeFacts::id).doesNotContain(id);
-        assertThat(queries.inUseForKind(workspace, new ItemKind("scm.pull_request")))
+        assertThat(queries.inUseForKind(workspace, new ItemKind("github.pull_request")))
                 .extracting(PracticeFacts::id)
                 .doesNotContain(id);
         assertThat(queries.inUseById(workspace, Set.of(id))).isEmpty();
@@ -572,7 +572,7 @@ class PracticeRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest
 
         transactions.executeWithoutResult(status -> {
             assertThat(locks.holdInUse(workspace, own.getId()))
-                    .contains(new PracticeLocks.HeldPractice(own.getSlug(), "scm.pull_request"));
+                    .contains(new PracticeLocks.HeldPractice(own.getSlug(), "change"));
             assertThat(locks.holdInUse(workspace, stopped.getId()))
                     .as("a stopped practice is still in use")
                     .isPresent();
@@ -689,7 +689,7 @@ class PracticeRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest
         practices.saveAndFlush(practice);
         long workspace = practice.getWorkspaceId();
         assertThat(queries.inUse(workspace)).extracting(PracticeFacts::id).contains(practice.getId());
-        assertThat(queries.inUseForKind(workspace, new ItemKind("scm.pull_request")))
+        assertThat(queries.inUseForKind(workspace, new ItemKind("github.pull_request")))
                 .extracting(PracticeFacts::id)
                 .contains(practice.getId());
         assertThat(practices.findByWorkspaceIdAndKind(practice.getWorkspaceId(), practice.getKind()))
