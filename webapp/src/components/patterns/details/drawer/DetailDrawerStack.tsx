@@ -70,12 +70,12 @@ export function DetailDrawerStack<TKind extends string>({
 	}
 	const finalFocus = () => {
 		const from = opener.current;
-		if (from === null || from.isConnected) {
+		if (from?.isConnected === true) {
 			return from;
 		}
 		// A list that reads again draws its rows again. The control with the opener's id is then the
 		// same control of the same row.
-		const drawnAgain = from.id === "" ? null : document.getElementById(from.id);
+		const drawnAgain = from === null || from.id === "" ? null : document.getElementById(from.id);
 		if (drawnAgain !== null) {
 			return drawnAgain;
 		}

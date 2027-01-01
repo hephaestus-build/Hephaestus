@@ -122,6 +122,31 @@ it("keeps the control that opened a menu as the opener, not the item of the menu
 	await waitFor(() => expect(document.activeElement).toBe(trigger));
 });
 
+function PageWithHeading({ stack }: { stack: DetailStackEntry[] }) {
+	return (
+		<>
+			<h1 id="page-heading" tabIndex={-1}>
+				Work
+			</h1>
+			<DetailDrawerStack stack={stack} onClose={noClose} removedFocusId="page-heading">
+				{(entry) => <DrawerTitle>{`${entry.kind} · ${entry.id}`}</DrawerTitle>}
+			</DetailDrawerStack>
+		</>
+	);
+}
+
+it("gives focus to the heading of the page when the address opened the stack", async () => {
+	// The page mounts with the level open, so no control of the page had focus before it.
+	const { rerender } = render(<PageWithHeading stack={[level]} />);
+	await act(settle);
+	await act(settle);
+
+	rerender(<PageWithHeading stack={[]} />);
+
+	const heading = screen.getByRole("heading", { name: "Work" });
+	await waitFor(() => expect(document.activeElement).toBe(heading));
+});
+
 it("lets an agent find a level by its title and close it", async () => {
 	const onClose = vi.fn<(depth: number) => void>();
 	const { rerender } = await openFromTheAddress();
