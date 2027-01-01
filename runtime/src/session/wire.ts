@@ -176,7 +176,7 @@ export const stream = z.strictObject({ owner, conversation: id, after: z.int().n
 export const control = z.strictObject({
 	owner,
 	generation: z.literal(1),
-	op: z.enum(["stop", "status", "close", "open", "erase", "export"]),
+	op: z.enum(["stop", "status", "close", "open", "resume", "erase", "export"]),
 	cursor: id.optional(),
 });
 export type Inspection = z.infer<typeof inspect>["query"];

@@ -51,7 +51,7 @@ async function request(body?: string) {
 	assert.ok(r.ok);
 	return r.json();
 }
-async function control(op: "status" | "erase" | "remembers") {
+async function control(op: "status" | "erase" | "remembers" | "resume") {
 	const response = await fetch(`http://127.0.0.1:${host.port}/${op}`);
 	assert.ok(response.ok);
 	return response.json();
@@ -61,7 +61,6 @@ const state = z.object({
 	question: attempts,
 	stopping: attempts,
 	checking: attempts,
-	queued: attempts,
 	stopConfirm: attempts,
 	removalConfirm: attempts,
 	reserve: attempts,
@@ -274,7 +273,9 @@ for (const version of [
 	"withdrawn",
 	"v2",
 	"truncated",
+	"unbound",
 	"budget",
+	"workspacePaused",
 	"image",
 	"ambiguous",
 	"misnamed",
@@ -300,31 +301,32 @@ for (const version of [
 			await restart();
 		}
 	}
-	if (version === "budget") {
-		await wait("reserve", previous.reserve.length + 1);
-		const queued = crypto.randomUUID();
-		await request(
-			JSON.stringify({
-				...wake,
-				cause: { ...cause, id: queued },
-				body: { ...wake.body, messageVersion: "silent", effect: "CLARIFY" },
-			}),
-		);
-		await wait("queued", 1);
-		const resumed = await wait("done", previous.done.length + 2);
-		assert.deepEqual(
-			new Set(resumed.done.slice(-2).map((row) => row.key)),
-			new Set([next, queued]),
-		);
-		assert.deepEqual(
-			resumed.reserve.slice(-2).map((row) => row.details),
-			[next, queued],
-		);
-		assert.deepEqual(
-			resumed.dispatch.slice(previous.dispatch.length).map((row) => row.details),
-			[queued],
-		);
-		assert.deepEqual(resumed.reply, previous.reply);
+	if (["budget", "unbound", "workspacePaused"].includes(version)) {
+		const initial = await wait("reserve", previous.reserve.length + 1);
+		await delay(1500);
+		const waiting = state.parse(await request());
+		assert.deepEqual(waiting.reserve, initial.reserve, version);
+		assert.deepEqual(waiting.dispatch, previous.dispatch);
+		assert.deepEqual(waiting.done, previous.done);
+		await restart();
+		z.object({ ok: z.literal(true) }).parse(await control("status"));
+		await delay(1250);
+		assert.deepEqual(state.parse(await request()).reserve, initial.reserve);
+		await control("resume");
+		await control("resume");
+		const resumed = await wait("done", previous.done.length + 1);
+		assert.equal(resumed.done.at(-1)?.key, next);
+		assert.equal(resumed.reply.length, previous.reply.length + 1);
+		const sent = z
+			.object({ action: z.object({ input: z.unknown() }) })
+			.parse(JSON.parse(resumed.reply.at(-1)?.details ?? "null"));
+		assert.deepEqual(sent.action.input, {
+			thread: "9",
+			message: "review:11",
+			text: "CI passed.",
+		});
+		assert.equal(resumed.dispatch.length, previous.dispatch.length + 2);
+		assert.equal(resumed.dispatch.at(-2)?.key, initial.reserve.at(-1)?.key);
 		continue;
 	}
 	const after = await wait("done", previous.done.length + 1);

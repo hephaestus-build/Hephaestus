@@ -245,6 +245,20 @@ export class Conversations {
 		this.save({ ...turn, used: { ...used, steps: used.steps + 1 } });
 		return true;
 	}
+	// A refused reservation does not spend a step. Only time with a model counts against the turn.
+	wait(position: number) {
+		const turn = this.turn(position);
+		if (turn?.used) {
+			this.save({ ...turn, used: { ...turn.used, steps: Math.max(0, turn.used.steps - 1) } });
+		}
+	}
+	resume(since: number) {
+		for (const turn of this.pending()) {
+			if (turn.used) {
+				this.save({ ...turn, used: { ...turn.used, since: turn.used.since + Date.now() - since } });
+			}
+		}
+	}
 	// An admin stopped the instance. The question of a person is not asked again later. A work
 	// session reads its news again after the release. The refused request costs nothing.
 	pause({ position }: Turn) {
