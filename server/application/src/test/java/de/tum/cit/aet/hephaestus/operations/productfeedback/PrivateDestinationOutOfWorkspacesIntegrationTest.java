@@ -254,7 +254,8 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
                 OTHER_INSTALLATION);
         // A connection names its server once it is active. The fixture connections skip that step.
         for (var holder : List.of(workspace, otherWorkspace))
-            WorkFixtures.active(holder.getId(), new ItemKind(ItemKind.GITHUB_REPOSITORY));
+            WorkFixtures.registerServer(
+                    holder.getId(), WorkFixtures.active(holder.getId(), new ItemKind(ItemKind.GITHUB_REPOSITORY)));
         enumerator.returns(List.of(
                 repository(PUBLIC_ID, PUBLIC, false),
                 repository(PRIVATE_ID, PRIVATE, true),
