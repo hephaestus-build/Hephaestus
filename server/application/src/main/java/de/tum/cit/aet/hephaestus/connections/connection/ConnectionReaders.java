@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.StandingWorkspaceAccess;
 import java.time.Clock;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -41,6 +42,14 @@ class ConnectionReaders implements ItemReaders {
     private final StandingWorkspaceAccess access;
     private final Members members;
     private final Clock clock;
+
+    @Override
+    public Map<Long, String> active(long workspaceId) {
+        return connections.findActiveOrNamed(workspaceId, null).stream()
+                .filter(this::usable)
+                .collect(Collectors.toUnmodifiableMap(
+                        SourceConnectionRow::id, row -> row.kind().path()));
+    }
 
     @Override
     public Authorized bind(long workspaceId, long connectionId, long accountId, Purpose purpose) {
