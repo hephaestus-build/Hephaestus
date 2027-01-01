@@ -7,7 +7,6 @@ public final class ScmMetrics {
     public static final String GIT_MIRROR_EVICTIONS = "git.mirror.evictions";
     public static final String GIT_FETCH_STOPPED = "git.fetch.stopped";
     public static final String DISCUSSION_READS = "evidence.discussion.reads";
-    public static final String EVIDENCE_CHECKOUT_COPIES = "evidence.checkout.copies";
     public static final String COMMIT_IDENTITY_RESOLUTIONS = "commit.identity.resolutions";
     public static final String COMMIT_IDENTITY_LINK_CHANGES = "commit.identity.link.changes";
     /** Emails that a connection can ask about now. */

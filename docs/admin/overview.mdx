@@ -38,15 +38,16 @@ People who change the code need the [Contributor guide](/contributor/overview).
 
 ## Choose an install path
 
-Each path installs the same signed Helm chart with a different profile.
-Before you install, do stages 1 and 2 of [First steps](./first-steps).
-After the install, each path continues at [First steps § 3. Sign in](./first-steps#3-sign-in).
+If you already run Hephaestus, [choose an upgrade procedure](./upgrade#choose-a-rolling-or-a-stopped-upgrade).
+For a new installation, complete steps 1 and 2 of [First steps](./first-steps).
 
-| Where you install | Install page | Profile |
+| Where you install | Files for the release | Procedure |
 | --- | --- | --- |
-| One Linux host. The installer sets up k3s and the platform for you. | [Install on one host](./k3s) | `small.yaml`. The installer selects it. |
-| A cluster on which you are a cluster-admin | [Install on a Kubernetes cluster](./kubernetes) | `small.yaml` for one node. `dev.yaml` for a trial without reviews. |
-| A cluster on which you are not a cluster-admin, or a cluster of several nodes | [Install on a managed cluster without cluster-admin](./managed-cluster) | `cluster.yaml` |
+| A dedicated Linux host without Kubernetes | The signed k3s bundle. The installer verifies the chart and selects `small.yaml`. | [Install on one host](./k3s) |
+| An existing Kubernetes cluster | The chart digest from `release-v$VERSION.chart.json` and the signed chart. | [Check your cluster access](./kubernetes#cluster-access) |
+
+Keep the verified chart, the profile, your protected `site.yaml` and the keys for recovery.
+After the checks on the install page pass, continue with [First steps § 3. Sign in](./first-steps#3-sign-in).
 
 [Profiles](./helm-chart#profiles) gives the size and the use of each profile.
 [Sizing and scaling](./sizing) gives the nodes that each profile needs.

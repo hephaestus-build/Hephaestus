@@ -4,9 +4,9 @@ description: Give the cluster's admins one bundle and a short list, check your a
 page_type: how-to
 ---
 
-This procedure installs Hephaestus on a Kubernetes cluster that other people administer, for example a Rancher-managed RKE2 cluster.
-You have kubectl access to the release namespace, but you are not a cluster-admin.
-The cluster's admins apply the cluster-scoped objects of the release, the admin bundle.
+Use this procedure for a cluster with several nodes or if you have access only to the release namespace.
+A cluster admin applies the cluster-scoped objects of the release, the admin bundle.
+If you administer the cluster, do the admin steps yourself.
 You install everything else with the Helm chart and the `cluster.yaml` profile.
 
 ## Before you start
