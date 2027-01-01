@@ -150,11 +150,12 @@ class SessionComments {
             var said = Objects.requireNonNull(held.allowed().get(entry)).said();
             var target = reviews.target(ws, said.reviewId()).orElse(null);
             if (target == null
+                    || said.findingId() == null
                     || target.itemId() != item
                     || !current.seen().version().equals(target.itemVersion())) return refuse(ws, item, send);
             findings.add(new Finding(
                     said.checkId().toString(),
-                    entry.problem().toString(),
+                    said.findingId().toString(),
                     current.seen().version()));
             if (said.reviewedAt().isBefore(at)) {
                 at = said.reviewedAt();

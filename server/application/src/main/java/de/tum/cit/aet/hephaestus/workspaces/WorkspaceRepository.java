@@ -20,6 +20,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.jpa.repository.QueryHints;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 @Repository
 @WorkspaceAgnostic("Workspace is the tenant root - queries manage workspaces themselves")
@@ -187,6 +188,7 @@ public interface WorkspaceRepository extends JpaRepository<Workspace, Long> {
      */
     @Query("SELECT w FROM Workspace w WHERE w.workspaceSlug = :slug AND w.kind ="
             + " de.tum.cit.aet.hephaestus.workspaces.WorkspaceKind.TEAM")
+    @Transactional(readOnly = true)
     Optional<Workspace> findByWorkspaceSlug(@Param("slug") String workspaceSlug);
 
     /**
@@ -194,6 +196,7 @@ public interface WorkspaceRepository extends JpaRepository<Workspace, Long> {
      * space. {@code WorkspaceKindArchitectureTest} keeps every other caller away.
      */
     @Query("SELECT w FROM Workspace w WHERE w.workspaceSlug = :slug")
+    @Transactional(readOnly = true)
     Optional<Workspace> findAnyKindByWorkspaceSlug(@Param("slug") String workspaceSlug);
 
     boolean existsByWorkspaceSlug(String workspaceSlug);

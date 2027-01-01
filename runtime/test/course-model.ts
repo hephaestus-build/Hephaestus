@@ -34,19 +34,29 @@ const reply = z.object({
 	result: z.object({
 		receipt: z.object({
 			status: z.literal("complete"),
-			query: z.object({ op: z.literal("open"), part: z.literal("discussion"), member: z.string() }),
+			query: z.object({
+				op: z.literal("open"),
+				part: z.enum(["discussion", "comments"]),
+				member: z.string(),
+			}),
 		}),
 		pages: z.array(z.object({ lines: z.array(z.tuple([z.number(), z.string()])) })),
 	}),
 });
-const objection = "The pull request description already explains the limit of ten.";
-const code = "const limit = input || 10;";
-const description = "The default limit is ten to protect the queue.";
-const comment = "Explain why the default limit is ten.";
-const correction = "The description explains the default limit of ten. I missed that.";
+export interface CourseExample {
+	title: string;
+	passage: string;
+	place: string;
+	explanation: string;
+	objection: string;
+	comment: string;
+	correction: string;
+	discussion: "discussion" | "comments";
+}
 
-function review(prompt: string, recheck: boolean) {
-	assert.ok(prompt.includes("Explain the fallback") && prompt.includes("limits.ts"));
+function review(example: CourseExample, prompt: string, recheck: boolean) {
+	const { explanation: description, passage: code, comment, correction } = example;
+	assert.ok(prompt.includes("Explain the fallback") && prompt.includes(example.title));
 	const quote = recheck ? description : code;
 	const outcome = recheck ? "MET" : "NOT_MET";
 	const summary = recheck ? correction : comment;
@@ -76,7 +86,12 @@ function review(prompt: string, recheck: boolean) {
 	throw new Error("Missing evidence for the recorded answer");
 }
 
-function say(entry: string, text: string, input?: Record<string, string | undefined>) {
+function say(
+	place: string,
+	entry: string,
+	text: string,
+	input?: Record<string, string | undefined>,
+) {
 	return {
 		name: input ? "edit" : "comment",
 		args: {
@@ -85,13 +100,18 @@ function say(entry: string, text: string, input?: Record<string, string | undefi
 			dependsOn: ["revision"],
 			text,
 			words: [{ entry, text }],
-			input: input ?? { place: "limits.ts#L1" },
+			input: input ?? { place },
 		},
 	};
 }
 
 /** Answer only the model requests. The session must see the plan and the actual comment that Java offers to edit. */
-export class GitHubModel {
+export class CourseModel {
+	private readonly example: CourseExample;
+
+	constructor(example: CourseExample) {
+		this.example = example;
+	}
 	stage: "review" | "comment" | "recheck" | "objection" | "edit" | "done" = "review";
 	failed = false;
 	private entry?: string;
@@ -105,7 +125,7 @@ export class GitHubModel {
 		const [first, second] = inputs;
 		assert.ok(first !== undefined);
 		if (this.stage === "review") {
-			const args = review(first, false);
+			const args = review(this.example, first, false);
 			this.stage = "comment";
 			return { name: "respond", args };
 		}
@@ -115,13 +135,18 @@ export class GitHubModel {
 		assert.ok(member !== undefined && item !== undefined);
 		if (this.stage === "recheck") {
 			this.stage = "objection";
-			return { name: "open", args: { item, part: "discussion", member } };
+			return { name: "open", args: { item, part: this.example.discussion, member } };
 		}
 		assert.ok(this.stage === "objection" && second !== undefined);
 		const { result } = reply.parse(JSON.parse(second));
 		assert.equal(result.receipt.query.member, member);
-		assert.ok(result.pages.some((page) => page.lines.some(([, line]) => line.includes(objection))));
-		const args = review(first, true);
+		assert.equal(result.receipt.query.part, this.example.discussion);
+		assert.ok(
+			result.pages.some((page) =>
+				page.lines.some(([, line]) => line.includes(this.example.objection)),
+			),
+		);
+		const args = review(this.example, first, true);
 		this.stage = "edit";
 		return { name: "respond", args };
 	}
@@ -132,7 +157,7 @@ export class GitHubModel {
 		if (this.stage === "comment" && entry !== undefined && now.includes("Explain the fallback")) {
 			this.entry = entry;
 			this.stage = "recheck";
-			return say(entry, comment);
+			return say(this.example.place, entry, this.example.comment);
 		}
 		const previous = this.entry;
 		if (
@@ -146,9 +171,9 @@ export class GitHubModel {
 				/^ {2}Earlier: (?<originalKey>[^,]+), a comment of \S+(?: in thread (?<thread>\S+))? "(?<text>.*)"$/mu.exec(
 					now,
 				)?.groups;
-			assert.ok(original?.originalKey !== undefined && original.text === comment);
+			assert.ok(original?.originalKey !== undefined && original.text === this.example.comment);
 			this.stage = "done";
-			return say(previous, correction, {
+			return say(this.example.place, previous, this.example.correction, {
 				originalKey: original.originalKey,
 				thread: original.thread,
 			});

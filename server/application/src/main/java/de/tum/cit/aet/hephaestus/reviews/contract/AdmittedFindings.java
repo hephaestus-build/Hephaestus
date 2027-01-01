@@ -29,6 +29,7 @@ public interface AdmittedFindings {
      */
     record Said(
             UUID checkId,
+            @Nullable UUID findingId,
             UUID reviewId,
             Instant reviewedAt,
             long practiceId,

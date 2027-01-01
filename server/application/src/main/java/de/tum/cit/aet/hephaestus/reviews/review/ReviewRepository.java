@@ -22,6 +22,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.jpa.repository.QueryHints;
 import org.springframework.data.repository.query.Param;
 import org.springframework.modulith.NamedInterface;
+import org.springframework.transaction.annotation.Transactional;
 
 @NamedInterface(name = "review", propagate = false)
 public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQueries {
@@ -159,6 +160,7 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
         long getCouldNotDetermine();
     }
 
+    @Transactional(readOnly = true)
     @WorkspaceAgnostic("Route unfinished reviews to their workspace before reading protected assignments")
     @Query(value = """
         SELECT DISTINCT workspace_id FROM review WHERE kind IN ('ITEM','TRIAL')
