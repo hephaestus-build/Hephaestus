@@ -184,9 +184,10 @@ record FigmaMemberAccess(AccountIdentityQuery links,ConnectionService connection
             }
             if (!include) {
                 return jdbc.sql("""
-                        UPDATE figma.file_access SET expires_at=statement_timestamp()+interval '15 minutes'
+                        SELECT 1 FROM figma.file_access
                          WHERE workspace_id=? AND connection_id=? AND item_id=? AND identity_id=? AND expires_at>statement_timestamp()
-                        """).params(member.workspace(),member.connection(),file.orElseThrow(),member.identity()).update()==1;
+                        """).params(member.workspace(),member.connection(),file.orElseThrow(),member.identity())
+                        .query(Integer.class).optional().isPresent();
             }
             return jdbc.sql("""
                     INSERT INTO figma.file_access(workspace_id,connection_id,item_id,identity_id,reader_subject,expires_at)
