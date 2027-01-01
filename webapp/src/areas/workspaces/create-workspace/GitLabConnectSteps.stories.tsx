@@ -32,7 +32,7 @@ const meta = preview.meta({
 		headingId: "gitlab-step",
 		checking: false,
 		checkError: undefined,
-		onValidate: fn(),
+		onCheck: fn(),
 		groups: list<GitLabGroup>({ status: "loading" }),
 		loadingGroups: false,
 		projects: list<GitLabProject>({ status: "loading" }),
@@ -44,14 +44,39 @@ const meta = preview.meta({
 	},
 });
 
-/** Nothing goes on before GitLab accepts the token. */
+/** The step has one button. It checks the token, and the route goes on when GitLab accepts it. */
 export const Token = meta.story({
-	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("button", { name: "Next" })).toBeDisabled();
+	args: { state: state({ accessToken: "glpat-abc123def456" }) },
+	play: async ({ canvas, args, userEvent }) => {
+		await expect(canvas.getAllByRole("button", { name: /next|check|validate/iu })).toHaveLength(1);
+		await userEvent.click(canvas.getByRole("button", { name: "Next" }));
+		await expect(args.onCheck).toHaveBeenCalledWith({
+			accessToken: "glpat-abc123def456",
+			serverUrl: "https://gitlab.com",
+		});
+		await expect(args.onNext).not.toHaveBeenCalled();
 	},
 });
 
-export const TokenChecking = meta.story({ args: { checking: true } });
+/** Without a token, the button says what is missing and moves focus to the field. */
+export const TokenMissing = meta.story({
+	play: async ({ canvas, args, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Next" }));
+		await expect(canvas.getByText("Enter an access token")).toBeVisible();
+		await expect(canvas.getByLabelText("Access token")).toHaveFocus();
+		await expect(args.onCheck).not.toHaveBeenCalled();
+	},
+});
+
+export const TokenChecking = meta.story({
+	args: { state: state({ accessToken: "glpat-abc123def456" }), checking: true },
+	play: async ({ canvas, args, userEvent }) => {
+		const button = canvas.getByRole("button", { name: "Checking token…" });
+		await expect(button).toHaveAttribute("aria-disabled", "true");
+		await userEvent.click(button);
+		await expect(args.onCheck).not.toHaveBeenCalled();
+	},
+});
 
 export const TokenRefused = meta.story({
 	args: { checkError: { status: 401, title: "Unauthorized", detail: "GitLab refused the token." } },
@@ -60,7 +85,10 @@ export const TokenRefused = meta.story({
 	},
 });
 
-const accepted = state({ tokenValidationResult: { userId: 1, username: "ada" } });
+const accepted = state({
+	accessToken: "glpat-abc123def456",
+	tokenValidationResult: { userId: 1, username: "ada" },
+});
 
 export const LoadingGroups = meta.story({
 	args: { state: accepted, loadingGroups: true },
@@ -68,6 +96,8 @@ export const LoadingGroups = meta.story({
 		await expect(canvas.getByRole("button", { name: /Loading groups…/u })).toBeVisible();
 	},
 });
+
+/** The step stays, with the token, and the button asks GitLab again. */
 
 export const GroupsFailed = meta.story({
 	args: {

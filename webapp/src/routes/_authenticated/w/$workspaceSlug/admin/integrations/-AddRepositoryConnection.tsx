@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { lazy, Suspense, useId } from "react";
+
 import {
 	createConnectionMutation,
 	getIntegrationCatalogOptions,
@@ -11,14 +12,8 @@ import {
 } from "@/api/@tanstack/react-query.gen";
 import type { CreateConnectionResult } from "@/api/types.gen";
 import { selectedScmOffer, type ScmSettings } from "@/areas/connections/lib/settings";
-import { GitLabWizardSkeleton } from "@/areas/workspaces/create-workspace/CreateWorkspaceSkeletons";
-import {
-	LevelHeader,
-	type LevelHeaderProps,
-} from "@/components/patterns/details/drawer/LevelHeader";
-import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
-import { DrawerBody } from "@/components/ui/drawer";
-import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
+import { GitLabSetupLevel } from "@/areas/workspaces/create-workspace/GitLabSetupLevel";
+import type { LevelHeaderProps } from "@/components/patterns/details/drawer/LevelHeader";
 import { toolSource } from "@/integrations/tools";
 import { combinePanelStates, queryLoadState } from "@/lib/panel-state";
 import { problemDetailOf, stepUpChallengeOf } from "@/lib/problem-detail";
@@ -55,7 +50,6 @@ export function AddRepositoryConnection({
 }) {
 	const path = { workspaceSlug };
 	const headingId = useId();
-	const retryRef = useFocusOnLeave(headingId);
 	const queryClient = useQueryClient();
 	const catalogOptions = getIntegrationCatalogOptions({ path });
 	// The link can outlive an offer cached by the list or the menu.
@@ -87,32 +81,23 @@ export function AddRepositoryConnection({
 		},
 	});
 	const setup = combinePanelStates([queryLoadState(catalog), queryLoadState(instanceTools)]);
-	const levelHeader = <LevelHeader {...header} current={title} />;
 	const setupName = offer?.displayName ?? toolSource(kind).name;
+	const loading = (
+		<GitLabSetupLevel
+			level={header}
+			title={title}
+			tool={setupName}
+			headingId={headingId}
+			setup={setup.status === "error" ? setup : { status: "loading" }}
+		/>
+	);
 	if (
 		setup.status !== "ready" ||
 		!catalog.isFetchedAfterMount ||
 		(!offer && connect.isPending) ||
 		!instanceTools.isFetchedAfterMount
 	) {
-		return (
-			<>
-				{levelHeader}
-				<DrawerBody>
-					<h3 id={headingId} tabIndex={-1} className="sr-only">
-						{title}
-					</h3>
-					{setup.status === "error" && (
-						<QueryErrorAlert
-							title={`Couldn’t load ${setupName} setup`}
-							{...setup}
-							retryRef={retryRef}
-						/>
-					)}
-					{setup.status !== "error" && <GitLabWizardSkeleton />}
-				</DrawerBody>
-			</>
-		);
+		return loading;
 	}
 	const serverUrl = instanceTools.data?.available.find(
 		(provider) => provider.kind === kind,
@@ -137,16 +122,7 @@ export function AddRepositoryConnection({
 		onConnected(connection.id);
 	};
 	return (
-		<Suspense
-			fallback={
-				<>
-					{levelHeader}
-					<DrawerBody>
-						<GitLabWizardSkeleton />
-					</DrawerBody>
-				</>
-			}
-		>
+		<Suspense fallback={loading}>
 			<GitLabWizard
 				key={serverUrl}
 				serverUrl={serverUrl}

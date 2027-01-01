@@ -6,7 +6,7 @@ import {
 	listGitLabProjectsMutation,
 } from "@/api/@tanstack/react-query.gen";
 import type { ReconnectGitLabRequest } from "@/api/types.gen";
-import { GitLabConnectSteps } from "@/areas/workspaces/create-workspace/GitLabConnectSteps";
+import { GitLabSetupLevel } from "@/areas/workspaces/create-workspace/GitLabSetupLevel";
 import {
 	createInitialWizardState,
 	hasProjectChoice,
@@ -16,11 +16,7 @@ import {
 	wizardReducer,
 } from "@/areas/workspaces/create-workspace/wizard-context";
 import { usePagedChoices } from "@/areas/workspaces/hooks/use-paged-choices";
-import {
-	LevelHeader,
-	type LevelHeaderProps,
-} from "@/components/patterns/details/drawer/LevelHeader";
-import { DrawerBody } from "@/components/ui/drawer";
+import type { LevelHeaderProps } from "@/components/patterns/details/drawer/LevelHeader";
 import { providerGrammar } from "@/integrations/items/grammar";
 
 import {
@@ -84,16 +80,7 @@ export function GitLabWizard(props: GitLabWizardProps) {
 	);
 
 	const handleNext = () => {
-		if (state.step === 1 && state.tokenValidationResult !== null) {
-			if (groups.isPending) {
-				return;
-			}
-			const request = {
-				accessToken: state.accessToken,
-				serverUrl: state.serverUrl,
-			};
-			groups.readFirstPage(request, () => dispatch({ type: "ADVANCE_TO_GROUPS", request }));
-		} else if (state.step === 2 && state.selectedGroup) {
+		if (state.step === 2 && state.selectedGroup) {
 			// The new token must first list the same group. A similar name is not enough.
 			const draft = saved?.groupId === state.selectedGroup.id ? saved.details : undefined;
 			dispatch({ type: "ADVANCE_TO_CONFIGURE", draft });
@@ -141,44 +128,55 @@ export function GitLabWizard(props: GitLabWizardProps) {
 	}
 
 	return (
-		<>
-			<LevelHeader {...header} current={title} description={`${tool} · ${serverUrl}`} />
-			<DrawerBody className="space-y-4">
-				<GitLabConnectSteps
-					state={state}
-					dispatch={dispatch}
-					headingId={headingId}
-					checking={tokenValidation.isPending}
-					checkError={
-						tokenValidation.isError && isForCurrentToken(state, tokenValidation.variables.body)
-							? tokenValidation.error
-							: undefined
+		<GitLabSetupLevel
+			level={header}
+			title={title}
+			tool={tool}
+			headingId={headingId}
+			setup={{ status: "ready" }}
+			steps={{
+				serverUrl,
+				state,
+				dispatch,
+				checking: tokenValidation.isPending,
+				checkError:
+					tokenValidation.isError && isForCurrentToken(state, tokenValidation.variables.body)
+						? tokenValidation.error
+						: undefined,
+				onCheck: (body) => {
+					// A new check drops the answer to an earlier token, and the groups that it read.
+					tokenValidation.reset();
+					groups.reset();
+					tokenValidation.mutate(
+						{ body },
+						{
+							// The step goes on only when the token also reads its groups.
+							onSuccess: () =>
+								groups.readFirstPage(body, () =>
+									dispatch({ type: "ADVANCE_TO_GROUPS", request: body }),
+								),
+						},
+					);
+				},
+				groups,
+				loadingGroups: state.step === 1 && groups.isPending,
+				projects,
+				onScopeChange: (scope) => {
+					dispatch({ type: "SET_PROJECT_SCOPE", scope });
+					// The list is read on first need; all projects needs none.
+					if (scope === "SELECTED" && !projects.wasRead && state.selectedGroup) {
+						projects.readFirstPage({
+							accessToken: state.accessToken,
+							serverUrl: state.serverUrl,
+							groupFullPath: state.selectedGroup.fullPath,
+						});
 					}
-					onValidate={(body) => {
-						// A new check drops the answer to an earlier token.
-						tokenValidation.reset();
-						tokenValidation.mutate({ body });
-					}}
-					groups={groups}
-					loadingGroups={state.step === 1 && groups.isPending}
-					projects={projects}
-					onScopeChange={(scope) => {
-						dispatch({ type: "SET_PROJECT_SCOPE", scope });
-						// The list is read on first need; all projects needs none.
-						if (scope === "SELECTED" && !projects.wasRead && state.selectedGroup) {
-							projects.readFirstPage({
-								accessToken: state.accessToken,
-								serverUrl: state.serverUrl,
-								groupFullPath: state.selectedGroup.fullPath,
-							});
-						}
-					}}
-					connecting={write.isPending}
-					onNext={handleNext}
-					onBack={handleBack}
-					onConnect={handleConnect}
-				/>
-			</DrawerBody>
-		</>
+				},
+				connecting: write.isPending,
+				onNext: handleNext,
+				onBack: handleBack,
+				onConnect: handleConnect,
+			}}
+		/>
 	);
 }

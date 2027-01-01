@@ -7,22 +7,13 @@ import { ConnectGitLabStep } from "./ConnectGitLabStep";
 const serverUrl = "https://gitlab.example.com";
 
 /**
- * Connection step in the GitLab workspace creation wizard.
- * Shows the GitLab instance the server reads from and collects an access token for it,
- * asks the route to check it, and shows the answer.
+ * The first step of a new GitLab connection. It takes an access token, and its one button asks the
+ * route to check it and to read the groups.
  */
 const meta = preview.meta({
 	component: ConnectGitLabStep,
-	args: { onValidate: fn() },
-	parameters: {
-		layout: "centered",
-		docs: {
-			description: {
-				component:
-					"First step of the GitLab wizard. Checks the access token through the route's tokenValidation request.",
-			},
-		},
-	},
+	args: { onCheck: fn() },
+	parameters: { layout: "centered" },
 	decorators: [
 		withWizardState({ step: 1, serverUrl }),
 		(Story) => (
@@ -36,8 +27,8 @@ const meta = preview.meta({
 /** Empty initial state — no token entered yet. */
 export const Default = meta.story();
 
-/** User has entered a token but hasn't validated yet. */
-export const FilledNotValidated = meta.story({
+/** A token that is not checked yet. */
+export const Filled = meta.story({
 	decorators: [
 		withWizardState({
 			step: 1,
@@ -47,7 +38,7 @@ export const FilledNotValidated = meta.story({
 	],
 });
 
-/** Enter in the field checks the token, as the button does, and hides a token that was shown. */
+/** Enter in the field checks the token, as the button of the step does, and hides a token that was shown. */
 export const EnterChecksAndHides = meta.story({
 	decorators: [withWizardReducer({ step: 1, serverUrl })],
 	play: async ({ args, canvas, userEvent }) => {
@@ -62,8 +53,8 @@ export const EnterChecksAndHides = meta.story({
 
 		await userEvent.keyboard("{Enter}");
 
-		await expect(args.onValidate).toHaveBeenCalledOnce();
-		await expect(args.onValidate).toHaveBeenCalledWith({
+		await expect(args.onCheck).toHaveBeenCalledOnce();
+		await expect(args.onCheck).toHaveBeenCalledWith({
 			accessToken: "glpat-abc123def456",
 			serverUrl,
 		});
@@ -77,32 +68,19 @@ export const EmptyToken = meta.story({
 	decorators: [withWizardReducer({ step: 1, serverUrl })],
 	play: async ({ args, canvas, userEvent }) => {
 		const token = canvas.getByLabelText("Access token");
-		const validate = canvas.getByRole("button", { name: "Validate token" });
-		await userEvent.click(validate);
+		await userEvent.click(canvas.getByRole("button", { name: "Next" }));
 		await expect(canvas.getByText("Enter an access token")).toBeVisible();
 		await expect(token).toHaveFocus();
 		await expect(token).toHaveAttribute("aria-invalid", "true");
 
 		await userEvent.type(token, "  {Enter}");
 		await expect(canvas.getByText("Enter an access token")).toBeVisible();
-		await expect(args.onValidate).not.toHaveBeenCalled();
+		await expect(args.onCheck).not.toHaveBeenCalled();
 
 		await userEvent.click(token);
 		await userEvent.paste("glpat-abc123def456");
 		await expect(canvas.queryByText("Enter an access token")).not.toBeInTheDocument();
 	},
-});
-
-/** Token validated successfully — shows green success alert with username. */
-export const TokenValid = meta.story({
-	decorators: [
-		withWizardState({
-			step: 1,
-			serverUrl,
-			accessToken: "glpat-abc123def456",
-			tokenValidationResult: { username: "admin", userId: 42 },
-		}),
-	],
 });
 
 /** GitLab does not accept the token: the title says so, and the text says what to check. */
@@ -119,7 +97,6 @@ export const TokenRefused = meta.story({
 		await expect(canvas.getByRole("alert")).toHaveTextContent(
 			/Token not accepted.*GitLab does not accept this token/u,
 		);
-		await expect(canvas.queryByText("Token valid")).toBeNull();
 	},
 });
 
@@ -140,9 +117,9 @@ export const GitLabLimitsRequests = meta.story({
 	},
 });
 
-/** The check is under way: the button shows a spinner and sends no second check. */
-export const Validating = meta.story({
-	args: { validating: true },
+/** The check is under way: the button says so, and neither it nor Enter sends a second check. */
+export const Checking = meta.story({
+	args: { checking: true },
 	decorators: [
 		withWizardState({
 			step: 1,
@@ -152,8 +129,8 @@ export const Validating = meta.story({
 	],
 	play: async ({ args, canvas, userEvent }) => {
 		await userEvent.type(canvas.getByLabelText("Access token"), "{Enter}");
-		await userEvent.click(canvas.getByRole("button", { name: "Validate token" }));
-		await expect(args.onValidate).not.toHaveBeenCalled();
+		await userEvent.click(canvas.getByRole("button", { name: "Checking token…" }));
+		await expect(args.onCheck).not.toHaveBeenCalled();
 	},
 });
 
@@ -191,4 +168,28 @@ export const RateLimited = meta.story({
 			accessToken: "glpat-abc123def456",
 		}),
 	],
+});
+
+/** GitLab accepted the token, and its groups are on their way. */
+export const LoadingGroups = meta.story({
+	args: { loadingGroups: true },
+	decorators: [withWizardState({ step: 1, serverUrl, accessToken: "glpat-abc123def456" })],
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("button", { name: "Loading groups…" })).toHaveAttribute(
+			"aria-disabled",
+			"true",
+		);
+	},
+});
+
+/** The groups of an accepted token did not load. The token stays, and the button asks again. */
+export const GroupsFailed = meta.story({
+	args: { groupsError: { status: 503, detail: "GitLab is not available." } },
+	decorators: [withWizardState({ step: 1, serverUrl, accessToken: "glpat-abc123def456" })],
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("alert")).toHaveTextContent(
+			/Couldn’t load your groups.*GitLab is not available/u,
+		);
+		await expect(canvas.getByRole("button", { name: "Next" })).toBeEnabled();
+	},
 });

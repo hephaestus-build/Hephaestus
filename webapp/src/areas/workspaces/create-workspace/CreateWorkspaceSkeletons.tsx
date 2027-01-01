@@ -34,12 +34,11 @@ export function InstallActionSkeleton() {
 	);
 }
 
-/** The fields depend on the linked account, so the first step stands in until the server answers. */
+/** The server comes from the instance, so the first step stands in until the server answers. */
 export function GitLabWizardSkeleton() {
 	return (
 		<WhileLoading label="Loading the GitLab setup…">
-			<div className="space-y-6">
-				<Skeleton className="h-5 w-full max-w-md" />
+			<div className="space-y-4">
 				<div className="flex items-center gap-2">
 					{[0, 1, 2].map((index) => (
 						<div key={index} className="flex items-center gap-2">
@@ -49,19 +48,12 @@ export function GitLabWizardSkeleton() {
 						</div>
 					))}
 				</div>
-				<div className="flex flex-col gap-4">
-					<div className="flex flex-col gap-2">
-						<Skeleton className="h-5 w-28" />
-						<Skeleton className="h-9 w-full" />
-						<Skeleton className="h-5 w-3/4" />
-					</div>
-					<div className="flex flex-col gap-2">
-						<Skeleton className="h-5 w-24" />
-						<Skeleton className="h-9 w-full" />
-						<Skeleton className="h-10 w-full" />
-					</div>
+				<div className="flex flex-col gap-2">
+					<Skeleton className="h-5 w-24" />
 					<Skeleton className="h-9 w-full" />
+					<Skeleton className="h-10 w-full" />
 				</div>
+				<Skeleton className="ms-auto h-9 w-16" />
 			</div>
 		</WhileLoading>
 	);

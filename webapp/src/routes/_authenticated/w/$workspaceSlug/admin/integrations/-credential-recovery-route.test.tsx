@@ -438,8 +438,7 @@ describe("connecting another tool", () => {
 		await user.type(input, "sample-token");
 		await press(user, "Show token");
 		expect(JSON.stringify(agent.snapshot())).not.toContain("sample-token");
-		await press(user, "Validate token");
-		await screen.findByText("Token valid");
+		// One press checks the token, reads its groups and opens them.
 		await press(user, "Next");
 		await user.click(await screen.findByRole("radio", { name: /Lab/u }));
 		await press(user, "Next");
@@ -520,21 +519,32 @@ describe("connecting another tool", () => {
 		const user = userEvent.setup();
 		const input = await screen.findByLabelText("Access token", {}, ROUTE_RENDER_WAIT);
 		await user.type(input, "sample-token");
-		await press(user, "Validate token");
+		await press(user, "Next");
 		await screen.findByText("GitLab does not accept this token.");
 		expect(input).toHaveProperty("value", "sample-token");
-		expect(screen.getByRole("button", { name: "Next" })).toHaveProperty("disabled", true);
+		// A refused token reads no groups.
+		expect(groups.requests).toHaveLength(0);
 
 		token.answer = ok({ username: "maintainer", userId: 1 });
-		await press(user, "Validate token");
-		await screen.findByText("Token valid");
 		await press(user, "Next");
 		await screen.findByText("Couldn’t load your groups");
+		expect(screen.queryByText("GitLab does not accept this token.")).toBeNull();
+		expect(input).toHaveProperty("value", "sample-token");
 
+		// A new check drops what the last one said about the groups.
+		token.answer = failed(400, { detail: "GitLab does not accept this token." });
+		await press(user, "Next");
+		await screen.findByText("GitLab does not accept this token.");
+		expect(screen.queryByText("Couldn’t load your groups")).toBeNull();
+
+		token.answer = ok({ username: "maintainer", userId: 1 });
 		groups.answer = ok({ content: [{ id: 12, name: "Lab", fullPath: "acme/lab" }] });
 		await press(user, "Next");
 		await screen.findByRole("radio", { name: /Lab/u });
+		expect(screen.queryByText("Couldn’t load your groups")).toBeNull();
 		expect(groups.requests).toHaveLength(2);
+		// Each press checks the token again before it reads the groups.
+		expect(token.requests).toHaveLength(4);
 	});
 });
 

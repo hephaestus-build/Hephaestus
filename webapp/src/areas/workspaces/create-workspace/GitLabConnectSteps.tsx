@@ -1,11 +1,9 @@
-import { OctagonXIcon } from "lucide-react";
 import type { Dispatch } from "react";
 
 import type { GitLabGroup, GitLabProject, GitLabTokenValidationRequest } from "@/api/types.gen";
-import { Alert, AlertDescription, AlertRegion, AlertTitle } from "@/components/ui/alert";
+import { AlertRegion } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
-import { problemDetailOf } from "@/lib/problem-detail";
 import { hasText } from "@/lib/text";
 
 import { ConnectGitLabStep, type ConnectGitLabStepProps } from "./ConnectGitLabStep";
@@ -36,15 +34,17 @@ export interface GitLabConnectStepsProps {
 	dispatch: Dispatch<WizardAction>;
 	/** Takes focus when a step takes the control that had it. */
 	headingId: string;
-	checking: ConnectGitLabStepProps["validating"];
+	checking: boolean;
 	checkError: ConnectGitLabStepProps["checkError"];
-	onValidate: (body: GitLabTokenValidationRequest) => void;
+	/** Checks the token. The route then reads its groups and opens the group step. */
+	onCheck: (body: GitLabTokenValidationRequest) => void;
 	groups: PagedList<GitLabGroup>;
 	/** The first page of groups is on its way, before the group step opens. */
 	loadingGroups: boolean;
 	projects: PagedList<GitLabProject>;
 	onScopeChange: (scope: WizardState["projectScope"]) => void;
 	connecting: boolean;
+	/** Leaves the group step. The token step goes on through `onCheck`. */
 	onNext: () => void;
 	onBack: () => void;
 	onConnect: () => void;
@@ -57,7 +57,7 @@ export function GitLabConnectSteps({
 	headingId,
 	checking,
 	checkError,
-	onValidate,
+	onCheck,
 	groups,
 	loadingGroups,
 	projects,
@@ -68,14 +68,14 @@ export function GitLabConnectSteps({
 	onConnect,
 }: GitLabConnectStepsProps) {
 	const focusStep = useFocusOnLeave(headingId);
+	// The token step holds its own button, and Enter in its field can end the step.
+	const focusTokenStep = useFocusOnLeave(headingId);
 	const readsNoGroups =
 		groups.choices.status === "ready" &&
 		groups.choices.items.length === 0 &&
 		groups.choices.page === 1 &&
 		!groups.choices.hasNextPage &&
 		!hasText(groups.choices.search);
-	const canAdvance =
-		state.step === 1 ? state.tokenValidationResult !== null : state.selectedGroup !== null;
 
 	return (
 		<>
@@ -83,7 +83,8 @@ export function GitLabConnectSteps({
 				Step {state.step} of 3
 			</div>
 			<StepIndicator steps={STEPS} current={state.step} />
-			<h3 id={headingId} tabIndex={-1} className="text-base font-semibold outline-hidden">
+			{/* The step indicator shows the name. The heading names the section and takes the focus. */}
+			<h3 id={headingId} tabIndex={-1} className="sr-only">
 				{STEPS[state.step - 1]}
 			</h3>
 
@@ -92,11 +93,15 @@ export function GitLabConnectSteps({
 					{/* Mounted before step 2, so a token that reads no groups is announced after its heading. */}
 					<AlertRegion>{state.step === 2 && readsNoGroups && <NoGroupsFound />}</AlertRegion>
 					{state.step === 1 && (
-						<ConnectGitLabStep
-							validating={checking}
-							checkError={checkError}
-							onValidate={onValidate}
-						/>
+						<div ref={focusTokenStep}>
+							<ConnectGitLabStep
+								checking={checking}
+								loadingGroups={loadingGroups}
+								checkError={checkError}
+								groupsError={groups.choices.status === "error" ? groups.choices.error : undefined}
+								onCheck={onCheck}
+							/>
+						</div>
 					)}
 					{state.step === 2 && !readsNoGroups && (
 						<SelectGroupStep
@@ -128,41 +133,31 @@ export function GitLabConnectSteps({
 				</WizardContext>
 			</section>
 
-			{state.step === 1 && groups.choices.status === "error" && (
-				<Alert variant="destructive">
-					<OctagonXIcon aria-hidden="true" />
-					<AlertTitle>Couldn’t load your groups</AlertTitle>
-					<AlertDescription>
-						{problemDetailOf(groups.choices.error, "Try again in a moment.")}
-					</AlertDescription>
-				</Alert>
-			)}
-
-			<div key={state.step} ref={focusStep} className="flex flex-wrap justify-end gap-2">
-				{state.step > 1 && (
+			{state.step > 1 && (
+				<div key={state.step} ref={focusStep} className="flex flex-wrap justify-end gap-2">
 					<Button variant="outline" onClick={onBack} disabled={connecting}>
 						Previous step
 					</Button>
-				)}
-				{state.step < 3 && (
-					<Button pending={loadingGroups} onClick={onNext} disabled={!canAdvance}>
-						{loadingGroups ? "Loading groups…" : "Next"}
-					</Button>
-				)}
-				{state.step === 3 && (
-					<form
-						className="contents"
-						onSubmit={(event) => {
-							event.preventDefault();
-							onConnect();
-						}}
-					>
-						<Button pending={connecting} type="submit" disabled={!hasProjectChoice(state)}>
-							{connecting ? "Connecting…" : "Connect"}
+					{state.step === 2 && (
+						<Button onClick={onNext} disabled={state.selectedGroup === null}>
+							Next
 						</Button>
-					</form>
-				)}
-			</div>
+					)}
+					{state.step === 3 && (
+						<form
+							className="contents"
+							onSubmit={(event) => {
+								event.preventDefault();
+								onConnect();
+							}}
+						>
+							<Button pending={connecting} type="submit" disabled={!hasProjectChoice(state)}>
+								{connecting ? "Connecting…" : "Connect"}
+							</Button>
+						</form>
+					)}
+				</div>
+			)}
 		</>
 	);
 }

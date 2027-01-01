@@ -35,7 +35,7 @@ export const InstallAction = meta.story({
 	},
 });
 
-/** The GitLab wizard's first step: description, progress, instance and token fields. */
+/** The GitLab wizard's first step: progress, the token field and its button. */
 export const GitLabWizard = meta.story({
 	render: () => <GitLabWizardSkeleton />,
 	play: async ({ canvas }) => {

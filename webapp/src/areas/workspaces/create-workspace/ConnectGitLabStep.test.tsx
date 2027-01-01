@@ -12,7 +12,7 @@ afterEach(cleanup);
 it("never lets an agent read the access token or show it, also while the person shows it", async () => {
 	const user = userEvent.setup();
 	const Step = withWizardReducer({ step: 1, accessToken: "glpat-abc123" }).bind(undefined, () => (
-		<ConnectGitLabStep onValidate={vi.fn()} />
+		<ConnectGitLabStep onCheck={vi.fn()} />
 	));
 	render(<Step />);
 	// The mark keeps the token secret if UI SDK ever stops treating this part as one (ADR 0170 decision 4).
