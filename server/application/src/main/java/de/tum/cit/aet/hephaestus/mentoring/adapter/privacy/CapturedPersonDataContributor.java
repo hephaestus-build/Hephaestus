@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.mentoring.adapter.CopiedIdentityMatch;
 import de.tum.cit.aet.hephaestus.reviews.problem.ProblemHistory;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -70,7 +71,9 @@ final class CapturedPersonDataContributor implements PersonDataCatalog.Store {
         Set<UUID> owned = accountId == null
                 ? Set.of()
                 : ownedReferences(rows, ownerTable, ownerColumn, accountId, bindings.boardReviews(frozenScope));
-        var keys = selection.rows().getFirst().columns().keySet();
+        var keys = new HashSet<>(selection.rows().getFirst().columns().keySet());
+        // The selection of a check also names the account that the check is about: another person than this one.
+        if (ownerTable.equals("review_check")) keys.remove("about_account_id");
         return rows.stream()
                 .map(row -> {
                     var reference = row.path(ownerColumn);
