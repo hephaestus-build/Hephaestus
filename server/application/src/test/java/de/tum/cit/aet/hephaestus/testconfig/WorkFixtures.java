@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.work.api.ItemImports;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.Function;
@@ -95,11 +96,24 @@ public final class WorkFixtures {
         });
     }
 
+    /** The server that an activation registers. It is empty in a unit test and for a workspace that is not stored. */
+    public static Optional<Long> registeredServer(long workspaceId, String type, String url) {
+        if (!PostgreSQLTestContainer.started()) return Optional.empty();
+        return write(jdbc -> {
+            registerServer(jdbc, workspaceId, type, url);
+            return findServer(jdbc, workspaceId, type, url);
+        });
+    }
+
     private static long server(JdbcClient jdbc, long workspaceId, String type, String url) {
+        return findServer(jdbc, workspaceId, type, url).orElseThrow();
+    }
+
+    private static Optional<Long> findServer(JdbcClient jdbc, long workspaceId, String type, String url) {
         return jdbc.sql("""
                 SELECT s.id FROM workspace w JOIN integration_server s ON s.organization_id=w.organization_id
                 WHERE w.id=? AND s.type=? AND s.server_url=?
-                """).params(workspaceId, type, url).query(Long.class).single();
+                """).params(workspaceId, type, url).query(Long.class).optional();
     }
 
     private static void registerSlackServer(JdbcClient jdbc, long workspaceId) {

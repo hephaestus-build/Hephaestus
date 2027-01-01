@@ -70,6 +70,17 @@ public final class ConnectionFixtures {
         connection.bindServer(serverId);
     }
 
+    /** As an activation does it. Without its server, no reader finds an active connection. */
+    private static void registerServer(Connection connection) {
+        if (connection.getServerId() != null || connection.getKind().providerType() == null) return;
+        connection
+                .getConfig()
+                .sourceNamespace(connection.getKind())
+                .flatMap(source -> WorkFixtures.registeredServer(
+                        connection.getWorkspaceId(), connection.getKind().name(), source.serverUrl()))
+                .ifPresent(connection::bindServer);
+    }
+
     public static void confirmRoot(Connection connection, Connection.Root root) {
         connection.confirmRoot(root);
     }
@@ -142,6 +153,7 @@ public final class ConnectionFixtures {
         if (!active && (target == ConnectionState.ACTIVE || connection.getLifecycleGeneration() == 0)) {
             connection.connect(Instant.EPOCH);
         }
+        if (target == ConnectionState.ACTIVE) registerServer(connection);
         if (target == ConnectionState.DISCONNECTED && connection.getState() == ConnectionState.ACTIVE) {
             connection.end();
         }

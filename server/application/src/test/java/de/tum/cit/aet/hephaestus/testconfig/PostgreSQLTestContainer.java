@@ -99,6 +99,11 @@ public final class PostgreSQLTestContainer {
         return current;
     }
 
+    /** Whether this test uses a database. A unit test does not. */
+    static synchronized boolean started() {
+        return container != null;
+    }
+
     /** The default database as the application role: the login of every shared integration-test context. */
     public static TestDatabase application() {
         return asApplication(administrator());
