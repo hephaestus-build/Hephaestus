@@ -41,6 +41,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -317,6 +318,56 @@ class SlackRetentionErasureIntegrationTest extends BaseIntegrationTest implement
         // Idempotent: removing a member no thread references is a no-op.
         assertThat(slackThreadRepository.pruneParticipant(workspace.getId(), "T1", 999L))
                 .isZero();
+    }
+
+    /** What Hephaestus wrote is no row of its own. It changes and ends with the thread, and with the people in it. */
+    @Test
+    void shouldKeepCorrectAndForgetWhatHephaestusWroteInAThread() {
+        long ws = workspace.getId();
+        String root = tsOf(Instant.now());
+        long thread = insertThreadWithParticipants(ws, "C1", root, 100L);
+        long item = itemOf(thread);
+        insertMessage(root, root, Instant.now());
+
+        assertThat(keep(item, "1.1", root, "First")).isOne();
+        assertThat(keep(item, "1.1", root, "Again"))
+                .as("found again after a stop")
+                .isZero();
+        keep(item, "1.2", "1.2", "Second");
+        assertThat(slackThreadRepository.correctOwn(ws, "T1", "C1", "1.1", "Corrected"))
+                .isOne();
+        assertThat(own(thread)).containsExactly("1.1 Corrected", "1.2 Second");
+        assertThat(slackThreadRepository.forgetOwn(ws, "T1", "C1", "1.2")).isOne();
+        assertThat(own(thread)).containsExactly("1.1 Corrected");
+        assertThat(slackThreadRepository.forgetOwn(ws, "T1", "C1", "1.1")).isOne();
+        assertThat(own(thread)).isEmpty();
+
+        fixtureRows.update(
+                "INSERT INTO slack.message(workspace_id,connection_id,slack_team_id,slack_channel_id,slack_ts,deleted_at)"
+                        + " VALUES (?,?,'T1','C1','1.3',now())",
+                ws,
+                connectionId);
+        assertThat(keep(item, "1.3", root, "Deleted before it was stored")).isZero();
+
+        keep(item, "1.4", root, "You said that it fails.");
+        slackThreadRepository.pruneParticipant(ws, "T1", 100L);
+        assertThat(own(thread)).as("the words of a person who left").isEmpty();
+
+        fixtureRows.update("UPDATE slack.channel SET consent_state='PAUSED' WHERE workspace_id=?", ws);
+        assertThat(keep(item, "1.5", root, "Too late")).isZero();
+    }
+
+    private int keep(long item, String ts, String root, String text) {
+        return slackThreadRepository.keepOwn(workspace.getId(), connectionId, item, ts, root, false, text);
+    }
+
+    private List<@Nullable String> own(long thread) {
+        return fixtureRows.queryForList(
+                "SELECT (o.said->>'ts')||' '||(o.said->>'text') FROM slack.thread t,"
+                        + " jsonb_array_elements(t.own_messages) WITH ORDINALITY AS o(said,place)"
+                        + " WHERE t.id=? ORDER BY o.place",
+                String.class,
+                thread);
     }
 
     private UUID lastResponseId = UUID.randomUUID();

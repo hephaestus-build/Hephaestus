@@ -8,6 +8,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -265,6 +266,21 @@ class SlackHistoryReconcilerTest extends BaseUnitTest implements ListingContract
 
         verify(ingest).tombstoneMessage(any(), eq(TEAM), eq(CHANNEL), deletionOf(AFTER_WATERMARK_2), any());
         verify(ingest, never()).tombstoneMessage(any(), eq(TEAM), eq(CHANNEL), deletionOf(AFTER_WATERMARK), any());
+    }
+
+    /** An event can be lost also for a message that Hephaestus wrote. Only its thread keeps it. */
+    @Test
+    void shouldRemoveAnAnswerOfHephaestusThatSlackNoLongerHolds() {
+        var own = mock(SlackMessageRepository.OwnKey.class);
+        when(own.getTs()).thenReturn(AFTER_WATERMARK_2);
+        when(own.getRoot()).thenReturn(AFTER_WATERMARK_2);
+        when(messages.findOwnInThreadRange(eq(WS), eq(TEAM), eq(CHANNEL), eq(WATERMARK), anyString()))
+                .thenReturn(List.of(own));
+        inSlack(AFTER_WATERMARK);
+
+        syncWorkspace();
+
+        verify(ingest).tombstoneMessage(any(), eq(TEAM), eq(CHANNEL), deletionOf(AFTER_WATERMARK_2), any());
     }
 
     @Test

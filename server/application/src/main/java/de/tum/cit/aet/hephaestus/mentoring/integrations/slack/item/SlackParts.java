@@ -37,6 +37,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.event.EventListener;
@@ -53,6 +54,9 @@ public class SlackParts implements ItemParts<Scope> {
     private static final String FILES = "files";
     /** More threads than a turn can use. Older ones stay one search away. */
     private static final int THREADS = 20;
+
+    /** More answers than a turn hears. */
+    private static final int OWN = 200;
 
     private static final Pattern MENTION = Pattern.compile("<@[A-Z0-9]{1,32}(?:\\|[^<>\\r\\n]*)?>");
     private static final Pattern PERMALINK = Pattern.compile("/archives/([CG][A-Z0-9]{1,31})/p([0-9]{10})([0-9]{6})");
@@ -217,6 +221,26 @@ public class SlackParts implements ItemParts<Scope> {
                         byline(view, message).name(),
                         message.sentAt(),
                         visibleText(message.text()),
+                        false));
+        }
+        var bot = own.team().botUserId();
+        // Without the ID of its bot, Hephaestus cannot write in Slack.
+        if (bot == null) return Optional.of(new ItemParts.Messages(messages, complete));
+        var self = new PersonIdentity(own.row().server(), bot, own.row().team());
+        // An answer belongs to the thread of its question, also when it stands where everybody sees it.
+        var items = views.stream().map(view -> view.row().item()).collect(Collectors.toSet());
+        for (var answer : selections.own(scope.workspaceId(), scope.connectionId(), items, OWN)) {
+            var at = SlackTs.toInstant(answer.ts());
+            if (at != null)
+                messages.add(new ItemParts.Posted(
+                        Long.toString(answer.item()),
+                        answer.root(),
+                        answer.ts(),
+                        answer.top(),
+                        self,
+                        null,
+                        at,
+                        visibleText(answer.text()),
                         false));
         }
         return Optional.of(new ItemParts.Messages(messages, complete));

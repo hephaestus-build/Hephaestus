@@ -14,7 +14,10 @@ import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
-/** Remove only the subject's participation from a shared conversation. */
+/**
+ * Remove only the subject's participation from a shared conversation. What Hephaestus wrote there can repeat their words,
+ * so the stored copy of it goes too.
+ */
 @ErasesColumns("slack.thread.participant_account_ids")
 final class SlackThreadPersonDataContributor implements PersonDataCatalog.Store {
     private final NamedParameterJdbcTemplate jdbc;
@@ -87,7 +90,7 @@ final class SlackThreadPersonDataContributor implements PersonDataCatalog.Store 
                             + " m.workspace_id=t.workspace_id AND m.connection_id IS NOT DISTINCT FROM t.connection_id AND"
                             + " m.slack_team_id=t.slack_team_id AND m.slack_channel_id=t.slack_channel_id AND"
                             + " COALESCE(m.slack_thread_ts,m.slack_ts)=t.slack_thread_ts AND m.deleted_at IS"
-                            + " NULL),last_reviewed_ts=NULL,participant_account_ids=array_remove(participant_account_ids,"
+                            + " NULL),last_reviewed_ts=NULL,own_messages='[]',participant_account_ids=array_remove(participant_account_ids,"
                             + " :account) WHERE id=:id",
                     Map.of("id", Long.valueOf(key.columns().get("id")), "account", account(frozenScope)));
             if (added.isEmpty() || added.contains(key)) rows += affected;

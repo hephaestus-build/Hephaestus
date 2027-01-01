@@ -254,6 +254,7 @@ public class SlackIngestService {
         if (attempt.claim("slack.message.end-waiting")) channelErasure.endWaiting(workspaceId, channelId, deletedTs);
         if (attempt.claim("slack.message.delete")) {
             messageRepository.tombstone(workspaceId, teamId, channelId, deletedTs, Instant.now());
+            threadRepository.forgetOwn(workspaceId, teamId, channelId, deletedTs);
             logDeletion(workspaceId, teamId, channelId, message);
         }
     }

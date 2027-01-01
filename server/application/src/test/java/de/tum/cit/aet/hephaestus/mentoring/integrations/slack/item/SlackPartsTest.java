@@ -155,6 +155,8 @@ class SlackPartsTest extends BaseUnitTest {
     private static final String ROOT = "1790000000.000001";
     private static final String REPLY = "1790000000.000002";
     private static final String OTHER = "1790000001.000001";
+    private static final String ANSWER = "1790000001.000002";
+    private static final String EVERYBODY = "1790000003.000001";
     private static final String HIDDEN = "1790000002.000001";
     private static final String OLD = "1700000000.000001";
     private final SlackAccess selections = mock();
@@ -177,13 +179,21 @@ class SlackPartsTest extends BaseUnitTest {
         var reader = new AccessRule.Reader(7, 21, 0, "https://slack.com", new ConnectionVersion(3, 4), Set.of());
         when(access.parameters()).thenReturn(new SlackAccess.Scope(reader, new AccessRule.Request("SHARED", Set.of())));
         when(access.permitted()).thenReturn(Optional.of(Set.of("41", "42", "44")));
+        var unknownBot = messageUse(new WorkspaceConnectionRef(IntegrationKind.SLACK, 7, "T1", 21));
+        var team = unknownBot.team();
         when(teams.findUse(7, 21))
-                .thenReturn(messageUse(new WorkspaceConnectionRef(IntegrationKind.SLACK, 7, "T1", 21)));
+                .thenReturn(new MessageUse(
+                        new MessageTeam(7, team.teamId(), "UBOT", team.connection(), team.since()), false));
         var own = thread(41, ROOT, "Which limit?", REPLY);
         when(selections.list(access, 41, 0, 1)).thenReturn(List.of(own));
         var inChannel = List.of(
                 thread(43, HIDDEN, "Not permitted"), thread(42, OTHER, "Deploy is done"), own, thread(44, OLD, "Old"));
         when(selections.channel(eq(access), eq("C1"), anyInt())).thenReturn(inChannel);
+        // Hephaestus answered in the other thread, and to everybody.
+        when(selections.own(eq(7L), eq(21L), eq(Set.of(41L, 42L)), anyInt()))
+                .thenReturn(List.of(
+                        new SlackAccess.Own(42, EVERYBODY, EVERYBODY, true, "The release is out"),
+                        new SlackAccess.Own(42, ANSWER, OTHER, false, "It took a minute")));
 
         var address = new ItemParts.Address(
                 ThreadEvents.THREAD.value(), "41", "messages", Optional.empty(), Optional.empty());
@@ -197,7 +207,18 @@ class SlackPartsTest extends BaseUnitTest {
                 .containsExactly(
                         tuple("41", ROOT, ROOT, true, "Which limit?"),
                         tuple("41", ROOT, REPLY, false, "reply"),
-                        tuple("42", OTHER, OTHER, true, "Deploy is done"));
+                        tuple("42", OTHER, OTHER, true, "Deploy is done"),
+                        tuple("42", EVERYBODY, EVERYBODY, true, "The release is out"),
+                        tuple("42", OTHER, ANSWER, false, "It took a minute"));
+        assertThat(parts.discussion(access, address).orElseThrow().messages())
+                .filteredOn(message -> message.writer().subject().equals("UBOT"))
+                .extracting(ItemParts.Posted::id)
+                .containsExactly(EVERYBODY, ANSWER);
+
+        when(teams.findUse(7, 21)).thenReturn(unknownBot);
+        assertThat(parts.discussion(access, address).orElseThrow().messages())
+                .extracting(ItemParts.Posted::id)
+                .containsExactly(ROOT, REPLY, OTHER);
 
         when(selections.list(any(), eq(41L), anyInt(), anyInt())).thenReturn(List.of());
         assertThat(parts.discussion(access, address)).isEmpty();

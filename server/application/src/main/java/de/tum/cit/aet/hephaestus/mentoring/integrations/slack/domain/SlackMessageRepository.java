@@ -311,6 +311,21 @@ public interface SlackMessageRepository extends JpaRepository<SlackMessage, Long
             @Param("oldest") String oldest,
             @Param("latest") String latest);
 
+    /** The same for what Hephaestus wrote, which is kept with the thread of its question. */
+    @Query(value = """
+        SELECT o.said->>'ts' AS "ts", o.said->>'root' AS "root"
+        FROM slack.thread t CROSS JOIN jsonb_array_elements(t.own_messages) AS o(said)
+        WHERE t.workspace_id=:workspaceId AND t.slack_team_id=:teamId AND t.slack_channel_id=:channelId
+          AND o.said->>'root'>=:oldest AND o.said->>'root'<=:latest
+        """, nativeQuery = true)
+    List<OwnKey> findOwnInThreadRange(long workspaceId, String teamId, String channelId, String oldest, String latest);
+
+    interface OwnKey {
+        String getTs();
+
+        String getRoot();
+    }
+
     /** The {@code ts} of the oldest message that the channel still holds. */
     @Query("SELECT MIN(m.slackTs) FROM SlackMessage m WHERE m.workspaceId = :workspaceId AND m.slackTeamId = :teamId"
             + " AND m.slackChannelId = :channelId AND m.deletedAt IS NULL")

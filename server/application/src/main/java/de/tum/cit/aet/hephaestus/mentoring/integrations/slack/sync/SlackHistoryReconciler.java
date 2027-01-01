@@ -101,17 +101,21 @@ public class SlackHistoryReconciler {
         this.clock = clock;
     }
 
-    /** The live rows whose thread root lies in the range. Read this before Slack is read for the same range. */
+    /**
+     * The live rows whose thread root lies in the range, and what Hephaestus wrote there. Read this before Slack is read
+     * for the same range.
+     */
     List<SlackLiveMessage> stored(long workspaceId, String teamId, String channelId, String oldest, String latest) {
         Instant now = clock.instant();
         String visible = SlackTs.ofInstant(now.minus(SlackHistory.VISIBLE_HISTORY));
         String settled = SlackTs.ofInstant(now.minus(SETTLING));
-        return messageRepository.findLiveInThreadRange(
-                workspaceId,
-                teamId,
-                channelId,
-                SlackTs.compare(oldest, visible) >= 0 ? oldest : visible,
-                SlackTs.compare(latest, settled) <= 0 ? latest : settled);
+        String from = SlackTs.compare(oldest, visible) >= 0 ? oldest : visible;
+        String to = SlackTs.compare(latest, settled) <= 0 ? latest : settled;
+        var rows = new ArrayList<>(messageRepository.findLiveInThreadRange(workspaceId, teamId, channelId, from, to));
+        messageRepository
+                .findOwnInThreadRange(workspaceId, teamId, channelId, from, to)
+                .forEach(own -> rows.add(new SlackLiveMessage(own.getTs(), own.getRoot())));
+        return rows;
     }
 
     /**

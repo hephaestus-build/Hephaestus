@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackRequests;
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackRequests.Write;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.conversation.SlackConversationPosts;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackAccess;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.contract.LinkHosts;
 import java.util.List;
@@ -34,6 +35,7 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class SlackReplies {
     private final SlackAccess access;
+    private final SlackThreadRepository threads;
     private final LinkHosts hosts;
 
     public List<Act<?>> declarations() {
@@ -192,7 +194,11 @@ public class SlackReplies {
                                     hosts.of(action.client().principal().workspace()),
                                     guard));
             return result.accepted()
-                    ? receipt(result.stamp(), action.target().reach() == Reach.TOP ? result.stamp() : thread.root())
+                    ? posted(
+                            action.client(),
+                            action.target(),
+                            result.stamp(),
+                            action.target().reach() == Reach.TOP ? result.stamp() : thread.root())
                     : Failure.REFUSED;
         }
 
@@ -209,7 +215,24 @@ public class SlackReplies {
                             && action.marker()
                                     .equals(m.getMetadata().getEventPayload().get("delivery")))
                     .toList();
-            return matches.size() == 1 ? receipt(matches.getFirst().getTs(), destination.root()) : Failure.UNKNOWN;
+            return matches.size() == 1
+                    ? posted(
+                            action.client(), action.target(), matches.getFirst().getTs(), destination.root())
+                    : Failure.UNKNOWN;
+        }
+
+        /** Slack tells Hephaestus nothing of its own words, so they are kept when they are known to stand there. */
+        private Performed posted(ReadClient client, Post post, String ts, String root) {
+            var principal = client.principal();
+            threads.keepOwn(
+                    principal.workspace(),
+                    principal.connection(),
+                    Long.parseLong(post.item()),
+                    ts,
+                    root,
+                    post.reach() != Reach.THREAD,
+                    post.text());
+            return receipt(ts, root);
         }
 
         @Override
@@ -220,7 +243,10 @@ public class SlackReplies {
             var result = action.client()
                     .sendAtTransport(
                             SlackRequests.DELETE, guard -> new Write(destination, location.object(), "", "", guard));
-            return result.accepted() ? UndoResult.UNDONE : UndoResult.REFUSED;
+            if (!result.accepted()) return UndoResult.REFUSED;
+            var principal = action.client().principal();
+            threads.forgetOwn(principal.workspace(), principal.team(), destination.channel(), location.object());
+            return UndoResult.UNDONE;
         }
 
         @Override
@@ -245,13 +271,32 @@ public class SlackReplies {
                                     "",
                                     hosts.of(action.client().principal().workspace()),
                                     guard));
-            return result.accepted() ? receipt(result.stamp(), target.location().place()) : Failure.REFUSED;
+            return result.accepted()
+                    ? corrected(
+                            action.client(),
+                            destination,
+                            target,
+                            receipt(result.stamp(), target.location().place()))
+                    : Failure.REFUSED;
+        }
+
+        private Performed corrected(
+                ReadClient client, SlackRequests.ChannelThread thread, Correction target, Performed done) {
+            var principal = client.principal();
+            threads.correctOwn(
+                    principal.workspace(),
+                    principal.team(),
+                    thread.channel(),
+                    target.location().object(),
+                    target.text());
+            return done;
         }
 
         @Override
         public FindResult find(Action<Correction, ConnectionClient> action) {
             var target = action.target();
-            return own(action.client(), address(action.client(), target), target.location())
+            var thread = address(action.client(), target);
+            return own(action.client(), thread, target.location())
                             .filter(m -> m.getBlocks() != null
                                     && !m.getBlocks().isEmpty()
                                     && SlackConversationPosts.answer(
@@ -262,7 +307,7 @@ public class SlackReplies {
                                             .getFirst()
                                             .equals(m.getBlocks().getFirst()))
                             .isPresent()
-                    ? new Performed(List.of(target.location()))
+                    ? corrected(action.client(), thread, target, new Performed(List.of(target.location())))
                     : Failure.UNKNOWN;
         }
     }

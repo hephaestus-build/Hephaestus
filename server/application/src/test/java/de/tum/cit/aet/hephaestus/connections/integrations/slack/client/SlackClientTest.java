@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.connections.integrations.slack.client;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -38,6 +39,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.slack.credential.Slack
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.credential.SlackTokenAnswer;
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.credential.SlackTokenAnswers;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackAccess;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.item.SlackReplies;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.webhook.SlackMessageEvents;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -106,7 +108,8 @@ class SlackClientTest extends BaseUnitTest {
     void shouldStartOnlyAtThePermittedMemberAndRequireADirectChannelReceipt() throws Exception {
         var client = connection(Set.of());
         var dispatcher = new ActionDispatcher(
-                new SlackReplies(mock(SlackAccess.class), workspace -> Set.of()).declarations(),
+                new SlackReplies(mock(SlackAccess.class), mock(SlackThreadRepository.class), workspace -> Set.of())
+                        .declarations(),
                 key -> Optional.empty());
         var start = new UnconfirmedAction<>(
                 client.principal(),
@@ -186,13 +189,14 @@ class SlackClientTest extends BaseUnitTest {
     void shouldSendInsideTheSelectedThreadCorrectInPlaceAndDeleteOnlyTheRecordedReply() throws Exception {
         var client = connection(Set.of(Operation.REPLY, Operation.EDIT));
         var access = mock(SlackAccess.class);
+        var threads = mock(SlackThreadRepository.class);
         String root = "1790000000.000001";
         String stamp = "1790000001.000002";
         when(access.inChannel(client.principal(), 14, root))
                 .thenReturn(Optional.of(new SlackAccess.Selection(14, 9, "T1", "C1", root, root, false, true)));
         var location = new ActionHandler.Location(stamp, root);
         var posted = new ActionHandler.Performed(List.of(location));
-        var declarations = new SlackReplies(access, workspaceId -> Set.of()).declarations();
+        var declarations = new SlackReplies(access, threads, workspaceId -> Set.of()).declarations();
         var dispatcher = new ActionDispatcher(
                 declarations,
                 key -> Optional.of(new ActionDispatcher.Recorded(
@@ -238,6 +242,22 @@ class SlackClientTest extends BaseUnitTest {
         assertThat(dispatcher.undo(reply, client, guard::add)).isEqualTo(ActionHandler.UndoResult.UNDONE);
         assertThat(Objects.requireNonNull(api.takeRequest().getBody()).utf8()).contains("ts=" + stamp, "channel=C1");
         assertThat(guard).containsExactly("chat.postMessage", "chat.update", "chat.delete");
+        // Its other conversations hear what it wrote, as it stands in Slack now.
+        var principal = client.principal();
+        long workspace = principal.workspace();
+        var stored = inOrder(threads);
+        stored.verify(threads)
+                .keepOwn(
+                        workspace,
+                        principal.connection(),
+                        14,
+                        stamp,
+                        root,
+                        false,
+                        "See https://docs.example.org/decision");
+        stored.verify(threads).correctOwn(workspace, "T1", "C1", stamp, "Corrected");
+        stored.verify(threads).forgetOwn(workspace, "T1", "C1", stamp);
+        stored.verifyNoMoreInteractions();
     }
 
     @ParameterizedTest
@@ -245,13 +265,14 @@ class SlackClientTest extends BaseUnitTest {
     void shouldShowAnAnswerToTheWholeChannelAsOneMessage(Reach reach, String place) throws Exception {
         var client = connection(Set.of(Operation.REPLY));
         var access = mock(SlackAccess.class);
+        var threads = mock(SlackThreadRepository.class);
         String root = "1790000000.000001";
         String stamp = "1790000001.000002";
         when(access.inChannel(client.principal(), 14, root))
                 .thenReturn(Optional.of(new SlackAccess.Selection(14, 9, "T1", "C1", root, root, false, true)));
         var posted = new ActionHandler.Performed(List.of(new ActionHandler.Location(stamp, place)));
         var dispatcher = new ActionDispatcher(
-                new SlackReplies(access, workspaceId -> Set.of()).declarations(),
+                new SlackReplies(access, threads, workspaceId -> Set.of()).declarations(),
                 key -> Optional.of(new ActionDispatcher.Recorded(
                         client.principal(), "slack.reply", "answer", "14", Optional.of(root), posted)));
         var reply = new UnconfirmedAction<>(
@@ -262,6 +283,15 @@ class SlackClientTest extends BaseUnitTest {
                 new SlackReplies.Post("14", Optional.of(root), "The release is out.", reach));
         api.enqueue(answer("{\"ok\":true,\"channel\":\"C1\",\"ts\":\"" + stamp + "\"}"));
         assertThat(dispatcher.perform(reply, client, _ -> {})).isEqualTo(posted);
+        verify(threads)
+                .keepOwn(
+                        client.principal().workspace(),
+                        client.principal().connection(),
+                        14,
+                        stamp,
+                        place,
+                        true,
+                        "The release is out.");
         var sent = Objects.requireNonNull(api.takeRequest().getBody()).utf8();
         if (reach == Reach.TOP) assertThat(sent).contains("channel=C1").doesNotContain("thread_ts=");
         else assertThat(sent).contains("thread_ts=" + root, "reply_broadcast=1");

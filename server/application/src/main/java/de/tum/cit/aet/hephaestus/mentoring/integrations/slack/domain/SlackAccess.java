@@ -219,6 +219,37 @@ public class SlackAccess {
                 .param("limit", limit));
     }
 
+    /**
+     * What Hephaestus wrote in a channel.
+     *
+     * @param item the thread whose question it answers, also when it stands outside that thread
+     */
+    public record Own(long item, String ts, String root, boolean top, String text) {
+        @Override
+        public String toString() {
+            return "Own[redacted]";
+        }
+    }
+
+    /** The newest messages of Hephaestus that answer a question in one of these threads. */
+    public List<Own> own(long workspace, long connection, Set<Long> items, int limit) {
+        owners.ofWorkspaceJob(workspace);
+        return jdbc.sql("""
+            SELECT t.item_id, o.ts, o.root, o.top, o.text
+            FROM slack.thread t CROSS JOIN jsonb_to_recordset(t.own_messages)
+                 AS o(ts text, root text, top boolean, text text)
+            WHERE t.workspace_id=:workspaceId AND t.connection_id=:connectionId AND t.item_id IN (:items)
+            ORDER BY o.ts DESC LIMIT :limit
+            """)
+                .param("workspaceId", workspace)
+                .param("connectionId", connection)
+                .param("items", items)
+                .param("limit", limit)
+                .query((rs, index) ->
+                        new Own(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getBoolean(4), rs.getString(5)))
+                .list();
+    }
+
     private JdbcClient.StatementSpec base(
             long workspace, long connection, boolean system, Set<String> subjects, String sql) {
         owners.ofWorkspaceJob(workspace);

@@ -8,6 +8,8 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import java.time.Instant;
+import java.util.List;
+import java.util.Map;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
@@ -91,6 +93,15 @@ public class SlackThread {
     /** Whether Slack has a reply that is not stored, such as one of a guest or an app. Null if it is not known. */
     @Column(name = "has_unstored_reply")
     private @Nullable Boolean hasUnstoredReply;
+
+    /**
+     * What Hephaestus wrote as an answer to a question in this thread, also outside it. No count, no version and no
+     * evidence of the thread holds it. Only {@link SlackThreadRepository} and {@link SlackAccess#own} use it.
+     */
+    @Column(name = "own_messages", nullable = false, insertable = false, updatable = false)
+    @JdbcTypeCode(SqlTypes.JSON)
+    @ColumnDefault("'[]'::jsonb")
+    private List<Map<String, Object>> ownMessages = List.of();
 
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)

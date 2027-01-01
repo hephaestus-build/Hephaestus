@@ -447,6 +447,8 @@ class SlackIngestServiceTest extends BaseUnitTest {
         assertThat(journal.facts())
                 .containsExactly(
                         new Fact(PrivacyJournalKind.SLACK_MESSAGE_CHANGED, stored("100.1", MessageChange.DELETED)));
+        // An answer of Hephaestus is no stored message. Its thread keeps it.
+        verify(threadRepository).forgetOwn(7L, "T1", "C1", "100.2");
     }
 
     @Test

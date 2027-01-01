@@ -150,9 +150,10 @@ public interface SlackThreadRepository extends JpaRepository<SlackThread, Long>,
     @Modifying
     @Transactional
     @Query(
-            value = "UPDATE slack.thread SET has_unstored_reply = NULL, participant_account_ids ="
-                    + " array_remove(participant_account_ids, :memberId) WHERE workspace_id = :workspaceId AND slack_team_id=:teamId AND :memberId ="
-                    + " ANY(participant_account_ids)",
+            value =
+                    "UPDATE slack.thread SET has_unstored_reply = NULL, own_messages = CAST('[]' AS jsonb), participant_account_ids ="
+                            + " array_remove(participant_account_ids, :memberId) WHERE workspace_id = :workspaceId AND slack_team_id=:teamId AND :memberId ="
+                            + " ANY(participant_account_ids)",
             nativeQuery = true)
     int pruneParticipant(
             @Param("workspaceId") long workspaceId, @Param("teamId") String teamId, @Param("memberId") long memberId);
@@ -212,11 +213,57 @@ public interface SlackThreadRepository extends JpaRepository<SlackThread, Long>,
             + " AND t.hasUnstoredReply = true")
     boolean missesAReply(long workspaceId, long threadId);
 
-    /** Before the messages of a person are deleted: their replies stay in Slack. */
+    /**
+     * Keeps what Hephaestus wrote, so that its other conversations know it. Not in a channel that stopped, and not if
+     * somebody already deleted the message. Kept once, also when the send is found again.
+     *
+     * @param root the thread that holds the message, which is the message itself outside a thread
+     * @param top whether everybody in the channel sees it without opening a thread
+     */
     @Modifying
     @Transactional
     @Query(value = """
-        UPDATE slack.thread t SET has_unstored_reply=NULL
+        UPDATE slack.thread t SET own_messages=t.own_messages || jsonb_build_array(jsonb_build_object(
+            'ts',CAST(:ts AS text),'root',CAST(:root AS text),'top',CAST(:top AS boolean),'text',CAST(:text AS text)))
+        WHERE t.workspace_id=:workspaceId AND t.connection_id=:connectionId AND t.item_id=:item
+          AND NOT t.own_messages @> jsonb_build_array(jsonb_build_object('ts',CAST(:ts AS text)))
+          AND EXISTS (SELECT 1 FROM slack.channel c WHERE c.workspace_id=:workspaceId
+              AND c.slack_channel_id=t.slack_channel_id AND c.consent_state='ACTIVE')
+          AND NOT EXISTS (SELECT 1 FROM slack.message m WHERE m.workspace_id=:workspaceId
+              AND m.slack_team_id=t.slack_team_id AND m.slack_channel_id=t.slack_channel_id
+              AND m.slack_ts=:ts AND m.deleted_at IS NOT NULL)
+        """, nativeQuery = true)
+    int keepOwn(long workspaceId, long connectionId, long item, String ts, String root, boolean top, String text);
+
+    @Modifying
+    @Transactional
+    @Query(value = """
+        UPDATE slack.thread t SET own_messages=(
+            SELECT jsonb_agg(CASE WHEN o.said->>'ts'=:ts
+                THEN o.said || jsonb_build_object('text',CAST(:text AS text)) ELSE o.said END ORDER BY o.place)
+            FROM jsonb_array_elements(t.own_messages) WITH ORDINALITY AS o(said,place))
+        WHERE t.workspace_id=:workspaceId AND t.slack_team_id=:teamId AND t.slack_channel_id=:channelId
+          AND t.own_messages @> jsonb_build_array(jsonb_build_object('ts',CAST(:ts AS text)))
+        """, nativeQuery = true)
+    int correctOwn(long workspaceId, String teamId, String channelId, String ts, String text);
+
+    @Modifying
+    @Transactional
+    @Query(value = """
+        UPDATE slack.thread t SET own_messages=coalesce((
+            SELECT jsonb_agg(o.said ORDER BY o.place)
+            FROM jsonb_array_elements(t.own_messages) WITH ORDINALITY AS o(said,place)
+            WHERE o.said->>'ts'<>:ts),CAST('[]' AS jsonb))
+        WHERE t.workspace_id=:workspaceId AND t.slack_team_id=:teamId AND t.slack_channel_id=:channelId
+          AND t.own_messages @> jsonb_build_array(jsonb_build_object('ts',CAST(:ts AS text)))
+        """, nativeQuery = true)
+    int forgetOwn(long workspaceId, String teamId, String channelId, String ts);
+
+    /** Before the messages of a person are deleted: their replies stay in Slack. An answer can repeat their words. */
+    @Modifying
+    @Transactional
+    @Query(value = """
+        UPDATE slack.thread t SET has_unstored_reply=NULL,own_messages=CAST('[]' AS jsonb)
         WHERE t.workspace_id=:workspaceId AND t.slack_team_id=:teamId AND t.slack_thread_ts IN (
             SELECT coalesce(m.slack_thread_ts,m.slack_ts) FROM slack.message m
             WHERE m.workspace_id=:workspaceId AND m.slack_team_id=:teamId AND m.author_slack_user_id=:slackUserId

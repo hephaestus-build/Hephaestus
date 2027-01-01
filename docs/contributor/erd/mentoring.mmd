@@ -435,6 +435,7 @@ erDiagram
         BIGINT connection_id FK,UK "NOT NULL"
         BIGINT item_id FK "NOT NULL"
         BOOLEAN has_unstored_reply
+        JSONB own_messages "NOT NULL"
     }
 
     Account["Account · Accounts"]
