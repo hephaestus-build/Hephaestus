@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.integrations.figma;
 
+import lombok.RequiredArgsConstructor;
+import org.springframework.transaction.annotation.Transactional;
 import java.sql.SQLException;
 import java.sql.ResultSet;
 import de.tum.cit.aet.hephaestus.connections.integrations.AccessRule;
@@ -16,7 +18,10 @@ import org.springframework.stereotype.Component;
 
 @Component
 @ConditionalOnServerRole
-record FigmaFiles(JdbcClient jdbc) {
+@Transactional(readOnly = true)
+@RequiredArgsConstructor
+class FigmaFiles {
+    private final JdbcClient jdbc;
     record Access(AccessRule.Reader reader, AccessRule.Request request) implements AccessRule.AccessParameters {
         @Override public long workspaceId() { return reader.workspaceId(); }
         @Override public long connectionId() { return reader.connectionId(); }

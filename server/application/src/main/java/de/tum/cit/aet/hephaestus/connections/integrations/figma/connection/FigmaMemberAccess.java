@@ -90,13 +90,13 @@ record FigmaMemberAccess(AccountIdentityQuery links,ConnectionService connection
 
     void finish(Receiver receiver,long account,String state,String code) {
         var member = member(receiver,account);
-        var revision = jdbc.sql("""
+        var revision = Objects.requireNonNull(transactions.execute(status -> jdbc.sql("""
                 UPDATE figma.member_grant SET state_hash=NULL,state_expires_at=NULL,revision=revision+1
                 WHERE workspace_id=? AND connection_id=? AND identity_id=? AND lifecycle=? AND app_id=?
                 AND state_hash=? AND state_expires_at>statement_timestamp() RETURNING id,revision
                 """).params(member.workspace(),member.connection(),member.identity(),member.lifecycle(),member.app(),
                         CanonicalDigest.sha256Hex(state)).query((row,index) -> new Revision(row.getObject(1,UUID.class),row.getLong(2))).optional()
-                .orElseThrow(() -> new InvalidInputException("Start the Figma access check again."));
+                .orElseThrow(() -> new InvalidInputException("Start the Figma access check again."))));
         var grant = oauth.exchange(registration(member),redirect(),code);
         save(member,revision,grant);
     }
@@ -118,26 +118,26 @@ record FigmaMemberAccess(AccountIdentityQuery links,ConnectionService connection
 
     void revoke(Receiver receiver,long account) {
         var member = member(receiver,account);
-        jdbc.sql("DELETE FROM figma.member_grant WHERE workspace_id=? AND connection_id=? AND identity_id=?")
-                .params(member.workspace(),member.connection(),member.identity()).update();
+        transactions.executeWithoutResult(status -> jdbc.sql("DELETE FROM figma.member_grant WHERE workspace_id=? AND connection_id=? AND identity_id=?")
+                .params(member.workspace(),member.connection(),member.identity()).update());
     }
 
     private record Grant(Revision revision,OAuthToken token) {}
 
     private Grant access(Member member) {
-        var saved = jdbc.sql("""
+        var saved = Objects.requireNonNull(transactions.execute(status -> jdbc.sql("""
                 SELECT revision,credentials_encrypted,key_version,id FROM figma.member_grant
                 WHERE workspace_id=? AND connection_id=? AND identity_id=? AND lifecycle=? AND app_id=? AND credentials_encrypted IS NOT NULL
                 """).params(member.workspace(),member.connection(),member.identity(),member.lifecycle(),member.app())
                 .query((row,index) -> new Grant(new Revision(row.getObject(4,UUID.class),row.getLong(1)),(OAuthToken)cipher.decrypt(row.getBytes(2),member.context(),row.getInt(3))))
-                .optional().orElseThrow(() -> new InvalidInputException("Allow access to Figma first."));
+                .optional().orElseThrow(() -> new InvalidInputException("Allow access to Figma first."))));
         if (clock.instant().plusSeconds(60).isBefore(saved.token().expiresAt())) return saved;
         if (!instance.providerChangesAllowed()) throw new FigmaApi.Failure(FigmaApi.Reason.UNAVAILABLE);
-        int claims = jdbc.sql("""
+        int claims = Objects.requireNonNull(transactions.execute(status -> jdbc.sql("""
                 UPDATE figma.member_grant SET renewing_until=statement_timestamp()+interval '2 minutes',revision=revision+1
                 WHERE workspace_id=? AND connection_id=? AND identity_id=? AND lifecycle=? AND id=? AND revision=?
                 AND (renewing_until IS NULL OR renewing_until<statement_timestamp())
-                """).params(member.workspace(),member.connection(),member.identity(),member.lifecycle(),saved.revision().id(),saved.revision().number()).update();
+                """).params(member.workspace(),member.connection(),member.identity(),member.lifecycle(),saved.revision().id(),saved.revision().number()).update()));
         if (claims!=1) throw new FigmaApi.Failure(FigmaApi.Reason.UNAVAILABLE);
         var next = oauth.refresh(registration(member),saved.token());
         save(member,new Revision(saved.revision().id(),saved.revision().number()+1),next);

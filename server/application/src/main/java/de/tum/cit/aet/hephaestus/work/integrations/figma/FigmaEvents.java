@@ -54,7 +54,7 @@ final class FigmaEvents extends IntegrationEvents<FigmaEvent> {
     private record Before(ConnectionVersion version,long item,long revision,boolean shared) {}
 
     private Optional<Before> selected(Receiver receiver,FigmaNotice notice) {
-        return jdbc.sql("""
+        return Objects.requireNonNull(transactions.execute(status -> jdbc.sql("""
                 SELECT c.lifecycle_generation,c.credentials_generation,f.item_id,f.revision,s.workspace_visible
                 FROM figma.selection s JOIN connection c ON c.workspace_id=s.workspace_id AND c.id=s.connection_id
                 LEFT JOIN figma.file f ON f.workspace_id=s.workspace_id AND f.connection_id=s.connection_id
@@ -63,7 +63,7 @@ final class FigmaEvents extends IntegrationEvents<FigmaEvent> {
                 WHERE s.workspace_id=? AND s.connection_id=? AND s.id=? AND s.scope=? AND c.kind='FIGMA' AND c.state='ACTIVE'
                 """).params(notice.file(),receiver.workspaceId(),receiver.connectionId(),notice.selection(),notice.scope())
                 .query((row,index) -> new Before(new ConnectionVersion(row.getLong(1),row.getLong(2)),row.getLong(3),
-                        row.getLong(4),row.getBoolean(5))).optional();
+                        row.getLong(4),row.getBoolean(5))).optional()));
     }
 
     @Override protected Optional<FigmaEvent> refresh(Receiver receiver,Event delivery,FigmaEvent payload,EventSteps steps) {

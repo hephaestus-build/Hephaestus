@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.integrations.figma;
 
+import org.springframework.transaction.annotation.Transactional;
+import java.util.Objects;
 import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
 import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.accounts.access.RecentSignInExempt;
@@ -87,6 +89,7 @@ public class FigmaSelectionController {
 
     @GetMapping("/selections")
     @Operation(operationId="listFigmaSelections",summary="List the files and folders included from Figma")
+    @Transactional(readOnly = true)
     public List<FigmaSelectionDTO> list(WorkspaceContext workspace,@PathVariable long connectionId) {
         return jdbc.sql("SELECT id,scope,workspace_visible FROM figma.selection WHERE workspace_id=? AND connection_id=? ORDER BY scope")
                 .params(workspace.id(),connectionId)
@@ -99,9 +102,9 @@ public class FigmaSelectionController {
     @Operation(operationId="selectFigmaFiles",summary="Include a Figma file or the files directly in a folder")
     public FigmaSelectionDTO select(WorkspaceContext workspace,@PathVariable long connectionId,
             @Valid @RequestBody SelectFigmaFilesDTO request) {
-        var version = jdbc.sql("SELECT lifecycle_generation,credentials_generation FROM connection WHERE workspace_id=? AND id=? AND kind='FIGMA' AND state='ACTIVE'")
+        var version = Objects.requireNonNull(transactions.execute(status -> jdbc.sql("SELECT lifecycle_generation,credentials_generation FROM connection WHERE workspace_id=? AND id=? AND kind='FIGMA' AND state='ACTIVE'")
                 .params(workspace.id(),connectionId).query((row,index) -> new ConnectionVersion(row.getLong(1),row.getLong(2)))
-                .optional().orElseThrow(() -> new EntityNotFoundException("Figma connection",connectionId));
+                .optional().orElseThrow(() -> new EntityNotFoundException("Figma connection",connectionId))));
         var client = client(workspace,connectionId);
         var selection = new FigmaSelectionDTO(UUID.randomUUID(),request.scope(),request.workspaceVisible());
         var page = client.send(FigmaApi.LIST,new SyncRun.FullPageRequest(FigmaSync.KIND,

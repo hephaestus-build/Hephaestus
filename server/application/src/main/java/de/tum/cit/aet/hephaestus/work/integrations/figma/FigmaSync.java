@@ -1,5 +1,9 @@
 package de.tum.cit.aet.hephaestus.work.integrations.figma;
 
+import lombok.RequiredArgsConstructor;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.transaction.annotation.Transactional;
+import java.util.Objects;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionVersion;
 import de.tum.cit.aet.hephaestus.connections.integrations.SyncProgress;
@@ -30,11 +34,16 @@ import org.springframework.stereotype.Component;
 
 @Component
 @ConditionalOnServerRole
-record FigmaSync(JdbcClient jdbc, ItemImports imports,FigmaRecovery recovery)
-        implements FigmaScopes, IntegrationSync<File,List<File>> {
+@RequiredArgsConstructor
+class FigmaSync implements FigmaScopes, IntegrationSync<File,List<File>> {
+    private final JdbcClient jdbc;
+    private final ItemImports imports;
+    private final FigmaRecovery recovery;
+    private final TransactionTemplate transactions;
     static final String KIND = "figma.file";
 
     @Override
+    @Transactional(readOnly = true)
     public SyncRun.Coverage<File,List<File>> coverage(Receiver receiver, String kind) {
         if (!KIND.equals(kind)) throw new IllegalArgumentException();
         var lists = new LinkedHashMap<SyncRun.ListKey, Requests.Read<SyncRun.FullPageRequest,SyncRun.Page<List<File>>>>();
@@ -44,6 +53,7 @@ record FigmaSync(JdbcClient jdbc, ItemImports imports,FigmaRecovery recovery)
         return new SyncRun.Coverage<>(before,lists,new SyncRun.Family<>(FigmaApi.RECHECK,File::id,f -> SyncRun.Disposition.KEEP));
     }
 
+    @Transactional(readOnly = true)
     @Override public Map<UUID,String> selected(Receiver receiver) {
         var scopes = new LinkedHashMap<UUID,String>();
         jdbc.sql("SELECT id,scope FROM figma.selection WHERE workspace_id=? AND connection_id=? ORDER BY id")
@@ -108,13 +118,13 @@ record FigmaSync(JdbcClient jdbc, ItemImports imports,FigmaRecovery recovery)
         var receiver = client.receiver();
         var subscription = recovery.subscription(receiver,selection,file.scope(),file.key());
         if (subscription.isEmpty()) return;
-        var check = jdbc.sql("""
+        var check = Objects.requireNonNull(transactions.execute(status -> jdbc.sql("""
                 SELECT f.item_id,f.comments_checked_at,statement_timestamp(),f.reported_version
                 FROM figma.file f JOIN item i ON i.workspace_id=f.workspace_id AND i.id=f.item_id
                 JOIN figma.selection s ON s.workspace_id=f.workspace_id AND s.connection_id=f.connection_id AND s.id=f.selection_id
                 WHERE f.workspace_id=? AND f.connection_id=? AND f.selection_id=? AND f.version=? AND i.native_id=? AND s.workspace_visible
                 """).params(receiver.workspaceId(),receiver.connectionId(),selection,file.version(),file.key())
-                .query((row,index) -> new Check(row.getLong(1),row.getTimestamp(2).toInstant(),row.getTimestamp(3).toInstant(),row.getString(4))).optional();
+                .query((row,index) -> new Check(row.getLong(1),row.getTimestamp(2).toInstant(),row.getTimestamp(3).toInstant(),row.getString(4))).optional()));
         if (check.isEmpty()) return;
         var window = check.orElseThrow();
         var sink = subscription.orElseThrow();
@@ -125,11 +135,11 @@ record FigmaSync(JdbcClient jdbc, ItemImports imports,FigmaRecovery recovery)
             if (!at.isBefore(window.since()) && at.isBefore(window.start()))
                 sink.comment(FigmaFileContent.required(message,"id"),at);
         }
-        jdbc.sql("""
+        transactions.executeWithoutResult(status -> jdbc.sql("""
                 UPDATE figma.file SET comments_checked_at=?
                 WHERE workspace_id=? AND connection_id=? AND selection_id=? AND item_id=? AND comments_checked_at=?
                 """).params(Timestamp.from(window.start()),receiver.workspaceId(),receiver.connectionId(),selection,
-                        window.item(),Timestamp.from(window.since())).update();
+                        window.item(),Timestamp.from(window.since())).update());
     }
 
     Saved save(ConnectionVersion version, WorkspaceConnectionRef source, UUID selection, File file) {
