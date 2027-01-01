@@ -3,8 +3,8 @@ import { expect, fn, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { WorkCharts } from "@/areas/context/items/overview/WorkCharts";
-import { WorkScopeControl } from "@/areas/context/items/WorkScopeControl";
 import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
+import { LineTabsLink, LineTabsRail } from "@/components/patterns/details/LineTabsRail";
 import { PageSectionContext } from "@/components/patterns/page/page-section";
 import { buttonVariants } from "@/components/ui/button";
 import { withStandardPage } from "@/stories/decorators";
@@ -37,16 +37,34 @@ const meta = preview.meta({
 	component: WorkPage,
 	parameters: { layout: "fullscreen", chromatic: { viewports: [390, 1440] } },
 	decorators: [
-		// The route gives the title and the control that switches between the two views.
+		// The route gives the title and the tabs that switch between the two views.
 		(Story, { args }) => (
 			<PageSectionContext
 				value={{
 					title: "Work",
 					tabs: (
-						<WorkScopeControl
-							scope={args.headingId === "your-work-heading" ? "yours" : "workspace"}
-							onScopeChange={fn()}
-						/>
+						<LineTabsRail
+							render={<nav aria-label="Work" />}
+							className="justify-start gap-x-4 gap-y-1"
+						>
+							{(["Yours", "Workspace"] as const).map((tab) => (
+								<LineTabsLink
+									key={tab}
+									render={
+										<a
+											href={`?view=${tab.toLowerCase()}`}
+											aria-current={
+												(args.headingId === "your-work-heading") === (tab === "Yours")
+													? "page"
+													: undefined
+											}
+										/>
+									}
+								>
+									{tab}
+								</LineTabsLink>
+							))}
+						</LineTabsRail>
 					),
 				}}
 			>
@@ -99,7 +117,10 @@ async function expectBarAboveTheSections(canvasElement: HTMLElement) {
 export const Workspace = meta.story({
 	play: async ({ canvas, canvasElement }) => {
 		await expect(canvas.getByRole("heading", { level: 1, name: "Work" })).toBeVisible();
-		await expect(canvas.getByRole("radio", { name: "Workspace" })).toBeChecked();
+		await expect(canvas.getByRole("link", { name: "Workspace" })).toHaveAttribute(
+			"aria-current",
+			"page",
+		);
 		await expectBarAboveTheSections(canvasElement);
 		await expect(canvas.getByRole("combobox", { name: "Tool" })).toHaveTextContent("All tools");
 		const cards = toolCardNames(canvasElement);
@@ -133,7 +154,10 @@ export const Yours = meta.story({
 		),
 	},
 	play: async ({ canvas, canvasElement }) => {
-		await expect(canvas.getByRole("radio", { name: "Yours" })).toBeChecked();
+		await expect(canvas.getByRole("link", { name: "Yours" })).toHaveAttribute(
+			"aria-current",
+			"page",
+		);
 		const overview = canvas.getByRole("region", { name: "Overview" });
 		await expect(canvas.getByRole("region", { name: "Needs your attention" })).toAppearBefore(
 			overview,

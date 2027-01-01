@@ -1626,7 +1626,7 @@ describe("Workspace activity", () => {
 	it("opens the page alone for an address of a view or a person that Work no longer has", async () => {
 		renderRouteAtWithRouter("/w/acme/work?view=workspace&list=people&sort=name&detail=person:bob");
 
-		await screen.findByRole("radiogroup", { name: "Whose work" }, ROUTE_RENDER_WAIT);
+		await screen.findByRole("navigation", { name: "Work" }, ROUTE_RENDER_WAIT);
 		await waitFor(() => expect(readsOf("/work/counts").length).toBeGreaterThan(0));
 		expect(screen.queryByRole("dialog")).toBeNull();
 	});
@@ -1719,27 +1719,27 @@ describe("Workspace activity", () => {
 		expect(countsIn("beta")).toHaveLength(0);
 	});
 
-	it("switches between the workspace's work and your own with one control and keeps the period", async () => {
+	it("switches between the workspace's work and your own with the tabs and keeps the period", async () => {
 		const user = userEvent.setup();
 		const { router } = renderRouteAtWithRouter("/w/acme/work?view=workspace&range=30d");
-		const scope = await screen.findByRole("radiogroup", { name: "Whose work" }, ROUTE_RENDER_WAIT);
-		expect(
-			within(scope).getByRole("radio", { name: "Workspace" }).getAttribute("aria-checked"),
-		).toBe("true");
+		const tabs = await screen.findByRole("navigation", { name: "Work" }, ROUTE_RENDER_WAIT);
+		expect(within(tabs).getByRole("link", { name: "Workspace" }).getAttribute("aria-current")).toBe(
+			"page",
+		);
 		expect(screen.getByRole("link", { name: "My reviews" }).getAttribute("href")).toBe(
 			"/w/acme/my-reviews",
 		);
 
-		await user.click(within(scope).getByRole("radio", { name: "Yours" }));
+		await user.click(within(tabs).getByRole("link", { name: "Yours" }));
 
 		await waitFor(() => expect(router.state.location.search.view).toBe("yours"));
 		expect(router.state.location.search.range).toBe("30d");
 		await waitFor(() =>
 			expect(
-				within(screen.getByRole("radiogroup", { name: "Whose work" }))
-					.getByRole("radio", { name: "Yours" })
-					.getAttribute("aria-checked"),
-			).toBe("true"),
+				within(screen.getByRole("navigation", { name: "Work" }))
+					.getByRole("link", { name: "Yours" })
+					.getAttribute("aria-current"),
+			).toBe("page"),
 		);
 		expect(window.localStorage.getItem("hephaestus:page-view:acme:activity")).toBe("yours");
 	});

@@ -56,10 +56,6 @@ async function switchLinks() {
 	return within(part).getAllByRole("link");
 }
 
-async function workScope() {
-	return within(await screen.findByRole("radiogroup", { name: "Whose work" }, ROUTE_RENDER_WAIT));
-}
-
 const textOf = (links: HTMLElement[]) => links.map((link) => link.textContent);
 
 /**
@@ -87,12 +83,12 @@ const unavailable = () => new HttpResponse(null, { status: 503 });
 
 describe("the view that an entry opens", () => {
 	it.each([
-		{ entry: "Work", path: WORK, role: "radio" },
-		{ entry: "Practices", path: PRACTICES, role: "link" },
-	])("is the one the person chose last in $entry", async ({ path, role }) => {
+		{ entry: "Work", path: WORK },
+		{ entry: "Practices", path: PRACTICES },
+	])("is the one the person chose last in $entry", async ({ path }) => {
 		const user = userEvent.setup();
 		const { router } = openAs("MEMBER", `${path}?view=yours`);
-		await user.click(await screen.findByRole(role, { name: "Workspace" }, ROUTE_RENDER_WAIT));
+		await user.click(await screen.findByRole("link", { name: "Workspace" }, ROUTE_RENDER_WAIT));
 		await waitFor(() => expect(router.state.location.search).toMatchObject({ view: "workspace" }));
 		await act(async () => router.navigate({ href: `${path}?view=yours` }));
 		expect(router.state.location.search).toMatchObject({ view: "yours" });
@@ -120,7 +116,7 @@ describe("the view that an entry opens", () => {
 	])("follows the reader's own work: $case", async ({ activity, open, view, questions }) => {
 		const { asked, handler } = serveOwnWork({ activity, open });
 		const { router } = openAs("MEMBER", WORK, handler);
-		await workScope();
+		await tabsOf("Work");
 		expect(router.state.location.search).toMatchObject({ view });
 		expect(asked).toHaveLength(questions);
 		expect(asked.map((query) => query.get("person"))).toStrictEqual(
@@ -131,40 +127,35 @@ describe("the view that an entry opens", () => {
 	it("is their own when the read fails", async () => {
 		const { handler } = serveOwnWork({ activity: unavailable, open: unavailable });
 		const { router } = openAs("MEMBER", WORK, handler);
-		await workScope();
+		await tabsOf("Work");
 		expect(router.state.location.search).toMatchObject({ view: "yours" });
 	});
 });
 
 describe("switching views", () => {
-	it("keeps the active Work scope checked with filters", async () => {
+	it("marks the open tab of Work also when the address has filters", async () => {
 		openAs("MEMBER", `${WORK}?view=workspace&type=github.issue`);
-		const scope = await workScope();
-		expect(scope.getByRole("radio", { name: "Workspace" }).getAttribute("aria-checked")).toBe(
-			"true",
-		);
-		expect(scope.getByRole("radio", { name: "Yours" }).getAttribute("aria-checked")).toBe("false");
+		const [yours, workspace] = await tabsOf("Work");
+		expect(workspace?.getAttribute("aria-current")).toBe("page");
+		expect(yours?.getAttribute("aria-current")).toBeNull();
 	});
 
-	it("keeps keyboard focus on the chosen Work scope in both directions", async () => {
+	it("keeps keyboard focus on the chosen tab of Work in both directions", async () => {
 		const user = userEvent.setup();
 		const { router } = openAs("MEMBER", `${WORK}?view=yours`);
-		const scope = await workScope();
-		scope.getByRole("radio", { name: "Yours" }).focus();
-		await user.keyboard("{ArrowRight}");
-		await waitFor(() => expect(router.state.resolvedLocation?.search.view).toBe("workspace"));
-		await waitFor(() =>
-			expect(screen.getByRole("radio", { name: "Workspace", checked: true })).toBe(
-				document.activeElement,
-			),
-		);
-		await user.keyboard("{ArrowLeft}");
-		await waitFor(() => expect(router.state.resolvedLocation?.search.view).toBe("yours"));
-		await waitFor(() =>
-			expect(screen.getByRole("radio", { name: "Yours", checked: true })).toBe(
-				document.activeElement,
-			),
-		);
+		await tabsOf("Work");
+		for (const [tab, view] of [
+			["Workspace", "workspace"],
+			["Yours", "yours"],
+		] as const) {
+			screen.getByRole("link", { name: tab }).focus();
+			await user.keyboard("{Enter}");
+			await waitFor(() => expect(router.state.resolvedLocation?.search.view).toBe(view));
+			await waitFor(() => {
+				const current = screen.getByRole("link", { name: tab, current: "page" });
+				expect(current).toBe(document.activeElement);
+			}, ROUTE_RENDER_WAIT);
+		}
 	});
 
 	it("keeps keyboard focus in AI models when the page changes", async () => {
@@ -184,10 +175,9 @@ describe("switching views", () => {
 		);
 	});
 
-	it("lets a member open My reviews from Work without showing admin controls", async () => {
+	it("lets a member open My reviews from Work, beside the two tabs and without admin controls", async () => {
 		openAs("MEMBER", `${WORK}?view=yours`);
-		const scope = await workScope();
-		expect(textOf(scope.getAllByRole("radio"))).toStrictEqual(["Yours", "Workspace"]);
+		expect(textOf(await tabsOf("Work"))).toStrictEqual(["Yours", "Workspace"]);
 		expect(screen.getByRole("link", { name: "My reviews" }).getAttribute("href")).toBe(
 			"/w/acme/my-reviews",
 		);

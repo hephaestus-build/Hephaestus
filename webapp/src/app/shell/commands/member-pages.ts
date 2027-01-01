@@ -89,8 +89,8 @@ export function memberEntries({
 					],
 				},
 				{
+					// Work links to it from its head. It is no tab of Work.
 					id: "my-reviews",
-					tab: "My reviews",
 					link: linkOptions({ to: "/w/$workspaceSlug/my-reviews", params }),
 					keywords: ["my reviews"],
 				},

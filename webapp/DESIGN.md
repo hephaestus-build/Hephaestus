@@ -338,7 +338,7 @@ Use `PageBackLink` with a router link when the destination stays the same regard
 A sidebar entry that has two or more pages with a `tab` shows them as tabs under the name of the entry.
 `PageSectionContainer` gives the name and the tabs to `PageHeader` through `PageSectionContext`.
 Show the tabs on each of these pages, so that the reader can go in both directions.
-A page that sets its own `PageSectionContext` gives a control that does the same, as `-WorkHead.tsx` does.
+A page that sets its own `PageSectionContext` passes the tabs on, as `-WorkHead.tsx` does.
 A page that another page opens has Back and no tabs (`my-reviews.tsx`).
 A reader who can open only one page of the entry sees no tabs.
 
