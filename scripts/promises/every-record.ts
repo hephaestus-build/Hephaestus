@@ -260,6 +260,10 @@ export async function everyRecord({ gitlab = STAND_IN } = {}) {
 		await owner.json("POST", `${entry}/draft/publish`, { expectedRevision: 1 });
 		await owner.json("PUT", `${entry}/draft`, { expectedRevision: null, content });
 	}
+	const [goal] = asArray(
+		await owner.json("POST", `${place}/profile/goals`, { competency }),
+		"goals of the owner",
+	);
 	const values: Values = {
 		account: ids.accountId,
 		accountKey: asString(asRecord(linked, "account").key, "account key"),
@@ -285,6 +289,7 @@ export async function everyRecord({ gitlab = STAND_IN } = {}) {
 		feedbackOnPage: review.privateIds[0] ?? "",
 		address: `${gitlab}/${workspace.project}/-/merge_requests/${mergeRequest.provider.number}`,
 		group: idOf(group, "slug"),
+		goal: idOf(asRecord(goal, "goal")),
 		groupAtProvider: atProvider.id,
 		item: ids.itemId,
 		job: idOf(job),

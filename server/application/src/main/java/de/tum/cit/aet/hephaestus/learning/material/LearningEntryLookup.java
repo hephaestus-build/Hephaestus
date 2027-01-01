@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.learning.contract.LearningKind;
 import de.tum.cit.aet.hephaestus.learning.contract.LearningState;
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
@@ -33,6 +34,19 @@ class LearningEntryLookup implements LearningEntries {
     @Override
     public List<Entry> withIds(long workspaceId, Collection<Long> ids) {
         return read(" AND e.id=ANY(:wanted)", workspaceId, ids.toArray(Long[]::new));
+    }
+
+    @Override
+    public Optional<Entry> holdCompetency(long workspaceId, String key) {
+        return jdbc.sql("""
+                SELECT id FROM public.learning_entry
+                WHERE workspace_id=:workspace AND key=:key AND kind='COMPETENCY' FOR KEY SHARE
+                """)
+                .param("workspace", workspaceId)
+                .param("key", key)
+                .query(Long.class)
+                .optional()
+                .flatMap(id -> withIds(workspaceId, List.of(id)).stream().findFirst());
     }
 
     private List<Entry> read(String which, long workspaceId, Object[] wanted) {

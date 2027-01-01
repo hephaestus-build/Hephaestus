@@ -139,6 +139,9 @@ const CORRECTIONS: Readonly<Record<string, Schema>> = {
 	},
 	// Only material explains a competency.
 	"POST /workspaces/{workspaceSlug}/learning/entries": { kind: "PRACTICE" },
+	// A goal has words, a competency or both, and only a workspace has competencies.
+	"POST /user/profile/goals": { words: "None" },
+	"POST /workspaces/{workspaceSlug}/profile/goals": { words: "None" },
 	// Without one type of work, an answer has no total.
 	...Object.fromEntries(
 		["group", "person", "project"].map((filter) => [

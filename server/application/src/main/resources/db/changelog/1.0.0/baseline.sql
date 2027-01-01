@@ -3754,6 +3754,11 @@ BEGIN
         UPDATE public.personal_message_place SET account_id = other_id WHERE account_id = subject_id;
         GET DIAGNOSTICS counted = ROW_COUNT;
         changed := changed + counted;
+        -- A person has one active goal for a competency. The one of the claiming account stays active, and no words go.
+        UPDATE public.learning_goal p SET state = 'ENDED', revision = p.revision + 1
+        FROM public.learning_goal k
+        WHERE p.account_id = subject_id AND k.account_id = other_id AND p.competency_id = k.competency_id
+          AND p.state = 'ACTIVE' AND k.state = 'ACTIVE';
         UPDATE public.learning_goal SET account_id = other_id WHERE account_id = subject_id;
         GET DIAGNOSTICS counted = ROW_COUNT;
         changed := changed + counted;
@@ -6938,11 +6943,16 @@ CREATE TABLE public.jwt_signing_key (
 CREATE TABLE public.learning_goal (
     id uuid NOT NULL,
     account_id bigint NOT NULL,
-    words text NOT NULL,
+    words text,                                                -- empty only if the goal names a competency
+    workspace_id bigint,                                       -- of the competency; the goal itself belongs to the account
+    competency_id bigint,
+    competency_kind varchar(16) NOT NULL DEFAULT 'COMPETENCY' CONSTRAINT ck_learning_goal_kind CHECK (competency_kind = 'COMPETENCY'),
     started_by text NOT NULL,
     state text NOT NULL,
     revision bigint DEFAULT 1 NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT ck_learning_goal_competency CHECK ((workspace_id IS NULL) = (competency_id IS NULL)),
+    CONSTRAINT ck_learning_goal_named CHECK (words IS NOT NULL OR competency_id IS NOT NULL),
     CONSTRAINT ck_learning_goal_revision CHECK ((revision > 0)),
     CONSTRAINT ck_learning_goal_started_by CHECK ((started_by = ANY (ARRAY['PERSON'::text, 'HEPHAESTUS'::text]))),
     CONSTRAINT ck_learning_goal_state CHECK ((state = ANY (ARRAY['ACTIVE'::text, 'REACHED'::text, 'ENDED'::text]))),
@@ -14618,6 +14628,37 @@ CREATE TABLE public.learning_entry_version (
     CONSTRAINT fk_learning_entry_version_entry FOREIGN KEY (learning_entry_id, workspace_id)
         REFERENCES public.learning_entry (id, workspace_id) ON DELETE CASCADE
 );
+ALTER TABLE public.learning_goal ADD CONSTRAINT sfk_learning_goal_competency
+    FOREIGN KEY (competency_id, competency_kind, workspace_id)
+    REFERENCES public.learning_entry (id, kind, workspace_id) ON DELETE SET NULL (competency_id, workspace_id);
+CREATE INDEX ix_learning_goal_competency ON public.learning_goal (competency_id, competency_kind, workspace_id);
+CREATE UNIQUE INDEX uk_learning_goal_active ON public.learning_goal (account_id, competency_id)
+    WHERE state = 'ACTIVE' AND competency_id IS NOT NULL;
+-- The key clears the competency of a goal. A goal without words would then say nothing, so it goes before.
+CREATE FUNCTION public.delete_goals_without_words() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+BEGIN
+    DELETE FROM public.learning_goal
+    WHERE competency_id = OLD.id AND workspace_id = OLD.workspace_id AND words IS NULL;
+    RETURN OLD;
+END
+$$;
+CREATE TRIGGER delete_goals_without_words BEFORE DELETE ON public.learning_entry
+    FOR EACH ROW WHEN (OLD.kind = 'COMPETENCY') EXECUTE FUNCTION public.delete_goals_without_words();
+-- What the goals of the bound account name. A person reads their goals of every workspace at once, also of one that they left.
+CREATE FUNCTION public.own_goal_competencies()
+    RETURNS TABLE(goal_id uuid, workspace_id bigint, workspace_slug text, key text, name text)
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+    SELECT g.id, w.id, w.slug::text, e.key::text, v.name::text
+    FROM public.learning_goal g
+    JOIN public.workspace w ON w.id = g.workspace_id
+    JOIN public.learning_entry e ON e.id = g.competency_id AND e.workspace_id = g.workspace_id
+    JOIN public.learning_entry_version v ON v.id = e.current_version_id AND v.workspace_id = e.workspace_id
+    WHERE g.account_id = public.current_owner_account()
+$$;
 CREATE INDEX idx_learning_entry_version_created_by ON public.learning_entry_version (created_by_id) WHERE created_by_id IS NOT NULL;
 CREATE INDEX idx_learning_entry_version_updated_by ON public.learning_entry_version (updated_by_id) WHERE updated_by_id IS NOT NULL;
 CREATE UNIQUE INDEX uk_learning_entry_version_draft ON public.learning_entry_version (learning_entry_id) WHERE published_at IS NULL AND NOT from_catalog;
@@ -14750,12 +14791,13 @@ DO $$
 DECLARE f text;
 BEGIN
     FOREACH f IN ARRAY ARRAY['keep_published_entry_version', 'keep_published_entry_picture', 'refuse_draft_version',
-            'erase_person_learning_versions'] LOOP
+            'erase_person_learning_versions', 'delete_goals_without_words', 'own_goal_competencies'] LOOP
         EXECUTE format('ALTER FUNCTION public.%I() OWNER TO hephaestus_owner', f);
         EXECUTE format('REVOKE ALL ON FUNCTION public.%I() FROM PUBLIC', f);
     END LOOP;
 END $$;
 GRANT EXECUTE ON FUNCTION public.erase_person_learning_versions() TO hephaestus_app;
+GRANT EXECUTE ON FUNCTION public.own_goal_competencies() TO hephaestus_app;
 
 -- Scope each row through its organization or its parent. A second permissive policy
 -- would let either the owner or the organization grant access on its own.

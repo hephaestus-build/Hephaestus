@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.learning.contract;
 
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * The published competencies and their material, as another module names them. The caller has bound the workspace. An
@@ -24,4 +25,7 @@ public interface LearningEntries {
     List<Entry> withKeys(long workspaceId, Collection<String> keys);
 
     List<Entry> withIds(long workspaceId, Collection<Long> ids);
+
+    /** The competency with this key. Nobody can delete it until the transaction of the caller ends. */
+    Optional<Entry> holdCompetency(long workspaceId, String key);
 }

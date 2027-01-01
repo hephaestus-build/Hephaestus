@@ -93,6 +93,7 @@ const AT: readonly [route: RegExp, kinds: Readonly<Record<string, string>>][] = 
 		{ key: "learningEntry", competencies: "competency", from: "competency", to: "competency" },
 	],
 	[/^\/learning\/releases\//u, { key: "learningEntry" }],
+	[/^\/profile\/goals(?:\/|$)/u, { id: "goal", competency: "competency" }],
 	[/^\/integration-apps\//u, { id: "appRegistration" }],
 	[/^\/connections$/u, { connectionId: "reconnect" }],
 	[/^\/connections\//u, { id: "connection", groupId: "groupAtProvider" }],
@@ -197,6 +198,7 @@ const NAMES_NOTHING: Readonly<Record<string, readonly string[]>> = {
 		"svg",
 		"text",
 		"title",
+		"words",
 		"POST /llm/connections slug",
 		"POST /llm/connections/{connectionId}/models slug",
 		"POST /learning/entries key",
@@ -263,6 +265,7 @@ const NAMES_NOTHING: Readonly<Record<string, readonly string[]>> = {
 		"PUT /admin/mentoring-plans/{planId}/contact revision",
 		"PUT /admin/mentoring-plans/{planId}/draft revision",
 		"PUT /onboarding/settings revision",
+		"PUT /profile/goals/{id} revision",
 	],
 	"A secret or an address of a provider, or its name for a model.": [
 		"POST /integration-apps clientId",

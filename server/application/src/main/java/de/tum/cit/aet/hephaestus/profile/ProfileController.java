@@ -45,16 +45,17 @@ public class ProfileController {
     @PostMapping("/goals")
     @Operation(
             summary = "Add a learning goal",
-            description = "The same words again add no second active goal.",
+            description =
+                    "The same words again add no second active goal. A goal with a competency starts in its workspace.",
             operationId = "addLearningGoal")
     public ProfileDTO addGoal(@Valid @RequestBody AddLearningGoalDTO goal) {
-        return profiles.saveNewGoal(goal);
+        return profiles.saveNewGoal(null, goal);
     }
 
     @PutMapping("/goals/{id}")
     @Operation(summary = "Save a learning goal", operationId = "saveLearningGoal")
     public ProfileDTO saveGoal(@PathVariable UUID id, @Valid @RequestBody SaveLearningGoalDTO goal) {
-        return profiles.saveGoal(id, goal);
+        return profiles.saveGoal(null, id, goal);
     }
 
     @DeleteMapping("/goals/{id}")

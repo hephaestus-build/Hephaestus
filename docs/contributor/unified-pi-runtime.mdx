@@ -48,6 +48,10 @@ The profile of a person is rows in PostgreSQL: `learning_goal`, `feedback_prefer
 They belong to the account, so each personal session of the person reads the same profile.
 A personal session changes a goal or a preference when the person asks for it or agrees. Only the person writes their own note.
 
+A goal can name a competency of a workspace.
+A session gets the words of such a goal and not the competency.
+It does not get a goal without words.
+
 ### Owner and tenancy
 
 The account owns its conversations in each workspace.

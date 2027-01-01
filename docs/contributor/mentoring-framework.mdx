@@ -602,7 +602,7 @@ This table answers who owns each kind of intent. Look at the Home column: no two
 
 | Intent | What it is | Owner | Home | Decided in | Status |
 | --- | --- | --- | --- | --- | --- |
-| Learning goal | What the person wants to get better at, in their own words. It can name a capability that they want to build. | The person | The account. It travels with the person. | ADR 0157 | Exists as a learning goal on **Goals and preferences**. The private answers in the app use it. No review, digest or Slack answer reads it. |
+| Learning goal | What the person wants to get better at, in their own words, as a competency of a workspace, or both. It can name a capability that they want to build. | The person | The account. It travels with the person. A goal with a competency shows in the workspace of that competency. | ADR 0157 | Exists as a learning goal on **Goals and preferences**. The private answers in the app use it. No review, digest or Slack answer reads it. |
 | Team goal | A shared commitment of a team | A member, by an explicit act | The team | None | Not built |
 | Course or project intent | What people do, and when | The author | A brief, or a Mentoring Plan | ADR 0196 | Admins can publish a plan on the page **Manage mentoring plans**, and its people see it on **Mentoring plans**. No message uses it yet |
 | Practice | A recurring way of working, with versioned criteria | Workspace admins | The workspace | ADR 0130 | Exists |
@@ -750,7 +750,7 @@ The research on Hephaestus stays in software engineering. It measures later work
 
 | Part | Status | Evidence |
 | --- | --- | --- |
-| Learning goal | Exists | `ProfileController` at `/user/profile` and the route `our-work.tsx` |
+| Learning goal | Exists | `ProfileController` at `/user/profile`, `WorkspaceGoalController` at `/workspaces/{workspaceSlug}/profile/goals` and the route `our-work.tsx` |
 | Check outcomes and **Not reviewed** | Exists | `CheckOutcome`, `ReviewItemState` |
 | Board reviews | Each member on the board reads its feedback. | ADR 0165 |
 | Help before review, later work, Could not check, out of view and the goal match | Not built | ADR 0173 |

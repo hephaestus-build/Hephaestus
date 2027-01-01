@@ -12,16 +12,26 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Index;
 import jakarta.persistence.Table;
 import java.time.Instant;
+import java.util.Objects;
 import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import org.hibernate.annotations.ColumnDefault;
+import org.jspecify.annotations.Nullable;
 
-/** A learning goal of a person, in words. It goes with the person to every workspace. */
+/**
+ * What a person works on: a goal in their own words, a competency of one workspace, or both. It belongs to the account.
+ * Without a competency it goes with the person to every workspace.
+ */
 @Entity
 @PersonOwned
-@Table(name = "learning_goal", indexes = @Index(name = "ix_learning_goal_account", columnList = "account_id"))
+@Table(
+        name = "learning_goal",
+        indexes = {
+            @Index(name = "ix_learning_goal_account", columnList = "account_id"),
+            @Index(name = "ix_learning_goal_competency", columnList = "competency_id, competency_kind, workspace_id")
+        })
 @Getter(AccessLevel.PACKAGE)
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class LearningGoal {
@@ -49,8 +59,17 @@ public class LearningGoal {
 
     private long accountId;
 
-    @Column(nullable = false, columnDefinition = "text")
-    private String words;
+    @Column(columnDefinition = "text")
+    private @Nullable String words;
+
+    private @Nullable Long workspaceId;
+
+    private @Nullable Long competencyId;
+
+    /** A part of the key to the competency, so that no goal can name a practice. */
+    @Column(nullable = false, length = 16)
+    @ColumnDefault("'COMPETENCY'")
+    private String competencyKind = "COMPETENCY";
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, columnDefinition = "text")
@@ -66,20 +85,34 @@ public class LearningGoal {
     @Column(nullable = false)
     private Instant createdAt;
 
-    LearningGoal(UUID id, long accountId, StartedBy startedBy, String words, State state, Instant createdAt) {
+    LearningGoal(
+            UUID id,
+            long accountId,
+            StartedBy startedBy,
+            @Nullable String words,
+            @Nullable Long workspaceId,
+            @Nullable Long competencyId,
+            State state,
+            Instant createdAt) {
         this.id = id;
         this.accountId = accountId;
         this.startedBy = startedBy;
         this.words = words;
+        this.workspaceId = workspaceId;
+        this.competencyId = competencyId;
         this.state = state;
         this.createdAt = createdAt;
         revision = 1;
     }
 
-    /** The same words and state change nothing, so a repeated request keeps the revision. */
-    void change(String newWords, State newState) {
-        if (words.equals(newWords) && state == newState) return;
+    /** The same values change nothing, so a repeated request keeps the revision. */
+    void change(
+            @Nullable String newWords, @Nullable Long newWorkspaceId, @Nullable Long newCompetencyId, State newState) {
+        if (Objects.equals(words, newWords) && Objects.equals(competencyId, newCompetencyId) && state == newState)
+            return;
         words = newWords;
+        workspaceId = newWorkspaceId;
+        competencyId = newCompetencyId;
         state = newState;
         revision++;
     }

@@ -19,9 +19,21 @@ public record ProfileDTO(
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
             long revision,
 
-            @NonNull String words,
             LearningGoal.@NonNull StartedBy startedBy,
-            LearningGoal.@NonNull State state) {}
+            LearningGoal.@NonNull State state,
+
+            @Schema(description = "Absent when the goal only names a competency") @Nullable
+            String words,
+
+            @Nullable LearningGoalCompetencyDTO competency) {}
+
+    @Schema(description = "The competency that a goal is about")
+    public record LearningGoalCompetencyDTO(
+            @Schema(description = "The workspace of the competency") @NonNull
+            String workspaceSlug,
+
+            @NonNull String key,
+            @NonNull String name) {}
 
     public record FeedbackPreferenceDTO(
             @NonNull UUID id,
