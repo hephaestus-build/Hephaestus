@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.ai.models.run.model.ModelRoute;
 import de.tum.cit.aet.hephaestus.ai.models.run.model.ModelTarget;
 import de.tum.cit.aet.hephaestus.ai.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.ai.usage.runtime.RuntimePayments;
+import de.tum.cit.aet.hephaestus.context.commands.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.context.commands.action.RestoreBarrier;
 import de.tum.cit.aet.hephaestus.context.commands.emergencystop.EmergencyStopService;
 import de.tum.cit.aet.hephaestus.context.commands.silentmode.SilentModeService;
@@ -39,11 +40,15 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /** A restored server starts no review and pays for no model call until an admin releases the emergency stop. */
 class RestoredWorkIntegrationTest extends AbstractCheckAdmissionIntegrationTest {
     private static final Instant RESTORE_POINT = Instant.parse("2026-01-01T00:00:00Z");
+
+    @Autowired
+    private ApplicationContext context;
 
     @Autowired
     private ReviewIntegrationData data;
@@ -114,7 +119,7 @@ class RestoredWorkIntegrationTest extends AbstractCheckAdmissionIntegrationTest 
 
     @UnboundEntryPoint
     @Test
-    void shouldHoldReviewsAndModelCallsAfterARestoreUntilAnAdminReleasesTheStop() {
+    void shouldHoldReviewsAndModelCallsAfterARestoreUntilAnAdminReleasesTheStopAndConfirmsTheChecks() {
         var ranInTheBackup = admissions.pending(scenario, Instant.now(), person);
         admissions.running(ranInTheBackup);
         var waiting = data.activeReview(data.onOtherWork(scenario), person, ReviewStatus.QUEUED, Instant.now(), person);
@@ -136,6 +141,10 @@ class RestoredWorkIntegrationTest extends AbstractCheckAdmissionIntegrationTest 
         assertHeld(waiting.getId(), run);
 
         stop.turnOff(person, tag(Objects.requireNonNull(stop.current().revision())));
+        // The restore holds on its own until an admin confirms its checks.
+        assertHeld(waiting.getId(), run);
+        assertThat(fixtureSql.first().bind().call(() -> ActionTestSupport.confirmBarrier(context)))
+                .isTrue();
         runTheJobs();
 
         assertThat(silentMode.isSilentModeEngaged()).isTrue();
