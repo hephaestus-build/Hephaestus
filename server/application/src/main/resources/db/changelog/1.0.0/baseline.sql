@@ -14203,7 +14203,6 @@ END $$;
 
 CREATE INDEX idx_artifact_reference_owner ON public.artifact_reference (workspace_id, owner_kind, owner_id);
 CREATE INDEX idx_artifact_reference_reader ON public.artifact_reference (workspace_id, authority);
-CREATE INDEX idx_artifact_targets ON public.artifact_reference USING gin ((address->'targets'));
 
 CREATE FUNCTION public.release_artifact() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
