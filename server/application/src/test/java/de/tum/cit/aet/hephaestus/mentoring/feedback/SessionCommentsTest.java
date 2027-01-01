@@ -217,11 +217,24 @@ class SessionCommentsTest {
                 Intent.State.CONFIRMED,
                 null,
                 "t");
-        when(sends.hold(1, 4, "first")).thenReturn(Optional.of(saved));
+        var unrelated = new Intent(
+                "first",
+                send.by(),
+                Intent.Kind.TELL,
+                List.of(new EntryKey(UUID.randomUUID(), "33", Place.WORK)),
+                List.of(),
+                List.of(),
+                2,
+                Intent.State.CONFIRMED,
+                null,
+                "t");
+        when(sends.hold(1, 4, "first")).thenReturn(Optional.of(unrelated)).thenReturn(Optional.of(saved));
         when(actions.confirmedMessage(owner, "4", "reply", "first"))
                 .thenReturn(Optional.of(new IntegrationActions.Original(source, location, covered)))
                 .thenReturn(Optional.of(new IntegrationActions.Original(source, root, Set.of())))
                 .thenReturn(Optional.of(new IntegrationActions.Original(source, root, covered)));
+        assertThat(scope.call(() -> comments.send(1, 4, correction, "correct", inputs, null)))
+                .isInstanceOf(Answer.Refused.class);
         assertThat(scope.call(() -> comments.send(1, 4, correction, "correct", inputs, null)))
                 .isInstanceOf(Answer.Refused.class);
         assertThat(scope.call(() -> comments.send(1, 4, correction, "correct", inputs, null)))
