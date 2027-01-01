@@ -9,6 +9,7 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Transactional;
 
 @WorkspaceAgnostic("Each organization chooses whether to publish statistics")
 interface PublicUsageChoiceRepository extends JpaRepository<PublicUsageChoice, Long> {
@@ -22,7 +23,7 @@ interface PublicUsageChoiceRepository extends JpaRepository<PublicUsageChoice, L
             value =
                     "SELECT public_usage_allowed FROM public_usage_policy WHERE organization_id = current_organization()",
             nativeQuery = true)
-    @org.springframework.transaction.annotation.Transactional(readOnly = true)
+    @Transactional(readOnly = true)
     @Nullable
     Boolean readPublicUsageAllowed();
 
