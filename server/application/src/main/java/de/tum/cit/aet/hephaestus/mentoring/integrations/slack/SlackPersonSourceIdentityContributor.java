@@ -62,8 +62,8 @@ public class SlackPersonSourceIdentityContributor implements SourcePeople {
     }
 
     @Override
-    public List<PersonIdentity> identitiesForSource(long workspaceId, String itemKind, long sourceId) {
-        return repository.findPersonSourceIdentities(workspaceId, sourceId).stream()
+    public List<PersonIdentity> identitiesForSource(long workspaceId, String itemKind, long threadId) {
+        return repository.findPersonSourceIdentities(workspaceId, threadId).stream()
                 .map(row -> new PersonIdentity(row.getProviderId(), row.getSubject(), row.getTeamId()))
                 .toList();
     }
