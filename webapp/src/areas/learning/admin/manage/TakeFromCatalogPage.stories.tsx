@@ -57,8 +57,8 @@ export const Default = meta.story({
 		await expect(
 			second.getByRole("button", { name: "Take with 2 practices Reviewing the work of others" }),
 		).toBeVisible();
-		await expect(second.getByText(/has its own practice with the key/u)).toHaveTextContent(
-			"This workspace has its own practice with the key ask-early. To take this one, delete yours first.",
+		await expect(second.getByText(/of this workspace has the key/u)).toHaveTextContent(
+			"A competency or a practice of this workspace has the key ask-early. This practice of the catalog cannot be taken while it does.",
 		);
 		await expect(second.queryByRole("button", { name: "Take Ask early" })).toBeNull();
 		await expect(
@@ -106,7 +106,7 @@ export const TakeACompetency = meta.story({
 		});
 		await expect(second.getAllByRole("button")).toHaveLength(1);
 		await expect(second.getByRole("button", { name: "Read Ask early" })).toBeVisible();
-		await expect(second.getByText(/has its own practice with the key/u)).toBeVisible();
+		await expect(second.getByText(/of this workspace has the key/u)).toBeVisible();
 		await waitFor(async () => {
 			await expect(
 				canvas.getByRole("heading", { name: "Reviewing the work of others" }),
@@ -228,6 +228,7 @@ export const ArchivedInTheWorkspace = meta.story({
 		const rows = first.getAllByRole("listitem");
 		await expect(rows).toHaveLength(3);
 		await expect(rows[1]).toHaveTextContent(/Taken, archived/u);
+		await expect(rows[1]).toHaveTextContent("Members see it again as soon as you restore it.");
 		await expect(first.getAllByRole("button")).toHaveLength(1);
 		await userEvent.click(
 			first.getByRole("button", { name: "Restore Keep the issue to one concern" }),
@@ -250,6 +251,9 @@ export const ArchivedCompetency = meta.story({
 	play: async ({ args, canvas }) => {
 		const first = within(canvas.getByRole("region", { name: "Limiting work to one thing" }));
 		await expect(first.getAllByText("Taken, archived")).toHaveLength(1);
+		await expect(
+			first.getAllByText("Members see it again as soon as you restore it."),
+		).toHaveLength(1);
 		await userEvent.click(
 			first.getByRole("button", { name: "Restore Limiting work to one thing" }),
 		);
@@ -285,7 +289,7 @@ export const CompetencyKeyInUse = meta.story({
 	},
 	play: async ({ canvas }) => {
 		const second = within(canvas.getByRole("region", { name: "Reviewing the work of others" }));
-		await expect(second.getByText(/has its own competency with the key/u)).toBeVisible();
+		await expect(second.getByText(/This competency of the catalog cannot be taken/u)).toBeVisible();
 		await expect(second.queryByRole("button", { name: /^Take with/u })).toBeNull();
 		await expect(
 			second.getByRole("button", { name: "Take Say why in a review comment" }),

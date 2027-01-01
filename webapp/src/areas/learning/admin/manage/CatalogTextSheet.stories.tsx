@@ -1,8 +1,9 @@
-import { expect, fn, screen, within } from "storybook/test";
+import { expect, fn, screen, waitFor, within } from "storybook/test";
 import preview, { isolatedDocs } from "#.storybook/preview";
 
 import { expectSettledVisible } from "@/stories/overlay";
 import { expectNoPageOverflow } from "@/stories/reflow";
+import { Stateful } from "@/stories/stateful";
 
 import { CatalogTextSheet } from "./CatalogTextSheet";
 import { offeredCompetency, offeredPractice } from "./learning-fixtures";
@@ -92,7 +93,7 @@ export const Taken = meta.story({
 	},
 });
 
-/** The workspace has its own practice with this key, so the catalog's cannot be taken. */
+/** An entry of the workspace has this key, so the catalog's practice cannot be taken. */
 export const KeyInUse = meta.story({
 	args: {
 		entry: { ...listed(offeredPractice), keyInUse: true },
@@ -100,8 +101,71 @@ export const KeyInUse = meta.story({
 	},
 	play: async () => {
 		const sheet = within(await screen.findByRole("dialog"));
-		await expectSettledVisible(sheet.getByText(/has its own practice with the key/u));
+		await expectSettledVisible(sheet.getByText(/of this workspace has the key/u));
 		await expect(sheet.queryByRole("button", { name: /^Take/u })).toBeNull();
+	},
+});
+
+/** The press after which the text is another one. The button that continues takes the focus. */
+async function takeATextThatChanged(
+	sheet: Pick<typeof screen, "getByRole" | "findByText">,
+	userEvent: { click: (element: Element) => Promise<void> },
+) {
+	await userEvent.click(sheet.getByRole("button", { name: "Take" }));
+	await expect(
+		await sheet.findByText("The catalog changed this text while you read it"),
+	).toBeVisible();
+	const again = sheet.getByRole("button", { name: "Continue with this text" });
+	await waitFor(async () => {
+		await expect(again).toHaveFocus();
+	});
+	return again;
+}
+
+const releasedAgain = {
+	...offeredPractice,
+	text: {
+		...offeredPractice.text,
+		summary: "Three small changes are read. One large change is skimmed.",
+	},
+};
+
+/**
+ * The route read the text again before the take, and the catalog had another one. The sheet shows
+ * the new text and takes nothing. It offers the take again when the admin asks for it.
+ */
+export const ChangedBeforeTheTake = meta.story({
+	render: (args) => (
+		<Stateful initial={offeredPractice}>
+			{(offered, setOffered) => (
+				<CatalogTextSheet
+					{...args}
+					text={{ status: "ready", offered }}
+					onTake={(entry) => {
+						args.onTake(entry);
+						setOffered(releasedAgain);
+					}}
+				/>
+			)}
+		</Stateful>
+	),
+	play: async ({ userEvent }) => {
+		const sheet = within(await screen.findByRole("dialog"));
+		await takeATextThatChanged(sheet, userEvent);
+		await expect(sheet.getByText(releasedAgain.text.summary)).toBeVisible();
+		await expect(sheet.queryByRole("button", { name: "Take" })).toBeNull();
+	},
+});
+
+/** After the admin read the new text, the take is for that text. */
+export const TakeTheChangedText = meta.story({
+	render: ChangedBeforeTheTake.input.render,
+	play: async ({ args, userEvent }) => {
+		const sheet = within(await screen.findByRole("dialog"));
+		await userEvent.click(await takeATextThatChanged(sheet, userEvent));
+		await expect(sheet.queryByText("The catalog changed this text while you read it")).toBeNull();
+		await userEvent.click(sheet.getByRole("button", { name: "Take" }));
+		await expect(args.onTake).toHaveBeenCalledTimes(2);
 	},
 });
 

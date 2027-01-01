@@ -17,13 +17,26 @@ export function takeLabel(material: readonly CatalogRef[]): string {
 export const takeConfirmation = (name: string) =>
 	`Add “${name}” to Learning of this workspace. Members see it at once.`;
 
-/** Why the catalog's entry cannot be taken, and the way out. */
+/**
+ * Why the catalog's entry cannot be taken. The server says only that the key is in use: the entry
+ * that has it can be of the other kind, and it can be one that cannot be deleted.
+ */
 export function KeyInUse({ entry }: { entry: Pick<CatalogRef, "key" | "kind"> }) {
 	const kind = learningKindName(entry.kind).toLowerCase();
 	return (
 		<p className="text-sm text-pretty text-muted-foreground">
-			This workspace has its own {kind} with the key{" "}
-			<span className="font-mono text-xs">{entry.key}</span>. To take this one, delete yours first.
+			A competency or a practice of this workspace has the key{" "}
+			<span className="font-mono text-xs">{entry.key}</span>. This {kind} of the catalog cannot be
+			taken while it does.
+		</p>
+	);
+}
+
+/** What Restore does to an entry that the workspace took and archived. */
+export function RestoreShowsIt() {
+	return (
+		<p className="text-sm text-pretty text-muted-foreground">
+			Members see it again as soon as you restore it.
 		</p>
 	);
 }

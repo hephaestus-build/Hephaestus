@@ -22,7 +22,7 @@ import { useFocusOnLeave } from "@/lib/hooks/use-focus-on-leave";
 import type { PanelState } from "@/lib/panel-state";
 import { countOf, hasText } from "@/lib/text";
 
-import { KeyInUse, canTake, takeConfirmation, takeLabel } from "./catalog-offer";
+import { KeyInUse, RestoreShowsIt, canTake, takeConfirmation, takeLabel } from "./catalog-offer";
 import { CatalogTextSheet, type OfferedText } from "./CatalogTextSheet";
 import type { CatalogItem, CatalogRef } from "./learning-api";
 
@@ -270,6 +270,7 @@ function CatalogGroup({
 			}
 		>
 			{owner?.keyInUse === true && !owner.taken && <KeyInUse entry={owner} />}
+			{owner !== null && isArchived(owner) && <RestoreShowsIt />}
 			{settled
 				? entries.length > 0 && (
 						<p className="text-sm text-muted-foreground">
@@ -288,6 +289,7 @@ function CatalogGroup({
 											</ItemDescription>
 										)}
 										{entry.keyInUse && !entry.taken && <KeyInUse entry={entry} />}
+										{isArchived(entry) && <RestoreShowsIt />}
 									</ItemContent>
 									<ItemActions
 										className={
