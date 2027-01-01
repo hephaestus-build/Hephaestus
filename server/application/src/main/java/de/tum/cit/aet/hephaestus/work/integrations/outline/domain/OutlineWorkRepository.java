@@ -119,7 +119,13 @@ public interface OutlineWorkRepository extends Repository<OutlineDocument, Long>
         AND (NOT :#{#selection.restricted()} OR CAST(i.id AS text)=ANY(CAST(:#{#selection.ids()} AS text[])))
         """;
     String TERMS = """
-        AND i.id IN (SELECT public.matching_items(:workspaceId, :#{#source.connectionId()}, :filter))
+        AND i.id IN (
+          SELECT public.matching_items(:workspaceId, :#{#source.connectionId()}, :filter)
+          UNION ALL
+          SELECT d.item_id FROM outline.document d JOIN outline.collection place
+        """ + OutlineDocumentRepository.COLLECTION + """
+          WHERE d.workspace_id=:workspaceId AND d.connection_id=:#{#source.connectionId()}
+            AND d.deleted_at IS NULL AND strpos(lower(place.name),lower(:filter))>0)
         """;
     String HITS = "SELECT DISTINCT i.id,d.outline_revision " + IMPORTED + SCOPE + PERMITTED;
     String PAGE = " ORDER BY i.id LIMIT :size OFFSET :start ";

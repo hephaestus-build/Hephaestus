@@ -488,6 +488,11 @@ class OutlineWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 itemText.stored(item, "body", "3", List.of(), Map.of("title", TITLE, "text", BODY));
             }
         }));
+        var parts = caller.call(() ->
+                itemReaders.bind(workspace.getId(), connection.getId(), accountId(user), ItemReaders.Purpose.VIEW));
+        var kind = DocumentEvents.DOCUMENT.value();
+        var byCollection = new ItemParts.Find(kind, "unboo", new ItemParts.Page(0, 10));
+        caller.run(() -> assertThat(parts.find(byCollection).items()).hasSize(2));
         update(
                 workspace.getId(),
                 "UPDATE outline.collection SET permission=NULL WHERE workspace_id=? AND id=?",
@@ -499,18 +504,13 @@ class OutlineWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 workspace.getId(),
                 caller.call(() -> Objects.requireNonNull(documents.mirrorId(other))));
 
-        var parts = caller.call(() ->
-                itemReaders.bind(workspace.getId(), connection.getId(), accountId(user), ItemReaders.Purpose.VIEW));
-        var kind = DocumentEvents.DOCUMENT.value();
         var body = new ItemParts.Address(kind, text(shared.itemId()), "body", Optional.empty(), Optional.of("3"));
         var search = new ItemParts.Find(kind, "queue", new ItemParts.Page(0, 1));
         caller.run(() -> {
             var result = parts.find(search);
             assertThat(result.items()).containsExactly(body);
             assertThat(result.next()).isEmpty();
-            assertThat(parts.find(new ItemParts.Find(kind, "Runbooks", new ItemParts.Page(0, 1)))
-                            .items())
-                    .isEmpty();
+            assertThat(parts.find(byCollection).items()).isEmpty();
             assertThat(parts.find(new ItemParts.Find(kind, "", new ItemParts.Page(0, 10)))
                             .items())
                     .containsExactly(body);

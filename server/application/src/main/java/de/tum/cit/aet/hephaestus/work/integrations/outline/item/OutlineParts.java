@@ -53,7 +53,7 @@ class OutlineParts implements ItemParts<Scope> {
             new Kind(
                     "document",
                     "An Outline collection contains documents. Read the current text and check the discussion before answering. A revision records a saved change.",
-                    "Find words in the document title or text. Leave the filter empty to list documents.",
+                    "Find words in the title or text, or part of a collection name you can see. Leave the filter empty to list documents.",
                     Map.of(
                             "body",
                             "Read the title and Markdown text at this revision.",
