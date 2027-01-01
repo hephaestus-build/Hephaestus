@@ -230,7 +230,7 @@ class SlackHistoryReconcilerTest extends BaseUnitTest implements ListingContract
         Set<String> removed = new HashSet<>();
         lenient()
                 .doAnswer(call -> {
-                    removed.add(call.getArgument(2, SlackIngestService.Deletion.class)
+                    removed.add(call.getArgument(3, SlackIngestService.Deletion.class)
                             .ts());
                     return null;
                 })

@@ -535,8 +535,9 @@ class SlackIngestServiceTest extends BaseUnitTest {
 
     @Test
     void eraseChannel_revokesConsentErasesDerivedFeedbackAndDeletesStoredContentPromptly() {
-        // The channel's thread ids are collected first (the derived practice rows are keyed by slack.thread.id).
+        // Feedback belongs to Work items. The channel stores its own thread IDs.
         when(threadRepository.findIdsByWorkspaceIdAndSlackChannelId(7L, "C1")).thenReturn(List.of(11L, 22L));
+        when(threadRemoval.itemIds(7L, List.of(11L, 22L))).thenReturn(List.of(101L, 202L));
 
         var appender = new ListAppender<ILoggingEvent>();
         appender.start();
@@ -564,7 +565,7 @@ class SlackIngestServiceTest extends BaseUnitTest {
 
         // Consent flip stops future ingestion + drops threads out of the ACTIVE-consent projectors…
         verify(monitoredChannelRepository).revokeConsent(7L, "C1");
-        verify(erasure).erase(7L, ThreadEvents.THREAD, List.of(11L, 22L), ItemErasure.Reason.REMOVED_HERE);
+        verify(erasure).erase(7L, ThreadEvents.THREAD, List.of(101L, 202L), ItemErasure.Reason.REMOVED_HERE);
         // …and the channel's raw content (messages) + thread aggregates are deleted now, not left for the sweep.
         verify(messageRepository).deleteByWorkspaceIdAndSlackChannelId(7L, "C1");
         verify(threadRemoval).remove(7L, List.of(11L, 22L));
