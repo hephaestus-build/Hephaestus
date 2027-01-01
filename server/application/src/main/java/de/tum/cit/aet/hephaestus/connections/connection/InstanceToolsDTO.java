@@ -11,7 +11,7 @@ public record InstanceToolsDTO(
         @NonNull @Schema(description = "The code hosts that can be connected now, one entry for each server")
         List<InstanceToolDTO> available,
 
-        @Schema(description = "Who may create workspaces — ADMIN_ONLY restricts creation to instance admins")
+        @Schema(description = "Who may create workspaces: under ADMIN_ONLY, only the admins of the organization")
         WorkspaceProperties.CreationPolicy creationPolicy) {
     @Schema(description = "A code host that a workspace can connect")
     public record InstanceToolDTO(
