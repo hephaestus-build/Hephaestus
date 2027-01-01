@@ -60,6 +60,7 @@ class GitLabGraphQlTest extends BaseUnitTest {
     /** The address and authorization of each request that reached GitLab, in order. */
     private final List<String> asked = new CopyOnWriteArrayList<>();
 
+    private final List<Boolean> absolute = new CopyOnWriteArrayList<>();
     private final Queue<ClientResponse> answers = new ArrayDeque<>();
 
     private final GitLabClient calls = GitLabCallsFixture.calls(
@@ -68,6 +69,10 @@ class GitLabGraphQlTest extends BaseUnitTest {
             clock,
             meters,
             () -> WebClient.builder()
+                    .filter((request, next) -> {
+                        absolute.add(request.url().isAbsolute());
+                        return next.exchange(request);
+                    })
                     .exchangeFunction(request -> Mono.fromSupplier(() -> {
                         asked.add(request.url() + " " + request.headers().getFirst(HttpHeaders.AUTHORIZATION));
                         return answers.isEmpty() ? answer(HttpStatus.OK, DATA).build() : answers.remove();
@@ -84,6 +89,7 @@ class GitLabGraphQlTest extends BaseUnitTest {
         connect(token(10L, 1L, "https://other.example.test", "second"));
         assertEnds(client, LABELS, ConnectionEndedException.class);
 
+        assertThat(absolute).containsExactly(true, true);
         assertThat(asked).containsExactly(GITLAB + "/api/graphql Bearer first", GITLAB + "/api/graphql Bearer renewed");
         verify(problems).observeCredential(1L, grant(10L, 0L, "first"), clock.instant(), false);
         verify(problems).observeCredential(1L, grant(10L, 0L, "renewed"), clock.instant(), false);
