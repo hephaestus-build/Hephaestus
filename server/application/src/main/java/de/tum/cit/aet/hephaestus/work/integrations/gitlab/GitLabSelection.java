@@ -391,15 +391,22 @@ class GitLabSelection implements AccessRule<GitLabSelection.Scope> {
                 SELECT 'note:' || c.native_id AS member,c.created_at,t.resolved_at,
                        c.new_path IS NOT NULL OR c.old_path IS NOT NULL AS on_code
                 FROM gitlab.note c JOIN gitlab.discussion t ON t.id=c.discussion_id
-                WHERE c.merge_request_id=? AND t.merge_request_id=?
-                """).params(work.row(), work.row())
+                JOIN active_connection a ON a.provider_id=c.provider_id AND a.workspace_id=:workspace
+                  AND a.connection_id=:connection AND a.kind='GITLAB'
+                WHERE c.merge_request_id=:row AND t.merge_request_id=:row
+                """)
                 : jdbc.sql("""
                 SELECT 'note:' || c.native_id AS member,c.created_at,t.resolved_at,
                        c.new_path IS NOT NULL OR c.old_path IS NOT NULL AS on_code
                 FROM gitlab.note c JOIN gitlab.discussion t ON t.id=c.discussion_id
-                WHERE c.issue_id=? AND t.issue_id=c.issue_id
-                """).param(work.row());
+                JOIN active_connection a ON a.provider_id=c.provider_id AND a.workspace_id=:workspace
+                  AND a.connection_id=:connection AND a.kind='GITLAB'
+                WHERE c.issue_id=:row AND t.issue_id=c.issue_id
+                """);
         return query
+                .param("workspace", work.receiver().workspaceId())
+                .param("connection", work.receiver().connectionId())
+                .param("row", work.row())
                 .query((row, index) -> Map.entry(
                         row.getString("member"),
                         new Times(instant(row, "created_at"), instant(row, "resolved_at"), row.getBoolean("on_code"))))
