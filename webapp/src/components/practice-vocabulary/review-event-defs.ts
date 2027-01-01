@@ -39,9 +39,9 @@ export function reviewEventPhrases(
 						option.events
 							.filter(
 								({ practiceEvent }) =>
-									option.practiceKind &&
-									practiceEvent &&
-									option.practiceKind + "." + practiceEvent === event,
+									option.practiceKind !== undefined &&
+									practiceEvent !== undefined &&
+									`${option.practiceKind}.${practiceEvent}` === event,
 							)
 							.map(({ label }) => label),
 					),

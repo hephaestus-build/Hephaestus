@@ -49,20 +49,6 @@ erDiagram
         BIGINT native_id UK "NOT NULL"
     }
 
-    ItemConnection {
-        BIGINT item_id PK,FK
-        BIGINT workspace_id FK "NOT NULL"
-        BIGINT connection_id PK,FK
-        VARCHAR(48) source_tool FK "NOT NULL"
-        TIMESTAMPTZ ended_at
-    }
-
-    ItemStale {
-        XID8 xact PK
-        BOOLEAN root PK
-        BIGINT source_id PK
-    }
-
     RestoreBarrier {
         SMALLINT id PK
         TIMESTAMPTZ held_since
@@ -111,6 +97,84 @@ erDiagram
         BOOLEAN hidden "NOT NULL"
     }
 
+    OutlineCollectionGroupMembership {
+        BIGINT id PK
+        BIGINT workspace_id FK,UK "NOT NULL"
+        BIGINT connection_id FK,UK "NOT NULL"
+        BIGINT collection_id FK,UK "NOT NULL"
+        VARCHAR(64) group_id FK,UK "NOT NULL"
+        VARCHAR(16) permission "NOT NULL"
+    }
+
+    OutlineCollectionMembership {
+        BIGINT id PK
+        BIGINT workspace_id FK,UK "NOT NULL"
+        BIGINT connection_id FK,UK "NOT NULL"
+        BIGINT collection_id FK,UK "NOT NULL"
+        BIGINT identity_id FK,UK "NOT NULL"
+        VARCHAR(16) permission "NOT NULL"
+    }
+
+    OutlineComment {
+        BIGINT id PK
+        BIGINT workspace_id FK,UK "NOT NULL"
+        BIGINT connection_id FK,UK "NOT NULL"
+        BIGINT document_id FK,UK "NOT NULL"
+        VARCHAR(64) comment_id UK "NOT NULL"
+        VARCHAR(64) parent_comment_id
+        VARCHAR(64) author_subject
+        TIMESTAMPTZ created_at "NOT NULL"
+        TIMESTAMPTZ updated_at "NOT NULL"
+        TEXT body
+        TEXT anchor_text
+        TIMESTAMPTZ resolved_at
+        VARCHAR(64) resolver_subject
+        BIGINT reader_registration "NOT NULL"
+        BIGINT reader_generation "NOT NULL"
+        BIGINT document_revision "NOT NULL"
+    }
+
+    OutlineDocumentUser {
+        BIGINT id PK
+        BIGINT workspace_id FK,UK "NOT NULL"
+        BIGINT connection_id FK,UK "NOT NULL"
+        BIGINT document_id FK,UK "NOT NULL"
+        BIGINT identity_id FK,UK "NOT NULL"
+        BIGINT revision "NOT NULL"
+        TIMESTAMPTZ checked_at "NOT NULL"
+        BOOLEAN guest "NOT NULL"
+    }
+
+    OutlineGroup {
+        BIGINT id PK
+        BIGINT workspace_id FK,UK "NOT NULL"
+        BIGINT connection_id FK,UK "NOT NULL"
+        VARCHAR(64) group_id UK "NOT NULL"
+        VARCHAR(255) name "NOT NULL"
+        TIMESTAMPTZ synced_at "NOT NULL"
+    }
+
+    OutlineGroupMembership {
+        BIGINT id PK
+        BIGINT workspace_id FK,UK "NOT NULL"
+        BIGINT connection_id FK,UK "NOT NULL"
+        VARCHAR(64) group_id FK,UK "NOT NULL"
+        BIGINT identity_id FK,UK "NOT NULL"
+    }
+
+    OutlineRevision {
+        BIGINT id PK
+        BIGINT workspace_id FK,UK "NOT NULL"
+        BIGINT connection_id FK,UK "NOT NULL"
+        BIGINT document_id FK,UK "NOT NULL"
+        VARCHAR(64) revision_id UK "NOT NULL"
+        VARCHAR(64) author_subject
+        TIMESTAMPTZ created_at "NOT NULL"
+        BIGINT reader_registration "NOT NULL"
+        BIGINT reader_generation "NOT NULL"
+        BIGINT document_revision "NOT NULL"
+    }
+
     SlackChannelMember {
         BIGINT workspace_id PK,FK
         BIGINT connection_id PK,FK
@@ -125,8 +189,10 @@ erDiagram
     GitCommit["GitCommit · Work"]
     GithubPullRequest["GithubPullRequest · Work"]
     GithubTeam["GithubTeam · Work"]
-    IdentityProvider["IdentityProvider · Accounts"]
-    Item["Item · Work"]
+    Identity["Identity · Accounts"]
+    IntegrationServer["IntegrationServer · Accounts"]
+    OutlineCollection["OutlineCollection · Work"]
+    OutlineDocument["OutlineDocument · Work"]
     Review["Review · Reviews"]
     SlackChannel["SlackChannel · Mentoring"]
     Workspace["Workspace · Workspaces"]
@@ -139,12 +205,21 @@ erDiagram
     Feedback ||--o{ CardCommand : copy_feedback_id
     Feedback ||--o{ CardCommand : feedback_id
     Workspace ||--o{ CardCommand : has
-    IdentityProvider ||--o{ GitRepository : references
-    Connection ||--o{ ItemConnection : has
-    Item ||--o{ ItemConnection : has
+    IntegrationServer ||--o{ GitRepository : references
     Connection ||--o{ GithubStoppedRepository : has
-    IdentityProvider ||--o{ GithubStoppedRepository : references
+    IntegrationServer ||--o{ GithubStoppedRepository : references
     Workspace ||--o{ GithubStoppedRepository : has
+    OutlineGroup ||--o{ OutlineCollectionGroupMembership : belongs_to
+    OutlineCollection ||--o{ OutlineCollectionGroupMembership : belongs_to
+    Identity ||--o{ OutlineCollectionMembership : belongs_to
+    OutlineCollection ||--o{ OutlineCollectionMembership : belongs_to
+    OutlineDocument ||--o{ OutlineComment : commented_on
+    Identity ||--o{ OutlineDocumentUser : has
+    OutlineDocument ||--o{ OutlineDocumentUser : references
+    Connection ||--o{ OutlineGroup : has
+    Identity ||--o{ OutlineGroupMembership : belongs_to
+    OutlineGroup ||--o{ OutlineGroupMembership : belongs_to
+    OutlineDocument ||--o{ OutlineRevision : references
     SlackChannel ||--o{ SlackChannelMember : belongs_to
 
     %% Many-to-Many relationships
@@ -167,8 +242,11 @@ erDiagram
     class GitCommit referenceEntity
     class GithubPullRequest referenceEntity
     class GithubTeam referenceEntity
-    class IdentityProvider referenceEntity
-    class Item referenceEntity
+    class Identity referenceEntity
+    class IntegrationServer referenceEntity
+    class OutlineCollection referenceEntity
+    class OutlineDocument referenceEntity
     class Review referenceEntity
     class SlackChannel referenceEntity
     class Workspace referenceEntity
+    class OutlineGroup primaryEntity
