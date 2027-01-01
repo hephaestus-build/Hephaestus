@@ -34,14 +34,17 @@ public class DeliveredCommentLookupService implements DeliveredIssueCommentLooku
     @Override
     @WorkspaceAgnostic("Provider-ingest provenance for the same native issue across its monitoring workspaces")
     public Set<Long> findForIssue(long issueId, ItemKind kind) {
-        var tools = new HashMap<String, List<Long>>();
+        record Source(long workspace, String tool) {}
+        var tools = new HashMap<Source, List<Long>>();
         for (var item : items.inEachWorkspace(issueId)) {
             String tool = item.getTool();
             if (item.getKind().equals(kind.value()) && tool != null)
-                tools.computeIfAbsent(tool, ignored -> new ArrayList<>()).add(item.getId());
+                tools.computeIfAbsent(new Source(item.getWorkspaceId(), tool), ignored -> new ArrayList<>())
+                        .add(item.getId());
         }
         var comments = new HashSet<Long>();
-        tools.forEach((tool, ids) -> comments.addAll(references(tool).issueIds(posted.issueSummaries(ids))));
+        tools.forEach((source, ids) -> comments.addAll(
+                references(source.tool()).issueIds(posted.onWork(source.workspace(), ids))));
         return Set.copyOf(comments);
     }
 
@@ -62,7 +65,7 @@ public class DeliveredCommentLookupService implements DeliveredIssueCommentLooku
         for (var item : items.inEachWorkspace(pullRequestId)) {
             String tool = item.getTool();
             if (item.getWorkspaceId() != workspaceId || !item.getKind().equals(kind.value()) || tool == null) continue;
-            var ids = references(tool).ids(posted.onPullRequest(workspaceId, item.getId()));
+            var ids = references(tool).ids(posted.onWork(workspaceId, List.of(item.getId())));
             var general = stored.messages(pullRequestId);
             var onLines = stored.lineComments(pullRequestId, Integer.MAX_VALUE);
             var answer = posted.commandAnswers(
