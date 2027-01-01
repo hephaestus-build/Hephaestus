@@ -1,4 +1,4 @@
-import { useInfiniteQuery, useQuery, useQueries } from "@tanstack/react-query";
+import { useInfiniteQuery, useQueries } from "@tanstack/react-query";
 import { lazyRouteComponent, useLocation, useNavigate } from "@tanstack/react-router";
 import { Suspense, useEffect } from "react";
 
@@ -32,6 +32,7 @@ import { entryLabel } from "@/domain/navigation/navigation-labels";
 import { panelState } from "@/lib/panel-state";
 import { hasText } from "@/lib/text";
 import { loadedPages, nextCursorOf, pageContents } from "@/runtime/tanstack-query/list-pages";
+import { useEvidenceRead } from "@/runtime/tanstack-query/use-evidence-read";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 import { isOwnItem, useOpenedItem } from "./-opened-item";
 import { PersonalFeedback } from "./-PersonalFeedback";
@@ -374,16 +375,14 @@ function CheckEvidence({
 	reference: VisibleReference;
 	result: WorkCheck;
 }) {
-	const options = getOwnCheckOptions({ path: { workspaceSlug, checkId: result.checkId } });
-	const query = useQuery({ ...options, retry: false, staleTime: 0, gcTime: 0 });
-	useQueryReadRefusal(options.queryKey, query.isError, query.error);
-	const record = query.data;
+	const read = useEvidenceRead(
+		getOwnCheckOptions({ path: { workspaceSlug, checkId: result.checkId } }),
+	);
+	const record = read.status === "ready" ? read.data : undefined;
 	const explanation = hasText(result.explanation) && (
 		<p className="wrap-anywhere whitespace-pre-wrap">{result.explanation}</p>
 	);
 	if (
-		!query.isSuccess ||
-		query.isFetching ||
 		!record ||
 		record.id !== result.checkId ||
 		record.reviewId !== reviewId ||

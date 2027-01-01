@@ -1,7 +1,6 @@
-import { skipToken, type UseQueryResult, useQuery } from "@tanstack/react-query";
 import { getRouteApi, Navigate } from "@tanstack/react-router";
 import { ReviewLink } from "@/components/patterns/details/ReviewLink";
-import { OwnCheckDetail, checkLinkSearch } from "./-OwnCheckDetail";
+import { OwnCheckAnswer, OwnCheckDetail, checkLinkSearch } from "./-OwnCheckDetail";
 
 import { getOwnCheckOptions } from "@/api/@tanstack/react-query.gen";
 import type { GroupRef, CheckDetail } from "@/api/types.gen";
@@ -94,9 +93,9 @@ import {
 	practiceLevel,
 } from "@/domain/navigation/practice-profile-address";
 import { useNow } from "@/lib/hooks/use-now";
-import { combinePanelStates, panelState, queryLoadState } from "@/lib/panel-state";
+import { combinePanelStates, type PanelState, queryLoadState } from "@/lib/panel-state";
 import { hasText } from "@/lib/text";
-import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
+import { useEvidenceRead } from "@/runtime/tanstack-query/use-evidence-read";
 
 import { firstReviewLinks } from "@/domain/items/first-review-links";
 
@@ -171,14 +170,10 @@ export function OwnPracticeRecord({
 		workId: search.checkWork,
 		checkId: openPracticeSlug === undefined ? undefined : search.check,
 	};
-	const askedCheckOptions = getOwnCheckOptions({
-		path: { workspaceSlug, checkId: checkFilter.checkId ?? "" },
+	const askedCheck = useEvidenceRead({
+		...getOwnCheckOptions({ path: { workspaceSlug, checkId: checkFilter.checkId ?? "" } }),
+		enabled: checkFilter.checkId !== undefined,
 	});
-	const askedCheck = useQuery({
-		...askedCheckOptions,
-		queryFn: checkFilter.checkId === undefined ? skipToken : askedCheckOptions.queryFn,
-	});
-	useQueryReadRefusal(askedCheckOptions.queryKey, askedCheck.isError, askedCheck.error);
 	const reviews = usePracticeProfileReviews({
 		workspaceSlug,
 		listOpen: openLevelId(detailStack, "reviews") !== undefined || openReviewId !== undefined,
@@ -354,15 +349,20 @@ export function OwnPracticeRecord({
 					checkWork: filter.workId,
 				}),
 			selected: selectedCheckState(askedCheck, checkFilter.checkId, openPracticeSlug),
-			renderCheck: (result) => (
-				<OwnCheckDetail
-					workspaceSlug={workspaceSlug}
-					checkId={result.id}
-					practiceSlug={result.practiceSlug}
-					practice={detail.practice ?? detail.described}
-					onGuide={() => setView({ practiceTab: "guide" })}
-				/>
-			),
+			renderCheck: (result) => {
+				const check = {
+					workspaceSlug,
+					checkId: result.id,
+					practiceSlug: result.practiceSlug,
+					practice: detail.practice ?? detail.described,
+					onGuide: () => setView({ practiceTab: "guide" }),
+				};
+				return result.id === checkFilter.checkId ? (
+					<OwnCheckAnswer {...check} read={askedCheck} />
+				) : (
+					<OwnCheckDetail {...check} />
+				);
+			},
 			skeletonRows: REVIEW_PAGE_SIZE,
 		}),
 		// The timeframe keeps the check a link asked for open while the server reads
@@ -545,16 +545,17 @@ function OwnCopy({
  * misrouted answer never shows another practice's words under this practice.
  */
 function selectedCheckState(
-	query: UseQueryResult<CheckDetail, unknown>,
+	read: PanelState<{ data: CheckDetail }>,
 	checkId: string | undefined,
 	practiceSlug: string | undefined,
 ): SelectedCheckState | undefined {
 	if (checkId === undefined || practiceSlug === undefined) {
 		return undefined;
 	}
-	return panelState(query, (result): SelectedCheckState =>
-		result.id === checkId && result.practiceSlug === practiceSlug
-			? { status: "ready", result: listedResultOf(result) }
-			: { status: "elsewhere" },
-	);
+	if (read.status !== "ready") {
+		return read;
+	}
+	return read.data.id === checkId && read.data.practiceSlug === practiceSlug
+		? { status: "ready", result: listedResultOf(read.data) }
+		: { status: "elsewhere" };
 }

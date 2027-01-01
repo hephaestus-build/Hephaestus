@@ -1,10 +1,10 @@
-import { hashKey, useQuery } from "@tanstack/react-query";
+import { hashKey } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { use } from "react";
 import { detailSearch } from "@/components/patterns/details/drawer/detail-stack";
 
 import { getOwnCheckOptions } from "@/api/@tanstack/react-query.gen";
-import type { CheckList } from "@/api/types.gen";
+import type { CheckDetail, CheckList } from "@/api/types.gen";
 import { useConversationAnswers } from "@/app/shell/use-conversation-in-navigation";
 import { CheckFeedback } from "@/areas/mentoring/conversations/feedback/CheckFeedback";
 import type { PracticeGroupDetail } from "@/areas/mentoring/hooks/use-practice-group-detail";
@@ -26,10 +26,9 @@ import { refText } from "@/domain/items/ladder";
 import { PracticeLead } from "@/domain/learning/PracticeLead";
 import { practiceLevel } from "@/domain/navigation/practice-profile-address";
 import { EvidenceReaderContext } from "@/lib/hooks/use-evidence";
-import { readRetry } from "@/lib/panel-state";
+import type { PanelState } from "@/lib/panel-state";
 import { hasText } from "@/lib/text";
 import { useEvidenceRead } from "@/runtime/tanstack-query/use-evidence-read";
-import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
 /** A check link opens the check and filters the practice level to its work. */
 export function checkLinkSearch(check: Pick<CheckList, "id" | "item">) {
@@ -43,46 +42,47 @@ export function checkLinkSearch(check: Pick<CheckList, "id" | "item">) {
 	};
 }
 
-export function OwnCheckDetail({
-	workspaceSlug,
-	checkId,
-	practiceSlug,
-	practice,
-	onGuide,
-	listed,
-}: {
+interface OwnCheckProps {
 	listed?: CheckList;
 	practice?: PracticeGroupDetail["practice"] | PracticeGroupDetail["described"];
 	onGuide?: () => void;
 	workspaceSlug: string;
 	checkId: string;
 	practiceSlug: string;
-}) {
+}
+
+export function OwnCheckDetail(props: OwnCheckProps) {
+	const { workspaceSlug, checkId } = props;
+	const read = useEvidenceRead(getOwnCheckOptions({ path: { workspaceSlug, checkId } }));
+	return <OwnCheckAnswer {...props} read={read} />;
+}
+
+/** The Check of a read that the caller made, so that a page and its open row read it once. */
+export function OwnCheckAnswer({
+	workspaceSlug,
+	checkId,
+	practiceSlug,
+	practice,
+	onGuide,
+	listed,
+	read,
+}: OwnCheckProps & { read: PanelState<{ data: CheckDetail }> }) {
 	const navigate = useNavigate();
 	const canAsk = useConversationAnswers();
 	const audience = use(EvidenceReaderContext);
-	// The asked check's own read fills this cache entry first; opening its row reuses it.
-	const options = getOwnCheckOptions({ path: { workspaceSlug, checkId } });
-	const query = useQuery({ ...options, refetchOnMount: listed ? "always" : false });
-	useQueryReadRefusal(options.queryKey, query.isError, query.error);
-	if (query.isError) {
-		return (
-			<QueryErrorAlert
-				error={query.error}
-				title="We could not load this check"
-				{...readRetry(query)}
-			/>
-		);
+	if (read.status === "error") {
+		return <QueryErrorAlert {...read} title="We could not load this check" />;
 	}
-	if (query.isPending || (listed && !query.isFetchedAfterMount)) {
+	if (read.status === "loading") {
 		return <CheckDetailSkeleton />;
 	}
+	const check = read.data;
 	// The own endpoint owns authorization. The destination also checks identity, so a stale or
 	// incorrectly routed response never places another practice's words under this practice.
 	if (
-		query.data.id !== checkId ||
-		query.data.practiceSlug !== practiceSlug ||
-		(listed && (query.data.reviewId !== listed.reviewId || query.data.item.id !== listed.item.id))
+		check.id !== checkId ||
+		check.practiceSlug !== practiceSlug ||
+		(listed && (check.reviewId !== listed.reviewId || check.item.id !== listed.item.id))
 	) {
 		return (
 			<p className="text-sm">
@@ -92,7 +92,6 @@ export function OwnCheckDetail({
 			</p>
 		);
 	}
-	const check = query.data;
 	const { item } = check;
 	const { reference } = item;
 	function askAboutCheck(open: Visible) {

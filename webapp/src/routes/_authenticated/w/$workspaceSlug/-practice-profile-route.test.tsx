@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { type DefaultBodyType, HttpResponse, http } from "msw";
 import { afterEach, assert, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -31,6 +31,7 @@ import { formatDayTime } from "@/lib/dates";
 import { workspaceOnboarding } from "@/mocks/fixtures/onboarding";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
+import { QUERY_STALE_TIME_MS } from "@/runtime/tanstack-query/query-defaults";
 import { detailCheck, detailReview } from "@/stories/practice-detail-story-mock-data";
 import { bundledGuidance } from "@/stories/practice-guidance-story-mock-data";
 import {
@@ -50,7 +51,12 @@ import { STORY_NOW, daysBefore } from "@/stories/story-clock";
 import { deferred, pending } from "@/test/async";
 import { levelsOpenedBy } from "@/test/detail-stack";
 import { ObserverStub } from "@/test/observers";
-import { ROUTE_RENDER_WAIT, renderRouteAtWithRouter, loadRouteCode } from "@/test/router-harness";
+import {
+	ROUTE_RENDER_WAIT,
+	renderRouteAtWithRouter,
+	loadRouteCode,
+	testQueryClient,
+} from "@/test/router-harness";
 
 // Mounting the real route pulls in the whole app shell and its lazy modules.
 
@@ -1012,6 +1018,33 @@ describe("practice profile route", () => {
 		expect(screen.queryByRole("list", { name: "Reviews" })).toBeNull();
 		expect(queryClient.getQueryData(key)).toBeUndefined();
 	});
+
+	it.each([
+		["a row of the history", ""],
+		["the check that a link asked for", `&check=${check.id}`],
+	])(
+		"shows nothing of a check from an earlier visit until the server answers again: %s",
+		async (_, asked) => {
+			const canary = "CHECK_OF_THE_EARLIER_VISIT";
+			// The app's own freshness, under which a second visit would trust the cache.
+			const client = testQueryClient({ staleTime: QUERY_STALE_TIME_MS });
+			const path = pageWith([practiceEntry], `&practiceTab=checks${asked}`);
+			server.use(http.get(RESULT, () => HttpResponse.json({ ...check, explanation: canary })));
+			renderRouteAtWithRouter(path, client);
+			await screen.findByText(canary, undefined, ROUTE_RENDER_WAIT);
+			cleanup();
+
+			const answer = deferred<Response>();
+			server.use(http.get(RESULT, async () => answer.promise));
+			renderRouteAtWithRouter(path, client);
+			await screen.findByRole("list", { name: "Reviews" }, ROUTE_RENDER_WAIT);
+			expect(screen.queryByText(canary)).toBeNull();
+
+			answer.resolve(HttpResponse.json({ status: 403, title: "Forbidden" }, { status: 403 }));
+			await screen.findByText("You do not have access to this check", undefined, SETTLE_WAIT);
+			expect(screen.queryByText(canary)).toBeNull();
+		},
+	);
 
 	it("drops what an address does not know, and says that a practice never applied to the reader's work", async () => {
 		const [, neverApplied] = practiceStandings.filter(
