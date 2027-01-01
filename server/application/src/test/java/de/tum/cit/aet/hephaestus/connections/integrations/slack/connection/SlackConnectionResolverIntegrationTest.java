@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.integrations.slack.connection;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeam;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
@@ -24,7 +23,6 @@ import java.time.Instant;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -64,51 +62,18 @@ class SlackConnectionResolverIntegrationTest extends AbstractWorkspaceIntegratio
     }
 
     @Test
-    void shouldNameTheWorkspaceOfTheTeamsActiveConnection() {
-        Workspace workspace = workspace();
-        connect(workspace, "T-BOUND", ConnectionState.ACTIVE);
-
-        assertThat(resolver.findWorkspaceId("T-BOUND")).contains(workspace.getId());
-    }
-
-    @Test
-    void shouldNameNoWorkspaceForATeamThatNoActiveConnectionHolds() {
-        connect(workspace(), "T-ENDED", ConnectionState.DISCONNECTED);
-
-        assertThat(resolver.findWorkspaceId("T-UNBOUND")).isEmpty();
-        assertThat(resolver.findWorkspaceId("T-ENDED")).isEmpty();
-        assertThat(resolver.findWorkspaceId("")).isEmpty();
-    }
-
-    @Test
-    void shouldRefuseASecondActiveConnectionOfTheTeamSoNoTeamNamesTwoWorkspaces() {
-        Workspace first = workspace();
-        connect(first, "T-SHARED", ConnectionState.ACTIVE);
-
-        assertThatThrownBy(() -> connect(workspace(), "T-SHARED", ConnectionState.ACTIVE))
-                .isInstanceOf(DataIntegrityViolationException.class)
-                .hasMessageContaining("uq_connection_one_active_slack_per_team");
-        assertThat(resolver.findWorkspaceId("T-SHARED")).contains(first.getId());
-    }
-
-    @Test
-    void shouldNameOnlyTheActiveWorkspaceWhenTheTeamWasConnectedElsewhereBefore() {
-        Workspace before = workspace();
-        connect(before, "T-MOVED", ConnectionState.DISCONNECTED);
-        Workspace now = workspace();
-        connect(now, "T-MOVED", ConnectionState.ACTIVE);
-
-        assertThat(resolver.findWorkspaceId("T-MOVED")).contains(now.getId());
-    }
-
-    @Test
-    void shouldNameTheActiveWorkspaceBesideSeveralDisconnectedOnes() {
-        connect(workspace(), "T-MANY", ConnectionState.DISCONNECTED);
-        connect(workspace(), "T-MANY", ConnectionState.DISCONNECTED);
-        Workspace active = workspace();
-        connect(active, "T-MANY", ConnectionState.ACTIVE);
-
-        assertThat(resolver.findWorkspaceId("T-MANY")).contains(active.getId());
+    void shouldKeepTwoAppsInstalledInTheSameSlackTeamSeparate() {
+        var first = workspace();
+        var second = workspace();
+        var left = connect(first, "T-SHARED", ConnectionState.ACTIVE, "U-FIRST");
+        var right = connect(second, "T-SHARED", ConnectionState.ACTIVE, "U-SECOND");
+        assertThat(left.getAppId()).isNotNull().isNotEqualTo(right.getAppId());
+        assertThat(resolver.findActive(first.getId()))
+                .map(MessageTeam::botUserId)
+                .contains("U-FIRST");
+        assertThat(resolver.findActive(second.getId()))
+                .map(MessageTeam::botUserId)
+                .contains("U-SECOND");
     }
 
     /** Two servers read the same row, so no server can keep the bot of the installation before. */
@@ -141,30 +106,34 @@ class SlackConnectionResolverIntegrationTest extends AbstractWorkspaceIntegratio
         Workspace workspace = workspace();
         removeAndKeep(workspace, "T-REMOVED");
 
-        assertThat(resolver.findStoredWorkspaceId("T-REMOVED")).contains(workspace.getId());
-        assertThat(resolver.findWorkspaceId("T-REMOVED")).isEmpty();
+        assertThat(resolver.findStored(workspace.getId())).singleElement().satisfies(team -> {
+            assertThat(team.teamId()).isEqualTo("T-REMOVED");
+            assertThat(team.removed()).isTrue();
+        });
         assertThat(resolver.findActive(workspace.getId())).isEmpty();
     }
 
     @Test
-    void shouldPreferTheActiveConnectionForAChangeOfStoredMessages() {
-        removeAndKeep(workspace(), "T-BOTH");
-        removeAndKeep(workspace(), "T-BOTH");
-        Workspace now = workspace();
-        connect(now, "T-BOTH", ConnectionState.ACTIVE);
-
-        assertThat(resolver.findStoredWorkspaceId("T-BOTH")).contains(now.getId());
+    void shouldKeepARemovedInstallSeparateFromAnActiveOneInAnotherWorkspace() {
+        var before = workspace();
+        removeAndKeep(before, "T-BOTH");
+        var now = workspace();
+        var current = connect(now, "T-BOTH", ConnectionState.ACTIVE);
+        assertThat(resolver.findStored(before.getId())).singleElement().satisfies(team -> {
+            assertThat(team.removed()).isTrue();
+            assertThat(team.connectionId()).isNotEqualTo(current.getId());
+        });
+        assertThat(resolver.findStored(now.getId())).singleElement().satisfies(team -> {
+            assertThat(team.removed()).isFalse();
+            assertThat(team.connectionId()).isEqualTo(current.getId());
+        });
     }
 
     @Test
-    void shouldFindNoStoredMessagesAfterTheErasureOrInTwoWorkspaces() {
-        connect(workspace(), "T-ERASED", ConnectionState.DISCONNECTED);
-        removeAndKeep(workspace(), "T-TWICE");
-        removeAndKeep(workspace(), "T-TWICE");
-
-        assertThat(resolver.findStoredWorkspaceId("T-ERASED")).isEmpty();
-        assertThat(resolver.findStoredWorkspaceId("T-TWICE")).isEmpty();
-        assertThat(resolver.findStoredWorkspaceId("")).isEmpty();
+    void shouldFindNoStoredMessagesAfterErasure() {
+        var erased = workspace();
+        connect(erased, "T-ERASED", ConnectionState.DISCONNECTED);
+        assertThat(resolver.findStored(erased.getId())).isEmpty();
     }
 
     @Test

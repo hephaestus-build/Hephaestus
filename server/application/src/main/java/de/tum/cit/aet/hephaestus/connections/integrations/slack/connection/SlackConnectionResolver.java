@@ -84,12 +84,6 @@ class SlackConnectionResolver implements MessageTeams, MessageHistory {
     }
 
     @Override
-    public Optional<Long> findWorkspaceId(String teamId) {
-        if (teamId.isBlank()) return Optional.empty();
-        return stored.findActiveWorkspaceId(IntegrationKind.SLACK, teamId);
-    }
-
-    @Override
     public List<StoredTeam> findStored(long workspaceId) {
         return stored.findWithData(workspaceId, IntegrationKind.SLACK).stream()
                 .flatMap(connection -> Optional.ofNullable(connection.providerAccountId())
@@ -98,12 +92,6 @@ class SlackConnectionResolver implements MessageTeams, MessageHistory {
                                 workspaceId, connection.id(), teamId, connection.displayName(), !connection.active()))
                         .stream())
                 .toList();
-    }
-
-    @Override
-    public Optional<Long> findStoredWorkspaceId(String teamId) {
-        if (teamId.isBlank()) return Optional.empty();
-        return stored.findWorkspaceIdWithData(IntegrationKind.SLACK, teamId);
     }
 
     @Override

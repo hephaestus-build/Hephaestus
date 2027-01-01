@@ -7,8 +7,12 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeam;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
+import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.MessageHistory;
+import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.StoredTeam;
+import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.events.SlackConversationWrites.Source;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.mockito.InjectMocks;
@@ -22,22 +26,37 @@ class SlackConversationWritesTest extends BaseUnitTest {
     @Mock
     private MessageTeams teams;
 
+    @Mock
+    private MessageHistory history;
+
     @InjectMocks
     private SlackConversationWrites writes;
 
     @Test
     void shouldNameTheConnectionOfTheTeamThatSentTheMessage() {
-        when(teams.findWorkspaceId("T1")).thenReturn(Optional.of(7L));
         when(teams.findActive(7L)).thenReturn(Optional.of(new MessageTeam(7L, "T1", null, CONNECTION, null)));
 
-        assertThat(writes.source("T1")).contains(new Source(7L, CONNECTION));
+        assertThat(writes.source(new Receiver(7L, 42L), "T1")).contains(new Source(7L, CONNECTION, null));
     }
 
     @Test
-    void shouldNameNoConnectionWhenAnotherTeamWasConnectedBetweenTheTwoReads() {
-        when(teams.findWorkspaceId("T1")).thenReturn(Optional.of(7L));
+    void shouldRefuseADifferentTeam() {
         when(teams.findActive(7L)).thenReturn(Optional.of(new MessageTeam(7L, "T2", null, CONNECTION, null)));
 
-        assertThat(writes.source("T1")).isEmpty();
+        assertThat(writes.source(new Receiver(7L, 42L), "T1")).isEmpty();
+    }
+
+    @Test
+    void refusesAnEarlierInstallationOfTheSameTeam() {
+        when(teams.findActive(7L)).thenReturn(Optional.of(new MessageTeam(7L, "T1", null, CONNECTION, null)));
+        assertThat(writes.source(new Receiver(7L, 41L), "T1")).isEmpty();
+    }
+
+    @Test
+    void appliesEditsAndDeletionsOnlyToTheInstallationThatReceivedThem() {
+        when(history.findStored(7L)).thenReturn(List.of(new StoredTeam(7L, 42L, "T1", null, true)));
+        assertThat(writes.storedWorkspace(new Receiver(7L, 42L), "T1")).contains(7L);
+        assertThat(writes.storedWorkspace(new Receiver(7L, 41L), "T1")).isEmpty();
+        assertThat(writes.storedWorkspace(new Receiver(7L, 42L), "T2")).isEmpty();
     }
 }

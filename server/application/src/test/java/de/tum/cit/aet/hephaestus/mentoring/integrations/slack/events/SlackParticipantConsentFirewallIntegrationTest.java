@@ -192,7 +192,6 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
         teams = mock(MessageTeams.class);
         when(teams.findActive(workspaceId)).thenReturn(Optional.of(source));
         history = mock(MessageHistory.class);
-        when(teams.findWorkspaceId(TEAM)).thenReturn(Optional.of(workspaceId));
         when(history.findStored(workspaceId))
                 .thenReturn(List.of(new StoredTeam(workspaceId, connectionId, TEAM, null, false)));
         identityResolver = mock(SlackRosterIdentityResolver.class);

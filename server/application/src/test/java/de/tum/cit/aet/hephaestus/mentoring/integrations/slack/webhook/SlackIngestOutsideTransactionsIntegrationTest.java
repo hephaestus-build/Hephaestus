@@ -179,7 +179,6 @@ class SlackIngestOutsideTransactionsIntegrationTest extends BaseIntegrationTest 
         MessageTeams teams = mock(MessageTeams.class);
         MessageHistory history = mock(MessageHistory.class);
         when(teams.findActive(workspaceId)).thenReturn(Optional.of(source));
-        when(teams.findWorkspaceId(team)).thenReturn(Optional.of(workspaceId));
         when(history.findStored(workspaceId))
                 .thenReturn(
                         List.of(new StoredTeam(workspaceId, source.connection().connectionId(), team, null, false)));

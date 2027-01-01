@@ -228,7 +228,6 @@ class SlackHistoryReconcilerIntegrationTest extends BaseIntegrationTest {
                         IntegrationKind.SLACK, workspaceId, TEAM, connection.connectionId())));
         active(otherWorkspaceId, OTHER_TEAM);
         MessageHistory storedMessages = mock(MessageHistory.class);
-        when(teams.findWorkspaceId(TEAM)).thenReturn(Optional.of(workspaceId));
         when(teams.findActive(workspaceId))
                 .thenReturn(ConnectionFixtures.messageUse(new WorkspaceConnectionRef(
                                 IntegrationKind.SLACK,

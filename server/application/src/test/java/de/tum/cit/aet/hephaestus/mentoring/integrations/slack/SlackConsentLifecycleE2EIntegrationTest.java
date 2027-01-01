@@ -249,7 +249,6 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest {
 
         MessageTeams teams = mock(MessageTeams.class);
         MessageHistory history = mock(MessageHistory.class);
-        when(teams.findWorkspaceId(TEAM)).thenReturn(Optional.of(workspaceId));
         var grant = SlackThreadTestSupport.connect(connectionRepository, workspaceId, TEAM)
                 .connection();
         connectionId = grant.connectionId();

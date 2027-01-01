@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.webhook;
 import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEvents;
+import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.mentoring.handler.events.MentorEventHandling;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.events.SlackConversationService;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -55,6 +56,10 @@ public class SlackConversationDmMessageHandler extends MentorEventHandling<JsonN
                 || !"im".equals(event.path("channel_type").asString(""))) {
             return;
         }
+        Long workspace = delivery.workspaceId();
+        Long connection = delivery.connectionId();
+        if (workspace == null || connection == null) return;
+        var receiver = new Receiver(workspace, connection);
         String teamId = SlackEventHandler.teamId(root);
         String channelId = event.path("channel").asString("");
         switch (event.path("subtype").asString("")) {
@@ -68,6 +73,7 @@ public class SlackConversationDmMessageHandler extends MentorEventHandling<JsonN
                 // A message that waited can have edits behind it. The answer is to what the developer last wrote.
                 JsonNode latest = newestEdit(later).orElse(event);
                 conversationService.handleDm(
+                        receiver,
                         teamId,
                         channelId,
                         event.path("user").asString(""),
@@ -93,6 +99,7 @@ public class SlackConversationDmMessageHandler extends MentorEventHandling<JsonN
                 // The later edit does this work. Its text must not give way to this one, not even for a moment.
                 if (isDeleted(later) || newestEdit(later).isPresent()) return;
                 conversationService.replyAfterEdit(
+                        receiver,
                         teamId,
                         channelId,
                         message.path("user").asString(""),
@@ -114,7 +121,7 @@ public class SlackConversationDmMessageHandler extends MentorEventHandling<JsonN
                     return;
                 }
                 conversationService.handleDelete(
-                        teamId, channelId, previous.path("user").asString(""), deletedTs, attempt);
+                        receiver, teamId, channelId, previous.path("user").asString(""), deletedTs, attempt);
             }
             default -> {
                 // bot_message, channel notices: nothing Hephaestus answers or keeps.

@@ -43,6 +43,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ReplaceToken;
 import de.tum.cit.aet.hephaestus.connections.contract.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventConsumer;
+import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.connection.SlackConnectionStrategy;
 import de.tum.cit.aet.hephaestus.mentoring.conversation.turn.ConversationAdmission;
@@ -197,6 +198,7 @@ class SlackConversationIntegrationTest extends AbstractWorkspaceIntegrationTest 
     private final Session session = new Session();
     private final List<SlackMessageService.Outgoing> posts = new ArrayList<>();
     private final ListAppender<ILoggingEvent> logged = new ListAppender<>();
+    private Receiver receiver;
     private long workspace;
     private long owner;
     private long account;
@@ -220,6 +222,7 @@ class SlackConversationIntegrationTest extends AbstractWorkspaceIntegrationTest 
         app.signWith(signingKeys, signingSecret);
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connections.saveAndFlush(connection);
+        receiver = new Receiver(workspace, connection.getId());
         ConnectionFixtures.storeToken(tokens, connections, workspace, IntegrationKind.SLACK, "xoxb-not-real");
         link(account);
 
@@ -277,10 +280,10 @@ class SlackConversationIntegrationTest extends AbstractWorkspaceIntegrationTest 
         var taken = mock(EventSteps.class);
         when(taken.completed("slack.conversation.submit")).thenReturn(true);
 
-        conversations.handleDm(TEAM, DM, USER, message, taken);
+        conversations.handleDm(receiver, TEAM, DM, USER, message, taken);
         assertThat(session.said).isZero();
 
-        conversations.handleDm(TEAM, DM, USER, message, EventSteps.untracked());
+        conversations.handleDm(receiver, TEAM, DM, USER, message, EventSteps.untracked());
         assertThat(session.said).isOne();
     }
 
