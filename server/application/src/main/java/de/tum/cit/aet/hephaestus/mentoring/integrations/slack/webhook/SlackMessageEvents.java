@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.Observation.Address;
 import de.tum.cit.aet.hephaestus.connections.integrations.Observation.Kind;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackTs;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.events.SlackChannelEvents;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.item.SlackParts;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -165,6 +166,9 @@ public final class SlackMessageEvents implements Integration.Listen<SlackMessage
                 user.isBlank() ? Actor.UNKNOWN : Actor.PERSON,
                 Optional.of(user).filter(value -> !value.isBlank()),
                 Optional.ofNullable(SlackTs.toInstant(occurrence)),
-                address));
+                address,
+                item == null || deletion
+                        ? Optional.empty()
+                        : Optional.of(SlackParts.message(item, ts, version.orElseThrow()))));
     }
 }

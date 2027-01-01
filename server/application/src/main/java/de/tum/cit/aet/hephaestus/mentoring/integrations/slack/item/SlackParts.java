@@ -56,6 +56,10 @@ public class SlackParts implements ItemParts<Scope> {
     private final Clock clock;
     private final SlackFiles files;
 
+    public static Address message(String item, String stamp, String revision) {
+        return new Address(KIND, item, MESSAGES, Optional.of(stamp), Optional.of(revision));
+    }
+
     @Override
     public Map<String, Kind> kinds() {
         return Map.of(

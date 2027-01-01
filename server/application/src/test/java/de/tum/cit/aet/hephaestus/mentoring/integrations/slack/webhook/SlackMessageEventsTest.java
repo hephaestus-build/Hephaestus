@@ -49,6 +49,11 @@ class SlackMessageEventsTest extends BaseUnitTest {
     void shouldAskOnceInTheAddressedThreadAndNeverFromAReplayOrAfterLosingAccess() {
         var message = events.translate(channel()).getFirst();
         assertThat(message.item()).isEqualTo("42");
+        var target = message.messageAddress().orElseThrow();
+        assertThat(target.kind()).isEqualTo("slack.thread");
+        assertThat(target.part()).isEqualTo("messages");
+        assertThat(target.member()).contains(MESSAGE);
+        assertThat(target.version()).contains("version");
         assertThat(message.version()).contains("version");
         assertThat(message.thread()).contains(ROOT);
         assertThat(message.message()).contains(MESSAGE);
@@ -84,6 +89,7 @@ class SlackMessageEventsTest extends BaseUnitTest {
         var direct = new Direct(event, "UHEPH");
         var message = events.translate(direct).getFirst();
         assertThat(message.item()).isNull();
+        assertThat(message.messageAddress()).isEmpty();
         var input = events.direct(direct, message);
         assertThat(input.text()).isEqualTo("What did I ask earlier?");
         assertThat(input.toString()).doesNotContain(input.text());
