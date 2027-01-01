@@ -6,13 +6,10 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.LinkedWorkItemContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.PullRequestContentSource;
-import de.tum.cit.aet.hephaestus.work.scm.domain.capture.RepositoryTreeContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ReviewThreadContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.HeadCheckRuns;
-import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager.GitOperationException;
-import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSource;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
@@ -25,14 +22,12 @@ import java.util.Map;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
 /** The sections of a pull request that read the same on GitHub and on GitLab. */
-@Slf4j
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
@@ -61,12 +56,11 @@ public class ChangeSections {
     }
 
     /**
-     * The commits and the change of {@code pinned} and, where the purpose permits it, every file of the reviewed commit.
+     * The commits and changed files of {@code pinned}. A repository search has its own coverage.
      *
      * @param authors the people of the commits. Git names them for the whole change, not for each file
      */
-    public List<SourceOperations.Section> change(
-            Place place, ItemSnapshot pinned, boolean readsRepository, List<PersonIdentity> authors) {
+    public List<SourceOperations.Section> change(Place place, ItemSnapshot pinned, List<PersonIdentity> authors) {
         var capture = items.captureChange(pinned, ItemSource.recordRequest(PullRequestContentSource.DIFF, null));
         List<SourceOperations.Section> change;
         var cleanup = capture.cleanup();
@@ -77,8 +71,7 @@ public class ChangeSections {
         }
         var result = new ArrayList<SourceOperations.Section>();
         result.add(commits(place, pinned, authors));
-        result.addAll(
-                readsRepository ? withRepository(change, ScmVersion.reviewedHead(place.version()), pinned) : change);
+        result.addAll(change);
         return result;
     }
 
@@ -133,35 +126,6 @@ public class ChangeSections {
     private static SourceOperations.Section noRepository(String head) {
         return new SourceOperations.Section(
                 "repository", "unavailable", List.of(), List.of("The repository at commit " + head));
-    }
-
-    /** The changed files keep their place in the change. The tree holds every file of the reviewed commit. */
-    private List<SourceOperations.Section> withRepository(
-            List<SourceOperations.Section> change, String head, ItemSnapshot pinned) {
-        var changed = change.stream()
-                .filter(section -> section.scope().equals("repository"))
-                .findFirst()
-                .map(SourceOperations.Section::entries)
-                .orElse(List.of());
-        var result = new ArrayList<>(change);
-        result.removeIf(section -> section.scope().equals("repository"));
-        try {
-            items.reviewedFiles(pinned).list();
-            result.add(new SourceOperations.Section(
-                    "repository",
-                    "complete",
-                    changed,
-                    List.of(),
-                    new SourceOperations.Tree(RepositoryTreeContentSource.KIND, head)));
-        } catch (ItemCaptureException | GitOperationException unavailable) {
-            log.warn(
-                    "Repository is not readable: workspaceId={}, itemId={}",
-                    pinned.item().workspaceId(),
-                    pinned.item().itemId(),
-                    unavailable);
-            result.add(noRepository(head));
-        }
-        return result;
     }
 
     public SourceOperations.Entry decisions(Place place, List<ChangeDiscussion.Decision> decisions) {

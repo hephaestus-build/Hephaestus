@@ -13,7 +13,6 @@ import de.tum.cit.aet.hephaestus.work.integrations.scm.LinkedIssues;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.LinkedWorkItemContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.PullRequestContentSource;
-import de.tum.cit.aet.hephaestus.work.scm.domain.capture.RepositoryTreeContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemSourceAccess;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
@@ -180,10 +179,5 @@ class GitLabChanges {
     /** The same for the same content on each server. */
     String digest(Object read) {
         return ScmVersion.contentHash(mapper.writeValueAsBytes(read));
-    }
-
-    boolean readsRepository() {
-        return descriptors.isSourceUsePermitted(
-                RepositoryTreeContentSource.KIND, SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW);
     }
 }

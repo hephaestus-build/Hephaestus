@@ -82,25 +82,17 @@ public interface SourceOperations {
     /**
      * Each omission names what is missing for a reader.
      *
-     * @param tree the pinned files that complete this section, too many to copy into the evidence object. The entries
-     *     are the ones among them that the change touches
      * @param unread the linked work that the change names and that could not be read. Only staff see it. No model and no
-     *     runtime gets it, because it can say that work exists which the reader may not know. A copy of an earlier
-     *     release has none
+     *     runtime gets it, because it can say that work exists which the reader may not know.
      */
     record Section(
             String scope,
             String status,
             List<Entry> entries,
             List<String> omissions,
-            @Nullable Tree tree,
             @JsonInclude(JsonInclude.Include.NON_EMPTY) List<Unread> unread) {
         public Section(String scope, String status, List<Entry> entries, List<String> omissions) {
-            this(scope, status, entries, omissions, null);
-        }
-
-        public Section(String scope, String status, List<Entry> entries, List<String> omissions, @Nullable Tree tree) {
-            this(scope, status, entries, omissions, tree, List.of());
+            this(scope, status, entries, omissions, List.of());
         }
 
         public Section {
@@ -110,7 +102,7 @@ public interface SourceOperations {
         }
 
         public Section withUnread(List<Unread> references) {
-            return new Section(scope, status, entries, omissions, tree, references);
+            return new Section(scope, status, entries, omissions, references);
         }
     }
 
@@ -129,33 +121,6 @@ public interface SourceOperations {
         /** The server keeps no copies of repositories, and the read needs one. */
         REPOSITORIES_NOT_STORED
     }
-
-    /** One immutable commit in the server's own copy of the repository. */
-    record Tree(SourceKind kind, String revision) {}
-
-    /** The files of a {@link Tree}. A copy that is gone throws. It never looks like an empty tree. */
-    interface Files {
-        /** Every path of the commit in order, also those whose text cannot be read. */
-        List<TreeFile> list();
-
-        /** The unchanged text, or null when the bytes are not UTF-8 text. */
-        @Nullable
-        String text(TreeFile file);
-    }
-
-    /**
-     * One path of a {@link Tree}.
-     *
-     * @param object the identity of the content
-     * @param holdsText false for a binary file, a symbolic link and a submodule: a text search misses nothing there
-     * @param unreadable why the text cannot be read, or null
-     */
-    record TreeFile(
-            String path,
-            String object,
-            long bytes,
-            boolean holdsText,
-            @Nullable String unreadable) {}
 
     /**
      * Source identifies this occurrence, including the side of a diff. Line numbers refer to the unchanged text.

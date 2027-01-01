@@ -101,13 +101,6 @@ record SourceOperation(
                     return refuse(workspace, "STATUS_UNKNOWN", scope, null);
                 }
             }
-            var tree = section.tree();
-            if (tree != null
-                    && (!scope.equals("repository")
-                            || !outputs.containsKey(tree.kind())
-                            || tree.revision().isBlank())) {
-                return refuse(workspace, "TREE_NOT_ALLOWED", scope, tree.kind());
-            }
             if (section.entries().size() > MAX_ENTRIES - occurrences.size()) {
                 return refuse(workspace, "TOO_MANY_ENTRIES", scope, null);
             }

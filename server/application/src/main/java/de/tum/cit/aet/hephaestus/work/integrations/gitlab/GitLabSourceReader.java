@@ -140,10 +140,7 @@ class GitLabSourceReader implements SourceOperationManifest.Reader {
         }
         if (personal) return result;
         var authors = merged.changeAuthors();
-        result.addAll(
-                authors == null
-                        ? ChangeSections.unavailable(head)
-                        : change.change(place, pinned, activity.readsRepository(), authors));
+        result.addAll(authors == null ? ChangeSections.unavailable(head) : change.change(place, pinned, authors));
         return result;
     }
 }

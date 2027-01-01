@@ -27,7 +27,6 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceDependencies;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations.Access;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations.Entry;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations.Section;
-import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations.Tree;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureContribution;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.MergeRequest;
@@ -38,7 +37,6 @@ import de.tum.cit.aet.hephaestus.work.integrations.scm.CommentErasure;
 import de.tum.cit.aet.hephaestus.work.integrations.scm.IssueDetails;
 import de.tum.cit.aet.hephaestus.work.integrations.scm.LinkedIssues;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
-import de.tum.cit.aet.hephaestus.work.scm.domain.capture.RepositoryTreeContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemAccess;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemService;
@@ -341,7 +339,6 @@ class GitLabSourceReaderTest extends BaseUnitTest {
         when(items.pin(ITEM, new ItemVersion(version.value(), null))).thenReturn(pinned);
         when(items.changeAuthors(pinned)).thenReturn(Optional.of(Set.of(committer)));
         when(items.captureChange(any(), any())).thenReturn(CaptureContribution.empty());
-        when(items.reviewedFiles(pinned)).thenReturn(mock());
         when(items.readCommits(eq(pinned), any())).thenAnswer(call -> {
             call.<Consumer<ObjectNode>>getArgument(1)
                     .accept(mapper.createObjectNode().put("sha", head).put("message", "Read the file once"));
@@ -415,8 +412,8 @@ class GitLabSourceReaderTest extends BaseUnitTest {
                             .contains(List.of(section));
                 });
         var repository = sections.apply("repository");
-        assertThat(repository.status()).isEqualTo("complete");
-        assertThat(repository.tree()).isEqualTo(new Tree(RepositoryTreeContentSource.KIND, head));
+        assertThat(repository.status()).isEqualTo("partial");
+        assertThat(repository.omissions()).containsExactly("Files that the change does not touch");
 
         var whole = reader.standing(review, ITEM).orElseThrow();
 
@@ -425,7 +422,6 @@ class GitLabSourceReaderTest extends BaseUnitTest {
         when(people.findAll(Set.of(10L, 11L))).thenReturn(Map.of(10L, sam, 11L, kim));
         var withoutCode = reader.read(review, pinned);
         assertThat(reader.standing(review, ITEM).orElseThrow().key()).isNotEqualTo(whole.key());
-        assertThat(withoutCode).filteredOn(section -> section.tree() != null).isEmpty();
         assertThat(withoutCode)
                 .filteredOn(section ->
                         Set.of("tests", "commits", "change", "repository").contains(section.scope()))

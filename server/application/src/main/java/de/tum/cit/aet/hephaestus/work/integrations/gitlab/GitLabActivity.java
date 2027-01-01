@@ -260,8 +260,4 @@ class GitLabActivity {
                 merge,
                 details));
     }
-
-    boolean readsRepository() {
-        return changes.readsRepository();
-    }
 }

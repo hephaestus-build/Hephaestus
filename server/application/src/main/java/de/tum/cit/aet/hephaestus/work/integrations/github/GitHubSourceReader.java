@@ -140,7 +140,7 @@ class GitHubSourceReader implements SourceOperationManifest.Reader {
         }
         var authors = current.changeAuthors();
         if (authors != null) {
-            result.addAll(change.change(place(current), pinned, activity.readsRepository(), authors));
+            result.addAll(change.change(place(current), pinned, authors));
         } else {
             result.addAll(ChangeSections.unavailable(pull.head()));
         }

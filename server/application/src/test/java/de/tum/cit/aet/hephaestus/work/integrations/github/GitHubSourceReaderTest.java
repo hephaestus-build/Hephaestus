@@ -27,14 +27,11 @@ import de.tum.cit.aet.hephaestus.work.integrations.scm.ChangeSections;
 import de.tum.cit.aet.hephaestus.work.integrations.scm.IssueDetails;
 import de.tum.cit.aet.hephaestus.work.integrations.scm.LinkedIssues;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.PullRequestContentSource;
-import de.tum.cit.aet.hephaestus.work.scm.domain.capture.RepositoryTreeContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.HeadCheckRuns;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredReview;
-import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
-import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSource;
@@ -528,18 +525,6 @@ class GitHubSourceReaderTest extends BaseUnitTest {
         assertThat(partial.omissions()).containsExactly("CHANGED_FILE_NOT_CAPTURED");
         file[0] = 0;
         assertThat(section(reader.read(access, pinned), "change").status()).isEqualTo("unavailable");
-        file[0] = ' ';
-        when(activity.readsRepository()).thenReturn(true);
-        when(items.reviewedFiles(pinned)).thenReturn(mock());
-        var whole = section(reader.read(access, pinned), "repository");
-        assertThat(whole.status()).isEqualTo("complete");
-        assertThat(whole.tree()).isEqualTo(new SourceOperations.Tree(RepositoryTreeContentSource.KIND, head));
-        assertThat(whole.entries()).extracting(SourceOperations.Entry::path).containsExactly("src/A");
-        when(items.reviewedFiles(pinned))
-                .thenThrow(new ItemCaptureException(ItemCaptureCode.VERSION_UNAVAILABLE, "The mirror is gone"));
-        var gone = section(reader.read(access, pinned), "repository");
-        assertThat(gone.status()).isEqualTo("unavailable");
-        assertThat(gone.omissions()).containsExactly("The repository at commit " + head);
     }
 
     @Test
