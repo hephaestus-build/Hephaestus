@@ -18,7 +18,6 @@ import java.util.Optional;
 import java.util.Set;
 
 /** One instance per authenticated binding. Never take the connection or audience from a tool argument. */
-@org.springframework.modulith.NamedInterface(name = "integrations", propagate = false)
 public final class PartReads<A extends AccessParameters> {
     private final ItemReads<ItemContent, ItemContent, A> reads;
     private final ItemParts<A> source;
@@ -61,8 +60,7 @@ public final class PartReads<A extends AccessParameters> {
         if (answer instanceof Content content) {
             var value = content.value();
             if (!address.item().equals(value.item())
-                    || address.version().filter(v -> !v.equals(value.version())).isPresent())
-                return Gap.UNAVAILABLE;
+                    || address.version().filter(v -> !v.equals(value.version())).isPresent()) return Gap.UNAVAILABLE;
             if (!before.equals(visibility(address.at(value.version())))) return Gap.REFUSED;
         }
         return answer;
@@ -96,11 +94,12 @@ public final class PartReads<A extends AccessParameters> {
         if (page.items().size() > query.page().limit()) throw new IllegalStateException("Oversized result");
         for (var item : page.items()) {
             if (query instanceof Find find && !find.kind().equals(item.kind())) return gap(Gap.UNAVAILABLE);
-            if (query instanceof Search search && (!search.root().item().equals(item.item())
-                    || !search.root().kind().equals(item.kind())
-                    || !search.root().part().equals(item.part())
-                    || search.root().version().isPresent() && !search.root().version().equals(item.version())))
-                return gap(Gap.UNAVAILABLE);
+            if (query instanceof Search search
+                    && (!search.root().item().equals(item.item())
+                            || !search.root().kind().equals(item.kind())
+                            || !search.root().part().equals(item.part())
+                            || search.root().version().isPresent()
+                                    && !search.root().version().equals(item.version()))) return gap(Gap.UNAVAILABLE);
             if (visibility(item).isEmpty()) return gap(Gap.REFUSED);
         }
         return page;

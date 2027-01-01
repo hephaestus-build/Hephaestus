@@ -9,13 +9,13 @@ import java.util.Optional;
 import java.util.Set;
 
 /** Native queries apply the access condition before paging. Discovery returns addresses, never snippets. */
-@org.springframework.modulith.NamedInterface(name = "integrations", propagate = false)
 public interface ItemParts<A extends AccessParameters> {
     record Kind(Set<String> parts, Set<String> relations) {
         public Kind {
             parts = Set.copyOf(parts);
             relations = Set.copyOf(relations);
-            if (parts.isEmpty() || parts.stream().anyMatch(String::isBlank)
+            if (parts.isEmpty()
+                    || parts.stream().anyMatch(String::isBlank)
                     || relations.stream().anyMatch(String::isBlank)) throw new IllegalArgumentException();
         }
     }
@@ -23,9 +23,11 @@ public interface ItemParts<A extends AccessParameters> {
     /** The member names an independently readable file, thread or other native unit. */
     record Address(String kind, String item, String part, Optional<String> member, Optional<String> version) {
         public Address {
-            if (kind.isBlank() || item.isBlank() || part.isBlank()
-                    || member.filter(String::isBlank).isPresent() || version.filter(String::isBlank).isPresent())
-                throw new IllegalArgumentException();
+            if (kind.isBlank()
+                    || item.isBlank()
+                    || part.isBlank()
+                    || member.filter(String::isBlank).isPresent()
+                    || version.filter(String::isBlank).isPresent()) throw new IllegalArgumentException();
         }
 
         public Address at(String revision) {
@@ -55,7 +57,11 @@ public interface ItemParts<A extends AccessParameters> {
     record Follow(Address root, String relation, boolean incoming, Page page) implements Query {}
 
     enum Gap implements Answer {
-        UNAVAILABLE, REFUSED, TOO_LARGE, UNSUPPORTED, INCOMPLETE
+        UNAVAILABLE,
+        REFUSED,
+        TOO_LARGE,
+        UNSUPPORTED,
+        INCOMPLETE
     }
 
     record Candidates(List<Address> items, Optional<Gap> gap) {
