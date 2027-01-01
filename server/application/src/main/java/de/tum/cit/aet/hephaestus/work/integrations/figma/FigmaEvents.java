@@ -1,5 +1,8 @@
 package de.tum.cit.aet.hephaestus.work.integrations.figma;
 
+import static de.tum.cit.aet.hephaestus.work.integrations.figma.FigmaFileContent.required;
+import static de.tum.cit.aet.hephaestus.work.integrations.figma.FigmaFileContent.text;
+
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionClients;
 import de.tum.cit.aet.hephaestus.connections.contract.Event;
@@ -27,8 +30,6 @@ import java.util.Objects;
 import java.util.Optional;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
-import static de.tum.cit.aet.hephaestus.work.integrations.figma.FigmaFileContent.required;
-import static de.tum.cit.aet.hephaestus.work.integrations.figma.FigmaFileContent.text;
 
 @Component
 @ConditionalOnServerRole

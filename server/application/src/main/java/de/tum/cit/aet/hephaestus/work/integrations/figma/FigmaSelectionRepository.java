@@ -61,7 +61,6 @@ class FigmaSelectionRepository {
 
     record Check(long item, Instant since, Instant start, String reported) {}
 
-
     Optional<Check> check(Receiver receiver, UUID selection, File file) {
         return jdbc.sql("""
                 SELECT f.item_id,f.comments_checked_at,statement_timestamp(),f.reported_version
@@ -147,6 +146,7 @@ class FigmaSelectionRepository {
                 .query(Long.class)
                 .optional();
     }
+
     record Before(ConnectionVersion version, long item, long revision, boolean shared) {}
 
     Optional<Before> selected(Receiver receiver, FigmaNotice notice) {
@@ -172,21 +172,15 @@ class FigmaSelectionRepository {
                 .optional();
     }
 
-
     int report(Receiver receiver, FigmaNotice notice, long item, String version, String author) {
-                return jdbc.sql("""
+        return jdbc.sql("""
                         UPDATE figma.file SET reported_version=version,version_author_subject=?
                         WHERE workspace_id=? AND connection_id=? AND selection_id=? AND item_id=? AND version=? AND reported_version<>version
                         """)
-                        .params(
-                                author,
-                                receiver.workspaceId(),
-                                receiver.connectionId(),
-                                notice.selection(),
-                                item,
-                                version)
-                        .update();
+                .params(author, receiver.workspaceId(), receiver.connectionId(), notice.selection(), item, version)
+                .update();
     }
+
     List<Long> files(WorkspaceConnectionRef ref) {
         return jdbc.sql(
                         "SELECT item_id FROM figma.file WHERE workspace_id=? AND connection_id=? ORDER BY item_id FOR UPDATE")
@@ -194,7 +188,6 @@ class FigmaSelectionRepository {
                 .query((row, index) -> row.getLong("item_id"))
                 .list();
     }
-
 
     void hold(WorkspaceConnectionRef ref) {
         jdbc.sql("SELECT id FROM figma.selection WHERE workspace_id=? AND connection_id=? ORDER BY id FOR UPDATE")
@@ -218,8 +211,7 @@ class FigmaSelectionRepository {
         return jdbc.sql(
                         "SELECT id,scope,workspace_visible FROM figma.selection WHERE workspace_id=? AND connection_id=? ORDER BY scope")
                 .params(workspace, connectionId)
-                .query((row, index) ->
-                        new Selection(row.getObject(1, UUID.class), row.getString(2), row.getBoolean(3)))
+                .query((row, index) -> new Selection(row.getObject(1, UUID.class), row.getString(2), row.getBoolean(3)))
                 .list();
     }
 
@@ -233,34 +225,38 @@ class FigmaSelectionRepository {
     }
 
     int insert(WorkspaceConnectionRef source, Selection selection) {
-            return jdbc.sql("""
+        return jdbc.sql("""
                     INSERT INTO figma.selection(workspace_id,connection_id,id,scope,workspace_visible)
                     VALUES (?,?,?,?,?) ON CONFLICT DO NOTHING
                     """)
-                    .params(source.workspaceId(), source.connectionId(), selection.id(), selection.scope(), selection.workspaceVisible())
-                    .update();
+                .params(
+                        source.workspaceId(),
+                        source.connectionId(),
+                        selection.id(),
+                        selection.scope(),
+                        selection.workspaceVisible())
+                .update();
     }
 
     void hold(long workspace, long connectionId) {
-            var owner = jdbc.sql("SELECT id FROM connection WHERE workspace_id=? AND id=? AND kind='FIGMA' FOR UPDATE")
-                    .params(workspace, connectionId)
-                    .query(Long.class)
-                    .optional();
-            if (owner.isEmpty()) throw new EntityNotFoundException("Figma connection", connectionId);
+        var owner = jdbc.sql("SELECT id FROM connection WHERE workspace_id=? AND id=? AND kind='FIGMA' FOR UPDATE")
+                .params(workspace, connectionId)
+                .query(Long.class)
+                .optional();
+        if (owner.isEmpty()) throw new EntityNotFoundException("Figma connection", connectionId);
     }
 
     List<Long> files(long workspace, long connectionId, UUID selection) {
-            return jdbc.sql(
-                            "SELECT item_id FROM figma.file WHERE workspace_id=? AND connection_id=? AND selection_id=? ORDER BY item_id")
-                    .params(workspace, connectionId, selection)
-                    .query(Long.class)
-                    .list();
+        return jdbc.sql(
+                        "SELECT item_id FROM figma.file WHERE workspace_id=? AND connection_id=? AND selection_id=? ORDER BY item_id")
+                .params(workspace, connectionId, selection)
+                .query((row, index) -> row.getLong("item_id"))
+                .list();
     }
 
     void remove(long workspace, long connectionId, UUID selection) {
-            jdbc.sql("DELETE FROM figma.selection WHERE workspace_id=? AND connection_id=? AND id=?")
-                    .params(workspace, connectionId, selection)
-                    .update();
+        jdbc.sql("DELETE FROM figma.selection WHERE workspace_id=? AND connection_id=? AND id=?")
+                .params(workspace, connectionId, selection)
+                .update();
     }
-
 }

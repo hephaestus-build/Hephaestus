@@ -16,7 +16,8 @@ import org.springframework.context.annotation.Configuration;
 @ConditionalOnServerRole
 class FigmaIntegration implements Integration.Connect, Integration.Listen<FigmaEvent> {
     @Bean
-    Integration<File, List<File>, FigmaEvent, FigmaFileRepository.Access> figma(FigmaRead read, FigmaFileRepository files) {
+    Integration<File, List<File>, FigmaEvent, FigmaFileRepository.Access> figma(
+            FigmaRead read, FigmaFileRepository files) {
         return new Integration<>(
                 this,
                 read,

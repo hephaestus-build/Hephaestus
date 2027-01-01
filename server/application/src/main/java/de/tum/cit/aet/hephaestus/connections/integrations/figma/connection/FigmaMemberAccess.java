@@ -100,7 +100,8 @@ record FigmaMemberAccess(
 
     void finish(Receiver receiver, long account, String state, String code) {
         var member = member(receiver, account);
-        var revision = Objects.requireNonNull(transactions.execute(status -> rows.consume(member, CanonicalDigest.sha256Hex(state))));
+        var revision = Objects.requireNonNull(
+                transactions.execute(status -> rows.consume(member, CanonicalDigest.sha256Hex(state))));
         var grant = oauth.exchange(registration(member), redirect(), code);
         save(member, revision, grant);
     }

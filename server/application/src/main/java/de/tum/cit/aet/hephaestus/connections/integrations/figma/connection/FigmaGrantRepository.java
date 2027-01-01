@@ -33,7 +33,7 @@ class FigmaGrantRepository {
     }
 
     void start(Member member, String stateHash, Instant expiresAt) {
-            jdbc.sql("""
+        jdbc.sql("""
                     INSERT INTO figma.member_grant AS g (id,workspace_id,connection_id,identity_id,app_id,lifecycle,revision,state_hash,state_expires_at)
                     VALUES (?,?,?,?,?,?,1,?,?)
                     ON CONFLICT (workspace_id,connection_id,identity_id) DO UPDATE SET
@@ -41,19 +41,19 @@ class FigmaGrantRepository {
                     state_hash=excluded.state_hash,state_expires_at=excluded.state_expires_at,
                     renewing_until=NULL,credentials_encrypted=NULL,key_version=NULL
                     """)
-                    .params(
-                            UUID.randomUUID(),
-                            member.workspace(),
-                            member.connection(),
-                            member.identity(),
-                            member.app(),
-                            member.lifecycle(),
-                            stateHash,
-                            Timestamp.from(expiresAt))
-                    .update();
-            jdbc.sql("DELETE FROM figma.file_access WHERE workspace_id=? AND connection_id=? AND identity_id=?")
-                    .params(member.workspace(), member.connection(), member.identity())
-                    .update();
+                .params(
+                        UUID.randomUUID(),
+                        member.workspace(),
+                        member.connection(),
+                        member.identity(),
+                        member.app(),
+                        member.lifecycle(),
+                        stateHash,
+                        Timestamp.from(expiresAt))
+                .update();
+        jdbc.sql("DELETE FROM figma.file_access WHERE workspace_id=? AND connection_id=? AND identity_id=?")
+                .params(member.workspace(), member.connection(), member.identity())
+                .update();
     }
 
     Revision consume(Member member, String stateHash) {
@@ -75,26 +75,25 @@ class FigmaGrantRepository {
     }
 
     int save(Member member, Revision revision, OAuthToken grant) {
-            return jdbc.sql("""
+        return jdbc.sql("""
                     UPDATE figma.member_grant SET credentials_encrypted=?,key_version=?,renewing_until=NULL,revision=revision+1
                     WHERE workspace_id=? AND connection_id=? AND identity_id=? AND lifecycle=? AND app_id=? AND id=? AND revision=?
                     """)
-                    .params(
-                            cipher.encrypt(grant, member.context()),
-                            cipher.activeKeyVersion(),
-                            member.workspace(),
-                            member.connection(),
-                            member.identity(),
-                            member.lifecycle(),
-                            member.app(),
-                            revision.id(),
-                            revision.number())
-                    .update();
+                .params(
+                        cipher.encrypt(grant, member.context()),
+                        cipher.activeKeyVersion(),
+                        member.workspace(),
+                        member.connection(),
+                        member.identity(),
+                        member.lifecycle(),
+                        member.app(),
+                        revision.id(),
+                        revision.number())
+                .update();
     }
 
     void revoke(Member member) {
-        jdbc.sql(
-                        "DELETE FROM figma.member_grant WHERE workspace_id=? AND connection_id=? AND identity_id=?")
+        jdbc.sql("DELETE FROM figma.member_grant WHERE workspace_id=? AND connection_id=? AND identity_id=?")
                 .params(member.workspace(), member.connection(), member.identity())
                 .update();
     }
@@ -129,61 +128,60 @@ class FigmaGrantRepository {
     }
 
     boolean confirm(Member member, Revision revision, String key, boolean confirmed, boolean include) {
-            var held = jdbc.sql("""
+        var held = jdbc.sql("""
                     SELECT id FROM figma.member_grant WHERE workspace_id=? AND connection_id=? AND identity_id=?
                     AND app_id=? AND lifecycle=? AND id=? AND revision=? FOR SHARE
                     """)
-                    .params(
-                            member.workspace(),
-                            member.connection(),
-                            member.identity(),
-                            member.app(),
-                            member.lifecycle(),
-                            revision.id(),
-                            revision.number())
-                    .query(UUID.class)
-                    .optional();
-            if (held.isEmpty()) return false;
-            var file = jdbc.sql("""
+                .params(
+                        member.workspace(),
+                        member.connection(),
+                        member.identity(),
+                        member.app(),
+                        member.lifecycle(),
+                        revision.id(),
+                        revision.number())
+                .query(UUID.class)
+                .optional();
+        if (held.isEmpty()) return false;
+        var file = jdbc.sql("""
                     SELECT f.item_id FROM figma.file f JOIN item i ON i.workspace_id=f.workspace_id AND i.id=f.item_id
                     JOIN figma.selection s ON s.workspace_id=f.workspace_id AND s.connection_id=f.connection_id AND s.id=f.selection_id
                     WHERE f.workspace_id=? AND f.connection_id=? AND i.server_id=? AND i.native_id=? AND NOT s.workspace_visible FOR SHARE OF f
                     """)
-                    .params(member.workspace(), member.connection(), member.server(), FigmaApi.key(key))
-                    .query(Long.class)
-                    .optional();
-            if (file.isEmpty()) return false;
-            if (!confirmed) {
-                jdbc.sql(
-                                "DELETE FROM figma.file_access WHERE workspace_id=? AND connection_id=? AND item_id=? AND identity_id=?")
-                        .params(member.workspace(), member.connection(), file.orElseThrow(), member.identity())
-                        .update();
-                return false;
-            }
-            if (!include) {
-                return jdbc.sql("""
+                .params(member.workspace(), member.connection(), member.server(), FigmaApi.key(key))
+                .query(Long.class)
+                .optional();
+        if (file.isEmpty()) return false;
+        if (!confirmed) {
+            jdbc.sql(
+                            "DELETE FROM figma.file_access WHERE workspace_id=? AND connection_id=? AND item_id=? AND identity_id=?")
+                    .params(member.workspace(), member.connection(), file.orElseThrow(), member.identity())
+                    .update();
+            return false;
+        }
+        if (!include) {
+            return jdbc.sql("""
                         SELECT 1 FROM figma.file_access
                          WHERE workspace_id=? AND connection_id=? AND item_id=? AND identity_id=? AND expires_at>statement_timestamp()
                         """)
-                        .params(member.workspace(), member.connection(), file.orElseThrow(), member.identity())
-                        .query(Integer.class)
-                        .optional()
-                        .isPresent();
-            }
-            return jdbc.sql("""
+                    .params(member.workspace(), member.connection(), file.orElseThrow(), member.identity())
+                    .query(Integer.class)
+                    .optional()
+                    .isPresent();
+        }
+        return jdbc.sql("""
                     INSERT INTO figma.file_access(workspace_id,connection_id,item_id,identity_id,figma_user_id,expires_at)
                     VALUES (?,?,?,?,?,statement_timestamp()+interval '15 minutes')
                     ON CONFLICT (workspace_id,connection_id,item_id,figma_user_id) DO UPDATE SET
                       identity_id=excluded.identity_id,expires_at=excluded.expires_at
                     """)
-                            .params(
-                                    member.workspace(),
-                                    member.connection(),
-                                    file.orElseThrow(),
-                                    member.identity(),
-                                    member.subject())
-                            .update()
-                    == 1;
+                        .params(
+                                member.workspace(),
+                                member.connection(),
+                                file.orElseThrow(),
+                                member.identity(),
+                                member.subject())
+                        .update()
+                == 1;
     }
-
 }

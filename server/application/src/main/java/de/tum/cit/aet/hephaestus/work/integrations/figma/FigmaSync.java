@@ -131,10 +131,8 @@ class FigmaSync implements FigmaScopes, IntegrationSync<File, List<File>> {
     }
 
     private void withdraw(WorkspaceConnectionRef source, UUID selection, SyncRun.ConfirmedRemoval removal) {
-        rows.removal(source, selection, removal)
-                .ifPresent(item -> imports.withdraw(source, item));
+        rows.removal(source, selection, removal).ifPresent(item -> imports.withdraw(source, item));
     }
-
 
     @Transactional(readOnly = true)
     public List<Selection> list(long workspace, long connection) {
@@ -147,9 +145,9 @@ class FigmaSync implements FigmaScopes, IntegrationSync<File, List<File>> {
     }
 
     @Transactional
-    public void include(ConnectionVersion version, WorkspaceConnectionRef source, Selection selection, List<File> files) {
-        if (rows.insert(source, selection) == 0)
-            throw new InvalidInputException("This selection is already included.");
+    public void include(
+            ConnectionVersion version, WorkspaceConnectionRef source, Selection selection, List<File> files) {
+        if (rows.insert(source, selection) == 0) throw new InvalidInputException("This selection is already included.");
         for (var file : files) save(version, source, selection.id(), file);
     }
 
