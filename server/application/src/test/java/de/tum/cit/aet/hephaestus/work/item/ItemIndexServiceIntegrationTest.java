@@ -461,7 +461,9 @@ class ItemIndexServiceIntegrationTest extends BaseIntegrationTest {
                 assertThat(rows.lookup(ws, pending.target().key())).isEmpty();
                 rows.identify(
                         ws, connection, issue.itemId(), List.of(pending.target().key()));
-                assertThat(rows.lookup(ws, pending.target().key())).contains(issue.itemId());
+                var target = rows.lookup(ws, pending.target().key()).orElseThrow();
+                assertThat(target).isEqualTo(issue.itemId());
+                rows.arrived(ws, target, pending.target().key());
             });
             assertThat(rows.links(ws, connection, query)).singleElement().satisfies(edge -> {
                 assertThat(edge.target().item()).isEqualTo(Long.toString(issue.itemId()));
