@@ -37,7 +37,10 @@ public final class IntegrationKind implements Comparable<IntegrationKind>, Provi
         this(type.name(), family, type.displayName(), type);
     }
 
-    /** A tool need not be an identity provider. */
+    /**
+     * A tool without an {@link IdentityProviderType} can connect and receive events. It can store no work, because each
+     * item names its server and a server has such a type.
+     */
     public IntegrationKind(String name, IntegrationFamily family, String displayName) {
         this(name, family, displayName, null);
         if (Arrays.stream(IdentityProviderType.values())
