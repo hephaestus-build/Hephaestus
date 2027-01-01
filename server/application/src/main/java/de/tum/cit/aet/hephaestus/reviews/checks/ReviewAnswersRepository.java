@@ -239,11 +239,9 @@ class ReviewAnswersRepository {
                     b.status AS b_status,b.option_key AS b_option,b.value AS b_value,b.total AS b_total,
                     b.end_reason AS b_end,
                     (SELECT jsonb_agg(jsonb_strip_nulls(jsonb_build_object('id',u.id,
-                        'name',coalesce(u.name,k.name,a.display_name),'login',coalesce(u.login,k.login),
-                        'avatarUrl',coalesce(u.avatar_url,k.avatar_url),'url',coalesce(u.html_url,k.html_url))) ORDER BY u.id,a.id)
+                        'name',coalesce(u.name,a.display_name),'login',u.login,
+                        'avatarUrl',nullif(u.avatar_url,''),'url',nullif(u.html_url,''))) ORDER BY u.id,a.id)
                       FROM reviews.check_person p LEFT JOIN public.provider_user u ON u.id=p.provider_user_id
-                      LEFT JOIN public."user" k ON k.server_id=u.server_id AND u.provider_team_id=''
-                        AND k.native_id=CASE WHEN u.provider_user_key~'^[0-9]{1,18}$' THEN u.provider_user_key::bigint END
                       LEFT JOIN public.account a ON a.id=p.account_id
                       WHERE p.check_id=c.id AND p.workspace_id=c.workspace_id) AS people
                 FROM (SELECT * FROM

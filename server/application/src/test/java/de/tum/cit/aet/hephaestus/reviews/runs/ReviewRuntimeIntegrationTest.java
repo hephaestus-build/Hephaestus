@@ -517,6 +517,9 @@ class ReviewRuntimeIntegrationTest extends AbstractCheckAdmissionIntegrationTest
         var permitted = new AtomicBoolean(true);
         when(sources.permits(any(), eq(work), anyString(), eq(dependencies)))
                 .thenAnswer(call -> permitted.get() && List.of(owner, reader).contains(call.getArgument(0)));
+        // An operational review reads without a person. The person who opens the run is asked for on their own.
+        when(sources.permitsReader(any(), eq(author), eq(work), anyString(), eq(dependencies)))
+                .thenAnswer(call -> permitted.get());
         return permitted;
     }
 }

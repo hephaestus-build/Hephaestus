@@ -138,7 +138,6 @@ product_feedback
 product_feedback_filing
 provider_event_step
 provider_resource_operation_owner
-provider_user
 public_usage_policy
 research_disclosure
 research_disclosure_subject
