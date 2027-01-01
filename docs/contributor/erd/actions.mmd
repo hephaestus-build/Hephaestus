@@ -49,6 +49,8 @@ erDiagram
         VARCHAR(16) operation
         BIGINT connection_id FK
         BIGINT item_id FK
+        BIGINT target_account_id FK
+        BIGINT organization_id FK
     }
 
     CommentPlacement {
@@ -166,6 +168,11 @@ erDiagram
     Account ||--|| SilentMode : references
 
     %% One-to-Many relationships
+    Connection ||--o{ AgentAction : has
+    Organization ||--o{ AgentAction : has
+    Account ||--o{ AgentAction : organization_id
+    Account ||--o{ AgentAction : organization_id
+    Workspace ||--o{ AgentAction : references
     ItemConnection ||--o{ AgentAction : references
     Account ||--o{ AgentAction : has
     Workspace ||--o{ AgentAction : has
