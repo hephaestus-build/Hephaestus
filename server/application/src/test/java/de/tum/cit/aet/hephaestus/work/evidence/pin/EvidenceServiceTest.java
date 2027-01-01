@@ -217,6 +217,7 @@ class EvidenceServiceTest {
         stored.set(Optional.empty());
         evidence.removeCase(7, review, 4);
         verify(index).retireRequests(7, List.of(EvidenceKeys.request(review, 4)));
+        verify(index).release(7, "CASE", review);
     }
 
     @Test

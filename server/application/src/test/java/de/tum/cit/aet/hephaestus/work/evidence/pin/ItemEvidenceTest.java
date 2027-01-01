@@ -26,11 +26,14 @@ import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Address;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Candidates;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Follow;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Gap;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Kind;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Located;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Page;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Search;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemReads;
+import de.tum.cit.aet.hephaestus.connections.integrations.Observation;
 import de.tum.cit.aet.hephaestus.connections.integrations.PartReads;
+import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.connections.integrations.notebook.Note;
 import de.tum.cit.aet.hephaestus.connections.integrations.notebook.NotebookProvider;
 import de.tum.cit.aet.hephaestus.connections.integrations.notebook.NotebookTables;
@@ -59,6 +62,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import tools.jackson.databind.JsonNode;
 
 @Tag("unit")
@@ -440,5 +444,55 @@ class ItemEvidenceTest {
         verify(objects, times(2)).put(eq(1L), any(), any());
         assertThatThrownBy(() -> evidence.captureChanges(1, 2, read.cause(), ADDRESS))
                 .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void aVerifiedRevisionStoresItsChangedFilesBeforeTheEventReturns() {
+        var items = mock(WorkItems.class);
+        when(items.kinds(1, Set.of(3L))).thenReturn(Map.of(3L, "note"));
+        doReturn(Map.of(
+                        "note",
+                        new Kind(
+                                "change",
+                                "Read the changes.",
+                                "Choose a revision.",
+                                Map.of("change", "Files at the verified revision."),
+                                Map.of())))
+                .when(provider)
+                .kinds();
+        var revision = new Address("note", "3", "change", Optional.empty(), Optional.of("v1"));
+        var file = new Address("note", "3", "change", Optional.of("file"), Optional.of("v1"));
+        doReturn(Optional.of("published")).when(provider).visibility(any(), any());
+        doReturn(new Candidates(List.of(file), Optional.empty(), Optional.empty(), revision.version()))
+                .when(provider)
+                .query(any(), eq(new Search(revision, "", new Page(0, 100))));
+        var reader = read(0, "WORK").reader();
+        when(bindings.bind(1, 2, 0, ItemReaders.Purpose.WORK)).thenReturn(reader);
+        var source = new Observation.Cause(new Receiver(1, 2), Optional.empty(), "inbox:3:0", Instant.EPOCH);
+        var event = new Observation(
+                Observation.Kind.VERSION,
+                "3",
+                "open",
+                revision.version(),
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty(),
+                Observation.Actor.PERSON,
+                Optional.empty(),
+                Optional.of(Instant.EPOCH),
+                Observation.Address.SHARED);
+        try (var context = new AnnotationConfigApplicationContext()) {
+            context.registerBean(ChangedFiles.class, () -> new ChangedFiles(items, evidence));
+            context.refresh();
+            context.publishEvent(new Observation.Observed(source, Optional.empty(), event));
+            assertThat(rows).isEmpty();
+            var delivery = new Observation.Observed(source, Optional.of("3"), event);
+            context.publishEvent(delivery);
+            assertThat(rows).hasSize(1);
+            assertThat(receipts).hasSize(1);
+            context.publishEvent(delivery);
+            assertThat(receipts).hasSize(1);
+            verify(objects, times(1)).put(eq(1L), any(), any());
+        }
     }
 }

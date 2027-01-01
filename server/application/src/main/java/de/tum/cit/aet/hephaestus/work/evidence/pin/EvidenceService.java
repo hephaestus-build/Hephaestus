@@ -158,6 +158,7 @@ class EvidenceService implements PinnedEvidence, CaseEvidence, UnreadEvidence {
         for (int part = 2; index.find(workspaceId, EvidenceKeys.part(key, part)).isPresent(); part++)
             requests.add(EvidenceKeys.part(key, part));
         index.retireRequests(workspaceId, requests);
+        index.release(workspaceId, "CASE", id);
     }
 
     @Override
@@ -358,7 +359,9 @@ class EvidenceService implements PinnedEvidence, CaseEvidence, UnreadEvidence {
 
     @Override
     public void erase(long workspaceId, List<UUID> reviewIds) {
-        if (!reviewIds.isEmpty()) index.retireReviews(workspaceId, reviewIds);
+        if (reviewIds.isEmpty()) return;
+        index.retireReviews(workspaceId, reviewIds);
+        for (var review : reviewIds) index.release(workspaceId, "TRACE", review);
     }
 
     private Optional<ArtifactIndex.Metadata> heldPin(PinnedSources.Access access, UUID reviewId, JsonNode pin) {
