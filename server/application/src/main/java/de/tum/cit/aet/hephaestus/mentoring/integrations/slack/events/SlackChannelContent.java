@@ -40,8 +40,8 @@ public class SlackChannelContent {
         members.removeAll(workspaceId, channelId);
         var itemIds = threadRemoval.itemIds(workspaceId, threadIds);
         if (!itemIds.isEmpty())
-            modules.forEach(module ->
-                    module.erase(workspaceId, ThreadEvents.THREAD, itemIds, ItemErasure.Reason.REMOVED_HERE));
+            modules.forEach(
+                    module -> module.erase(workspaceId, ThreadEvents.THREAD, itemIds, ItemErasure.Reason.REMOVED_HERE));
         messages.deleteByWorkspaceIdAndSlackChannelId(workspaceId, channelId);
         threadRemoval.remove(workspaceId, threadIds);
     }

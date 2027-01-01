@@ -1,9 +1,8 @@
 package de.tum.cit.aet.hephaestus.work.scm;
 
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemQueryRepository;
-
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.work.item.Item;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemQueryRepository;
 import de.tum.cit.aet.hephaestus.work.spi.ToolWorkPeople;
 import java.time.Instant;
 import java.util.Set;
@@ -16,8 +15,7 @@ import org.springframework.data.repository.query.Param;
 interface RecordedWorkRepository extends Repository<Item, Long> {
     @Query(value = """
         SELECT min(i.created_at) FROM item i
-        WHERE i.workspace_id=:workspaceId AND (EXISTS(SELECT FROM\s"""
-            + ScmItemQueryRepository.WORK + """
+        WHERE i.workspace_id=:workspaceId AND (EXISTS(SELECT FROM\s""" + ScmItemQueryRepository.WORK + """
              w WHERE w.provider_id=i.server_id AND CAST(w.native_id AS text)=i.native_id AND w.kind=i.kind
                  AND w.id=ANY(CAST(:changes AS bigint[])))
             OR EXISTS(SELECT FROM\s""" + ScmItemQueryRepository.PLACES + """

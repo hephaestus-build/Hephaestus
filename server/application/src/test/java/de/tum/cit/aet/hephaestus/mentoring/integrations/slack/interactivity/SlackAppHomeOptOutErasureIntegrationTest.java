@@ -1,7 +1,5 @@
 package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.interactivity;
 
-import java.util.Arrays;
-
 import static de.tum.cit.aet.hephaestus.accounts.auth.oauth.VerifiedAccountClaimFixture.verifiedClaim;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -66,6 +64,7 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;

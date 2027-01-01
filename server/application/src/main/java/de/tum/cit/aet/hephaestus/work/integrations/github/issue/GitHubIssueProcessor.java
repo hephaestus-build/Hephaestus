@@ -183,7 +183,7 @@ public class GitHubIssueProcessor extends BaseGitHubProcessor {
                     existingOpt.get().getUpdatedAt(),
                     dto.updatedAt());
             Issue stored = existingOpt.get();
-            if(stored.identify(dbId,dto.nodeId())) stored=issueRepository.save(stored);
+            if (stored.identify(dbId, dto.nodeId())) stored = issueRepository.save(stored);
             if (opening) offerOpening(stored, context);
             return new Processed(stored, true);
         }
@@ -222,7 +222,7 @@ public class GitHubIssueProcessor extends BaseGitHubProcessor {
                         + ", number="
                         + dto.number()));
 
-        if(issue.identify(dbId,dto.nodeId())) issue=issueRepository.save(issue);
+        if (issue.identify(dbId, dto.nodeId())) issue = issueRepository.save(issue);
         if (!write.applied()) {
             if (opening) offerOpening(issue, context);
             return new Processed(issue, true);

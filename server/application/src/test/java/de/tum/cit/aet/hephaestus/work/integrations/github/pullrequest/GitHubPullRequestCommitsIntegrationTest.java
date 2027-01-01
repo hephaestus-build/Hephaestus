@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest;
 
-import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import static de.tum.cit.aet.hephaestus.work.integrations.github.ConnectedRepositoryFixtures.connectedRepository;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -25,6 +24,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.OccasionHistory;
+import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.github.commit.CommitMetadataEnrichmentService;
@@ -48,7 +48,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitErasure;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.ErasedCommitActors;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.DataSource;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemSourceAccess;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
@@ -979,7 +978,9 @@ class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest {
     }
 
     private ItemRef item(long workspaceId, PullRequest pullRequest) {
-        var root = StoredWorkFixtures.selectPlace(workspaceId, WorkspaceTestFixtures.sourceId(workspaceId),
+        var root = StoredWorkFixtures.selectPlace(
+                workspaceId,
+                WorkspaceTestFixtures.sourceId(workspaceId),
                 pullRequest.getRepository().getId());
         return StoredWorkFixtures.selectWork(workspaceId, root.itemId(), pullRequest.getId());
     }

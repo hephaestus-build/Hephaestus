@@ -115,12 +115,7 @@ class SlackThreadProjectionIntegrationTest extends BaseIntegrationTest {
     }
 
     private void seedThread(
-            long workspaceId,
-            String channelId,
-            String threadTs,
-            String lastTs,
-            int messageCount,
-            String participants) {
+            long workspaceId, String channelId, String threadTs, String lastTs, int messageCount, String participants) {
         support.seedThread(workspaceId, channelId, threadTs, lastTs, messageCount, participants);
     }
 

@@ -4,13 +4,11 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipWorkspaces;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.JdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SourceItems;
 import de.tum.cit.aet.hephaestus.mentoring.adapter.CopiedIdentityMatch;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoardReviewRequesters;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SourceItems;
-import de.tum.cit.aet.hephaestus.work.spi.PersonSourceScope;
 import de.tum.cit.aet.hephaestus.work.spi.RecordedScmWork;
-import de.tum.cit.aet.hephaestus.work.spi.SourcePeople;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -60,14 +58,14 @@ public class PersonBindings {
     }
 
     Map<String, Object> of(PersonScope person, ObjectMapper mapper) {
-        var matches = items.find(person.scmArtifactIds(),person.conversationIds(),person.outlineDocumentIds());
+        var matches = items.find(person.scmArtifactIds(), person.conversationIds(), person.outlineDocumentIds());
         var bindings = new HashMap<>(JdbcPersonDataStore.parameters(person, mapper));
         bindings.put(
                 "copies",
                 mapper.writeValueAsString(CapturedPersonDataContributor.copiedIdentities(person, identities)));
         bindings.put(
                 "activeWorkspaces",
-                new SqlArrayValue("bigint", activeWorkspaces(person,matches).toArray()));
+                new SqlArrayValue("bigint", activeWorkspaces(person, matches).toArray()));
         bindings.put(
                 "boardReviews", new SqlArrayValue("uuid", boardReviews(person).toArray()));
         bindings.put(
@@ -84,7 +82,13 @@ public class PersonBindings {
                                 .map(PersonBindings::asWord)
                                 .toArray()));
         bindings.put(
-                "personItems", new SqlArrayValue("bigint", matches.stream().filter(SourceItems.Match::direct).map(SourceItems.Match::itemId).toArray()));
+                "personItems",
+                new SqlArrayValue(
+                        "bigint",
+                        matches.stream()
+                                .filter(SourceItems.Match::direct)
+                                .map(SourceItems.Match::itemId)
+                                .toArray()));
         return bindings;
     }
 

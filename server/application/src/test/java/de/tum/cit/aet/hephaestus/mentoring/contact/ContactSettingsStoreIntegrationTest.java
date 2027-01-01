@@ -110,8 +110,7 @@ class ContactSettingsStoreIntegrationTest extends BaseIntegrationTest {
     }
 
     private List<@Nullable String> initiative(long account) {
-        return jdbc.queryForList(
-                "SELECT initiative FROM contact_settings WHERE account_id = ?", String.class, account);
+        return jdbc.queryForList("SELECT initiative FROM contact_settings WHERE account_id = ?", String.class, account);
     }
 
     private <T> T as(long account, Supplier<T> work) {

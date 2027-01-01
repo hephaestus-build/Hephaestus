@@ -82,6 +82,7 @@ public class ScmRestrictedIdentitySweep implements RestrictedRowRepair, ScmPerso
     private static final Pattern NATIVE_ID = Pattern.compile("[0-9]{1,19}");
     /** The item event actor store. The sweep uses the same predicate as the erasure request. */
     private static final String ACTOR = "item_event";
+
     private static final RetryPolicy CONFLICTS = RetryPolicy.builder()
             .includes(ConcurrencyFailureException.class)
             .maxRetries(3)
@@ -126,8 +127,7 @@ public class ScmRestrictedIdentitySweep implements RestrictedRowRepair, ScmPerso
                         tools.stream().flatMap(tool -> tool.stores().stream()),
                         Stream.<PersonDataCatalog>of(scmCatalog, itemEventCatalog)
                                 .flatMap(catalog -> catalog.contributors().stream())
-                                .filter(store ->
-                                        Set.of(PROFILE, ACTOR).contains(store.store())))
+                                .filter(store -> Set.of(PROFILE, ACTOR).contains(store.store())))
                 .forEach(store -> {
                     if (stores.put(store.store(), store) != null)
                         throw new IllegalStateException("Two owners name the store " + store.store());
@@ -266,8 +266,7 @@ public class ScmRestrictedIdentitySweep implements RestrictedRowRepair, ScmPerso
                 WHERE public.person_identity_erased(u.provider_id, u.native_id::text, '')
                 ORDER BY u.id
                 """,
-                (rs, row) ->
-                        new Candidate(rs.getLong(1), rs.getLong(2), rs.getLong(3), rs.getBoolean(4)),
+                (rs, row) -> new Candidate(rs.getLong(1), rs.getLong(2), rs.getLong(3), rs.getBoolean(4)),
                 new SqlArrayValue("bigint", providers.toArray()),
                 new SqlArrayValue("bigint", nativeIds.toArray()));
         var unknown = withoutData(erased, Set.of());

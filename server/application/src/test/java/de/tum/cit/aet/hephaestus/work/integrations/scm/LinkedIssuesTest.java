@@ -199,8 +199,7 @@ class LinkedIssuesTest extends BaseUnitTest {
         when(discussions.admitted(eq(ITEM), eq(kind), anyLong(), any(), eq(PURPOSE)))
                 .thenAnswer(call -> {
                     var admitted = new HashMap<Long, ItemRef>();
-                    for (int number : numbers)
-                        admitted.put(100L + number, new ItemRef(1, 1000 + number, kind, 5L));
+                    for (int number : numbers) admitted.put(100L + number, new ItemRef(1, 1000 + number, kind, 5L));
                     return admitted;
                 });
     }

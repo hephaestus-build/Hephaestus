@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.work.itemevent;
 
-import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -25,6 +24,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewOccasions;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventRecorded;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventService;
@@ -606,7 +606,8 @@ class ItemEventServiceIntegrationTest extends BaseIntegrationTest {
     private ItemRef imported(String kind) {
         var workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("event-" + UUID.randomUUID()));
         WorkspaceTestFixtures.connectGitLab(connections, workspace, "https://gitlab.example.com");
-        return WorkFixtures.supply(workspace.getId(), WorkspaceTestFixtures.sourceId(workspace.getId()), new ItemKind(kind), "1", null);
+        return WorkFixtures.supply(
+                workspace.getId(), WorkspaceTestFixtures.sourceId(workspace.getId()), new ItemKind(kind), "1", null);
     }
 
     /** A pull request item at one version, as the base of the keyed deliveries below. */

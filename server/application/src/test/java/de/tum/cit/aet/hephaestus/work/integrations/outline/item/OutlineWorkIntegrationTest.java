@@ -957,6 +957,7 @@ class OutlineWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
                                     null))),
                     Optional.of(revisions)));
         }
-        return new ItemRef(workspace, Objects.requireNonNull(doc.getItemId()), DocumentEvents.DOCUMENT, connection.getId());
+        return new ItemRef(
+                workspace, Objects.requireNonNull(doc.getItemId()), DocumentEvents.DOCUMENT, connection.getId());
     }
 }

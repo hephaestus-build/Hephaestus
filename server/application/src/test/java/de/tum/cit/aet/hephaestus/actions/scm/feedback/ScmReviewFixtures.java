@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.actions.scm.feedback;
 
-import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.PeopleRegistry;
@@ -13,11 +12,10 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.Issue;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -42,10 +40,7 @@ public final class ScmReviewFixtures {
     private final ObjectMapper mapper;
 
     public ScmReviewFixtures(
-            JdbcTemplate jdbc,
-            PeopleRegistry people,
-            TransactionTemplate transactions,
-            ObjectMapper mapper) {
+            JdbcTemplate jdbc, PeopleRegistry people, TransactionTemplate transactions, ObjectMapper mapper) {
         this.jdbc = jdbc;
         this.people = people;
         this.transactions = transactions;

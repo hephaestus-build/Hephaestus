@@ -221,7 +221,8 @@ class Together implements TogetherCalls {
         Long person = Sessions.personOf(workspaceId, session);
         Picture plan = plans.picture(workspaceId, itemId).seenBy(person == null ? null : People.person(person));
         ObjectNode item = picture.putObject("item");
-        // Only the session that writes on the work reads the words there. A personal session gets them when it takes an entry.
+        // Only the session that writes on the work reads the words there. A personal session gets them when it takes an
+        // entry.
         PlanJson.write(item, plan, person == null ? work.view(workspaceId, itemId, plan) : null);
         return picture;
     }
@@ -335,7 +336,8 @@ class Together implements TogetherCalls {
         long itemId = PlanJson.item(request.required("item"));
         long n = plans.spoken(
                 workspaceId, itemId, personal, request.required("token").asString(), text);
-        events.publishEvent(new SessionDecided(workspaceId, itemId, personal, Sessions.personOf(workspaceId, personal)));
+        events.publishEvent(
+                new SessionDecided(workspaceId, itemId, personal, Sessions.personOf(workspaceId, personal)));
         return json.createObjectNode().put("n", n);
     }
 

@@ -33,16 +33,16 @@ class ArtifactKeysTest {
         var locks = mock(WorkspaceLocks.class);
         when(workspaces.allIds()).thenReturn(List.of(7L));
         when(locks.holdActive(7)).thenReturn(true);
-        var records = new ArtifactRecords(rows, before, EvidenceService.JSON, owners,
-                mock(ApplicationEventPublisher.class), locks);
+        var records = new ArtifactRecords(
+                rows, before, EvidenceService.JSON, owners, mock(ApplicationEventPublisher.class), locks);
         var sealed = new AtomicReference<byte[]>();
         when(rows.reserve(eq(7L), any(), any(), any(), any())).thenAnswer(call -> {
             sealed.set(call.getArgument(2));
             return 1;
         });
         var id = UUID.randomUUID();
-        var meta = new ArtifactIndex.Metadata("input", "part", EvidenceService.JSON.createObjectNode(),
-                200, List.of(), List.of("source"), null);
+        var meta = new ArtifactIndex.Metadata(
+                "input", "part", EvidenceService.JSON.createObjectNode(), 200, List.of(), List.of("source"), null);
         assertThat(records.begin(7, "request", id, null, meta)).isTrue();
         assertThat(sealed.get()).hasSize(65);
         assertThat(ObjectKey.open(before, 7, id, sealed.get())).isEqualTo(meta.key());
@@ -55,9 +55,11 @@ class ArtifactKeysTest {
             return 1;
         });
         doAnswer(call -> {
-            call.<Runnable>getArgument(1).run();
-            return null;
-        }).when(owners).inWorkspaceJob(eq(7L), any());
+                    call.<Runnable>getArgument(1).run();
+                    return null;
+                })
+                .when(owners)
+                .inWorkspaceJob(eq(7L), any());
         var keys = new ArtifactKeys(rows, workspaces, owners);
         assertThat(keys.resealWithActiveKey(both)).isOne();
         assertThat(keys.resealWithActiveKey(both)).isZero();

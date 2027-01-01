@@ -1,7 +1,5 @@
 package de.tum.cit.aet.hephaestus.connections.integrations.outline.webhook;
 
-import org.mockito.Mockito;
-
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -18,6 +16,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
+import org.mockito.Mockito;
 import tools.jackson.databind.json.JsonMapper;
 
 public record OutlineDeliveryFixture(OutlineDeliveryProof proof, long workspaceId, Outline access) {

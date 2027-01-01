@@ -361,7 +361,12 @@ class ScmItemSourceAccessTest extends BaseUnitTest {
         var selections = mock(ScmItemQueryRepository.class);
         lenient().when(selections.repositoryRow(1L, 41L, 2L)).thenReturn(Optional.of(3L));
         var items = new ScmItemAccess(
-                index, mock(ScmItemRows.class), selections, stored, ScmLabelFixtures.manifests(), ScmLabelFixtures.descriptors());
+                index,
+                mock(ScmItemRows.class),
+                selections,
+                stored,
+                ScmLabelFixtures.manifests(),
+                ScmLabelFixtures.descriptors());
         var access = mock(ScmRepositoryAccess.class);
         var contributors = mock(ScmPersonSourceIdentityContributor.class);
         var removals = mock(Removals.class);
@@ -379,7 +384,17 @@ class ScmItemSourceAccessTest extends BaseUnitTest {
         var service = new ScmItemSourceAccess(
                 items, index, selections, stored, access, contributors, removals, sources, identities, accounts);
         return new Fixture(
-                service, index, selections, stored, access, contributors, removals, sources, identities, accounts, repository);
+                service,
+                index,
+                selections,
+                stored,
+                access,
+                contributors,
+                removals,
+                sources,
+                identities,
+                accounts,
+                repository);
     }
 
     private record Fixture(
@@ -395,10 +410,17 @@ class ScmItemSourceAccessTest extends BaseUnitTest {
             People accounts,
             StoredRepository repository) {
         void store(ItemRef item) {
-            if (!item.kind().isRepository() && item.connectionId()!=null) {
-                lenient().when(selections.workRow(item.workspaceId(), item.connectionId(), item.itemId(), item.kind().value()))
-                        .thenReturn(Optional.of(item.itemId()+1));
-                lenient().when(index.parentId(item)).thenReturn(Optional.of(item.kind().isChange() ? ROOT.itemId() : 10L));
+            if (!item.kind().isRepository() && item.connectionId() != null) {
+                lenient()
+                        .when(selections.workRow(
+                                item.workspaceId(),
+                                item.connectionId(),
+                                item.itemId(),
+                                item.kind().value()))
+                        .thenReturn(Optional.of(item.itemId() + 1));
+                lenient()
+                        .when(index.parentId(item))
+                        .thenReturn(Optional.of(item.kind().isChange() ? ROOT.itemId() : 10L));
             }
             when(index.find(item.workspaceId(), item.itemId()))
                     .thenReturn(Optional.of(new ItemIndexService.IndexedItem(item, false)));

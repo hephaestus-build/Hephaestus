@@ -1,7 +1,5 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
-import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
-import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -109,8 +107,10 @@ import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
 import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
+import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.TestEventAttempt;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventRecorded;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventService;
@@ -1244,8 +1244,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                         ItemCaptureException.class,
                         failure -> assertThat(failure.code()).isEqualTo(ItemCaptureCode.VERSION_UNAVAILABLE));
         long pullId = review
-                ? pulls.review(StoredWorkFixtures.mirrorId(prepared.item()))
-                        .changeId()
+                ? pulls.review(StoredWorkFixtures.mirrorId(prepared.item())).changeId()
                 : StoredWorkFixtures.mirrorId(prepared.item());
         var changed = pulls.findById(pullId).orElseThrow();
         changed.setBody("A changed description");
@@ -1295,8 +1294,8 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
 
         // Before admission, the author retitles, rewrites and pushes the work and turns it back into a draft.
         transactions.executeWithoutResult(ignored -> {
-            var moved = pulls.findById(StoredWorkFixtures.mirrorId(prepared.item()))
-                    .orElseThrow();
+            var moved =
+                    pulls.findById(StoredWorkFixtures.mirrorId(prepared.item())).orElseThrow();
             moved.setTitle("A retitled change");
             moved.setBody("A rewritten description");
             moved.setDraft(true);
@@ -1423,8 +1422,8 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         assertThat(captured).containsOnlyKeys(kinds);
 
         transactions.executeWithoutResult(ignored -> {
-            var pull = pulls.findById(StoredWorkFixtures.mirrorId(prepared.item()))
-                    .orElseThrow();
+            var pull =
+                    pulls.findById(StoredWorkFixtures.mirrorId(prepared.item())).orElseThrow();
             pull.getAssignees().add(Objects.requireNonNull(pull.getAuthor()));
             pulls.saveAndFlush(pull);
         });
@@ -1746,8 +1745,8 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                 users.saveAndFlush(TestUserFactory.createUser(nativeId(), "assignee-" + UUID.randomUUID(), provider));
         // Neither change is part of the version, so the redelivered occasion has the same one.
         transactions.executeWithoutResult(ignored -> {
-            var pull = pulls.findById(StoredWorkFixtures.mirrorId(prepared.item()))
-                    .orElseThrow();
+            var pull =
+                    pulls.findById(StoredWorkFixtures.mirrorId(prepared.item())).orElseThrow();
             pull.setDraft(true);
             pull.getAssignees().add(users.findById(assignee.getId()).orElseThrow());
             pulls.saveAndFlush(pull);
@@ -2428,7 +2427,10 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         var prepared = prepare(IdentityProviderType.GITHUB, false);
         var occasion = waitingOccasion(prepared);
         // Withdrawal removes the pull request itself from the workspace index; it can still exist at the provider.
-        WorkFixtures.withdraw(prepared.item().workspaceId(), Objects.requireNonNull(prepared.item().connectionId()), prepared.item().itemId());
+        WorkFixtures.withdraw(
+                prepared.item().workspaceId(),
+                Objects.requireNonNull(prepared.item().connectionId()),
+                prepared.item().itemId());
 
         offerAgain(prepared, occasion);
 
@@ -2587,7 +2589,8 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                         "UPDATE review_occasion SET state='WAITING', reason='BUDGET_EXHAUSTED' WHERE workspace_id=? AND id=?",
                         item.workspaceId(),
                         occasion.getId());
-        long repositoryId = Objects.requireNonNull(jdbc.queryForObject("""
+        long repositoryId = Objects.requireNonNull(jdbc.queryForObject(
+                """
                 SELECT p.id FROM item i JOIN (
                     SELECT id,provider_id,native_id,'github.repository' AS kind FROM github.repository
                     UNION ALL SELECT id,provider_id,native_id,'gitlab.project' FROM gitlab.project
@@ -2625,7 +2628,10 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         var prepared = prepare(IdentityProviderType.GITHUB, false);
         var occasion = waitingOccasion(prepared);
         // The workspace stopped monitoring the repository; the pull request is still indexed and still exists.
-        WorkFixtures.withdraw(prepared.item().workspaceId(), Objects.requireNonNull(prepared.item().connectionId()), writer.parentId(prepared.item()).orElseThrow());
+        WorkFixtures.withdraw(
+                prepared.item().workspaceId(),
+                Objects.requireNonNull(prepared.item().connectionId()),
+                writer.parentId(prepared.item()).orElseThrow());
 
         offerAgain(prepared, occasion);
 
@@ -3627,9 +3633,8 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
     }
 
     private String storedHead(Prepared prepared) {
-        var pull = Objects.requireNonNull(transactions.execute(
-                ignored -> pulls.findById(StoredWorkFixtures.mirrorId(prepared.item()))
-                        .orElseThrow()));
+        var pull = Objects.requireNonNull(transactions.execute(ignored ->
+                pulls.findById(StoredWorkFixtures.mirrorId(prepared.item())).orElseThrow()));
         return Objects.requireNonNull(pull.getHeadRefOid());
     }
 
@@ -3650,9 +3655,8 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
 
     private GitHubPullRequestDTO pullRequestPayload(
             Prepared prepared, String head, Instant updatedAt, @Nullable String title, String state) {
-        var pull = Objects.requireNonNull(transactions.execute(
-                ignored -> pulls.findById(StoredWorkFixtures.mirrorId(prepared.item()))
-                        .orElseThrow()));
+        var pull = Objects.requireNonNull(transactions.execute(ignored ->
+                pulls.findById(StoredWorkFixtures.mirrorId(prepared.item())).orElseThrow()));
         var author = Objects.requireNonNull(transactions.execute(ignored ->
                 users.findById(Objects.requireNonNull(pull.getAuthor()).getId()).orElseThrow()));
         return new JsonMapper()
@@ -3726,8 +3730,8 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         var prepared = prepare(
                 IdentityProviderType.GITHUB, false, Map.of(), false, List.of(ScmItemEvents.PULL_REQUEST_SYNCHRONIZED));
         var payload = pullRequestPayload(prepared, "c".repeat(40), Instant.now().plusSeconds(60));
-        long provider = Objects.requireNonNull(transactions.execute(
-                ignored -> pulls.findById(StoredWorkFixtures.mirrorId(prepared.item()))
+        long provider = Objects.requireNonNull(
+                transactions.execute(ignored -> pulls.findById(StoredWorkFixtures.mirrorId(prepared.item()))
                         .orElseThrow()
                         .getProviderId()));
         String login = Objects.requireNonNull(payload.author()).login();
@@ -3975,14 +3979,15 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
     /** A second pull request in the workspace of {@code first}, on its repository. */
     private Prepared anotherPullRequest(Prepared first, int number) {
         return Objects.requireNonNull(transactions.execute(ignored -> {
-            var original = pulls.findById(StoredWorkFixtures.mirrorId(first.item()))
-                    .orElseThrow();
+            var original =
+                    pulls.findById(StoredWorkFixtures.mirrorId(first.item())).orElseThrow();
             var pull = pulls.saveAndFlush(pulls.open(
                     providers.findById(original.getProviderId()).orElseThrow().getType(),
                     pulls.repository(original.repositoryId()),
                     number,
                     Objects.requireNonNull(original.getAuthor())));
-            var ref = StoredWorkFixtures.selectWork(first.item().workspaceId(), writer.parentId(first.item()).orElseThrow(), pull.getId());
+            var ref = StoredWorkFixtures.selectWork(
+                    first.item().workspaceId(), writer.parentId(first.item()).orElseThrow(), pull.getId());
             return new Prepared(ref, first.version(), first.name(), first.event());
         }));
     }
@@ -4058,8 +4063,8 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
             @Nullable String before,
             @Nullable Instant observedAt) {
         contentionRetries.invoke(() -> transactions.executeWithoutResult(ignored -> {
-            var pull = pulls.findById(StoredWorkFixtures.mirrorId(prepared.item()))
-                    .orElseThrow();
+            var pull =
+                    pulls.findById(StoredWorkFixtures.mirrorId(prepared.item())).orElseThrow();
             var context = gitHubContext(prepared.item().workspaceId(), pull.repositoryId(), action);
             if (observedAt != null) context = context.withObservedAt(observedAt);
             if (action.equals("ready_for_review")) pullRequestProcessor.processReadyForReview(payload, context);
@@ -4379,8 +4384,8 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         var prepared = prepare(IdentityProviderType.GITHUB, false);
         // Each "é" is two UTF-8 bytes, so the description alone exceeds the 1 MiB limit.
         transactions.executeWithoutResult(ignored -> {
-            var pull = pulls.findById(StoredWorkFixtures.mirrorId(prepared.item()))
-                    .orElseThrow();
+            var pull =
+                    pulls.findById(StoredWorkFixtures.mirrorId(prepared.item())).orElseThrow();
             pull.setBody("é".repeat(600_000));
             pulls.saveAndFlush(pull);
         });
@@ -4789,8 +4794,8 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
     /** The author retitles, rewrites and pushes the work, and its diff base moves with the push. */
     private void moveWork(Prepared prepared) {
         transactions.executeWithoutResult(ignored -> {
-            var moved = pulls.findById(StoredWorkFixtures.mirrorId(prepared.item()))
-                    .orElseThrow();
+            var moved =
+                    pulls.findById(StoredWorkFixtures.mirrorId(prepared.item())).orElseThrow();
             moved.setTitle("A retitled change");
             moved.setBody("A rewritten description");
             moved.setDraft(true);
@@ -4969,7 +4974,10 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         assertThat(pending.getState()).isEqualTo(ItemEventState.RECORDED);
         assertThat(incompletePublications(pending)).isEmpty();
 
-        WorkFixtures.withdraw(prepared.item().workspaceId(), Objects.requireNonNull(prepared.item().connectionId()), prepared.item().itemId());
+        WorkFixtures.withdraw(
+                prepared.item().workspaceId(),
+                Objects.requireNonNull(prepared.item().connectionId()),
+                prepared.item().itemId());
         var deadline = pending.getOccurredAt().plus(ledger.pendingLapseAfter());
         assertThat(pending.getRetryAt()).isNull();
         var beforeSweep = pending.getLastAttemptedAt();
@@ -5709,8 +5717,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
     }
 
     private ToolChanges.Change commandPull(Prepared prepared) {
-        return pulls.findById(StoredWorkFixtures.mirrorId(prepared.item()))
-                .orElseThrow();
+        return pulls.findById(StoredWorkFixtures.mirrorId(prepared.item())).orElseThrow();
     }
 
     private User commandAuthor(ToolChanges.Change pull) {
@@ -7124,7 +7131,10 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                             item.workspaceId(),
                             older.getId(),
                             newer);
-            assertThat(WorkFixtures.withdraw(item.workspaceId(), Objects.requireNonNull(item.connectionId()), writer.parentId(item).orElseThrow()))
+            assertThat(WorkFixtures.withdraw(
+                            item.workspaceId(),
+                            Objects.requireNonNull(item.connectionId()),
+                            writer.parentId(item).orElseThrow()))
                     .isTrue();
             assertThat(itemRows.findByIdAndWorkspaceId(item.itemId(), item.workspaceId())
                             .orElseThrow()
@@ -7863,8 +7873,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
             var prepared = prepare(IdentityProviderType.GITHUB, true);
             var context = syncContext(prepared);
             transactions.executeWithoutResult(ignored -> {
-                var review = pulls.pullRequestReview(
-                        StoredWorkFixtures.mirrorId(prepared.item()));
+                var review = pulls.pullRequestReview(StoredWorkFixtures.mirrorId(prepared.item()));
                 review.setSubmittedAt(hoursAgo == null ? null : ago(Duration.ofHours(hoursAgo)));
                 publisher.publishEvent(new ScmDomainEvent.ReviewSubmitted(
                         GitHubPayloads.reviewData(review).orElseThrow(), context));
@@ -7911,7 +7920,8 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                     .queryForList(
                             "SELECT e.state, e.reason FROM review_occasion e"
                                     + " JOIN item i ON i.workspace_id = e.workspace_id AND i.id = e.item_id"
-                                    + " JOIN (" + WORK + ") w ON w.provider_id=i.server_id AND CAST(w.native_id AS text)=i.native_id"
+                                    + " JOIN (" + WORK
+                                    + ") w ON w.provider_id=i.server_id AND CAST(w.native_id AS text)=i.native_id"
                                     + " WHERE e.workspace_id = ? AND w.native_id = ? AND e.name = ?",
                             known.item().workspaceId(),
                             found.nativeId(),
@@ -7926,14 +7936,12 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         }
 
         private StoredRepository repositoryOf(Prepared known) {
-            var pull = pulls.findById(StoredWorkFixtures.mirrorId(known.item()))
-                    .orElseThrow();
+            var pull = pulls.findById(StoredWorkFixtures.mirrorId(known.item())).orElseThrow();
             return pulls.repository(pull.repositoryId());
         }
 
         private User authorOf(Prepared known) {
-            var pull = pulls.findById(StoredWorkFixtures.mirrorId(known.item()))
-                    .orElseThrow();
+            var pull = pulls.findById(StoredWorkFixtures.mirrorId(known.item())).orElseThrow();
             return users.findById(Objects.requireNonNull(pull.getAuthor()).getId())
                     .orElseThrow();
         }
@@ -8272,7 +8280,10 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
     }
 
     private ItemRef repositoryItem(Fixture fixture) {
-        return StoredWorkFixtures.selectPlace(fixture.workspace().getId(), fixture.connectionId(), fixture.repository().id());
+        return StoredWorkFixtures.selectPlace(
+                fixture.workspace().getId(),
+                fixture.connectionId(),
+                fixture.repository().id());
     }
 
     private record Fixture(

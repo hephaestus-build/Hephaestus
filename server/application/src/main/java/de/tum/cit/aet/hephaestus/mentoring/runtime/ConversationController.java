@@ -126,9 +126,7 @@ public class ConversationController {
     @RateLimitExempt(reason = PersonalSessionOperations.STARTS_NO_MODEL)
     @PatchMapping("/conversations/{id}")
     public ConversationSummaryDTO archiveOrReopen(
-            WorkspaceContext workspace,
-            @PathVariable String id,
-            @Valid @RequestBody ConversationChangeDTO change) {
+            WorkspaceContext workspace, @PathVariable String id, @Valid @RequestBody ConversationChangeDTO change) {
         change(workspace, id, change.archived() ? "archive" : "reopen");
         return new ConversationSummaryDTO(id, change.archived());
     }
@@ -172,9 +170,12 @@ public class ConversationController {
     public CursorPageDTO<HephaestusActivityDTO> getHephaestusActivity(
             WorkspaceContext workspace, @RequestParam @Nullable String cursor) {
         var rows = operations.inspect(
-                workspace.id(), query("journal").put("after", cursor == null ? 0 : PersonalSessionOperations.position(cursor)));
-        var entries =
-                rows.valueStream().limit(PAGE).map(ConversationController::activity).toList();
+                workspace.id(),
+                query("journal").put("after", cursor == null ? 0 : PersonalSessionOperations.position(cursor)));
+        var entries = rows.valueStream()
+                .limit(PAGE)
+                .map(ConversationController::activity)
+                .toList();
         return new CursorPageDTO<>(
                 entries, rows.size() > PAGE ? Long.toString(entries.getLast().position()) : null);
     }

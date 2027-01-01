@@ -17,8 +17,13 @@ record SharedParts(ArtifactIndex index, EvidenceObjects objects, Clock clock) {
     private static final String PART = "part";
     private static final int INLINE_BYTES = 1024;
 
-    ArtifactIndex.Stored keep(long workspace, String identity, String text, List<String> dependencies,
-            List<Long> accounts, BooleanSupplier permitted) {
+    ArtifactIndex.Stored keep(
+            long workspace,
+            String identity,
+            String text,
+            List<String> dependencies,
+            List<Long> accounts,
+            BooleanSupplier permitted) {
         var bytes = text.getBytes(StandardCharsets.UTF_8);
         if (bytes.length > ObjectKey.CAPACITY || bytes.length == 0) throw EvidenceQuery.invalid();
         var digest = CanonicalDigest.sha256Hex(text);
@@ -31,7 +36,9 @@ record SharedParts(ArtifactIndex index, EvidenceObjects objects, Clock clock) {
         var pin = EvidenceService.JSON.createObjectNode().put("identity", identity);
         var metadata = new ArtifactIndex.Metadata(digest, PART, pin, bytes.length, accounts, dependencies, null);
         if (existing.isEmpty() && bytes.length <= INLINE_BYTES)
-            pin.put("ciphertext", Base64.getEncoder().encodeToString(metadata.key().encrypt(workspace, id, bytes)));
+            pin.put(
+                    "ciphertext",
+                    Base64.getEncoder().encodeToString(metadata.key().encrypt(workspace, id, bytes)));
         if (!permitted.getAsBoolean()) throw new SecurityException();
         boolean reserved = existing.isEmpty() && index.begin(workspace, request, id, null, metadata);
         // An inline reservation includes the authenticated bytes and becomes ready in the same statement.
@@ -81,8 +88,15 @@ record SharedParts(ArtifactIndex index, EvidenceObjects objects, Clock clock) {
         if (!row.state().equals("ready")) throw new SecurityException();
         outsideTransaction();
         var bytes = metadata.pin().has("ciphertext")
-                ? metadata.key().decrypt(workspace, id,
-                        Base64.getDecoder().decode(metadata.pin().path("ciphertext").asString()), metadata.bytes())
+                ? metadata.key()
+                        .decrypt(
+                                workspace,
+                                id,
+                                Base64.getDecoder()
+                                        .decode(metadata.pin()
+                                                .path("ciphertext")
+                                                .asString()),
+                                metadata.bytes())
                 : metadata.key().get(objects, workspace, id, Objects.requireNonNull(row.version()), metadata.bytes());
         var text = new String(bytes, StandardCharsets.UTF_8);
         if (!metadata.requestDigest().equals(CanonicalDigest.sha256Hex(text))) throw new SecurityException();
@@ -91,7 +105,9 @@ record SharedParts(ArtifactIndex index, EvidenceObjects objects, Clock clock) {
 
     private ArtifactIndex.Metadata require(ArtifactIndex.Stored row, String identity) {
         var metadata = row.metadata();
-        if (metadata == null || !PART.equals(metadata.authority()) || row.expired(clock.instant())
+        if (metadata == null
+                || !PART.equals(metadata.authority())
+                || row.expired(clock.instant())
                 || !identity.equals(metadata.pin().path("identity").asString(""))) throw new SecurityException();
         return metadata;
     }

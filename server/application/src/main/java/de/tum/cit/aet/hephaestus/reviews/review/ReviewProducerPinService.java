@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewProducerPin;
-import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -24,8 +23,7 @@ class ReviewProducerPinService implements ReviewProducerPin {
                 .filter(review -> boardPinned(workspaceId, reviewId))
                 .map(review -> new BoardReview(
                         review.getRequestedById(),
-                        items.submissionId(workspaceId, review.getItemId())
-                                .orElse(null)));
+                        items.submissionId(workspaceId, review.getItemId()).orElse(null)));
     }
 
     @Override

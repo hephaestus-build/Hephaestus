@@ -1,12 +1,12 @@
 package de.tum.cit.aet.hephaestus.work.integrations.gitlab.common;
 
-import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
+import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabTablesIntegrationTest;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssue;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssueProcessor;
@@ -615,8 +615,7 @@ class GitLabIidReuseIntegrationTest extends GitLabTablesIntegrationTest {
     }
 
     private void assertItemSource(long itemId, Row original) {
-        assertThat(StoredWorkFixtures.mirrorId(jdbc, workspaceId, itemId))
-                .isEqualTo(original.id());
+        assertThat(StoredWorkFixtures.mirrorId(jdbc, workspaceId, itemId)).isEqualTo(original.id());
     }
 
     /** @return the row of the new item */

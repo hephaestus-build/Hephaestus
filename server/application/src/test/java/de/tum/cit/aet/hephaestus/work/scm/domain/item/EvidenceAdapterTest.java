@@ -58,8 +58,8 @@ class EvidenceAdapterTest extends BaseUnitTest {
 
     private final ItemIndexService index = mock(ItemIndexService.class);
     private final ScmItemQueryRepository selections = mock();
-    private final ScmItemAccess items =
-            new ScmItemAccess(index, mock(), selections, mock(), ScmLabelFixtures.manifests(), ScmLabelFixtures.descriptors());
+    private final ScmItemAccess items = new ScmItemAccess(
+            index, mock(), selections, mock(), ScmLabelFixtures.manifests(), ScmLabelFixtures.descriptors());
     private final IssueRepository issues = mock(IssueRepository.class);
     private final PullRequestRepository pullRequests = mock(PullRequestRepository.class);
     private final PullRequestReviewRepository reviews = mock(PullRequestReviewRepository.class);
@@ -110,7 +110,8 @@ class EvidenceAdapterTest extends BaseUnitTest {
         doReturn(Optional.of(WORK)).when(rows).numbered(REPOSITORY, ScmItemEvents.PULL_REQUEST, 23);
         var item = new ItemRef(WORKSPACE, ITEM, ScmItemEvents.PULL_REQUEST, 5L);
         when(selections.work(WORKSPACE, 5L, List.of(item.kind().value()), WORK))
-                .thenReturn(Optional.of(new ScmItemQueryRepository.Selection(WORKSPACE, 5L, ITEM, item.kind().value())));
+                .thenReturn(Optional.of(new ScmItemQueryRepository.Selection(
+                        WORKSPACE, 5L, ITEM, item.kind().value())));
         assertThat(evidence.locate(WORKSPACE, 5L, address.kind(), address.item()))
                 .contains(new ActionTargets.Located(ITEM, SERVER, subject, 8720));
 
@@ -226,8 +227,8 @@ class EvidenceAdapterTest extends BaseUnitTest {
             }
             case UNBOUND ->
                 when(index.find(WORKSPACE, ITEM))
-                        .thenReturn(Optional.of(new IndexedItem(
-                                new ItemRef(WORKSPACE, ITEM, ScmItemEvents.ISSUE, null), false)));
+                        .thenReturn(Optional.of(
+                                new IndexedItem(new ItemRef(WORKSPACE, ITEM, ScmItemEvents.ISSUE, null), false)));
             case WRONG_TOOL -> provider(IdentityProviderType.GITLAB);
             case NOT_MONITORED ->
                 when(repositories.isConnected(WORKSPACE, 5L, REPOSITORY, true)).thenReturn(false);
@@ -241,7 +242,6 @@ class EvidenceAdapterTest extends BaseUnitTest {
     private Optional<Evidence.Place> place(ItemVersion version) {
         return evidence.place(WORKSPACE, ITEM, version.value(), version.baseVersion());
     }
-
 
     private void provider(IdentityProviderType type) {
         when(providers.findById(PROVIDER))

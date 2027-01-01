@@ -575,12 +575,9 @@ public class PracticeStandingService {
             Map<UUID, String> deliveredGuidance,
             Instant since) {
         // A check sealed in feedback mode Off or On request neither decides nor is quoted.
-        Map<String, List<CheckView>> current = byPractice(
-                rows.current().stream()
-                        .filter(CheckView::countsForGrowth),
-                readable.standing());
-        Map<String, List<CheckView>> live =
-                byPractice(rows.live().stream(), readable.standing());
+        Map<String, List<CheckView>> current =
+                byPractice(rows.current().stream().filter(CheckView::countsForGrowth), readable.standing());
+        Map<String, List<CheckView>> live = byPractice(rows.live().stream(), readable.standing());
         int window = practiceTrendService.standingWindow();
         Map<String, PracticeEvidence> reviewedBySlug = new LinkedHashMap<>();
         for (PracticeFacts practice : eligibility.practices()) {

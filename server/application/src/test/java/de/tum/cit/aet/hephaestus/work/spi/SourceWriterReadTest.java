@@ -13,7 +13,6 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.people.People;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
@@ -48,10 +47,8 @@ import org.springframework.web.server.ResponseStatusException;
 class SourceWriterReadTest extends BaseUnitTest {
     private static final String URL = "https://wiki.example.com";
     private static final long CONNECTION_ID = 41L;
-    private static final ItemRef ROOT =
-            new ItemRef(1, 2, ScmItemEvents.REPOSITORY, CONNECTION_ID);
-    private static final ItemRef PULL =
-            new ItemRef(1, 4, ScmItemEvents.PULL_REQUEST, CONNECTION_ID);
+    private static final ItemRef ROOT = new ItemRef(1, 2, ScmItemEvents.REPOSITORY, CONNECTION_ID);
+    private static final ItemRef PULL = new ItemRef(1, 4, ScmItemEvents.PULL_REQUEST, CONNECTION_ID);
     private static final SourceUsePurpose PURPOSE = SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW;
     private static final PersonIdentity AUTHOR = new PersonIdentity(7, "author", "team");
     private final Removals removals = mock();
@@ -64,8 +61,8 @@ class SourceWriterReadTest extends BaseUnitTest {
     private final ActiveConnections connections = mock();
     private final IdentityProviderLookup origins = mock();
     private final ScmRepositoryAccess access = new ScmRepositoryAccess(connections, stored, origins);
-    private final ScmItemSourceAccess scm =
-            new ScmItemSourceAccess(items, index, mock(), stored, access, people, removals, mock(), identities, accounts);
+    private final ScmItemSourceAccess scm = new ScmItemSourceAccess(
+            items, index, mock(), stored, access, people, removals, mock(), identities, accounts);
     private final OutlineDocumentRepository documents = mock();
     private final Outline history = mock();
     private final GitProviderRegistry providers = mock();

@@ -690,11 +690,17 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
                         workspace.getId(), WorkspaceTestFixtures.sourceId(workspace.getId()), name)
                 .orElseThrow();
         syncTargetProvider.reconcileSyncTargetIdentity(monitor.getId(), nativeId, name);
-        long root = Objects.requireNonNull(jdbc.queryForObject("""
+        long root = Objects.requireNonNull(jdbc.queryForObject(
+                """
                 SELECT i.id FROM item i JOIN item_connection c ON c.workspace_id=i.workspace_id AND c.item_id=i.id
                 WHERE i.workspace_id=? AND c.connection_id=? AND i.kind='gitlab.project'
                     AND i.server_id=? AND i.native_id=?
-                """, Long.class, workspace.getId(), monitor.getConnectionId(), project.providerId(), Long.toString(nativeId)));
+                """,
+                Long.class,
+                workspace.getId(),
+                monitor.getConnectionId(),
+                project.providerId(),
+                Long.toString(nativeId)));
         workspaceRepositoryMonitorService.removeRepositoryFromMonitor(
                 workspace.getWorkspaceSlug(), monitor.getConnectionId(), name);
         return root;

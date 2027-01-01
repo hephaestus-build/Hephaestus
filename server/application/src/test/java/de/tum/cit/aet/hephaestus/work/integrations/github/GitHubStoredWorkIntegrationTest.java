@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.work.integrations.github;
 
-import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
@@ -10,6 +9,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceCompleteness;
@@ -45,7 +45,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
-import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -194,8 +193,7 @@ class GitHubStoredWorkIntegrationTest extends BaseIntegrationTest {
         var issue = issue(9, 2);
         comment(issue, null, "One of two.");
 
-        var captured =
-                capture(sources.pin(item(issue), null), Set.of(IssueContentSource.COMMENTS));
+        var captured = capture(sources.pin(item(issue), null), Set.of(IssueContentSource.COMMENTS));
 
         assertThat(captured.completeness()).containsEntry(IssueContentSource.COMMENTS, SourceCompleteness.PARTIAL);
         assertThat(captured.captureLimitations())
@@ -206,8 +204,7 @@ class GitHubStoredWorkIntegrationTest extends BaseIntegrationTest {
     void shouldNameTheDiscussionOfAPullRequestThatWasNotReadWhole() {
         var pull = pullRequest(7, null);
 
-        var captured = capture(
-                sources.pin(item(pull), null), Set.of(PullRequestContentSource.COMMENTS));
+        var captured = capture(sources.pin(item(pull), null), Set.of(PullRequestContentSource.COMMENTS));
 
         assertThat(captured.completeness())
                 .containsEntry(PullRequestContentSource.COMMENTS, SourceCompleteness.PARTIAL);
@@ -218,9 +215,7 @@ class GitHubStoredWorkIntegrationTest extends BaseIntegrationTest {
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void shouldCaptureNothingAfterTheWorkspaceStoppedTheRepository(boolean change) {
-        var item = change
-                ? item(pullRequest(7, true))
-                : item(issue(9, 0));
+        var item = change ? item(pullRequest(7, true)) : item(issue(9, 0));
         var pinned = sources.pin(item, null);
 
         jdbc.update("DELETE FROM github.connected_repository WHERE workspace_id = ?", workspaceId);

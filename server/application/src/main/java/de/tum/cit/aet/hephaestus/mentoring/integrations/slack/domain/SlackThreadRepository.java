@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain;
 
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
-import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.chat.item.ThreadEvents;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
@@ -27,13 +27,15 @@ public interface SlackThreadRepository extends JpaRepository<SlackThread, Long>,
     Optional<SlackThread> findByWorkspaceIdAndSlackTeamIdAndSlackChannelIdAndSlackThreadTs(
             Long workspaceId, String teamId, String slackChannelId, String slackThreadTs);
 
-    @Query("SELECT t.id FROM SlackThread t WHERE t.workspaceId=:workspaceId AND t.connectionId=:connectionId AND t.itemId=:itemId")
+    @Query(
+            "SELECT t.id FROM SlackThread t WHERE t.workspaceId=:workspaceId AND t.connectionId=:connectionId AND t.itemId=:itemId")
     Optional<Long> threadId(long workspaceId, long connectionId, long itemId);
 
     default @Nullable Long threadId(ItemRef item) {
         var connection = item.connectionId();
-        return connection == null || !ThreadEvents.THREAD.equals(item.kind()) ? null :
-                threadId(item.workspaceId(), connection, item.itemId()).orElse(null);
+        return connection == null || !ThreadEvents.THREAD.equals(item.kind())
+                ? null
+                : threadId(item.workspaceId(), connection, item.itemId()).orElse(null);
     }
 
     /** Collect the threads for erasure before removing their selected items. */

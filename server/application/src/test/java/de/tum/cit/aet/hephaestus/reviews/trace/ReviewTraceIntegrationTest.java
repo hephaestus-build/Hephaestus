@@ -47,7 +47,6 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
-import org.springframework.transaction.PlatformTransactionManager;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -70,7 +69,6 @@ class ReviewTraceIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private JsonMapper json;
-
 
     @MockitoBean
     private EvidenceAuthorization evidenceAuthorization;
@@ -226,7 +224,6 @@ class ReviewTraceIntegrationTest extends BaseIntegrationTest {
         assertThat(trace.toString())
                 .doesNotContain("Recorded check", "A recorded problem", "src/Main.java", "Words about the work");
     }
-
 
     @Test
     void shouldShowTheRestWhenTheFeedbackCannotBeLoaded(

@@ -75,7 +75,8 @@ public final class ItemReads<T, E, P extends AccessParameters> {
     }
 
     static <A extends AccessParameters, R> R together(
-            List<ItemReads<ItemContent, ItemContent, A>> readers, Request request,
+            List<ItemReads<ItemContent, ItemContent, A>> readers,
+            Request request,
             Function<List<ItemAccess<A>>, R> query) {
         var access = new ArrayList<ItemAccess<A>>();
         try {

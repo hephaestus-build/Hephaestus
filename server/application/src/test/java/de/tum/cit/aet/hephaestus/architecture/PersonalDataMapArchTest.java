@@ -436,15 +436,20 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             var table = column.substring(0, dot);
             String name = column.substring(dot + 1);
             if (!declared.contains(table) || name.endsWith("_subject")) continue;
-            if (columns.contains(column) || name.matches(
-                    "(?:.*_)?(?:text|body|message|quote|description|comment|answer|transcript|rationale|summary|markdown|prose|excerpt)"))
+            if (columns.contains(column)
+                    || name.matches(
+                            "(?:.*_)?(?:text|body|message|quote|description|comment|answer|transcript|rationale|summary|markdown|prose|excerpt)"))
                 words.add(table);
         }
         var stores = beans.getBeansOfType(TextErasure.Store.class).values();
         var covered = stores.stream().flatMap(store -> store.tables().stream()).toList();
-        assertThat(covered).as("The same text must not be rewritten by two stores").doesNotHaveDuplicates();
+        assertThat(covered)
+                .as("The same text must not be rewritten by two stores")
+                .doesNotHaveDuplicates();
         words.removeAll(covered);
-        assertThat(words).as("Supply TextErasure.Store for the original words and copies in these tables").isEmpty();
+        assertThat(words)
+                .as("Supply TextErasure.Store for the original words and copies in these tables")
+                .isEmpty();
     }
 
     private Set<String> cataloguedTables(PersonalDataInventoryArchTest.Inventory inventory) {

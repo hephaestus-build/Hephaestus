@@ -20,7 +20,8 @@ class DefaultConversationReadinessQuery implements ConversationReadinessQuery {
     private final RunModelRoutes routes;
     private final WorkspaceQueries workspaceQueries;
 
-    DefaultConversationReadinessQuery(PersonalSessionRuntime runtime, RunModelRoutes routes, WorkspaceQueries workspaceQueries) {
+    DefaultConversationReadinessQuery(
+            PersonalSessionRuntime runtime, RunModelRoutes routes, WorkspaceQueries workspaceQueries) {
         this.runtime = runtime;
         this.routes = routes;
         this.workspaceQueries = workspaceQueries;

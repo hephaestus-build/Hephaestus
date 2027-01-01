@@ -144,8 +144,7 @@ class WorkReadAccessTest extends BaseUnitTest {
 
     @Test
     void shouldUseTheSameImportAndKindForCasesAndResults() {
-        var root =
-                new ItemRef(WORKSPACE, REPOSITORY_ITEM, new ItemKind("scm.repository"), 7L);
+        var root = new ItemRef(WORKSPACE, REPOSITORY_ITEM, new ItemKind("scm.repository"), 7L);
         var issue = new ItemRef(WORKSPACE, 52, new ItemKind("scm.issue"), 7L);
         var pull = new ItemRef(WORKSPACE, PULL_REQUEST, new ItemKind("scm.pull_request"), 7L);
         var ids = Set.of(REPOSITORY_ITEM, PULL_REQUEST, 52L);
@@ -183,8 +182,7 @@ class WorkReadAccessTest extends BaseUnitTest {
 
     @Test
     void shouldOpenOnlyTheReviewsWhoseCopyWasMadeWithoutAnIssueWhenIssuesAreOff() {
-        var root =
-                new ItemRef(WORKSPACE, REPOSITORY_ITEM, new ItemKind("scm.repository"), 7L);
+        var root = new ItemRef(WORKSPACE, REPOSITORY_ITEM, new ItemKind("scm.repository"), 7L);
         var pull = new ItemRef(WORKSPACE, PULL_REQUEST, change.kind(), 7L);
         when(items.findAll(WORKSPACE, Set.of(PULL_REQUEST))).thenReturn(Map.of(PULL_REQUEST, pull));
         when(items.findAll(WORKSPACE, Set.of(REPOSITORY_ITEM))).thenReturn(Map.of(REPOSITORY_ITEM, root));

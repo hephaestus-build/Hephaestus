@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 
-import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import static de.tum.cit.aet.hephaestus.connections.integrations.GitCredentialFixtures.signIn;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -44,10 +43,10 @@ import de.tum.cit.aet.hephaestus.testconfig.GraphQlResponses;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGraphQlClient;
+import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventService;
-import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceAbsenceReason;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceCaptureState;
@@ -172,7 +171,6 @@ import tools.jackson.databind.ObjectMapper;
  */
 class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
     private static final String URL = "https://gitlab.example.test";
-
 
     @Autowired
     private IdentityProviderRepository providers;
@@ -1403,7 +1401,9 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
         var author = author(pullRef);
         author.setEmail(address);
         users.saveAndFlush(author);
-        jdbc.update("UPDATE gitlab.merge_request SET description='See #7 and #9' WHERE id=?", StoredWorkFixtures.mirrorId(pullRef));
+        jdbc.update(
+                "UPDATE gitlab.merge_request SET description='See #7 and #9' WHERE id=?",
+                StoredWorkFixtures.mirrorId(pullRef));
         long issue = StoredWorkFixtures.mirrorId(issueItem(fixture));
         doAnswer(call -> {
                     call.<Consumer<CommitSignature>>getArgument(3)
@@ -1503,7 +1503,9 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
 
     private User author(ItemRef pullRef) {
         return users.findById(Objects.requireNonNull(jdbc.queryForObject(
-                        "SELECT author_id FROM gitlab.merge_request WHERE id=?", Long.class, StoredWorkFixtures.mirrorId(pullRef))))
+                        "SELECT author_id FROM gitlab.merge_request WHERE id=?",
+                        Long.class,
+                        StoredWorkFixtures.mirrorId(pullRef))))
                 .orElseThrow();
     }
 
@@ -1567,6 +1569,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
     }
 
     private ItemRef repositoryItem(Fixture fixture) {
-        return StoredWorkFixtures.selectPlace(fixture.workspaceId(), fixture.connectionId(), fixture.project().getId());
+        return StoredWorkFixtures.selectPlace(
+                fixture.workspaceId(), fixture.connectionId(), fixture.project().getId());
     }
 }

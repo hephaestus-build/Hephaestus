@@ -469,7 +469,6 @@ class ResearchDatasetAssemblerTest extends BaseUnitTest {
                 .doesNotContain("MODEL_USAGE_NOT_EXPORTED");
     }
 
-
     @Test
     void shouldExportFeedbackOnlyWithItsWholeSupport() {
         var assembled = assemble(key(1));

@@ -17,9 +17,7 @@ import org.jspecify.annotations.Nullable;
 
 @Entity
 @Table(
-        check = @CheckConstraint(
-                name = "ck_item_identity",
-                constraint = """
+        check = @CheckConstraint(name = "ck_item_identity", constraint = """
                         (submission_id IS NOT NULL AND submission_id > 0 AND kind='design.board'
                             AND server_id IS NULL AND source_tool IS NULL AND native_id IS NULL
                             AND acting_connection_id IS NULL)
@@ -28,7 +26,9 @@ import org.jspecify.annotations.Nullable;
                         """),
         name = "item",
         uniqueConstraints = {
-            @UniqueConstraint(name = "uk_item_workspace", columnNames = {"id", "workspace_id"}),
+            @UniqueConstraint(
+                    name = "uk_item_workspace",
+                    columnNames = {"id", "workspace_id"}),
             @UniqueConstraint(
                     name = "uk_item_server",
                     columnNames = {"workspace_id", "id", "source_tool", "server_id"}),

@@ -122,14 +122,26 @@ public final class ReadableItems {
         public static Grants of(Map<Source, Set<Feature>> features) {
             var grants = features.entrySet().stream().toList();
             return new Grants(Map.of(
-                    "connections",grants.stream().map(entry -> entry.getKey().connectionId()).toArray(Long[]::new),
-                    "repositories",grants.stream().map(entry -> entry.getKey().repositoryId()).toArray(Long[]::new),
-                    "issues",grants.stream().map(entry -> level(entry.getValue(),Feature.ISSUES)).toArray(Long[]::new),
-                    "changes",grants.stream().map(entry -> level(entry.getValue(),Feature.CHANGES)).toArray(Long[]::new)));
+                    "connections",
+                            grants.stream()
+                                    .map(entry -> entry.getKey().connectionId())
+                                    .toArray(Long[]::new),
+                    "repositories",
+                            grants.stream()
+                                    .map(entry -> entry.getKey().repositoryId())
+                                    .toArray(Long[]::new),
+                    "issues",
+                            grants.stream()
+                                    .map(entry -> level(entry.getValue(), Feature.ISSUES))
+                                    .toArray(Long[]::new),
+                    "changes",
+                            grants.stream()
+                                    .map(entry -> level(entry.getValue(), Feature.CHANGES))
+                                    .toArray(Long[]::new)));
         }
 
         private static long level(Set<Feature> grants, Feature feature) {
-            if(!grants.contains(feature)) return 0L;
+            if (!grants.contains(feature)) return 0L;
             return grants.contains(Feature.FILES) ? 2L : 1L;
         }
 
