@@ -13,6 +13,7 @@ export const Route = createFileRoute("/_authenticated/integrations")({
 	// The server's redirect. `reason` is a code, and the page has the text for it.
 	validateSearch: z.object({
 		status: connectResultSearch.status,
+		connectionId: z.int().positive().optional().catch(undefined),
 		reason: connectResultSearch.reason,
 		kind: z.enum(["GITHUB", "SLACK"]).optional().catch(undefined),
 		workspaceSlug: z
@@ -25,20 +26,23 @@ export const Route = createFileRoute("/_authenticated/integrations")({
 		if (typeof window === "undefined") {
 			return;
 		}
-		const { kind, workspaceSlug } = search;
+		const { kind, workspaceSlug, connectionId } = search;
 		if (kind === undefined || workspaceSlug === undefined) {
 			return;
+		}
+		let detail: string[] | undefined;
+		if (search.status === "error") {
+			detail = [`add:${kind}`];
+		} else if (search.status === "success" && connectionId !== undefined) {
+			detail = [`connection:${connectionId}`];
 		}
 		throw redirect({
 			to: "/w/$workspaceSlug/admin/integrations",
 			params: { workspaceSlug },
-			// A failed attempt opens the form again, so the next step is in view.
-			search: {
-				status: search.status,
-				reason: search.reason,
-				tool: kind,
-				detail: search.status === "error" ? [`add:${kind}`] : undefined,
-			},
+			search:
+				detail === undefined
+					? {}
+					: { status: search.status, reason: search.reason, tool: kind, detail },
 		});
 	},
 });
