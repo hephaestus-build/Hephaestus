@@ -38,6 +38,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineCollect
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocument;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.sync.OutlineMirrorTransactions;
+import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobRequest;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobTrigger;
@@ -73,6 +74,9 @@ class OutlineDisconnectErasureIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ReviewIntegrationData data;
+
+    @Autowired
+    private ItemRepository items;
 
     @Autowired
     private ConnectionLifecycle connectionLifecycle;
@@ -130,7 +134,7 @@ class OutlineDisconnectErasureIntegrationTest extends BaseIntegrationTest {
     @BeforeEach
     void setUp() {
         databaseTestUtils.cleanDatabase();
-        pullRequest = data.scenario(new ItemKind("scm.pull_request"), DefinitionTestFixtures.definition());
+        pullRequest = data.scenario(new ItemKind(ItemKind.GITHUB_PULL_REQUEST), DefinitionTestFixtures.definition());
         workspaceId = pullRequest.workspace().getId();
         connection = connect("https://docs.example.test", "team-9");
     }
@@ -213,8 +217,8 @@ class OutlineDisconnectErasureIntegrationTest extends BaseIntegrationTest {
         var second = connect("https://docs.example.org", "team-10");
         long atFirst = document(first, "handbook", "same-document");
         long atSecond = document(second, "handbook", "same-document");
-        ReviewCheck ofFirst = checkOn(first, atFirst);
-        ReviewCheck ofSecond = checkOn(second, atSecond);
+        ReviewCheck ofFirst = checkOn(atFirst);
+        ReviewCheck ofSecond = checkOn(atSecond);
         connection = endsTheSecond ? second : first;
         var kept = endsTheSecond ? first : second;
 
@@ -242,7 +246,7 @@ class OutlineDisconnectErasureIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldEraseOnlyTheRowsOfTheEndedConnectionAfterAnotherServerWasConnected() {
         long former = document(connection, "former", "same-document");
-        ReviewCheck ofFormer = checkOn(connection, former);
+        ReviewCheck ofFormer = checkOn(former);
         feedbackOn(ofFormer);
         ConnectionFixtures.removeAndKeepData(connection, Instant.now().minusSeconds(60));
         connection = connections.saveAndFlush(connection);
@@ -252,7 +256,7 @@ class OutlineDisconnectErasureIntegrationTest extends BaseIntegrationTest {
         var current = ConnectionFixtures.connect(connectionLifecycle, connections.saveAndFlush(fresh));
         collection(current);
         long kept = document(current, "current", "same-document");
-        ReviewCheck ofCurrent = checkOn(current, kept);
+        ReviewCheck ofCurrent = checkOn(kept);
         UUID feedback = feedbackOn(ofCurrent);
         assertThat(documents.existsById(former)).isTrue();
 
@@ -273,7 +277,10 @@ class OutlineDisconnectErasureIntegrationTest extends BaseIntegrationTest {
     /** The check names the kind of its item, so it goes also when the document that it came from is gone. */
     @Test
     void shouldEraseAResultWhoseDocumentIsNoLongerMirrored() {
-        ReviewCheck orphaned = checkOn(4711L);
+        ReviewCheck orphaned = data.check(
+                data.onOtherWork(pullRequest, DocumentEvents.DOCUMENT, 4711L, connection.getId()),
+                CheckOutcome.NOT_MET,
+                Instant.now());
 
         disconnect();
 
@@ -425,12 +432,11 @@ class OutlineDisconnectErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     private ReviewCheck checkOn(long documentId) {
-        return checkOn(connection, documentId);
-    }
-
-    private ReviewCheck checkOn(Connection connection, long documentId) {
+        var document = documents.findByWorkspaceIdAndId(workspaceId, documentId).orElseThrow();
+        var item = items.findByIdAndWorkspaceId(Objects.requireNonNull(document.getItemId()), workspaceId)
+                .orElseThrow();
         return data.check(
-                data.onOtherWork(pullRequest, new ItemKind("outline.document"), documentId, connection.getId()),
+                new Scenario(pullRequest.workspace(), pullRequest.account(), pullRequest.practice(), item),
                 CheckOutcome.NOT_MET,
                 Instant.now());
     }
