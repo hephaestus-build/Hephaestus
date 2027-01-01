@@ -85,12 +85,13 @@ class GitHubObjectionTest {
         var handler = new GitHubPullRequestReviewCommentEventHandler(mock(), mock(), mock(), deliveries);
         var steps = mock(EventSteps.class);
         when(steps.eventReceipt()).thenReturn(Instant.EPOCH);
-        when(steps.eventId()).thenReturn(42L, 42L, 43L);
-        when(steps.claimEvent()).thenReturn(true, true);
+        when(steps.eventId()).thenReturn(42L);
+        when(steps.claimEvent()).thenReturn(true);
         // The reply is missing from the first live read. The second matches, and the third has a different delivery ID.
         TestEventAttempt.handleIn(1L, 2L, handler, payload, steps);
         verify(steps, never()).claimEvent();
         TestEventAttempt.handleIn(1L, 2L, handler, payload, steps);
+        when(steps.eventId()).thenReturn(43L);
         TestEventAttempt.handleIn(1L, 2L, handler, payload, steps);
         var route = ArgumentCaptor.forClass(EventRouter.Route.class);
         verify(routing, times(2)).apply(route.capture(), eq(owner), eq(state));
