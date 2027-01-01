@@ -8,9 +8,12 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 /** The commits that GitLab lists for a merge request. A caller proves its connection before it asks. */
 @WorkspaceAgnostic("Merge requests are shared by the workspaces of one GitLab server; a caller holds its project first")
+@Transactional(readOnly = true)
 public interface MergeRequestCommitRepository extends Repository<MergeRequest, Long> {
 
     /**
@@ -39,6 +42,7 @@ public interface MergeRequestCommitRepository extends Repository<MergeRequest, L
             @Param("projectId") long projectId, @Param("since") Instant since, @Param("before") Instant before);
 
     /** Links a merge request to the stored commits of its project. A pair that is there already stays. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @WorkspaceAgnostic(
             "A sync or event of one project, whose connection it proved, names the project or one of its rows")
     @Modifying

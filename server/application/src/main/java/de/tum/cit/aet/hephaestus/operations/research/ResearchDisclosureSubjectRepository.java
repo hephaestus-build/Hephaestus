@@ -11,7 +11,10 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
+@Transactional(readOnly = true)
 interface ResearchDisclosureSubjectRepository extends JpaRepository<ResearchDisclosureSubject, UUID> {
 
     @Query("""
@@ -39,6 +42,7 @@ interface ResearchDisclosureSubjectRepository extends JpaRepository<ResearchDisc
      * Records why removal is owed, only while the row still links the account and grant whose standing was read and no
      * reason stands yet. A concurrent erasure, receipt or check makes it match nothing, and what committed first stays.
      */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """
         UPDATE research_disclosure_subject
@@ -58,6 +62,7 @@ interface ResearchDisclosureSubjectRepository extends JpaRepository<ResearchDisc
      * Records again why removal is owed, as a restore replays it: only for the key's own row, and only while no reason
      * stands. An erased account also drops the link, as the erasure did. The guard keeps the first reason and its date.
      */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """
         UPDATE research_disclosure_subject
@@ -77,6 +82,7 @@ interface ResearchDisclosureSubjectRepository extends JpaRepository<ResearchDisc
      * Records the operator's attestation for these keys and drops their identifying link, only where removal is owed,
      * not yet recorded and not later than the attestation. The reason and its date are never written here.
      */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """
         UPDATE research_disclosure_subject
@@ -107,6 +113,7 @@ interface ResearchDisclosureSubjectRepository extends JpaRepository<ResearchDisc
         }
     }
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query("DELETE FROM ResearchDisclosureSubject s WHERE s.workspaceId = :workspaceId AND s.disclosureId ="
             + " :disclosureId")

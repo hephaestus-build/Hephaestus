@@ -10,8 +10,12 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
+@Transactional(readOnly = true)
 public interface WorkspaceLlmModelRepository extends JpaRepository<WorkspaceLlmModel, Long> {
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying(flushAutomatically = true)
     @Query("DELETE FROM WorkspaceLlmModel m WHERE m.workspaceId = :workspaceId")
     int deleteAllByWorkspaceId(@Param("workspaceId") Long workspaceId);
@@ -63,6 +67,7 @@ public interface WorkspaceLlmModelRepository extends JpaRepository<WorkspaceLlmM
     List<WorkspaceLlmModel> findAllForCallPools();
 
     /** Sets only the discovered limits: an admin's columns are not part of the statement. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("UPDATE WorkspaceLlmModel m SET m.discoveredContextWindow = :contextWindow,"
             + " m.discoveredMaxOutputTokens = :maxOutputTokens WHERE m.workspaceId = :workspaceId AND m.connection.id = :connectionId"

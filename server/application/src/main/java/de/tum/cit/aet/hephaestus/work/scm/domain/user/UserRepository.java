@@ -13,8 +13,10 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.NativeQuery;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+@Transactional(readOnly = true)
 public interface UserRepository extends JpaRepository<User, Long> {
     interface IdentityProfileView {
         long getId();
@@ -149,6 +151,7 @@ public interface UserRepository extends JpaRepository<User, Long> {
      * saved signup metadata is not sufficient evidence to rename another actor. An erased claimant is no evidence: the
      * statement checks the claimant again, so an erasure that commits after the caller's check renames nobody (#6185).
      */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """
         UPDATE "user" SET login = 'RENAMED_' || id
@@ -167,6 +170,7 @@ public interface UserRepository extends JpaRepository<User, Long> {
      * the statement sends no profile value. It stores nothing for an identity that is not erased, also when the
      * restriction changed after the caller's check, and it leaves a stored row alone.
      */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """
         INSERT INTO "user" (native_id, provider_id, login, avatar_url, html_url, type)
@@ -215,6 +219,7 @@ public interface UserRepository extends JpaRepository<User, Long> {
      * {@code EXCLUDED}: the erasure trigger has already given an erased person's proposed row its tombstone, and the
      * update must judge the caller's values against the stored row (#6185).
      */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """
         INSERT INTO "user" (native_id, provider_id, login, name, avatar_url, html_url, type, email, created_at, updated_at)

@@ -13,8 +13,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Repository
 @WorkspaceAgnostic("Sign-in methods belong to the organization that the host selects")
+@Transactional(readOnly = true)
 public interface LoginProviderRepository extends JpaRepository<LoginProvider, Long> {
-    @Transactional(readOnly = true)
     Optional<LoginProvider> findByRegistrationId(String registrationId);
 
     boolean existsByRegistrationId(String registrationId);
@@ -37,7 +37,6 @@ public interface LoginProviderRepository extends JpaRepository<LoginProvider, Lo
     List<LoginProvider> findByTypeAndServerIdIn(LoginProvider.ProviderType type, List<Long> serverIds);
 
     /** Enabled providers, ordered for a stable login-page display. */
-    @Transactional(readOnly = true)
     List<LoginProvider> findByEnabledTrueOrderByDisplayNameAsc();
 
     /** Every row, locked, for the system key rotation ({@code SystemKeyRotation}). */

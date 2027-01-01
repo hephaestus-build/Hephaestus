@@ -7,8 +7,12 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
+@Transactional(readOnly = true)
 public interface FeedbackThreadStateRepository extends Repository<Feedback, UUID> {
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying(flushAutomatically = true)
     @Query(value = """
         UPDATE feedback f SET composition=jsonb_set(f.composition,'{humanControlled}','true'::jsonb)

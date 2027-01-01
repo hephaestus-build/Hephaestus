@@ -5,11 +5,13 @@ import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * The transaction must have bound the workspace, or row security hides every row and refuses every write. Only
  * {@link #sending} answers without it.
  */
+@Transactional(readOnly = true)
 public interface FeedbackSettingsRepository extends JpaRepository<FeedbackSettings, Long> {
     Optional<FeedbackSettings> findByWorkspaceId(long workspaceId);
 

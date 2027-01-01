@@ -10,7 +10,9 @@ import java.util.Set;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
+@Transactional(readOnly = true)
 public interface ProfileOverviewRepository extends Repository<ReviewCheck, UUID> {
     @Query(value = """
         SELECT r.practice_id AS "practiceId",min(r.recorded_at) AS "recordedAt" FROM review_check r

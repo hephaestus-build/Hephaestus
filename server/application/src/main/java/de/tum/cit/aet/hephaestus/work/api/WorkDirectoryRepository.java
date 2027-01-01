@@ -10,7 +10,9 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.NativeQuery;
 import org.springframework.data.repository.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
+@Transactional(readOnly = true)
 interface WorkDirectoryRepository extends Repository<Item, Long> {
 
     @SuppressWarnings("ArrayRecordComponent") // The query returns parallel PostgreSQL arrays. Rows are never compared.

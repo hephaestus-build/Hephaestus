@@ -9,10 +9,12 @@ import java.util.List;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.repository.NoRepositoryBean;
 import org.springframework.data.repository.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 /** Each tool has one such repository for its own rows. */
 @NoRepositoryBean
 @WorkspaceAgnostic("The stored rows of a tool have no workspace. The caller found their ids through its own items")
+@Transactional(readOnly = true)
 public interface StoredSourceRows extends Repository<Item, Long> {
     List<Row> findSources(Collection<Long> ids);
 

@@ -5,10 +5,15 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
+@Transactional(readOnly = true)
 interface SendPassRepository extends Repository<SendPass, SendPass.Id> {
+    @Transactional
     SendPass save(SendPass pass);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query("""
             DELETE FROM SendPass p

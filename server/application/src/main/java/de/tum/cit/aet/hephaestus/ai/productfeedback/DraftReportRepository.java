@@ -12,6 +12,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /** Account and workspace removal also run without the model proxy or a draft worker. */
+@Transactional(readOnly = true)
 interface DraftReportRepository extends Repository<LlmUsageEvent, UUID>, ReportDraftCleanup {
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
@@ -20,6 +21,7 @@ interface DraftReportRepository extends Repository<LlmUsageEvent, UUID>, ReportD
         detachCalls(reportIds.toArray(UUID[]::new));
     }
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @NativeQuery("""
             UPDATE llm_usage_event SET source_id = gen_random_uuid(),

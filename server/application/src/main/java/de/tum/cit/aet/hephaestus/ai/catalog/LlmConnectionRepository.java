@@ -11,8 +11,11 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 @WorkspaceAgnostic("Instance LLM connection catalog is global (app_admin-owned), not tenant-scoped.")
+@Transactional(readOnly = true)
 public interface LlmConnectionRepository extends JpaRepository<LlmConnection, Long> {
     Optional<LlmConnection> findBySlug(String slug);
 
@@ -35,6 +38,7 @@ public interface LlmConnectionRepository extends JpaRepository<LlmConnection, Lo
     boolean existsByIdAndKeyRefusedAtIsNotNull(Long id);
 
     /** Not through the entity: this is no change by an administrator, so {@code updatedAt} stays. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("UPDATE LlmConnection c SET c.keyRefusedAt = :at WHERE c.id = :id")
     void setKeyRefusedAt(@Param("id") Long id, @Param("at") @Nullable Instant at);

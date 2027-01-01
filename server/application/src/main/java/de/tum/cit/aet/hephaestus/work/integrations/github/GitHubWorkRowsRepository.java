@@ -13,8 +13,10 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.NativeQuery;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 /** The queries of {@link GitHubWorkRows} and {@link GitHubWorkHistory}. */
+@Transactional(readOnly = true)
 interface GitHubWorkRowsRepository extends Repository<PullRequest, Long> {
     /** The issue or the pull request of this id. */
     String WORK = """

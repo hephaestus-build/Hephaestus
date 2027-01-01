@@ -8,12 +8,16 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 @Repository
 @WorkspaceAgnostic("System secrets belong to the instance, not to a workspace")
+@Transactional(readOnly = true)
 public interface StoredSystemSecretRepository extends JpaRepository<StoredSystemSecret, String> {
 
     /** Stores {@code sealedValue} under {@code name} unless a value exists, so concurrent servers keep one value. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """
         INSERT INTO system_secret (name, sealed_value, created_at) VALUES (:name, :sealedValue, now())

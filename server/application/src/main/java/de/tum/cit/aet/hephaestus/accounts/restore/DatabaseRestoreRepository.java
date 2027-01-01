@@ -4,8 +4,10 @@ import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 @WorkspaceAgnostic("One row for the whole instance: a CHECK allows only id = 1, and the row names no workspace")
+@Transactional(readOnly = true)
 interface DatabaseRestoreRepository extends Repository<DatabaseRestore, Long> {
     /** The last restore of the database, or empty when the instance was never restored. */
     @Query("""

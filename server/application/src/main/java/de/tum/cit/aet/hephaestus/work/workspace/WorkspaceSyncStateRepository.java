@@ -11,9 +11,12 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 /** The transaction must have bound the workspace, or row security hides the row and refuses each write. */
 @Repository
+@Transactional(readOnly = true)
 interface WorkspaceSyncStateRepository extends JpaRepository<WorkspaceSyncState, Long> {
     // An unassigned choice still restricts discovery until this connection gets an explicit choice.
     @Query(value = """
@@ -33,6 +36,7 @@ interface WorkspaceSyncStateRepository extends JpaRepository<WorkspaceSyncState,
             """, nativeQuery = true)
     Optional<Times> findTimes(@Param("workspaceId") long workspaceId, @Param("connectionId") long connectionId);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """
             INSERT INTO workspace_sync_state (workspace_id, connection_id, repository_selection) VALUES (:workspaceId, :connectionId, :selection)
@@ -44,6 +48,7 @@ interface WorkspaceSyncStateRepository extends JpaRepository<WorkspaceSyncState,
             @Param("selection") String selection);
 
     /** Stores the given times. A null keeps the stored one. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """
             INSERT INTO workspace_sync_state AS stored (
@@ -77,6 +82,7 @@ interface WorkspaceSyncStateRepository extends JpaRepository<WorkspaceSyncState,
             @Param("providerId") long providerId,
             @Param("since") Instant since);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query("DELETE FROM WorkspaceSyncState s WHERE s.workspaceId = :workspaceId")
     void deleteAllByWorkspaceId(@Param("workspaceId") long workspaceId);

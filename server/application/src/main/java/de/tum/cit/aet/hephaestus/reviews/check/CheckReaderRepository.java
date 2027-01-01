@@ -10,9 +10,11 @@ import java.util.UUID;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Transactional;
 
 /** The checks that {@link CheckRule} decides on: those about the reader, and those about the work. */
 @RawCheckAccess
+@Transactional(readOnly = true)
 interface CheckReaderRepository extends Repository<ReviewCheck, UUID> {
     /**
      * ReviewCheck {@code r} is about the work and was not recorded while the practice's feedback was off. A check without an

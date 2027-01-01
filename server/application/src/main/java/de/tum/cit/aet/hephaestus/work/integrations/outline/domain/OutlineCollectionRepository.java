@@ -13,6 +13,8 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.jpa.repository.QueryHints;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Repository for the mirrored-collection registry ({@link OutlineCollection}).
@@ -21,11 +23,14 @@ import org.springframework.data.repository.query.Param;
  * {@code StatementInspector} requires. {@link #deleteByWorkspaceId(Long)} is the bulk-erase
  * used by workspace teardown.
  */
+@Transactional(readOnly = true)
 public interface OutlineCollectionRepository extends JpaRepository<OutlineCollection, Long> {
     Optional<OutlineCollection> findByWorkspaceIdAndId(Long workspaceId, Long id);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     long deleteByWorkspaceId(Long workspaceId);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     long deleteByWorkspaceIdAndConnectionId(Long workspaceId, Long connectionId);
 
     List<OutlineCollection> findByWorkspaceIdOrderByCreatedAtAsc(Long workspaceId);

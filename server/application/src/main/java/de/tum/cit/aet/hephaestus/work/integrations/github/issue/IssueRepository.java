@@ -11,6 +11,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -18,6 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
  * through the repository -> workspace relationship chain.
  */
 @WorkspaceAgnostic("SCM mirror rows are shared across workspaces; callers validate the provider or monitored scope")
+@Transactional(readOnly = true)
 public interface IssueRepository extends JpaRepository<Issue, Long> {
 
     /** Every workspace's mirror rows. Only tests call it, to check what sync stored; production code reads by scope. */
@@ -31,6 +33,7 @@ public interface IssueRepository extends JpaRepository<Issue, Long> {
     List<Issue> findAll();
 
     /** Deletes every workspace's mirror rows. Only tests call it, to start from an empty mirror. */
+    @Transactional
     @Override
     @WorkspaceAgnostic("Deletes every workspace's mirror rows; only tests call it, to start from an empty mirror")
     void deleteAll();
@@ -186,6 +189,7 @@ public interface IssueRepository extends JpaRepository<Issue, Long> {
     List<StoredIssue> findIssuesToProve(@Param("repositoryId") long repositoryId);
 
     /** Removes the issue from the pull requests that close it. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @WorkspaceAgnostic("Removes the links to one shared mirror row by its key, in the transaction that deletes the row")
     @Modifying(flushAutomatically = true)
     @Query(value = "DELETE FROM github.pull_request_closing_issue WHERE issue_id = :issueId", nativeQuery = true)

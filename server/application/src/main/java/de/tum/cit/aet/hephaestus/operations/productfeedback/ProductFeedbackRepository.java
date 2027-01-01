@@ -10,9 +10,12 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Transactional;
 
 /** Only ReportDeletion can delete a report. A repository delete would leave its drafts behind. */
+@Transactional(readOnly = true)
 interface ProductFeedbackRepository extends Repository<ProductFeedback, UUID> {
+    @Transactional
     ProductFeedback saveAndFlush(ProductFeedback report);
 
     Optional<ProductFeedback> findById(UUID id);

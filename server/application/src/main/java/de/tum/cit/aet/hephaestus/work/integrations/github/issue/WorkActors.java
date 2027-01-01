@@ -7,6 +7,8 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 import org.springframework.modulith.NamedInterface;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Who closed work and who asked for a review, as the provider's own event says it. These columns have no other
@@ -14,12 +16,14 @@ import org.springframework.modulith.NamedInterface;
  */
 @NamedInterface("spi")
 @WorkspaceAgnostic("The caller stores an event of the exact mirrored item that it just wrote")
+@Transactional(readOnly = true)
 public interface WorkActors extends Repository<Issue, Long> {
 
     /**
      * A close at another moment is another act, so it keeps its own name. A merge names its merger instead. Webhooks
      * can date a close to the second only.
      */
+    @Transactional(propagation = Propagation.MANDATORY)
     @WorkspaceAgnostic("Sync stores who acted on one shared mirror row that it just wrote")
     @Modifying(flushAutomatically = true)
     @Query(value = """
@@ -31,6 +35,7 @@ public interface WorkActors extends Repository<Issue, Long> {
     int closedIssue(long issueId, Instant closedAt, long closedBy);
 
     /** As {@link #closedIssue}, for a pull request that was closed without a merge. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @WorkspaceAgnostic("Sync stores who acted on one shared mirror row that it just wrote")
     @Modifying(flushAutomatically = true)
     @Query(value = """
@@ -42,6 +47,7 @@ public interface WorkActors extends Repository<Issue, Long> {
     int closedPullRequest(long pullRequestId, Instant closedAt, long closedBy);
 
     /** Only a request that still stands. An older event never replaces a newer one. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @WorkspaceAgnostic("Sync stores who acted on one shared mirror row that it just wrote")
     @Modifying(flushAutomatically = true)
     @Query(value = """
@@ -52,6 +58,7 @@ public interface WorkActors extends Repository<Issue, Long> {
     int requestedPerson(long workId, long reviewer, Instant requestedAt, @Nullable Long requestedBy);
 
     /** As {@link #requestedPerson}, for a team by the provider's own id. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @WorkspaceAgnostic("Sync stores who acted on one shared mirror row that it just wrote")
     @Modifying(flushAutomatically = true)
     @Query(value = """

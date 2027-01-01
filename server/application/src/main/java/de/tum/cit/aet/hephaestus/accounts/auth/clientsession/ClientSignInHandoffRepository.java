@@ -9,9 +9,12 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 @Repository
 @WorkspaceAgnostic("Sign-in handoffs belong to an account before any workspace is chosen")
+@Transactional(readOnly = true)
 public interface ClientSignInHandoffRepository extends JpaRepository<ClientSignInHandoff, String> {
 
     /** The account a code was issued to, read without loading the row, so the account lock can come first. */
@@ -23,6 +26,7 @@ public interface ClientSignInHandoffRepository extends JpaRepository<ClientSignI
     Optional<UUID> findMcpClientGrantId(@Param("codeHash") String codeHash);
 
     /** Marks an unexpired code used; 1 for exactly one caller, however many race for it. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query("""
         UPDATE ClientSignInHandoff h
@@ -34,6 +38,7 @@ public interface ClientSignInHandoffRepository extends JpaRepository<ClientSignI
     int consume(@Param("codeHash") String codeHash, @Param("now") Instant now);
 
     /** Burns every pending code of an account; account-wide revocation also cancels sign-ins in flight. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query("""
         UPDATE ClientSignInHandoff h
@@ -44,6 +49,7 @@ public interface ClientSignInHandoffRepository extends JpaRepository<ClientSignI
     int consumeAllForAccount(@Param("accountId") Long accountId, @Param("now") Instant now);
 
     /** Burns the code of an approved MCP client grant that a workspace admin revokes before its exchange. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query("""
         UPDATE ClientSignInHandoff h
@@ -53,6 +59,7 @@ public interface ClientSignInHandoffRepository extends JpaRepository<ClientSignI
         """)
     int consumeForGrant(@Param("grantId") UUID grantId, @Param("now") Instant now);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query("DELETE FROM ClientSignInHandoff h WHERE h.expiresAt < :cutoff")
     int deleteExpiredBefore(@Param("cutoff") Instant cutoff);

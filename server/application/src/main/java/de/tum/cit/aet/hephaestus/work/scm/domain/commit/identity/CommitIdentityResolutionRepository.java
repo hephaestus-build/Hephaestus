@@ -15,6 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /** The queue of emails that wait for a provider's answer. It spans workspaces, because commits are shared rows. */
 @Repository
+@Transactional(readOnly = true)
 public interface CommitIdentityResolutionRepository extends JpaRepository<CommitIdentityResolution, Long> {
     interface CommitRepositoryRow {
         Long getRepositoryId();

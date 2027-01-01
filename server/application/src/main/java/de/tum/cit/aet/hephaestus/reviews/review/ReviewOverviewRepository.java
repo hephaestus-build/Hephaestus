@@ -10,11 +10,13 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * The Overview counts only checks that the reader can open ({@link BoardAudience#STAFF_CHECK}). Readers compare overlapping windows, so a
  * personal check in a figure would give away its outcome (ADR 0167, update of 2026-12-22).
  */
+@Transactional(readOnly = true)
 public interface ReviewOverviewRepository extends Repository<Review, UUID> {
     /** The first review's time, a hidden review's as its UTC day, as the lists sort it (ADR 0125 decision 14). */
     @Query(

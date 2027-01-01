@@ -7,6 +7,8 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Removes or anonymises one account's rows. Most tables here belong to the account and to no workspace, which the
@@ -14,35 +16,43 @@ import org.springframework.data.repository.query.Param;
  * honours (ADR 0077).
  */
 @WorkspaceAgnostic("Account erasure is account-scoped; the rows it removes span every workspace")
+@Transactional(readOnly = true)
 interface AccountErasureRepository extends Repository<Account, Long> {
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = "DELETE FROM account_feature WHERE account_id = :accountId", nativeQuery = true)
     void deleteFeatures(@Param("accountId") Long accountId);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(
             value = "DELETE FROM account_public_activity_hidden_by_default WHERE account_id = :accountId",
             nativeQuery = true)
     void deletePublicActivityHiddenByDefault(@Param("accountId") Long accountId);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = "DELETE FROM identity WHERE account_id = :accountId", nativeQuery = true)
     void deleteIdentities(@Param("accountId") Long accountId);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = "DELETE FROM client_sign_in_handoff WHERE account_id = :accountId", nativeQuery = true)
     void deleteSignInHandoffs(@Param("accountId") Long accountId);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = "DELETE FROM client_session WHERE account_id = :accountId", nativeQuery = true)
     void deleteClientSessions(@Param("accountId") Long accountId);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = "DELETE FROM issued_jwt WHERE account_id = :accountId", nativeQuery = true)
     void deleteIssuedTokens(@Param("accountId") Long accountId);
 
     // See "Account export locks" in docs/contributor/transactions.mdx.
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """
                 WITH locked AS MATERIALIZED (
@@ -52,10 +62,12 @@ interface AccountErasureRepository extends Repository<Account, Long> {
                 """, nativeQuery = true)
     void deleteExports(@Param("accountId") Long accountId);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = "UPDATE consent_decision SET account_id = NULL WHERE account_id = :accountId", nativeQuery = true)
     void unlinkConsentDecisions(@Param("accountId") Long accountId);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """
             UPDATE auth_event SET ip_inet = NULL, user_agent = NULL, details = NULL,
@@ -84,6 +96,7 @@ interface AccountErasureRepository extends Repository<Account, Long> {
     List<Long> findErasedAccountsInAuditRows();
 
     /** The append-only audit trigger permits nulling account references and snapshots for erasure. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @WorkspaceAgnostic("Account erasure removes a person from the audit entries of every workspace")
     @Modifying
     @Query(value = """
@@ -96,6 +109,7 @@ interface AccountErasureRepository extends Repository<Account, Long> {
     int unlinkConfigAuditEvents(@Param("accountId") Long accountId);
 
     /** A change of the person's role that another person made keeps who made it and what changed. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @WorkspaceAgnostic("Account erasure removes a person from the audit entries of every workspace")
     @Modifying
     @Query(value = """
