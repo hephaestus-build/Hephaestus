@@ -141,6 +141,8 @@ class GitHubReadTest extends BaseUnitTest {
         var page = new ItemParts.Page(0, 10);
         var result = provider.query(access, new ItemParts.Follow(source.address(), "mentions", false, page));
         assertThat(result.items()).containsExactly(target.address());
+        assertThat(result.sourcePlaces()).containsOnlyKeys(target.address());
+        assertThat(result.sourcePlaces().get(target.address())).containsExactly("title", "body");
         assertThat(result.gap()).contains(ItemParts.Gap.INCOMPLETE);
         var stale = provider.query(access, new ItemParts.Follow(source.address().at("before"), "mentions", false, page));
         assertThat(stale.gap()).contains(ItemParts.Gap.UNAVAILABLE);

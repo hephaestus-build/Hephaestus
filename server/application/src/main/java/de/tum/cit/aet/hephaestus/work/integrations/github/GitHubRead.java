@@ -24,7 +24,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.GitHubSelection.Scope;
 import de.tum.cit.aet.hephaestus.work.integrations.github.GitHubSelection.Work;
 import de.tum.cit.aet.hephaestus.work.integrations.github.sync.status.GitHubIntegrationSyncRunner;
 import java.util.ArrayList;
-import java.util.LinkedHashSet;
+import java.util.LinkedHashMap;
 import java.net.URI;
 import java.util.Comparator;
 import java.util.List;
@@ -289,29 +289,35 @@ class GitHubRead implements Integration.Read<Void, Void, Scope>, ItemParts<Scope
                 || follow.incoming() != row.kind().equals(GITHUB_ISSUE)) return gap(Gap.UNSUPPORTED);
         var linked = selection.follow(access, row, page.offset(), page.limit() + 1);
         // A missing local issue cannot disprove a link to a repository outside the selection.
-        return new Candidates(
-                linked.stream().limit(page.limit()).map(Work::address).toList(),
-                Optional.of(Gap.INCOMPLETE),
-                next(page, linked.size()),
-                Optional.empty());
+        var items = linked.stream().limit(page.limit()).map(Work::address).toList();
+        var places = new LinkedHashMap<Address, List<String>>();
+        for (var item : items) places.put(item, List.of(follow.incoming() ? "closedByPullRequestsReferences" : "closingIssuesReferences"));
+        return new Candidates(items, Optional.of(Gap.INCOMPLETE), next(page, linked.size()), Optional.empty(), places);
     }
 
     private static final Pattern REFERENCE = Pattern.compile(
             "(?<![A-Za-z0-9_./#])([A-Za-z0-9_-]++/[A-Za-z0-9_.-]++)?#([1-9][0-9]{0,8})(?![A-Za-z0-9_])");
 
     private Candidates mentions(ItemAccess<Scope> access, Work source, Page page) {
-        var keys = new LinkedHashSet<String>();
-        for (String text : List.of(source.title(), source.body())) {
-            var match = REFERENCE.matcher(text);
+        var keys = new LinkedHashMap<String, List<String>>();
+        for (var part : description(source).parts()) {
+            if (!part.place().equals("title") && !part.place().equals("body")) continue;
+            var match = REFERENCE.matcher(part.content());
             while (match.find()) {
                 String path = Objects.requireNonNullElse(match.group(1), source.repository());
-                keys.add(path.toLowerCase(Locale.ROOT) + "#" + match.group(2));
+                var key = path.toLowerCase(Locale.ROOT) + "#" + match.group(2);
+                var places = keys.computeIfAbsent(key, ignored -> new ArrayList<>());
+                if (!places.contains(part.place())) places.add(part.place());
             }
         }
-        var items = selection.mentions(access, source, keys, page.offset(), page.limit() + 1).stream()
-                .map(Work::address).toList();
-        return new Candidates(items.stream().limit(page.limit()).toList(), Optional.of(Gap.INCOMPLETE),
-                next(page, items.size()), Optional.empty());
+        var items = selection.mentions(access, source, keys.keySet(), page.offset(), page.limit() + 1);
+        var places = new LinkedHashMap<Address, List<String>>();
+        for (var item : items.stream().limit(page.limit()).toList()) {
+            var key = item.repository().toLowerCase(Locale.ROOT) + "#" + item.number();
+            places.put(item.address(), Objects.requireNonNull(keys.get(key)));
+        }
+        return new Candidates(List.copyOf(places.keySet()), Optional.of(Gap.INCOMPLETE),
+                next(page, items.size()), Optional.empty(), places);
     }
 
     @Override

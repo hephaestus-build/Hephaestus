@@ -23,7 +23,7 @@ import de.tum.cit.aet.hephaestus.work.git.GitCommits;
 import de.tum.cit.aet.hephaestus.work.git.GitFiles;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryKey;
 import java.util.ArrayList;
-import java.util.LinkedHashSet;
+import java.util.LinkedHashMap;
 import java.net.URI;
 import java.util.List;
 import java.util.Locale;
@@ -264,26 +264,35 @@ class GitLabRead implements Integration.Read<Void, Void, Scope>, ItemParts<Scope
             return gap(Gap.UNSUPPORTED);
         var linked = selection.follow(access, row, page.offset(), page.limit() + 1);
         // A missing local issue cannot disprove a link to a repository outside the selection.
-        return new Candidates(linked.stream().limit(page.limit()).map(Work::address).toList(),
-                Optional.of(Gap.INCOMPLETE), next(page, linked.size()), Optional.empty());
+        var items = linked.stream().limit(page.limit()).map(Work::address).toList();
+        var places = new LinkedHashMap<Address, List<String>>();
+        for (var item : items) places.put(item, List.of(follow.incoming() ? "closed_by" : "closes_issues"));
+        return new Candidates(items, Optional.of(Gap.INCOMPLETE), next(page, linked.size()), Optional.empty(), places);
     }
 
     private static final Pattern REFERENCE = Pattern.compile(
             "(?<![A-Za-z0-9_./#!])([A-Za-z0-9_.-]++(?:/[A-Za-z0-9_.-]++)++)?([#!])([1-9][0-9]{0,8})(?![A-Za-z0-9_])");
 
     private Candidates mentions(ItemAccess<Scope> access, Work source, Page page) {
-        var keys = new LinkedHashSet<String>();
-        for (String text : List.of(source.title(), source.body())) {
-            var match = REFERENCE.matcher(text);
+        var keys = new LinkedHashMap<String, List<String>>();
+        for (var part : description(source).parts()) {
+            if (!part.place().equals("title") && !part.place().equals("body")) continue;
+            var match = REFERENCE.matcher(part.content());
             while (match.find()) {
                 String path = Objects.requireNonNullElse(match.group(1), source.path());
-                keys.add(path + match.group(2) + match.group(3));
+                var key = path + match.group(2) + match.group(3);
+                var places = keys.computeIfAbsent(key, ignored -> new ArrayList<>());
+                if (!places.contains(part.place())) places.add(part.place());
             }
         }
-        var items = selection.mentions(access, source, keys, page.offset(), page.limit() + 1).stream()
-                .map(Work::address).toList();
-        return new Candidates(items.stream().limit(page.limit()).toList(), Optional.of(Gap.INCOMPLETE),
-                next(page, items.size()), Optional.empty());
+        var items = selection.mentions(access, source, keys.keySet(), page.offset(), page.limit() + 1);
+        var places = new LinkedHashMap<Address, List<String>>();
+        for (var item : items.stream().limit(page.limit()).toList()) {
+            var key = item.path() + (GITLAB_WORK_ITEM.equals(item.kind()) ? "#" : "!") + item.iid();
+            places.put(item.address(), Objects.requireNonNull(keys.get(key)));
+        }
+        return new Candidates(List.copyOf(places.keySet()), Optional.of(Gap.INCOMPLETE),
+                next(page, items.size()), Optional.empty(), places);
     }
 
     @Override
