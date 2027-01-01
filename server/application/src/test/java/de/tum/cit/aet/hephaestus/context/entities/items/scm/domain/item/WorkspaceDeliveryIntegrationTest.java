@@ -290,7 +290,15 @@ class WorkspaceDeliveryIntegrationTest extends BaseIntegrationTest {
         var repository =
                 app.getBean(RepositoryRepository.class).findById(place.id()).orElseThrow();
         var at = Instant.now();
-        var run = new HeadCheckRuns.Run("compile", null, "success", true, null, null, at);
+        var run = new HeadCheckRuns.Run(
+                "compile",
+                null,
+                "success",
+                true,
+                null,
+                null,
+                at,
+                new HeadCheckRuns.Occurrence(HeadCheckRuns.Kind.CHECK_RUN, "CR_1", null, "completed", "success"));
         var runs = new HeadCheckRuns(
                 Objects.requireNonNull(
                                 Objects.requireNonNull(opened.pullRequest()).head())
