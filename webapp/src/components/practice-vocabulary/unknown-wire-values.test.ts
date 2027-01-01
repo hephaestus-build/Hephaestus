@@ -101,6 +101,12 @@ describe("the words for a kind of work", () => {
 	});
 });
 
+it("explains why the waiting review ended when the work closed", () => {
+	expect(itemEventReasonSentence("ITEM_CLOSED", "event")).toBe(
+		"The work was closed, merged or archived before the review could start.",
+	);
+});
+
 it("names an earlier event for a duplicate pin and an active review for a duplicate request", () => {
 	expect(itemEventReasonSentence("CONCURRENT_DUPLICATE", "event")).toBe(
 		"An earlier event of the same kind already recorded this version of the work.",
