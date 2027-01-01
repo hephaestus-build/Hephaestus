@@ -77,7 +77,7 @@ export type WorldItemKind =
 	| "scm.pull_request"
 	| "scm.issue"
 	| "chat.thread"
-	| "docs.document"
+	| "outline.document"
 	| "design.board";
 
 export type WorldLinkKind = "CLOSES" | "MENTIONS" | "DISCUSSED_IN" | "DESCRIBED_IN" | "PLANNED_ON";

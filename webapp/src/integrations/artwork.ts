@@ -74,7 +74,7 @@ const icons = new Map<string, Glyph>([
 	["scm.file", FileCodeIcon],
 	["scm.repository", FolderGit2Icon],
 	["chat.thread", MessagesSquareIcon],
-	["docs.document", FileTextIcon],
+	["outline.document", FileTextIcon],
 	["design.board", LayoutDashboardIcon],
 ]);
 

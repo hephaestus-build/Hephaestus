@@ -163,7 +163,7 @@ const outlineTools = [
 		types: [
 			{
 				key: "outline.document",
-				kind: "docs.document",
+				kind: "outline.document",
 				name: { one: "document", many: "documents" },
 				part: { one: "comment", many: "comments" },
 				group: "Documents",

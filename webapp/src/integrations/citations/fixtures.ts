@@ -149,7 +149,7 @@ export const passage = {
 	kind: "PASSAGE",
 	source: exampleReference({
 		provider: "OUTLINE",
-		kind: "docs.document",
+		kind: "outline.document",
 		id: "d1",
 		title: "Overnight service",
 		host: "notes.harbor.example",

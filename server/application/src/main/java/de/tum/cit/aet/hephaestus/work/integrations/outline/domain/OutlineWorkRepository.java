@@ -13,7 +13,7 @@ import org.springframework.data.repository.query.Param;
 public interface OutlineWorkRepository extends Repository<OutlineDocument, Long> {
     String IMPORTED = """
         FROM outline.document d JOIN item i ON i.workspace_id=d.workspace_id
-          AND i.id=d.item_id AND i.source_tool='OUTLINE' AND i.kind='docs.document'
+          AND i.id=d.item_id AND i.source_tool='OUTLINE' AND i.kind='outline.document'
           AND i.removed_at IS NULL
         """;
 
@@ -277,7 +277,7 @@ public interface OutlineWorkRepository extends Repository<OutlineDocument, Long>
           ORDER BY parent DESC,d.id LIMIT 100
         ) link
         WHERE root.workspace_id=:workspaceId AND root.id IN (:roots) AND root.removed_at IS NULL
-          AND root.source_tool='OUTLINE' AND root.kind='docs.document'
+          AND root.source_tool='OUTLINE' AND root.kind='outline.document'
           AND r.outline_revision IS NOT NULL AND r.deleted_at IS NULL
         ORDER BY root.id,link.parent DESC,link.document_id
         """)

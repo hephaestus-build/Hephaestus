@@ -66,9 +66,9 @@ class DerivedCheckEraserOrderTest {
         var source = new WorkspaceConnectionRef(IntegrationKind.OUTLINE, WORKSPACE, null, 27L);
         var local = List.of(56L);
         eraser.expire(WORKSPACE, ErasedWork.documents(source, local));
-        verify(rows).lockReviews(WORKSPACE, "docs.document", false, new Long[] {56L}, null, null);
-        verify(rows).eraseCases(WORKSPACE, "docs.document", new Long[] {56L});
-        verify(rows).checkIds(WORKSPACE, "docs.document", false, new Long[] {56L}, null);
+        verify(rows).lockReviews(WORKSPACE, "outline.document", false, new Long[] {56L}, null, null);
+        verify(rows).eraseCases(WORKSPACE, "outline.document", new Long[] {56L});
+        verify(rows).checkIds(WORKSPACE, "outline.document", false, new Long[] {56L}, null);
     }
 
     @Test

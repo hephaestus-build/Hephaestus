@@ -397,7 +397,7 @@ class CheckAdmissionIntegrationTest extends AbstractCheckAdmissionIntegrationTes
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"chat.thread", "docs.document"})
+    @ValueSource(strings = {"chat.thread", "outline.document"})
     void shouldKeepOtherSourceContractsWithoutMaterializingTheirCurrentSource(String kind) {
         var selected = new ItemKind(kind);
         long ws = scenario.workspace().getId();

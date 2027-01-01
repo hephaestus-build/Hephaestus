@@ -49,7 +49,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * nothing of the other integrations (ADR 0024).
  */
 class ProviderDerivedErasureIntegrationTest extends BaseIntegrationTest {
-    private static final ItemKind DOCUMENT = new ItemKind("docs.document");
+    private static final ItemKind DOCUMENT = new ItemKind("outline.document");
     private static final ItemKind PULL_REQUEST = new ItemKind("github.pull_request");
     private static final ItemKind THREAD = new ItemKind("chat.thread");
 
@@ -107,7 +107,12 @@ class ProviderDerivedErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"GITHUB, scm.pull_request", "GITLAB, scm.pull_request", "OUTLINE, docs.document", "SLACK, chat.thread"})
+    @CsvSource({
+        "GITHUB, scm.pull_request",
+        "GITLAB, scm.pull_request",
+        "OUTLINE, outline.document",
+        "SLACK, chat.thread"
+    })
     void shouldEraseOnlyTheRowsOfTheWorkThatTheEndedConnectionBrought(IntegrationKind ended, String erased) {
         if (ended.equals(IntegrationKind.GITLAB)) {
             var gitlab = ended(new Connection(
@@ -152,8 +157,8 @@ class ProviderDerivedErasureIntegrationTest extends BaseIntegrationTest {
 
     /** How work ends while its connection stays, and whether the checks on it go. */
     enum End {
-        DOCUMENT_DELETED_IN_OUTLINE("docs.document", false),
-        COLLECTION_REMOVED("docs.document", true),
+        DOCUMENT_DELETED_IN_OUTLINE("outline.document", false),
+        COLLECTION_REMOVED("outline.document", true),
         CHANNEL_ERASED("chat.thread", true),
         THREAD_TOO_OLD("chat.thread", true);
 

@@ -414,7 +414,7 @@ class PracticeProfileReviewIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldLetOnlyTheAuthorStopOrRepeatTheirReview() {
         // The author can open a seeded document. A seeded pull request has no repository, so nobody can open it.
-        var document = new ItemKind("docs.document");
+        var document = new ItemKind("outline.document");
         scenario = data.scenario(document, DefinitionTestFixtures.definition(document, "Document", "Check it.", null));
         long workspace = scenario.workspace().getId();
         var author = data.member(workspace);

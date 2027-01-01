@@ -114,12 +114,12 @@ export const documentPage = {
 		revision: "c8a4e2d1-3b5f-4c6a-8e9d-7f0a1b2c3d4e",
 		item: {
 			id: "7302",
-			kind: "docs.document",
+			kind: "outline.document",
 			lastActivityAt: daysBefore(1),
 			lastActivityKind: "REVISED",
 			reference: exampleReference({
 				...origin,
-				kind: "docs.document",
+				kind: "outline.document",
 				id: "7302",
 				itemId: "7302",
 				title: "Show a closed stop on a saved route",

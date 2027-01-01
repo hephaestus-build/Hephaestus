@@ -56,7 +56,7 @@ function reviewOf(
 }
 
 it.each([
-	{ provider: "OUTLINE", kind: "docs.document" },
+	{ provider: "OUTLINE", kind: "outline.document" },
 	{ provider: "SLACK", kind: "chat.message" },
 ])("keeps a $provider link when the work has no provider number", ({ provider, kind }) => {
 	const heading = reviewOf(
@@ -75,7 +75,7 @@ it.each([
 
 it("does not invent a link for work with no URL", () => {
 	expect(
-		within(reviewOf("OUTLINE", "docs.document", "Architecture notes", null)).queryByRole("link"),
+		within(reviewOf("OUTLINE", "outline.document", "Architecture notes", null)).queryByRole("link"),
 	).toBeNull();
 });
 

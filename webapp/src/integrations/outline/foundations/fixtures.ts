@@ -36,7 +36,7 @@ const origin = {
 export const reference = {
 	availability: "AVAILABLE",
 	id: "crossing",
-	kind: "docs.document",
+	kind: "outline.document",
 	origin,
 	noun: { one: "document", many: "documents" },
 	title: ferry.title,

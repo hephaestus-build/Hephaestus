@@ -62,7 +62,7 @@ class ProductItemQueryTest extends BaseUnitTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"github.repository", "github.pull_request_review", "chat.thread", "docs.document"})
+    @ValueSource(strings = {"github.repository", "github.pull_request_review", "chat.thread", "outline.document"})
     void shouldNotReadTheSourceWhenTheKindHasNoComparableWorkVersion(String kind) {
         stored(kind, null);
 

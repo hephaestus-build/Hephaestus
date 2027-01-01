@@ -43,7 +43,7 @@ export const Documents = meta.story({
 		await expectClosedSelectShows(canvas, /Kind of work/u, "Documents");
 		await userEvent.click(canvas.getByRole("button", { name: /^Estimate/u }));
 		await expect(args.onEstimate).toHaveBeenCalledWith(
-			expect.objectContaining({ itemKind: "docs.document" }),
+			expect.objectContaining({ itemKind: "outline.document" }),
 		);
 	},
 });

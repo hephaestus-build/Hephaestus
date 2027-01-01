@@ -483,8 +483,8 @@ export const EscapeReturnsFocus = meta.story({
 export const OneLongSelection = meta.story({
 	args: {
 		title: "Work",
-		options: [{ value: "docs.document", label: "Documents and chapters" }],
-		selected: ["docs.document"],
+		options: [{ value: "outline.document", label: "Documents and chapters" }],
+		selected: ["outline.document"],
 	},
 	play: async ({ canvas }) => {
 		const text = canvas.getByText("Documents and chapters");

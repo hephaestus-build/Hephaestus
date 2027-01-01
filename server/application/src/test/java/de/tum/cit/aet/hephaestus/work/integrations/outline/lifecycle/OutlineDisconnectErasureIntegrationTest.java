@@ -425,7 +425,7 @@ class OutlineDisconnectErasureIntegrationTest extends BaseIntegrationTest {
 
     private ReviewCheck checkOn(Connection connection, long documentId) {
         return data.check(
-                data.onOtherWork(pullRequest, new ItemKind("docs.document"), documentId, connection.getId()),
+                data.onOtherWork(pullRequest, new ItemKind("outline.document"), documentId, connection.getId()),
                 CheckOutcome.NOT_MET,
                 Instant.now());
     }

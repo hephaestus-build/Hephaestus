@@ -12,7 +12,7 @@ export const ITEM_KIND = {
 	repository: "scm.repository",
 	file: "scm.file",
 	thread: "chat.thread",
-	document: "docs.document",
+	document: "outline.document",
 	board: "design.board",
 } as const;
 

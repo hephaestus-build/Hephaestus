@@ -11,9 +11,9 @@ import org.jspecify.annotations.Nullable;
 
 public final class DocumentEvents {
     public static final ItemKind DOCUMENT = new ItemKind(ItemKind.DOCUMENT);
-    public static final ItemEventName PUBLISHED = new ItemEventName("docs.document.published");
-    public static final ItemEventName UPDATED = new ItemEventName("docs.document.updated");
-    public static final ItemEventName ARCHIVED = new ItemEventName("docs.document.archived");
+    public static final ItemEventName PUBLISHED = new ItemEventName("outline.document.published");
+    public static final ItemEventName UPDATED = new ItemEventName("outline.document.updated");
+    public static final ItemEventName ARCHIVED = new ItemEventName("outline.document.archived");
 
     public static ItemVersion version(
             @Nullable String title, String contentHash, boolean archived, @Nullable String createdBySubject) {

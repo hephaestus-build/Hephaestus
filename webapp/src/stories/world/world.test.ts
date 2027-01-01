@@ -154,7 +154,7 @@ const repeatingThreads = (world: World) =>
 		.filter((item) => item.readable)
 		.map((item) => ({
 			...workDetail(world, item),
-			document: item.kind === "docs.document" ? documentPage(world, item).document : undefined,
+			document: item.kind === "outline.document" ? documentPage(world, item).document : undefined,
 			messages: item.kind === "chat.thread" ? threadPage(world, item).thread.messages : [],
 		}))
 		.filter(
@@ -254,7 +254,7 @@ describe("the story world", () => {
 		expect(normal.items.length).toBeGreaterThan(600);
 		expect(normal.items.length).toBeLessThan(1500);
 		expect(kindsOf(normal)).toStrictEqual(
-			new Set(["chat.thread", "design.board", "docs.document", "scm.issue", "scm.pull_request"]),
+			new Set(["chat.thread", "design.board", "outline.document", "scm.issue", "scm.pull_request"]),
 		);
 	});
 
@@ -379,7 +379,7 @@ describe("the story world", () => {
 		expect(zPerson.array().safeParse(toWire(people)).error).toBeUndefined();
 		expect(zWorkItem.array().safeParse(work).error).toBeUndefined();
 		const documents = pickedItems(world)
-			.filter((item) => item.kind === "docs.document")
+			.filter((item) => item.kind === "outline.document")
 			.filter((item) => item.readable)
 			.map((item) => toWire(documentPage(world, item)));
 		expect(zOutlineDocumentPage.array().safeParse(documents).error).toBeUndefined();

@@ -86,7 +86,7 @@ export const kinds = [
 	option(slack, "chat.thread", "thread", "message", "Thread started", "started", "conversation"),
 	option(
 		outline,
-		"docs.document",
+		"outline.document",
 		"document",
 		"section",
 		"Document published",
@@ -96,7 +96,7 @@ export const kinds = [
 	option(figma, "design.board", "board", "card", "Board shared", "shared", "design"),
 	option(
 		quill,
-		"docs.document",
+		"outline.document",
 		"document",
 		"section",
 		"Document published",
@@ -142,7 +142,7 @@ export const thread = ref({
 export const notes = ref({
 	...outline,
 	id: "5",
-	kind: "docs.document",
+	kind: "outline.document",
 	title: "Crossing the river",
 	path: "Field notes",
 	url: "https://notes.example.org/river",

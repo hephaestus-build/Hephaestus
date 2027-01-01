@@ -55,7 +55,7 @@ class CardUniformNotFoundIntegrationTest extends AbstractFeedbackIntegrationTest
 
         long thread = item(workspace.getId(), "chat.thread");
         var slack = page(workspace.getId(), developerId, review(workspace.getId(), thread));
-        long document = item(workspace.getId(), "docs.document");
+        long document = item(workspace.getId(), "outline.document");
         var outline = page(workspace.getId(), developerId, review(workspace.getId(), document));
 
         // The copy on the work itself is not an ID that the practice page shows.

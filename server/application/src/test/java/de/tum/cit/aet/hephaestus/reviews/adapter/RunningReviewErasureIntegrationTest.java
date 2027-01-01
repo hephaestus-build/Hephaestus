@@ -167,7 +167,7 @@ class RunningReviewErasureIntegrationTest extends AbstractCheckAdmissionIntegrat
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"scm.pull_request", "chat.thread", "docs.document"})
+    @ValueSource(strings = {"scm.pull_request", "chat.thread", "outline.document"})
     void shouldKeepNoResultOfTheErasedWorkWhenAReviewStoresItBesideTheErasure(String kind) {
         var other = running(kind.equals("chat.thread") ? "scm.pull_request" : "chat.thread");
         var current = new AtomicReference<>(running(kind));
@@ -539,7 +539,7 @@ class RunningReviewErasureIntegrationTest extends AbstractCheckAdmissionIntegrat
     private static ErasedWork work(String kind) {
         return switch (kind) {
             case "scm.pull_request" -> ErasedWork.CODE;
-            case "docs.document" -> ErasedWork.DOCUMENTS;
+            case "outline.document" -> ErasedWork.DOCUMENTS;
             default -> ErasedWork.THREADS;
         };
     }

@@ -30,7 +30,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 public final class RuntimeReviewTestData {
     public static final UUID REVIEW = UUID.fromString("10000000-0000-4000-8000-000000000001");
-    public static final ItemRef ITEM = new ItemRef(1, 2, new ItemKind("docs.document"), null);
+    public static final ItemRef ITEM = new ItemRef(1, 2, new ItemKind("outline.document"), null);
 
     private RuntimeReviewTestData() {}
 
@@ -50,7 +50,7 @@ public final class RuntimeReviewTestData {
                         DefinitionTestFixtures.withLineNotes(
                                 DefinitionTestFixtures.withReviewOn(
                                         DefinitionTestFixtures.definition(
-                                                new ItemKind("docs.document"),
+                                                new ItemKind("outline.document"),
                                                 "Clear names",
                                                 "Use clear names.",
                                                 script),

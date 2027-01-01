@@ -150,7 +150,7 @@ export const samples: Sample[] = [
 		to: ref({
 			...outline,
 			id: "21",
-			kind: "docs.document",
+			kind: "outline.document",
 			title: "Crossing the river",
 			place: collection,
 			state: { code: "PUBLISHED", name: "Published" },

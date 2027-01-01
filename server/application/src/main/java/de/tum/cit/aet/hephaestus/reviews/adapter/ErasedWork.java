@@ -35,7 +35,7 @@ record ErasedWork(
     }
 
     static ErasedWork documents(WorkspaceConnectionRef origin, Collection<Long> sources) {
-        return new ErasedWork("docs.document", List.copyOf(sources), null, null, origin);
+        return new ErasedWork("outline.document", List.copyOf(sources), null, null, origin);
     }
 
     ErasedWork about(@Nullable Long account, @Nullable String copied) {

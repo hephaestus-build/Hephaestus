@@ -58,7 +58,7 @@ export function addSharedDocument(
 		: need(placesOf(draft, "OUTLINE", "docs.collection")[0], "collection").id;
 	const item = newItem(draft, {
 		tool: "OUTLINE",
-		kind: "docs.document",
+		kind: "outline.document",
 		placeId,
 		title,
 		at,
@@ -336,7 +336,7 @@ export function addLinks(draft: Draft): void {
 				? (issuesOf.get(item.placeId) ?? []).filter((issue) => issue.createdAt < item.createdAt)
 				: [],
 		"chat.thread": (item) => (random.chance(0.1) ? near(item) : []),
-		"docs.document": (item) => (item.title.startsWith("RFC") ? changes : []),
+		"outline.document": (item) => (item.title.startsWith("RFC") ? changes : []),
 	};
 	const kinds: Record<string, WorldLinkKind> = { "scm.pull_request": "CLOSES" };
 	for (const item of draft.items) {

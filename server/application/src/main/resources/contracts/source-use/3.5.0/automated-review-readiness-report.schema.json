@@ -709,7 +709,7 @@
 				"type": "object",
 				"properties": {
 					"itemKind": {
-						"const": "docs.document"
+						"const": "outline.document"
 					}
 				},
 				"required": [

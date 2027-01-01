@@ -41,7 +41,7 @@ describe("a value this build has no words for", () => {
 describe("the words for a kind of work", () => {
 	it("uses the document tool on the row even when two tools share a filter", () => {
 		const document = {
-			kind: "docs.document",
+			kind: "outline.document",
 			key: "outline.document",
 			statuses: [],
 			provider: "OUTLINE",
@@ -59,7 +59,7 @@ describe("the words for a kind of work", () => {
 			name: { one: "chapter", many: "chapters" },
 		} satisfies WorkOption;
 		const options = [document, chapter];
-		expect(workKindChoices(options)).toStrictEqual(["docs.document"]);
+		expect(workKindChoices(options)).toStrictEqual(["outline.document"]);
 		expect(workKindFilterLabel(document.kind, [...options, chapter])).toBe(
 			"Documents and chapters",
 		);

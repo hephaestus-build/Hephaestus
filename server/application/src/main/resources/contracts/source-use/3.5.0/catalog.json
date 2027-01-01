@@ -268,7 +268,7 @@
 			"description": "The written document a review is about: its prose, title, collection, author, and upstream timestamps.",
 			"selectionScope": "The permitted mirrored document selected as the reviewed work, with its current body and metadata. No review record-count cap or history window applies. Existing visibility, tenancy, processor, retention and erasure checks remain in force.",
 			"itemKinds": [
-				"docs.document"
+				"outline.document"
 			],
 			"defaultRequirement": true,
 			"authority": "SYNCHRONIZED_MIRROR",
