@@ -33,8 +33,7 @@ public class BoardReviewExportAdapter {
 
     public List<Check> checks(long accountId) {
         var rows = available(reviews.findChecks(accountId));
-        var named = workspaces.findAll(
-                rows.stream().map(CheckRow::workspaceId).collect(Collectors.toSet()));
+        var named = workspaces.findAll(rows.stream().map(CheckRow::workspaceId).collect(Collectors.toSet()));
         var names = practiceNames(rows);
         var problems = reviews.findProblems(accountId).stream()
                 .collect(Collectors.groupingBy(

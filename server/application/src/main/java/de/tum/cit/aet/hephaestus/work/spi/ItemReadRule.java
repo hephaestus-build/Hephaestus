@@ -105,12 +105,7 @@ public final class ItemReadRule {
         var kind = kindOf(item.kind());
         if (kind.isEmpty()) return Optional.of(Refusal.UNKNOWN_KIND);
         if (kind.get() != expected) return Optional.of(Refusal.WRONG_ITEM);
-        return unless(
-                switch (expected) {
-                    case REPOSITORY, BOARD -> item.parentId() == null;
-                    case ISSUE, PULL_REQUEST, REVIEW, DOCUMENT, THREAD -> true;
-                },
-                Refusal.WRONG_ITEM);
+        return unless(expected == Kind.BOARD || item.connectionId() != null, Refusal.WRONG_ITEM);
     }
 
     /** A reference from the current workspace index. */
@@ -140,8 +135,9 @@ public final class ItemReadRule {
     private static Optional<Refusal> parentRefusal(ItemRef child, ItemRef parent) {
         return unless(
                 child.workspaceId() == parent.workspaceId()
-                        && child.parentId() != null
-                        && child.parentId() == parent.itemId(),
+                        && child.connectionId() != null
+                        && child.connectionId().equals(parent.connectionId())
+                        && java.util.Objects.equals(child.sourceTool(),parent.sourceTool()),
                 Refusal.WRONG_PARENT);
     }
 
@@ -160,7 +156,7 @@ public final class ItemReadRule {
                 .or(() -> unless(
                         row.repositoryId() != null
                                 && row.repositoryId()
-                                        .equals(row.repository().source().item().sourceId()),
+                                        .equals(row.repository().source().item().itemId()),
                         Refusal.WRONG_PARENT));
     }
 
@@ -171,7 +167,7 @@ public final class ItemReadRule {
                 .or(() -> shape(parent, Kind.PULL_REQUEST))
                 .or(() -> workRefusal(row.pullRequest()))
                 .or(() -> unless(
-                        row.pullRequestId() != null && row.pullRequestId().equals(parent.sourceId()),
+                        row.pullRequestId() != null && row.pullRequestId().equals(parent.itemId()),
                         Refusal.WRONG_PARENT));
     }
 

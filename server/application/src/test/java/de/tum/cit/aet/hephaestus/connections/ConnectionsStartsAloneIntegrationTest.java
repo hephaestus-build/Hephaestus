@@ -130,7 +130,7 @@ class ConnectionsStartsAloneIntegrationTest {
             List.of(ErasureReplyRemovals.class, RunningActions.class, ScmIdentityLookup.class);
 
     private static final List<Owner> OWNERS_ASKED_BY_ACCOUNTS =
-            List.of(Owner.MENTOR, Owner.REVIEWS, Owner.PRACTICES, Owner.WORK, Owner.DELIVERY, Owner.AI, Owner.INSTANCE);
+            List.of(Owner.MENTORING, Owner.REVIEWS, Owner.PRACTICES, Owner.WORK, Owner.DELIVERY, Owner.AI, Owner.INSTANCE);
 
     /** The root package starts too: it holds the security of each request. */
     private static final List<Class<?>> ASKED_BY_THE_ROOT_PACKAGE = List.of(PublicUsageLink.class, WebAppRelease.class);

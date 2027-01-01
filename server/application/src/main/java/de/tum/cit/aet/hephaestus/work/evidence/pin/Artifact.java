@@ -42,7 +42,12 @@ class Artifact {
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
-    @Column(name = "expires_at", nullable = false)
+    @Nullable
+    @Column(name = "unreferenced_at")
+    private Instant unreferencedAt;
+
+    @Nullable
+    @Column(name = "expires_at")
     private Instant expiresAt;
 
     @Column(name = "state", length = 16, nullable = false)

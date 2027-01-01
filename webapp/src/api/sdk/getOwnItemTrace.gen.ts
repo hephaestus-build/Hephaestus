@@ -11,7 +11,7 @@ import type {
 } from "../types.gen.js";
 
 /**
- * Trace your results from an item review
+ * Trace your checks from an item review
  */
 export const getOwnItemTrace = <ThrowOnError extends boolean = false>(
 	options: Options<GetOwnItemTraceData, ThrowOnError>,

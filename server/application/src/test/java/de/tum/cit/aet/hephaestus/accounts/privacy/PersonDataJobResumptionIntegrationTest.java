@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.TextErasure;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.LoggedEvents;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
@@ -89,7 +90,7 @@ class PersonDataJobResumptionIntegrationTest extends BaseIntegrationTest {
         jdbc.update("UPDATE \"user\" SET name='Other profile' WHERE id=?", other.getId());
 
         var administrator = new Account("Administrator");
-        administrator.setAppRole(Account.AppRole.APP_ADMIN);
+        administrator.setOrganizationAdmin(true);
         long adminId =
                 Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
         var preparationCalls = new AtomicInteger();
@@ -153,7 +154,8 @@ class PersonDataJobResumptionIntegrationTest extends BaseIntegrationTest {
                 new SimpleMeterRegistry(),
                 mock(PrivacyJournal.class),
                 mock(PrivacyJournalShipping.class),
-                replyDeletions);
+                replyDeletions,
+                mock(TextErasure.class));
         var tx = new TransactionTemplate(transactions);
         var identities = List.of(new PersonIdentity(Objects.requireNonNull(provider.getId()), "42", null));
         var preview = Objects.requireNonNull(tx.execute(status -> service.preview(adminId, null, identities)));
@@ -182,7 +184,7 @@ class PersonDataJobResumptionIntegrationTest extends BaseIntegrationTest {
         assertThat(preferenceCount(other.getId())).isEqualTo(1L);
         assertThat(profileName(other.getId())).isEqualTo("Other profile");
 
-        jdbc.update("UPDATE account SET app_role='USER' WHERE id=?", adminId);
+        jdbc.update("UPDATE account SET organization_admin=false WHERE id=?", adminId);
         assertThatThrownBy(() ->
                         tx.executeWithoutResult(status -> service.requestErasure(requestId, adminId, true, false)))
                 .isInstanceOf(ResponseStatusException.class)
@@ -191,7 +193,7 @@ class PersonDataJobResumptionIntegrationTest extends BaseIntegrationTest {
         assertThat(preparationCalls.get()).isEqualTo(1);
         assertThat(secondCalls.get()).isEqualTo(1);
         var resumingAdministrator = new Account("Resuming administrator");
-        resumingAdministrator.setAppRole(Account.AppRole.APP_ADMIN);
+        resumingAdministrator.setOrganizationAdmin(true);
         long resumingId = Objects.requireNonNull(
                 accounts.saveAndFlush(resumingAdministrator).getId());
         tx.executeWithoutResult(status -> service.requestErasure(requestId, resumingId, true, false));

@@ -3,8 +3,8 @@ package de.tum.cit.aet.hephaestus.reviews.trace;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.check.CheckRepository;
+import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.review.BoardStorageData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;

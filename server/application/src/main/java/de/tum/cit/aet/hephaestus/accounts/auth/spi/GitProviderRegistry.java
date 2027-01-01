@@ -50,6 +50,10 @@ public interface GitProviderRegistry {
 
     /** The id of the reference that names a linked account: its mirrored profile, or else the link itself. */
     static String referenceId(AccountIdentityQuery.IdentityView identity, @Nullable IdentityProfile profile) {
-        return profile == null ? "identity:" + identity.identityId() : Long.toString(profile.actorId());
+        return profile == null ? linkReferenceId(identity.identityId()) : Long.toString(profile.actorId());
+    }
+
+    static String linkReferenceId(long identityId) {
+        return "identity:" + identityId;
     }
 }

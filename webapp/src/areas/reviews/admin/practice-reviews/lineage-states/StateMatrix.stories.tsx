@@ -52,22 +52,21 @@ function Group({ group }: { group: LineageStateGroup }) {
 }
 
 /**
- * The verdict a reader sees for each state whose lifecycle or results the verdict itself tells apart.
+ * The verdict a reader sees for each state whose lifecycle or checks the verdict itself tells apart.
  * The other states share a verdict and differ further down the path, which their own stories assert.
  */
 const VERDICTS: Partial<Record<string, string>> = {
 	queued: "This review waits in the queue and has recorded nothing yet.",
-	running: "This review remains open and has recorded 2 observations so far.",
+	running: "This review remains open and has recorded 2 checks so far.",
 	complete:
 		"This review completed after 9 min, and the one listed piece of feedback reached the developer.",
-	failed:
-		"This review failed after 9 min and recorded 1 observation, with no feedback listed here.",
+	failed: "This review failed after 9 min and recorded 1 check, with no feedback listed here.",
 	"timed-out": "This review failed after 20 min with nothing recorded.",
 	cancelled: "This review was canceled after 1 min with nothing recorded.",
 	"no-review-listed": "This trace lists no review, so it cannot tell what a review did.",
 	"not-met-silent":
-		"This review completed after 9 min and recorded 3 observations, with no feedback listed here.",
-	empty: "This review completed after 9 min and recorded no observation.",
+		"This review completed after 9 min and recorded 3 checks, with no feedback listed here.",
+	empty: "This review completed after 9 min and recorded no check.",
 };
 
 function groupStory(group: LineageStateGroup) {
@@ -108,7 +107,7 @@ export const Origin = meta.story(groupStory("origin"));
 
 export const Item = meta.story(groupStory("item"));
 
-export const Results = meta.story(groupStory("results"));
+export const Results = meta.story(groupStory("checks"));
 
 export const Destination = meta.story(groupStory("destination"));
 

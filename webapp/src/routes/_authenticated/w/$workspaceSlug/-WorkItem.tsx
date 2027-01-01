@@ -2,8 +2,8 @@ import { useQuery, useQueries } from "@tanstack/react-query";
 import { lazyRouteComponent, useLocation, useNavigate } from "@tanstack/react-router";
 import { Suspense, useEffect } from "react";
 
-import { getOwnResultOptions, getWorkItemOptions } from "@/api/@tanstack/react-query.gen";
-import type { GetWorkItemResponse, WorkResult, VisibleReference } from "@/api/types.gen";
+import { getOwnCheckOptions, getWorkItemOptions } from "@/api/@tanstack/react-query.gen";
+import type { GetWorkItemResponse, WorkCheck, VisibleReference } from "@/api/types.gen";
 import { chooseSubject, openSubject, subjectAt } from "@/areas/mentoring/lib/question-subject";
 import { ProblemList } from "@/areas/reviews/practice-problems/ProblemList";
 import { WorkHistory } from "@/areas/work/activity/WorkHistory";
@@ -158,7 +158,7 @@ export function WorkItem({
 		if (!query.isFetchedAfterMount) {
 			return { status: "loading" };
 		}
-		const { item, asOf, revision, relations, outcome, history, earlier, results } = opened;
+		const { item, asOf, revision, relations, outcome, history, earlier, checks } = opened;
 		const native = isAvailableReference(item.reference)
 			? contentOf(opened, artwork, panel ? 3 : 2)
 			: undefined;
@@ -224,14 +224,14 @@ export function WorkItem({
 						recordedAt: outcome.recordedAt,
 						counts: outcome.counts,
 						reviewedPerson: outcome.reviewedPerson,
-						results: outcome.reviewedPerson
+						checks: outcome.reviewedPerson
 							? undefined
-							: results
-									?.filter((result) => outcome.resultIds.includes(result.resultId))
+							: checks
+									?.filter((result) => outcome.checkIds.includes(result.checkId))
 									.map((result) => ({
 										...result,
 										evidence: (
-											<ObservationEvidence
+											<CheckEvidence
 												workspaceSlug={workspaceSlug}
 												result={result}
 												reviewId={outcome.reviewId}
@@ -317,7 +317,7 @@ export function WorkItem({
 	);
 }
 
-function ObservationEvidence({
+function CheckEvidence({
 	workspaceSlug,
 	reviewId,
 	itemId,
@@ -328,9 +328,9 @@ function ObservationEvidence({
 	reviewId: string;
 	itemId: string;
 	reference: VisibleReference;
-	result: WorkResult;
+	result: WorkCheck;
 }) {
-	const options = getOwnResultOptions({ path: { workspaceSlug, resultId: result.resultId } });
+	const options = getOwnCheckOptions({ path: { workspaceSlug, checkId: result.checkId } });
 	const query = useQuery({ ...options, retry: false, staleTime: 0, gcTime: 0 });
 	useQueryReadRefusal(options.queryKey, query.isError, query.error);
 	const record = query.data;
@@ -341,7 +341,7 @@ function ObservationEvidence({
 		!query.isSuccess ||
 		query.isFetching ||
 		!record ||
-		record.id !== result.resultId ||
+		record.id !== result.checkId ||
 		record.reviewId !== reviewId ||
 		record.outcome !== result.outcome ||
 		record.item.id !== itemId ||
@@ -352,9 +352,9 @@ function ObservationEvidence({
 	}
 	let note = claimCurrentnessNote(record);
 	if (record.currentness === "STALE") {
-		note = "This observation is out of date.";
+		note = "This check is out of date.";
 	}
-	const problems = record.problems.filter((problem) => problem.resultId === result.resultId);
+	const problems = record.problems.filter((problem) => problem.checkId === result.checkId);
 	const { explanationAt, ...passages } = additionalEvidence(
 		record.evidence?.citations ?? [],
 		problems,
@@ -371,7 +371,7 @@ function ObservationEvidence({
 					evidence={(problem, suggestion) => (
 						<CitationEvidence
 							reference={reference}
-							resultId={result.resultId}
+							checkId={result.checkId}
 							problemId={problem.id}
 							citations={problem.citations}
 						>
@@ -383,8 +383,8 @@ function ObservationEvidence({
 					)}
 				/>
 			)}
-			<CitationEvidence reference={reference} resultId={result.resultId} {...passages}>
-				{explanationAt === "result" && explanation}
+			<CitationEvidence reference={reference} checkId={result.checkId} {...passages}>
+				{explanationAt === "check" && explanation}
 			</CitationEvidence>
 		</div>
 	);

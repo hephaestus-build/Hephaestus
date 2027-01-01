@@ -96,12 +96,12 @@ tags:
   name: Practice Catalog
 - description: Adopt instance catalog practices into a workspace
   name: Practice Catalog Adoption
+- description: Read-only access to practice evaluation checks
+  name: Practice Checks
 - description: The current developer's standing in each practice group
   name: Practice Group Standings
 - description: The current developer's practice profile
   name: Practice Profile
-- description: Read-only access to practice evaluation results
-  name: Practice Results
 - description: What a workspace sets for all its practices
   name: Practice Settings
 - description: The current developer's standing in each practice
@@ -6596,310 +6596,6 @@ paths:
       summary: Unlink one of the current user's linked identity providers
       tags:
       - Account
-  /user/mentor-profile:
-    get:
-      operationId: getMentorProfile
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/MentorProfile"
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Read your profile
-      tags:
-      - Account
-  /user/mentor-profile/goals:
-    post:
-      description: The same words again add no second active goal.
-      operationId: addLearningGoal
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/AddLearningGoal"
-        required: true
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/MentorProfile"
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Add a learning goal
-      tags:
-      - Account
-  /user/mentor-profile/goals/{id}:
-    delete:
-      operationId: removeLearningGoal
-      parameters:
-      - in: path
-        name: id
-        required: true
-        schema:
-          type: string
-          format: uuid
-      - in: query
-        name: revision
-        required: true
-        schema:
-          type: integer
-          format: int64
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/MentorProfile"
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Remove a learning goal
-      tags:
-      - Account
-    put:
-      operationId: saveLearningGoal
-      parameters:
-      - in: path
-        name: id
-        required: true
-        schema:
-          type: string
-          format: uuid
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/SaveLearningGoal"
-        required: true
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/MentorProfile"
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Save a learning goal
-      tags:
-      - Account
-  /user/mentor-profile/notes:
-    post:
-      description: You have one note. The same text again changes nothing.
-      operationId: addOwnNote
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/AddOwnNote"
-        required: true
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/MentorProfile"
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Write about yourself
-      tags:
-      - Account
-  /user/mentor-profile/notes/{id}:
-    delete:
-      operationId: removeOwnNote
-      parameters:
-      - in: path
-        name: id
-        required: true
-        schema:
-          type: string
-          format: uuid
-      - in: query
-        name: revision
-        required: true
-        schema:
-          type: integer
-          format: int64
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/MentorProfile"
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Remove what you wrote about yourself
-      tags:
-      - Account
-    put:
-      operationId: saveOwnNote
-      parameters:
-      - in: path
-        name: id
-        required: true
-        schema:
-          type: string
-          format: uuid
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/SaveOwnNote"
-        required: true
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/MentorProfile"
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Save what you wrote about yourself
-      tags:
-      - Account
-  /user/mentor-profile/preferences:
-    put:
-      description: "There is one preference for each practice or place, and one that\
-        \ always applies."
-      operationId: saveFeedbackPreference
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/SaveFeedbackPreference"
-        required: true
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/MentorProfile"
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Save how you want feedback
-      tags:
-      - Account
-  /user/mentor-profile/preferences/{id}:
-    delete:
-      operationId: removeFeedbackPreference
-      parameters:
-      - in: path
-        name: id
-        required: true
-        schema:
-          type: string
-          format: uuid
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/MentorProfile"
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Remove a feedback preference
-      tags:
-      - Account
   /user/notification-preferences:
     get:
       operationId: getNotificationPreferences
@@ -7406,6 +7102,310 @@ paths:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
       summary: Confirm that your AI choice also covers personal AI conversations
+      tags:
+      - Account
+  /user/profile:
+    get:
+      operationId: getProfile
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Profile"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Read your profile
+      tags:
+      - Account
+  /user/profile/goals:
+    post:
+      description: The same words again add no second active goal.
+      operationId: addLearningGoal
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AddLearningGoal"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Profile"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Add a learning goal
+      tags:
+      - Account
+  /user/profile/goals/{id}:
+    delete:
+      operationId: removeLearningGoal
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: query
+        name: revision
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Profile"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Remove a learning goal
+      tags:
+      - Account
+    put:
+      operationId: saveLearningGoal
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SaveLearningGoal"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Profile"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Save a learning goal
+      tags:
+      - Account
+  /user/profile/notes:
+    post:
+      description: You have one note. The same text again changes nothing.
+      operationId: addOwnNote
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AddOwnNote"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Profile"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Write about yourself
+      tags:
+      - Account
+  /user/profile/notes/{id}:
+    delete:
+      operationId: removeOwnNote
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: query
+        name: revision
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Profile"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Remove what you wrote about yourself
+      tags:
+      - Account
+    put:
+      operationId: saveOwnNote
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SaveOwnNote"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Profile"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Save what you wrote about yourself
+      tags:
+      - Account
+  /user/profile/preferences:
+    put:
+      description: "There is one preference for each practice or place, and one that\
+        \ always applies."
+      operationId: saveFeedbackPreference
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SaveFeedbackPreference"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Profile"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Save how you want feedback
+      tags:
+      - Account
+  /user/profile/preferences/{id}:
+    delete:
+      operationId: removeFeedbackPreference
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Profile"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Remove a feedback preference
       tags:
       - Account
   /user/restore-notice:
@@ -13547,8 +13547,8 @@ paths:
           description: The conversation page
           headers:
             X-Conversation-Position:
-              description: The Mentor session position at which the server read this
-                page
+              description: The Personal session position at which the server read
+                this page
               schema:
                 type: integer
                 format: int64
@@ -13649,8 +13649,8 @@ paths:
           description: The conversation page
           headers:
             X-Conversation-Position:
-              description: The Mentor session position at which the server read this
-                page
+              description: The Personal session position at which the server read
+                this page
               schema:
                 type: integer
                 format: int64
@@ -14411,8 +14411,8 @@ paths:
       - Host
   /workspaces/{workspaceSlug}/host/boards/{boardKey}/reviews/{reviewId}:
     get:
-      description: The review with its feedback and its observations. A review of
-        another board is unknown here.
+      description: The review with its feedback and its checks. A review of another
+        board is unknown here.
       operationId: getHostBoardReview
       parameters:
       - description: Workspace slug
@@ -14481,7 +14481,7 @@ paths:
       summary: Read a review of a board
       tags:
       - Host
-  /workspaces/{workspaceSlug}/host/boards/{boardKey}/reviews/{reviewId}/results/{resultId}/evidence/{index}:
+  /workspaces/{workspaceSlug}/host/boards/{boardKey}/reviews/{reviewId}/checks/{checkId}/evidence/{index}:
     get:
       operationId: getBoardEvidence
       parameters:
@@ -14507,7 +14507,7 @@ paths:
           type: string
           format: uuid
       - in: path
-        name: resultId
+        name: checkId
         required: true
         schema:
           type: string
@@ -18224,7 +18224,7 @@ paths:
   /workspaces/{workspaceSlug}/practice-groups/standings:
     get:
       description: "Returns every active practice group's standing, direction, guidance,\
-        \ and supporting results."
+        \ and supporting checks."
       operationId: getOwnGroupStandings
       parameters:
       - description: Workspace slug
@@ -18662,7 +18662,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
-      summary: List reviews with results about you
+      summary: List reviews with checks about you
       tags:
       - practice-profile-review
   /workspaces/{workspaceSlug}/practice-profile/reviews/{reviewId}:
@@ -18703,7 +18703,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
-      summary: Get your results from a review
+      summary: Get your checks from a review
       tags:
       - practice-profile-review
   /workspaces/{workspaceSlug}/practice-settings:
@@ -18791,8 +18791,8 @@ paths:
   /workspaces/{workspaceSlug}/practice-trials:
     post:
       description: "Runs the practice on the item as a review does, but records no\
-        \ observation and sends no feedback. The trial counts against the workspace's\
-        \ AI budget. Retry with the same Idempotency-Key to read the same trial. Use\
+        \ check and sends no feedback. The trial counts against the workspace's AI\
+        \ budget. Retry with the same Idempotency-Key to read the same trial. Use\
         \ a new UUID for a new trial."
       operationId: startPracticeTrial
       parameters:
@@ -19004,94 +19004,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
-      summary: "Delete the saved work, its note and its expected answer"
-      tags:
-      - Practice reviews
-  /workspaces/{workspaceSlug}/practice-trials/cases/{caseRef}/expected:
-    delete:
-      operationId: clearPracticeCaseExpected
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: caseRef
-        required: true
-        schema:
-          type: string
-          format: uuid
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/SavedCase"
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Clear the expected answer for saved work
-      tags:
-      - Practice reviews
-    put:
-      operationId: setPracticeCaseExpected
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: caseRef
-        required: true
-        schema:
-          type: string
-          format: uuid
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/ExpectedAnswerRequest"
-        required: true
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/SavedCase"
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Set the expected answer for saved work
+      summary: Delete the saved work and its note
       tags:
       - Practice reviews
   /workspaces/{workspaceSlug}/practice-trials/cases/{caseRef}/note:
@@ -19391,6 +19304,211 @@ paths:
           description: A problem. Its type names the kind.
       tags:
       - practice-catalog
+  /workspaces/{workspaceSlug}/practices/checks:
+    get:
+      description: Paginated checks for the authenticated developer with optional
+        filters
+      operationId: listOwnChecks
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: query
+        name: practiceSlug
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: groupSlug
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: outcome
+        required: false
+        schema:
+          $ref: "#/components/schemas/CheckOutcome"
+      - in: query
+        name: itemKind
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: itemId
+        required: false
+        schema:
+          type: string
+          maxLength: 19
+          pattern: "^[1-9][0-9]*$"
+      - in: query
+        name: severity
+        required: false
+        schema:
+          type: array
+          items:
+            $ref: "#/components/schemas/Severity"
+      - in: query
+        name: displayableOnly
+        required: false
+        schema:
+          type: boolean
+      - in: query
+        name: sort
+        required: false
+        schema:
+          $ref: "#/components/schemas/CheckSort"
+      - in: query
+        name: page
+        required: false
+        schema:
+          type: integer
+          format: int32
+      - in: query
+        name: size
+        required: false
+        schema:
+          type: integer
+          format: int32
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OffsetPageDTOCheckList"
+          description: Paginated checks returned
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: List checks for current developer
+      tags:
+      - Practice Checks
+  /workspaces/{workspaceSlug}/practices/checks/{checkId}:
+    get:
+      operationId: getOwnCheck
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: checkId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CheckDetail"
+          description: Check detail returned
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "Check not found, or the current user may not read it"
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Get check detail
+      tags:
+      - Practice Checks
+  /workspaces/{workspaceSlug}/practices/checks/{checkId}/evidence/{piece}:
+    get:
+      operationId: getOwnEvidence
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: checkId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: path
+        name: piece
+        required: true
+        schema:
+          $ref: "#/components/schemas/OpenEvidencePiece"
+      - in: query
+        name: index
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 0
+      - in: query
+        name: problemId
+        required: false
+        schema:
+          type: string
+          format: uuid
+      - in: query
+        name: discussion
+        required: false
+        schema:
+          type: boolean
+          default: false
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EvidencePiece"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Open one piece of evidence from your check
+      tags:
+      - Practice Checks
   /workspaces/{workspaceSlug}/practices/definition-options:
     get:
       operationId: getPracticeDefinitionOptions
@@ -20090,7 +20208,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
-      summary: Trace your results from an item review
+      summary: Trace your checks from an item review
       tags:
       - Practice review trace
   /workspaces/{workspaceSlug}/practices/items/{itemId}/reviews:
@@ -20499,211 +20617,6 @@ paths:
       summary: Preview the selected catalog fields and workflow
       tags:
       - Practice Catalog
-  /workspaces/{workspaceSlug}/practices/results:
-    get:
-      description: Paginated results for the authenticated developer with optional
-        filters
-      operationId: listOwnResults
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: query
-        name: practiceSlug
-        required: false
-        schema:
-          type: string
-      - in: query
-        name: groupSlug
-        required: false
-        schema:
-          type: string
-      - in: query
-        name: outcome
-        required: false
-        schema:
-          $ref: "#/components/schemas/ResultOutcome"
-      - in: query
-        name: itemKind
-        required: false
-        schema:
-          type: string
-      - in: query
-        name: itemId
-        required: false
-        schema:
-          type: string
-          maxLength: 19
-          pattern: "^[1-9][0-9]*$"
-      - in: query
-        name: severity
-        required: false
-        schema:
-          type: array
-          items:
-            $ref: "#/components/schemas/Severity"
-      - in: query
-        name: displayableOnly
-        required: false
-        schema:
-          type: boolean
-      - in: query
-        name: sort
-        required: false
-        schema:
-          $ref: "#/components/schemas/ResultSort"
-      - in: query
-        name: page
-        required: false
-        schema:
-          type: integer
-          format: int32
-      - in: query
-        name: size
-        required: false
-        schema:
-          type: integer
-          format: int32
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/OffsetPageDTOResultList"
-          description: Paginated results returned
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: List results for current developer
-      tags:
-      - Practice Results
-  /workspaces/{workspaceSlug}/practices/results/{resultId}:
-    get:
-      operationId: getOwnResult
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: resultId
-        required: true
-        schema:
-          type: string
-          format: uuid
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ResultDetail"
-          description: Result detail returned
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "Result not found, or the current user may not read it"
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Get result detail
-      tags:
-      - Practice Results
-  /workspaces/{workspaceSlug}/practices/results/{resultId}/evidence/{piece}:
-    get:
-      operationId: getOwnEvidence
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: resultId
-        required: true
-        schema:
-          type: string
-          format: uuid
-      - in: path
-        name: piece
-        required: true
-        schema:
-          $ref: "#/components/schemas/OpenEvidencePiece"
-      - in: query
-        name: index
-        required: false
-        schema:
-          type: integer
-          format: int32
-          default: 0
-      - in: query
-        name: problemId
-        required: false
-        schema:
-          type: string
-          format: uuid
-      - in: query
-        name: discussion
-        required: false
-        schema:
-          type: boolean
-          default: false
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/EvidencePiece"
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Open one piece of evidence from your result
-      tags:
-      - Practice Results
   /workspaces/{workspaceSlug}/practices/review-batches:
     get:
       operationId: listReviewBatches
@@ -21379,9 +21292,338 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
-      summary: List practice reviews with result and feedback outcomes
+      summary: List practice reviews with check and feedback outcomes
       tags:
       - Practice reviews
+  /workspaces/{workspaceSlug}/practices/reviews/checks:
+    get:
+      operationId: listReviewChecks
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: query
+        name: reviewId
+        required: false
+        schema:
+          type: string
+          format: uuid
+      - in: query
+        name: itemId
+        required: false
+        schema:
+          type: string
+          maxLength: 19
+          pattern: "^[1-9][0-9]*$"
+      - in: query
+        name: itemKind
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: practiceSlug
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: groupSlug
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: outcome
+        required: false
+        schema:
+          type: array
+          items:
+            $ref: "#/components/schemas/CheckOutcome"
+      - in: query
+        name: severity
+        required: false
+        schema:
+          type: array
+          items:
+            $ref: "#/components/schemas/Severity"
+      - in: query
+        name: currentness
+        required: false
+        schema:
+          $ref: "#/components/schemas/Currentness"
+      - in: query
+        name: markedIncorrect
+        required: false
+        schema:
+          type: boolean
+      - in: query
+        name: accepted
+        required: false
+        schema:
+          type: boolean
+      - in: query
+        name: from
+        required: false
+        schema:
+          type: string
+          format: date-time
+      - in: query
+        name: to
+        required: false
+        schema:
+          type: string
+          format: date-time
+      - in: query
+        name: sort
+        required: false
+        schema:
+          $ref: "#/components/schemas/CheckSort"
+          default: NEWEST
+      - in: query
+        name: page
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 0
+          minimum: 0
+      - in: query
+        name: size
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 25
+          maximum: 100
+          minimum: 1
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OffsetPageDTOReviewCheck"
+          description: A page of checks
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The selection covers more than 4096 practice versions. Narrow
+            the selection.
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: List review checks
+      tags:
+      - practice-review-output
+  /workspaces/{workspaceSlug}/practices/reviews/checks/{checkId}:
+    get:
+      operationId: getReviewCheck
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: checkId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReviewCheckDetail"
+          description: The check
+        "410":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: Evidence no longer available
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Get a review check
+      tags:
+      - practice-review-output
+  /workspaces/{workspaceSlug}/practices/reviews/checks/{checkId}/marks:
+    get:
+      operationId: listCheckMarks
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: checkId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/CheckMark"
+          description: The check's marks
+        "410":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: Evidence no longer available
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: List the marks on a check
+      tags:
+      - practice-review-output
+    post:
+      operationId: createCheckMark
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: checkId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateCheckMarkRequest"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CheckMark"
+          description: Created
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Mark a check
+      tags:
+      - practice-review-output
+  /workspaces/{workspaceSlug}/practices/reviews/checks/{checkId}/marks/{markId}:
+    delete:
+      operationId: removeCheckMark
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: checkId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: path
+        name: markId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RemoveCheckMarkRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CheckMark"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Remove a check mark
+      tags:
+      - practice-review-output
   /workspaces/{workspaceSlug}/practices/reviews/feedback:
     get:
       operationId: listReviewFeedback
@@ -21989,7 +22231,7 @@ paths:
           type: string
           format: uuid
       - in: query
-        name: resultId
+        name: checkId
         required: false
         schema:
           type: string
@@ -22031,16 +22273,16 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
-      summary: "Trace an item, review, result, problem or feedback"
+      summary: "Trace an item, review, check, problem or feedback"
       tags:
       - practice-review-output
   /workspaces/{workspaceSlug}/practices/reviews/overview:
     get:
       description: "In total, over time and by practice. Reviews count by when they\
-        \ were created, a board review by the UTC day of it, results by when they\
-        \ were recorded and feedback by when it was created. The range is split into\
-        \ UTC days, weeks or months, by its length. A count read from 1 to 4 reviews\
-        \ is null, as is a total that could reveal it. Queued and running counts are\
+        \ were created, a board review by the UTC day of it, checks by when they were\
+        \ recorded and feedback by when it was created. The range is split into UTC\
+        \ days, weeks or months, by its length. A count read from 1 to 4 reviews is\
+        \ null, as is a total that could reveal it. Queued and running counts are\
         \ exact. Results and the counts by practice leave out personal reviews. The\
         \ range is widened to whole UTC days: from rounds down and to rounds up to\
         \ a UTC midnight, and the response's from and to give the range counted."
@@ -22104,12 +22346,12 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
-      summary: "Count practice reviews, results and feedback in a time range"
+      summary: "Count practice reviews, checks and feedback in a time range"
       tags:
       - Practice reviews
   /workspaces/{workspaceSlug}/practices/reviews/problems:
     get:
-      description: "Problems are ordered by when their result was recorded, newest\
+      description: "Problems are ordered by when their check was recorded, newest\
         \ first unless sort is OLDEST."
       operationId: listReviewProblems
       parameters:
@@ -22156,7 +22398,7 @@ paths:
         schema:
           type: array
           items:
-            $ref: "#/components/schemas/ResultOutcome"
+            $ref: "#/components/schemas/CheckOutcome"
       - in: query
         name: severity
         required: false
@@ -22192,7 +22434,7 @@ paths:
           type: string
           format: date-time
       - in: query
-        name: resultId
+        name: checkId
         required: false
         schema:
           type: string
@@ -22343,335 +22585,6 @@ paths:
       summary: Show the practice review queue as it stands now
       tags:
       - Practice reviews
-  /workspaces/{workspaceSlug}/practices/reviews/results:
-    get:
-      operationId: listReviewResults
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: query
-        name: reviewId
-        required: false
-        schema:
-          type: string
-          format: uuid
-      - in: query
-        name: itemId
-        required: false
-        schema:
-          type: string
-          maxLength: 19
-          pattern: "^[1-9][0-9]*$"
-      - in: query
-        name: itemKind
-        required: false
-        schema:
-          type: string
-      - in: query
-        name: practiceSlug
-        required: false
-        schema:
-          type: string
-      - in: query
-        name: groupSlug
-        required: false
-        schema:
-          type: string
-      - in: query
-        name: outcome
-        required: false
-        schema:
-          type: array
-          items:
-            $ref: "#/components/schemas/ResultOutcome"
-      - in: query
-        name: severity
-        required: false
-        schema:
-          type: array
-          items:
-            $ref: "#/components/schemas/Severity"
-      - in: query
-        name: currentness
-        required: false
-        schema:
-          $ref: "#/components/schemas/Currentness"
-      - in: query
-        name: markedIncorrect
-        required: false
-        schema:
-          type: boolean
-      - in: query
-        name: accepted
-        required: false
-        schema:
-          type: boolean
-      - in: query
-        name: from
-        required: false
-        schema:
-          type: string
-          format: date-time
-      - in: query
-        name: to
-        required: false
-        schema:
-          type: string
-          format: date-time
-      - in: query
-        name: sort
-        required: false
-        schema:
-          $ref: "#/components/schemas/ResultSort"
-          default: NEWEST
-      - in: query
-        name: page
-        required: false
-        schema:
-          type: integer
-          format: int32
-          default: 0
-          minimum: 0
-      - in: query
-        name: size
-        required: false
-        schema:
-          type: integer
-          format: int32
-          default: 25
-          maximum: 100
-          minimum: 1
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/OffsetPageDTOReviewResult"
-          description: A page of results
-        "422":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: The selection covers more than 4096 practice versions. Narrow
-            the selection.
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: List review results
-      tags:
-      - practice-review-output
-  /workspaces/{workspaceSlug}/practices/reviews/results/{resultId}:
-    get:
-      operationId: getReviewResult
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: resultId
-        required: true
-        schema:
-          type: string
-          format: uuid
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ReviewResultDetail"
-          description: The result
-        "410":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: Evidence no longer available
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Get a review result
-      tags:
-      - practice-review-output
-  /workspaces/{workspaceSlug}/practices/reviews/results/{resultId}/marks:
-    get:
-      operationId: listResultMarks
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: resultId
-        required: true
-        schema:
-          type: string
-          format: uuid
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: "#/components/schemas/ResultMark"
-          description: The result's marks
-        "410":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: Evidence no longer available
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: List the marks on a result
-      tags:
-      - practice-review-output
-    post:
-      operationId: createResultMark
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: resultId
-        required: true
-        schema:
-          type: string
-          format: uuid
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/CreateResultMarkRequest"
-        required: true
-      responses:
-        "201":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ResultMark"
-          description: Created
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Mark a result
-      tags:
-      - practice-review-output
-  /workspaces/{workspaceSlug}/practices/reviews/results/{resultId}/marks/{markId}:
-    delete:
-      operationId: removeResultMark
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: resultId
-        required: true
-        schema:
-          type: string
-          format: uuid
-      - in: path
-        name: markId
-        required: true
-        schema:
-          type: string
-          format: uuid
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/RemoveResultMarkRequest"
-        required: true
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ResultMark"
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Remove a result mark
-      tags:
-      - practice-review-output
   /workspaces/{workspaceSlug}/practices/reviews/tab-counts:
     get:
       operationId: getReviewTabCounts
@@ -22692,7 +22605,7 @@ paths:
           type: string
           format: uuid
       - in: query
-        name: resultId
+        name: checkId
         required: false
         schema:
           type: string
@@ -23058,11 +22971,11 @@ paths:
       - feedback-review
   /workspaces/{workspaceSlug}/practices/reviews/{reviewId}/trace:
     get:
-      description: "Each planned practice with its result or the reason why it has\
-        \ none, and the feedback that rests on the results. A personal review and\
-        \ a review whose work may not be read any more have a state and a day, and\
-        \ no content. How a person reacted to feedback is private and is never part\
-        \ of the answer."
+      description: "Each planned practice with its check or the reason why it has\
+        \ none, and the feedback that rests on the checks. A personal review and a\
+        \ review whose work may not be read any more have a state and a day, and no\
+        \ content. How a person reacted to feedback is private and is never part of\
+        \ the answer."
       operationId: getReviewTrace
       parameters:
       - description: Workspace slug
@@ -23104,7 +23017,7 @@ paths:
       - Practice review trace
   /workspaces/{workspaceSlug}/practices/standings:
     get:
-      description: "Returns each practice's standing, direction, supporting results,\
+      description: "Returns each practice's standing, direction, supporting checks,\
         \ and developer guidance."
       operationId: getOwnPracticeStandings
       parameters:
@@ -28396,13 +28309,18 @@ components:
     ActivityOutcome:
       type: object
       description: |-
-        Counts by outcome code in this review, at the time of its last result. It counts only results that this reader may
+        Counts by outcome code in this review, at the time of its last result. It counts only checks that this reader may
          read, so it can count fewer than the review recorded.
       properties:
         aboutYou:
           type: array
-          description: those of <code>resultIds</code> that are about the reader;
-            every other one is about the work
+          description: those of <code>checkIds</code> that are about the reader; every
+            other one is about the work
+          items:
+            type: string
+            format: uuid
+        checkIds:
+          type: array
           items:
             type: string
             format: uuid
@@ -28414,11 +28332,6 @@ components:
         recordedAt:
           type: string
           format: date-time
-        resultIds:
-          type: array
-          items:
-            type: string
-            format: uuid
         reviewId:
           type: string
           format: uuid
@@ -28426,9 +28339,9 @@ components:
           $ref: "#/components/schemas/ReviewedPerson"
       required:
       - aboutYou
+      - checkIds
       - counts
       - recordedAt
-      - resultIds
       - reviewId
     ActivityWord:
       type: object
@@ -28668,6 +28581,10 @@ components:
         asOf:
           type: string
           format: date-time
+        checks:
+          type: array
+          items:
+            $ref: "#/components/schemas/WorkCheck"
         discussion:
           $ref: "#/components/schemas/WorkDiscussion"
         earlier:
@@ -28692,10 +28609,6 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/WorkRelation"
-        results:
-          type: array
-          items:
-            $ref: "#/components/schemas/WorkResult"
         revision:
           type: string
       required:
@@ -29980,6 +29893,346 @@ components:
           pattern: "^[CG][A-Z0-9]{8,}$"
       required:
       - nativeId
+    CheckDetail:
+      type: object
+      properties:
+        acceptedAt:
+          type:
+          - string
+          - "null"
+          format: date-time
+        capturedAt:
+          type:
+          - string
+          - "null"
+          format: date-time
+          description: "When the check's capture read the work: the work as of that\
+            \ time. A later check that found the work unchanged is not recorded. Null\
+            \ when the capture record is missing."
+        currentness:
+          $ref: "#/components/schemas/Currentness"
+        evidence:
+          anyOf:
+          - $ref: "#/components/schemas/CheckEvidence"
+          - type: "null"
+        example:
+          anyOf:
+          - $ref: "#/components/schemas/CheckExample"
+          - type: "null"
+        explanation:
+          type:
+          - string
+          - "null"
+        facts:
+          anyOf:
+          - $ref: "#/components/schemas/WorkflowFacts"
+          - type: "null"
+        feedback:
+          type: array
+          items:
+            $ref: "#/components/schemas/OwnFeedbackRef"
+        followUps:
+          type: array
+          items:
+            $ref: "#/components/schemas/CheckFollowUp"
+        id:
+          type: string
+          format: uuid
+        item:
+          $ref: "#/components/schemas/ItemRef"
+        itemVersion:
+          type:
+          - string
+          - "null"
+        markedIncorrectAt:
+          type:
+          - string
+          - "null"
+          format: date-time
+        markedIncorrectReason:
+          type:
+          - string
+          - "null"
+          description: The workspace admin's reason for the active incorrect mark.
+            Null when there is no active incorrect mark.
+        notRead:
+          type:
+          - string
+          - "null"
+          description: "What Hephaestus did not read of the work and of the other\
+            \ sources that the check names, as text to show. Null when it knows of\
+            \ nothing that it left out, or when the words are hidden."
+        origin:
+          $ref: "#/components/schemas/ReviewOrigin"
+        outcome:
+          $ref: "#/components/schemas/CheckOutcome"
+        practiceName:
+          type: string
+        practiceSlug:
+          type: string
+        practiceVersionId:
+          type:
+          - string
+          - "null"
+          pattern: "^[1-9][0-9]*$"
+        practiceVersionNumber:
+          type:
+          - "null"
+          - integer
+          format: int32
+        problems:
+          type: array
+          items:
+            $ref: "#/components/schemas/Problem"
+        recordedAt:
+          type: string
+          format: date-time
+        reviewId:
+          type: string
+          format: uuid
+        reviewedHead:
+          type:
+          - string
+          - "null"
+        severity:
+          anyOf:
+          - $ref: "#/components/schemas/Severity"
+          - type: "null"
+        summary:
+          type:
+          - string
+          - "null"
+        unverifiableReason:
+          anyOf:
+          - $ref: "#/components/schemas/UnverifiableReason"
+            description: Why an unverifiable check cannot be checked against the work;
+              null unless currentness is UNVERIFIABLE.
+          - type: "null"
+          description: Why an unverifiable check cannot be checked against the work;
+            null unless currentness is UNVERIFIABLE.
+      required:
+      - acceptedAt
+      - capturedAt
+      - currentness
+      - evidence
+      - example
+      - explanation
+      - facts
+      - feedback
+      - followUps
+      - id
+      - item
+      - itemVersion
+      - markedIncorrectAt
+      - markedIncorrectReason
+      - notRead
+      - origin
+      - outcome
+      - practiceName
+      - practiceSlug
+      - practiceVersionId
+      - practiceVersionNumber
+      - problems
+      - recordedAt
+      - reviewId
+      - reviewedHead
+      - severity
+      - summary
+      - unverifiableReason
+    CheckEvidence:
+      type: object
+      properties:
+        citations:
+          type: array
+          items:
+            $ref: "#/components/schemas/EvidenceCitation"
+        inapplicability:
+          anyOf:
+          - $ref: "#/components/schemas/InapplicabilityWarrant"
+          - type: "null"
+        openQuestions:
+          type: array
+          items:
+            $ref: "#/components/schemas/OpenQuestion"
+        search:
+          anyOf:
+          - $ref: "#/components/schemas/SearchWarrant"
+          - type: "null"
+      required:
+      - citations
+      - inapplicability
+      - openQuestions
+      - search
+    CheckExample:
+      type: object
+      properties:
+        citation:
+          $ref: "#/components/schemas/EvidenceCitation"
+        note:
+          type: string
+      required:
+      - citation
+      - note
+    CheckFollowUp:
+      type: object
+      description: A recorded comparison on the same work. ABSENT has no later problem
+        and identifies no cause.
+      properties:
+        checkId:
+          type: string
+          format: uuid
+        comparison:
+          $ref: "#/components/schemas/ProblemBaselineState"
+        itemVersion:
+          type: string
+        priorProblemId:
+          type: string
+          format: uuid
+        problemId:
+          type: string
+          format: uuid
+        recordedAt:
+          type: string
+          format: date-time
+        reviewedHead:
+          type: string
+      required:
+      - checkId
+      - comparison
+      - itemVersion
+      - priorProblemId
+      - recordedAt
+    CheckList:
+      type: object
+      properties:
+        acceptedAt:
+          type: string
+          format: date-time
+        capturedAt:
+          type: string
+          format: date-time
+          description: "When the check's capture read the work: the work as of that\
+            \ time. A later check that found the work unchanged is not recorded. Absent\
+            \ when the capture record is missing."
+        currentness:
+          $ref: "#/components/schemas/Currentness"
+        currentnessLabel:
+          $ref: "#/components/schemas/Label"
+        id:
+          type: string
+          format: uuid
+        item:
+          $ref: "#/components/schemas/ItemRef"
+        markedIncorrectAt:
+          type: string
+          format: date-time
+        origin:
+          $ref: "#/components/schemas/ReviewOrigin"
+        originLabel:
+          $ref: "#/components/schemas/Label"
+        outcome:
+          $ref: "#/components/schemas/CheckOutcome"
+        outcomeLabel:
+          $ref: "#/components/schemas/Label"
+        practiceName:
+          type: string
+        practiceSlug:
+          type: string
+        problems:
+          type: array
+          items:
+            $ref: "#/components/schemas/ProblemSummary"
+        recordedAt:
+          type: string
+          format: date-time
+        reviewId:
+          type: string
+          format: uuid
+        severity:
+          $ref: "#/components/schemas/Severity"
+        severityLabel:
+          $ref: "#/components/schemas/Label"
+        summary:
+          type: string
+        unverifiableReason:
+          $ref: "#/components/schemas/UnverifiableReason"
+          description: Why an unverifiable check cannot be checked against the work;
+            absent unless currentness is UNVERIFIABLE.
+        unverifiableReasonLabel:
+          $ref: "#/components/schemas/Label"
+          description: Absent unless currentness is UNVERIFIABLE.
+      required:
+      - currentness
+      - id
+      - item
+      - origin
+      - outcome
+      - practiceName
+      - practiceSlug
+      - problems
+      - recordedAt
+      - reviewId
+    CheckMark:
+      type: object
+      properties:
+        checkId:
+          type: string
+          format: uuid
+        createdAt:
+          type: string
+          format: date-time
+        createdBy:
+          anyOf:
+          - $ref: "#/components/schemas/AccountRef"
+          - type: "null"
+        id:
+          type: string
+          format: uuid
+        kind:
+          $ref: "#/components/schemas/CheckMarkKind"
+        reason:
+          type: string
+        removalReason:
+          type:
+          - string
+          - "null"
+        removedAt:
+          type:
+          - string
+          - "null"
+          format: date-time
+        removedBy:
+          anyOf:
+          - $ref: "#/components/schemas/AccountRef"
+          - type: "null"
+      required:
+      - checkId
+      - createdAt
+      - createdBy
+      - id
+      - kind
+      - reason
+      - removalReason
+      - removedAt
+      - removedBy
+    CheckMarkKind:
+      type: string
+      enum:
+      - INCORRECT
+      - ACCEPTED
+    CheckOutcome:
+      type: string
+      enum:
+      - MET
+      - NOT_MET
+      - DOES_NOT_APPLY
+      - COULD_NOT_DETERMINE
+    CheckSort:
+      type: string
+      enum:
+      - NEWEST
+      - OLDEST
+      - ACTIONABILITY
     CheckState:
       type: string
       enum:
@@ -31268,8 +31521,8 @@ components:
         position:
           type: integer
           format: int64
-          description: Mentor session position of this snapshot. Zero before the first
-            event or outside the session.
+          description: Personal session position of this snapshot. Zero before the
+            first event or outside the session.
         scopeEpoch:
           type: integer
           format: int64
@@ -31308,7 +31561,7 @@ components:
       examples:
       - GOAL
       - WORK_ITEM
-      - OBSERVATION
+      - CHECK
       - ADVICE
       - PROBLEM
       - MESSAGE
@@ -31318,8 +31571,8 @@ components:
       properties:
         cited:
           type: boolean
-          description: "Whether a message of the answer links an observation, a problem\
-            \ or feedback"
+          description: "Whether a message of the answer links a check, a problem or\
+            \ feedback"
         couldNotCheck:
           type: array
           description: "What the turn tried to open and could not, or has no stored\
@@ -31386,7 +31639,7 @@ components:
         position:
           type: integer
           format: int64
-          description: "Mentor session position of the last change to this message,\
+          description: "Personal session position of the last change to this message,\
             \ its turn or its thread. Zero before the first event or outside the session."
         requestId:
           type: string
@@ -31521,7 +31774,7 @@ components:
       description: "Extensible enum: a client accepts a value that the examples do\
         \ not name."
       examples:
-      - RESULT
+      - CHECK
       - PROBLEM
       - FEEDBACK
     ConversationRead:
@@ -31536,7 +31789,7 @@ components:
         position:
           type: integer
           format: int64
-          description: Mentor session position of this read marker snapshot. Zero
+          description: Personal session position of this read marker snapshot. Zero
             before the first event or outside the session.
       required:
       - position
@@ -31581,7 +31834,7 @@ components:
         part:
           type: string
           description: "The part of the item, as the page addresses it, for example\
-            \ \"file:src/app.ts:NEW:42\", \"comment:<id>\" or \"result:<id>\". Absent\
+            \ \"file:src/app.ts:NEW:42\", \"comment:<id>\" or \"check:<id>\". Absent\
             \ for the whole item."
           maxLength: 512
           minLength: 0
@@ -31645,7 +31898,7 @@ components:
         position:
           type: integer
           format: int64
-          description: Mentor session position of the last change in this thread.
+          description: Personal session position of the last change in this thread.
             Zero before the first event or outside the session.
         replyCount:
           type: integer
@@ -31710,8 +31963,8 @@ components:
         position:
           type: integer
           format: int64
-          description: Mentor session position of the last change to this turn. Zero
-            before the first event or outside the session.
+          description: Personal session position of the last change to this turn.
+            Zero before the first event or outside the session.
         requestId:
           type: string
           description: The submission or schedule key; the stimulus entry carries
@@ -31911,6 +32164,16 @@ components:
           type: string
       required:
       - notes
+    CreateCheckMarkRequest:
+      type: object
+      properties:
+        kind:
+          $ref: "#/components/schemas/CheckMarkKind"
+        reason:
+          type: string
+      required:
+      - kind
+      - reason
     CreateConnectionRequest:
       discriminator:
         mapping:
@@ -32180,16 +32443,6 @@ components:
       - kind
       - position
       - slug
-    CreateResultMarkRequest:
-      type: object
-      properties:
-        kind:
-          $ref: "#/components/schemas/ResultMarkKind"
-        reason:
-          type: string
-      required:
-      - kind
-      - reason
     CreateReviewBatchRequest:
       type: object
       properties:
@@ -32903,7 +33156,7 @@ components:
       - CONTEXT_PERMISSIONS
       - DOCUMENTS
       - COLLECTIONS
-      - PRACTICE_RESULTS
+      - PRACTICE_CHECKS
       - FEEDBACK
       - ANSWERS
     DisconnectEffectsKept:
@@ -32916,7 +33169,7 @@ components:
       - CONVERSATIONS
       - MESSAGE_CHOICES
       - CHANNEL_HISTORY
-      - OTHER_RESULTS
+      - OTHER_CHECKS
       - REVIEW_RECORDS
       - CONNECTION_HISTORY
       - SHARED_WORK
@@ -33571,7 +33824,7 @@ components:
           type: integer
           format: int32
         expected:
-          $ref: "#/components/schemas/ResultOutcome"
+          $ref: "#/components/schemas/CheckOutcome"
         practice:
           type: string
         revision:
@@ -33593,7 +33846,7 @@ components:
         about:
           $ref: "#/components/schemas/About"
         expected:
-          $ref: "#/components/schemas/ResultOutcome"
+          $ref: "#/components/schemas/CheckOutcome"
           description: absent leaves the expectation open
         practiceVersion:
           type: string
@@ -33621,33 +33874,6 @@ components:
           description: "saved, or conflict with the expectation that was saved first"
       required:
       - state
-    ExpectedAnswer:
-      type: object
-      properties:
-        expectationVersion:
-          type: string
-        outcome:
-          $ref: "#/components/schemas/ResultOutcome"
-        setAt:
-          type: string
-          format: date-time
-        setByAccountId:
-          type:
-          - "null"
-          - integer
-          format: int64
-      required:
-      - expectationVersion
-      - outcome
-      - setAt
-      - setByAccountId
-    ExpectedAnswerRequest:
-      type: object
-      properties:
-        outcome:
-          $ref: "#/components/schemas/ResultOutcome"
-      required:
-      - outcome
     ExportCreated:
       type: object
       description: Acknowledgement returned when a data export is requested.
@@ -33786,6 +34012,11 @@ components:
     FeedbackBasis:
       type: object
       properties:
+        check:
+          $ref: "#/components/schemas/ReviewBoundCheck"
+        checkId:
+          type: string
+          format: uuid
         ordinal:
           type: integer
           format: int32
@@ -33794,16 +34025,11 @@ components:
           - string
           - "null"
           format: uuid
-        result:
-          $ref: "#/components/schemas/ReviewBoundResult"
-        resultId:
-          type: string
-          format: uuid
       required:
+      - check
+      - checkId
       - ordinal
       - problemId
-      - result
-      - resultId
     FeedbackCard:
       discriminator:
         mapping:
@@ -34305,7 +34531,7 @@ components:
       - GROUP
       - WORKSPACE
       - INSTANCE
-    FeedbackOfResultsCopyState:
+    FeedbackOfChecksCopyState:
       type: string
       enum:
       - WAITING
@@ -34313,13 +34539,13 @@ components:
       - POSTED
       - NOT_POSTED
       - REMOVED
-    FeedbackOfResultsKind:
+    FeedbackOfChecksKind:
       type: string
       enum:
       - SUMMARY
       - LINE_NOTE
       - FILE_NOTE
-    FeedbackOfResultsState:
+    FeedbackOfChecksState:
       type: string
       enum:
       - AWAITING_APPROVAL
@@ -34652,7 +34878,7 @@ components:
       - APPROVAL_RETIRED
       - WORK_COPY_OFF
       - BACKFILL_QUIET
-      - RESULT_MARKED_INCORRECT
+      - CHECK_MARKED_INCORRECT
       - REVIEWED_VERSION_CHANGED
       - WORK_CHANGED
       - PRACTICE_CHANGED
@@ -35174,6 +35400,10 @@ components:
       type: object
       description: The trace of a review of your work and its progress
       properties:
+        checks:
+          type: array
+          items:
+            $ref: "#/components/schemas/CheckList"
         events:
           type: array
           items:
@@ -35186,10 +35416,6 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/RunOutcome"
-        results:
-          type: array
-          items:
-            $ref: "#/components/schemas/ResultList"
         review:
           $ref: "#/components/schemas/ReviewRef"
         runs:
@@ -35197,11 +35423,11 @@ components:
           items:
             $ref: "#/components/schemas/RunSummary"
       required:
+      - checks
       - events
       - item
       - live
       - outcomes
-      - results
       - review
       - runs
     FoundBy:
@@ -36226,47 +36452,14 @@ components:
           description: "The liftedAt string as read, or null while held"
       required:
       - heldSince
-    HostBoardCitation:
-      type: object
-      description: An element of the board that the observation cites. A host names
-        it by <code>label</code>.
-      properties:
-        elementId:
-          type: string
-        label:
-          type: string
-          description: The element as the reviewed board named it.
-      required:
-      - elementId
-    HostBoardFeedback:
-      type: object
-      description: One piece of feedback for everybody who opens the board.
-      properties:
-        feedbackId:
-          type: string
-          format: uuid
-        observationIds:
-          type: array
-          description: "The observations of the review that the feedback rests on,\
-            \ in its order."
-          items:
-            type: string
-            format: uuid
-        text:
-          type: string
-        writtenAt:
-          type: string
-          format: date-time
-      required:
-      - feedbackId
-      - observationIds
-      - text
-      - writtenAt
-    HostBoardObservation:
+    HostBoardCheck:
       type: object
       description: "The summary is absent where its sources may not be used for feedback,\
         \ and so are its citations."
       properties:
+        checkId:
+          type: string
+          format: uuid
         citations:
           type: array
           items:
@@ -36276,11 +36469,8 @@ components:
           description: "What the review did not read, as a host shows it. Absent when\
             \ Hephaestus knows of nothing that it left out, or when the summary is\
             \ absent."
-        observationId:
-          type: string
-          format: uuid
         outcome:
-          $ref: "#/components/schemas/HostObservationOutcome"
+          $ref: "#/components/schemas/HostCheckOutcome"
         outcomeText:
           type: string
         practiceName:
@@ -36295,13 +36485,49 @@ components:
         summary:
           type: string
       required:
+      - checkId
       - citations
-      - observationId
       - outcome
       - outcomeText
       - practiceName
       - problems
       - recordedAt
+    HostBoardCitation:
+      type: object
+      description: An element of the board that the check cites. A host names it by
+        <code>label</code>.
+      properties:
+        elementId:
+          type: string
+        label:
+          type: string
+          description: The element as the reviewed board named it.
+      required:
+      - elementId
+    HostBoardFeedback:
+      type: object
+      description: One piece of feedback for everybody who opens the board.
+      properties:
+        checkIds:
+          type: array
+          description: "The checks of the review that the feedback rests on, in its\
+            \ order."
+          items:
+            type: string
+            format: uuid
+        feedbackId:
+          type: string
+          format: uuid
+        text:
+          type: string
+        writtenAt:
+          type: string
+          format: date-time
+      required:
+      - checkIds
+      - feedbackId
+      - text
+      - writtenAt
     HostBoardProblem:
       type: object
       properties:
@@ -36324,19 +36550,19 @@ components:
         A review of a board as an editor host shows it to a member who opened that board. A host can use the outcome and
          severity codes to style the server's text. It shows the text even when it does not recognize a code.
       properties:
-        observations:
+        checks:
           type: array
           items:
-            $ref: "#/components/schemas/HostBoardObservation"
-        observationsText:
+            $ref: "#/components/schemas/HostBoardCheck"
+        checksText:
           type: string
-          description: "What a host shows in place of the observations: why the review\
-            \ has none now. It never says that the work was checked and nothing was\
-            \ found. Absent when it shows observations."
+          description: "What a host shows in place of the checks: why the review has\
+            \ none now. It never says that the work was checked and nothing was found.\
+            \ Absent when it shows checks."
         review:
           $ref: "#/components/schemas/HostBoardReviewSummary"
       required:
-      - observations
+      - checks
       - review
     HostBoardReviewRequest:
       type: object
@@ -36384,7 +36610,7 @@ components:
         feedback:
           $ref: "#/components/schemas/HostBoardFeedback"
           description: Absent while there is none. A closed review without it has
-            only its observations.
+            only its checks.
         reference:
           $ref: "#/components/schemas/ProviderReference"
         reviewId:
@@ -36546,7 +36772,7 @@ components:
       - created
       - expiresAt
       - versionId
-    HostObservationOutcome:
+    HostCheckOutcome:
       type: string
       description: "Extensible enum: a client accepts a value that the examples do\
         \ not name."
@@ -37506,7 +37732,7 @@ components:
       type: string
       enum:
       - PERSON
-      - MENTOR
+      - HEPHAESTUS
     LearningGoalState:
       type: string
       enum:
@@ -37545,7 +37771,7 @@ components:
       enum:
       - ITEM
       - REVIEW
-      - RESULT
+      - CHECK
       - PROBLEM
       - FEEDBACK
     LinkedProvider:
@@ -38515,24 +38741,6 @@ components:
           format: int64
       required:
       - position
-    MentorProfile:
-      type: object
-      description: "Your profile: your learning goals, how you want feedback, and\
-        \ what you wrote about yourself"
-      properties:
-        goals:
-          type: array
-          items:
-            $ref: "#/components/schemas/LearningGoal"
-        note:
-          $ref: "#/components/schemas/OwnNote"
-        preferences:
-          type: array
-          items:
-            $ref: "#/components/schemas/FeedbackPreference"
-      required:
-      - goals
-      - preferences
     MentoringPlan:
       type: object
       description: A Mentoring Plan as the admins of its workspace see it.
@@ -39065,6 +39273,36 @@ components:
       - size
       - totalElements
       - totalPages
+    OffsetPageDTOCheckList:
+      type: object
+      description: One numbered page of a list
+      properties:
+        content:
+          type: array
+          items:
+            $ref: "#/components/schemas/CheckList"
+        page:
+          type: integer
+          format: int32
+          description: "This page's number, from 0"
+        size:
+          type: integer
+          format: int32
+          description: The most rows a page holds
+        totalElements:
+          type: integer
+          format: int64
+          description: Rows in the whole list
+        totalPages:
+          type: integer
+          format: int32
+          description: Pages in the whole list
+      required:
+      - content
+      - page
+      - size
+      - totalElements
+      - totalPages
     OffsetPageDTOFeedbackItem:
       type: object
       description: One numbered page of a list
@@ -39215,14 +39453,14 @@ components:
       - size
       - totalElements
       - totalPages
-    OffsetPageDTOResultList:
+    OffsetPageDTOReviewBatch:
       type: object
       description: One numbered page of a list
       properties:
         content:
           type: array
           items:
-            $ref: "#/components/schemas/ResultList"
+            $ref: "#/components/schemas/ReviewBatch"
         page:
           type: integer
           format: int32
@@ -39245,14 +39483,14 @@ components:
       - size
       - totalElements
       - totalPages
-    OffsetPageDTOReviewBatch:
+    OffsetPageDTOReviewCheck:
       type: object
       description: One numbered page of a list
       properties:
         content:
           type: array
           items:
-            $ref: "#/components/schemas/ReviewBatch"
+            $ref: "#/components/schemas/ReviewCheck"
         page:
           type: integer
           format: int32
@@ -39313,36 +39551,6 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/ReviewProblem"
-        page:
-          type: integer
-          format: int32
-          description: "This page's number, from 0"
-        size:
-          type: integer
-          format: int32
-          description: The most rows a page holds
-        totalElements:
-          type: integer
-          format: int64
-          description: Rows in the whole list
-        totalPages:
-          type: integer
-          format: int32
-          description: Pages in the whole list
-      required:
-      - content
-      - page
-      - size
-      - totalElements
-      - totalPages
-    OffsetPageDTOReviewResult:
-      type: object
-      description: One numbered page of a list
-      properties:
-        content:
-          type: array
-          items:
-            $ref: "#/components/schemas/ReviewResult"
         page:
           type: integer
           format: int32
@@ -39901,22 +40109,22 @@ components:
     OwnItemTrace:
       type: object
       properties:
+        checks:
+          type: array
+          items:
+            $ref: "#/components/schemas/CheckList"
         events:
           type: array
           items:
             $ref: "#/components/schemas/OwnItemEvent"
         item:
           $ref: "#/components/schemas/ItemRef"
-        results:
-          type: array
-          items:
-            $ref: "#/components/schemas/ResultList"
         review:
           $ref: "#/components/schemas/ReviewRef"
       required:
+      - checks
       - events
       - item
-      - results
       - review
     OwnMentoringPlan:
       type: object
@@ -41109,6 +41317,10 @@ components:
           - type: "null"
           description: The weakest basis among the practice verdicts the group standing
             averages. Absent without a verdict
+        checks:
+          type: array
+          items:
+            $ref: "#/components/schemas/PracticeStandingCheck"
         direction:
           anyOf:
           - $ref: "#/components/schemas/TrendDirection"
@@ -41147,10 +41359,6 @@ components:
           anyOf:
           - $ref: "#/components/schemas/GuidanceSource"
           - type: "null"
-        results:
-          type: array
-          items:
-            $ref: "#/components/schemas/PracticeStandingResult"
         sources:
           type: array
           items:
@@ -41163,6 +41371,7 @@ components:
           - type: "null"
       required:
       - basis
+      - checks
       - direction
       - feedbackSince
       - feedbackSpanDays
@@ -41173,7 +41382,6 @@ components:
       - groupSlug
       - guidance
       - guidanceSource
-      - results
       - sources
       - standing
       - trendSupport
@@ -41334,21 +41542,21 @@ components:
     PracticePageCleanWork:
       type: object
       properties:
+        checkId:
+          type: string
+          format: uuid
         item:
           $ref: "#/components/schemas/ItemRef"
         recordedAt:
           type: string
           format: date-time
-        resultId:
-          type: string
-          format: uuid
         reviewId:
           type: string
           format: uuid
       required:
+      - checkId
       - item
       - recordedAt
-      - resultId
       - reviewId
     PracticePageCopyOnly:
       type: object
@@ -41390,14 +41598,14 @@ components:
     PracticePageEvidence:
       type: object
       properties:
+        checkId:
+          type: string
+          format: uuid
         item:
           $ref: "#/components/schemas/ItemRef"
         recordedAt:
           type: string
           format: date-time
-        resultId:
-          type: string
-          format: uuid
         reviewId:
           type: string
           format: uuid
@@ -41406,9 +41614,9 @@ components:
           - string
           - "null"
       required:
+      - checkId
       - item
       - recordedAt
-      - resultId
       - reviewId
       - summary
     PracticePageFeedback:
@@ -41525,30 +41733,30 @@ components:
           anyOf:
           - $ref: "#/components/schemas/ProfileReviewRef"
             description: "The newest queued or running review of a piece of work whose\
-              \ subject is the reader and that has recorded no result about the reader\
+              \ subject is the reader and that has recorded no check about the reader\
               \ yet; at is when it was ordered. Null when there is none, or when the\
               \ reader may not see the work"
           - type: "null"
           description: "The newest queued or running review of a piece of work whose\
-            \ subject is the reader and that has recorded no result about the reader\
+            \ subject is the reader and that has recorded no check about the reader\
             \ yet; at is when it was ordered. Null when there is none, or when the\
             \ reader may not see the work"
         changes:
           type: array
           items:
             $ref: "#/components/schemas/ProfileChange"
-        finishedWithoutObservations:
+        finishedWithoutChecks:
           anyOf:
           - $ref: "#/components/schemas/ProfileReviewRef"
             description: The latest review attempt in the profile history that ended
-              without an observation about the reader. Excludes policy decisions.
-              A review in progress or a later observation takes precedence. The time
-              is when the review was ordered.
+              without a check about the reader. Excludes policy decisions. A review
+              in progress or a later check takes precedence. The time is when the
+              review was ordered.
           - type: "null"
           description: The latest review attempt in the profile history that ended
-            without an observation about the reader. Excludes policy decisions. A
-            review in progress or a later observation takes precedence. The time is
-            when the review was ordered.
+            without a check about the reader. Excludes policy decisions. A review
+            in progress or a later check takes precedence. The time is when the review
+            was ordered.
         latestReview:
           anyOf:
           - $ref: "#/components/schemas/ProfileReviewRef"
@@ -41572,7 +41780,7 @@ components:
       required:
       - activeReview
       - changes
-      - finishedWithoutObservations
+      - finishedWithoutChecks
       - latestReview
       - reviewReadiness
       - reviewedItems
@@ -41924,11 +42132,11 @@ components:
         strengths:
           type: array
           items:
-            $ref: "#/components/schemas/PracticeStandingResult"
+            $ref: "#/components/schemas/PracticeStandingCheck"
         toWorkOn:
           type: array
           items:
-            $ref: "#/components/schemas/PracticeStandingResult"
+            $ref: "#/components/schemas/PracticeStandingCheck"
         trendSupport:
           anyOf:
           - $ref: "#/components/schemas/TrendSupport"
@@ -41955,9 +42163,12 @@ components:
       - trendSupport
       - whatGoodLooksLike
       - whyItMatters
-    PracticeStandingResult:
+    PracticeStandingCheck:
       type: object
       properties:
+        checkId:
+          type: string
+          format: uuid
         deliveredFeedback:
           type:
           - string
@@ -41967,10 +42178,7 @@ components:
         origin:
           $ref: "#/components/schemas/ReviewOrigin"
         outcome:
-          $ref: "#/components/schemas/ResultOutcome"
-        resultId:
-          type: string
-          format: uuid
+          $ref: "#/components/schemas/CheckOutcome"
         severity:
           anyOf:
           - $ref: "#/components/schemas/Severity"
@@ -41978,11 +42186,11 @@ components:
         title:
           type: string
       required:
+      - checkId
       - deliveredFeedback
       - item
       - origin
       - outcome
-      - resultId
       - severity
       - title
     PracticeState:
@@ -42025,18 +42233,18 @@ components:
           anyOf:
           - $ref: "#/components/schemas/AboutRole"
           - type: "null"
+        checks:
+          anyOf:
+          - $ref: "#/components/schemas/ReviewCheckCounts"
+            description: "The outcome counts of the review; null without a review,\
+              \ and for a personal review, whose checks are private"
+          - type: "null"
+          description: "The outcome counts of the review; null without a review, and\
+            \ for a personal review, whose checks are private"
         feedbackMode:
           $ref: "#/components/schemas/FeedbackMode"
         practiceSlug:
           type: string
-        results:
-          anyOf:
-          - $ref: "#/components/schemas/ReviewResultCounts"
-            description: "The outcome counts of the review; null without a review,\
-              \ and for a personal review, whose observations are private"
-          - type: "null"
-          description: "The outcome counts of the review; null without a review, and\
-            \ for a personal review, whose observations are private"
         review:
           anyOf:
           - $ref: "#/components/schemas/ReviewRef"
@@ -42049,9 +42257,9 @@ components:
             $ref: "#/components/schemas/ReasonCount"
       required:
       - about
+      - checks
       - feedbackMode
       - practiceSlug
-      - results
       - review
       - reviewOn
       - withheldReasons
@@ -42417,6 +42625,9 @@ components:
             - $ref: "#/components/schemas/StateBasis"
             - $ref: "#/components/schemas/WorsenedBasis"
           - type: "null"
+        checkId:
+          type: string
+          format: uuid
         citations:
           type: array
           items:
@@ -42425,6 +42636,9 @@ components:
           type:
           - string
           - "null"
+        findingId:
+          type: string
+          format: uuid
         id:
           type: string
           format: uuid
@@ -42439,22 +42653,20 @@ components:
         position:
           type: integer
           format: int32
-        resultId:
-          type: string
-          format: uuid
         severity:
           $ref: "#/components/schemas/Severity"
         summary:
           type: string
       required:
       - basis
+      - checkId
       - citations
       - explanation
+      - findingId
       - id
       - key
       - nextStep
       - position
-      - resultId
       - severity
       - summary
     ProblemBaselineState:
@@ -42859,6 +43071,24 @@ components:
       required:
       - filesToGitHub
       - mention
+    Profile:
+      type: object
+      description: "Your profile: your learning goals, how you want feedback, and\
+        \ what you wrote about yourself"
+      properties:
+        goals:
+          type: array
+          items:
+            $ref: "#/components/schemas/LearningGoal"
+        note:
+          $ref: "#/components/schemas/OwnNote"
+        preferences:
+          type: array
+          items:
+            $ref: "#/components/schemas/FeedbackPreference"
+      required:
+      - goals
+      - preferences
     ProfileChange:
       type: object
       properties:
@@ -42920,6 +43150,10 @@ components:
     ProfileReview:
       type: object
       properties:
+        checks:
+          type: array
+          items:
+            $ref: "#/components/schemas/CheckList"
         feedback:
           type: array
           items:
@@ -42929,10 +43163,6 @@ components:
           format: int32
           description: "This review's place among the reader's reviews of its work,\
             \ oldest first, whatever the list's filters keep"
-        results:
-          type: array
-          items:
-            $ref: "#/components/schemas/ResultList"
         review:
           $ref: "#/components/schemas/ReviewRef"
         totalOnWork:
@@ -42940,32 +43170,32 @@ components:
           format: int32
           description: How many reviews of its work recorded something about the reader
       required:
+      - checks
       - feedback
       - positionOnWork
-      - results
       - review
       - totalOnWork
     ProfileReviewDetail:
       type: object
       properties:
+        checks:
+          type: array
+          items:
+            $ref: "#/components/schemas/CheckList"
         feedback:
           type: array
           items:
             $ref: "#/components/schemas/OwnFeedbackRef"
         practiceOutcomes:
           $ref: "#/components/schemas/OutcomeVector"
-        results:
-          type: array
-          items:
-            $ref: "#/components/schemas/ResultList"
         review:
           $ref: "#/components/schemas/ReviewRef"
         trace:
           $ref: "#/components/schemas/OwnItemTrace"
       required:
+      - checks
       - feedback
       - practiceOutcomes
-      - results
       - review
       - trace
     ProfileReviewRef:
@@ -43756,7 +43986,7 @@ components:
       required:
       - copyState
       - item
-    RemoveResultMarkRequest:
+    RemoveCheckMarkRequest:
       type: object
       properties:
         reason:
@@ -44167,346 +44397,6 @@ components:
       - id
       - kind
       - outcome
-    ResultDetail:
-      type: object
-      properties:
-        acceptedAt:
-          type:
-          - string
-          - "null"
-          format: date-time
-        capturedAt:
-          type:
-          - string
-          - "null"
-          format: date-time
-          description: "When the observation's capture read the work: the work as\
-            \ of that time. A later check that found the work unchanged is not recorded.\
-            \ Null when the capture record is missing."
-        currentness:
-          $ref: "#/components/schemas/Currentness"
-        evidence:
-          anyOf:
-          - $ref: "#/components/schemas/ResultEvidence"
-          - type: "null"
-        example:
-          anyOf:
-          - $ref: "#/components/schemas/ResultExample"
-          - type: "null"
-        explanation:
-          type:
-          - string
-          - "null"
-        facts:
-          anyOf:
-          - $ref: "#/components/schemas/WorkflowFacts"
-          - type: "null"
-        feedback:
-          type: array
-          items:
-            $ref: "#/components/schemas/OwnFeedbackRef"
-        followUps:
-          type: array
-          items:
-            $ref: "#/components/schemas/ResultFollowUp"
-        id:
-          type: string
-          format: uuid
-        item:
-          $ref: "#/components/schemas/ItemRef"
-        itemVersion:
-          type:
-          - string
-          - "null"
-        markedIncorrectAt:
-          type:
-          - string
-          - "null"
-          format: date-time
-        markedIncorrectReason:
-          type:
-          - string
-          - "null"
-          description: The workspace admin's reason for the active incorrect mark.
-            Null when there is no active incorrect mark.
-        notRead:
-          type:
-          - string
-          - "null"
-          description: "What Hephaestus did not read of the work and of the other\
-            \ sources that the observation names, as text to show. Null when it knows\
-            \ of nothing that it left out, or when the words are hidden."
-        origin:
-          $ref: "#/components/schemas/ReviewOrigin"
-        outcome:
-          $ref: "#/components/schemas/ResultOutcome"
-        practiceName:
-          type: string
-        practiceSlug:
-          type: string
-        practiceVersionId:
-          type:
-          - string
-          - "null"
-          pattern: "^[1-9][0-9]*$"
-        practiceVersionNumber:
-          type:
-          - "null"
-          - integer
-          format: int32
-        problems:
-          type: array
-          items:
-            $ref: "#/components/schemas/Problem"
-        recordedAt:
-          type: string
-          format: date-time
-        reviewId:
-          type: string
-          format: uuid
-        reviewedHead:
-          type:
-          - string
-          - "null"
-        severity:
-          anyOf:
-          - $ref: "#/components/schemas/Severity"
-          - type: "null"
-        summary:
-          type:
-          - string
-          - "null"
-        unverifiableReason:
-          anyOf:
-          - $ref: "#/components/schemas/UnverifiableReason"
-            description: Why an unverifiable observation cannot be checked against
-              the work; null unless currentness is UNVERIFIABLE.
-          - type: "null"
-          description: Why an unverifiable observation cannot be checked against the
-            work; null unless currentness is UNVERIFIABLE.
-      required:
-      - acceptedAt
-      - capturedAt
-      - currentness
-      - evidence
-      - example
-      - explanation
-      - facts
-      - feedback
-      - followUps
-      - id
-      - item
-      - itemVersion
-      - markedIncorrectAt
-      - markedIncorrectReason
-      - notRead
-      - origin
-      - outcome
-      - practiceName
-      - practiceSlug
-      - practiceVersionId
-      - practiceVersionNumber
-      - problems
-      - recordedAt
-      - reviewId
-      - reviewedHead
-      - severity
-      - summary
-      - unverifiableReason
-    ResultEvidence:
-      type: object
-      properties:
-        citations:
-          type: array
-          items:
-            $ref: "#/components/schemas/EvidenceCitation"
-        inapplicability:
-          anyOf:
-          - $ref: "#/components/schemas/InapplicabilityWarrant"
-          - type: "null"
-        openQuestions:
-          type: array
-          items:
-            $ref: "#/components/schemas/OpenQuestion"
-        search:
-          anyOf:
-          - $ref: "#/components/schemas/SearchWarrant"
-          - type: "null"
-      required:
-      - citations
-      - inapplicability
-      - openQuestions
-      - search
-    ResultExample:
-      type: object
-      properties:
-        citation:
-          $ref: "#/components/schemas/EvidenceCitation"
-        note:
-          type: string
-      required:
-      - citation
-      - note
-    ResultFollowUp:
-      type: object
-      description: A recorded comparison on the same work. ABSENT has no later problem
-        and identifies no cause.
-      properties:
-        comparison:
-          $ref: "#/components/schemas/ProblemBaselineState"
-        itemVersion:
-          type: string
-        priorProblemId:
-          type: string
-          format: uuid
-        problemId:
-          type: string
-          format: uuid
-        recordedAt:
-          type: string
-          format: date-time
-        resultId:
-          type: string
-          format: uuid
-        reviewedHead:
-          type: string
-      required:
-      - comparison
-      - itemVersion
-      - priorProblemId
-      - recordedAt
-      - resultId
-    ResultList:
-      type: object
-      properties:
-        acceptedAt:
-          type: string
-          format: date-time
-        capturedAt:
-          type: string
-          format: date-time
-          description: "When the observation's capture read the work: the work as\
-            \ of that time. A later check that found the work unchanged is not recorded.\
-            \ Absent when the capture record is missing."
-        currentness:
-          $ref: "#/components/schemas/Currentness"
-        currentnessLabel:
-          $ref: "#/components/schemas/Label"
-        id:
-          type: string
-          format: uuid
-        item:
-          $ref: "#/components/schemas/ItemRef"
-        markedIncorrectAt:
-          type: string
-          format: date-time
-        origin:
-          $ref: "#/components/schemas/ReviewOrigin"
-        originLabel:
-          $ref: "#/components/schemas/Label"
-        outcome:
-          $ref: "#/components/schemas/ResultOutcome"
-        outcomeLabel:
-          $ref: "#/components/schemas/Label"
-        practiceName:
-          type: string
-        practiceSlug:
-          type: string
-        problems:
-          type: array
-          items:
-            $ref: "#/components/schemas/ProblemSummary"
-        recordedAt:
-          type: string
-          format: date-time
-        reviewId:
-          type: string
-          format: uuid
-        severity:
-          $ref: "#/components/schemas/Severity"
-        severityLabel:
-          $ref: "#/components/schemas/Label"
-        summary:
-          type: string
-        unverifiableReason:
-          $ref: "#/components/schemas/UnverifiableReason"
-          description: Why an unverifiable observation cannot be checked against the
-            work; absent unless currentness is UNVERIFIABLE.
-        unverifiableReasonLabel:
-          $ref: "#/components/schemas/Label"
-          description: Absent unless currentness is UNVERIFIABLE.
-      required:
-      - currentness
-      - id
-      - item
-      - origin
-      - outcome
-      - practiceName
-      - practiceSlug
-      - problems
-      - recordedAt
-      - reviewId
-    ResultMark:
-      type: object
-      properties:
-        createdAt:
-          type: string
-          format: date-time
-        createdBy:
-          anyOf:
-          - $ref: "#/components/schemas/AccountRef"
-          - type: "null"
-        id:
-          type: string
-          format: uuid
-        kind:
-          $ref: "#/components/schemas/ResultMarkKind"
-        reason:
-          type: string
-        removalReason:
-          type:
-          - string
-          - "null"
-        removedAt:
-          type:
-          - string
-          - "null"
-          format: date-time
-        removedBy:
-          anyOf:
-          - $ref: "#/components/schemas/AccountRef"
-          - type: "null"
-        resultId:
-          type: string
-          format: uuid
-      required:
-      - createdAt
-      - createdBy
-      - id
-      - kind
-      - reason
-      - removalReason
-      - removedAt
-      - removedBy
-      - resultId
-    ResultMarkKind:
-      type: string
-      enum:
-      - INCORRECT
-      - ACCEPTED
-    ResultOutcome:
-      type: string
-      enum:
-      - MET
-      - NOT_MET
-      - DOES_NOT_APPLY
-      - COULD_NOT_DETERMINE
-    ResultSort:
-      type: string
-      enum:
-      - NEWEST
-      - OLDEST
-      - ACTIONABILITY
     Review:
       type: object
       properties:
@@ -44518,6 +44408,14 @@ components:
           - string
           - "null"
           format: uuid
+        checks:
+          anyOf:
+          - $ref: "#/components/schemas/ReviewCheckCounts"
+            description: "The review's outcome counts; null unless contentState is\
+              \ SHOWN, and for a personal review, whose checks are private"
+          - type: "null"
+          description: "The review's outcome counts; null unless contentState is SHOWN,\
+            \ and for a personal review, whose checks are private"
         completedAt:
           type:
           - string
@@ -44565,14 +44463,6 @@ components:
           anyOf:
           - $ref: "#/components/schemas/ReviewProgress"
           - type: "null"
-        results:
-          anyOf:
-          - $ref: "#/components/schemas/ReviewResultCounts"
-            description: "The review's outcome counts; null unless contentState is\
-              \ SHOWN, and for a personal review, whose observations are private"
-          - type: "null"
-          description: "The review's outcome counts; null unless contentState is SHOWN,\
-            \ and for a personal review, whose observations are private"
         startedBy:
           anyOf:
           - $ref: "#/components/schemas/ItemEvent"
@@ -44586,6 +44476,7 @@ components:
       required:
       - activeJobCount
       - batchId
+      - checks
       - completedAt
       - contentState
       - createdAt
@@ -44601,7 +44492,6 @@ components:
       - origin
       - practices
       - progress
-      - results
       - startedBy
       - status
       - stopReason
@@ -44762,6 +44652,65 @@ components:
       - PAUSED
       - COMPLETED
       - CANCELLED
+    ReviewBoundCheck:
+      type: object
+      properties:
+        capturedAt:
+          type:
+          - string
+          - "null"
+          format: date-time
+          description: "When the check's capture read the work: the work as of that\
+            \ time. A later check that found the work unchanged is not recorded. Null\
+            \ when the capture record is missing."
+        currentness:
+          $ref: "#/components/schemas/Currentness"
+        id:
+          type: string
+          format: uuid
+        item:
+          $ref: "#/components/schemas/ItemRef"
+        outcome:
+          $ref: "#/components/schemas/CheckOutcome"
+        practiceName:
+          type: string
+        practiceSlug:
+          type: string
+        recordedAt:
+          type: string
+          format: date-time
+        reviewId:
+          type: string
+          format: uuid
+        severity:
+          anyOf:
+          - $ref: "#/components/schemas/Severity"
+          - type: "null"
+        summary:
+          type:
+          - string
+          - "null"
+        unverifiableReason:
+          anyOf:
+          - $ref: "#/components/schemas/UnverifiableReason"
+            description: Why an unverifiable check cannot be checked against the work;
+              null unless currentness is UNVERIFIABLE.
+          - type: "null"
+          description: Why an unverifiable check cannot be checked against the work;
+            null unless currentness is UNVERIFIABLE.
+      required:
+      - capturedAt
+      - currentness
+      - id
+      - item
+      - outcome
+      - practiceName
+      - practiceSlug
+      - recordedAt
+      - reviewId
+      - severity
+      - summary
+      - unverifiableReason
     ReviewBoundFeedback:
       type: object
       properties:
@@ -44785,78 +44734,19 @@ components:
       - id
       - state
       - withdrawn
-    ReviewBoundResult:
-      type: object
-      properties:
-        capturedAt:
-          type:
-          - string
-          - "null"
-          format: date-time
-          description: "When the observation's capture read the work: the work as\
-            \ of that time. A later check that found the work unchanged is not recorded.\
-            \ Null when the capture record is missing."
-        currentness:
-          $ref: "#/components/schemas/Currentness"
-        id:
-          type: string
-          format: uuid
-        item:
-          $ref: "#/components/schemas/ItemRef"
-        outcome:
-          $ref: "#/components/schemas/ResultOutcome"
-        practiceName:
-          type: string
-        practiceSlug:
-          type: string
-        recordedAt:
-          type: string
-          format: date-time
-        reviewId:
-          type: string
-          format: uuid
-        severity:
-          anyOf:
-          - $ref: "#/components/schemas/Severity"
-          - type: "null"
-        summary:
-          type:
-          - string
-          - "null"
-        unverifiableReason:
-          anyOf:
-          - $ref: "#/components/schemas/UnverifiableReason"
-            description: Why an unverifiable observation cannot be checked against
-              the work; null unless currentness is UNVERIFIABLE.
-          - type: "null"
-          description: Why an unverifiable observation cannot be checked against the
-            work; null unless currentness is UNVERIFIABLE.
-      required:
-      - capturedAt
-      - currentness
-      - id
-      - item
-      - outcome
-      - practiceName
-      - practiceSlug
-      - recordedAt
-      - reviewId
-      - severity
-      - summary
-      - unverifiableReason
     ReviewBucket:
       type: object
-      description: "One UTC day, week or month. Its results leave out personal reviews.\
+      description: "One UTC day, week or month. Its checks leave out personal reviews.\
         \ A count read from 1 to 4 reviews is null. A total can be null when a part\
         \ is withheld in this response. 0 is shown when its group is shown. When the\
         \ whole bucket is withheld, every count is null, including 0."
       properties:
-        feedback:
+        checks:
           type:
           - "null"
           - integer
           format: int32
-        results:
+        feedback:
           type:
           - "null"
           - integer
@@ -44870,8 +44760,8 @@ components:
           type: string
           format: date-time
       required:
+      - checks
       - feedback
-      - results
       - reviews
       - start
     ReviewCadence:
@@ -45220,6 +45110,268 @@ components:
       - contentState
       - reviewId
       - workflows
+    ReviewCheck:
+      type: object
+      description: A check on a review list.
+      properties:
+        acceptedAt:
+          type:
+          - string
+          - "null"
+          format: date-time
+        capturedAt:
+          type:
+          - string
+          - "null"
+          format: date-time
+          description: "When the check's capture read the work: the work as of that\
+            \ time. A later check that found the work unchanged is not recorded. Null\
+            \ when the capture record is missing."
+        currentness:
+          $ref: "#/components/schemas/Currentness"
+        feedback:
+          $ref: "#/components/schemas/ReviewFeedbackCounts"
+        id:
+          type: string
+          format: uuid
+        item:
+          $ref: "#/components/schemas/ItemRef"
+        markedIncorrectAt:
+          type:
+          - string
+          - "null"
+          format: date-time
+        notRead:
+          type:
+          - string
+          - "null"
+          description: "What Hephaestus did not read of the work and of the other\
+            \ sources that the check names, as text to show. Null when it knows of\
+            \ nothing that it left out, or when the words are hidden."
+        origin:
+          $ref: "#/components/schemas/ReviewOrigin"
+        outcome:
+          $ref: "#/components/schemas/CheckOutcome"
+        practiceName:
+          type: string
+        practiceSlug:
+          type: string
+        problemCount:
+          type: integer
+          format: int32
+        problems:
+          type: array
+          items:
+            $ref: "#/components/schemas/ProblemSummary"
+        recordedAt:
+          type: string
+          format: date-time
+        reviewId:
+          type: string
+          format: uuid
+        severity:
+          anyOf:
+          - $ref: "#/components/schemas/Severity"
+          - type: "null"
+        summary:
+          type:
+          - string
+          - "null"
+        unverifiableReason:
+          anyOf:
+          - $ref: "#/components/schemas/UnverifiableReason"
+            description: Why an unverifiable check cannot be checked against the work;
+              null unless currentness is UNVERIFIABLE.
+          - type: "null"
+          description: Why an unverifiable check cannot be checked against the work;
+            null unless currentness is UNVERIFIABLE.
+        withheld:
+          type: boolean
+          description: |-
+            whether the check's sources may not be used for this read's purpose. A null summary with
+                 <code>withheld == false</code> means the check has no summary.
+      required:
+      - acceptedAt
+      - capturedAt
+      - currentness
+      - feedback
+      - id
+      - item
+      - markedIncorrectAt
+      - notRead
+      - origin
+      - outcome
+      - practiceName
+      - practiceSlug
+      - problemCount
+      - problems
+      - recordedAt
+      - reviewId
+      - severity
+      - summary
+      - unverifiableReason
+      - withheld
+    ReviewCheckCounts:
+      type: object
+      properties:
+        couldNotDetermine:
+          type: integer
+          format: int32
+        doesNotApply:
+          type: integer
+          format: int32
+        met:
+          type: integer
+          format: int32
+        notMet:
+          type: integer
+          format: int32
+      required:
+      - couldNotDetermine
+      - doesNotApply
+      - met
+      - notMet
+    ReviewCheckDetail:
+      type: object
+      properties:
+        acceptedAt:
+          type:
+          - string
+          - "null"
+          format: date-time
+        capturedAt:
+          type:
+          - string
+          - "null"
+          format: date-time
+          description: "When the check's capture read the work: the work as of that\
+            \ time. A later check that found the work unchanged is not recorded. Null\
+            \ when the capture record is missing."
+        currentness:
+          $ref: "#/components/schemas/Currentness"
+        evidence:
+          anyOf:
+          - $ref: "#/components/schemas/CheckEvidence"
+          - type: "null"
+        evidenceHidden:
+          type: boolean
+        evidenceVersion:
+          type: integer
+          format: int32
+        example:
+          anyOf:
+          - $ref: "#/components/schemas/CheckExample"
+          - type: "null"
+        explanation:
+          type:
+          - string
+          - "null"
+        facts:
+          anyOf:
+          - $ref: "#/components/schemas/WorkflowFacts"
+          - type: "null"
+        feedback:
+          type: array
+          items:
+            $ref: "#/components/schemas/ReviewBoundFeedback"
+        id:
+          type: string
+          format: uuid
+        item:
+          $ref: "#/components/schemas/ItemRef"
+        itemVersion:
+          type:
+          - string
+          - "null"
+        markedIncorrectAt:
+          type:
+          - string
+          - "null"
+          format: date-time
+        marks:
+          type: array
+          items:
+            $ref: "#/components/schemas/CheckMark"
+        notRead:
+          type:
+          - string
+          - "null"
+          description: "What Hephaestus did not read of the work and of the other\
+            \ sources that the check names, as text to show. Null when it knows of\
+            \ nothing that it left out, or when the words are hidden."
+        origin:
+          $ref: "#/components/schemas/ReviewOrigin"
+        outcome:
+          $ref: "#/components/schemas/CheckOutcome"
+        practiceName:
+          type: string
+        practiceSlug:
+          type: string
+        practiceVersionId:
+          type:
+          - string
+          - "null"
+          pattern: "^[1-9][0-9]*$"
+        practiceVersionNumber:
+          type:
+          - "null"
+          - integer
+          format: int32
+        problems:
+          type: array
+          items:
+            $ref: "#/components/schemas/Problem"
+        recordedAt:
+          type: string
+          format: date-time
+        reviewId:
+          type: string
+          format: uuid
+        severity:
+          anyOf:
+          - $ref: "#/components/schemas/Severity"
+          - type: "null"
+        summary:
+          type:
+          - string
+          - "null"
+        unverifiableReason:
+          anyOf:
+          - $ref: "#/components/schemas/UnverifiableReason"
+            description: Why an unverifiable check cannot be checked against the work;
+              null unless currentness is UNVERIFIABLE.
+          - type: "null"
+          description: Why an unverifiable check cannot be checked against the work;
+            null unless currentness is UNVERIFIABLE.
+      required:
+      - acceptedAt
+      - capturedAt
+      - currentness
+      - evidence
+      - evidenceHidden
+      - evidenceVersion
+      - example
+      - explanation
+      - facts
+      - feedback
+      - id
+      - item
+      - itemVersion
+      - markedIncorrectAt
+      - marks
+      - notRead
+      - origin
+      - outcome
+      - practiceName
+      - practiceSlug
+      - practiceVersionId
+      - practiceVersionNumber
+      - problems
+      - recordedAt
+      - reviewId
+      - severity
+      - summary
+      - unverifiableReason
     ReviewContentState:
       type: string
       description: "Extensible enum: a client accepts a value that the examples do\
@@ -45228,7 +45380,7 @@ components:
         \ shows its status, cost, and coverage by process state. A review's details\
         \ also name the person who asked for it. Each of its times is the start of\
         \ its UTC day, and a list sorts and filters it by that day. Its practices\
-        \ is empty and its results is null."
+        \ is empty and its checks is null."
       examples:
       - SHOWN
       - HIDDEN
@@ -45292,6 +45444,14 @@ components:
           - string
           - "null"
           format: uuid
+        checks:
+          anyOf:
+          - $ref: "#/components/schemas/ReviewCheckCounts"
+            description: "The review's outcome counts; null unless contentState is\
+              \ SHOWN, and for a personal review, whose checks are private"
+          - type: "null"
+          description: "The review's outcome counts; null unless contentState is SHOWN,\
+            \ and for a personal review, whose checks are private"
         completedAt:
           type:
           - string
@@ -45363,14 +45523,6 @@ components:
           - type: "null"
           description: "Who requested the review. Null for a review that no person\
             \ requested, and after the erasure of the person"
-        results:
-          anyOf:
-          - $ref: "#/components/schemas/ReviewResultCounts"
-            description: "The review's outcome counts; null unless contentState is\
-              \ SHOWN, and for a personal review, whose observations are private"
-          - type: "null"
-          description: "The review's outcome counts; null unless contentState is SHOWN,\
-            \ and for a personal review, whose observations are private"
         runs:
           type: array
           items:
@@ -45380,8 +45532,8 @@ components:
           - string
           - "null"
           format: date-time
-          description: When the review recorded its first observation. Null while
-            it has none.
+          description: When the review recorded its first check. Null while it has
+            none.
         startedBy:
           anyOf:
           - $ref: "#/components/schemas/ItemEvent"
@@ -45406,6 +45558,7 @@ components:
       - activeJobCount
       - audience
       - batchId
+      - checks
       - completedAt
       - contentState
       - cost
@@ -45426,7 +45579,6 @@ components:
       - practices
       - progress
       - requestedBy
-      - results
       - runs
       - sealedAt
       - startedBy
@@ -45443,6 +45595,9 @@ components:
           - "null"
         bodyTruncated:
           type: boolean
+        checkCount:
+          type: integer
+          format: int32
         copyCounts:
           $ref: "#/components/schemas/FeedbackCopyCounts"
         createdAt:
@@ -45477,9 +45632,6 @@ components:
           - string
           - "null"
           format: uuid
-        resultCount:
-          type: integer
-          format: int32
         reviewId:
           type: string
           format: uuid
@@ -45498,6 +45650,7 @@ components:
       required:
       - bodyPreview
       - bodyTruncated
+      - checkCount
       - copyCounts
       - createdAt
       - deliveredAt
@@ -45507,7 +45660,6 @@ components:
       - location
       - person
       - replacesId
-      - resultCount
       - reviewId
       - state
       - stopReason
@@ -45516,7 +45668,7 @@ components:
       - withdrawn
     ReviewFeedbackCounts:
       type: object
-      description: "The feedback of one review or result, per state. The mentor counts\
+      description: "The feedback of one review or check, per state. The mentor counts\
         \ it (<code>ReviewFeedbackCounts</code>)."
       properties:
         delivered:
@@ -45565,6 +45717,9 @@ components:
           - "null"
         bodyTruncated:
           type: boolean
+        checkCount:
+          type: integer
+          format: int32
         checks:
           type: array
           items:
@@ -45629,9 +45784,6 @@ components:
           description: "The developer's answer, rating and note. Null without one,\
             \ for feedback in a conversation, and for a response given before its\
             \ page said that admins can read it"
-        resultCount:
-          type: integer
-          format: int32
         reviewId:
           type: string
           format: uuid
@@ -45656,6 +45808,7 @@ components:
       - body
       - bodyPreview
       - bodyTruncated
+      - checkCount
       - checks
       - copies
       - copyCounts
@@ -45670,7 +45823,6 @@ components:
       - person
       - replacesId
       - response
-      - resultCount
       - reviewId
       - sends
       - state
@@ -45690,7 +45842,7 @@ components:
       - REVIEW_NOT_FINISHED
       - NEWER_REVIEW
       - WORK_CHANGED
-      - OBSERVATIONS_ONLY
+      - CHECKS_ONLY
       - MODEL_UNAVAILABLE
       - WORK_ONLY
       - PERSON_ONLY
@@ -45830,6 +45982,10 @@ components:
     ReviewLineageNode:
       type: object
       properties:
+        check:
+          anyOf:
+          - $ref: "#/components/schemas/ReviewBoundCheck"
+          - type: "null"
         feedback:
           anyOf:
           - $ref: "#/components/schemas/ReviewBoundFeedback"
@@ -45846,21 +46002,17 @@ components:
           anyOf:
           - $ref: "#/components/schemas/ProblemSummary"
           - type: "null"
-        result:
-          anyOf:
-          - $ref: "#/components/schemas/ReviewBoundResult"
-          - type: "null"
         review:
           anyOf:
           - $ref: "#/components/schemas/ReviewRef"
           - type: "null"
       required:
+      - check
       - feedback
       - id
       - item
       - kind
       - problem
-      - result
       - review
     ReviewListOrder:
       type: string
@@ -45957,7 +46109,7 @@ components:
       type: object
       description: "Counts for one window. 0 is shown when its group is shown. Every\
         \ count in a withheld group is null, including 0. Queued and running counts\
-        \ are exact. Results leave out personal reviews."
+        \ are exact. Checks leave out personal reviews."
       properties:
         bucket:
           $ref: "#/components/schemas/TimeBucketSize"
@@ -45965,6 +46117,10 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/ReviewBucket"
+        checks:
+          anyOf:
+          - $ref: "#/components/schemas/ReviewOverviewCheckCounts"
+          - type: "null"
         feedback:
           anyOf:
           - $ref: "#/components/schemas/ReviewOverviewFeedbackCounts"
@@ -45976,10 +46132,6 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/ReviewPracticeCounts"
-        results:
-          anyOf:
-          - $ref: "#/components/schemas/ReviewOverviewResultCounts"
-          - type: "null"
         resultsMarkedIncorrect:
           type:
           - "null"
@@ -45993,13 +46145,42 @@ components:
       required:
       - bucket
       - buckets
+      - checks
       - feedback
       - from
       - practices
-      - results
       - resultsMarkedIncorrect
       - reviews
       - to
+    ReviewOverviewCheckCounts:
+      type: object
+      description: Checks by outcome. A count read from 1 to 4 reviews is null
+      properties:
+        couldNotDetermine:
+          type:
+          - "null"
+          - integer
+          format: int32
+        doesNotApply:
+          type:
+          - "null"
+          - integer
+          format: int32
+        met:
+          type:
+          - "null"
+          - integer
+          format: int32
+        notMet:
+          type:
+          - "null"
+          - integer
+          format: int32
+      required:
+      - couldNotDetermine
+      - doesNotApply
+      - met
+      - notMet
     ReviewOverviewFeedbackCounts:
       type: object
       description: Feedback by delivery state. A count read from 1 to 4 reviews is
@@ -46048,35 +46229,6 @@ components:
       - replaced
       - unconfirmed
       - withheld
-    ReviewOverviewResultCounts:
-      type: object
-      description: Observations by outcome. A count read from 1 to 4 reviews is null
-      properties:
-        couldNotDetermine:
-          type:
-          - "null"
-          - integer
-          format: int32
-        doesNotApply:
-          type:
-          - "null"
-          - integer
-          format: int32
-        met:
-          type:
-          - "null"
-          - integer
-          format: int32
-        notMet:
-          type:
-          - "null"
-          - integer
-          format: int32
-      required:
-      - couldNotDetermine
-      - doesNotApply
-      - met
-      - notMet
     ReviewPerson:
       type: object
       properties:
@@ -46103,6 +46255,14 @@ components:
     ReviewPractice:
       type: object
       properties:
+        checks:
+          anyOf:
+          - $ref: "#/components/schemas/ReviewCheckCounts"
+            description: "The practice's outcome counts; null for a personal review,\
+              \ whose checks are private"
+          - type: "null"
+          description: "The practice's outcome counts; null for a personal review,\
+            \ whose checks are private"
         number:
           type:
           - "null"
@@ -46121,23 +46281,15 @@ components:
           type:
           - string
           - "null"
-        results:
-          anyOf:
-          - $ref: "#/components/schemas/ReviewResultCounts"
-            description: "The practice's outcome counts; null for a personal review,\
-              \ whose observations are private"
-          - type: "null"
-          description: "The practice's outcome counts; null for a personal review,\
-            \ whose observations are private"
         status:
           $ref: "#/components/schemas/ReviewPracticeStage"
       required:
+      - checks
       - number
       - practiceName
       - practiceSlug
       - practiceVersionId
       - reason
-      - results
       - status
     ReviewPracticeCounts:
       type: object
@@ -46145,6 +46297,10 @@ components:
         \ 1 to 4 reviews is withheld. A breakdown that could reveal a withheld bucket\
         \ is also null. Rows with both breakdowns withheld come after the shown rows."
       properties:
+        checks:
+          anyOf:
+          - $ref: "#/components/schemas/ReviewOverviewCheckCounts"
+          - type: "null"
         feedback:
           anyOf:
           - $ref: "#/components/schemas/ReviewOverviewFeedbackCounts"
@@ -46157,21 +46313,17 @@ components:
           type: string
         practiceSlug:
           type: string
-        results:
-          anyOf:
-          - $ref: "#/components/schemas/ReviewOverviewResultCounts"
-          - type: "null"
         resultsMarkedIncorrect:
           type:
           - "null"
           - integer
           format: int32
       required:
+      - checks
       - feedback
       - group
       - practiceName
       - practiceSlug
-      - results
       - resultsMarkedIncorrect
     ReviewPracticeStage:
       type: string
@@ -46198,9 +46350,12 @@ components:
           - string
           - "null"
           format: date-time
-          description: "When the observation's capture read the work: the work as\
-            \ of that time. A later check that found the work unchanged is not recorded.\
-            \ Null when the capture record is missing."
+          description: "When the check's capture read the work: the work as of that\
+            \ time. A later check that found the work unchanged is not recorded. Null\
+            \ when the capture record is missing."
+        checkId:
+          type: string
+          format: uuid
         currentness:
           $ref: "#/components/schemas/Currentness"
         endLine:
@@ -46235,9 +46390,6 @@ components:
         recordedAt:
           type: string
           format: date-time
-        resultId:
-          type: string
-          format: uuid
         reviewId:
           type: string
           format: uuid
@@ -46261,14 +46413,15 @@ components:
         unverifiableReason:
           anyOf:
           - $ref: "#/components/schemas/UnverifiableReason"
-            description: Why an unverifiable observation cannot be checked against
-              the work; null unless currentness is UNVERIFIABLE.
+            description: Why an unverifiable check cannot be checked against the work;
+              null unless currentness is UNVERIFIABLE.
           - type: "null"
-          description: Why an unverifiable observation cannot be checked against the
-            work; null unless currentness is UNVERIFIABLE.
+          description: Why an unverifiable check cannot be checked against the work;
+            null unless currentness is UNVERIFIABLE.
       required:
       - acceptedAt
       - capturedAt
+      - checkId
       - currentness
       - endLine
       - evidenceHidden
@@ -46280,7 +46433,6 @@ components:
       - practiceName
       - practiceSlug
       - recordedAt
-      - resultId
       - reviewId
       - severity
       - side
@@ -46301,9 +46453,14 @@ components:
           - string
           - "null"
           format: date-time
-          description: "When the observation's capture read the work: the work as\
-            \ of that time. A later check that found the work unchanged is not recorded.\
-            \ Null when the capture record is missing."
+          description: "When the check's capture read the work: the work as of that\
+            \ time. A later check that found the work unchanged is not recorded. Null\
+            \ when the capture record is missing."
+        check:
+          $ref: "#/components/schemas/ReviewBoundCheck"
+        checkId:
+          type: string
+          format: uuid
         currentness:
           $ref: "#/components/schemas/Currentness"
         endLine:
@@ -46340,11 +46497,6 @@ components:
         recordedAt:
           type: string
           format: date-time
-        result:
-          $ref: "#/components/schemas/ReviewBoundResult"
-        resultId:
-          type: string
-          format: uuid
         reviewId:
           type: string
           format: uuid
@@ -46368,14 +46520,16 @@ components:
         unverifiableReason:
           anyOf:
           - $ref: "#/components/schemas/UnverifiableReason"
-            description: Why an unverifiable observation cannot be checked against
-              the work; null unless currentness is UNVERIFIABLE.
+            description: Why an unverifiable check cannot be checked against the work;
+              null unless currentness is UNVERIFIABLE.
           - type: "null"
-          description: Why an unverifiable observation cannot be checked against the
-            work; null unless currentness is UNVERIFIABLE.
+          description: Why an unverifiable check cannot be checked against the work;
+            null unless currentness is UNVERIFIABLE.
       required:
       - acceptedAt
       - capturedAt
+      - check
+      - checkId
       - currentness
       - endLine
       - evidenceHidden
@@ -46388,8 +46542,6 @@ components:
       - practiceSlug
       - problem
       - recordedAt
-      - result
-      - resultId
       - reviewId
       - severity
       - side
@@ -46408,7 +46560,7 @@ components:
         practicesEnded:
           type: integer
           format: int32
-          description: "Practices that the review ended for each person, with a result\
+          description: "Practices that the review ended for each person, with a check\
             \ or a recorded reason."
         practicesTotal:
           type: integer
@@ -46610,268 +46762,6 @@ components:
       examples:
       - SUBMITTED
       - REFUSED
-    ReviewResult:
-      type: object
-      description: An observation on a review list.
-      properties:
-        acceptedAt:
-          type:
-          - string
-          - "null"
-          format: date-time
-        capturedAt:
-          type:
-          - string
-          - "null"
-          format: date-time
-          description: "When the observation's capture read the work: the work as\
-            \ of that time. A later check that found the work unchanged is not recorded.\
-            \ Null when the capture record is missing."
-        currentness:
-          $ref: "#/components/schemas/Currentness"
-        feedback:
-          $ref: "#/components/schemas/ReviewFeedbackCounts"
-        id:
-          type: string
-          format: uuid
-        item:
-          $ref: "#/components/schemas/ItemRef"
-        markedIncorrectAt:
-          type:
-          - string
-          - "null"
-          format: date-time
-        notRead:
-          type:
-          - string
-          - "null"
-          description: "What Hephaestus did not read of the work and of the other\
-            \ sources that the observation names, as text to show. Null when it knows\
-            \ of nothing that it left out, or when the words are hidden."
-        origin:
-          $ref: "#/components/schemas/ReviewOrigin"
-        outcome:
-          $ref: "#/components/schemas/ResultOutcome"
-        practiceName:
-          type: string
-        practiceSlug:
-          type: string
-        problemCount:
-          type: integer
-          format: int32
-        problems:
-          type: array
-          items:
-            $ref: "#/components/schemas/ProblemSummary"
-        recordedAt:
-          type: string
-          format: date-time
-        reviewId:
-          type: string
-          format: uuid
-        severity:
-          anyOf:
-          - $ref: "#/components/schemas/Severity"
-          - type: "null"
-        summary:
-          type:
-          - string
-          - "null"
-        unverifiableReason:
-          anyOf:
-          - $ref: "#/components/schemas/UnverifiableReason"
-            description: Why an unverifiable observation cannot be checked against
-              the work; null unless currentness is UNVERIFIABLE.
-          - type: "null"
-          description: Why an unverifiable observation cannot be checked against the
-            work; null unless currentness is UNVERIFIABLE.
-        withheld:
-          type: boolean
-          description: |-
-            whether the observation's sources may not be used for this read's purpose. A null summary with
-                 <code>withheld == false</code> means the observation has no summary.
-      required:
-      - acceptedAt
-      - capturedAt
-      - currentness
-      - feedback
-      - id
-      - item
-      - markedIncorrectAt
-      - notRead
-      - origin
-      - outcome
-      - practiceName
-      - practiceSlug
-      - problemCount
-      - problems
-      - recordedAt
-      - reviewId
-      - severity
-      - summary
-      - unverifiableReason
-      - withheld
-    ReviewResultCounts:
-      type: object
-      properties:
-        couldNotDetermine:
-          type: integer
-          format: int32
-        doesNotApply:
-          type: integer
-          format: int32
-        met:
-          type: integer
-          format: int32
-        notMet:
-          type: integer
-          format: int32
-      required:
-      - couldNotDetermine
-      - doesNotApply
-      - met
-      - notMet
-    ReviewResultDetail:
-      type: object
-      properties:
-        acceptedAt:
-          type:
-          - string
-          - "null"
-          format: date-time
-        capturedAt:
-          type:
-          - string
-          - "null"
-          format: date-time
-          description: "When the observation's capture read the work: the work as\
-            \ of that time. A later check that found the work unchanged is not recorded.\
-            \ Null when the capture record is missing."
-        currentness:
-          $ref: "#/components/schemas/Currentness"
-        evidence:
-          anyOf:
-          - $ref: "#/components/schemas/ResultEvidence"
-          - type: "null"
-        evidenceHidden:
-          type: boolean
-        evidenceVersion:
-          type: integer
-          format: int32
-        example:
-          anyOf:
-          - $ref: "#/components/schemas/ResultExample"
-          - type: "null"
-        explanation:
-          type:
-          - string
-          - "null"
-        facts:
-          anyOf:
-          - $ref: "#/components/schemas/WorkflowFacts"
-          - type: "null"
-        feedback:
-          type: array
-          items:
-            $ref: "#/components/schemas/ReviewBoundFeedback"
-        id:
-          type: string
-          format: uuid
-        item:
-          $ref: "#/components/schemas/ItemRef"
-        itemVersion:
-          type:
-          - string
-          - "null"
-        markedIncorrectAt:
-          type:
-          - string
-          - "null"
-          format: date-time
-        marks:
-          type: array
-          items:
-            $ref: "#/components/schemas/ResultMark"
-        notRead:
-          type:
-          - string
-          - "null"
-          description: "What Hephaestus did not read of the work and of the other\
-            \ sources that the observation names, as text to show. Null when it knows\
-            \ of nothing that it left out, or when the words are hidden."
-        origin:
-          $ref: "#/components/schemas/ReviewOrigin"
-        outcome:
-          $ref: "#/components/schemas/ResultOutcome"
-        practiceName:
-          type: string
-        practiceSlug:
-          type: string
-        practiceVersionId:
-          type:
-          - string
-          - "null"
-          pattern: "^[1-9][0-9]*$"
-        practiceVersionNumber:
-          type:
-          - "null"
-          - integer
-          format: int32
-        problems:
-          type: array
-          items:
-            $ref: "#/components/schemas/Problem"
-        recordedAt:
-          type: string
-          format: date-time
-        reviewId:
-          type: string
-          format: uuid
-        severity:
-          anyOf:
-          - $ref: "#/components/schemas/Severity"
-          - type: "null"
-        summary:
-          type:
-          - string
-          - "null"
-        unverifiableReason:
-          anyOf:
-          - $ref: "#/components/schemas/UnverifiableReason"
-            description: Why an unverifiable observation cannot be checked against
-              the work; null unless currentness is UNVERIFIABLE.
-          - type: "null"
-          description: Why an unverifiable observation cannot be checked against the
-            work; null unless currentness is UNVERIFIABLE.
-      required:
-      - acceptedAt
-      - capturedAt
-      - currentness
-      - evidence
-      - evidenceHidden
-      - evidenceVersion
-      - example
-      - explanation
-      - facts
-      - feedback
-      - id
-      - item
-      - itemVersion
-      - markedIncorrectAt
-      - marks
-      - notRead
-      - origin
-      - outcome
-      - practiceName
-      - practiceSlug
-      - practiceVersionId
-      - practiceVersionNumber
-      - problems
-      - recordedAt
-      - reviewId
-      - severity
-      - summary
-      - unverifiableReason
     ReviewSchedule:
       type: object
       properties:
@@ -46984,12 +46874,12 @@ components:
       type: string
       description: "The one state a status display shows for an item review. It follows\
         \ from stored states only: it estimates no share of the work and no remaining\
-        \ time, and it carries no observation."
+        \ time, and it carries no check."
       enum:
       - QUEUED
       - CONTINUING
       - CHECKING
-      - OBSERVATIONS_READY
+      - CHECKS_READY
       - READY
       - PARTLY_CHECKED
       - WITHHELD
@@ -47065,7 +46955,7 @@ components:
       - REPLACED
       - LEGACY_FAILURE
       - EXECUTION_INCOMPLETE
-      - RESULT_WITHHELD
+      - CHECK_WITHHELD
       - READINESS_REFUSED
       - BUDGET
       - DEADLINE
@@ -47102,6 +46992,14 @@ components:
           - string
           - "null"
           format: uuid
+        checks:
+          anyOf:
+          - $ref: "#/components/schemas/ReviewCheckCounts"
+            description: "The review's outcome counts; null unless contentState is\
+              \ SHOWN, and for a personal review, whose checks are private"
+          - type: "null"
+          description: "The review's outcome counts; null unless contentState is SHOWN,\
+            \ and for a personal review, whose checks are private"
         completedAt:
           type:
           - string
@@ -47149,21 +47047,13 @@ components:
           anyOf:
           - $ref: "#/components/schemas/ReviewProgress"
           - type: "null"
-        results:
-          anyOf:
-          - $ref: "#/components/schemas/ReviewResultCounts"
-            description: "The review's outcome counts; null unless contentState is\
-              \ SHOWN, and for a personal review, whose observations are private"
-          - type: "null"
-          description: "The review's outcome counts; null unless contentState is SHOWN,\
-            \ and for a personal review, whose observations are private"
         sealedAt:
           type:
           - string
           - "null"
           format: date-time
-          description: When the review recorded its first observation. Null while
-            it has none.
+          description: When the review recorded its first check. Null while it has
+            none.
         startedBy:
           anyOf:
           - $ref: "#/components/schemas/ItemEvent"
@@ -47180,6 +47070,7 @@ components:
       - activeJobCount
       - audience
       - batchId
+      - checks
       - completedAt
       - contentState
       - createdAt
@@ -47195,7 +47086,6 @@ components:
       - origin
       - practices
       - progress
-      - results
       - sealedAt
       - startedBy
       - status
@@ -47206,22 +47096,22 @@ components:
       description: The totals of the four staff Practice reviews lists in the selected
         scope
       properties:
+        checks:
+          type: integer
+          format: int64
         feedback:
           type: integer
           format: int64
         problems:
           type: integer
           format: int64
-        results:
-          type: integer
-          format: int64
         reviews:
           type: integer
           format: int64
       required:
+      - checks
       - feedback
       - problems
-      - results
       - reviews
     ReviewTimeShares:
       type: object
@@ -47406,196 +47296,27 @@ components:
       - day
       - reviewId
       - status
-    ReviewTraceComment:
-      type: object
-      properties:
-        kind:
-          $ref: "#/components/schemas/FeedbackOfResultsKind"
-        postedAt:
-          type:
-          - string
-          - "null"
-          format: date-time
-        state:
-          $ref: "#/components/schemas/FeedbackOfResultsCopyState"
-        url:
-          type:
-          - string
-          - "null"
-          description: The address of a comment that is on the work now
-      required:
-      - kind
-      - postedAt
-      - state
-      - url
-    ReviewTraceContent:
-      type: object
-      properties:
-        completedAt:
-          type:
-          - string
-          - "null"
-          format: date-time
-        cost:
-          $ref: "#/components/schemas/ReviewCost"
-        createdAt:
-          type: string
-          format: date-time
-        feedback:
-          $ref: "#/components/schemas/ReviewTraceFeedback"
-          description: The feedback that rests on the results shown. It never says
-            how a person reacted.
-        feedbackAfterReview:
-          anyOf:
-          - $ref: "#/components/schemas/FeedbackAfterReview"
-          - type: "null"
-        item:
-          $ref: "#/components/schemas/ItemRef"
-        itemVersion:
-          type:
-          - string
-          - "null"
-        model:
-          type:
-          - string
-          - "null"
-        origin:
-          $ref: "#/components/schemas/ReviewOrigin"
-        practices:
-          type: array
-          description: "Each planned practice once, also one that never started"
-          items:
-            $ref: "#/components/schemas/ReviewPractice"
-        results:
-          $ref: "#/components/schemas/ReviewTraceResults"
-        startedBy:
-          anyOf:
-          - $ref: "#/components/schemas/ItemEvent"
-            description: The event that started the review. Null when no event did.
-          - type: "null"
-          description: The event that started the review. Null when no event did.
-        stopReason:
-          anyOf:
-          - $ref: "#/components/schemas/ReviewStopReason"
-          - type: "null"
-        usage:
-          anyOf:
-          - $ref: "#/components/schemas/ReviewUsage"
-            description: "The model calls in detail; null for a personal review, whose\
-              \ calls can show what it observed"
-          - type: "null"
-          description: "The model calls in detail; null for a personal review, whose\
-            \ calls can show what it observed"
-      required:
-      - completedAt
-      - cost
-      - createdAt
-      - feedback
-      - feedbackAfterReview
-      - item
-      - itemVersion
-      - model
-      - origin
-      - practices
-      - results
-      - startedBy
-      - stopReason
-      - usage
-    ReviewTraceFeedback:
-      type: object
-      properties:
-        loaded:
-          type: boolean
-          description: False when the feedback could not be loaded. Then the lists
-            are empty and say nothing.
-        onPracticePage:
-          type: array
-          description: "Feedback for a person's own practice page. It is private to\
-            \ that person, so nothing more is told about it."
-          items:
-            $ref: "#/components/schemas/ReviewTraceFeedbackOnPracticePage"
-        onWork:
-          type: array
-          items:
-            $ref: "#/components/schemas/ReviewTraceFeedbackOnWork"
-      required:
-      - loaded
-      - onPracticePage
-      - onWork
-    ReviewTraceFeedbackOnPracticePage:
-      type: object
-      properties:
-        id:
-          type: string
-          format: uuid
-        resultIds:
-          type: array
-          items:
-            type: string
-            format: uuid
-      required:
-      - id
-      - resultIds
-    ReviewTraceFeedbackOnWork:
-      type: object
-      description: Feedback on the reviewed work. <code>resultIds</code> can name
-        a result of another review.
-      properties:
-        comments:
-          type: array
-          items:
-            $ref: "#/components/schemas/ReviewTraceComment"
-        deliveredAt:
-          type:
-          - string
-          - "null"
-          format: date-time
-        id:
-          type: string
-          format: uuid
-        resultIds:
-          type: array
-          items:
-            type: string
-            format: uuid
-        state:
-          $ref: "#/components/schemas/FeedbackOfResultsState"
-        text:
-          type:
-          - string
-          - "null"
-        textHidden:
-          type: boolean
-          description: Whether there is a text that the reader may not read
-      required:
-      - comments
-      - deliveredAt
-      - id
-      - resultIds
-      - state
-      - text
-      - textHidden
-    ReviewTraceResult:
+    ReviewTraceCheck:
       type: object
       properties:
         evidenceHidden:
           type: boolean
-          description: "Whether the evidence may not be read any more. Then the result\
+          description: "Whether the evidence may not be read any more. Then the check\
             \ has no summary, no problems and no places."
         id:
           type: string
           format: uuid
         item:
           $ref: "#/components/schemas/ItemRef"
-          description: "What the result is about: the reviewed work, or one file of\
+          description: "What the check is about: the reviewed work, or one file of\
             \ a reviewed repository"
         outcome:
-          $ref: "#/components/schemas/ResultOutcome"
+          $ref: "#/components/schemas/CheckOutcome"
         places:
           type: array
-          description: Where the evidence is. getReviewResult has the quotes. Empty
-            as well for a result of the earlier result model with a citation that
-            names no source.
+          description: Where the evidence is. getReviewCheck has the quotes. Empty
+            as well for a check of the earlier check model with a citation that names
+            no source.
           items:
             $ref: "#/components/schemas/EvidencePlace"
         practiceSlug:
@@ -47626,22 +47347,191 @@ components:
       - recordedAt
       - severity
       - summary
-    ReviewTraceResults:
+    ReviewTraceChecks:
       type: object
       properties:
         shown:
           type: array
-          description: "The results that the review recorded, those that ask for a\
+          description: "The checks that the review recorded, those that ask for a\
             \ change first. At most 200."
           items:
-            $ref: "#/components/schemas/ReviewTraceResult"
+            $ref: "#/components/schemas/ReviewTraceCheck"
         total:
           type: integer
           format: int64
-          description: How many results the review recorded. A trial records none.
+          description: How many checks the review recorded. A trial records none.
       required:
       - shown
       - total
+    ReviewTraceComment:
+      type: object
+      properties:
+        kind:
+          $ref: "#/components/schemas/FeedbackOfChecksKind"
+        postedAt:
+          type:
+          - string
+          - "null"
+          format: date-time
+        state:
+          $ref: "#/components/schemas/FeedbackOfChecksCopyState"
+        url:
+          type:
+          - string
+          - "null"
+          description: The address of a comment that is on the work now
+      required:
+      - kind
+      - postedAt
+      - state
+      - url
+    ReviewTraceContent:
+      type: object
+      properties:
+        checks:
+          $ref: "#/components/schemas/ReviewTraceChecks"
+        completedAt:
+          type:
+          - string
+          - "null"
+          format: date-time
+        cost:
+          $ref: "#/components/schemas/ReviewCost"
+        createdAt:
+          type: string
+          format: date-time
+        feedback:
+          $ref: "#/components/schemas/ReviewTraceFeedback"
+          description: The feedback that rests on the checks shown. It never says
+            how a person reacted.
+        feedbackAfterReview:
+          anyOf:
+          - $ref: "#/components/schemas/FeedbackAfterReview"
+          - type: "null"
+        item:
+          $ref: "#/components/schemas/ItemRef"
+        itemVersion:
+          type:
+          - string
+          - "null"
+        model:
+          type:
+          - string
+          - "null"
+        origin:
+          $ref: "#/components/schemas/ReviewOrigin"
+        practices:
+          type: array
+          description: "Each planned practice once, also one that never started"
+          items:
+            $ref: "#/components/schemas/ReviewPractice"
+        startedBy:
+          anyOf:
+          - $ref: "#/components/schemas/ItemEvent"
+            description: The event that started the review. Null when no event did.
+          - type: "null"
+          description: The event that started the review. Null when no event did.
+        stopReason:
+          anyOf:
+          - $ref: "#/components/schemas/ReviewStopReason"
+          - type: "null"
+        usage:
+          anyOf:
+          - $ref: "#/components/schemas/ReviewUsage"
+            description: "The model calls in detail; null for a personal review, whose\
+              \ calls can show what it observed"
+          - type: "null"
+          description: "The model calls in detail; null for a personal review, whose\
+            \ calls can show what it observed"
+      required:
+      - checks
+      - completedAt
+      - cost
+      - createdAt
+      - feedback
+      - feedbackAfterReview
+      - item
+      - itemVersion
+      - model
+      - origin
+      - practices
+      - startedBy
+      - stopReason
+      - usage
+    ReviewTraceFeedback:
+      type: object
+      properties:
+        loaded:
+          type: boolean
+          description: False when the feedback could not be loaded. Then the lists
+            are empty and say nothing.
+        onPracticePage:
+          type: array
+          description: "Feedback for a person's own practice page. It is private to\
+            \ that person, so nothing more is told about it."
+          items:
+            $ref: "#/components/schemas/ReviewTraceFeedbackOnPracticePage"
+        onWork:
+          type: array
+          items:
+            $ref: "#/components/schemas/ReviewTraceFeedbackOnWork"
+      required:
+      - loaded
+      - onPracticePage
+      - onWork
+    ReviewTraceFeedbackOnPracticePage:
+      type: object
+      properties:
+        checkIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+        id:
+          type: string
+          format: uuid
+      required:
+      - checkIds
+      - id
+    ReviewTraceFeedbackOnWork:
+      type: object
+      description: Feedback on the reviewed work. <code>checkIds</code> can name a
+        check of another review.
+      properties:
+        checkIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+        comments:
+          type: array
+          items:
+            $ref: "#/components/schemas/ReviewTraceComment"
+        deliveredAt:
+          type:
+          - string
+          - "null"
+          format: date-time
+        id:
+          type: string
+          format: uuid
+        state:
+          $ref: "#/components/schemas/FeedbackOfChecksState"
+        text:
+          type:
+          - string
+          - "null"
+        textHidden:
+          type: boolean
+          description: Whether there is a text that the reader may not read
+      required:
+      - checkIds
+      - comments
+      - deliveredAt
+      - id
+      - state
+      - text
+      - textHidden
     ReviewUsage:
       type: object
       description: "The model calls of a review in detail. What they cost stands in\
@@ -47967,6 +47857,9 @@ components:
     RunOutcome:
       type: object
       properties:
+        checkId:
+          type: string
+          format: uuid
         practiceId:
           type: integer
           format: int64
@@ -47977,9 +47870,6 @@ components:
           format: int64
         reason:
           type: string
-        resultId:
-          type: string
-          format: uuid
         run:
           type: string
           format: uuid
@@ -48264,10 +48154,6 @@ components:
         caseRef:
           type: string
           format: uuid
-        expected:
-          anyOf:
-          - $ref: "#/components/schemas/ExpectedAnswer"
-          - type: "null"
         expiresAt:
           type: string
           format: date-time
@@ -48289,7 +48175,6 @@ components:
       required:
       - capturedAt
       - caseRef
-      - expected
       - expiresAt
       - itemId
       - itemVersion
@@ -48329,7 +48214,7 @@ components:
         hits:
           type: string
           description: "what the matches of the search are, and why they do not show\
-            \ what the result calls absent"
+            \ what the check calls absent"
         lookedFor:
           type: string
     Session:
@@ -49576,7 +49461,7 @@ components:
       properties:
         about:
           $ref: "#/components/schemas/About"
-          description: "the target of the result, absent for the work"
+          description: "the target of the check, absent for the work"
         caseId:
           type: string
           format: uuid
@@ -49891,7 +49776,7 @@ components:
       - source
     TrialOutcome:
       type: object
-      description: "What a trial's practice found, as admission accepted it. No observation\
+      description: "What a trial's practice found, as admission accepted it. No check\
         \ records it."
       properties:
         citations:
@@ -49906,7 +49791,7 @@ components:
             \ sources that the outcome names, as text to show. Absent when it knows\
             \ of nothing that it left out."
         outcome:
-          $ref: "#/components/schemas/ResultOutcome"
+          $ref: "#/components/schemas/CheckOutcome"
         problems:
           type: array
           items:
@@ -51266,6 +51151,23 @@ components:
       - files
       - headSha
       - partial
+    WorkCheck:
+      type: object
+      properties:
+        checkId:
+          type: string
+          format: uuid
+        explanation:
+          type: string
+        outcome:
+          type: string
+          $ref: "#/components/schemas/CheckOutcome"
+        practiceName:
+          type: string
+      required:
+      - checkId
+      - outcome
+      - practiceName
     WorkCheckRun:
       type: object
       properties:
@@ -51750,6 +51652,10 @@ components:
         asOf:
           type: string
           format: date-time
+        checks:
+          type: array
+          items:
+            $ref: "#/components/schemas/WorkCheck"
         item:
           $ref: "#/components/schemas/AdmittedWorkItem"
         outcome:
@@ -51758,10 +51664,6 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/WorkRelation"
-        results:
-          type: array
-          items:
-            $ref: "#/components/schemas/WorkResult"
         revision:
           type: string
           description: The revision that the content of the same answer shows
@@ -52187,23 +52089,6 @@ components:
       - body
       - createdAt
       - id
-    WorkResult:
-      type: object
-      properties:
-        explanation:
-          type: string
-        outcome:
-          type: string
-          $ref: "#/components/schemas/ResultOutcome"
-        practiceName:
-          type: string
-        resultId:
-          type: string
-          format: uuid
-      required:
-      - outcome
-      - practiceName
-      - resultId
     WorkReviewThread:
       type: object
       properties:

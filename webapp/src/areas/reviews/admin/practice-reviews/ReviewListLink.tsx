@@ -25,11 +25,11 @@ export function ReviewListLink({ workspaceSlug, destination, ...props }: ReviewL
 				/>
 			);
 		}
-		case "results": {
+		case "checks": {
 			return (
 				<Link
 					{...props}
-					to="/w/$workspaceSlug/admin/practices/reviews/results"
+					to="/w/$workspaceSlug/admin/practices/reviews/checks"
 					params={{ workspaceSlug }}
 					search={destination.search}
 				/>

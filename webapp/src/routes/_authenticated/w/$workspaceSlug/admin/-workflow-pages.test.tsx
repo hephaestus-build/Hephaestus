@@ -45,7 +45,7 @@ beforeAll(async () => {
 	await import("@/routes/_authenticated/w/$workspaceSlug/-LiveReviewRecord");
 	await import("@/areas/reviews/live-review/RepeatQuestionDialog");
 }, ROUTE_RENDER_WAIT.timeout);
-it("shows only operational facts for Mentor activity, even when a response contains more", async () => {
+it("shows only operational facts for Hephaestus activity, even when a response contains more", async () => {
 	server.use(
 		http.get("*/workspaces/acme/runs", () =>
 			HttpResponse.json({
@@ -71,7 +71,7 @@ it("shows only operational facts for Mentor activity, even when a response conta
 	const table = within(
 		await screen.findByRole("table", { name: "Latest runs" }, ROUTE_RENDER_WAIT),
 	);
-	table.getByText("Mentor activity");
+	table.getByText("Hephaestus activity");
 	expect(table.queryByText(/Personal words|Private workflow|Private conversation/u)).toBeNull();
 	expect(table.getByRole("link", { name: "Open Run" }).getAttribute("href")).toBe(route);
 });
@@ -256,7 +256,7 @@ it.each([
 			prompt: "Check.",
 			input: { evidence: [] },
 			output: {
-				kind: "result",
+				kind: "check",
 				judgment: {
 					summary: "The retry has no limit.",
 					outcome: "COULD_NOT_DETERMINE",
@@ -765,7 +765,7 @@ it("searches across conversation pages to the matching thread", async () => {
 		}),
 		...reviewHandlers(),
 	);
-	renderRouteAtWithRouter("/w/acme/mentor");
+	renderRouteAtWithRouter("/w/acme/activity");
 	await userEvent.click(
 		await screen.findByRole("tab", { name: "Conversations" }, ROUTE_RENDER_WAIT),
 	);
@@ -878,7 +878,7 @@ it("reads personal steps from the member route without an admin request", async 
 		item: review.item,
 		live: { ...review.live, ...progress },
 		events: [],
-		results: [],
+		checks: [],
 		runs: [summary],
 		outcomes: [
 			{
@@ -1116,7 +1116,7 @@ it("keeps a conflicting edit and retries with the recorded draft revision", asyn
 });
 
 it("keeps a sibling result when the model returned an invalid answer and lists all calls", async () => {
-	const ids = ["failure", "result"];
+	const ids = ["failure", "check"];
 	const path = ["targets", "1"];
 	const base = { kind: "progress", sourcePath: [], at: start, attempts: [], ids: [] };
 	const calls = ["failed", "usable"].map((state, index) => ({
@@ -1150,11 +1150,11 @@ it("keeps a sibling result when the model returned an invalid answer and lists a
 						reason: "INVALID_ANSWER",
 					},
 					{
-						target: "result",
+						target: "check",
 						run,
 						practiceId: 2,
 						practiceVersionId: 13,
-						state: "result",
+						state: "check",
 						verdict: "MET",
 					},
 				],
@@ -1194,13 +1194,13 @@ it("keeps a sibling result when the model returned an invalid answer and lists a
 		...reviewHandlers(),
 	);
 	renderRouteAtWithRouter(route);
-	const results = within(
-		await screen.findByRole("table", { name: "Review results" }, ROUTE_RENDER_WAIT),
+	const checks = within(
+		await screen.findByRole("table", { name: "Review checks" }, ROUTE_RENDER_WAIT),
 	);
-	results.getByRole("button", { name: "Check access · Default · Met" });
-	await results.findByText("Check the practice · The answer did not meet the requirements.");
+	checks.getByRole("button", { name: "Check access · Default · Met" });
+	await checks.findByText("Check the practice · The answer did not meet the requirements.");
 	await userEvent.click(
-		results.getByRole("button", { name: "Include tests · Default · Not reviewed" }),
+		checks.getByRole("button", { name: "Include tests · Default · Not reviewed" }),
 	);
 	await screen.findByText(/Example model · Failed/u);
 	screen.getByText(/Example model · Response received/u);
@@ -1212,7 +1212,7 @@ const stored = (value: unknown) =>
 
 it("opens a result with its problems, the reads of its check, its feedback and the stored answer", async () => {
 	// The fixture's result of this review that is not met. It has three problems and feedback in two places.
-	const resultId = "66666666-6666-6666-6666-666666666666";
+	const checkId = "66666666-6666-6666-6666-666666666666";
 	const service =
 		"server/application/src/main/java/de/tum/cit/aet/hephaestus/practices/reviewoutput/ReviewQueryService.java";
 	const target = "errors";
@@ -1254,7 +1254,7 @@ it("opens a result with its problems, the reads of its check, its feedback and t
 			{ instructions: "Answer again.", answer: '{"outcome":"NOT_MET"}' },
 		],
 		output: {
-			kind: "result",
+			kind: "check",
 			judgment: {
 				summary: "Two failures share one status code.",
 				outcome: "NOT_MET",
@@ -1310,9 +1310,9 @@ it("opens a result with its problems, the reads of its check, its feedback and t
 						run,
 						practiceId: 3,
 						practiceVersionId: 13,
-						state: "result",
+						state: "check",
 						verdict: "NOT_MET",
-						resultId,
+						checkId,
 					},
 				],
 			}),
@@ -1373,18 +1373,18 @@ it("opens a result with its problems, the reads of its check, its feedback and t
 		...reviewHandlers(),
 	);
 	renderRouteAtWithRouter(route);
-	const results = within(
-		await screen.findByRole("table", { name: "Review results" }, ROUTE_RENDER_WAIT),
+	const checks = within(
+		await screen.findByRole("table", { name: "Review checks" }, ROUTE_RENDER_WAIT),
 	);
 	// The row of the practice names each problem of the recorded result, with its place in the work.
-	await results.findByText(
+	await checks.findByText(
 		"A missing row and a missing grant both become a 404",
 		undefined,
 		ROUTE_RENDER_WAIT,
 	);
-	results.getByText(`${service}:116–119`);
+	checks.getByText(`${service}:116–119`);
 	await userEvent.click(
-		results.getByRole("button", { name: "Errors carry their context · Default · Not met" }),
+		checks.getByRole("button", { name: "Errors carry their context · Default · Not met" }),
 	);
 	const details = within(await screen.findByRole("region", { name: "Details" }));
 	details.getByText("A cache miss and a permission failure come back as the same 404");
@@ -1437,7 +1437,7 @@ it("opens a result with its problems, the reads of its check, its feedback and t
 	expect(step.queryByText("Two failures share one status code.")).toBeNull();
 });
 
-it("loads the later activity of the Mentor on request", async () => {
+it("loads the later activity of Hephaestus on request", async () => {
 	const cursors: (string | null)[] = [];
 	const row = { position: 1, at: start, source: "person", kind: "said", conversation: room.id };
 	const pages = new Map([
@@ -1453,7 +1453,7 @@ it("loads the later activity of the Mentor on request", async () => {
 		}),
 		...reviewHandlers(),
 	);
-	renderRouteAtWithRouter("/w/acme/mentor");
+	renderRouteAtWithRouter("/w/acme/activity");
 	await screen.findByText("Message", undefined, ROUTE_RENDER_WAIT);
 	expect(screen.queryByText("No message sent")).toBeNull();
 	await userEvent.click(await screen.findByRole("button", { name: "More recent activity" }));
@@ -1482,7 +1482,7 @@ function openPersonalRun(page: () => Response, content: RunEvent[]) {
 				item: review.item,
 				live: { ...review.live, status: "COMPLETE" },
 				events: [],
-				results: [],
+				checks: [],
 				runs: [summary, { ...summary, run: "other", workflow: "Another workflow" }],
 				outcomes: [],
 			}),

@@ -49,8 +49,6 @@ public class IdentityRestriction {
 
     public enum Kind {
         ERASED,
-        /** Stored by an earlier release. A disconnect or an erasure no longer writes it, and no page reads it. */
-        HIDE_PUBLIC,
         /** The key is the hash of an address, not an identity ({@link ErasedAddressHashes}). */
         ERASED_ADDRESS
     }

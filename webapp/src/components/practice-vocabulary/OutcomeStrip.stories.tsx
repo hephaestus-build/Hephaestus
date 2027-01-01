@@ -5,7 +5,7 @@ import { OUTCOME_DEFS } from "./outcome-defs";
 import { OutcomeStrip } from "./OutcomeStrip";
 import { REVIEW_STATUS_DEFS } from "./review-status-defs";
 
-const observations = [
+const checks = [
 	{ key: "met", def: OUTCOME_DEFS.MET, count: 48, link: <a href="#met" /> },
 	{ key: "not-met", def: OUTCOME_DEFS.NOT_MET, count: 19, link: <a href="#not-met" /> },
 	{ key: "could-not-determine", def: OUTCOME_DEFS.COULD_NOT_DETERMINE, count: 12 },
@@ -14,11 +14,11 @@ const observations = [
 
 const meta = preview.meta({
 	component: OutcomeStrip,
-	args: { label: "Observations by outcome", slots: observations },
+	args: { label: "Checks by outcome", slots: checks },
 	argTypes: { slots: { control: false } },
 });
 
-export const Observations = meta.story({
+export const Checks = meta.story({
 	play: async ({ canvas, userEvent }) => {
 		const met = canvas.getByRole("link", { name: "48 met" });
 		await userEvent.tab();
@@ -51,7 +51,7 @@ export const CountWithheld = meta.story({
 });
 
 export const Empty = meta.story({
-	args: { slots: observations.map((slot) => ({ ...slot, count: 0 })) },
+	args: { slots: checks.map((slot) => ({ ...slot, count: 0 })) },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("list")).not.toBeInTheDocument();
 	},

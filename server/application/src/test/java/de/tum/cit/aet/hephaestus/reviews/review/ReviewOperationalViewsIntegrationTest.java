@@ -6,9 +6,9 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
-import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckMarkKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewQueueJob;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewQueueSnapshot;
@@ -71,8 +71,8 @@ class ReviewOperationalViewsIntegrationTest extends BaseIntegrationTest {
         data.operationalCheck(data.onOtherWork(scenario), CheckOutcome.MET, FROM.minusSeconds(1));
         for (int i = 0; i < 5; i++) {
             data.operationalCheck(data.onOtherWork(scenario), CheckOutcome.MET, FROM.plusSeconds(i));
-            var marked = data.operationalCheck(
-                    data.onOtherWork(scenario), CheckOutcome.NOT_MET, FROM.plusSeconds(3600 + i));
+            var marked =
+                    data.operationalCheck(data.onOtherWork(scenario), CheckOutcome.NOT_MET, FROM.plusSeconds(3600 + i));
             data.mark(marked, CheckMarkKind.INCORRECT, scenarioAccountId);
         }
         data.operationalCheck(data.onOtherWork(scenario), CheckOutcome.COULD_NOT_DETERMINE, TO);
@@ -102,8 +102,8 @@ class ReviewOperationalViewsIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldCountReportedFeedbackStatesOnceAndBindPracticeCounts() {
         for (int i = 0; i < 5; i++) {
-            var check = data.operationalCheck(
-                    data.onOtherWork(scenario), CheckOutcome.NOT_MET, FROM.plusSeconds(3600 + i));
+            var check =
+                    data.operationalCheck(data.onOtherWork(scenario), CheckOutcome.NOT_MET, FROM.plusSeconds(3600 + i));
             for (var state : FeedbackState.values()) feedback(check, state);
         }
         get("/overview" + RANGE)

@@ -8,8 +8,8 @@ import {
 	type RecordTableColumn,
 	RecordTableSkeleton,
 } from "@/areas/reviews/practice-trace/RecordTable";
+import { CHECK_MARK_DEFS } from "@/areas/reviews/vocabulary/check-mark-defs";
 import { OPEN_ROW_BAR, PracticeTableRow } from "@/areas/reviews/vocabulary/PracticeTable";
-import { RESULT_MARK_DEFS } from "@/areas/reviews/vocabulary/result-mark-defs";
 import { InfoLines, InfoTip } from "@/components/patterns/content/InfoTip";
 import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
 import { FacetMultiSelect, type FacetOption } from "@/components/patterns/results/FacetMultiSelect";
@@ -82,7 +82,7 @@ const SKELETON_ROWS = 4;
 const NOT_MET = OUTCOME_DEFS.NOT_MET.label;
 const DOES_NOT_APPLY = OUTCOME_DEFS.DOES_NOT_APPLY.label;
 const COULD_NOT_DETERMINE = OUTCOME_DEFS.COULD_NOT_DETERMINE.label;
-const MARKED_INCORRECT = RESULT_MARK_DEFS.INCORRECT;
+const MARKED_INCORRECT = CHECK_MARK_DEFS.INCORRECT;
 const DELIVERED = "Feedback delivered";
 
 /**
@@ -98,13 +98,12 @@ const { minimumResults, neverAppliesShare, oftenUndecidedShare } = PRACTICE_MARK
 
 /** How each column's count is reached, for its (i). */
 const COLUMN_INFO = {
-	results:
-		"Every observation about this practice in the range from operational reviews: met, not met, does not apply and could not determine.",
-	notMet:
-		"The observations of this practice whose outcome was not met, out of all its observations.",
-	doesNotApply: `The observations where the practice did not apply to the work, out of all its observations. From ${minimumResults} observations, a practice where ${Math.round(neverAppliesShare * 100)}% or more do not apply is marked "${PRACTICE_MARKER_DEFS.NEVER_APPLIES.label}".`,
-	couldNotDetermine: `The observations where the review could not decide, out of all its observations. From ${minimumResults} observations, a practice where ${Math.round(oftenUndecidedShare * 100)}% or more could not be determined is marked "${PRACTICE_MARKER_DEFS.OFTEN_UNDECIDED.label}".`,
-	markedIncorrect: `The observations an admin marked incorrect, out of all its observations. They keep their outcome too. ${MARKED_INCORRECT.note}`,
+	checks:
+		"Every check about this practice in the range from operational reviews: met, not met, does not apply and could not determine.",
+	notMet: "The checks of this practice whose outcome was not met, out of all its checks.",
+	doesNotApply: `The checks where the practice did not apply to the work, out of all its checks. From ${minimumResults} checks, a practice where ${Math.round(neverAppliesShare * 100)}% or more do not apply is marked "${PRACTICE_MARKER_DEFS.NEVER_APPLIES.label}".`,
+	couldNotDetermine: `The checks where the review could not decide, out of all its checks. From ${minimumResults} checks, a practice where ${Math.round(oftenUndecidedShare * 100)}% or more could not be determined is marked "${PRACTICE_MARKER_DEFS.OFTEN_UNDECIDED.label}".`,
+	markedIncorrect: `The checks an admin marked incorrect, out of all its checks. They keep their outcome too. ${MARKED_INCORRECT.note}`,
 	feedbackDelivered:
 		"The feedback about this practice that reached the developer, out of all the feedback composed about it in the range: delivered, waiting, withheld, rejected or failed. A piece replaced by a newer one is not counted, and in a practice's row neither is feedback from personal reviews.",
 } as const;
@@ -173,9 +172,9 @@ export function PracticeCountsTable({ state, practices, filter }: PracticeCounts
 		{ label: "Practice" },
 		// Six columns of counts, each head at most two lines; the practice's name takes the rest.
 		{
-			label: "Observations",
+			label: "Checks",
 			className: COUNT_COLUMN,
-			info: <ColumnInfo label="Observations">{COLUMN_INFO.results}</ColumnInfo>,
+			info: <ColumnInfo label="Checks">{COLUMN_INFO.checks}</ColumnInfo>,
 		},
 		{
 			label: NOT_MET,
@@ -209,7 +208,7 @@ export function PracticeCountsTable({ state, practices, filter }: PracticeCounts
 			<EmptyState
 				icon={<ScanSearchIcon />}
 				title="No practice figures in this range"
-				description="Practices appear here once an operational review records an observation about them. Personal reviews are not counted."
+				description="Practices appear here once an operational review records a check about them. Personal reviews are not counted."
 			/>
 		);
 	}
@@ -290,28 +289,28 @@ function WithheldCells({ columns }: { columns: number }) {
 	);
 }
 
-/** How many columns count observations, before the one that counts feedback. */
+/** How many columns count checks, before the one that counts feedback. */
 const RESULT_COLUMNS = 5;
 
 type CountCell = [label: string, value: ShownSum, of?: ShownSum];
 
 /** The six counts of a row or of the totals, in the order of the columns. */
 function CountCells({
-	results,
+	checks,
 	feedback,
 	className,
-}: Pick<PracticeTotals, "results" | "feedback"> & { className?: string }) {
-	if (results === null && feedback === null) {
+}: Pick<PracticeTotals, "checks" | "feedback"> & { className?: string }) {
+	if (checks === null && feedback === null) {
 		return <WithheldCells columns={RESULT_COLUMNS + 1} />;
 	}
 	const cells: CountCell[] = [];
-	if (results !== null) {
+	if (checks !== null) {
 		cells.push(
-			["Observations", results.total],
-			[NOT_MET, results.notMet, results.total],
-			[DOES_NOT_APPLY, results.doesNotApply, results.total],
-			[COULD_NOT_DETERMINE, results.couldNotDetermine, results.total],
-			[MARKED_INCORRECT.label, results.markedIncorrect, results.total],
+			["Checks", checks.total],
+			[NOT_MET, checks.notMet, checks.total],
+			[DOES_NOT_APPLY, checks.doesNotApply, checks.total],
+			[COULD_NOT_DETERMINE, checks.couldNotDetermine, checks.total],
+			[MARKED_INCORRECT.label, checks.markedIncorrect, checks.total],
 		);
 	}
 	if (feedback !== null) {
@@ -324,7 +323,7 @@ function CountCells({
 	));
 	return (
 		<>
-			{results === null && <WithheldCells columns={RESULT_COLUMNS} />}
+			{checks === null && <WithheldCells columns={RESULT_COLUMNS} />}
 			{drawn}
 			{feedback === null && <WithheldCells columns={1} />}
 		</>
@@ -339,7 +338,7 @@ function TotalsRow({ totals }: { totals: PracticeTotals }) {
 	return (
 		<TableRow variant="static" className={STACKED_FULL_WIDTH}>
 			<TableCell className="font-semibold">All practices</TableCell>
-			<CountCells results={totals.results} feedback={totals.feedback} className="font-semibold" />
+			<CountCells checks={totals.checks} feedback={totals.feedback} className="font-semibold" />
 			<TableCell />
 		</TableRow>
 	);
@@ -370,7 +369,7 @@ function StackedColumnInfo() {
 			<InfoTip label={label}>
 				<InfoLines
 					lines={[
-						{ term: "Observations", text: COLUMN_INFO.results },
+						{ term: "Checks", text: COLUMN_INFO.checks },
 						{ term: NOT_MET, text: COLUMN_INFO.notMet },
 						{ term: DOES_NOT_APPLY, text: COLUMN_INFO.doesNotApply },
 						{ term: COULD_NOT_DETERMINE, text: COLUMN_INFO.couldNotDetermine },
@@ -397,7 +396,7 @@ function ColumnInfo({ label, children }: { label: string; children: string }) {
  * read out and on hover.
  */
 function Marker({ counts }: { counts: ReviewPracticeCounts }) {
-	const found = practiceMarker(counts.results);
+	const found = practiceMarker(counts.checks);
 	if (found === undefined) {
 		return null;
 	}
@@ -414,16 +413,16 @@ function Marker({ counts }: { counts: ReviewPracticeCounts }) {
 
 /** A practice's counts as the cells draw them; a withheld row has neither. */
 function rowCounts({
-	results,
+	checks,
 	resultsMarkedIncorrect,
 	feedback,
-}: ReviewPracticeCounts): Pick<PracticeTotals, "results" | "feedback"> {
+}: ReviewPracticeCounts): Pick<PracticeTotals, "checks" | "feedback"> {
 	return {
-		results: results && {
-			total: slotsTotal(resultSlots(results)),
-			notMet: shownFigure(results.notMet),
-			doesNotApply: shownFigure(results.doesNotApply),
-			couldNotDetermine: shownFigure(results.couldNotDetermine),
+		checks: checks && {
+			total: slotsTotal(resultSlots(checks)),
+			notMet: shownFigure(checks.notMet),
+			doesNotApply: shownFigure(checks.doesNotApply),
+			couldNotDetermine: shownFigure(checks.couldNotDetermine),
 			markedIncorrect: shownFigure(resultsMarkedIncorrect),
 		},
 		feedback: feedback && {

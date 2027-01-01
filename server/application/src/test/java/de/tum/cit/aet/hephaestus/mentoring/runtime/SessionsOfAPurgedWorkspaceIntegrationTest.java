@@ -73,7 +73,7 @@ class SessionsOfAPurgedWorkspaceIntegrationTest extends AbstractWorkspaceIntegra
     private SessionWakes wakes;
 
     @Autowired
-    private MentorCallbacks mentors;
+    private PersonalCallbacks mentors;
 
     @Autowired
     private WorkCallbacks works;
@@ -90,7 +90,7 @@ class SessionsOfAPurgedWorkspaceIntegrationTest extends AbstractWorkspaceIntegra
     private long workspace;
     private long item;
     private long person;
-    private String mentor;
+    private String personal;
     private String work;
 
     @Parameter
@@ -102,11 +102,11 @@ class SessionsOfAPurgedWorkspaceIntegrationTest extends AbstractWorkspaceIntegra
         workspace = scenario.workspace().getId();
         item = scenario.item().getId();
         person = Objects.requireNonNull(scenario.account().getId());
-        mentor = Sessions.personal(workspace, person);
+        personal = Sessions.personal(workspace, person);
         work = Sessions.shared(item);
         owner.update(
                 "INSERT INTO session(address,workspace_id,account_id) VALUES (?,?,?),(?,?,NULL)",
-                mentor,
+                personal,
                 workspace,
                 person,
                 work,
@@ -125,7 +125,7 @@ class SessionsOfAPurgedWorkspaceIntegrationTest extends AbstractWorkspaceIntegra
 
         lifecycle.purgeWorkspace(scenario.workspace().getWorkspaceSlug());
 
-        for (String session : List.of(mentor, work))
+        for (String session : List.of(personal, work))
             verify(runtime, timeout(10_000).atLeastOnce())
                     .post(eq("control"), eq(workspace), eq("session:" + session), eq("system"), eq("erase"), any());
         assertNothingIsLeft();
@@ -135,7 +135,7 @@ class SessionsOfAPurgedWorkspaceIntegrationTest extends AbstractWorkspaceIntegra
                 .isInstanceOf(NoSuchElementException.class);
 
         // The wakes that were stored before the purge arrive now.
-        for (String session : List.of(mentor, work)) {
+        for (String session : List.of(personal, work)) {
             var late = new SessionWoken(workspace, session);
             wakes.wake(late);
             verify(runtime, never())
@@ -187,8 +187,8 @@ class SessionsOfAPurgedWorkspaceIntegrationTest extends AbstractWorkspaceIntegra
                 """.formatted(item)));
         mentors.invoke(asMentor(), "together", json.readTree("""
                 {"op":"spoken","key":"late","request":
-                    {"mentor":"%s","item":"%d","token":"late","outcome":"said","text":"Told after the purge"}}
-                """.formatted(mentor, item)));
+                    {"personal":"%s","item":"%d","token":"late","outcome":"said","text":"Told after the purge"}}
+                """.formatted(personal, item)));
 
         assertNothingIsLeft();
     }
@@ -206,7 +206,7 @@ class SessionsOfAPurgedWorkspaceIntegrationTest extends AbstractWorkspaceIntegra
     }
 
     private Binding asMentor() {
-        return new Binding(workspace, "session:" + mentor, person, 1, "PERSONAL");
+        return new Binding(workspace, "session:" + personal, person, 1, "PERSONAL");
     }
 
     private Binding asWork() {

@@ -30,7 +30,7 @@ function EarlierResult({ request, children }: OwnReaderProps) {
 	return children({
 		status: "ready",
 		piece:
-			request.resultId === EARLIER_RESULT_ID && request.locator.piece === "HEADER"
+			request.checkId === EARLIER_RESULT_ID && request.locator.piece === "HEADER"
 				? header
 				: { kind: "UNAVAILABLE" },
 	});
@@ -205,15 +205,15 @@ export const FeedbackLinks = meta.story({
 		await expect(canvas.getByText(/explained its decision well/u, { selector: "p" })).toBeVisible();
 		const problem = within(canvas.getByRole("group", { name: "Problem" }));
 		const history = problem.getByRole<HTMLAnchorElement>("link", {
-			name: "Observations on this work",
+			name: "Checks on this work",
 		});
 		const search = parseSearch(new URL(history.href).search);
-		await expect(search.observationWork).toBe("421");
-		await expect(search.observation).toBeUndefined();
+		await expect(search.checkWork).toBe("421");
+		await expect(search.check).toBeUndefined();
 		await expect(canvas.getByRole("group", { name: "Feedback" })).toHaveTextContent(
 			"Before you merge",
 		);
-		await expect(canvas.getByRole("group", { name: "Observation" })).toHaveTextContent(
+		await expect(canvas.getByRole("group", { name: "Check" })).toHaveTextContent(
 			"earlier pull request",
 		);
 		// Only the problem and the feedback name an item in the conversation entry.
@@ -228,9 +228,9 @@ export const FeedbackLinks = meta.story({
 	},
 });
 
-const observation = {
+const check = {
 	id: EARLIER_RESULT_ID,
-	kind: "RESULT",
+	kind: "CHECK",
 	available: true,
 	itemUnavailable: false,
 	itemId: 418,
@@ -238,18 +238,18 @@ const observation = {
 	text: "You explained why overnight trips need both dates.",
 };
 
-export const ObservationOnWork = meta.story({
-	args: { workspaceSlug: WORKSPACE_SLUG, message: { ...ANSWER, text: "", links: [observation] } },
+export const CheckOnWork = meta.story({
+	args: { workspaceSlug: WORKSPACE_SLUG, message: { ...ANSWER, text: "", links: [check] } },
 	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas }) => {
 		const destination = new URL(
-			canvas.getByRole<HTMLAnchorElement>("link", { name: "Open observation" }).href,
+			canvas.getByRole<HTMLAnchorElement>("link", { name: "Open check" }).href,
 		);
 		await expect(destination.pathname).toBe("/w/aet/practices");
 		const search = parseSearch(destination.search);
 		await expect(search.detail).toContain("practice:explain-decisions");
-		await expect(search.observation).toBe(EARLIER_RESULT_ID);
-		await expect(search.observationWork).toBe("418");
+		await expect(search.check).toBe(EARLIER_RESULT_ID);
+		await expect(search.checkWork).toBe("418");
 		await expect(canvas.getByRole("link", { name: "Your feedback on this work" })).toHaveAttribute(
 			"href",
 			"/w/aet/work/items/418#feedback",
@@ -268,12 +268,12 @@ export const SourceWithoutWork = meta.story({
 			text: "",
 			links: [
 				{
-					...observation,
+					...check,
 					kind: "PROBLEM",
 					itemId: undefined,
 					text: "The explanation leaves out the alternative.",
 				},
-				{ ...observation, kind: "FUTURE_KIND", text: "A note from an earlier conversation." },
+				{ ...check, kind: "FUTURE_KIND", text: "A note from an earlier conversation." },
 			],
 		},
 	},
@@ -287,7 +287,7 @@ export const SourceWithoutWork = meta.story({
 });
 
 export const DifferentWorkspace = meta.story({
-	args: { workspaceSlug: "elsewhere", message: { ...ANSWER, text: "", links: [observation] } },
+	args: { workspaceSlug: "elsewhere", message: { ...ANSWER, text: "", links: [check] } },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("button")).toBeNull();
 		await expect(canvas.queryByRole("link")).toBeNull();
@@ -300,7 +300,7 @@ export const AccessLostOnOpen = meta.story({
 		message: {
 			...ANSWER,
 			text: "",
-			links: [{ ...observation, id: "f17888af-1127-42d2-b570-d668cbb436ed" }],
+			links: [{ ...check, id: "f17888af-1127-42d2-b570-d668cbb436ed" }],
 		},
 	},
 	play: async ({ canvas }) => {
@@ -314,11 +314,11 @@ export const CopyVisibleWords = meta.story({
 		workspaceSlug: WORKSPACE_SLUG,
 		message: {
 			...ANSWER,
-			text: "Here is the observation.",
+			text: "Here is the check.",
 			links: [
-				observation,
+				check,
 				{
-					...observation,
+					...check,
 					kind: "FEEDBACK",
 					available: false,
 					itemUnavailable: false,
@@ -342,7 +342,7 @@ export const CopyVisibleWords = meta.story({
 		const write = spyOn(navigator.clipboard, "writeText").mockResolvedValue(undefined);
 		try {
 			await userEvent.click(canvas.getByRole("button", { name: /^Copy message/u }));
-			await expect(write).toHaveBeenCalledWith(`Here is the observation.\n\n${observation.text}`);
+			await expect(write).toHaveBeenCalledWith(`Here is the check.\n\n${check.text}`);
 		} finally {
 			write.mockRestore();
 		}
@@ -407,13 +407,13 @@ export const AnswerWithOnlyAnUnavailableLink = meta.story({
 	},
 });
 
-export const UnavailableObservation = meta.story({
+export const UnavailableCheck = meta.story({
 	args: {
 		workspaceSlug: WORKSPACE_SLUG,
 		message: {
 			...ANSWER_WITH_FEEDBACK,
 			text: "",
-			links: [{ ...observation, available: false }],
+			links: [{ ...check, available: false }],
 		},
 	},
 	play: async ({ canvas }) => {
@@ -457,11 +457,11 @@ export const GroupedAnswer = meta.story({
 export const Deleted = meta.story({
 	args: {
 		workspaceSlug: WORKSPACE_SLUG,
-		message: { ...QUESTION, deleted: true, text: "", links: [observation] },
+		message: { ...QUESTION, deleted: true, text: "", links: [check] },
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("This message was deleted.")).toBeVisible();
-		await expect(canvas.queryByText(observation.text)).toBeNull();
+		await expect(canvas.queryByText(check.text)).toBeNull();
 		await expect(canvas.queryByRole("button")).toBeNull();
 		await expect(canvas.queryByRole("link")).toBeNull();
 	},

@@ -77,9 +77,9 @@ class PracticeV1ConstraintDatabaseTest {
 
         assertRefused(database, "DELETE FROM finding WHERE check_id='" + RESULT + "'", "invalid problem count");
         assertRefused(database, "DELETE FROM evidence WHERE check_id='" + RESULT + "'", "incomplete problem proof");
-        assertRefused(database, "UPDATE review_check SET summary='Rewrite the claim' WHERE id='" + RESULT + "'", "immutable");
-        PracticeDatabase.execute(
-                database, "UPDATE review_check SET replaced_at=recorded_at WHERE id='" + RESULT + "'");
+        assertRefused(
+                database, "UPDATE review_check SET summary='Rewrite the claim' WHERE id='" + RESULT + "'", "immutable");
+        PracticeDatabase.execute(database, "UPDATE review_check SET replaced_at=recorded_at WHERE id='" + RESULT + "'");
         assertRefused(database, "UPDATE review_check SET replaced_at=NULL WHERE id='" + RESULT + "'", "stays replaced");
         assertRefused(database, "UPDATE finding SET statement=NULL WHERE check_id='" + RESULT + "'", "immutable");
         assertRefused(database, "UPDATE problem SET key='other' WHERE id='" + PROBLEM + "'", "immutable");
@@ -144,11 +144,11 @@ class PracticeV1ConstraintDatabaseTest {
     void shouldRequireEvidenceVersionOneOnInsert(String context) throws Exception {
         var database = PracticeDatabase.withHistory(context);
         assertThatThrownBy(() -> PracticeDatabase.execute(database, """
-            INSERT INTO result(id,workspace_id,review_id,practice_id,practice_version_id,item_id,item_kind,revision,
+            INSERT INTO review_check(id,workspace_id,review_id,practice_id,practice_version_id,item_id,item_kind,revision,
                 about_account_id,about_role,outcome,summary,explanation,facts,evidence_version,recorded_at)
             SELECT gen_random_uuid(),workspace_id,review_id,practice_id,practice_version_id,item_id,item_kind,revision,
                 about_account_id,about_role,outcome,summary,explanation,facts,0,recorded_at
-            FROM result LIMIT 1
+            FROM review_check LIMIT 1
             """))
                 .hasRootCauseInstanceOf(SQLException.class)
                 .hasMessageContaining("new results require evidence version 1");

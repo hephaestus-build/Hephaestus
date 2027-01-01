@@ -207,7 +207,10 @@ class PrivacyJournalOutageIntegrationTest extends AbstractWorkspaceIntegrationTe
         when(bucket.store(any(), any())).thenReturn(false);
 
         transactions.executeWithoutResult(status -> {
-            journal.record(id, PrivacyJournalKind.MEMBERSHIP_ENDED, Map.of("workspaceId", 7L, "accountId", 8L));
+            journal.record(
+                    id,
+                    PrivacyJournalKind.MEMBERSHIP_ENDED,
+                    Map.of("workspaceId", 7L, "accountId", 8L, "endedBy", "ADMIN"));
             TransactionCallbacks.afterCommit(() -> callbackRan.set(true));
         });
 
@@ -220,7 +223,7 @@ class PrivacyJournalOutageIntegrationTest extends AbstractWorkspaceIntegrationTe
     @Test
     void keepsErasureOnHoldWhileAFactFromAnErasureStepWaitsForTheBucket() {
         var administrator = new Account("Recovery operator");
-        administrator.setAppRole(Account.AppRole.APP_ADMIN);
+        administrator.setOrganizationAdmin(true);
         var administratorId =
                 Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
         var accountId = Objects.requireNonNull(
@@ -234,11 +237,11 @@ class PrivacyJournalOutageIntegrationTest extends AbstractWorkspaceIntegrationTe
         erasureReply(requestId, administratorId, false).expectStatus().isOk();
 
         var entryId = UUID.randomUUID();
-        var refs = Map.<String, Object>of("workspaceId", 7L, "entryId", entryId);
+        var refs = Map.<String, Object>of("recordId", entryId);
         when(bucket.store(any(), any())).thenReturn(false);
         ScopedValue.where(PrivacyJournalShipping.ERASURE_REQUEST, requestId)
                 .run(() -> transactions.executeWithoutResult(
-                        status -> journal.record(PrivacyJournalKind.ENTRY_DELETED, refs)));
+                        status -> journal.record(PrivacyJournalKind.RECORD_DELETED, refs)));
         personData.run(requestId);
         expectJournalPending(erasureReply(requestId, administratorId, false));
         assertThat(personData.get(requestId).request().getState()).isEqualTo(PersonDataRequest.State.ERASING);
@@ -251,7 +254,7 @@ class PrivacyJournalOutageIntegrationTest extends AbstractWorkspaceIntegrationTe
     @Test
     void keepsNativeErasureOnHoldWhileExternalCopyConfirmationWaitsForTheBucket() {
         var administrator = new Account("Recovery operator");
-        administrator.setAppRole(Account.AppRole.APP_ADMIN);
+        administrator.setOrganizationAdmin(true);
         var administratorId =
                 Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
         var providerId = Objects.requireNonNull(providers
@@ -394,7 +397,7 @@ class PrivacyJournalOutageIntegrationTest extends AbstractWorkspaceIntegrationTe
     void shouldShipLaterFactsEvenWhenTheFirstBatchKeepsFailing() {
         var ready = UUID.randomUUID();
         var rejected = UUID.randomUUID();
-        var refs = Map.<String, Object>of("workspaceId", 7L, "accountId", 8L);
+        var refs = Map.<String, Object>of("workspaceId", 7L, "accountId", 8L, "endedBy", "ADMIN");
         transactions.executeWithoutResult(status -> {
             journal.record(rejected, PrivacyJournalKind.MEMBERSHIP_ENDED, refs);
             for (int i = 0; i < 24; i++) journal.record(PrivacyJournalKind.MEMBERSHIP_ENDED, refs);
@@ -419,7 +422,7 @@ class PrivacyJournalOutageIntegrationTest extends AbstractWorkspaceIntegrationTe
     @Test
     void shouldHoldThePersonAndWaitForTheJournalBeforeErasingTheirData() {
         var administrator = new Account("Recovery operator");
-        administrator.setAppRole(Account.AppRole.APP_ADMIN);
+        administrator.setOrganizationAdmin(true);
         var administratorId =
                 Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
         var accountId = Objects.requireNonNull(

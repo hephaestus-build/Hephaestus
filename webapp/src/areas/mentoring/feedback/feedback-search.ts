@@ -10,7 +10,7 @@ export type FeedbackTab = (typeof FEEDBACK_TABS)[number];
 
 export const DEFAULT_FEEDBACK_TAB: FeedbackTab = "open";
 
-export const PRACTICE_TABS = ["feedback", "results", "guide"] as const;
+export const PRACTICE_TABS = ["feedback", "checks", "guide"] as const;
 
 export type PracticeTab = (typeof PRACTICE_TABS)[number];
 

@@ -19,10 +19,6 @@ public interface ResearchChecks {
 
     record Found(List<CheckRow> checks, List<ProblemRow> problems) {}
 
-    /**
-     * {@code legacyCapture} is true for a migrated check: the capture contract was not established for it. Whatever
-     * version or end marker it does retain is kept as retained, never cleared or invented.
-     */
     record CheckRow(
             UUID id,
             UUID reviewId,
@@ -32,8 +28,6 @@ public interface ResearchChecks {
             long developerId,
             String outcome,
             @Nullable String severity,
-            int evidenceVersion,
-            boolean legacyCapture,
             boolean itemVersionRecorded,
             boolean coverageRecorded,
             Instant recordedAt,

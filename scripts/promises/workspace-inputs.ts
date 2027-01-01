@@ -41,7 +41,7 @@ const KIND: Readonly<Record<string, string>> = {
 	repo: "project",
 	repositoryItemId: "repositoryItem",
 	requiredConnectionIds: "connection",
-	resultId: "result",
+	checkId: "result",
 	reviewId: "review",
 	scheduleId: "schedule",
 	setupId: "setup",
@@ -130,7 +130,7 @@ const AT: readonly [route: RegExp, kinds: Readonly<Record<string, string>>][] = 
 			boardKey: "boardKey",
 			practiceIds: "boardPractice",
 			reviewId: "boardReview",
-			resultId: "boardResult",
+			checkId: "boardResult",
 			sourceKey: "boardKey",
 			versionId: "boardVersion",
 		},
@@ -141,10 +141,10 @@ const AT: readonly [route: RegExp, kinds: Readonly<Record<string, string>>][] = 
 	[/^\/practices\/feedback\/\{/u, { feedbackId: "feedbackOnPage" }],
 	// An owner reads there what a review says of the work, and never what one person was told.
 	[
-		/^\/practices\/reviews\/(?:results|problems|lineage|tab-counts)/u,
+		/^\/practices\/reviews\/(?:checks|problems|lineage|tab-counts)/u,
 		{
 			problemId: "workProblem",
-			resultId: "workResult",
+			checkId: "workResult",
 			reviewId: "workReview",
 		},
 	],
@@ -344,7 +344,7 @@ export const NO_CONTROL: Readonly<Record<string, RegExp>> = {
 	"The work of this suite is a merge request, and an issue has another address.":
 		/\/work\/gitlab\/issues\/\{itemId\} path itemId$/u,
 	"A general review comment has no inline discussion to open for the problem.":
-		/\/practices\/results\/\{resultId\}\/evidence\/\{piece\} query problemId$/u,
+		/\/practices\/checks\/\{checkId\}\/evidence\/\{piece\} query problemId$/u,
 	"An owner reads the same with one of ours and with none, so this test does not show that the filter works.":
 		/\/practices\/reviews\/(?:feedback(?:\/locations)? query (?:group|practice)Slug|feedback\/reasons query)|\/practices\/items\/\{itemId\}\/reviews path itemId/u,
 	"The workspace has no review of a repository and no removal at the provider.":

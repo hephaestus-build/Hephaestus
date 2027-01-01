@@ -42,7 +42,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
 /**
- * Which sealed rows the mentor reads for a board review and for a person's review. A board review is written with SQL as
+ * Which sealed rows the personal reads for a board review and for a person's review. A board review is written with SQL as
  * a copy of a personal one. The reader's own predicates for states that no review reaches are a second guard.
  */
 class SealedReviewReadsIntegrationTest extends BaseIntegrationTest {
@@ -274,7 +274,7 @@ class SealedReviewReadsIntegrationTest extends BaseIntegrationTest {
         assertThat(reads.previousForBoard(id(course), board, current)).isEmpty();
     }
 
-    /** Only a review whose feedback the mentor writes counts, so another one in between is skipped. */
+    /** Only a review whose feedback the personal writes counts, so another one in between is skipped. */
     @Test
     void shouldSkipAReviewOfAnotherProducerBetween() {
         Instant first = Instant.now().minus(3, ChronoUnit.HOURS).truncatedTo(ChronoUnit.MICROS);
@@ -405,7 +405,10 @@ class SealedReviewReadsIntegrationTest extends BaseIntegrationTest {
 
     private Instant recordedAt(UUID check) {
         return Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT recorded_at FROM review_check WHERE id = ? AND workspace_id = ?", Instant.class, check, id(course)));
+                "SELECT recorded_at FROM review_check WHERE id = ? AND workspace_id = ?",
+                Instant.class,
+                check,
+                id(course)));
     }
 
     private UUID problemOf(UUID check) {

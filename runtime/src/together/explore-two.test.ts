@@ -3,11 +3,11 @@ import test from "node:test";
 
 import { explore, type Fault, type Scenario } from "./explore.ts";
 
-// The normal pull request: two people, each with a Mentor, and a problem for each in its own
+// The normal pull request: two people, each with a personal session, and a problem for each in its own
 // thread. This file is apart from `explore.test.ts` so that the test runner runs both at once.
 const two = { problems: 2, people: 2 } as const;
 const holds: Record<string, Scenario> = {
-	"one Mentor talks while the shared session writes in both threads": {
+	"one personal session talks while the shared session writes in both threads": {
 		...two,
 		threads: 2,
 		quiet: 1,
@@ -27,8 +27,8 @@ const deep: Record<string, Scenario> = {
 	"two replies": { ...two, threads: 2, quiet: true, budget: { reply: 2 } },
 	"a push": { ...two, threads: 2, quiet: true, budget: { push: 1 } },
 	"a result withdrawn": { ...two, threads: 2, quiet: true, budget: { withdraw: 1 } },
-	"a Mentor that crashes": { ...two, budget: { crashMentor: 1 } },
-	"a Mentor that ends for good": { ...two, budget: { die: 1 } },
+	"a personal session that crashes": { ...two, budget: { crashPersonalSession: 1 } },
+	"a personal session that ends for good": { ...two, budget: { die: 1 } },
 	"both Mentors talk, both threads": { ...two, threads: 2, budget: {} },
 };
 for (const [name, scenario] of Object.entries({

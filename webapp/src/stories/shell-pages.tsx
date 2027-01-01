@@ -30,7 +30,12 @@ import { Section } from "@/components/patterns/page/Section";
 import { StandardPageSurface } from "@/components/patterns/page/StandardPageSurface";
 import { NoWorkspace, type WorkspaceCreation } from "@/components/patterns/status/NoWorkspace";
 import { useIsMobile } from "@/hooks/use-mobile";
-import { instanceEntries, workspaceAdminEntries } from "@/lib/commands/admin-pages";
+import {
+	organizationEntries,
+	organizationPage,
+	instanceEntries,
+	workspaceAdminEntries,
+} from "@/lib/commands/admin-pages";
 import { memberEntries, nonMemberEntries } from "@/lib/commands/member-pages";
 import { currentEntry, type NavigationEntry } from "@/lib/commands/navigation-entry";
 import { reportsWaiting } from "@/lib/commands/reports-waiting";
@@ -68,6 +73,7 @@ export interface ShellExampleProps {
 	/** `signed-out` shows the landing page, the others a page of the app. */
 	reader: "signed-out" | "member" | "admin" | "owner";
 	isAppAdmin?: boolean;
+	isOrganizationAdmin?: boolean;
 	waitingReports?: number;
 	conversationUnread?: boolean;
 	/** Production where it is absent. */
@@ -94,6 +100,7 @@ export function ShellExample({
 	children,
 	reader,
 	isAppAdmin = false,
+	isOrganizationAdmin = false,
 	waitingReports = 0,
 	conversationUnread = false,
 	environmentName,
@@ -131,11 +138,18 @@ export function ShellExample({
 			? linkOptions({ to: "/" })
 			: linkOptions({ to: "/w/$workspaceSlug/work", params: { workspaceSlug: slug } });
 
+	const organization = organizationPage(pathname);
 	let area: ReactNode;
 	let entries: readonly NavigationEntry[] = [];
 	if (pathname.startsWith("/admin")) {
-		entries = instanceEntries(slug);
-		area = <InstanceNavigation workspaceSlug={slug} waitingReports={waitingReports} />;
+		entries = organization ? organizationEntries(slug) : instanceEntries(slug);
+		area = (
+			<InstanceNavigation
+				organization={organization}
+				workspaceSlug={slug}
+				waitingReports={waitingReports}
+			/>
+		);
 	} else if (active !== undefined) {
 		entries = [
 			...memberEntries({
@@ -178,6 +192,7 @@ export function ShellExample({
 						search,
 					}}
 					area={area}
+					areaTitle={organization ? "Organization administration" : undefined}
 					getStarted={
 						getStarted !== undefined &&
 						slug !== undefined &&
@@ -197,6 +212,7 @@ export function ShellExample({
 					}
 					account={
 						<AccountMenu
+							isOrganizationAdmin={isOrganizationAdmin}
 							ref={narrow ? undefined : menuButton}
 							name={account?.name ?? ada.reference.title}
 							username={account?.username ?? ada.login}

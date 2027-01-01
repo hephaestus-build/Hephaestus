@@ -37,7 +37,7 @@ import tools.jackson.databind.json.JsonMapper;
 class SessionWakesTest {
     private final JsonMapper json = new JsonMapper();
     private final RuntimeClient runtime = mock(RuntimeClient.class);
-    private final MentorAbsorption absorption = mock(MentorAbsorption.class);
+    private final PersonalSessionAbsorption absorption = mock(PersonalSessionAbsorption.class);
     private final SessionRecordRepository sessions = mock(SessionRecordRepository.class);
     private final Members members = mock(Members.class);
     private final Removals removals = mock(Removals.class);

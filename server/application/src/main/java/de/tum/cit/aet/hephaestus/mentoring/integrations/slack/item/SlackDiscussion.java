@@ -76,8 +76,8 @@ class SlackDiscussion implements ThreadDiscussion {
                 || access.workspaceId() != item.workspaceId()
                 || (revision != null && revision.isBlank())) return Optional.empty();
         var purpose = switch (access.ownerKind()) {
-            case "mentor" -> SourceUsePurpose.CONVERSATIONAL_MENTORING;
-            case "calibration" -> SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW;
+            case "personal" -> SourceUsePurpose.CONVERSATIONAL_MENTORING;
+            case "case" -> SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW;
             default -> SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW;
         };
         return admitted(access.accountId(), item, purpose, revision, true, read);
@@ -85,7 +85,7 @@ class SlackDiscussion implements ThreadDiscussion {
 
     @Override
     public boolean supports(ItemRef item) {
-        return item.connectionId() != null && item.sourceId() != null && source.supports(item);
+        return item.connectionId() != null && source.supports(item);
     }
 
     /** A part of a thread. {@code earlier} is the time before which there are older messages; null at the start. */
@@ -232,7 +232,7 @@ class SlackDiscussion implements ThreadDiscussion {
             @Nullable String revision,
             boolean evidence,
             Function<Grant, Optional<T>> read) {
-        Long id = item.sourceId();
+        Long id = threads.threadId(item);
         Long connection = item.connectionId();
         long ws = item.workspaceId();
         if (reader <= 0 || connection == null || id == null || !supports(item)) return Optional.empty();

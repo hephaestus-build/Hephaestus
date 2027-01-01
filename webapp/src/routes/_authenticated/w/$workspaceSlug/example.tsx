@@ -1,7 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
 
-import { ReviewResultRow } from "@/areas/reviews/profile/ReviewResultRow";
+import { ReviewCheckRow } from "@/areas/reviews/profile/ReviewCheckRow";
 import { workspaceReturnTo } from "@/areas/workspaces/lib/workspace-return-to";
 import { feedbackExample } from "@/areas/workspaces/onboarding/feedback-example";
 import { FeedbackExamplePage } from "@/areas/workspaces/onboarding/FeedbackExamplePage";
@@ -46,7 +46,7 @@ function ExampleRoute() {
 				/>
 			)}
 			leaveLink={<Link to="." href={workspaceReturnTo(returnTo, workspaceSlug, "example")} />}
-			renderObservation={(result) => <ReviewResultRow result={result} defaultOpen />}
+			renderCheck={(result) => <ReviewCheckRow check={result} defaultOpen />}
 		/>
 	);
 }

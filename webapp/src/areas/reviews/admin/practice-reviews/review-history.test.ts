@@ -33,7 +33,7 @@ function traceWith(minutes: readonly (number | null)[]) {
 				...trace.content.feedback,
 				onWork: minutes.map((minute, index) => ({
 					id: `feedback-${String(index)}`,
-					resultIds: [],
+					checkIds: [],
 					state: "DELIVERED" as const,
 					deliveredAt: minute === null ? null : after(minute),
 					text: null,

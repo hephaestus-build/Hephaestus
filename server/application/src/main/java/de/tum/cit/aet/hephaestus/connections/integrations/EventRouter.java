@@ -39,6 +39,7 @@ public final class EventRouter {
     public enum Destination {
         SHARED,
         PERSONAL,
+        DIRECT,
         REVIEW,
         AUTOMATION
     }
@@ -79,7 +80,7 @@ public final class EventRouter {
             if (facts.account().isEmpty()) return List.of();
             return List.of(new Route(
                     source,
-                    Destination.PERSONAL,
+                    event.address() == Address.DIRECT ? Destination.DIRECT : Destination.PERSONAL,
                     respond && message ? Effect.TURN : Effect.NOTE,
                     facts.account(),
                     Optional.empty(),
@@ -92,7 +93,7 @@ public final class EventRouter {
         Effect effect = Effect.NOTE;
         if (respond) {
             effect = switch (event.kind()) {
-                case OPENED, VERSION -> facts.reviewEnabled() ? Effect.REVIEW : Effect.NOTE;
+                case OPENED, READY, VERSION -> facts.reviewEnabled() ? Effect.REVIEW : Effect.NOTE;
                 case MESSAGE_ADDED -> {
                     if (!addressed) yield Effect.NOTE;
                     if (event.address() != Address.REPLY_TO_US

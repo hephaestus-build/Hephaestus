@@ -32,7 +32,7 @@ class OutlineReferencesTest {
     private final OutlineActivityService activities = mock();
     private final ItemOrigins.References words = mock();
     private final OutlineReferences references = new OutlineReferences(sources, documents, viewers, words, activities);
-    private final ItemRef item = new ItemRef(7, 41, DocumentEvents.DOCUMENT, 19L, null, 21L, "OUTLINE");
+    private final ItemRef item = new ItemRef(7, 41, DocumentEvents.DOCUMENT, 21L);
 
     @Test
     void shouldDropTheEntirePathOnDenialMoveOrCycle() {

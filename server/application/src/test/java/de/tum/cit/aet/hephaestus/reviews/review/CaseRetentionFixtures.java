@@ -6,8 +6,6 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.CleanupRuns;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
-import java.time.Clock;
-import java.time.Duration;
 
 /** The sweep over the saved cases, for tests of its callers in other packages. */
 public final class CaseRetentionFixtures {
@@ -23,8 +21,6 @@ public final class CaseRetentionFixtures {
                 mock(OwnerScope.class),
                 mock(CaseRows.class),
                 mock(CaseAccess.class),
-                Clock.systemUTC(),
-                new PracticeTrialProperties(Duration.ofDays(30)),
                 mock(ReviewRequestTransactions.class));
     }
 }

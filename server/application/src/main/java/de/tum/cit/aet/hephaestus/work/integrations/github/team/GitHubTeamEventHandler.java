@@ -18,11 +18,9 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.team.permission.TeamRe
 import de.tum.cit.aet.hephaestus.work.integrations.github.team.permission.TeamRepositoryPermissionRepository;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
-import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Consumer;
-import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -278,12 +276,12 @@ public class GitHubTeamEventHandler extends WorkEventHandling<GitHubTeamEventDTO
         Team team = teamOpt.get();
         Repository repo = repoOpt.get();
 
-        TeamRepositoryPermission.PermissionLevel level = mapRestPermission(role);
+        var level = GitHubAccessReader.permissionName(role);
 
         var existingOpt = permissionRepository.findByTeam_IdAndRepository_Id(team.getId(), repo.getId());
         if (existingOpt.isPresent()) {
             TeamRepositoryPermission existing = existingOpt.get();
-            if (existing.getPermission() != level) {
+            if (!existing.getPermission().equals(level)) {
                 existing.setPermission(level);
                 permissionRepository.save(existing);
                 log.info(
@@ -301,22 +299,5 @@ public class GitHubTeamEventHandler extends WorkEventHandling<GitHubTeamEventDTO
                     sanitizeForLog(repo.getNameWithOwner()),
                     level);
         }
-    }
-
-    /**
-     * GitHub's REST API names a team's repository role {@code read}, {@code triage}, {@code write}, {@code maintain}
-     * or {@code admin} (older payloads say {@code pull} and {@code push}), not the GraphQL enum used elsewhere.
-     */
-    private static TeamRepositoryPermission.PermissionLevel mapRestPermission(@Nullable String permission) {
-        if (permission == null) {
-            return TeamRepositoryPermission.PermissionLevel.READ;
-        }
-        return switch (permission.toLowerCase(Locale.ROOT)) {
-            case "admin" -> TeamRepositoryPermission.PermissionLevel.ADMIN;
-            case "maintain" -> TeamRepositoryPermission.PermissionLevel.MAINTAIN;
-            case "push", "write" -> TeamRepositoryPermission.PermissionLevel.WRITE;
-            case "triage" -> TeamRepositoryPermission.PermissionLevel.TRIAGE;
-            default -> TeamRepositoryPermission.PermissionLevel.READ;
-        };
     }
 }

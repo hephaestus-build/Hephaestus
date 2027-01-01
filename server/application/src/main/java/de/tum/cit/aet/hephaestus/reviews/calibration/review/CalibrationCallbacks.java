@@ -45,7 +45,7 @@ class CalibrationCallbacks implements SessionCallbacks {
 
     @Override
     public String kind() {
-        return "calibration";
+        return "case";
     }
 
     private UUID session(Binding binding) {
@@ -123,7 +123,7 @@ class CalibrationCallbacks implements SessionCallbacks {
                 if (saved == null) throw CalibrationSessions.denied();
                 var pin = trials.pin(ws, account, saved);
                 var result = evidence.readCase(
-                        new PinnedSources.Access(ws, account, "calibration", saved.toString(), 1, "OPERATIONAL"),
+                        new PinnedSources.Access(ws, account, "case", saved.toString(), 1, "OPERATIONAL"),
                         saved,
                         pin,
                         data.required("query"));

@@ -113,14 +113,7 @@ class SlackWorkActivity implements WorkActivityReader {
 
     private static Event event(long workspace, long connection, Day day) {
         var origin = origin(connection);
-        var item = new ItemRef(
-                workspace,
-                day.getItemId(),
-                ThreadEvents.THREAD,
-                day.getThreadId(),
-                null,
-                connection,
-                IntegrationKind.SLACK.name());
+        var item = new ItemRef(workspace, day.getItemId(), ThreadEvents.THREAD, connection);
         return new Event(
                 item,
                 origin,

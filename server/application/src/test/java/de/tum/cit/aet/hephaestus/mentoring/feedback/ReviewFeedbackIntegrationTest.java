@@ -107,21 +107,18 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
             var ids = List.of(reviewId);
             var first = negativeCheck();
             historicalPrivate(first, FeedbackState.WITHHELD, FeedbackStopReason.COMPOSER_WITHHELD);
-            assertThat(Objects.requireNonNull(feedbackOfChecks
-                                    .afterReviews(ws, ids, true)
-                                    .get(reviewId))
+            assertThat(Objects.requireNonNull(
+                                    feedbackOfChecks.afterReviews(ws, ids, true).get(reviewId))
                             .personal())
                     .isEqualTo(Outcome.NO_FEEDBACK);
             historicalPrivate(supportingCheck, FeedbackState.WITHHELD, FeedbackStopReason.NOT_COMPOSED);
-            assertThat(Objects.requireNonNull(feedbackOfChecks
-                                    .afterReviews(ws, ids, true)
-                                    .get(reviewId))
+            assertThat(Objects.requireNonNull(
+                                    feedbackOfChecks.afterReviews(ws, ids, true).get(reviewId))
                             .personal())
                     .isEqualTo(Outcome.NOT_WRITTEN);
             historicalPrivate(supportingCheck, state, null);
-            assertThat(Objects.requireNonNull(feedbackOfChecks
-                                    .afterReviews(ws, ids, true)
-                                    .get(reviewId))
+            assertThat(Objects.requireNonNull(
+                                    feedbackOfChecks.afterReviews(ws, ids, true).get(reviewId))
                             .personal())
                     .isEqualTo(Outcome.FEEDBACK);
         } finally {

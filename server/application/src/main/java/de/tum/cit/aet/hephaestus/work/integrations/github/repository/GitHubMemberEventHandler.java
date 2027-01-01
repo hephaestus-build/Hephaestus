@@ -186,7 +186,7 @@ public class GitHubMemberEventHandler extends WorkEventHandling<GitHubMemberEven
     }
 
     private void handleCollaboratorAdded(Repository repository, User user, String role) {
-        RepositoryCollaborator.Permission permission = RepositoryCollaborator.Permission.fromGitHubValue(role);
+        var permission = GitHubAccessReader.permissionName(role);
         Long repositoryId = repository.getId();
         // A single grant is no complete listing, so the stored collaborators stop proving who may read the repository
         // until the next one. Clearing first takes the repository row lock before any collaborator row, in the order

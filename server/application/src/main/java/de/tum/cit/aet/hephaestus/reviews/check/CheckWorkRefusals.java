@@ -106,10 +106,10 @@ class CheckWorkRefusals {
                 workspaceId,
                 kind.value(),
                 items.stream()
-                        .map(item -> Objects.requireNonNull(item.sourceId()))
+                        .map(item -> item.itemId())
                         .collect(Collectors.toSet()));
         return items.stream()
-                .filter(item -> suppressed.contains(Objects.requireNonNull(item.sourceId())))
+                .filter(item -> suppressed.contains(item.itemId()))
                 .map(ItemRef::itemId)
                 .collect(Collectors.toSet());
     }

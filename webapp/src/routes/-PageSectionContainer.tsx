@@ -6,7 +6,12 @@ import { LineTabsRail, PageTabLink } from "@/components/patterns/details/LineTab
 import { type PageSection, PageSectionContext } from "@/components/patterns/page/page-section";
 import { Button } from "@/components/ui/button";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
-import { instanceEntries, workspaceAdminEntries } from "@/lib/commands/admin-pages";
+import {
+	organizationEntries,
+	organizationPage,
+	instanceEntries,
+	workspaceAdminEntries,
+} from "@/lib/commands/admin-pages";
 import { goalEntry, memberEntries, nonMemberEntries } from "@/lib/commands/member-pages";
 import { currentPage, type NavigationEntry, routeOf } from "@/lib/commands/navigation-entry";
 import { rememberPageView } from "@/lib/commands/page-view";
@@ -15,9 +20,12 @@ import { hasMinimumWorkspaceRole } from "@/lib/workspace-roles";
 
 function useNavigationEntries(): NavigationEntry[] {
 	const access = useWorkspaceAccess();
+	const path = useMatches({ select: (matches) => matches.at(-1)?.fullPath });
 	const onInstance = useMatchRoute()({ to: "/admin", fuzzy: true }) !== false;
 	if (onInstance) {
-		return instanceEntries(access.chromeWorkspaceSlug);
+		return organizationPage(path ?? "")
+			? organizationEntries(access.chromeWorkspaceSlug)
+			: instanceEntries(access.chromeWorkspaceSlug);
 	}
 	const workspace = access.administrationWorkspace ?? access.chromeWorkspace;
 	if (workspace?.status === "SUSPENDED") {

@@ -982,7 +982,7 @@ class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest {
                 INSERT INTO item(workspace_id, kind, source_tool, source_id, created_at) VALUES (?, 'scm.pull_request', 'GITHUB', ?, now())
                 RETURNING id
                 """, Long.class, workspaceId, pullRequest.getId()));
-        return new ItemRef(workspaceId, id, ScmItemEvents.PULL_REQUEST, pullRequest.getId(), null);
+        return new ItemRef(workspaceId, id, ScmItemEvents.PULL_REQUEST, null);
     }
 
     private void event(ItemRef item, String state) {

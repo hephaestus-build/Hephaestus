@@ -65,7 +65,7 @@ class EvidenceService implements PinnedEvidence, CaseEvidence, UnreadEvidence {
         this.clock = clock;
     }
 
-    private record Manifest(UUID nonce, SourceOperations.Snapshot snapshot) {}
+    record Manifest(UUID nonce, SourceOperations.Snapshot snapshot) {}
 
     @Override
     public JsonNode resolve(PinnedSources.Access access, String key, JsonNode body) {
@@ -102,7 +102,7 @@ class EvidenceService implements PinnedEvidence, CaseEvidence, UnreadEvidence {
 
     @Override
     public boolean permitsCase(PinnedSources.Access access, UUID id, JsonNode pin) {
-        return access.ownerKind().equals("calibration")
+        return access.ownerKind().equals("case")
                 && access.ownerId().equals(id.toString())
                 && access.accountId() > 0
                 && access.audience().equals("OPERATIONAL")
@@ -112,7 +112,7 @@ class EvidenceService implements PinnedEvidence, CaseEvidence, UnreadEvidence {
 
     @Override
     public JsonNode readCase(PinnedSources.Access access, UUID id, JsonNode pin, JsonNode query) {
-        if (!access.ownerKind().equals("calibration")
+        if (!access.ownerKind().equals("case")
                 || !access.ownerId().equals(id.toString())
                 || access.accountId() <= 0
                 || !access.audience().equals("OPERATIONAL")) throw new SecurityException();
@@ -126,7 +126,7 @@ class EvidenceService implements PinnedEvidence, CaseEvidence, UnreadEvidence {
 
     @Override
     public JsonNode saveCase(PinnedSources.Access access, UUID id, long itemId, String revision) {
-        if (!access.ownerKind().equals("calibration")
+        if (!access.ownerKind().equals("case")
                 || !access.ownerId().equals(id.toString())
                 || access.accountId() <= 0
                 || !access.audience().equals("OPERATIONAL")
@@ -252,11 +252,12 @@ class EvidenceService implements PinnedEvidence, CaseEvidence, UnreadEvidence {
                 capture.dependencies(),
                 capture.reviewId());
         if (!index.begin(workspace, key, id, expires, metadata)) throw new IllegalStateException("Capture pending");
-        if (!index.publish(workspace, id, metadata.key().put(storage(), workspace, id, bytes))) throw new SecurityException();
+        if (!index.publish(workspace, id, metadata.key().put(storage(), workspace, id, bytes)))
+            throw new SecurityException();
     }
 
     /** A first object that is full can have more after it. The digest of the pin covers all of them. */
-    private byte[] bytes(long workspace, String key, ArtifactIndex.Stored first) {
+    byte[] bytes(long workspace, String key, ArtifactIndex.Stored first) {
         var all = new ByteArrayOutputStream();
         var row = Optional.of(first);
         for (int part = 2; row.isPresent(); part++) {
@@ -265,7 +266,7 @@ class EvidenceService implements PinnedEvidence, CaseEvidence, UnreadEvidence {
             if (metadata == null
                     || version == null
                     || !row.get().state().equals("ready")
-                    || !clock.instant().isBefore(row.get().expiresAt())) throw new SecurityException();
+                    || row.get().expired(clock.instant())) throw new SecurityException();
             all.writeBytes(metadata.key().get(storage(), workspace, row.get().id(), version, metadata.bytes()));
             row = metadata.bytes() < ObjectKey.CAPACITY
                     ? Optional.empty()
@@ -355,7 +356,7 @@ class EvidenceService implements PinnedEvidence, CaseEvidence, UnreadEvidence {
             var row = index.find(access.workspaceId(), key).orElseThrow(SecurityException::new);
             if (!row.id().toString().equals(pin.at("/manifest/id").asString(""))) return "unavailable";
             if ("deleted".equals(row.state())) return "deleted";
-            if ("expired".equals(row.state()) || !clock.instant().isBefore(row.expiresAt())) return "expired";
+            if ("expired".equals(row.state()) || row.expired(clock.instant())) return "expired";
             if (!permits(access, reviewId, runId, pin)) return "unavailable";
             if (reader != access.accountId()) {
                 var metadata = row.metadata();
@@ -446,7 +447,7 @@ class EvidenceService implements PinnedEvidence, CaseEvidence, UnreadEvidence {
         if (metadata == null
                 || !metadata.authority().equals(authority)
                 || !row.state().equals("ready")
-                || !clock.instant().isBefore(row.expiresAt())) throw new SecurityException();
+                || row.expired(clock.instant())) throw new SecurityException();
         check(access, metadata);
         return metadata;
     }
@@ -457,7 +458,7 @@ class EvidenceService implements PinnedEvidence, CaseEvidence, UnreadEvidence {
         var dependencies = metadata.dependencies();
         if (operations().permits(authority, work, EvidenceQuery.text(metadata.pin(), "revision"), dependencies)) return;
         // The work of a saved case goes on. The case keeps the version that it was saved with.
-        if (!authority.ownerKind().equals("calibration")
+        if (!authority.ownerKind().equals("case")
                 || !operations().permitsCase(authority, work, metadata.accounts(), dependencies))
             throw new SecurityException();
     }

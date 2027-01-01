@@ -407,7 +407,7 @@ export function useWorkflowTests({
 							}}
 							version={versionLabel}
 							comparing={comparing}
-							results={shown
+							checks={shown
 								.filter((row) => row.level === entry.id)
 								.map(({ id, about, inUse, tested, reading }) => ({
 									id,

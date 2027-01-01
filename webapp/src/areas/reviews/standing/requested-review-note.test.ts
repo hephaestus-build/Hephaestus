@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { ResultList } from "@/api/types.gen";
+import type { CheckList } from "@/api/types.gen";
 
 import { requestedReviewNote } from "./requested-review-note";
 
@@ -11,8 +11,8 @@ const developing = {
 	trendSupport: { opportunities: 4 },
 } satisfies Practice;
 
-function review(origin: ResultList["origin"], ...outcomes: ResultList["outcome"][]) {
-	return { results: outcomes.map((outcome) => ({ origin, outcome })) };
+function review(origin: CheckList["origin"], ...outcomes: CheckList["outcome"][]) {
+	return { checks: outcomes.map((outcome) => ({ origin, outcome })) };
 }
 
 describe("requestedReviewNote", () => {

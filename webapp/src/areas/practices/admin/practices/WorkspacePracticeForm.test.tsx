@@ -49,7 +49,7 @@ describe("editing a workspace practice", () => {
 		);
 	});
 
-	it("says which version a save creates, and that results stay", async () => {
+	it("says which version a save creates, and that checks stay", async () => {
 		await renderEdit(vi.fn());
 
 		await screen.findByText(/the change becomes version 2/u);

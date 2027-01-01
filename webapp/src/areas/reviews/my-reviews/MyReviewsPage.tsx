@@ -64,7 +64,7 @@ function progress({ detail, runs, profile }: Pick<Props, "detail" | "profile" | 
 	const trace = detail.data;
 	const { live, review } = trace;
 	const running = isActiveReview(live.status);
-	const results = running ? [] : trace.results;
+	const checks = running ? [] : trace.checks;
 	const feedback = review.feedbackAfterReview;
 	const sentence = endedEarly(live.status) ? feedbackSentenceAfterEarlyEnd : feedbackSentence;
 	const work = sentence(feedback, "work");
@@ -73,13 +73,13 @@ function progress({ detail, runs, profile }: Pick<Props, "detail" | "profile" | 
 		live.status === "RUNNING"
 			? "The review is running."
 			: definitionFor(OWN_REVIEW_STATUS_DEFS, live.status).description;
-	const done = running ? "The review is still running." : "There is no observation to show.";
+	const done = running ? "The review is still running." : "There is no check to show.";
 	return (
 		<div className="space-y-3">
 			<p role="status">{live.stopping ? "Hephaestus is stopping the review." : description}</p>
 			<ul className="divide-y">
 				{live.practices
-					.filter((p) => !results.some((r) => r.practiceSlug === p.slug))
+					.filter((p) => !checks.some((r) => r.practiceSlug === p.slug))
 					.map((p) => {
 						const def = definitionFor(REVIEW_PRACTICE_STATUS_DEFS, p.status);
 						// Here the server also gives this reason for a missing consent, so the sentence names no cause.
@@ -99,15 +99,15 @@ function progress({ detail, runs, profile }: Pick<Props, "detail" | "profile" | 
 							</li>
 						);
 					})}
-				{results.map((result) => (
+				{checks.map((result) => (
 					<li key={result.id} className="flex flex-wrap items-center gap-2 py-3">
 						<h3 className="font-medium">{result.practiceName}</h3>
 						<StatusBadge def={definitionFor(OUTCOME_DEFS, result.outcome)} />
 					</li>
 				))}
 			</ul>
-			{!running && results.length === 0 && live.practices.length === 0 && (
-				<p>There is no observation to show.</p>
+			{!running && checks.length === 0 && live.practices.length === 0 && (
+				<p>There is no check to show.</p>
 			)}
 			{!running && (work !== undefined || personal !== undefined) && (
 				<Section level={3} size="sm" title="Feedback">
@@ -115,7 +115,7 @@ function progress({ detail, runs, profile }: Pick<Props, "detail" | "profile" | 
 					<div>{personal}</div>
 				</Section>
 			)}
-			{results.length > 0 && profile}
+			{checks.length > 0 && profile}
 			{runs !== undefined && <div className="flex flex-wrap gap-3">{runs}</div>}
 		</div>
 	);

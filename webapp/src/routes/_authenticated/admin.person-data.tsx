@@ -23,7 +23,7 @@ import { ConfirmAccessDialog } from "@/components/patterns/access/ConfirmAccessD
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { useConfirmAccess } from "@/hooks/use-confirm-access";
-import { instanceAdminHead } from "@/lib/page-title";
+import { organizationAdminHead } from "@/lib/page-title";
 import { type StepUpChallenge, stepUpChallengeOf } from "@/lib/problem-detail";
 
 /** The body that records the administrator's resolution of the listed external copies. A resolution is one of two. */
@@ -34,7 +34,7 @@ const ERASURE_REQUESTS = {
 } satisfies Record<ExternalCopiesResolution, ErasureRequest>;
 
 export const Route = createFileRoute("/_authenticated/admin/person-data")({
-	head: instanceAdminHead(PAGE_LABELS["person-data"]),
+	head: organizationAdminHead(PAGE_LABELS["person-data"]),
 	validateSearch: z.object({ requestId: z.uuid().optional().catch(undefined) }),
 	component: PersonDataRoute,
 });

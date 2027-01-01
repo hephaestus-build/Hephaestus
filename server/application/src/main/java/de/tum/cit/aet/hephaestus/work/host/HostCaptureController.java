@@ -63,9 +63,7 @@ public class HostCaptureController {
 
     private static final String NOT_TAKEN =
             "the workspace takes no board reviews (board-reviews-off), the account has not chosen yet which AI may work"
-                    + " with it (no-ai-choice), its own AI choice allows no review here (own-ai-choice), or the"
-                    + " account's stored boards reached the limit, and deleting one makes room"
-                    + " (capture-storage-full)";
+                    + " with it (no-ai-choice), or its own AI choice allows no review here (own-ai-choice)";
 
     private static final int MAX_BASE64_LENGTH = 4 * ((MAX_DOCUMENT_BYTES + 2) / 3);
 

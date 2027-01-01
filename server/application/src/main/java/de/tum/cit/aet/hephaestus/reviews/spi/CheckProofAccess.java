@@ -9,23 +9,6 @@ import java.util.function.Supplier;
 
 @RawCheckAccess
 public interface CheckProofAccess {
-    /** Whether {@code purpose} may read retained history at all: operator review and practice feedback delivery. */
-    static boolean readsHistory(SourceUsePurpose purpose) {
-        return purpose == SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW
-                || purpose == SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY;
-    }
-
-    /** Whether {@code purpose} reads {@code check} under history rules instead of current custody. */
-    static boolean readsAsHistory(CheckFacts check, SourceUsePurpose purpose) {
-        return check.migratedHistory() && readsHistory(purpose);
-    }
-
-    /**
-     * The ids of the loaded {@code rows} whose retained history {@code purpose} may read, checked together. Human
-     * access to retained history does not certify it for reuse or new delivery.
-     */
-    Set<UUID> permitsAllHistory(long workspaceId, Collection<CheckFacts> rows, SourceUsePurpose purpose);
-
     /** The ids of the loaded {@code rows} whose current proof {@code purpose} may use, checked together. */
     Set<UUID> permitsAll(long workspaceId, Collection<CheckFacts> rows, SourceUsePurpose purpose);
 

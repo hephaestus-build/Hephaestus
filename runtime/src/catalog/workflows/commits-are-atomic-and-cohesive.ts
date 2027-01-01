@@ -7,7 +7,7 @@ import type {
 	Quote,
 	Branch,
 	Claim,
-	Problem,
+	Finding,
 } from "@hephaestus/workflow";
 
 export const meta = {
@@ -85,7 +85,7 @@ export default (async (kit) => {
 		}
 		if (commits.length === 0) {
 			return {
-				kind: "result",
+				kind: "check",
 				judgment: {
 					outcome: "DOES_NOT_APPLY",
 					summary: "The series contains no authored commits.",
@@ -116,7 +116,7 @@ export default (async (kit) => {
 					target,
 					evidence: [{ receipt: commit.receipt, pages: [commit.page] }],
 					check: (value) =>
-						value.kind === "result" && value.judgment.outcome !== "DOES_NOT_APPLY"
+						value.kind === "check" && value.judgment.outcome !== "DOES_NOT_APPLY"
 							? undefined
 							: "Give a judgment for this commit.",
 					tools: { allow: ["diff", "range", "search"] },
@@ -146,7 +146,7 @@ function cite({ source, revision, from, to, text }: Page): Quote {
 function combine(results: readonly Branch<Answer>[], fallback: Answer): Answer {
 	const gaps: Read["receipt"]["omitted"][number][] = [];
 	const claims: Claim[] = [];
-	const problems: Problem[] = [];
+	const findings: Finding[] = [];
 	let uncertain: Answer | undefined;
 	// A statement can be longer than a summary.
 	let met: string | undefined;
@@ -163,7 +163,7 @@ function combine(results: readonly Branch<Answer>[], fallback: Answer): Answer {
 		} else if (answer.kind === "checked") {
 			gaps.push({ reason: "INVALID_ANSWER" });
 		} else if (answer.judgment.outcome === "NOT_MET") {
-			problems.push(...answer.judgment.problems);
+			findings.push(...answer.judgment.findings);
 		} else if (answer.judgment.outcome === "COULD_NOT_DETERMINE") {
 			uncertain ??= answer;
 		} else if (answer.judgment.outcome === "MET") {
@@ -171,11 +171,11 @@ function combine(results: readonly Branch<Answer>[], fallback: Answer): Answer {
 			met ??= answer.judgment.summary;
 		}
 	}
-	const [first, ...rest] = problems;
+	const [first, ...rest] = findings;
 	if (first) {
 		return {
-			kind: "result",
-			judgment: { outcome: "NOT_MET", summary: first.statement, problems: [first, ...rest] },
+			kind: "check",
+			judgment: { outcome: "NOT_MET", summary: first.statement, findings: [first, ...rest] },
 		};
 	}
 	const [gap, ...other] = gaps;
@@ -188,7 +188,7 @@ function combine(results: readonly Branch<Answer>[], fallback: Answer): Answer {
 	const [claim, ...others] = claims;
 	return claim && met !== undefined
 		? {
-				kind: "result",
+				kind: "check",
 				judgment: { outcome: "MET", summary: met, evidence: [claim, ...others] },
 			}
 		: fallback;

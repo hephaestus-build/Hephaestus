@@ -30,15 +30,15 @@ final class EvidenceKeys {
 
     static String session(PinnedSources.Access access, JsonNode body) {
         var owner = switch (access.ownerKind()) {
-            case "mentor" ->
+            case "personal" ->
                 Map.of("kind", "session", "address", "personal:" + access.workspaceId() + "/" + access.ownerId());
-            case "calibration" -> Map.of("kind", "calibration", "id", access.ownerId());
+            case "case" -> Map.of("kind", "case", "id", access.ownerId());
             default -> throw new SecurityException();
         };
         if (access.accountId() <= 0
                 || !access.audience().equals(EvidenceQuery.text(body, "audience"))
                 || !body.path("owner").equals(EvidenceService.JSON.valueToTree(owner))
-                || (access.ownerKind().equals("mentor") && !access.ownerId().equals(Long.toString(access.accountId()))))
+                || (access.ownerKind().equals("personal") && !access.ownerId().equals(Long.toString(access.accountId()))))
             throw new SecurityException();
         return new CanonicalDigest()
                 .add("session")

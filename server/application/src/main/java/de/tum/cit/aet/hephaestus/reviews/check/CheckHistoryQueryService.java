@@ -9,10 +9,10 @@ import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
-import de.tum.cit.aet.hephaestus.reviews.spi.OpenQuestion;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckHistoryEntry;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckHistoryQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckMarkKind;
+import de.tum.cit.aet.hephaestus.reviews.spi.OpenQuestion;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewContextChecks;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
@@ -144,7 +144,9 @@ public class CheckHistoryQueryService implements CheckHistoryQuery, ReviewContex
 
     private List<ReviewCheck> context(long workspaceId, UUID readerId, List<ReviewCheck> rows) {
         var context = contextReviews(
-                workspaceId, readerId, rows.stream().map(ReviewCheck::getReviewId).toList());
+                workspaceId,
+                readerId,
+                rows.stream().map(ReviewCheck::getReviewId).toList());
         return rows.stream().filter(row -> context.contains(row.getReviewId())).toList();
     }
 
@@ -194,7 +196,8 @@ public class CheckHistoryQueryService implements CheckHistoryQuery, ReviewContex
             itemsById = items.findAll(
                     workspaceId,
                     listed.stream().map(ReviewCheck::getItemId).distinct().toList());
-            var reviewIds = listed.stream().map(ReviewCheck::getReviewId).distinct().toList();
+            var reviewIds =
+                    listed.stream().map(ReviewCheck::getReviewId).distinct().toList();
             if (!reviewIds.isEmpty())
                 reviews.findByWorkspaceIdAndIdIn(workspaceId, reviewIds)
                         .forEach(review -> reviewsById.put(review.getId(), review));
@@ -275,7 +278,6 @@ public class CheckHistoryQueryService implements CheckHistoryQuery, ReviewContex
                     rests == null || rests.example() == null ? null : json.valueToTree(rests.example()),
                     permitted ? check.getFacts() : null,
                     permitted ? criteria : null,
-                    check.getEvidenceVersion(),
                     custody.sourceJobIds(),
                     custody.copiedIdentities(),
                     custody.repositoryIds(),

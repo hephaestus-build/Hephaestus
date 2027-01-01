@@ -1,28 +1,28 @@
 import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
-import type { ResultList } from "@/api/types.gen";
+import type { CheckList } from "@/api/types.gen";
 import { daysBefore } from "@/stories/story-clock";
 
-import { metOwnResult, notMetOwnResult } from "./fixtures";
+import { metOwnCheck, notMetOwnCheck } from "./fixtures";
 import { ReviewPracticeTable } from "./ReviewPracticeTable";
 
-function table(results: ResultList[]) {
+function table(checks: CheckList[]) {
 	return (
 		<ReviewPracticeTable
-			results={results}
+			checks={checks}
 			groupOf={() => undefined}
 			filters={{}}
 			onFiltersChange={vi.fn()}
-			emptyMessage="No results."
+			emptyMessage="No checks."
 		/>
 	);
 }
 
-describe("results marked incorrect", () => {
+describe("checks marked incorrect", () => {
 	it("keeps a marked result distinguishable from its sibling, then restores it", () => {
-		const valid = notMetOwnResult;
-		const marked: ResultList = { ...metOwnResult, markedIncorrectAt: daysBefore(1) };
+		const valid = notMetOwnCheck;
+		const marked: CheckList = { ...metOwnCheck, markedIncorrectAt: daysBefore(1) };
 		const { rerender } = render(table([marked, valid]));
 		const rows = within(screen.getByRole("table", { name: "Every practice in this review" }));
 		expect(rows.getAllByText("Marked incorrect")).toHaveLength(1);

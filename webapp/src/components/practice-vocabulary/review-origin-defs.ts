@@ -36,6 +36,6 @@ export const REVIEW_ORIGIN_DEFS = {
 		icon: FlaskConicalIcon,
 		badgeVariant: "outline",
 		description:
-			"A workspace admin tried a practice on this work. A trial records no observation and sends no feedback.",
+			"A workspace admin tried a practice on this work. A trial records no check and sends no feedback.",
 	},
 } satisfies StatusDefs<string>;

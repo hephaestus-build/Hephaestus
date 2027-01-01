@@ -175,7 +175,7 @@ class EvidenceServiceTest {
     /** The proof of a Slack channel ends after a minute. Each later use asks for the access again. */
     @Test
     void shouldKeepASavedCaseLongerThanTheFirstProofAndRemoveItWithTheCase() {
-        var admin = new PinnedSources.Access(7, 3, "calibration", review.toString(), 1, "OPERATIONAL");
+        var admin = new PinnedSources.Access(7, 3, "case", review.toString(), 1, "OPERATIONAL");
         prepare(admin, now.plusSeconds(60));
         var pin = evidence.saveCase(admin, review, 4, "a");
         assertThat(stored.get().orElseThrow().expiresAt()).isEqualTo(now.plus(Duration.ofDays(30)));
@@ -201,11 +201,11 @@ class EvidenceServiceTest {
 
     @Test
     void shouldRecheckSavedEvidenceForTheSameOwnerAndSource() {
-        var admin = new PinnedSources.Access(7, 3, "calibration", review.toString(), 1, "OPERATIONAL");
+        var admin = new PinnedSources.Access(7, 3, "case", review.toString(), 1, "OPERATIONAL");
         prepare(admin);
         var pin = evidence.saveCase(admin, review, 4, "a");
         when(index.hold(eq(7L), any())).thenReturn(true);
-        var other = new PinnedSources.Access(7, 5, "calibration", review.toString(), 1, "OPERATIONAL");
+        var other = new PinnedSources.Access(7, 5, "case", review.toString(), 1, "OPERATIONAL");
         assertThatThrownBy(() -> evidence.readCase(other, review, pin, body(pin).required("query")))
                 .isInstanceOf(SecurityException.class);
         TransactionSynchronizationManager.setActualTransactionActive(true);
@@ -456,7 +456,7 @@ class EvidenceServiceTest {
     void shouldBindResolutionToTheMentorThatAskedForTheExactRevision() {
         capture();
         stored.set(Optional.empty());
-        var mentor = new PinnedSources.Access(7, 3, "mentor", "3", 2, "PERSONAL");
+        var personal = new PinnedSources.Access(7, 3, "personal", "3", 2, "PERSONAL");
         var request = JSON.createObjectNode()
                 .put("audience", "PERSONAL")
                 .put("work", "4")
@@ -482,17 +482,17 @@ class EvidenceServiceTest {
                 List.of(3L),
                 List.of(new SourceOperations.Section("document", "complete", List.of(entry), List.of())),
                 "proof");
-        when(sources.capture(mentor.authority(), "4", null)).thenReturn(Optional.of(snapshot));
+        when(sources.capture(personal.authority(), "4", null)).thenReturn(Optional.of(snapshot));
         when(index.requestFor(eq(7L), any())).thenReturn(Optional.of("request"));
-        var detail = evidence.resolve(mentor, "one", request);
+        var detail = evidence.resolve(personal, "one", request);
         var read = JSON.createObjectNode().put("audience", "PERSONAL");
         read.set("pin", detail.path("value"));
         read.set("owner", request.path("owner"));
         read.putObject("query").put("op", "source").put("scope", "document");
-        assertThat(evidence.read(mentor, read).at("/pages/0/text").asString()).isEqualTo("original");
-        assertThatThrownBy(() -> evidence.resolve(mentor, "one", request.put("revision", "other")))
+        assertThat(evidence.read(personal, read).at("/pages/0/text").asString()).isEqualTo("original");
+        assertThatThrownBy(() -> evidence.resolve(personal, "one", request.put("revision", "other")))
                 .isInstanceOf(IllegalStateException.class);
-        assertThatThrownBy(() -> evidence.read(new PinnedSources.Access(7, 5, "mentor", "5", 2, "PERSONAL"), read))
+        assertThatThrownBy(() -> evidence.read(new PinnedSources.Access(7, 5, "personal", "5", 2, "PERSONAL"), read))
                 .isInstanceOf(SecurityException.class);
     }
 

@@ -16,6 +16,11 @@ final class IssuanceAuthorityFixture {
             }
 
             @Override
+            public boolean isOrganizationAdmin() {
+                return account.isOrganizationAdmin();
+            }
+
+            @Override
             public String getAppRole() {
                 return account.getAppRole().name();
             }

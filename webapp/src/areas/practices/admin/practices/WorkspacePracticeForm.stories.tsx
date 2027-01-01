@@ -100,7 +100,7 @@ export const Edit = meta.story({
 		await expect(screen.getByText(/the change becomes version 2/u)).toBeVisible();
 		await expect(
 			screen.getByRole("link", { name: "See review outcomes" }).getAttribute("href"),
-		).toMatch(/^\/w\/demo\/admin\/practices\/reviews\/results\?.*commit-discipline/u);
+		).toMatch(/^\/w\/demo\/admin\/practices\/reviews\/checks\?.*commit-discipline/u);
 	},
 });
 

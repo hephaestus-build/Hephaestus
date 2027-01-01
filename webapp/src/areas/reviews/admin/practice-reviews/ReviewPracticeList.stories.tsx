@@ -8,7 +8,7 @@ import { minutesBefore } from "@/stories/story-clock";
 import { levelsOpenedBy } from "@/test/detail-stack";
 
 import {
-	resultCounts,
+	checkCounts,
 	reviewDetailCompleted,
 	reviewDetailTimed,
 	reviewTraceOf,
@@ -41,12 +41,12 @@ const traced = (
 	trace: { ...reviewTraceOf(timed), content: { ...contentOf(timed), ...over } },
 });
 
-/** Feedback on the work that rests on the observation of the first practice. */
+/** Feedback on the work that rests on the check of the first practice. */
 const feedbackOnFirst = (
 	over: Partial<NonNullable<ReviewTrace["content"]>["feedback"]["onWork"][number]>,
 ) => {
 	const content = contentOf(timed);
-	const result = content.results.shown.find((shown) => shown.practiceSlug === first.practiceSlug);
+	const check = content.checks.shown.find((shown) => shown.practiceSlug === first.practiceSlug);
 	return traced({
 		feedback: {
 			loaded: true,
@@ -54,7 +54,7 @@ const feedbackOnFirst = (
 			onWork: [
 				{
 					id: "77777777-7777-4777-8777-777777777701",
-					resultIds: result === undefined ? [] : [result.id],
+					checkIds: check === undefined ? [] : [check.id],
 					state: "DELIVERED",
 					deliveredAt: after(200),
 					text: null,
@@ -91,7 +91,7 @@ const meta = preview.meta({
 	argTypes: { review: { control: false }, trace: { control: false } },
 });
 
-/** Each observation says what it is and opens, with the feedback that rests on it. */
+/** Each check says what it is and opens, with the feedback that rests on it. */
 export const Default = meta.story({
 	play: async ({ canvas }) => {
 		const row = rowOf(canvas, first.practiceName);
@@ -99,7 +99,7 @@ export const Default = meta.story({
 			levelsOpenedBy(
 				row.getByRole("link", { name: "The controller delegates before it does anything else" }),
 			),
-		).toStrictEqual(["result:55555555-5555-5555-5555-555555555555"]);
+		).toStrictEqual(["check:55555555-5555-5555-5555-555555555555"]);
 	},
 });
 
@@ -183,7 +183,7 @@ export const CommentRemoved = meta.story({
 	},
 });
 
-/** Withheld feedback stands beside its observation. A withheld practice has none, and the list tells them apart. */
+/** Withheld feedback stands beside its check. A withheld practice has none, and the list tells them apart. */
 export const FeedbackWithheld = meta.story({
 	args: { trace: feedbackOnFirst({ state: "WITHHELD", deliveredAt: null }) },
 	play: async ({ canvas }) => {
@@ -200,9 +200,7 @@ export const TraceLoading = meta.story({
 	args: { trace: { status: "loading" } },
 	play: async ({ canvas }) => {
 		await expect(rowOf(canvas, first.practiceName).getByText("Met")).toBeVisible();
-		await expect(
-			canvas.getByText("Loading what each observation says and its feedback."),
-		).toBeVisible();
+		await expect(canvas.getByText("Loading what each check says and its feedback.")).toBeVisible();
 	},
 });
 
@@ -222,7 +220,7 @@ export const FeedbackNotLoaded = meta.story({
 	args: { trace: traced({ feedback: { loaded: false, onWork: [], onPracticePage: [] } }) },
 	play: async ({ canvas }) => {
 		await expect(
-			canvas.getByText(/^We could not load the feedback on these observations\./u),
+			canvas.getByText(/^We could not load the feedback on these checks\./u),
 		).toBeVisible();
 		await expect(
 			canvas.getByRole("link", { name: "The controller delegates before it does anything else" }),
@@ -234,10 +232,10 @@ export const FeedbackNotLoaded = meta.story({
 export const EvidenceNoLongerAvailable = meta.story({
 	args: {
 		trace: traced({
-			results: {
+			checks: {
 				total: 2,
-				shown: contentOf(timed).results.shown.map((result) => ({
-					...result,
+				shown: contentOf(timed).checks.shown.map((check) => ({
+					...check,
 					evidenceHidden: true,
 					summary: null,
 				})),
@@ -251,9 +249,9 @@ export const EvidenceNoLongerAvailable = meta.story({
 	},
 });
 
-/** The trace holds the first 200 observations. An observation beyond them keeps its outcome, and the list says so. */
-export const MoreObservationsThanTheTraceHolds = meta.story({
-	args: { trace: traced({ results: { shown: [], total: 1240 } }) },
+/** The trace holds the first 200 checks. A check beyond them keeps its outcome, and the list says so. */
+export const MoreChecksThanTheTraceHolds = meta.story({
+	args: { trace: traced({ checks: { shown: [], total: 1240 } }) },
 	play: async ({ canvas }) => {
 		await expect(rowOf(canvas, first.practiceName).getByText("Met")).toBeVisible();
 		await expect(canvas.getByText(/not described here\. Select an outcome/u)).toBeVisible();
@@ -271,9 +269,9 @@ export const Running = meta.story({
 				{
 					practiceName: "Runs now",
 					status: "RUNNING",
-					results: resultCounts([]),
+					checks: checkCounts([]),
 				},
-				{ practiceName: "Waits", status: "QUEUED", results: resultCounts([]) },
+				{ practiceName: "Waits", status: "QUEUED", checks: checkCounts([]) },
 			),
 			status: "RUNNING",
 			createdAt: RUNNING_SINCE,

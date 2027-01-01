@@ -27,16 +27,16 @@ export const second = {
 };
 
 export function readPair(a: EvidencePiece, b: EvidencePiece | EvidenceState) {
-	return function Reader({ request: { resultId, locator }, children }: OwnReaderProps) {
+	return function Reader({ request: { checkId, locator }, children }: OwnReaderProps) {
 		if (
-			resultId === priorId &&
+			checkId === priorId &&
 			locator.piece === "PROBLEM" &&
 			locator.problemId === problemId &&
 			locator.index === 0
 		) {
 			return children({ status: "ready", piece: a });
 		}
-		if (resultId === nextId && locator.piece === "CITATION" && locator.index === 0) {
+		if (checkId === nextId && locator.piece === "CITATION" && locator.index === 0) {
 			return children("status" in b ? b : { status: "ready", piece: b });
 		}
 		return children({ status: "ready", piece: { kind: "UNAVAILABLE" } });

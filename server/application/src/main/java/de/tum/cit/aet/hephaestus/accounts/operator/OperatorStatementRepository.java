@@ -9,21 +9,21 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
 
-@WorkspaceAgnostic("One row for the whole instance: a CHECK allows only id = 1, and the row names no workspace")
+@WorkspaceAgnostic("The organization owns the operator statement for its workspaces")
 interface OperatorStatementRepository extends Repository<OperatorStatement, Long> {
     @Query("""
             SELECT new de.tum.cit.aet.hephaestus.accounts.operator.OperatorStatementState(
                 s.name, s.statementUrl, s.supportResources, s.revision)
-            FROM OperatorStatement s WHERE s.id = 1
+            FROM OperatorStatement s WHERE s.organizationId = :organizationId
             """)
-    Optional<OperatorStatementState> findState();
+    Optional<OperatorStatementState> findState(@Param("organizationId") long organizationId);
 
     /** Returns 0 when another change came first. */
     @Modifying
     @Query(value = """
             UPDATE operator_statement SET name = :name, statement_url = :statementUrl,
                 support_resources = :supportResources, revision = gen_random_uuid()
-            WHERE id = 1 AND revision = :expected
+            WHERE organization_id = current_organization() AND revision = :expected
             """, nativeQuery = true)
     int update(
             @Param("expected") UUID expected,
@@ -31,11 +31,11 @@ interface OperatorStatementRepository extends Repository<OperatorStatement, Long
             @Param("statementUrl") @Nullable String statementUrl,
             @Param("supportResources") @Nullable String supportResources);
 
-    /** The first statement of an instance. Returns 0 when another change came first. */
+    /** The first statement of an organization. Returns 0 when another change came first. */
     @Modifying
     @Query(value = """
-            INSERT INTO operator_statement (id, name, statement_url, support_resources)
-            VALUES (1, :name, :statementUrl, :supportResources) ON CONFLICT (id) DO NOTHING
+            INSERT INTO operator_statement (organization_id, name, statement_url, support_resources)
+            VALUES (current_organization(), :name, :statementUrl, :supportResources) ON CONFLICT (organization_id) DO NOTHING
             """, nativeQuery = true)
     int insert(
             @Param("name") @Nullable String name,

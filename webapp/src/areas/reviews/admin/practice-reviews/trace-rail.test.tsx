@@ -47,7 +47,7 @@ const startedBy: ItemEvent = {
 };
 
 describe("work with several reviews", () => {
-	it("does not credit one review with the observations of all of them", () => {
+	it("does not credit one review with the checks of all of them", () => {
 		const [review] = whole.reviews;
 		assert(review !== undefined);
 		const other = { ...review, id: "11111111-1111-1111-1111-222222222222" };
@@ -61,7 +61,7 @@ describe("work with several reviews", () => {
 				defaultDisplay={DEFAULT_TRACE_DISPLAY}
 			/>,
 		);
-		screen.getByText(/^These reviews recorded \d+ observations: /u);
+		screen.getByText(/^These reviews recorded \d+ checks: /u);
 		expect(screen.queryByText(/^It recorded/u)).toBeNull();
 	});
 });
@@ -99,15 +99,15 @@ describe("the rail's start", () => {
 
 function numbersOf(lineage: typeof wholeReview) {
 	return storyResults(lineageRecords(lineage), undefined).numbered.map(
-		({ result, number }) => `${number}:${result.id}`,
+		({ check, number }) => `${number}:${check.id}`,
 	);
 }
 
 function cacheNumber(list: ReturnType<typeof storyResults>["numbered"]) {
-	return list.find((entry) => entry.result.id === LINEAGE_RESULT.cache404)?.number;
+	return list.find((entry) => entry.check.id === LINEAGE_RESULT.cache404)?.number;
 }
 
-describe("the results' numbers and the feedback's letters", () => {
+describe("the checks' numbers and the feedback's letters", () => {
 	it("stay the same in every trace of one review, in whatever order the graph lists them", () => {
 		const reversed = { ...wholeReview, nodes: [...wholeReview.nodes].reverse() };
 		expect(numbersOf(reversed)).toStrictEqual(numbersOf(wholeReview));
@@ -116,19 +116,19 @@ describe("the results' numbers and the feedback's letters", () => {
 		);
 	});
 
-	it("keep their number when the trace is opened from one result", () => {
-		const fromResult = lineageRecords(reviewLineage("RESULT", LINEAGE_RESULT.cache404));
-		const kept = storyResults(fromResult, { kind: "result", id: LINEAGE_RESULT.cache404 }, whole);
+	it("keep their number when the trace is opened from one check", () => {
+		const fromResult = lineageRecords(reviewLineage("CHECK", LINEAGE_RESULT.cache404));
+		const kept = storyResults(fromResult, { kind: "check", id: LINEAGE_RESULT.cache404 }, whole);
 		expect(cacheNumber(kept.numbered)).toBe(cacheNumber(storyResults(whole, undefined).numbered));
-		expect(kept.self?.result.id).toBe(LINEAGE_RESULT.cache404);
+		expect(kept.self?.check.id).toBe(LINEAGE_RESULT.cache404);
 	});
 });
 
 describe("the story around a record", () => {
-	it("tells a result's feedback in full and folds the rest into siblings", () => {
+	it("tells a check's feedback in full and folds the rest into siblings", () => {
 		const { shown, siblings } = storyFeedback(
 			whole,
-			{ kind: "result", id: LINEAGE_RESULT.cache404 },
+			{ kind: "check", id: LINEAGE_RESULT.cache404 },
 			false,
 		);
 		expect(shown.every((entry) => entry.basis.includes(LINEAGE_RESULT.cache404))).toBe(true);
@@ -168,25 +168,23 @@ describe("a long wait", () => {
 });
 
 function tableRows(container: HTMLElement) {
-	return container.querySelectorAll('[data-trace-table="results"] [data-lineage-node]');
+	return container.querySelectorAll('[data-trace-table="checks"] [data-lineage-node]');
 }
 
-describe("the results' table", () => {
-	it("opens with every result and lets the reader fold and reopen the table", () => {
+describe("the checks' table", () => {
+	it("opens with every check and lets the reader fold and reopen the table", () => {
 		const { container } = renderTrace();
-		expect(tableRows(container)).toHaveLength(whole.results.length);
+		expect(tableRows(container)).toHaveLength(whole.checks.length);
 		fireEvent.click(screen.getByRole("button", { name: "Fold the table" }));
 		expect(tableRows(container)).toHaveLength(0);
-		fireEvent.click(
-			screen.getByRole("button", { name: /^Show all \d+ observations in the table$/u }),
-		);
-		expect(tableRows(container)).toHaveLength(whole.results.length);
+		fireEvent.click(screen.getByRole("button", { name: /^Show all \d+ checks in the table$/u }));
+		expect(tableRows(container)).toHaveLength(whole.checks.length);
 	});
 
 	it("opens with Expand all and folds with Collapse all", () => {
 		const { container } = renderTrace();
 		fireEvent.click(screen.getByRole("button", { name: "Expand all" }));
-		expect(tableRows(container)).toHaveLength(whole.results.length);
+		expect(tableRows(container)).toHaveLength(whole.checks.length);
 		fireEvent.click(screen.getByRole("button", { name: "Collapse all" }));
 		expect(tableRows(container)).toHaveLength(0);
 	});

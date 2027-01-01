@@ -27,6 +27,23 @@ class ItemRefTest extends BaseUnitTest {
         assertThatIllegalArgumentException().isThrownBy(() -> new ItemRef(1, 2, kind, 0L));
     }
 
+    @ParameterizedTest
+    @CsvSource({
+        "github.issue,issue",
+        "gitlab.work_item,issue",
+        "github.pull_request,change",
+        "gitlab.merge_request,change",
+        "github.pull_request_review,review",
+        "docs.document,document",
+        "chat.thread,conversation",
+        "design.board,design"
+    })
+    void shouldSelectPracticesByCommonKindAndKeepTheNativeKind(String nativeKind, String common) {
+        var kind = new ItemKind(nativeKind);
+        assertThat(kind.common()).isEqualTo(common);
+        assertThat(kind.value()).isEqualTo(nativeKind);
+    }
+
     @Test
     void shouldKeepSubmissionsSeparateFromImports() {
         var board = new ItemKind(ItemKind.CAPTURED_BOARD);

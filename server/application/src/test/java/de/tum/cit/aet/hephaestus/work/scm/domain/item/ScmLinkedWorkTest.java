@@ -43,7 +43,7 @@ class ScmLinkedWorkTest extends BaseUnitTest {
         var linked = new ScmLinkedWork(items, stored, references);
         var pull = ScmItemEvents.PULL_REQUEST;
         var issue = ScmItemEvents.ISSUE;
-        var root = new ItemRef(1, 11, pull, 40L, 3L, 7L, IntegrationKind.GITHUB.name());
+        var root = new ItemRef(1, 11, pull, 7L);
         var ref = visible(pull, 40, 7);
         var current = new Preview(ref, null, "sha");
         var wrongSource = new Preview(visible(issue, 41, 8), null, null);

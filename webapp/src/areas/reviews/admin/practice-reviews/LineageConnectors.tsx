@@ -29,9 +29,7 @@ export function connectorLanes(
 	feedback: readonly LineageFeedback[],
 ): string[] {
 	const used = new Set(feedback.flatMap((entry) => entry.basis));
-	const lanes = numbered
-		.filter((entry) => used.has(entry.result.id))
-		.map((entry) => entry.result.id);
+	const lanes = numbered.filter((entry) => used.has(entry.check.id)).map((entry) => entry.check.id);
 	return lanes.length > MOST_LANES ? [] : lanes;
 }
 
@@ -42,7 +40,7 @@ export function laneGutter(lanes: readonly string[]): string | undefined {
 
 interface Connector {
 	key: string;
-	practiceResultId: string;
+	practiceCheckId: string;
 	feedbackId: string;
 	d: string;
 	/** The middle of the lane the line runs down, for a test to read. */
@@ -133,7 +131,7 @@ function connectorPath(
 }
 
 interface Measured {
-	practiceResultId: string;
+	practiceCheckId: string;
 	start: { x: number; y: number };
 	ends: { feedbackId: string; x: number; y: number }[];
 }
@@ -147,7 +145,7 @@ function laneOrder(measured: readonly Measured[]): Map<string, number> {
 	const order = measured
 		.map((entry, index) => ({ entry, index, span: spanOf(entry) }))
 		.sort((a, b) => a.span - b.span || b.index - a.index);
-	return new Map(order.map(({ entry }, lane) => [entry.practiceResultId, lane]));
+	return new Map(order.map(({ entry }, lane) => [entry.practiceCheckId, lane]));
 }
 
 export function LineageConnectors({
@@ -203,16 +201,16 @@ export function LineageConnectors({
 				};
 			};
 			const measured: Measured[] = [];
-			for (const practiceResultId of ids) {
-				const id = CSS.escape(practiceResultId);
-				const source = box.querySelector(`[data-connector="source"][data-result-id="${id}"]`);
+			for (const practiceCheckId of ids) {
+				const id = CSS.escape(practiceCheckId);
+				const source = box.querySelector(`[data-connector="source"][data-check-id="${id}"]`);
 				if (source === null) {
 					continue;
 				}
 				const start = centreOf(source);
 				const ends: Measured["ends"] = [];
 				for (const target of box.querySelectorAll<HTMLElement>(
-					`[data-connector^="use:"][data-result-id="${id}"]`,
+					`[data-connector^="use:"][data-check-id="${id}"]`,
 				)) {
 					ends.push({
 						feedbackId: (target.dataset.connector ?? "").slice("use:".length),
@@ -220,16 +218,16 @@ export function LineageConnectors({
 					});
 				}
 				if (ends.length > 0) {
-					measured.push({ practiceResultId, start, ends });
+					measured.push({ practiceCheckId, start, ends });
 				}
 			}
 			const order = laneOrder(measured);
-			const next: Connector[] = measured.flatMap(({ practiceResultId, start, ends }) => {
-				const lane = order.get(practiceResultId) ?? 0;
+			const next: Connector[] = measured.flatMap(({ practiceCheckId, start, ends }) => {
+				const lane = order.get(practiceCheckId) ?? 0;
 				const laneX = edge + LANE_INSET_PX + lane * LANE_PX + LANE_PX / 2;
 				return ends.map(({ feedbackId, x, y }) => ({
-					key: `${practiceResultId}:use:${feedbackId}`,
-					practiceResultId,
+					key: `${practiceCheckId}:use:${feedbackId}`,
+					practiceCheckId,
 					feedbackId,
 					laneX,
 					start,
@@ -272,10 +270,10 @@ export function LineageConnectors({
 			observed.clear();
 		};
 	}, [container, laneKey]);
-	const outcomes = new Map(numbered.map((entry) => [entry.result.id, entry.result.outcome]));
+	const outcomes = new Map(numbered.map((entry) => [entry.check.id, entry.check.outcome]));
 	const strong = (line: Connector) =>
 		traced !== undefined &&
-		traced.results.has(line.practiceResultId) &&
+		traced.checks.has(line.practiceCheckId) &&
 		traced.feedback.has(line.feedbackId);
 	return (
 		<svg
@@ -286,7 +284,7 @@ export function LineageConnectors({
 			{[...lines]
 				.sort((a, b) => Number(strong(a)) - Number(strong(b)))
 				.map((line) => {
-					const outcome = outcomes.get(line.practiceResultId);
+					const outcome = outcomes.get(line.practiceCheckId);
 					const faint = traced !== undefined && !strong(line);
 					const tone = connectorTone(
 						outcome === undefined ? undefined : definitionFor(OUTCOME_DEFS, outcome).badgeVariant,
@@ -300,7 +298,7 @@ export function LineageConnectors({
 							<path
 								d={line.d}
 								data-connector-line={line.key}
-								data-from-result={line.practiceResultId}
+								data-from-check={line.practiceCheckId}
 								data-to-feedback={line.feedbackId}
 								data-lane-x={line.laneX}
 								data-strong={strong(line)}

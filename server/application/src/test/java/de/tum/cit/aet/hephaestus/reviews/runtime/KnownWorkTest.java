@@ -7,14 +7,14 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.reviews.check.EvidenceRepository;
 import de.tum.cit.aet.hephaestus.reviews.model.Evidence;
 import de.tum.cit.aet.hephaestus.reviews.model.EvidenceUse;
-import de.tum.cit.aet.hephaestus.reviews.model.Problem;
 import de.tum.cit.aet.hephaestus.reviews.model.Finding;
+import de.tum.cit.aet.hephaestus.reviews.model.Problem;
+import de.tum.cit.aet.hephaestus.reviews.problem.FindingRepository;
 import de.tum.cit.aet.hephaestus.reviews.problem.ProblemRecords;
 import de.tum.cit.aet.hephaestus.reviews.problem.ProblemRepository;
-import de.tum.cit.aet.hephaestus.reviews.problem.FindingRepository;
-import de.tum.cit.aet.hephaestus.reviews.check.EvidenceRepository;
 import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
 import de.tum.cit.aet.hephaestus.work.evidence.EvidenceWriters.Writers;
 import java.time.Instant;
@@ -45,8 +45,7 @@ class KnownWorkTest {
     private final FindingRepository findings = mock(FindingRepository.class);
     private final EvidenceRepository evidence = mock(EvidenceRepository.class);
     private final ReviewTargetRepository targets = mock(ReviewTargetRepository.class);
-    private final KnownWork known =
-            new KnownWork(new ProblemRecords(problems, findings), findings, evidence, targets);
+    private final KnownWork known = new KnownWork(new ProblemRecords(problems, findings), findings, evidence, targets);
 
     private final ReviewRun run = new ReviewRun(
             WORKSPACE,

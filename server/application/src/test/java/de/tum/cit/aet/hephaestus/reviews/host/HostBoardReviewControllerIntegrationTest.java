@@ -48,7 +48,7 @@ import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.workspaces.host.HostSessionClient;
 import java.nio.charset.StandardCharsets;
-import java.time.Duration;
+import java.time.ZoneOffset;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Base64;
@@ -252,9 +252,7 @@ class HostBoardReviewControllerIntegrationTest extends AbstractHostSessionIntegr
 
         assertThat(stored.created()).isTrue();
         assertThat(stored.expiresAt())
-                .isBetween(
-                        stored.capturedAt().plus(Duration.ofDays(89)),
-                        stored.capturedAt().plus(Duration.ofDays(91)));
+                .isEqualTo(stored.capturedAt().atZone(ZoneOffset.UTC).plusMonths(24).toInstant());
         var repeated = submitted(asker, draft(source, "Return the cup"), key, HttpStatus.OK);
         var sameBytes = submitted(asker, draft(source, "Return the cup"), UUID.randomUUID(), HttpStatus.OK);
         for (var again : List.of(repeated, sameBytes)) {
@@ -386,7 +384,7 @@ class HostBoardReviewControllerIntegrationTest extends AbstractHostSessionIntegr
         assertThat(reviews()).containsExactly(started(asker, stored.versionId()));
     }
 
-    /** The Mentor's reads for one person have no rule about boards, because a board review has nobody to be about. */
+    /** Hephaestus's reads for one person have no rule about boards, because a board review has nobody to be about. */
     @Test
     void shouldFreezeNoPersonInTheAssignmentOfABoardReview() {
         var stored =
@@ -746,15 +744,10 @@ class HostBoardReviewControllerIntegrationTest extends AbstractHostSessionIntegr
         assertThat(rows.boards(workspace())).isZero();
     }
 
-    // --- The limit
-    // ----------------------------------------------------------------------------------------------------
-
-    /** 20 MiB of one person over all workspaces, with room for one more small board. */
     @Test
-    void shouldStoreOnlyTheBoardThatStillFitsWhenTwoArriveAtOnce() throws Exception {
+    void shouldAcceptBothBoardsRegardlessOfWhatTheSenderStoredElsewhere() throws Exception {
         var elsewhere = Objects.requireNonNull(data.scenario().workspace().getId());
-        long board = BoardStorageData.document("Board 1").getBytes(StandardCharsets.UTF_8).length;
-        rows.stored(elsewhere, asker.account(), 20L * 1024 * 1024 - board);
+        rows.stored(elsewhere, asker.account(), 20L * 1024 * 1024);
         var drafts = List.of(draft(UUID.randomUUID(), "Board 1"), draft(UUID.randomUUID(), "Board 2"));
 
         var statuses = together(drafts.stream()
@@ -765,29 +758,12 @@ class HostBoardReviewControllerIntegrationTest extends AbstractHostSessionIntegr
                         .value())
                 .toList());
 
-        assertThat(statuses).containsExactlyInAnyOrder(201, 409);
-        assertThat(rows.versions(workspace())).isEqualTo(1);
-        var stored = drafts.get(statuses.indexOf(201));
-        var refused = drafts.get(statuses.indexOf(409));
-        for (var answer : List.of(post(asker, PREVIEWS, refused), submit(asker, refused, UUID.randomUUID())))
-            assertThat(problem(answer, HttpStatus.CONFLICT))
-                    .containsEntry(
-                            "type", ProblemType.CAPTURE_STORAGE_FULL.uri().toString())
-                    .hasEntrySatisfying(
-                            "detail",
-                            detail -> assertThat(String.valueOf(detail)).contains("Delete a board"));
-        post(asker, PREVIEWS, stored).expectStatus().isOk().expectBody(Void.class);
-        submitted(asker, stored, UUID.randomUUID(), HttpStatus.OK);
-        // The same bytes as a part of the page are a new version, which needs space of its own.
-        var asPart = new HashMap<>(stored);
+        assertThat(statuses).containsExactly(201, 201);
+        assertThat(rows.versions(workspace())).isEqualTo(2);
+        var asPart = new HashMap<>(drafts.getFirst());
         asPart.put("extent", CapturedExtent.PART_OF_PAGE.name());
-        for (var answer : List.of(post(asker, PREVIEWS, asPart), submit(asker, asPart, UUID.randomUUID())))
-            assertThat(problem(answer, HttpStatus.CONFLICT))
-                    .containsEntry(
-                            "type", ProblemType.CAPTURE_STORAGE_FULL.uri().toString());
-
-        delete(asker, (UUID) Objects.requireNonNull(stored.get("sourceKey")));
-        submitted(asker, refused, UUID.randomUUID(), HttpStatus.CREATED);
+        post(asker, PREVIEWS, asPart).expectStatus().isOk().expectBody(Void.class);
+        submitted(asker, asPart, UUID.randomUUID(), HttpStatus.CREATED);
     }
 
     // --- The delete
@@ -887,7 +863,8 @@ class HostBoardReviewControllerIntegrationTest extends AbstractHostSessionIntegr
 
         assertThat(rows.versions(workspace())).isZero();
         assertThat(rows.boards(workspace())).isZero();
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM review_check WHERE workspace_id = ?", Long.class, workspace()))
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM review_check WHERE workspace_id = ?", Long.class, workspace()))
                 .isZero();
     }
 

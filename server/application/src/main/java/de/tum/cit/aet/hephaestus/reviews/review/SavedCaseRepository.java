@@ -14,8 +14,12 @@ import org.springframework.data.repository.query.Param;
 /** Saved cases. All reads bind the caller and workspace in addition to the account policy. */
 interface SavedCaseRepository extends Repository<CalibrationCapture, UUID> {
     /** The columns of {@link CaptureRow}, in its order. */
-    String CAPTURE = " c.id,c.workspace_id,c.account_id,c.item_id,c.item_version,c.captured_at,c.expires_at,c.digest,"
-            + "CAST(c.dependencies AS text) AS dependencies ";
+    String CAPTURE = """
+             c.id,c.workspace_id,c.account_id,c.item_id,c.item_version,c.captured_at,
+             GREATEST(c.captured_at,(SELECT max(coalesce(r.completed_at,statement_timestamp())) FROM review r
+                 WHERE r.workspace_id=c.workspace_id AND r.requested_by_id=c.account_id AND r.saved_case_id=c.id))
+                 AS last_activity,c.digest,CAST(c.dependencies AS text) AS dependencies
+            """;
 
     record CaptureRow(
             UUID id,
@@ -24,13 +28,11 @@ interface SavedCaseRepository extends Repository<CalibrationCapture, UUID> {
             long itemId,
             String itemVersion,
             Instant capturedAt,
-            Instant expiresAt,
+            Instant lastActivity,
             String digest,
             String dependencies) {}
 
-    record Details(
-            @Nullable String note,
-            @Nullable Instant noteEditedAt) {}
+    record Details(@Nullable String note, @Nullable Instant noteEditedAt) {}
 
     /** A capture with the owner's annotations. */
     record ListedRow(
@@ -40,7 +42,7 @@ interface SavedCaseRepository extends Repository<CalibrationCapture, UUID> {
             long itemId,
             String itemVersion,
             Instant capturedAt,
-            Instant expiresAt,
+            Instant lastActivity,
             String digest,
             String dependencies,
             @Nullable String note,
@@ -51,7 +53,7 @@ interface SavedCaseRepository extends Repository<CalibrationCapture, UUID> {
 
         CaptureRow capture() {
             return new CaptureRow(
-                    id, workspaceId, accountId, itemId, itemVersion, capturedAt, expiresAt, digest, dependencies);
+                    id, workspaceId, accountId, itemId, itemVersion, capturedAt, lastActivity, digest, dependencies);
         }
     }
 
@@ -63,9 +65,9 @@ interface SavedCaseRepository extends Repository<CalibrationCapture, UUID> {
 
     @Modifying
     @NativeQuery("""
-            INSERT INTO calibration_capture(id,workspace_id,account_id,item_id,item_version,captured_at,expires_at,digest,dependencies,note,note_edited_at)
+            INSERT INTO calibration_capture(id,workspace_id,account_id,item_id,item_version,captured_at,digest,dependencies,note,note_edited_at)
             VALUES(:#{#row.id()},:#{#row.workspaceId()},:#{#row.accountId()},:#{#row.itemId()},:#{#row.itemVersion()},
-              :#{#row.capturedAt()},:#{#row.expiresAt()},:#{#row.digest()},CAST(:#{#row.dependencies()} AS jsonb),
+              :#{#row.capturedAt()},:#{#row.digest()},CAST(:#{#row.dependencies()} AS jsonb),
               CAST(:note AS varchar),CASE WHEN CAST(:note AS varchar) IS NOT NULL THEN clock_timestamp() END)
             """)
     int insertCapture(@Param("row") CaptureRow row, @Param("note") @Nullable String note);
@@ -111,18 +113,6 @@ interface SavedCaseRepository extends Repository<CalibrationCapture, UUID> {
             @Param("cursorAt") @Nullable Instant cursorAt,
             @Param("cursorId") @Nullable UUID cursorId,
             @Param("limit") int limit);
-
-    @NativeQuery("""
-            SELECT EXISTS(SELECT 1 FROM calibration_capture
-              WHERE workspace_id=:workspaceId AND account_id=:accountId AND id=:id
-              AND (expires_at<=:now OR captured_at<=:cutoff))
-            """)
-    boolean existsExpired(
-            @Param("workspaceId") long workspaceId,
-            @Param("accountId") long accountId,
-            @Param("id") UUID id,
-            @Param("now") Instant now,
-            @Param("cutoff") Instant cutoff);
 
     /** Locks the trials that the deletion of the capture detaches, in ID order. */
     @NativeQuery("""

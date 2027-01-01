@@ -3,8 +3,8 @@ package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.adapter;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.PortableField;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Section;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasesColumns;
-import de.tum.cit.aet.hephaestus.mentoring.export.MentorAccountErasure;
-import de.tum.cit.aet.hephaestus.mentoring.export.MentorContent;
+import de.tum.cit.aet.hephaestus.mentoring.export.ConversationAccountErasure;
+import de.tum.cit.aet.hephaestus.mentoring.export.ConversationContent;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackPersonalContextGrantRepository;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspaceFacts;
@@ -22,7 +22,7 @@ import tools.jackson.databind.ObjectMapper;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 @ErasesColumns({"slack.personal_context_grant.account_id", "slack.personal_context_grant.slack_user_id"})
-public class SlackPersonalContextErasureAdapter implements MentorContent, MentorAccountErasure {
+public class SlackPersonalContextErasureAdapter implements ConversationContent, ConversationAccountErasure {
     private final SlackPersonalContextGrantRepository grants;
     private final Workspaces workspaces;
 

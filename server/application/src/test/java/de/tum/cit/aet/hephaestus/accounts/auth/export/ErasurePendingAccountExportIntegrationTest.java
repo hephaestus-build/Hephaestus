@@ -19,7 +19,7 @@ import de.tum.cit.aet.hephaestus.ai.runtime.RuntimeClient;
 import de.tum.cit.aet.hephaestus.mentoring.adapter.FeedbackExportAdapter;
 import de.tum.cit.aet.hephaestus.platform.errors.TransientFailures;
 import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
-import de.tum.cit.aet.hephaestus.testconfig.EmptyMentorHistory;
+import de.tum.cit.aet.hephaestus.testconfig.EmptyConversationHistory;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.SessionStores;
@@ -60,7 +60,7 @@ import tools.jackson.databind.ObjectMapper;
  * selects it. The teammate's other feedback names no one else.
  */
 class ErasurePendingAccountExportIntegrationTest extends AbstractWorkspaceIntegrationTest
-        implements EmptyMentorHistory {
+        implements EmptyConversationHistory {
     private static final Instant AT = Instant.parse("2026-01-01T00:00:00Z");
     private static final String DERIVED = "Pin the base image by digest in the release workflow.";
     private static final String PIECE = "Posted on the merge request.";

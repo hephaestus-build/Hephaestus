@@ -17,11 +17,11 @@ public class WorkspaceSecurityExpressions {
     /** Decide before asking for a recent sign-in. The write checks the role again under lock. */
     public boolean canCreate() {
         if (settings.creationPolicy() == WorkspaceProperties.CreationPolicy.SELF_SERVICE
-                || SecurityUtils.isSuperAdmin()) {
+                || SecurityUtils.isOrganizationAdmin()) {
             return true;
         }
         // The exception carries the reason. A false would answer with the general refusal.
-        throw new AccessForbiddenException("An instance admin must create workspaces on this deployment.");
+        throw new AccessForbiddenException("Only an organization admin can create workspaces here.");
     }
 
     /**

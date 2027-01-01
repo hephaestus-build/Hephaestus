@@ -70,14 +70,14 @@ export const Item = meta.story({
 
 export const Result = meta.story({
 	args: {
-		kind: "result",
+		kind: "check",
 		name: { status: "ready", name: "The description does not say how the change was tested" },
-		trace: { kind: "result", id: RESULT_ID },
+		trace: { kind: "check", id: RESULT_ID },
 	},
 	play: async ({ canvas }) => {
 		canvas.getByText("The description does not say how the change was tested");
 		await expect(levelsOpenedBy(canvas.getByRole("link", { name: "Show trace" }))).toEqual([
-			`trace:result:${RESULT_ID}`,
+			`trace:check:${RESULT_ID}`,
 		]);
 	},
 });
@@ -94,12 +94,12 @@ export const Loading = meta.story({
 /** A record that could not be read is still a selection the reader can see and clear. */
 export const NotRead = meta.story({
 	args: {
-		kind: "result",
+		kind: "check",
 		name: { status: "error", pending: false, error: new Error("Not found"), onRetry: fn() },
 	},
 	play: async ({ canvas }) => {
-		canvas.getByText("an observation");
-		canvas.getByRole("button", { name: "Stop tracking (an observation)" });
+		canvas.getByText("a check");
+		canvas.getByRole("button", { name: "Stop tracking (a check)" });
 	},
 });
 
@@ -114,7 +114,7 @@ export const OnTheOverview = meta.story({
 /** A long name truncates inside the chip rather than pushing the page sideways at 320px. */
 export const Reflow = meta.story({
 	args: {
-		kind: "result",
+		kind: "check",
 		name: {
 			status: "ready",
 			name: "The description says what changed but not why, and it does not say how the change was tested or which part of the system it touches",

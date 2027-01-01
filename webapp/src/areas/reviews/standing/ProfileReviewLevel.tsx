@@ -4,7 +4,7 @@ import {
 	feedbackSentenceAfterEarlyEnd,
 } from "@/areas/reviews/vocabulary/withholding-defs";
 
-import type { GroupRef, ProfileReviewDetail, ResultList } from "@/api/types.gen";
+import type { GroupRef, ProfileReviewDetail, CheckList } from "@/api/types.gen";
 import { ReviewOrdinalTag, ReviewOriginTag } from "@/areas/reviews/practice-trace/review-tags";
 import {
 	type ReviewPracticeFilters,
@@ -47,20 +47,20 @@ export interface ProfileReviewLevelProps {
 	onOpenPractice: (practiceSlug: string) => void;
 	filters: ReviewPracticeFilters;
 	onFiltersChange: (filters: ReviewPracticeFilters) => void;
-	observationLink?: (result: ResultList) => ReactNode;
-	/** The observation open in a practice level over this review, which its row marks. */
-	openedObservationId?: string;
+	checkLink?: (result: CheckList) => ReactNode;
+	/** The check open in a practice level over this review, which its row marks. */
+	openedCheckId?: string;
 }
 
 const SKELETON_ROWS = 4;
 
 function emptyMessage(status: ReviewStatus): string {
 	if (isActiveReview(status)) {
-		return "Observations appear here as the review reaches each practice.";
+		return "Checks appear here as the review reaches each practice.";
 	}
 	return endedEarly(status)
-		? "There is no observation to show."
-		: "This review recorded no observations about your work.";
+		? "There is no check to show."
+		: "This review recorded no checks about your work.";
 }
 
 export function ProfileReviewLevel({
@@ -73,8 +73,8 @@ export function ProfileReviewLevel({
 	onOpenPractice,
 	filters,
 	onFiltersChange,
-	observationLink,
-	openedObservationId,
+	checkLink,
+	openedCheckId,
 }: ProfileReviewLevelProps) {
 	const detail = state.status === "ready" ? state.detail : undefined;
 
@@ -93,18 +93,18 @@ export function ProfileReviewLevel({
 	} else {
 		// The review lists every practice it reached for the reader, and nothing else: that is the
 		// most a developer wants from one review. What it noticed on the work stays in the admin trace.
-		// The feedback the review gave sits with its observation in the practice, where it can be
+		// The feedback the review gave sits with its check in the practice, where it can be
 		// read and answered; a list of it here could not be narrowed, so the review leaves it out.
-		const { review, results } = state.detail;
+		const { review, checks } = state.detail;
 		body = (
 			<ReviewPracticeTable
-				results={results}
+				checks={checks}
 				groupOf={groupOf}
 				filters={filters}
 				onFiltersChange={onFiltersChange}
 				onOpenPractice={onOpenPractice}
-				observationLink={observationLink}
-				openedObservationId={openedObservationId}
+				checkLink={checkLink}
+				openedCheckId={openedCheckId}
 				emptyMessage={emptyMessage(review.status)}
 			/>
 		);

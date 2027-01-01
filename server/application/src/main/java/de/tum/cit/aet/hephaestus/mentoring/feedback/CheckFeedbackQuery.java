@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.mentoring.feedback;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckFeedback;
 import de.tum.cit.aet.hephaestus.reviews.feedback.dto.FeedbackResponseDTO;
 import de.tum.cit.aet.hephaestus.reviews.feedback.dto.OwnFeedbackCopyRefDTO;
 import de.tum.cit.aet.hephaestus.reviews.feedback.dto.OwnFeedbackRefDTO;
-import de.tum.cit.aet.hephaestus.reviews.check.CheckFeedback;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -17,7 +17,7 @@ import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
-/** Answers the {@link CheckFeedback} of Reviews from the mentor's feedback. */
+/** Answers the {@link CheckFeedback} of Reviews from the personal's feedback. */
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor

@@ -222,8 +222,11 @@ interface WorkItemReads extends Repository<Item, Long>, WorkItems, WorkEvents {
     }
 
     @Query(value = """
-            SELECT id,kind,removed_at AS removedAt FROM item
-            WHERE workspace_id=:ws AND id = ANY(CAST(:ids AS bigint[]))
+            SELECT i.id,i.kind,i.removed_at AS removedAt,i.acting_connection_id AS connectionId,
+                   c.parent_item_id AS parentId,i.submission_id AS submissionId FROM item i
+            LEFT JOIN item_connection c ON (c.workspace_id,c.item_id,c.connection_id)
+                =(i.workspace_id,i.id,i.acting_connection_id)
+            WHERE i.workspace_id=:ws AND i.id = ANY(CAST(:ids AS bigint[]))
             """, nativeQuery = true)
     List<ItemRow> readItems(long ws, Long[] ids);
 
@@ -231,7 +234,7 @@ interface WorkItemReads extends Repository<Item, Long>, WorkItems, WorkEvents {
     default List<Stored> items(long workspaceId, Set<Long> itemIds) {
         if (itemIds.isEmpty()) return List.of();
         return readItems(workspaceId, itemIds.toArray(Long[]::new)).stream()
-                .map(row -> new Stored(row.getId(), row.getKind(), row.getRemovedAt()))
+                .map(row -> new Stored(row.getId(), row.getKind(), row.getRemovedAt(),row.getConnectionId(),row.getParentId(),row.getSubmissionId()))
                 .toList();
     }
 
@@ -250,6 +253,12 @@ interface WorkItemReads extends Repository<Item, Long>, WorkItems, WorkEvents {
 
         @Nullable
         Instant getRemovedAt();
+
+        @Nullable Long getConnectionId();
+
+        @Nullable Long getParentId();
+
+        @Nullable Long getSubmissionId();
     }
 
     @Override

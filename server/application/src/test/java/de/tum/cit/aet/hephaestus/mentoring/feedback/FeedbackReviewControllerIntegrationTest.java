@@ -108,18 +108,13 @@ class FeedbackReviewControllerIntegrationTest extends AbstractFeedbackIntegratio
         summary(parent, FeedbackCopyState.POSTED);
         var repeated = negativeCheck();
         var other = check();
-        var problem = findings
-                .findSeen(workspace.getId(), List.of(repeated.getId()))
+        var problem = findings.findSeen(workspace.getId(), List.of(repeated.getId()))
                 .getFirst()
                 .requireProblemId();
         edge(parent, repeated.getId(), null, 0);
         edge(parent, other.getId(), null, 1);
         edge(parent, repeated.getId(), problem, 2);
-        detail(parent)
-                .jsonPath("$.checkCount")
-                .isEqualTo(0)
-                .jsonPath("$.basis")
-                .isEmpty();
+        detail(parent).jsonPath("$.checkCount").isEqualTo(0).jsonPath("$.basis").isEmpty();
         new BoardReviewRows(jdbcClient).audience(reviewId, ReviewAudience.OPERATIONAL);
         var order = List.of(
                 repeated.getId().toString(),
@@ -248,14 +243,14 @@ class FeedbackReviewControllerIntegrationTest extends AbstractFeedbackIntegratio
     @WithAdminUser
     void shouldShowTheDetailOnlyToAPersonWhoIsAnAdminOfTheWorkspaceNow() {
         var parent = piece(FeedbackDestination.PRACTICE_PAGE, FeedbackState.DELIVERED, AT);
-        String mentor = "mock-jwt-token-for-mentor-user";
-        var membership = ensureMembership(workspace, persistUser("mentor"), Membership.WorkspaceRole.MEMBER);
-        opensTheDetail(parent, mentor, HttpStatus.FORBIDDEN);
+        String personal = "mock-jwt-token-for-personal-user";
+        var membership = ensureMembership(workspace, persistUser("personal"), Membership.WorkspaceRole.MEMBER);
+        opensTheDetail(parent, personal, HttpStatus.FORBIDDEN);
         for (var role : List.of(Membership.WorkspaceRole.ADMIN, Membership.WorkspaceRole.MEMBER)) {
             membership.setRole(role);
             workspaceMembershipRepository.saveAndFlush(membership);
             opensTheDetail(
-                    parent, mentor, role == Membership.WorkspaceRole.ADMIN ? HttpStatus.OK : HttpStatus.FORBIDDEN);
+                    parent, personal, role == Membership.WorkspaceRole.ADMIN ? HttpStatus.OK : HttpStatus.FORBIDDEN);
         }
 
         // The signed-in user is also an instance admin, which does not replace the membership.
@@ -687,7 +682,7 @@ class FeedbackReviewControllerIntegrationTest extends AbstractFeedbackIntegratio
     @Test
     @WithMentorUser
     void shouldRequireWorkspaceAdministrationForFeedbackAndDecisions() {
-        ensureMembership(workspace, persistUser("mentor"), Membership.WorkspaceRole.MEMBER);
+        ensureMembership(workspace, persistUser("personal"), Membership.WorkspaceRole.MEMBER);
         var parent = piece(FeedbackDestination.PRACTICE_PAGE, FeedbackState.READY, null);
         client.get()
                 .uri(route())

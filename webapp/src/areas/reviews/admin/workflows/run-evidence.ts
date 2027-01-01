@@ -157,7 +157,7 @@ const claim = z.object({
 	search: read.pick({ query: true, status: true, matches: true }).optional(),
 });
 const judgment = z.object({
-	kind: z.literal("result"),
+	kind: z.literal("check"),
 	judgment: z.object({
 		summary: z.string(),
 		outcome: z.string(),
@@ -308,7 +308,7 @@ function answerProblem(text: string, field?: string) {
 		.object({
 			judgment: z.unknown().optional(),
 			outcome: z.string().optional(),
-			observations: z.array(z.object({ severity: z.unknown().optional() })).optional(),
+			checks: z.array(z.object({ severity: z.unknown().optional() })).optional(),
 		})
 		.safeParse(raw).data;
 	if (typeof result?.judgment === "string") {
@@ -317,10 +317,10 @@ function answerProblem(text: string, field?: string) {
 	const index =
 		field === undefined
 			? undefined
-			: /^observations\.(?<index>\d+)\.severity$/u.exec(field)?.groups?.index;
+			: /^checks\.(?<index>\d+)\.severity$/u.exec(field)?.groups?.index;
 	if (result?.outcome === "NOT_MET" && index !== undefined) {
-		const observation = result.observations?.[Number(index)];
-		if (observation && observation.severity === undefined) {
+		const check = result.checks?.[Number(index)];
+		if (check && check.severity === undefined) {
 			return "The answer had no severity.";
 		}
 	}

@@ -54,7 +54,7 @@ public class MessageEvidence implements EvidenceReader.Checked {
     @Override
     public Optional<Supplier<EvidencePiece>> authorize(Request request) {
         var citation = request.citation();
-        var id = request.item().sourceId();
+        var id = threads.threadId(request.item());
         if (id == null || citation == null || !ThreadItemDescriptor.RECORD_SOURCE.equals(citation.source()))
             return Optional.empty();
         var match = PATH.matcher(citation.path());

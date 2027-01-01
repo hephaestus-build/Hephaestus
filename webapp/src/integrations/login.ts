@@ -10,7 +10,7 @@ export type LoginSettings = (
 ) & {
 	name: string;
 	mark?: Glyph;
-	instance?: { address: "issuer" | "origin"; example: string };
+	instance?: { address: "issuer" | "origin"; example: string; initial?: string };
 	workspaceId?: boolean;
 	documents?: boolean;
 	managed?: boolean;
@@ -42,6 +42,7 @@ export function loginProvider(type?: string | null) {
 		name: registration?.name ?? "Another provider",
 		perInstance: registration?.instance !== undefined,
 		baseUrl: registration?.instance?.example,
+		initialUrl: registration?.instance?.initial,
 		issuer: registration?.instance?.address === "issuer",
 		workspaceId: registration?.workspaceId === true,
 		documents: registration?.documents === true,

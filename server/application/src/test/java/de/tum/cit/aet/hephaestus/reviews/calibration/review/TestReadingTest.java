@@ -63,8 +63,7 @@ class TestReadingTest {
                 null);
     }
 
-    private static Expectations.Expectation expectation(
-            @Nullable Long account, @Nullable String role, CheckOutcome o) {
+    private static Expectations.Expectation expectation(@Nullable Long account, @Nullable String role, CheckOutcome o) {
         return new Expectations.Expectation(
                 new Expectations.Key(CASE, 3, account, role), 30, o, "The reason", "person", 1, 9L, Instant.EPOCH);
     }

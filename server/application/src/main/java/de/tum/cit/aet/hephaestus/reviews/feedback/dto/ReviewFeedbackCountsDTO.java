@@ -5,7 +5,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewFeedbackCounts;
 import io.swagger.v3.oas.annotations.media.Schema;
 import org.jspecify.annotations.Nullable;
 
-/** The feedback of one review or check, per state. The mentor counts it ({@code ReviewFeedbackCounts}). */
+/** The feedback of one review or check, per state. The personal counts it ({@code ReviewFeedbackCounts}). */
 @JsonInclude(JsonInclude.Include.ALWAYS)
 public record ReviewFeedbackCountsDTO(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int ready,

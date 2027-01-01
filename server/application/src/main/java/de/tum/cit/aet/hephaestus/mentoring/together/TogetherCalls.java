@@ -35,7 +35,7 @@ public interface TogetherCalls {
      * The session read news and decided nothing, and it does not read that news again by itself. The plan of each item
      * says so.
      *
-     * @param items the items whose news a Mentor read; a shared session has only its own item
+     * @param items the items whose news a personal session read; a shared session has only its own item
      */
     void unfinished(long workspaceId, String session, String reason, List<String> items);
 }

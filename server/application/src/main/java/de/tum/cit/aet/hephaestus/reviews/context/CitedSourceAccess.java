@@ -18,10 +18,6 @@ import org.springframework.stereotype.Component;
 public class CitedSourceAccess {
     private final CheckProofAccess checks;
 
-    public Set<UUID> permitsAllHistory(long workspaceId, Collection<CheckFacts> rows, SourceUsePurpose purpose) {
-        return checks.permitsAllHistory(workspaceId, rows, purpose);
-    }
-
     public Set<UUID> permitsAll(long workspaceId, Collection<CheckFacts> rows, SourceUsePurpose purpose) {
         return checks.permitsAll(workspaceId, rows, purpose);
     }

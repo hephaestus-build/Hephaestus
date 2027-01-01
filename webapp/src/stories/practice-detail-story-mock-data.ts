@@ -5,8 +5,8 @@ import type {
 	PracticeStanding,
 	Problem,
 	ProfileReview,
-	ResultDetail,
-	ResultList,
+	CheckDetail,
+	CheckList,
 	ReviewRef,
 } from "@/api/types.gen";
 import { ITEM_KIND } from "@/lib/item-kinds";
@@ -121,10 +121,15 @@ function cited(
 function problem(
 	fields: Pick<
 		Problem,
-		"id" | "resultId" | "position" | "severity" | "summary" | "explanation" | "citations"
+		"id" | "checkId" | "position" | "severity" | "summary" | "explanation" | "citations"
 	> & { basis: NonNullable<Problem["basis"]> } & Partial<Problem>,
 ): Problem {
-	return { key: null, nextStep: null, ...fields };
+	return {
+		key: null,
+		nextStep: null,
+		findingId: `finding-${fields.checkId}-${fields.position}`,
+		...fields,
+	};
 }
 
 /** A criteria clause of `scope-one-reviewable-change`, which a duty basis quotes word for word. */
@@ -141,7 +146,7 @@ export function ownFeedback(id: string, fields: Partial<OwnFeedbackRef> = {}): O
 	};
 }
 
-export function listedResult(result: ResultDetail): ResultList {
+export function listedResult(result: CheckDetail): CheckList {
 	return {
 		id: result.id,
 		reviewId: result.reviewId,
@@ -163,9 +168,9 @@ export function listedResult(result: ResultDetail): ResultList {
 }
 
 function recorded(
-	fields: Pick<ResultDetail, "id" | "reviewId" | "item" | "outcome" | "recordedAt"> &
-		Partial<ResultDetail>,
-): ResultDetail {
+	fields: Pick<CheckDetail, "id" | "reviewId" | "item" | "outcome" | "recordedAt"> &
+		Partial<CheckDetail>,
+): CheckDetail {
 	return {
 		practiceSlug: focusedChanges.slug,
 		practiceName: focusedChanges.name,
@@ -244,7 +249,7 @@ export const detailFeedback: OwnFeedbackRef = ownFeedback("00000000-0000-0000-00
 	],
 });
 
-export const detailResult: ResultDetail = recorded({
+export const detailCheck: CheckDetail = recorded({
 	id: DETAIL_RESULT,
 	reviewId: DETAIL_REVIEW,
 	item: pullRequest902,
@@ -257,7 +262,7 @@ export const detailResult: ResultDetail = recorded({
 	problems: [
 		problem({
 			id: "00000000-0000-0000-0000-0000000001b1",
-			resultId: DETAIL_RESULT,
+			checkId: DETAIL_RESULT,
 			position: 0,
 			severity: "MAJOR",
 			summary: "The caching change hides inside the package move",
@@ -289,7 +294,7 @@ export const detailResult: ResultDetail = recorded({
 		}),
 		problem({
 			id: "00000000-0000-0000-0000-0000000001b2",
-			resultId: DETAIL_RESULT,
+			checkId: DETAIL_RESULT,
 			position: 1,
 			severity: "MINOR",
 			summary: "The old loader is deleted rather than moved",
@@ -314,7 +319,7 @@ export const detailResult: ResultDetail = recorded({
 		}),
 		problem({
 			id: "00000000-0000-0000-0000-0000000001b3",
-			resultId: DETAIL_RESULT,
+			checkId: DETAIL_RESULT,
 			position: 2,
 			severity: "MINOR",
 			summary: "The description names only the move",
@@ -338,7 +343,7 @@ export const detailResult: ResultDetail = recorded({
 	feedback: [detailFeedback],
 });
 
-export const metWithoutSummary: ResultDetail = recorded({
+export const metWithoutSummary: CheckDetail = recorded({
 	id: "00000000-0000-0000-0000-000000000104",
 	reviewId: DETAIL_REVIEW,
 	item: pullRequest902,
@@ -359,7 +364,7 @@ export const detailReview: ProfileReview = {
 	review: reviewRef(DETAIL_REVIEW, pullRequest902, daysBefore(2)),
 	positionOnWork: 1,
 	totalOnWork: 1,
-	results: [listedResult(detailResult), listedResult(metWithoutSummary)],
+	checks: [listedResult(detailCheck), listedResult(metWithoutSummary)],
 	feedback: [detailFeedback],
 };
 
@@ -370,7 +375,7 @@ export const detailReviews: ProfileReview[] = [
 		review: reviewRef("00000000-0000-0000-0000-000000000111", pullRequest(898), daysBefore(4)),
 		positionOnWork: 1,
 		totalOnWork: 1,
-		results: [
+		checks: [
 			listedResult(
 				recorded({
 					id: "00000000-0000-0000-0000-000000000112",
@@ -399,7 +404,7 @@ export const detailReviews: ProfileReview[] = [
 		review: reviewRef("00000000-0000-0000-0000-000000000121", pullRequest(884), daysBefore(11)),
 		positionOnWork: 1,
 		totalOnWork: 1,
-		results: [
+		checks: [
 			listedResult(
 				recorded({
 					id: "00000000-0000-0000-0000-000000000122",
@@ -425,7 +430,7 @@ export const requestedCleanReview: ProfileReview = {
 	}),
 	positionOnWork: 1,
 	totalOnWork: 1,
-	results: [
+	checks: [
 		listedResult(
 			recorded({
 				id: "00000000-0000-0000-0000-000000000142",
@@ -446,10 +451,10 @@ const onThatPullRequest = {
 	reviewId: DETAIL_REVIEW,
 	item: pullRequest902,
 	recordedAt: daysBefore(2),
-} satisfies Partial<ResultDetail>;
+} satisfies Partial<CheckDetail>;
 
 /** Nothing found where the review looked, with the reach of that absence written down. */
-export const searchedAndFoundNothing: ResultDetail = recorded({
+export const searchedAndFoundNothing: CheckDetail = recorded({
 	...onThatPullRequest,
 	id: "00000000-0000-0000-0000-000000000131",
 	summary: "No test covers the new caching branch",
@@ -460,7 +465,7 @@ export const searchedAndFoundNothing: ResultDetail = recorded({
 	problems: [
 		problem({
 			id: "00000000-0000-0000-0000-000000000132",
-			resultId: "00000000-0000-0000-0000-000000000131",
+			checkId: "00000000-0000-0000-0000-000000000131",
 			position: 0,
 			severity: "MAJOR",
 			summary: "The cache hit path has no test",
@@ -496,7 +501,7 @@ export const searchedAndFoundNothing: ResultDetail = recorded({
 	},
 });
 
-export const undeterminedResult: ResultDetail = recorded({
+export const undeterminedResult: CheckDetail = recorded({
 	...onThatPullRequest,
 	id: "00000000-0000-0000-0000-000000000171",
 	summary: "Whether the rename was asked for is not on the record",
@@ -529,7 +534,7 @@ export const undeterminedResult: ResultDetail = recorded({
 	},
 });
 
-export const metWithExample: ResultDetail = recorded({
+export const metWithExample: CheckDetail = recorded({
 	...onThatPullRequest,
 	id: "00000000-0000-0000-0000-000000000181",
 	summary: "Each commit carries one concern",

@@ -17,7 +17,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
-import de.tum.cit.aet.hephaestus.mentoring.contract.MentorFigures;
+import de.tum.cit.aet.hephaestus.mentoring.contract.FeedbackFigures;
 import de.tum.cit.aet.hephaestus.operations.research.adapter.ResearchDisclosureWorkspacePurge;
 import de.tum.cit.aet.hephaestus.practices.contract.BundleMatch;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackPractices;
@@ -118,7 +118,7 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
     ResearchChecks checks;
 
     @Autowired
-    MentorFigures mentor;
+    FeedbackFigures mentor;
 
     @Autowired
     Reviews reviews;
@@ -168,8 +168,8 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
         // Built by hand over the real ledger so the test shares the cached context; the transactions
         // the proxies would open are opened below with the same isolation.
         consent = ResearchConsentTestSupport.forOrganization(context, "AET");
-        source = new ResearchDatasetReader(
-                datasetRows, members, consent, checks, mentor, reviews, practices, workItems);
+        source =
+                new ResearchDatasetReader(datasetRows, members, consent, checks, mentor, reviews, practices, workItems);
         recorder = new ResearchDisclosureRecorder(disclosures, subjects, consent, audit, journal, ANY_FLOOR, periods);
         course = data.scenario();
         at = Instant.now().minus(2, ChronoUnit.DAYS).truncatedTo(ChronoUnit.DAYS);
@@ -269,23 +269,6 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
                 "SELECT max(id) FROM consent_decision WHERE account_id = ?", Long.class, accountId));
     }
 
-    private void legacy(ReviewCheck check) {
-        // Only migration creates version-0 rows; the write guard must keep refusing them.
-        new TransactionTemplate(transactions).executeWithoutResult(status -> {
-            jdbc.execute("SET LOCAL session_replication_role=replica");
-            // The practice version stays as migration retained it; only capture-contract fields go.
-            jdbc.update(
-                    "UPDATE review_check SET evidence_version=0,revision=NULL,facts=NULL WHERE workspace_id=? AND id=?",
-                    check.getWorkspaceId(),
-                    check.getId());
-            assertThat(jdbc.update(
-                            "UPDATE evidence SET quote='SENTINEL_EVIDENCE_QUOTE ghp_SENTINELSECRETTOKEN',"
-                                    + "path='https://sentinel.example/pr/1' WHERE workspace_id=? AND check_id=?",
-                            check.getWorkspaceId(),
-                            check.getId()))
-                    .isPositive();
-        });
-    }
 
     private UUID feedback(ReviewCheck check, String body) {
         UUID id = UUID.randomUUID();
@@ -327,12 +310,11 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldReleaseEveryConsentingRowOfOneWorkspaceIncludingLegacyHistoryAndNoText() {
+    void shouldReleaseEveryConsentingRowOfOneWorkspaceIncludingEarlierChecksAndNoText() {
         long participant = Objects.requireNonNull(course.account().getId());
         long workspace = Objects.requireNonNull(course.workspace().getId());
         decide(participant, true, at.minus(10, ChronoUnit.DAYS));
-        ReviewCheck migrated = data.check(course, CheckOutcome.NOT_MET, at.minusSeconds(60));
-        legacy(migrated);
+        ReviewCheck earlier = data.check(course, CheckOutcome.NOT_MET, at.minusSeconds(60));
         ReviewCheck current = data.check(course, CheckOutcome.NOT_MET, at);
         UUID piece = feedback(current, "SENTINEL_FEEDBACK_BODY https://sentinel.example");
         // The developer marked the piece addressed, replaced that with a rating, then disagreed and kept the
@@ -373,7 +355,7 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
 
         for (String sentinel : SENTINELS) assertThat(json).doesNotContain(sentinel);
         for (Object raw :
-                List.of(current.getId(), migrated.getId(), piece, held, participant, outsider.getId(), workspace)) {
+                List.of(current.getId(), earlier.getId(), piece, held, participant, outsider.getId(), workspace)) {
             assertThat(json).as("raw identifier %s", raw).doesNotContain("\"" + raw + "\"");
         }
         assertThat(json).doesNotContain(course.workspace().getWorkspaceSlug());
@@ -385,22 +367,12 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
                 participant));
         long ownedProblems = Objects.requireNonNull(jdbc.queryForObject(
                 "SELECT count(*) FROM finding s JOIN review_check r ON r.id=s.check_id AND r.workspace_id=s.workspace_id"
-                        + " WHERE s.seen AND r.workspace_id=? AND r.about_account_id=?",
+                        + " WHERE r.workspace_id=? AND r.about_account_id=?",
                 Long.class,
                 workspace,
                 participant));
-        assertThat(dataset.checks()).as("no row loss, legacy included").hasSize((int) owned);
+        assertThat(dataset.checks()).as("no row loss").hasSize((int) owned);
         assertThat(dataset.problems()).hasSize((int) ownedProblems);
-        assertThat(dataset.checks())
-                .filteredOn(r -> r.evidenceVersion() == 0)
-                .singleElement()
-                .satisfies(r -> {
-                    assertThat(r.proof()).isEqualTo("LEGACY_CAPTURE_CONTRACT_NOT_ESTABLISHED");
-                    assertThat(r.practiceVersion())
-                            .as("the retained version marker survives")
-                            .isNotNull();
-                    assertThat(r.itemVersionRecorded()).isFalse();
-                });
         assertThat(dataset.participants()).hasSize(1);
         assertThat(dataset.feedback()).hasSize(2);
         assertThat(dataset.feedback())

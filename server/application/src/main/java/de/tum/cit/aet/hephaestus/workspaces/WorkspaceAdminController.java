@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.workspaces;
 
-import de.tum.cit.aet.hephaestus.accounts.access.RequireInstanceAdmin;
+import de.tum.cit.aet.hephaestus.accounts.access.RequireOrganizationAdmin;
 import de.tum.cit.aet.hephaestus.workspaces.dto.AdminWorkspaceViewDTO;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -11,14 +11,14 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * Instance-admin workspaces overview, guarded by the namespaced {@code app_admin} authority. Returns
+ * Workspace overview for organization administrators. Returns
  * metadata only (no tenant content), and no staff route reaches a person's private content (ADR 0164).
  * Thin adapter over {@link WorkspaceAdminService}.
  */
 @RestController
 @RequestMapping("/admin/workspaces")
 @Tag(name = "Admin")
-@RequireInstanceAdmin
+@RequireOrganizationAdmin
 public class WorkspaceAdminController {
 
     private final WorkspaceAdminService workspaceAdminService;

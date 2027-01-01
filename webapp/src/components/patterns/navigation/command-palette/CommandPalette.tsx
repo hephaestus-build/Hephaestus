@@ -69,7 +69,7 @@ const ICONS: Record<string, LucideIcon | Glyph> = {
 	"create-practice": Plus,
 	members: BookUser,
 	"all-reviews": ReviewIcon,
-	"review-observations": ReviewIcon,
+	"review-checks": ReviewIcon,
 	"review-problems": ReviewIcon,
 	"review-settings": ScanEye,
 	"mentoring-plans": MentoringIcon,

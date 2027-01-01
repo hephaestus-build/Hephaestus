@@ -16,9 +16,9 @@ import de.tum.cit.aet.hephaestus.reviews.problem.FindingRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.reviewoutput.dto.ReviewLineageEdgeDTO;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.LineageKind;
-import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -101,8 +101,7 @@ class ReviewLineageIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldRetainExactProblemBasisWithoutAttributingFeedbackToItsSibling() {
         var check = data.operationalCheck(scenario, CheckOutcome.NOT_MET, Instant.now());
-        var problem = findings
-                .findSeen(check.getWorkspaceId(), List.of(check.getId()))
+        var problem = findings.findSeen(check.getWorkspaceId(), List.of(check.getId()))
                 .getFirst();
         var sibling = ReviewIntegrationData.seeAnotherProblem(jdbc, check.getId(), problem.requireProblemId());
         var specific = feedbackFrom(check, problem.requireProblemId());
@@ -115,7 +114,8 @@ class ReviewLineageIntegrationTest extends BaseIntegrationTest {
 
         assertThat(graph.edges())
                 .contains(
-                        new ReviewLineageEdgeDTO("problem:" + problem.requireProblemId(), "feedback:" + specific, "BASIS"),
+                        new ReviewLineageEdgeDTO(
+                                "problem:" + problem.requireProblemId(), "feedback:" + specific, "BASIS"),
                         new ReviewLineageEdgeDTO("check:" + check.getId(), "feedback:" + specific, "BASIS"),
                         new ReviewLineageEdgeDTO("check:" + check.getId(), "feedback:" + wholeCheck, "BASIS"));
         assertThat(graph.edges())

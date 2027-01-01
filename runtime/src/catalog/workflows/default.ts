@@ -5,7 +5,7 @@ import type {
 	Workflow,
 	Page,
 	Branch,
-	Problem,
+	Finding,
 	Claim,
 	Target,
 } from "@hephaestus/workflow";
@@ -386,7 +386,7 @@ function partition(files: readonly Page[], limit = partBytes) {
 	return parts;
 }
 function combine(parts: readonly Branch<Answer>[]): Answer {
-	const problems: Problem[] = [];
+	const findings: Finding[] = [];
 	const evidence: Claim[] = [];
 	let met: string | undefined;
 	let inapplicable: Answer | undefined;
@@ -398,14 +398,14 @@ function combine(parts: readonly Branch<Answer>[]): Answer {
 			continue;
 		}
 		const { value } = part;
-		if (value.kind !== "result") {
+		if (value.kind !== "check") {
 			gap ??= value;
 			continue;
 		}
 		const j = value.judgment;
 		switch (j.outcome) {
 			case "NOT_MET": {
-				problems.push(...j.problems);
+				findings.push(...j.findings);
 				break;
 			}
 			case "MET": {
@@ -423,11 +423,11 @@ function combine(parts: readonly Branch<Answer>[]): Answer {
 			}
 		}
 	}
-	const [problem, ...others] = problems;
+	const [problem, ...others] = findings;
 	if (problem) {
 		return {
-			kind: "result",
-			judgment: { outcome: "NOT_MET", summary: problem.statement, problems: [problem, ...others] },
+			kind: "check",
+			judgment: { outcome: "NOT_MET", summary: problem.statement, findings: [problem, ...others] },
 		};
 	}
 	if (gap) {
@@ -439,7 +439,7 @@ function combine(parts: readonly Branch<Answer>[]): Answer {
 	const [first, ...rest] = evidence;
 	if (first && met !== undefined) {
 		return {
-			kind: "result",
+			kind: "check",
 			judgment: { outcome: "MET", summary: met, evidence: [first, ...rest] },
 		};
 	}

@@ -287,10 +287,10 @@ void test("only the pre-release master permits the replacement of the starting s
 		/must include its owner policy/u,
 	);
 	assert.deepEqual(violations(installed, before), [
-		"Released migration changed: " + master,
-		"Released migration changed: " + directory + baseline,
+		`Released migration changed: ${master}`,
+		`Released migration changed: ${directory}${baseline}`,
 	]);
 	assert.deepEqual(violations(installed, changed(installed, directory + baseline)), [
-		"Released migration changed: " + directory + baseline,
+		`Released migration changed: ${directory}${baseline}`,
 	]);
 });

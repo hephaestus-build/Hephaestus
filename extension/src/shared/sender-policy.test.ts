@@ -115,7 +115,7 @@ describe("authorize", () => {
 	});
 
 	it.each([
-		{ type: "list-results", workspaceSlug: "team" },
+		{ type: "list-checks", workspaceSlug: "team" },
 		{ type: "get-work-feedback", workspaceSlug: "team" },
 	])("keeps $type to the inline frame", (value) => {
 		expect(authorize(request(value), inline, ID).allowed).toBe(true);
@@ -143,9 +143,9 @@ describe("requestSchema", () => {
 		{ type: "cancel-review", tabId: 1, workspaceSlug: "team", jobId: "not-a-uuid" },
 		{ type: "sign-in", registrationId: "a b" },
 		{ type: "sign-in-dev", username: "x;drop", admin: false },
-		{ type: "list-results", workspaceSlug: "team", itemId: "9" },
-		{ type: "list-results", workspaceSlug: "team", scope: "workspace" },
-		{ type: "get-result", workspaceSlug: "team", resultId: JOB },
+		{ type: "list-checks", workspaceSlug: "team", itemId: "9" },
+		{ type: "list-checks", workspaceSlug: "team", scope: "workspace" },
+		{ type: "get-check", workspaceSlug: "team", checkId: JOB },
 		{ type: "get-feedback", workspaceSlug: "team", feedbackId: JOB },
 		{ type: "get-review-details", workspaceSlug: "team" },
 		{ type: "open-action", workspaceSlug: "team", action: { kind: "cancel-review", jobId: JOB } },

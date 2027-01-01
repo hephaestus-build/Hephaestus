@@ -9,7 +9,7 @@ public record WorkCheckDTO(
         @NonNull UUID checkId,
         @NonNull String practiceName,
 
-        @NonNull @Schema(ref = "#/components/schemas/ResultOutcome")
+        @NonNull @Schema(ref = "#/components/schemas/CheckOutcome")
         String outcome,
 
         @Nullable String explanation) {}

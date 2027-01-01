@@ -21,7 +21,7 @@ class SessionAbsorptionContributor implements AccountAbsorptionContributor {
         // The rows name every store, also a closed one in a workspace that the person was never a member of. This
         // transaction takes them and stores a publication for each, so no store is without a name in between.
         for (long workspace : sessions.takeOfAbsorbed(unclaimedAccountId, claimedAccountId)) {
-            events.publishEvent(new MentorAbsorption.Transfer(workspace, unclaimedAccountId, claimedAccountId));
+            events.publishEvent(new PersonalSessionAbsorption.Transfer(workspace, unclaimedAccountId, claimedAccountId));
         }
     }
 }

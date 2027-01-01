@@ -112,7 +112,7 @@ class ReviewedDiffTest {
         var authors = mock(ScmItemSourceAccess.class);
         var proof = mock(RepositoryReadAccess.class);
         var diffs = new ReviewedDiff(git, authors, proof, links);
-        var item = new ItemRef(1, 2, ScmItemEvents.PULL_REQUEST, 3L, 4L, 7L, "GITHUB");
+        var item = new ItemRef(1, 2, ScmItemEvents.PULL_REQUEST, 7L);
         var work = new ProviderReference.Origin("7", "GITHUB", "GitHub", null).tool("repo", false);
         var base = "b".repeat(40);
         var head = "c".repeat(40);

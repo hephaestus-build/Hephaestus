@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.work.evidence;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
+import java.util.Locale;
 
 /** Erasure can resolve these keys after the source content and its last grant are gone. */
 public final class SourceDependencies {
@@ -15,7 +16,7 @@ public final class SourceDependencies {
     /** Retire an import without enumerating the connection's items. */
     public static String connection(long workspaceId, long connectionId, String tool) {
         if (tool.isBlank()) throw new IllegalArgumentException("Missing source tool");
-        return key("connection", workspaceId, connectionId).add(tool).hex();
+        return key("connection", workspaceId, connectionId).add(tool.toLowerCase(Locale.ROOT)).hex();
     }
 
     /** A sender deletes all their versions of one board. Other senders keep theirs. */

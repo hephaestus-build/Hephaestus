@@ -16,13 +16,13 @@ import { expectSettledVisible, settledDrawerPanel } from "@/stories/overlay";
 import { levelsOpenedBy } from "@/test/detail-stack";
 
 import { ItemReference } from "@/integrations/items/ItemReference";
+import { CheckLevel } from "./CheckLevel";
 import { feedbackMarkdownLoader } from "./feedback-markdown-loader";
 import { FeedbackLevel } from "./FeedbackLevel";
-import { feedbackDetail, problemDetail, resultDetail, reviewDetail } from "./fixtures";
+import { feedbackDetail, problemDetail, checkDetail, reviewDetail } from "./fixtures";
 import { LINEAGE_FEEDBACK, LINEAGE_REVIEW_ID, wholeReview } from "./lineage-fixtures";
 import { lineageStateCase, richReviewFixture } from "./lineage-state-fixtures";
 import { ProblemLevel } from "./ProblemLevel";
-import { ResultLevel } from "./ResultLevel";
 import { levelRecord, type RecordRef, recordLevel } from "./review-layers";
 import { parsePracticeReviewLevels } from "./review-levels";
 import { ReviewLevel } from "./ReviewLevel";
@@ -39,7 +39,7 @@ const PATH = { behind: [{ label: "Practice reviews", depth: 0 }], onClose: fn() 
 /**
  * The trace and what opens over it, as the route stacks them: the wide trace, and one record's
  * sheet over it when a step is opened. Records resolve by ID; their links and Escape use the
- * existing URL stack, so a Problem can return to the result it came from.
+ * existing URL stack, so a Problem can return to the check it came from.
  */
 function TraceStack(props: Omit<TraceLevelProps, "path" | "onOpen">) {
 	const stack = useSearch({
@@ -113,14 +113,14 @@ function TraceStack(props: Omit<TraceLevelProps, "path" | "onOpen">) {
 						/>
 					);
 				}
-				return record?.kind === "result" ? (
-					<ResultLevel
+				return record?.kind === "check" ? (
+					<CheckLevel
 						workspaceSlug="demo"
 						nested={level.nested}
 						path={path}
-						result={{
+						check={{
 							status: "ready",
-							result: richReviewFixture.resultsById.get(record.id) ?? resultDetail(record.id),
+							check: richReviewFixture.resultsById.get(record.id) ?? checkDetail(record.id),
 						}}
 						marks={{
 							onMark: fn(async () => undefined),
@@ -396,7 +396,7 @@ export const RichReviewOverview = meta.story({
 		docs: {
 			description: {
 				story:
-					"Deterministic UI example with 24 observations and 12 Problems. These records and the imported usage display are synthetic story data, not a live model review.",
+					"Deterministic UI example with 24 checks and 12 Problems. These records and the imported usage display are synthetic story data, not a live model review.",
 			},
 		},
 	},
@@ -406,27 +406,27 @@ export const RichReview = meta.story({
 	args: richReviewArgs,
 	play: async ({ userEvent }) => {
 		let panel = within(await settledDrawerPanel());
-		let results = panel.getByRole("list", { name: "Observations of this review" });
-		await expect(results.children).toHaveLength(24);
+		let checks = panel.getByRole("list", { name: "Checks of this review" });
+		await expect(checks.children).toHaveLength(24);
 		for (const [outcome, count] of [
 			["Met", 10],
 			["Not met", 6],
 			["Does not apply", 4],
 			["Could not determine", 4],
 		] as const) {
-			await expect(within(results).getAllByText(outcome, { exact: true })).toHaveLength(count);
+			await expect(within(checks).getAllByText(outcome, { exact: true })).toHaveLength(count);
 		}
-		for (const disclosure of within(results).getAllByRole("button", {
-			name: /^\d+ problems?: .*of observation/u,
+		for (const disclosure of within(checks).getAllByRole("button", {
+			name: /^\d+ problems?: .*of check/u,
 		})) {
 			await userEvent.click(disclosure);
 		}
 		await expect(
-			within(results).getAllByRole("button", { name: /: problem \d+ of observation \d+$/u }),
+			within(checks).getAllByRole("button", { name: /: problem \d+ of check \d+$/u }),
 		).toHaveLength(12);
 
 		await userEvent.click(
-			within(results).getByRole("button", {
+			within(checks).getByRole("button", {
 				name: /Errors carry context.*Failures lose their context/u,
 			}),
 		);
@@ -457,9 +457,9 @@ export const RichReview = meta.story({
 		});
 
 		panel = within(await settledDrawerPanel());
-		results = panel.getByRole("list", { name: "Observations of this review" });
+		checks = panel.getByRole("list", { name: "Checks of this review" });
 		await userEvent.click(
-			within(results).getByRole("button", {
+			within(checks).getByRole("button", {
 				name: /Distinguish failure causes.*Failures lose their context/u,
 			}),
 		);
@@ -490,16 +490,16 @@ export const RichReview = meta.story({
 		).toHaveLength(2);
 		await expect(
 			within(feedbackPanel).getAllByRole("link", {
-				name: /^(?:One|Another) problem of this observation:/u,
+				name: /^(?:One|Another) problem of this check:/u,
 			}),
 		).toHaveLength(6);
-		// Two observations share their words, so each link must still open its own.
+		// Two checks share their words, so each link must still open its own.
 		const opened = within(feedbackPanel)
 			.getAllByRole("link", { name: "Failures lose their context" })
 			.map((link) => levelsOpenedBy(link).at(-1));
 		const practices = opened.map(
 			(level) =>
-				richReviewFixture.resultsById.get(level?.replace(/^result:/u, "") ?? "")?.practiceName,
+				richReviewFixture.resultsById.get(level?.replace(/^check:/u, "") ?? "")?.practiceName,
 		);
 		await expect(practices).toStrictEqual(["Errors carry context", "Distinguish failure causes"]);
 		await userEvent.keyboard("{Escape}");
@@ -513,8 +513,8 @@ export const RichReview = meta.story({
 		const onlyMet = await screen.findByRole("option", { name: "Only met (10)" });
 		await expectSettledVisible(onlyMet);
 		await userEvent.click(onlyMet);
-		results = panel.getByRole("list", { name: "Observations of this review" });
-		await expect(results.children).toHaveLength(10);
+		checks = panel.getByRole("list", { name: "Checks of this review" });
+		await expect(checks.children).toHaveLength(10);
 		const mixedFeedback = panel.getByRole("button", { name: /^Feedback F\s/u });
 		await expect(within(mixedFeedback).getByText("21", { exact: true })).toBeVisible();
 		await expect(within(mixedFeedback).getByText("24", { exact: true })).toBeVisible();
@@ -532,33 +532,25 @@ export const RichReview = meta.story({
 	},
 });
 
-const richResultFocus = richReviewFixture.results.find((result) => result.outcome === "NOT_MET");
+const richResultFocus = richReviewFixture.checks.find((check) => check.outcome === "NOT_MET");
 if (richResultFocus === undefined) {
-	throw new globalThis.Error("The rich review must include a Not met result");
+	throw new globalThis.Error("The rich review must include a Not met check");
 }
 
 export const RichResultPath = meta.story({
 	args: {
 		...richReviewArgs,
-		here: { kind: "result", id: richResultFocus.id },
+		here: { kind: "check", id: richResultFocus.id },
 	},
 	play: async ({ userEvent }) => {
 		const panel = within(await settledDrawerPanel());
-		await expect(
-			panel.getByRole("list", { name: "Observations on this path" }).children,
-		).toHaveLength(1);
-		await userEvent.click(
-			panel.getByRole("button", { name: "Show all 24 observations in the table" }),
-		);
-		const listed = panel.getByRole("list", { name: "Observations of this review" });
+		await expect(panel.getByRole("list", { name: "Checks on this path" }).children).toHaveLength(1);
+		await userEvent.click(panel.getByRole("button", { name: "Show all 24 checks in the table" }));
+		const listed = panel.getByRole("list", { name: "Checks of this review" });
 		await expect(listed.children).toHaveLength(12);
-		await userEvent.click(panel.getByRole("button", { name: "Show 12 more observations" }));
+		await userEvent.click(panel.getByRole("button", { name: "Show 12 more checks" }));
 		await expect(listed.children).toHaveLength(24);
-		await userEvent.click(
-			panel.getByRole("button", { name: "Show only the observations on this path" }),
-		);
-		await expect(
-			panel.getByRole("list", { name: "Observations on this path" }).children,
-		).toHaveLength(1);
+		await userEvent.click(panel.getByRole("button", { name: "Show only the checks on this path" }));
+		await expect(panel.getByRole("list", { name: "Checks on this path" }).children).toHaveLength(1);
 	},
 });

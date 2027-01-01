@@ -58,10 +58,10 @@ export const Default = meta.story({
 		await expect(
 			levelsOpenedBy(
 				panel.getByRole("link", {
-					name: reviewProblemDetail.result.summary ?? reviewProblemDetail.result.practiceName,
+					name: reviewProblemDetail.check.summary ?? reviewProblemDetail.check.practiceName,
 				}),
 			),
-		).toEqual([`result:${reviewProblemDetail.resultId}`]);
+		).toEqual([`check:${reviewProblemDetail.checkId}`]);
 		await expect(panel.queryByRole("button", { name: /^Mark/u })).not.toBeInTheDocument();
 	},
 });

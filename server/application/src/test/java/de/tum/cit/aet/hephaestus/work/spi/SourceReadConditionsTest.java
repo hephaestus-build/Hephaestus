@@ -46,7 +46,7 @@ class SourceReadConditionsTest extends BaseUnitTest {
         OutlineDocumentPermission permission = mock();
         var document = new DocumentItemSource(mock(), mock(), mock(), mock(), mock(), permission);
         for (ItemSourceAccess source : List.<ItemSourceAccess>of(board, document, thread)) {
-            assertThat(source.permits(new ItemRef(7, 1, new ItemKind("other.kind"), 2L, null), PURPOSE))
+            assertThat(source.permits(new ItemRef(7, 1, new ItemKind("other.kind"), null), PURPOSE))
                     .isFalse();
         }
         verifyNoInteractions(permission, captured, threads);
@@ -55,8 +55,8 @@ class SourceReadConditionsTest extends BaseUnitTest {
     @Test
     void shouldReadOnlyStandingRootBoardsForProcessing() {
         var kind = new ItemKind(ItemKind.CAPTURED_BOARD);
-        var item = new ItemRef(7, 1, kind, 2L, null);
-        assertThat(board.permits(new ItemRef(7, 1, kind, 2L, 3L), PURPOSE)).isFalse();
+        var item = new ItemRef(7, 1, kind, null);
+        assertThat(board.permits(new ItemRef(7, 1, kind, null), PURPOSE)).isFalse();
         assertThat(board.permits(item, PURPOSE, HUMAN)).isFalse();
         verifyNoInteractions(captured);
         when(captured.ofWorks(7, List.of(2L)))
@@ -68,7 +68,7 @@ class SourceReadConditionsTest extends BaseUnitTest {
 
     @Test
     void shouldRequireANonblankTeamBeforeReadingTurns() {
-        var item = new ItemRef(7, 1, ThreadEvents.THREAD, 2L, null, 1L, "SLACK");
+        var item = new ItemRef(7, 1, ThreadEvents.THREAD, 1L);
         SlackThreadRepository.SettledCandidateRow candidate = mock();
         when(threads.findConsentedCandidateRow(7, 2)).thenReturn(Optional.of(candidate));
         when(connections.findUse(7, 1)).thenReturn(new MessageUse(messageTeam(" ", null), false));
@@ -87,7 +87,7 @@ class SourceReadConditionsTest extends BaseUnitTest {
     }
 
     private ItemRef connectedThread() {
-        var item = new ItemRef(7, 1, ThreadEvents.THREAD, 2L, null, 1L, "SLACK");
+        var item = new ItemRef(7, 1, ThreadEvents.THREAD, 1L);
         SlackThreadRepository.SettledCandidateRow candidate = mock();
         when(threads.findConsentedCandidateRow(7, 2)).thenReturn(Optional.of(candidate));
         when(candidate.getConnectionId()).thenReturn(1L);

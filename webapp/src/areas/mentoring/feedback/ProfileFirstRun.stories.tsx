@@ -92,7 +92,7 @@ export const UnknownEventsOnly = meta.story({
 
 export const FirstReviewStopped = meta.story({
 	args: {
-		finishedWithoutObservations: {
+		finishedWithoutChecks: {
 			reviewId: "7a1e2a3b-0000-4000-8000-000000000101",
 			at: minutesBefore(3),
 			item: pullRequest(12),
@@ -102,9 +102,7 @@ export const FirstReviewStopped = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(
-			canvas.getByText("Your review stopped before the first observation"),
-		).toBeVisible();
+		await expect(canvas.getByText("Your review stopped before the first check")).toBeVisible();
 		await expect(canvas.queryByText("No review recorded for your work yet")).toBeNull();
 	},
 });
@@ -113,13 +111,13 @@ export const PausedAfterStoppedReview = meta.story({
 	args: { ...FirstReviewStopped.input.args, readiness: blocked("WORKSPACE_INACTIVE") },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Reviews are paused in this workspace")).toBeVisible();
-		await expect(canvas.queryByText("Your review stopped before the first observation")).toBeNull();
+		await expect(canvas.queryByText("Your review stopped before the first check")).toBeNull();
 	},
 });
 
-export const PartialWithoutObservation = meta.story({
+export const PartialWithoutCheck = meta.story({
 	args: {
-		finishedWithoutObservations: {
+		finishedWithoutChecks: {
 			reviewId: "7a1e2a3b-0000-4000-8000-000000000102",
 			at: minutesBefore(3),
 			item: pullRequest(12),
@@ -130,7 +128,7 @@ export const PartialWithoutObservation = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(
-			canvas.getByText("Your review ended without an observation about your work"),
+			canvas.getByText("Your review ended without a check about your work"),
 		).toBeVisible();
 	},
 });

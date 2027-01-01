@@ -39,7 +39,8 @@ public interface AssessmentPort {
     List<Standing> standings(long workspaceId, long accountId);
 
     /** Status receipts for this account's own readable review and item pairs. */
-    Map<ReviewedItem, ReviewProgress> reviewProgress(long workspaceId, long accountId, Collection<ReviewedItem> reviewed);
+    Map<ReviewedItem, ReviewProgress> reviewProgress(
+            long workspaceId, long accountId, Collection<ReviewedItem> reviewed);
 
     enum AssessmentKind {
         CHECK,

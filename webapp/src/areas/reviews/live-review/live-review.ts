@@ -214,7 +214,7 @@ export interface PracticeRow {
 	checks: readonly (Check | undefined)[];
 }
 
-/** One row per practice. Problems and missing results come first; nothing is ranked. */
+/** One row per practice. Problems and missing checks come first; nothing is ranked. */
 export function practiceRows(data: Pick<LiveReviewData, "runs" | "checks">): PracticeRow[] {
 	const rows = new Map<string, PracticeRow & { order: number }>();
 	for (const check of data.checks) {

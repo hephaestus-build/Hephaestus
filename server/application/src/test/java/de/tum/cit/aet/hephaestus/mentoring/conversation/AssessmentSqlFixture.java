@@ -35,7 +35,8 @@ public interface AssessmentSqlFixture extends Repository<Feedback, UUID> {
     @NativeQuery("SELECT j::text FROM review j WHERE j.workspace_id = :workspaceId")
     List<String> castReview(long workspaceId);
 
-    @NativeQuery("SELECT EXISTS(SELECT 1 FROM review_check r WHERE r.workspace_id = :workspaceId AND r.outcome = 'NOT_MET')")
+    @NativeQuery(
+            "SELECT EXISTS(SELECT 1 FROM review_check r WHERE r.workspace_id = :workspaceId AND r.outcome = 'NOT_MET')")
     boolean hasNegativeOutcome(long workspaceId);
 
     @NativeQuery("SELECT to_jsonb(j) FROM review j WHERE j.workspace_id = :workspaceId")

@@ -41,6 +41,19 @@ public record ItemKind(String value) {
         };
     }
 
+    /** The selector shared by practices. Evidence always names the native kind. */
+    public String common() {
+        return switch (value) {
+            case GITHUB_PULL_REQUEST, GITLAB_MERGE_REQUEST -> "change";
+            case GITHUB_ISSUE, GITLAB_WORK_ITEM -> "issue";
+            case GITHUB_PULL_REQUEST_REVIEW -> "review";
+            case DOCUMENT -> "document";
+            case "chat.thread" -> "conversation";
+            case CAPTURED_BOARD -> "design";
+            default -> value;
+        };
+    }
+
     public boolean isRepositoryWork() {
         return switch (value) {
             case GITHUB_REPOSITORY, GITHUB_ISSUE, GITHUB_PULL_REQUEST, GITHUB_PULL_REQUEST_REVIEW, GITHUB_DISCUSSION,

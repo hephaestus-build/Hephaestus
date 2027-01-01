@@ -33,7 +33,7 @@ const TRACE_BUTTON = buttonVariants({ variant: "outline", size: "sm" });
 const UNNAMED: Record<ReviewSelectionKind, string> = {
 	item: "a piece of work",
 	review: "a review",
-	result: "an observation",
+	check: "a check",
 	feedback: "a piece of feedback",
 	practice: "a practice",
 };

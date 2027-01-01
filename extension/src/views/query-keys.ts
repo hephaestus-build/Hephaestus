@@ -10,6 +10,6 @@ export const EXTENSION_QUERY_KEYS = {
 	context: (workspaceSlug: string | undefined) => ["context", workspaceSlug],
 	anyContext: ["context"],
 	workFeedback: (workspaceSlug: string) => ["work-feedback", workspaceSlug],
-	results: (workspaceSlug: string) => ["results", workspaceSlug],
+	checks: (workspaceSlug: string) => ["checks", workspaceSlug],
 	action: (generation: number, intent: string | undefined) => ["action", generation, intent],
 } as const;

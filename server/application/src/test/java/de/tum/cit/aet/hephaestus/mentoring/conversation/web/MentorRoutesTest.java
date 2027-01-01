@@ -15,8 +15,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 
 import de.tum.cit.aet.hephaestus.accounts.auth.web.AccountPrincipal;
 import de.tum.cit.aet.hephaestus.mentoring.conversation.ConversationAgentProperties;
-import de.tum.cit.aet.hephaestus.mentoring.runtime.MentorController;
-import de.tum.cit.aet.hephaestus.mentoring.runtime.MentorOperations;
+import de.tum.cit.aet.hephaestus.mentoring.runtime.ConversationController;
+import de.tum.cit.aet.hephaestus.mentoring.runtime.PersonalSessionOperations;
 import de.tum.cit.aet.hephaestus.reviews.spi.AssessmentPort;
 import de.tum.cit.aet.hephaestus.work.api.AdmittedWorkService;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
@@ -49,7 +49,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 
-/** Each route of the Mentor's pages, also one that a later change adds. */
+/** Each route of Hephaestus's pages, also one that a later change adds. */
 @Tag("unit")
 class MentorRoutesTest {
     private static final long WORKSPACE = 11;
@@ -68,14 +68,14 @@ class MentorRoutesTest {
     }
 
     private final JsonMapper json = new JsonMapper();
-    private final MentorOperations operations = mock(MentorOperations.class);
+    private final PersonalSessionOperations operations = mock(PersonalSessionOperations.class);
     private final ConversationSubjects subjects = mock(ConversationSubjects.class);
     private final ConversationLinks links =
             new ConversationLinks(mock(AssessmentPort.class), mock(AdmittedWorkService.class));
-    private final MentorTimeline timeline = new MentorTimeline(operations, json, subjects, links);
-    private final MentorStreams streams = mock(MentorStreams.class);
+    private final ConversationTimeline timeline = new ConversationTimeline(operations, json, subjects, links);
+    private final ConversationStreams streams = mock(ConversationStreams.class);
     private final MockMvc mvc = MockMvcBuilders.standaloneSetup(
-                    new MentorMessagesController(
+                    new ConversationMessagesController(
                             operations,
                             timeline,
                             streams,
@@ -85,7 +85,7 @@ class MentorRoutesTest {
                                     subjects,
                                     new ConversationAgentProperties(100),
                                     Clock.systemUTC())),
-                    new MentorController(operations, json))
+                    new ConversationController(operations, json))
             .setCustomArgumentResolvers(new SignedInWorkspace())
             .build();
 

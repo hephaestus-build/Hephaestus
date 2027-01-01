@@ -36,7 +36,6 @@ import { Section } from "@/components/patterns/page/Section";
 import { SectionStack } from "@/components/patterns/page/SectionStack";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
-import { UNVERIFIED_HISTORY_NOTE } from "@/components/practice-vocabulary/claim-currentness";
 import { codeCitationLocator } from "@/components/practice-vocabulary/evidence-source-defs";
 import {
 	copyCountsSentence,
@@ -69,6 +68,7 @@ import { hasText } from "@/lib/text";
 import { ReviewDayTime } from "@/areas/reviews/vocabulary/ReviewDayTime";
 import { DescriptionList, DescriptionListRow } from "@/components/ui/description-list";
 import { ItemReference } from "@/integrations/items/ItemReference";
+import { resultSummary } from "./check-words";
 import { FeedbackBody } from "./FeedbackBody";
 import { FeedbackLocationLabel } from "./FeedbackLocationLabel";
 import { levelFoldKey } from "./level-folds";
@@ -81,10 +81,9 @@ import {
 	SheetTechnical,
 	type TechnicalFact,
 } from "./RecordSheet";
-import { resultSummary } from "./result-words";
 import { developerLabel } from "./review-format";
-import { problemLevel, resultLevel } from "./review-levels";
-import { ResultOutcome, ReviewStatusMark } from "./ReviewBadges";
+import { problemLevel, checkLevel } from "./review-levels";
+import { CheckOutcome, ReviewStatusMark } from "./ReviewBadges";
 import { ReviewLevelHeader } from "./ReviewLevelHeader";
 import { ReviewPackage } from "./ReviewPackage";
 import { ReviewPerson } from "./ReviewPerson";
@@ -97,7 +96,7 @@ export interface FeedbackLevelProps {
 	feedback: PanelState<{ feedback: FeedbackRecord }>;
 	/**
 	 * Tries again to take comments off the work: those of withdrawn feedback whose removal the provider
-	 * did not acknowledge, or those that rest on an observation marked as incorrect.
+	 * did not acknowledge, or those that rest on a check marked as incorrect.
 	 */
 	onRetryRemoval: () => void;
 	isRetryingRemoval: boolean;
@@ -200,9 +199,6 @@ export function FeedbackLevel({
 		<>
 			{header}
 			<DrawerBody className="flex flex-col gap-8 pt-2">
-				{record.unverifiedHistory && (
-					<p className="text-sm text-muted-foreground">{UNVERIFIED_HISTORY_NOTE}</p>
-				)}
 				<SectionStack>
 					<SheetSection part="what" foldKey={levelFoldKey("feedback", "what")}>
 						<FeedbackWhat feedback={record} />
@@ -315,52 +311,52 @@ function FeedbackAnswer({ response }: { response: FeedbackResponse }) {
 	);
 }
 
-/** The server leaves out personal observations and does not say how many there are. */
-const BASIS_NOT_LISTED = "No observations listed. Observations from personal reviews stay private.";
+/** The server leaves out personal checks and does not say how many there are. */
+const BASIS_NOT_LISTED = "No checks listed. Checks from personal reviews stay private.";
 
 interface BasisResult {
-	resultId: string;
-	result: FeedbackBasis["result"];
+	checkId: string;
+	check: FeedbackBasis["check"];
 	whole: boolean;
 	problemIds: string[];
 }
 
-// Resting on a whole result and on problems of it are separate bases of one result, so the result
-// is named once with each of them under it, in the order the feedback first names that result.
+// Resting on a whole check and on problems of it are separate bases of one check, so the check
+// is named once with each of them under it, in the order the feedback first names that check.
 function basisByResult(basis: readonly FeedbackBasis[]): BasisResult[] {
-	const results = new Map<string, BasisResult>();
+	const checks = new Map<string, BasisResult>();
 	for (const entry of [...basis].sort((a, b) => a.ordinal - b.ordinal)) {
-		const group = results.get(entry.resultId) ?? {
-			resultId: entry.resultId,
-			result: entry.result,
+		const group = checks.get(entry.checkId) ?? {
+			checkId: entry.checkId,
+			check: entry.check,
 			whole: false,
 			problemIds: [],
 		};
-		results.set(entry.resultId, group);
+		checks.set(entry.checkId, group);
 		if (entry.problemId === null) {
 			group.whole = true;
 		} else if (!group.problemIds.includes(entry.problemId)) {
 			group.problemIds.push(entry.problemId);
 		}
 	}
-	return [...results.values()];
+	return [...checks.values()];
 }
 
 /**
- * The results this feedback was written from, and whether it rests on the whole of each, on
+ * The checks this feedback was written from, and whether it rests on the whole of each, on
  * problems of it, or on both. Each opens in this sheet's place; Back returns here.
  */
 function FeedbackBasisList({ basis }: { basis: readonly FeedbackBasis[] }) {
 	return (
 		<ul aria-label="Based on" className="flex min-w-0 flex-col gap-3">
-			{basisByResult(basis).map(({ resultId, result, whole, problemIds }) => {
-				const summary = resultSummary(result);
+			{basisByResult(basis).map(({ checkId, check, whole, problemIds }) => {
+				const summary = resultSummary(check);
 				return (
-					<li key={resultId} className="min-w-0 space-y-1">
-						<ResultOutcome result={result} />
+					<li key={checkId} className="min-w-0 space-y-1">
+						<CheckOutcome check={check} />
 						<p className="text-sm font-medium break-words">
 							<DetailStackLink
-								entry={resultLevel(resultId)}
+								entry={checkLevel(checkId)}
 								single
 								className="underline-offset-4 hover:underline"
 							>
@@ -368,19 +364,17 @@ function FeedbackBasisList({ basis }: { basis: readonly FeedbackBasis[] }) {
 							</DetailStackLink>
 						</p>
 						<p className="text-xs text-muted-foreground">
-							{result.practiceName}
+							{check.practiceName}
 							{whole && (
 								<>
 									<DotSeparator inline />
-									The whole observation
+									The whole check
 								</>
 							)}
 							{problemIds.map((problemId, index) => {
 								const label =
-									index === 0
-										? "One problem of this observation"
-										: "Another problem of this observation";
-								// Counts the problems this feedback rests on, not their place in the result.
+									index === 0 ? "One problem of this check" : "Another problem of this check";
+								// Counts the problems this feedback rests on, not their place in the check.
 								const reference =
 									problemIds.length === 1
 										? ""
@@ -620,9 +614,9 @@ function feedbackTechnical(feedback: FeedbackRecord): TechnicalFact[] {
 		.entries()) {
 		const number = feedback.basis.length === 1 ? "" : ` ${String(index + 1)}`;
 		facts.push({
-			label: `Basis observation${number}`,
-			value: <code>{entry.resultId}</code>,
-			copy: entry.resultId,
+			label: `Basis check${number}`,
+			value: <code>{entry.checkId}</code>,
+			copy: entry.checkId,
 		});
 		if (entry.problemId !== null) {
 			facts.push({

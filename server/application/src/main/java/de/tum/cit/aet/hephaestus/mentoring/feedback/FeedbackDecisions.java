@@ -22,7 +22,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Ends the records of what Hephaestus said after a review ({@link ReviewFeedback}). A review only opens them: the
- * session of the work, and the Mentor of each person, decide what is said. A record says that there was no feedback only
+ * session of the work, and the personal session of each person, decide what is said. A record says that there was no feedback only
  * after its session read the end of the review.
  */
 @Component

@@ -35,7 +35,7 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.messaging.SlackMes
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.messaging.SlackMessageService.History;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.messaging.SlackMessageService.Matches;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.messaging.SlackSendException;
-import de.tum.cit.aet.hephaestus.mentoring.metrics.MentorMetrics;
+import de.tum.cit.aet.hephaestus.mentoring.metrics.ConversationMetrics;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -233,7 +233,7 @@ class SlackReplyRemovalTest extends BaseUnitTest {
         verifyNoInteractions(client, port);
     }
 
-    /** The answer of a Mentor has its own row, so the removal asks there first. */
+    /** The answer of a personal session has its own row, so the removal asks there first. */
     private ActionResult afterTheAnswer(ActionState state, @Nullable String ts) {
         var notices = mock(SlackNoticeActions.class);
         when(notices.deletedAnswer(WORKSPACE, QUESTION, new Removal("T1", "D9", "90.1", "100.1", null, DELETED)))
@@ -372,7 +372,7 @@ class SlackReplyRemovalTest extends BaseUnitTest {
         assertThat(attempt(adapter(), erased(), 3)).isEqualTo(expected);
         if (code == null) verifyNoInteractions(erasures);
         else verify(erasures).note(WORKSPACE, QUESTION, code);
-        assertThat(meters.get(MentorMetrics.ERASED_REPLY_DELETES)
+        assertThat(meters.get(ConversationMetrics.ERASED_REPLY_DELETES)
                         .tag("outcome", counted)
                         .tag("code", code == null ? "none" : code)
                         .counter()

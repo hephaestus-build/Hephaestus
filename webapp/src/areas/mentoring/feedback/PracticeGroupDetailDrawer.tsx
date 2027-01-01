@@ -17,7 +17,7 @@ import {
 import type {
 	FeedbackRatingProps,
 	PracticeFeedbackCardEntry,
-	WorkObservation,
+	WorkCheck,
 } from "@/integrations/items/PracticeFeedbackCard";
 import type { LoadState } from "@/lib/panel-state";
 import { hasText } from "@/lib/text";
@@ -30,7 +30,7 @@ import { PracticePatternLine } from "./PracticePatternLine";
 
 /**
  * The selection inside an open level that the drawer writes; each is cleared when its level closes.
- * The Observations tab and the timeframe write their own, from the route.
+ * The Checks tab and the timeframe write their own, from the route.
  */
 interface PracticeGroupDetailSelection {
 	practiceTab?: PracticeTab;
@@ -68,11 +68,11 @@ export interface GroupLevel extends DrawerLevel, GroupLevelOverview {
 
 /**
  * The parts of the practice level that the route draws: the standing, the guidance, the
- * Observations tab and the timeframe.
+ * Checks tab and the timeframe.
  */
 export type PracticeLevelParts = Pick<
 	PracticeDetailLevelProps,
-	"chips" | "guide" | "guidanceOnly" | "observations" | "timeframe"
+	"chips" | "guide" | "guidanceOnly" | "checks" | "timeframe"
 >;
 
 export interface PracticeGroupDetailDrawerProps {
@@ -122,8 +122,8 @@ export interface PracticeGroupDetailDrawerProps {
 	 * only the feedback's owner reads it; without it the cards show none.
 	 */
 	renderCopy?: (feedbackId: string) => ReactNode;
-	/** Opens the observation behind a piece of work on a card, on its practice's Observations tab. */
-	onOpenObservation?: (practiceSlug: string, work: WorkObservation) => void;
+	/** Opens the check behind a piece of work on a card, on its practice's Checks tab. */
+	onOpenCheck?: (practiceSlug: string, work: WorkCheck) => void;
 	/** The practice level's tab, from the route's search params; the route owns the navigation. */
 	practiceTab: PracticeTab;
 	/** The feedback card a link asked for on the practice level's Feedback tab. */
@@ -166,7 +166,7 @@ export function PracticeGroupDetailDrawer({
 	groupOverview,
 	ratingProps,
 	renderCopy,
-	onOpenObservation,
+	onOpenCheck,
 	practiceTab,
 	markedFeedbackId,
 	reviewsLevel,
@@ -246,7 +246,7 @@ export function PracticeGroupDetailDrawer({
 								feedbackCards={feedbackCards}
 								ratingProps={ratingProps}
 								renderCopy={renderCopy}
-								onOpenObservation={onOpenObservation}
+								onOpenCheck={onOpenCheck}
 								// The group level is under the practice's whenever the group is known, so a
 								// card's group name goes back to it.
 								onOpenGroup={openGroup && (() => onClose(groupIndex + 1))}

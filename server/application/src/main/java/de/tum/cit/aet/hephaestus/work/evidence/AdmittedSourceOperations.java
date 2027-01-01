@@ -156,7 +156,7 @@ class AdmittedSourceOperations implements SourceOperations {
 
     /** One key for the access of the admin and the AI choices of the people, without the version of the work. */
     private Optional<String> standing(Access access, String work, Collection<Long> accounts) {
-        if (!access.ownerKind().equals("calibration")) return Optional.empty();
+        if (!access.ownerKind().equals("case")) return Optional.empty();
         try {
             var read = resolve(access, work, clock.instant()).orElse(null);
             if (read == null) return Optional.empty();
@@ -250,7 +250,7 @@ class AdmittedSourceOperations implements SourceOperations {
         var item = indexed.get().ref();
         if (item.workspaceId() != access.workspaceId()
                 || item.itemId() != id
-                || !Objects.equals(indexed.get().connectionId(), item.connectionId())
+                || (!item.kind().isCapturedWork() && item.connectionId() == null)
                 || item.kind().isCapturedWork() != audience.equals("BOARD")) return Optional.empty();
 
         var tool = item.sourceTool();
@@ -263,7 +263,7 @@ class AdmittedSourceOperations implements SourceOperations {
             var declared = connections.tools().get(manifest.get().kind().path());
             if (declared == null || !declared.turnedOn()) return Optional.empty();
         }
-        var purpose = access.ownerKind().equals("mentor")
+        var purpose = access.ownerKind().equals("personal")
                 ? SourceUsePurpose.CONVERSATIONAL_MENTORING
                 : SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW;
         var descriptor = descriptors.descriptorFor(item.kind());
@@ -295,14 +295,14 @@ class AdmittedSourceOperations implements SourceOperations {
                 keys.add(SourceDependencies.item(workspace, ancestor.itemId()));
             }
         }
-        return ancestor.parentId() == null ? Optional.of(keys) : Optional.empty();
+        return items.parentId(ancestor).isEmpty() ? Optional.of(keys) : Optional.empty();
     }
 
     private Optional<ItemRef> parent(ItemRef item, ItemKind kind) {
-        Long id = item.parentId();
+        Long id = items.parentId(item).orElse(null);
         if (id == null) return Optional.empty();
         return items.find(item.workspaceId(), id)
-                .filter(row -> !row.removed() && Objects.equals(item.connectionId(), row.connectionId()))
+                .filter(row -> !row.removed())
                 .map(ItemIndexService.IndexedItem::ref)
                 .filter(parent -> parent.itemId() == id
                         && parent.workspaceId() == item.workspaceId()
@@ -312,21 +312,21 @@ class AdmittedSourceOperations implements SourceOperations {
     }
 
     private boolean mayServe(Access access, String audience, Instant requestedAt) {
-        boolean mentor = access.ownerKind().equals("mentor");
-        if (mentor && !audience.equals("PERSONAL")) return false;
+        boolean personal = access.ownerKind().equals("personal");
+        if (personal && !audience.equals("PERSONAL")) return false;
         if (audience.equals("BOARD")
                 && !access.ownerKind().equals("review")
                 && !access.ownerKind().equals("run")) return false;
         Members.Audience request;
         if (access.accountId() == 0) {
-            if (audience.equals("BOARD") || mentor || access.ownerKind().equals("calibration")) return false;
+            if (audience.equals("BOARD") || personal || access.ownerKind().equals("case")) return false;
             request = new Members.Nobody();
         } else if (audience.equals("BOARD")) {
             request = new Members.Board(access.accountId());
         } else {
             request = new Members.People(Set.of(access.accountId()));
         }
-        var use = mentor ? ServingUse.PERSONAL_QUESTION : ServingUse.STARTED_REVIEW;
+        var use = personal ? ServingUse.PERSONAL_QUESTION : ServingUse.STARTED_REVIEW;
         return members.mayServe(new Members.Work(access.workspaceId(), request, use, requestedAt))
                 instanceof ServingAnswer.Go;
     }
@@ -359,8 +359,7 @@ class AdmittedSourceOperations implements SourceOperations {
                 .add(Long.toString(item.workspaceId()))
                 .add(Long.toString(item.itemId()))
                 .add(Objects.toString(item.connectionId()))
-                .add(Objects.toString(item.sourceId()))
-                .add(Objects.toString(item.parentId()))
+                .add(item.kind().value())
                 .add(revision)
                 .add(Long.toString(access.accountId()))
                 .add(Long.toString(access.generation()))

@@ -86,9 +86,9 @@ function practicePageFeedback(
 	kind: PracticePageFeedback["kind"] = "FEEDBACK",
 ): Wire<PracticePageFeedback> {
 	return {
+		unverifiedHistory: false,
 		kind,
 		id: feedbackId,
-		unverifiedHistory: false,
 		copy: null,
 		headline: "Pull requests bundle a fix with a refactor",
 		body: "Reviewers had to follow two intentions in one diff.",

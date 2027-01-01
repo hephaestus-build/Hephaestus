@@ -214,7 +214,11 @@ class WorkflowAdoption {
             var expected = criterion.outcome();
             var pair = reports.stream().filter(r -> c.id().equals(r.caseId())).toList();
             var full = mode(pair, "full");
-            if (full == null || !criterion.practiceVersion().equals(full.experiment().path("practiceVersion").asString("")) || !CalibrationProof.passes(full, expected)) return;
+            if (full == null
+                    || !criterion
+                            .practiceVersion()
+                            .equals(full.experiment().path("practiceVersion").asString(""))
+                    || !CalibrationProof.passes(full, expected)) return;
             proof.add(full);
             if (setting.requireRepair()) {
                 var fault = mode(pair, "fault");

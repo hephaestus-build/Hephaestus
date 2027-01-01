@@ -18,7 +18,7 @@ import {
 } from "./lineage-fixtures";
 import { lineageStateCase, richReviewFixture } from "./lineage-state-fixtures";
 import { reviewStepState } from "./lineage-story";
-import { chainReview, ownResults, tracedBy } from "./review-trace";
+import { chainReview, ownChecks, tracedBy } from "./review-trace";
 import { feedbackLoss } from "./trace-bottleneck";
 
 const whole = lineageRecords(wholeReview);
@@ -40,44 +40,44 @@ describe("the review a chain tells", () => {
 		expect(chainReview(stateRecords("no-review-listed"))).toBeUndefined();
 	});
 
-	it("leaves out a result an earlier review recorded", () => {
+	it("leaves out a check an earlier review recorded", () => {
 		const records = stateRecords("answered-earlier");
-		const earlier = records.results.filter((result) => result.reviewId === EARLIER_REVIEW_ID);
+		const earlier = records.checks.filter((check) => check.reviewId === EARLIER_REVIEW_ID);
 		expect(earlier.length).toBeGreaterThan(0);
-		expect(ownResults(records)).toHaveLength(records.results.length - earlier.length);
+		expect(ownChecks(records)).toHaveLength(records.checks.length - earlier.length);
 	});
 });
 
 describe("the path a pinned node draws strong", () => {
-	it("keeps the rich review detail and trace on the same result and problem basis", () => {
+	it("keeps the rich review detail and trace on the same check and problem basis", () => {
 		const records = lineageRecords(richReviewFixture.lineage);
-		expect(records.results.map((result) => result.id)).toStrictEqual(
-			richReviewFixture.results.map((result) => result.id),
+		expect(records.checks.map((check) => check.id)).toStrictEqual(
+			richReviewFixture.checks.map((check) => check.id),
 		);
 		for (const detail of richReviewFixture.feedback) {
 			const linked = records.feedback.find((entry) => entry.id === detail.id);
 			assert(linked !== undefined);
-			expect(linked.basis).toStrictEqual([...new Set(detail.basis.map((basis) => basis.resultId))]);
+			expect(linked.basis).toStrictEqual([...new Set(detail.basis.map((basis) => basis.checkId))]);
 			const problemBasis = detail.basis.filter((basis) => basis.problemId !== null);
 			expect(linked.problemBasis).toStrictEqual(problemBasis.map((basis) => basis.problemId));
 			for (const basis of detail.basis) {
-				expect(richReviewFixture.resultsById.get(basis.resultId)?.id).toBe(basis.result.id);
+				expect(richReviewFixture.resultsById.get(basis.checkId)?.id).toBe(basis.check.id);
 			}
 			for (const basis of problemBasis) {
 				assert(basis.problemId !== null);
-				expect(richReviewFixture.problemsById.get(basis.problemId)?.resultId).toBe(basis.resultId);
+				expect(richReviewFixture.problemsById.get(basis.problemId)?.checkId).toBe(basis.checkId);
 			}
 		}
 		const [run] = richReviewFixture.review.runs;
 		assert(run?.startedAt !== undefined);
 		assert(run.endedAt !== undefined);
-		for (const result of richReviewFixture.results) {
-			expect(result.recordedAt.getTime()).toBeGreaterThanOrEqual(run.startedAt.getTime());
-			expect(result.recordedAt.getTime()).toBeLessThanOrEqual(run.endedAt.getTime());
+		for (const check of richReviewFixture.checks) {
+			expect(check.recordedAt.getTime()).toBeGreaterThanOrEqual(run.startedAt.getTime());
+			expect(check.recordedAt.getTime()).toBeLessThanOrEqual(run.endedAt.getTime());
 		}
 	});
 
-	it("keeps a problem-specific basis separate from its owning result and sibling problems", () => {
+	it("keeps a problem-specific basis separate from its owning check and sibling problems", () => {
 		const problem = wholeReview.nodes.find((node) => node.problem !== null);
 		assert(problem !== undefined);
 		assert(problem.problem !== null);
@@ -100,17 +100,17 @@ describe("the path a pinned node draws strong", () => {
 		).toStrictEqual(whole.feedback.find((entry) => entry.id === LINEAGE_FEEDBACK.onGitHub)?.basis);
 	});
 
-	it("runs from a result to the feedback written from it", () => {
-		const traced = tracedBy(whole, { kind: "result", id: LINEAGE_RESULT.cache404 });
-		expect(traced?.results).toStrictEqual(new Set([LINEAGE_RESULT.cache404]));
+	it("runs from a check to the feedback written from it", () => {
+		const traced = tracedBy(whole, { kind: "check", id: LINEAGE_RESULT.cache404 });
+		expect(traced?.checks).toStrictEqual(new Set([LINEAGE_RESULT.cache404]));
 		expect(traced?.feedback.has(LINEAGE_FEEDBACK.onGitHub)).toBe(true);
 		expect(traced?.feedback.has(LINEAGE_FEEDBACK.withdrawn)).toBe(true);
 		expect(traced?.feedback.has(LINEAGE_FEEDBACK.praise)).toBe(false);
 	});
 
-	it("runs from a piece of feedback to every result it rests on", () => {
+	it("runs from a piece of feedback to every check it rests on", () => {
 		expect(tracedBy(whole, { kind: "feedback", id: LINEAGE_FEEDBACK.onGitHub })).toStrictEqual({
-			results: new Set([LINEAGE_RESULT.cache404, LINEAGE_RESULT.testNames]),
+			checks: new Set([LINEAGE_RESULT.cache404, LINEAGE_RESULT.testNames]),
 			feedback: new Set([LINEAGE_FEEDBACK.onGitHub]),
 		});
 	});
@@ -118,8 +118,8 @@ describe("the path a pinned node draws strong", () => {
 	it("leaves out what another review recorded when the review is pinned", () => {
 		const records = stateRecords("answered-earlier");
 		const traced = tracedBy(records, { kind: "review" });
-		for (const result of records.results) {
-			expect(traced?.results.has(result.id)).toBe(result.reviewId !== EARLIER_REVIEW_ID);
+		for (const check of records.checks) {
+			expect(traced?.checks.has(check.id)).toBe(check.reviewId !== EARLIER_REVIEW_ID);
 		}
 	});
 
@@ -143,7 +143,7 @@ describe("the review's step", () => {
 		expect(step.assessedNothing).not.toMatch(/evidence/u);
 	});
 
-	it("tells a done practice whose observation Hephaestus refused by its reason, never as a review that saw nothing", () => {
+	it("tells a done practice whose check Hephaestus refused by its reason, never as a review that saw nothing", () => {
 		const entry = lineageStateCase("empty");
 		const review = chainReview(lineageRecords(entry.lineage));
 		assert(review !== undefined);
@@ -156,7 +156,7 @@ describe("the review's step", () => {
 		expect(
 			reviewStepState(review, { stopReason: null, practices: [{ ...refused, reason: null }] })
 				.assessedNothing,
-		).toBe("The review ran to the end and recorded no observation.");
+		).toBe("The review ran to the end and recorded no check.");
 	});
 
 	it("says why a failed review stopped", () => {
@@ -170,7 +170,7 @@ describe("the review's step", () => {
 		const labels = ["empty", "failed", "cancelled"].map((key) => stepOf(key).def.label);
 		expect(new Set(labels).size).toBe(labels.length);
 		expect(stepOf("empty").assessedNothing).toBe(
-			"The review ran to the end and recorded no observation.",
+			"The review ran to the end and recorded no check.",
 		);
 	});
 });
@@ -229,7 +229,7 @@ describe("what became of a piece of feedback", () => {
 describe("what the chain lost", () => {
 	it("counts every piece the graph holds and those that reached the developer", () => {
 		const counts = stageCounts(whole);
-		expect(counts.results).toBe(whole.results.length);
+		expect(counts.checks).toBe(whole.checks.length);
 		expect(counts.feedback).toBe(whole.feedback.length);
 		expect(counts.reached).toBeLessThan(counts.feedback);
 	});
@@ -273,6 +273,6 @@ describe("a trace value that this build does not know", () => {
 		const step = reviewStepState({ ...review, status: "PAUSED" });
 		expect(step.title).toBe("Review status unknown");
 		expect(step.def.label).toBe("Unknown");
-		expect(step.assessedNothing).toBe("This review has recorded no observation.");
+		expect(step.assessedNothing).toBe("This review has recorded no check.");
 	});
 });

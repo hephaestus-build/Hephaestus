@@ -6,14 +6,14 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.withSettings;
 
+import de.tum.cit.aet.hephaestus.reviews.check.CheckView;
+import de.tum.cit.aet.hephaestus.reviews.check.trend.WorkResolution;
+import de.tum.cit.aet.hephaestus.reviews.check.trend.WorkResolution.Work;
 import de.tum.cit.aet.hephaestus.reviews.model.CheckFacts;
 import de.tum.cit.aet.hephaestus.reviews.profile.ProfileFeedbackFacts.Closure;
 import de.tum.cit.aet.hephaestus.reviews.profile.ProfileFeedbackFacts.Facts;
 import de.tum.cit.aet.hephaestus.reviews.profile.ProfileFeedbackFacts.RecentFeedback;
 import de.tum.cit.aet.hephaestus.reviews.profile.dto.ProfileChangeDTO;
-import de.tum.cit.aet.hephaestus.reviews.check.CheckView;
-import de.tum.cit.aet.hephaestus.reviews.check.trend.WorkResolution;
-import de.tum.cit.aet.hephaestus.reviews.check.trend.WorkResolution.Work;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewTestData;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProfileChangeResolvedBy;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProfileChangeType;

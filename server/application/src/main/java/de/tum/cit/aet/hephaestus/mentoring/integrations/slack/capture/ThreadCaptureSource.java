@@ -76,7 +76,7 @@ public class ThreadCaptureSource {
             throw new ItemCaptureException(
                     ItemCaptureCode.ITEM_NOT_VISIBLE, "Thread source does not match the pinned item");
         if (!connected(integration)) return noProvider();
-        Long sourceId = pinned.item().sourceId();
+        Long sourceId = threads.threadId(pinned.item());
         if (sourceId == null) throw new IllegalArgumentException("Thread source id is required");
         var thread = threads.findByWorkspaceIdAndId(pinned.item().workspaceId(), sourceId);
         if (thread.isEmpty()) {

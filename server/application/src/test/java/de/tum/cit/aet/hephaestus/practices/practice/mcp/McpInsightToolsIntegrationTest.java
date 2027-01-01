@@ -480,25 +480,6 @@ class McpInsightToolsIntegrationTest extends RealAuthIntegrationTest {
         assertThat(day.path("checks").asLong()).isEqualTo(2);
     }
 
-    @Test
-    void shouldNotCountAnUnlinkedHistoricalResultAsAnAttemptWithoutACheck() {
-        var finding = data.operationalCheck(readableWork(), CheckOutcome.NOT_MET, now);
-        // Old assignments could keep the checks but have no single check link.
-        assertThat(jdbc.sql("""
-            UPDATE review_item SET state='WITHHELD', reason='LEGACY_AMBIGUOUS_CHECKS'
-            WHERE workspace_id=:ws AND review_id=:review AND practice_id=:practice AND item_id=:item
-            """)
-                        .param("ws", finding.getWorkspaceId())
-                        .param("review", finding.getReviewId())
-                        .param("practice", finding.getPracticeId())
-                        .param("item", finding.getItemId())
-                        .update())
-                .isOne();
-        assertThat(check(LIST, "{\"signal\":\"ATTEMPT\"}").path("reviews").size())
-                .isOne();
-        assertThat(check(LIST, "{\"signal\":\"NO_CHECK\"}").path("reviews").isEmpty())
-                .isTrue();
-    }
 
     @Test
     void shouldGiveTheCallsOfAReviewOnlyToAnAdminOfItsWorkspace() {
@@ -688,10 +669,7 @@ class McpInsightToolsIntegrationTest extends RealAuthIntegrationTest {
     }
 
     private void assertRefused(String name, String arguments) {
-        assertThat(response(call(name, arguments))
-                        .path("check")
-                        .path("isError")
-                        .asBoolean())
+        assertThat(response(call(name, arguments)).path("check").path("isError").asBoolean())
                 .isTrue();
     }
 

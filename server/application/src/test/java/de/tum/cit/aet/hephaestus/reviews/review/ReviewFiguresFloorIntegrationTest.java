@@ -149,8 +149,7 @@ class ReviewFiguresFloorIntegrationTest extends BaseIntegrationTest {
         IntStream.range(0, 4)
                 .forEach(i -> review(data.onOtherWork(scenario), CheckOutcome.MET, DAY.plusSeconds(3600L + i)));
         var at = DAY.plusSeconds(7200);
-        IntStream.range(0, 5)
-                .forEach(i -> createdAt(data.check(data.onOtherWork(scenario), CheckOutcome.MET, at), at));
+        IntStream.range(0, 5).forEach(i -> createdAt(data.check(data.onOtherWork(scenario), CheckOutcome.MET, at), at));
         var busy = otherPractice("busy-practice");
         IntStream.range(0, 5)
                 .forEach(i -> review(data.onOtherWork(busy), CheckOutcome.MET, DAY.plusSeconds(3700L + i)));

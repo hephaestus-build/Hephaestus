@@ -30,7 +30,7 @@ class CopyEnds {
     /** A look that began before the erasure commits can still show the source. */
     private static final Duration OPEN_LOOKS = Duration.ofMinutes(5);
 
-    private final MentorRuntime runtime;
+    private final PersonalSessionRuntime runtime;
     private final SessionRecordRepository sessions;
     private final OwnerScope owners;
     private final ExportSources exports;
@@ -64,7 +64,7 @@ class CopyEnds {
     }
 
     /**
-     * Withdraws the ready exports of everyone with a Mentor in the workspace, also while the runtime is away. The caller
+     * Withdraws the ready exports of everyone with a personal session in the workspace, also while the runtime is away. The caller
      * can hold any lock: this has transactions of its own and leaves out a locked export. {@link #endExports} waits for it.
      */
     void withdrawExports(long workspace) {

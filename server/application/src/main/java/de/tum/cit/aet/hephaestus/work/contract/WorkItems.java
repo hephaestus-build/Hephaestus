@@ -21,7 +21,7 @@ public interface WorkItems {
     /** Every item of these kinds in the workspace, also a removed one. */
     List<Long> idsOfKinds(long workspaceId, Set<String> kinds);
 
-    record Stored(long id, String kind, @Nullable Instant removedAt) {}
+    record Stored(long id, String kind, @Nullable Instant removedAt, @Nullable Long connectionId, @Nullable Long parentId, @Nullable Long submissionId) {}
 
     /** Only when all selected copies have the same owning repository. */
     @Nullable

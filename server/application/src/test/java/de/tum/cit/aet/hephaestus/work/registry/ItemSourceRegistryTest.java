@@ -15,7 +15,7 @@ import org.junit.jupiter.api.Test;
 
 class ItemSourceRegistryTest extends BaseUnitTest {
     private static final ItemKind KIND = new ItemKind("scm.issue");
-    private static final ItemRef ITEM = new ItemRef(1, 2, KIND, 3L, null);
+    private static final ItemRef ITEM = new ItemRef(1, 2, KIND, null);
 
     @Test
     void rejectsAnUnsupportedItemInsteadOfChoosingAnotherSourceOfTheSameKind() {

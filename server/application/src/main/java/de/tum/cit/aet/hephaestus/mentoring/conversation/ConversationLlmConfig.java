@@ -12,7 +12,7 @@ import tools.jackson.databind.JsonNode;
  * Slim projection of the LLM fields a Hephaestus turn runs with — the
  * same resolved, non-secret shape the practice-review path freezes into {@code ConfigSnapshot}.
  *
- * @param price the rates frozen at admission, opaque to Mentor
+ * @param price the rates frozen at admission, opaque to Hephaestus
  */
 public record ConversationLlmConfig(
         String apiProtocol,

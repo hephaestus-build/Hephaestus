@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.accounts.auth.webauthn;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationOwned;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
@@ -25,7 +26,7 @@ import org.jspecify.annotations.Nullable;
         })
 @Getter
 @NoArgsConstructor
-public class PasskeyChallenge {
+public class PasskeyChallenge extends OrganizationOwned {
     @Id
     private UUID id;
 

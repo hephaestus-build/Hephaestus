@@ -3,8 +3,8 @@ package de.tum.cit.aet.hephaestus.reviews.check;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.model.CheckFacts;
+import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
@@ -66,6 +66,10 @@ class SourceFreshnessTest {
     }
 
     private static CheckFacts facts() {
-        return ReviewCheck.builder().id(UUID.randomUUID()).workspaceId(1).build().facts();
+        return ReviewCheck.builder()
+                .id(UUID.randomUUID())
+                .workspaceId(1)
+                .build()
+                .facts();
     }
 }

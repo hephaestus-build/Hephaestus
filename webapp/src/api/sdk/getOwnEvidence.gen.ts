@@ -11,7 +11,7 @@ import type {
 } from "../types.gen.js";
 
 /**
- * Open one piece of evidence from your result
+ * Open one piece of evidence from your check
  */
 export const getOwnEvidence = <ThrowOnError extends boolean = false>(
 	options: Options<GetOwnEvidenceData, ThrowOnError>,
@@ -25,6 +25,6 @@ export const getOwnEvidence = <ThrowOnError extends boolean = false>(
 				type: "http",
 			},
 		],
-		url: "/workspaces/{workspaceSlug}/practices/results/{resultId}/evidence/{piece}",
+		url: "/workspaces/{workspaceSlug}/practices/checks/{checkId}/evidence/{piece}",
 		...options,
 	});

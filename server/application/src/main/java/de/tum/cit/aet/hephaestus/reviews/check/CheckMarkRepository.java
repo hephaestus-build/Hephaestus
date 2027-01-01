@@ -22,6 +22,5 @@ public interface CheckMarkRepository extends JpaRepository<CheckMark, UUID> {
 
     List<CheckMark> findByWorkspaceIdAndCheckIdInAndRemovedAtIsNull(long workspaceId, Collection<UUID> checkIds);
 
-    boolean existsByWorkspaceIdAndCheckIdAndKindAndRemovedAtIsNull(
-            long workspaceId, UUID checkId, CheckMarkKind kind);
+    boolean existsByWorkspaceIdAndCheckIdAndKindAndRemovedAtIsNull(long workspaceId, UUID checkId, CheckMarkKind kind);
 }

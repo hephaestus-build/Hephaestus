@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.reviews.context.ItemEvidenceCapture;
 import de.tum.cit.aet.hephaestus.reviews.review.CaseAccess.Capture;
 import de.tum.cit.aet.hephaestus.reviews.review.CaseAccess.Dependencies;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
+import de.tum.cit.aet.hephaestus.work.evidence.Retention;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureRequest;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CapturedReferences;
@@ -39,7 +40,7 @@ class CaseCaptures {
     private final ItemEvidenceCapture evidence;
     private final SuppressedPeople suppressed;
     private final CaseFiles files;
-    private final PracticeTrialProperties trials;
+    private final Retention retention;
     private final Clock clock;
 
     record Taken(Capture capture, CaseFiles.Frozen frozen, ItemSnapshot pinned, Set<SourceKind> sources) {}
@@ -87,7 +88,7 @@ class CaseCaptures {
                     item.itemId(),
                     pinned.version().value(),
                     captured,
-                    captured.plus(trials.retention()),
+                    retention.historyEnd(captured),
                     frozen.digest(),
                     deps);
             return new Taken(capture, frozen, pinned, kinds);
