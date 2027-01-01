@@ -550,6 +550,46 @@ class ItemEvidenceTest {
     }
 
     @Test
+    void aPersonalSessionStartsWithDiscoveryAndASharedSessionUsesTheSelectedDestination() throws IOException {
+        var items = mock(WorkItems.class);
+        var selected = new WorkItems.Stored(3, "note", null, 2L, null, null);
+        when(items.kinds(1, Set.of(3L))).thenReturn(Map.of(3L, "note"));
+        when(items.items(1, Set.of(3L))).thenReturn(List.of(selected));
+        var personal = read(3, "PERSONAL");
+        var shared = read(0, "SHARED");
+        when(bindings.personal(1, 3)).thenReturn(personal.reader());
+        var root = ((PartReads<?>) shared.reader()).destination("note", "3");
+        assertThat(root).isEqualTo(ADDRESS.at("v1"));
+        when(bindings.shared(1, 2, "note", "3")).thenReturn(new ItemReaders.Destination(shared.reader(), root));
+        var tools = new WorkTools(evidence, items, bindings);
+        var find = EvidenceService.JSON.createObjectNode().put("kind", "note").put("filter", "");
+        var token = tools.personal(1, 3, personal.cause(), "find", find)
+                .at("/items/0/item")
+                .asString();
+        var input = EvidenceService.JSON.createObjectNode().put("item", token).put("part", "body");
+        var opened = tools.personal(1, 3, personal.cause(), "open", input);
+        assertThat(opened.required("state").asString()).isEqualTo("opened");
+        var ask = input.deepCopy().put("item", "3");
+        assertThat(tools.shared(1, 3, shared.cause(), "open", ask).required("evidence"))
+                .isEqualTo(opened.required("evidence"));
+        assertThat(receipts).hasSize(2);
+        assertThat(rows).hasSize(1);
+        assertThat(tools.personal(1, 0, personal.cause(), "find", find)
+                        .required("reason")
+                        .asString())
+                .isEqualTo("refused");
+        blocked = 3;
+        assertThat(tools.personal(1, 3, personal.cause(), "open", input).has("content"))
+                .isFalse();
+        when(items.items(1, Set.of(3L))).thenReturn(List.of(selected)).thenReturn(List.of());
+        assertThat(tools.shared(1, 3, shared.cause(), "open", ask).has("content"))
+                .isFalse();
+        doReturn(true).when(provider).restricted(any(), eq(root));
+        assertThatThrownBy(() -> ((PartReads<?>) shared.reader()).destination("note", "3"))
+                .isInstanceOf(SecurityException.class);
+    }
+
+    @Test
     void allAudiencesDiscoverSearchAndReadAnAdditionalPartWithoutANewTool() throws IOException {
         var items = mock(WorkItems.class);
         when(items.kinds(1, Set.of(3L))).thenReturn(Map.of(3L, "note"));

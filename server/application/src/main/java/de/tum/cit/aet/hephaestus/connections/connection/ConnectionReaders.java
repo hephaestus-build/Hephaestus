@@ -58,6 +58,29 @@ class ConnectionReaders implements ItemReaders {
     }
 
     @Override
+    public Authorized personal(long workspaceId, long accountId) {
+        for (var row : connections.findActiveOrNamed(workspaceId, null)) {
+            if (!usable(row)) continue;
+            try {
+                var bound = bind(workspaceId, row.id(), accountId, Purpose.PERSONAL);
+                if (!bound.kinds().isEmpty()) return bound;
+            } catch (SecurityException ignored) {
+                // A missing grant for this connection does not prevent reading another one.
+            }
+        }
+        throw new SecurityException();
+    }
+
+    @Override
+    public Destination shared(long workspaceId, long connectionId, String kind, String item) {
+        var origin = reader(workspaceId, connectionId, 0, Purpose.SHARED, Optional.empty());
+        var destination = origin.destination(kind, item);
+        return new Destination(
+                reader(workspaceId, connectionId, 0, Purpose.SHARED, Optional.of(sharing(origin, destination, this))),
+                destination);
+    }
+
+    @Override
     public Authorized shared(long workspaceId, long connectionId, Address destination) {
         var origin = reader(workspaceId, connectionId, 0, Purpose.SHARED, Optional.empty());
         return reader(workspaceId, connectionId, 0, Purpose.SHARED, Optional.of(sharing(origin, destination, this)));
@@ -89,7 +112,7 @@ class ConnectionReaders implements ItemReaders {
             if (!usable(row)) continue;
             try {
                 result.add(reader(source.workspaceId(), row.id(), source.accountId(), purpose, source.shared()));
-            } catch (SecurityException unavailable) {
+            } catch (SecurityException ignored) {
                 // Inaccessible connections reveal neither their origin nor the items that they contain.
             }
         }

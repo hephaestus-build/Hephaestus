@@ -99,6 +99,26 @@ public final class PartReads<A extends AccessParameters> implements ItemParts.Au
         return shared;
     }
 
+    /** Only the provider selects the ordinary part used to verify a shared destination. */
+    public Address destination(String kind, String item) {
+        if (accountId() != 0 || !purpose.equals("SHARED") || shared.isPresent()) throw new SecurityException();
+        var part = source.sharedPart(kind).orElseThrow(SecurityException::new);
+        var root = new Address(kind, item, part, Optional.empty(), Optional.empty());
+        if (!declared(root)) throw new SecurityException();
+        var current = reads.get(request(root), item)
+                .filter(value -> value.item().equals(item))
+                .orElseThrow(SecurityException::new);
+        var destination = root.at(current.version());
+        return reads.read(request(destination), access -> {
+            if (access.permitted().filter(ids -> !ids.contains(item)).isPresent()
+                    || source.restricted(access, destination)
+                    || source.visibility(access, destination)
+                            .filter(value -> !value.isBlank())
+                            .isEmpty()) throw new SecurityException();
+            return destination;
+        });
+    }
+
     /** The caller has matched the item and connection. Check the destination and the exact projection again. */
     public boolean visibleToItemReaders(Address destination, Address target, String projection) {
         if (accountId() != 0 || !purpose.equals("SHARED") || !declared(destination) || !declared(target)) return false;

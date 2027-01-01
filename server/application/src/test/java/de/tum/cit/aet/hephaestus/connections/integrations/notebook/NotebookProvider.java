@@ -210,7 +210,10 @@ public record NotebookProvider(Map<String, Note> stored)
                 .map(note -> new ItemContent(
                         id,
                         note.revision(),
-                        List.of(new ItemContent.Part("paragraph", ItemContent.Kind.TEXT, note.text(),
+                        List.of(new ItemContent.Part(
+                                "paragraph",
+                                ItemContent.Kind.TEXT,
+                                note.text(),
                                 note.text().startsWith("https://") ? List.of(URI.create(note.text())) : List.of()))));
     }
 
@@ -240,16 +243,20 @@ public record NotebookProvider(Map<String, Note> stored)
     public Optional<Target> parse(ItemAccess<Visibility> access, URI origin, URI uri) {
         if (!uri.getPath().matches("/[1-9][0-9]{0,17}")) return Optional.empty();
         return Optional.of(new Target(
-                new Address("note", uri.getPath().substring(1), "body", Optional.empty(),
+                new Address(
+                        "note",
+                        uri.getPath().substring(1),
+                        "body",
+                        Optional.empty(),
                         Optional.ofNullable(uri.getQuery())),
                 Optional.ofNullable(uri.getFragment())));
     }
 
     @Override
     public URI link(ItemAccess<Visibility> access, URI origin, Target target) {
-        return origin.resolve(
-                "/" + target.address().item() + target.address().version().map(v -> "?" + v).orElse("")
-                        + target.place().map(p -> "#" + p).orElse(""));
+        return origin.resolve("/" + target.address().item()
+                + target.address().version().map(v -> "?" + v).orElse("")
+                + target.place().map(p -> "#" + p).orElse(""));
     }
 
     @Override
@@ -267,10 +274,14 @@ public record NotebookProvider(Map<String, Note> stored)
 
     @Override
     public Map<String, Kind> kinds() {
-        return Map.of("note", new Kind("document", "Read the note before quoting it.",
-                "Filter by a substring of the note ID, for example 12.",
-                Map.of("body", "Read the note text by paragraph.", "book", "Read the notebook name."),
-                Map.of("mentions", "Follow references between notes.")));
+        return Map.of(
+                "note",
+                new Kind(
+                        "document",
+                        "Read the note before quoting it.",
+                        "Filter by a substring of the note ID, for example 12.",
+                        Map.of("body", "Read the note text by paragraph.", "book", "Read the notebook name."),
+                        Map.of("mentions", "Follow references between notes.")));
     }
 
     @Override
@@ -278,6 +289,11 @@ public record NotebookProvider(Map<String, Note> stored)
         return get(access, address.item())
                 .filter(item -> address.member().isEmpty())
                 .map(item -> "published");
+    }
+
+    @Override
+    public Optional<String> sharedPart(String kind) {
+        return kind.equals("note") ? Optional.of("body") : Optional.empty();
     }
 
     @Override
@@ -296,22 +312,40 @@ public record NotebookProvider(Map<String, Note> stored)
     private ItemContent part(ItemContent item, String name) {
         if (!name.equals("book")) return item;
         var book = Objects.requireNonNull(stored.get(item.item())).book();
-        return new ItemContent(item.item(), item.version(),
+        return new ItemContent(
+                item.item(),
+                item.version(),
                 List.of(new ItemContent.Part("book", ItemContent.Kind.TEXT, book, List.of())));
     }
 
     @Override
     public Matches find(List<ItemAccess<Visibility>> imports, Find find) {
-        var items = stored.keySet().stream().sorted()
-                .flatMap(id -> imports.stream().filter(access -> get(access, id).isPresent()).findFirst()
-                        .map(access -> new Located(access.parameters().connectionId(),
-                                new Address("note", id, "body", Optional.empty(),
-                                        Optional.of(get(access, id).orElseThrow().version())), Optional.empty())).stream())
+        var items = stored.keySet().stream()
+                .sorted()
+                .flatMap(id -> imports.stream()
+                        .filter(access -> get(access, id).isPresent())
+                        .findFirst()
+                        .map(access -> new Located(
+                                access.parameters().connectionId(),
+                                new Address(
+                                        "note",
+                                        id,
+                                        "body",
+                                        Optional.empty(),
+                                        Optional.of(
+                                                get(access, id).orElseThrow().version())),
+                                Optional.empty()))
+                        .stream())
                 .filter(hit -> hit.address().item().contains(find.filter()))
-                .skip(find.page().offset()).limit(find.page().limit() + 1L).toList();
+                .skip(find.page().offset())
+                .limit(find.page().limit() + 1L)
+                .toList();
         var page = find.page();
-        return new Matches(items.stream().limit(page.limit()).toList(), Optional.of(Gap.INCOMPLETE),
-                next(page, items.size()), Optional.empty());
+        return new Matches(
+                items.stream().limit(page.limit()).toList(),
+                Optional.of(Gap.INCOMPLETE),
+                next(page, items.size()),
+                Optional.empty());
     }
 
     @Override
@@ -335,13 +369,19 @@ public record NotebookProvider(Map<String, Note> stored)
                 .toList();
         var next = next(page, matches.size());
         var version = query instanceof Search search && next.isEmpty() && page.offset() == 0
-                ? search.root().version() : Optional.<String>empty();
-        return new Candidates(matches.stream().limit(page.limit()).toList(),
-                version.isPresent() ? Optional.empty() : Optional.of(Gap.INCOMPLETE), next, version);
+                ? search.root().version()
+                : Optional.<String>empty();
+        return new Candidates(
+                matches.stream().limit(page.limit()).toList(),
+                version.isPresent() ? Optional.empty() : Optional.of(Gap.INCOMPLETE),
+                next,
+                version);
     }
 
     private static Optional<Page> next(Page page, int count) {
-        return count > page.limit() ? Optional.of(new Page(page.offset() + page.limit(), page.limit())) : Optional.empty();
+        return count > page.limit()
+                ? Optional.of(new Page(page.offset() + page.limit(), page.limit()))
+                : Optional.empty();
     }
 
     private static boolean mentions(ItemContent from, ItemContent to) {
